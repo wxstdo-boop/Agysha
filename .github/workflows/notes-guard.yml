@@ -1,0 +1,46 @@
+name: notes-guard
+
+# Ночной обход живых релизов: заметки к сборкам должны оставаться
+# человеческими и не повторяться. Проверка та же, что стоит в ship.yml
+# перед публикацией (tool/check_notes.py), поэтому правило одно — и для
+# автозаметок, и для ручных правок через gh.
+#
+# Если обход краснеет, значит кто-то поправил тело релиза мимо правил:
+# открой tool/check_notes.py, посмотри, на что ругается, и перепиши текст.
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Проверить последние релизы
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=20" > /tmp/releases.json
+          mkdir -p /tmp/bodies
+          python3 - <<'PY'
+          import json
+          for r in json.load(open("/tmp/releases.json")):
+              body = r.get("body") or ""
+              if body.strip():
+                  open("/tmp/bodies/%s.md" % r["tag_name"], "w").write(body)
+          PY
+          fail=0
+          for f in /tmp/bodies/*.md; do
+            if ! python3 tool/check_notes.py "$f" \
+                --history-json /tmp/releases.json --name "$(basename "$f")"; then
+              fail=1
+            fi
+          done
+          exit "$fail"

@@ -475,12 +475,59 @@ void main() {
     expect(out, contains('Патчноуты'));
     expect(out, isNot(contains('Обновление и мелкие улучшения')));
   }, skip: skipWithoutBash);
+
+  // --- Проверка заметок (tool/check_notes.py) -----------------------------
+  //
+  // Правило «заметки пишутся по-человечески» должно быть исполняемым, иначе
+  // оно тихо сгниёт: ship.yml гоняет этот же скрипт перед публикацией.
+
+  final skipWithoutPython = _pythonAvailable() ? null : 'нужен python3 (есть в CI)';
+
+  int runNotesCheck(String body) {
+    final tmp = File('${Directory.systemTemp.path}/notes_check_$tmpCounter.md')
+      ..writeAsStringSync(body);
+    tmpCounter++;
+    final res = Process.runSync('python3', [
+      posix(File('tool/check_notes.py').path),
+      posix(tmp.path),
+    ], stdoutEncoding: utf8);
+    tmp.deleteSync();
+    return res.exitCode;
+  }
+
+  test('заметки: живой текст проходит проверку', () {
+    final ok = runNotesCheck(
+      'Сборка про тишину в уведомлениях: лишние напоминания ушли.\n\n'
+      '**🛠️ Починили**\n'
+      '- 🛠️ Напоминание о задаче больше не приходит дважды, если её '
+      'отметили выполненной с опозданием\n',
+    );
+    expect(ok, 0);
+  }, skip: skipWithoutPython);
+
+  test('заметки: шаблон, номер правки и подпись git не проходят', () {
+    final bad = runNotesCheck(
+      '**✨ Новое**\n'
+      '- ✨ Обновление и мелкие улучшения\n'
+      '- ✨ Починили прокрутку (#97)\n\n'
+      'Co-authored-by: Wetidom <wxstdo@gmail.com>\n',
+    );
+    expect(bad, 1);
+  }, skip: skipWithoutPython);
 }
 
 /// Проверяет, что `bash` реально запускается.
 ///
 /// `Process.runSync` бросает `ProcessException`, если бинарника нет в PATH
 /// (типичный Windows без Git Bash) — это и есть сигнал «пропустить прогон».
+bool _pythonAvailable() {
+  try {
+    return Process.runSync('python3', ['-c', 'pass']).exitCode == 0;
+  } catch (_) {
+    return false;
+  }
+}
+
 bool _bashAvailable() {
   try {
     return Process.runSync('bash', ['-c', 'exit 0']).exitCode == 0;
