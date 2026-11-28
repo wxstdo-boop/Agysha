@@ -58,8 +58,13 @@ class _DecorPauseOnScrollState extends State<DecorPauseOnScroll> {
   }
 
   void _hold() {
-    _release?.cancel();
     if (!decorScrolling.value) decorScrolling.value = true;
+    // Снимаем паузу и по тишине, а не только по `ScrollEndNotification`:
+    // конца прокрутки можно не дождаться (список ушёл с экрана вместе с
+    // маршрутом, жест перехвачен, инерция оборвалась). Тогда флаг висел бы
+    // до перезапуска приложения, и ВЕСЬ декор — медальоны, свечение, значок
+    // отправки — стоял бы намертво.
+    _scheduleRelease();
   }
 
   /// Прокрутка кончилась. Небольшая задержка: между инерционными
@@ -76,7 +81,9 @@ class _DecorPauseOnScrollState extends State<DecorPauseOnScroll> {
   Widget build(BuildContext context) {
     return NotificationListener<ScrollNotification>(
       onNotification: (n) {
-        if (n is ScrollStartNotification || n is ScrollUpdateNotification) {
+        if (n is ScrollStartNotification ||
+            n is ScrollUpdateNotification ||
+            n is OverscrollNotification) {
           _hold();
         } else if (n is ScrollEndNotification) {
           _scheduleRelease();

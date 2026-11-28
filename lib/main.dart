@@ -423,6 +423,11 @@ bool _watchingInstallOutcome = false;
 /// уже после разблокировки (см. `unlock`).
 Future<void> _checkUpdates({bool announce = true}) async {
   await UpdateService.instance.silentDailyCheck();
+  // Баннер в шторку ставим всегда, даже на заблокированном экране: плашку
+  // внутри приложения там показывать нельзя (она легла бы поверх PIN), а
+  // системный баннер живёт своей жизнью. Если показ не удался, следующий
+  // `notifyShadeFromCache()` повторит его без похода в сеть.
+  UpdateNotice.instance.notifyShadeFromCache();
   if (announce) await UpdateNotice.instance.announce(pendingUpdate.value);
 }
 
@@ -2711,6 +2716,10 @@ class AgyshaAppState extends State<AgyshaApp>
     }
     if (state == AppLifecycleState.resumed) {
       // Приложение снова на переднем плане.
+      // Баннер об обновлении, который в прошлый раз не встал (не было
+      // разрешения, канал был заблокирован), повторяем сразу — без сети и
+      // без ожидания суточной проверки.
+      UpdateNotice.instance.notifyShadeFromCache();
       // Системный UI (файл-пикер и т.п.) закрылся — флаг сбрасываем.
       systemUiActive = false;
       // Возврат асинхронный: сперва выясняем, не пережил ли движок смахивание
