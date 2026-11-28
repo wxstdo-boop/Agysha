@@ -38,8 +38,10 @@ import re, sys
 SECTIONS = "--sections" in sys.argv[1:]
 
 # Темы для эмодзи. Порядок важен: первое совпадение выигрывает, поэтому
-# узкие темы идут выше общих.
+# узкие темы идут выше общих. Короткие ключи сверяем по границе слова:
+# иначе «ии» находилось внутри «зажатии» и пункт про сплэш получал 🍑.
 EMOJI_RULES = [
+    (("сплэш", "splash", "ореол", "аватар", "заставк"), "🎨"),
     (("наклон", "тилт", "3d", "пин", "pin"), "🫧"),
     (("клавиат", "ввод", "букв"), "⌨️"),
     (("поиск", "источник"), "🔎"),
@@ -90,6 +92,8 @@ CODEISH = [
     (r"(?<![\w.+])\.(?!\d)", " "),
     (r"\b[\w-]*\.[A-Za-z]{2,6}\b", " "),
     (r"\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b", " "),
+    # Приватные классы с подчёркиванием: «_LogoHalo/_LogoHaloPainter выпилены».
+    (r"(?<![\w])_[A-Za-z][A-Za-z0-9]+", " "),
     (r"\b[A-Z][A-Za-z0-9]*(?:Service|Screen|Widget|Sheet|Store|Controller|Provider|"
      r"Notifier|Painter|Card|Test|Model|Helper|Utils)\b", " "),
     (r"\b[a-z]+[A-Z][A-Za-z0-9]*\b", " "),
@@ -101,18 +105,57 @@ CODEISH = [
     (r"\b[a-z0-9]+(?:\.[a-z0-9]+){2,}\b", " "),
 ]
 
+# Служебные строки тела коммита: трейлеры git и пометки ревью. В заметку они
+# попадали как подробность — в v1.6.408 под пунктом стояло
+# «Co-authored-by: Wetidom <….>», и релиз выглядел сломанным.
+META_LINES = re.compile(
+    r"^\s*(?:co-authored-by|signed-off-by|reviewed-by|change-id|refs|closes|"
+    r"fixes|see also|cherry picked from|on behalf of)\s*:",
+    re.I,
+)
+
 # Слова, на которых фраза после чистки обрывается: «В  добавлена …» или
 # «… теперь работает в». Хвост из них снимаем.
+# Латинские слова, которые в заметке уместны: названия продукта, платформ,
+# форматов. Всё остальное латинское — след кода.
+OK_LATIN = {"agysha", "ada", "android", "ios", "fdroid", "f-droid", "apk",
+            "nft", "gps", "ui", "ai", "fps", "sha", "mit", "material", "you",
+            "realme", "whatsapp", "telegram", "obtainium"}
+
 DANGLING = ("в", "во", "на", "из", "с", "со", "к", "ко", "по", "для", "от",
             "до", "за", "под", "над", "при", "и", "а", "но", "или", "что",
             "как", "это", "через", "внутри", "без", "про", "между", "около",
             "после", "перед", "также", "—", "-", "–")
 
 
+def emoji_for(low, section):
+    for keys, icon in EMOJI_RULES:
+        for key in keys:
+            if len(key) <= 4:
+                if re.search(r"(?<![а-яa-z0-9])" + re.escape(key), low):
+                    return icon
+            elif key in low:
+                return icon
+    return {"new": "✨", "polish": "🫧", "fix": "🛠️"}[section]
+
+
 def scrub_code(text):
     for pat, rep in CODEISH:
         text = re.sub(pat, rep, text)
-    text = re.sub(r"\s*\(\s*\)", " ", text)
+    # Пустые и полупустые скобки после вырезанных имён: в v1.6.409 в заметке
+    # стояло «наклон только по глубине (, )». Такие скобки убираем целиком.
+    text = re.sub(r"\(\s*[,;:—–-]?\s*\)", " ", text)
+    text = re.sub(r"\[\s*[,;:—–-]?\s*\]", " ", text)
+    text = re.sub(r"«\s*[:;,.—–-]?\s*»", " ", text)
+    text = re.sub(r"\s*([,;:])\s*\1+", r"\1", text)
+    text = re.sub(r"\s*—\s*—\s*", " — ", text)
+    text = re.sub(r"\s*\(\s*", " (", text)
+    text = re.sub(r"\s+\)", ")", text)
+    # Скобки из одного-двух слов после вырезки имён — мусор: «удалены
+    # полностью (/ выпилены)». Живое пояснение в скобках всегда длиннее.
+    text = re.sub(r"\s*\(([^()]{0,45})\)",
+                  lambda m: "" if len(m.group(1).split()) <= 2 else m.group(0), text)
+    text = re.sub(r"\s+/\s+", " и ", text)
     text = re.sub(r"\s+([,.;:!?])", r"\1", text)
     text = re.sub(r"([,;:])(?=[^\s\d])", r"\1 ", text)
     text = re.sub(r"\s{2,}", " ", text).strip(" .,;:—-")
@@ -164,6 +207,88 @@ def humanize(text):
         text = text[0].upper() + text[1:]
     return text
 
+def clean_detail(raw, own_text=""):
+    """Подробность под пунктом: только законченные человеческие фразы.
+
+    Тело коммита — не готовый текст. Там бывают трейлеры git, склеенные
+    обрубки после вырезанных имён и фразы, оборванные на середине. Раньше
+    из такого тела брали первые 300 знаков и ставили многоточие — в
+    v1.6.409 и v1.6.406 заметка кончалась «…» посреди перечисления.
+    Теперь берём только целые предложения, по одному-два, и лучше
+    оставим пункт коротким, чем покажем обрубок.
+    """
+    text = scrub_code(raw)
+    if not text:
+        return ""
+    pieces = re.split(r"(?<=[.!?])\s+", text)
+    own = norm(own_text)
+    out = []
+    total = 0
+    for piece in pieces:
+        piece = re.sub(r"\s{2,}", " ", piece).strip()
+        if not piece:
+            continue
+        # Трейлер внутри строки: «… Co-authored-by: …».
+        if META_LINES.search(piece) or re.search(
+                r"(?:^|\s)(?:co-authored-by|signed-off-by|@users|noreply)", piece, re.I):
+            continue
+        # Обрывок начинается со строчной буквы — значит, начало фразы
+        # потерялось при чистке имён.
+        if not piece[0].isupper():
+            continue
+        # Незаконченная фраза: «… наклон только по глубине» без точки.
+        if piece[-1] not in ".!?":
+            continue
+        if len(piece.split()) < 4:
+            continue
+        if len(piece) > 320:
+            continue
+        if "<" in piece or ">" in piece:
+            continue
+        if "…" in piece or "..." in piece:
+            continue
+        # Латиница в подробности — почти всегда остаток имени класса или
+        # файла («свою Material с clip»). Такое предложение в заметку не
+        # отдаём: лучше пункт без пояснения, чем фраза без смысла.
+        for word in re.findall(r"[A-Za-z][A-Za-z0-9]+", piece):
+            if word.lower() not in OK_LATIN:
+                break
+        else:
+            word = None
+        if word is not None:
+            continue
+        key = norm(piece)
+        if key == own or key in seen_sentences:
+            continue
+        # Точка с запятой — тоже граница фразы: «удалены полностью; кайма
+        # осталась» в заметке читалось как одна длинная строка.
+        halves = [h.strip() for h in piece.split(";") if h.strip()]
+        halves = [h[:-1].rstrip() + "." if h.endswith(";") else h for h in halves]
+        halves = [h if h[-1] in ".!?" else h + "." for h in halves]
+        halves = [h[0].upper() + h[1:] for h in halves]
+        for half in halves:
+            if out and total + len(half) + 1 > 320:
+                break
+            out.append(half)
+            seen_sentences.add(norm(half))
+            total += len(half) + 1
+            if len(out) >= 2:
+                break
+        if len(out) >= 2:
+            break
+    return " ".join(out)
+
+
+def norm(text):
+    """Ключ повтора: буквы и цифры через один пробел.
+
+    Знаки, тире и лишние пробелы выкидываем целиком, иначе «декор — идёт»
+    и «декор: идёт» давали разные ключи и пункт печатался дважды.
+    """
+    low = text.lower().replace("ё", "е")
+    return re.sub(r"\s+", " ", re.sub(r"[^а-яa-z0-9]+", " ", low)).strip()
+
+
 def section_of(low):
     if any(k in low for k in FIX_WORDS):
         return "fix"
@@ -171,45 +296,17 @@ def section_of(low):
         return "polish"
     return "new"
 
+SECTION_EMOJI = {"new": "✨", "polish": "🫧", "fix": "🛠️"}
 buckets = {"new": [], "polish": [], "fix": []}
 order = []
 seen = set()
+seen_sentences = set()
 
 # Пункт, к которому цепляются подробности из тела коммита. Без него заметка
 # релиза из одного коммита оставалась ОДНОЙ строкой на весь выпуск:
 # заголовок в полфразы, а всё человеческое («что было не так») лежало в теле
 # и до читателя не доезжало.
 last_item = None
-
-# Сколько знаков подробностей оставляем. Две-три фразы — это уже абзац,
-# который читают; простыня из тела коммита превращает заметку в отчёт.
-DETAIL_LIMIT = 300
-
-
-def clip_detail(text):
-    text = re.sub(r"\s{2,}", " ", text).strip()
-    # После чистки имён фраза часто обрывается предлогом («… внутри»,
-    # «… через.»). Снимаем такие хвосты, иначе заметка читается как обрубок.
-    words = text.split()
-    while len(words) > 1 and words[-1].strip(".,;:—-–").lower() in DANGLING:
-        words.pop()
-    text = " ".join(words)
-    # Склеенное тело коммита приходит с висящим двоеточием или тире —
-    # в заметке это читается как обрубок.
-    text = text.strip(" -–—:;,")
-    if not text:
-        return ""
-    if len(text) > DETAIL_LIMIT:
-        cut = text[:DETAIL_LIMIT]
-        dot = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
-        if dot > DETAIL_LIMIT * 0.55:
-            text = cut[: dot + 1]
-        else:
-            text = cut.rsplit(" ", 1)[0].rstrip(",;:—-") + "…"
-    text = text[0].upper() + text[1:]
-    if not text.endswith((".", "!", "?", "…")):
-        text += "."
-    return text
 
 def parts_of(text):
     """Один заголовок коммита часто перечисляет несколько правок через «;».
@@ -249,15 +346,16 @@ def add_item(raw_text):
     section = section_of(low)
     # Значок сначала по теме, а если темы не узнали — по разделу, чтобы пункт
     # внутри «Плавнее» не начинался со звёздочки из «Нового».
-    emoji = {"new": "✨", "polish": "🫧", "fix": "🛠️"}[section]
-    for keys, icon in EMOJI_RULES:
-        if any(k in low for k in keys):
-            emoji = icon
-            break
-    bullet = "- " + emoji + " " + text
-    if bullet in seen:
+    # В режиме разделов значок у каждого пункта один на раздел: пестрая
+    # радуга «🎨 🍑 ⏰» внутри одной группы читалась как случайный набор.
+    emoji = SECTION_EMOJI[section] if SECTIONS else emoji_for(low, section)
+    # Повтор ловим по нормализованному тексту: один и тот же пункт приходит
+    # из заголовка и из тела, иногда с другим эмодзи — раньше такой повтор
+    # проходил, потому что сравнение шло по готовой строке с значком.
+    key = norm(text)
+    if key in seen or len(key) < 6:
         return
-    seen.add(bullet)
+    seen.add(key)
     order.append((emoji, text))
     human = humanize(text)
     # После вырезания имён от пункта иногда остаётся два слова («Тест»,
@@ -364,7 +462,7 @@ for key in ("new", "polish", "fix"):
     print(section_lead)
     for item in items:
         print("- " + item["emoji"] + " " + item["text"])
-        detail = clip_detail(item["detail"])
+        detail = clean_detail(item["detail"], item["text"])
         # Пункт без подробностей остаётся одной строкой — так бывает, когда
         # у коммита нет тела. Честно короткая заметка лучше раздутой водой
         # ради объёма.
