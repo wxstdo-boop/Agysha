@@ -89,7 +89,7 @@ import 'utils/snackbar.dart';
 import 'utils/jank_probe.dart';
 import 'services/action_log.dart';
 import 'services/debug_service.dart';
-import 'services/display_rate.dart';
+import 'utils/decor_pause.dart';
 import 'services/error_log.dart';
 import 'services/update_service.dart';
 import 'services/update_notice.dart';
@@ -876,11 +876,6 @@ Future<void> _precacheLogo() async {
 @pragma('vm:entry-point')
 void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
-  // Ровные 60 кадров в секунду: при 120 Гц кадр стоит 8.3 мс, и эта сцена
-  // на слабом GPU в него не всегда влезает (см. [DisplayRate]). Ставим в
-  // самом начале main(): обычный старт идёт через [_startApp], и в ветке
-  // восстановления после сбоя вызов бы не случился вовсе.
-  DisplayRate.install();
   // Инициализируем канал (если Android/iOS)
   if (!kIsWeb) initOverlayChannel();
   // Сигнал от главного приложения: «окно пересоздано — сбросься и
@@ -3372,7 +3367,10 @@ class AgyshaAppState extends State<AgyshaApp>
                         // раньше AnimatedSwitcher оборачивал и контент, и пятна,
                         // поэтому при смене темы ВЕСЬ экран «вспыхивал» (fade
                         // контента + дубль двух subtree).
-                        child!,
+                        // Прокрутка списков гасит декоративные тики: пока
+                        // палец тянет список, GPU нужен списку, а не фону
+                        // (см. [decorPaused]).
+                        DecorPauseOnScroll(child: child!),
                         // Эффекты нажатий «IT-шника»: Мита, волна и пиксели
                         // в точке тапа. Слой не перехватывает жесты (Listener
                         // translucent + IgnorePointer) и живёт только при

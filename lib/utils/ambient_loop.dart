@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
 
+import 'decor_pause.dart';
+
 
 /// Сколько раз декоративные циклы проснулись за всё время работы.
 ///
@@ -44,6 +46,10 @@ class _DecorClock {
   }
 
   static void _wakeAll() {
+    // Пока идёт прокрутка или сверху модалка, кадр нужен не нам: каждый
+    // тик декора — это полноэкранная перерисовка, которая конкурирует со
+    // списком за тот же GPU (см. [decorPaused]).
+    if (decorPaused) return;
     for (final t in List<_SleepyTicker>.of(_sleepers)) {
       if (t.muted) t.muted = false;
     }

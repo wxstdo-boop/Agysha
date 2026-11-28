@@ -27,11 +27,13 @@ class _LoopState extends State<_Loop>
 void main() {
   setUp(() {
     decorCoveredByModal.value = false;
+    decorScrolling.value = false;
     MotionPrefs.enabled.value = false;
   });
 
   tearDown(() {
     decorCoveredByModal.value = false;
+    decorScrolling.value = false;
     MotionPrefs.enabled.value = false;
   });
 
@@ -86,5 +88,32 @@ void main() {
     Navigator.of(context).pop();
     await tester.pumpAndSettle();
     expect(decorCoveredByModal.value, isFalse);
+  });
+
+  testWidgets('прокрутка списка гасит декор и отпускает его после', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DecorPauseOnScroll(
+          child: ListView(
+            children: [
+              for (var i = 0; i < 40; i++)
+                SizedBox(height: 80, child: Text('$i')),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(decorPaused, isFalse, reason: 'в покое декор живёт');
+
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(decorScrolling.value, isTrue, reason: 'во время прокрутки декор стоит');
+    expect(decorPaused, isTrue);
+
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(decorScrolling.value, isFalse, reason: 'прокрутка кончилась — декор снова живой');
+    expect(decorPaused, isFalse);
   });
 }
