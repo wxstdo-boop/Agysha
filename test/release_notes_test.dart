@@ -178,7 +178,10 @@ void main() {
     );
     expect(out, isNot(contains('Свежая сборка')));
     expect(out, isNot(contains('Спасибо, что ты с нами')));
-    expect(out.trimRight(), endsWith('Ставится поверх: данные, вход и настройки остаются на месте.'));
+    expect(
+      out.trimRight(),
+      endsWith('Ставится поверх: данные, вход и настройки остаются на месте.'),
+    );
 
     final newAt = out.indexOf('**✨ Новое**');
     final polishAt = out.indexOf('**🫧 Плавнее и приятнее**');
@@ -421,22 +424,19 @@ void main() {
   test('список в теле не подшивается чужими словами к заголовку', () {
     // Тело-разбор (маркированный список) — не пояснение к заголовку: в
     // v1.6.406 под пунктом про уголок стояли строки про шумоподавление.
-    final raw = 'Уголок: кайма не заезжает при зажатии\u001f'
+    final raw =
+        'Уголок: кайма не заезжает при зажатии\u001f'
         '- Шумоподавление: наклон с наклоном и плавная подложка.\n'
         '- Кузница переехала под шумоподавление.\n\u001e';
     final tmp = File(
       '${Directory.systemTemp.path}/notes_list_'
       '${DateTime.now().microsecondsSinceEpoch}_$pid.txt',
     )..writeAsStringSync(raw);
-    final res = Process.runSync(
-      'bash',
-      [
-        '-c',
-        'python3 ${posix(File('tool/notes_from_log.py').path)} < ${posix(tmp.path)} '
-            '| bash ${posix(File('tool/release_notes.sh').path)} --sections',
-      ],
-      stdoutEncoding: utf8,
-    );
+    final res = Process.runSync('bash', [
+      '-c',
+      'python3 ${posix(File('tool/notes_from_log.py').path)} < ${posix(tmp.path)} '
+          '| bash ${posix(File('tool/release_notes.sh').path)} --sections',
+    ], stdoutEncoding: utf8);
     tmp.deleteSync();
     expect(res.exitCode, 0);
     final out = res.stdout as String;
@@ -448,9 +448,32 @@ void main() {
   test('короткая тема не срабатывает внутри другого слова', () {
     // «ии» — тема Ada; подстрока находилась в «зажатии», и пункт про сплэш
     // получал персик вместо палитры.
-    const input = '- Сплэш без ореола за авой, кнопка не разъезжается при зажатии\n';
+    const input =
+        '- Сплэш без ореола за авой, кнопка не разъезжается при зажатии\n';
     final out = filterArgs(input, '--sections');
     expect(out, isNot(contains('🍑')));
+  }, skip: skipWithoutBash);
+
+  test('выпуск из одного служебного коммита не остаётся без пунктов', () {
+    // v1.6.414: единственный коммит назывался «Патчноуты: без общей шапки…»,
+    // фильтр выбросил его целиком, и релиз ушёл с заглушкой
+    // «Обновление и мелкие улучшения» — то есть снова шаблоном.
+    final raw =
+        'Патчноуты: без общей шапки, одной строкой на пункт\u001f\u001e';
+    final tmp = File(
+      '${Directory.systemTemp.path}/notes_service_'
+      '${DateTime.now().microsecondsSinceEpoch}_$pid.txt',
+    )..writeAsStringSync(raw);
+    final res = Process.runSync('bash', [
+      '-c',
+      'python3 ${posix(File('tool/notes_from_log.py').path)} < ${posix(tmp.path)} '
+          '| bash ${posix(File('tool/release_notes.sh').path)} --sections',
+    ], stdoutEncoding: utf8);
+    tmp.deleteSync();
+    expect(res.exitCode, 0);
+    final out = res.stdout as String;
+    expect(out, contains('Патчноуты'));
+    expect(out, isNot(contains('Обновление и мелкие улучшения')));
   }, skip: skipWithoutBash);
 }
 
