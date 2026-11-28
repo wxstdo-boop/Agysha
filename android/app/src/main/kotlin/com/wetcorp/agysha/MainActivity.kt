@@ -1403,6 +1403,14 @@ class MainActivity : AudioServiceActivity() {
         } catch (e: Exception) {
             Log.e("MainActivity", "appIsResumed failed: $e")
         }
+        // Система сбрасывает и режим экрана, и подсказку частоты после сна
+        // или переключения приложений: повторяем на каждом возврате.
+        try {
+            applyDisplayMode(60)
+            applySurfaceFrameRate(60)
+        } catch (e: Exception) {
+            Log.e("MainActivity", "re-apply frame rate failed: $e")
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1453,14 +1461,20 @@ class MainActivity : AudioServiceActivity() {
                 when (call.method) {
                     "setFrameRate" -> {
                         val fps = call.argument<Int>("fps") ?: 60
+                        // Два независимых механизма, потому что одного мало:
+                        // подсказку `Surface.setFrameRate` HyperOS/Realme
+                        // игнорирует (замер владельца остался 120 Гц), а
+                        // смена режима экрана — это уже выбор самой частоты,
+                        // её прошивки уважают.
+                        val hint = applySurfaceFrameRate(fps)
+                        val mode = applyDisplayMode(fps)
                         // Поверхность появляется не мгновенно: пробуем сразу,
                         // затем ещё дважды — к этому времени кадр уже есть.
-                        val ok = applySurfaceFrameRate(fps)
-                        if (!ok) {
+                        if (!hint) {
                             window.decorView.postDelayed({ applySurfaceFrameRate(fps) }, 400)
                             window.decorView.postDelayed({ applySurfaceFrameRate(fps) }, 1600)
                         }
-                        result.success(ok)
+                        result.success(hint || mode)
                     }
                     else -> result.notImplemented()
                 }
@@ -1488,6 +1502,35 @@ class MainActivity : AudioServiceActivity() {
             true
         } catch (e: Exception) {
             Log.e("MainActivity", "setFrameRate failed: $e")
+            false
+        }
+    }
+
+    /**
+     * Грубый, но работающий способ: переключить сам экран на режим ~60 Гц.
+     *
+     * `preferredDisplayModeId` — это выбор одного из поддерживаемых режимов
+     * дисплея, его компоновщик применяет к развёртке, пока окно на экране.
+     * В отличие от per-surface подсказки, которую прошивки Xiaomi/Realme
+     * часто не слушают, смену режима они применяют честно. Берём режим с
+     * частотой, ближайшей к запрошенной; если такого нет — ничего не делаем.
+     */
+    private fun applyDisplayMode(fps: Int): Boolean {
+        return try {
+            @Suppress("DEPRECATION")
+            val display = windowManager.defaultDisplay ?: return false
+            @Suppress("DEPRECATION")
+            val best = display.supportedModes
+                .filter { kotlin.math.abs(it.refreshRate - fps) <= 5f }
+                .minByOrNull { kotlin.math.abs(it.refreshRate - fps) }
+                ?: return false
+            val attrs = window.attributes
+            if (attrs.preferredDisplayModeId == best.modeId) return true
+            attrs.preferredDisplayModeId = best.modeId
+            window.attributes = attrs
+            true
+        } catch (e: Exception) {
+            Log.e("MainActivity", "applyDisplayMode failed: $e")
             false
         }
     }
