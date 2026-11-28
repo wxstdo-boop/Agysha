@@ -9,6 +9,7 @@ import '../services/app_version.dart';
 import '../services/error_log.dart';
 import '../utils/snackbar.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
+import '../widgets/smooth_typing.dart';
 
 /// Уровень записи в общем журнале отладки.
 enum DebugLogLevel { info, warning, error }
@@ -82,7 +83,9 @@ String debugDiagnosticReport(String appVersion) {
     ..writeln('ошибок: ${ErrorLog.entries.length}')
     ..writeln()
     ..writeln('=== ЖУРНАЛ ===')
-    ..writeln(ActionLog.exportText().isEmpty ? '(пусто)' : ActionLog.exportText())
+    ..writeln(
+      ActionLog.exportText().isEmpty ? '(пусто)' : ActionLog.exportText(),
+    )
     ..writeln()
     ..writeln('=== ОШИБКИ ===')
     ..writeln(ErrorLog.report());
@@ -114,13 +117,15 @@ class _DebugLogsScreenState extends State<DebugLogsScreen> {
 
   List<DebugLogRecord> _filtered(List<DebugLogRecord> all) {
     final query = _query.trim().toLowerCase();
-    return all.where((record) {
-      if (_level != null && record.level != _level) return false;
-      if (query.isEmpty) return true;
-      return record.title.toLowerCase().contains(query) ||
-          record.text.toLowerCase().contains(query) ||
-          (record.detail?.toLowerCase().contains(query) ?? false);
-    }).toList(growable: false);
+    return all
+        .where((record) {
+          if (_level != null && record.level != _level) return false;
+          if (query.isEmpty) return true;
+          return record.title.toLowerCase().contains(query) ||
+              record.text.toLowerCase().contains(query) ||
+              (record.detail?.toLowerCase().contains(query) ?? false);
+        })
+        .toList(growable: false);
   }
 
   @override
@@ -203,23 +208,27 @@ class _DebugLogsScreenState extends State<DebugLogsScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: TextField(
+                child: SmoothTyping(
                   controller: _search,
-                  onChanged: (value) => setState(() => _query = value),
                   style: theme.textTheme.bodyMedium,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    hintText: Translations.t(
-                      'debugLogsSearch',
-                      context,
-                      'Поиск по журналу',
-                    ),
-                    filled: true,
-                    fillColor: colors.surfaceContainerHighest,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide.none,
+                  builder: (typingStyle) => TextField(
+                    controller: _search,
+                    onChanged: (value) => setState(() => _query = value),
+                    style: typingStyle,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      hintText: Translations.t(
+                        'debugLogsSearch',
+                        context,
+                        'Поиск по журналу',
+                      ),
+                      filled: true,
+                      fillColor: colors.surfaceContainerHighest,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
@@ -293,7 +302,10 @@ class _LogCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final (icon, accent) = switch (record.level) {
-      DebugLogLevel.info => (Icons.info_outline_rounded, colors.onSurfaceVariant),
+      DebugLogLevel.info => (
+        Icons.info_outline_rounded,
+        colors.onSurfaceVariant,
+      ),
       DebugLogLevel.warning => (
         Icons.warning_amber_rounded,
         const Color(0xFFE0A100),

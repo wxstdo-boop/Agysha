@@ -56,7 +56,7 @@ void main() {
   test('быстрое стирание: призрак живёт ещё короче', () {
     final src = read('lib/widgets/smooth_typing.dart');
     expect(
-      src.contains('final ghostLife = rapid ? math.min(0.12, _dur)'),
+      src.contains('final ghostLife = rapid ? math.min(0.11, _eraseDur)'),
       isTrue,
     );
   });

@@ -276,4 +276,39 @@ void main() {
       isNull,
     );
   });
+
+  test('списки в ответе выравниваются в аккуратные строки', () {
+    final cleaned = AiGuideService.cleanAnswerText(
+      'План на вечер:\n- выключить ноутбук\n\n- налить чай\n2) позвонить другу',
+    );
+    expect(
+      cleaned,
+      'План на вечер:\n\n• Выключить ноутбук\n• Налить чай\n2. Позвонить другу',
+    );
+
+    // Пункты, склеенные в одну строку, разносятся по строкам.
+    expect(
+      AiGuideService.cleanAnswerText('1. попить воды 2. открыть окно'),
+      '1. Попить воды\n2. Открыть окно',
+    );
+
+    // Проза без списка не меняется по структуре.
+    expect(
+      AiGuideService.cleanAnswerText(
+        'Я рядом. Давай просто выдохнем вместе, без планов.',
+      ),
+      'Я рядом. Давай просто выдохнем вместе, без планов.',
+    );
+  });
+
+  test('промпт Ады учит поддержке и аккуратным спискам', () {
+    final p = AiGuideService.systemPrompt('ru');
+    expect(p, contains('ПОДДЕРЖКА В ТРУДНЫЙ МОМЕНТ'));
+    expect(p, contains('не выдавай план'));
+    expect(p, contains('СПИСКИ:'));
+    expect(p, contains('не начинай каждый пункт с эмодзи'));
+    final free = freePromptForTest('мне плохо', 'ru');
+    expect(free, contains('назови его чувство'));
+    expect(free, contains('2-4 пункта'));
+  });
 }
