@@ -15,6 +15,11 @@ import sys
 TRAILERS = ("co-authored-by:", "signed-off-by:", "reviewed-by:", "change-id:",
             "cherry picked from", "on behalf of")
 
+# Служебные правки: инструменты сборки, заметки о релизах, проверки на сервере.
+# Пользователь их не видит, а в «Что нового» они превращаются в пункт ни о чём.
+SERVICE_WORDS = ("патчноут", "заметк", "changelog", "release note", "workflow",
+                 "ship.yml", "ci:", "скрипт", "тест")
+
 
 def main() -> int:
     raw = sys.stdin.read()
@@ -28,6 +33,8 @@ def main() -> int:
         # заголовки рабочей ветки, читателю они ничего не говорят.
         low = subject.lower()
         if not subject or low.startswith(("checkpoint", "release:", "wip", "revert \"")):
+            continue
+        if any(word in low for word in SERVICE_WORDS):
             continue
         print("- " + subject)
         # Только первый абзац тела: остальные — обычно разбор по пунктам,
