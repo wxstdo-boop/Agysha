@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/scheduler.dart';
 
 import 'decor_pause.dart';
@@ -30,26 +28,42 @@ const Duration _decorStep = Duration(microseconds: 15600);
 /// (замер: ср 7.7 мс на ровных кадрах против 10.0 мс на рваных).
 class _DecorClock {
   static final Set<_SleepyTicker> _sleepers = <_SleepyTicker>{};
-  static Timer? _timer;
+  static Ticker? _vsync;
+  static Duration _lastWake = Duration.zero;
 
   static void sleep(_SleepyTicker ticker) {
     _sleepers.add(ticker);
-    _timer ??= Timer.periodic(_decorStep, (_) => _wakeAll());
+    _vsync ??= Ticker(_onFrame)..start();
   }
 
   static void forget(_SleepyTicker ticker) {
     _sleepers.remove(ticker);
     if (_sleepers.isEmpty) {
-      _timer?.cancel();
-      _timer = null;
+      _vsync?.stop();
+      _vsync?.dispose();
+      _vsync = null;
+      _lastWake = Duration.zero;
     }
   }
 
-  static void _wakeAll() {
-    // Пока идёт прокрутка или сверху модалка, кадр нужен не нам: каждый
-    // тик декора — это полноэкранная перерисовка, которая конкурирует со
-    // списком за тот же GPU (см. [decorPaused]).
+  /// Часы идут по кадрам экрана, а не по таймеру.
+  ///
+  /// Раньше здесь стоял `Timer.periodic(15600 мкс)`. Таймер не знает, где
+  /// проходит vsync: его пробуждения ложились то за 1 мс до кадра, то через
+  /// 7 мс после. Кадр, запрошенный в неудачной фазе, показывался на тик
+  /// позже, и движение дёргалось — при ЛЮБОЙ частоте экрана, потому что шаг
+  /// таймера (15.6 мс) никогда не совпадает с шагом экрана (16.67 мс на
+  /// 60 Гц, 8.33 мс на 120 Гц). Отсюда и «статтерит даже на 60 Гц».
+  ///
+  /// Теперь пробуждение происходит на границе кадра и только тогда, когда
+  /// с прошлого прошло не меньше [_decorStep]: на 120 Гц — каждый второй
+  /// кадр (ровные 60 fps), на 60 Гц — каждый кадр (ровные 60 fps).
+  /// Промежуточные кадры экрана остаются пустыми: движку нечего
+  /// перерисовывать, полноэкранного растра они не стоят.
+  static void _onFrame(Duration elapsed) {
     if (decorPaused) return;
+    if (elapsed - _lastWake < _decorStep) return;
+    _lastWake = elapsed;
     for (final t in List<_SleepyTicker>.of(_sleepers)) {
       if (t.muted) t.muted = false;
     }
