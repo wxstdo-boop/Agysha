@@ -217,6 +217,27 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Заметки собраны из ${RANGE}"
 
+      - name: Проверка заметок
+        # Правила заметок записаны в AGENTS.md, а здесь они проверяются на
+        # настоящем тексте до публикации. Плохие заметки (шаблонные фразы,
+        # подписи git, номера правок, повторы прошлых сборок, огрызки вместо
+        # фраз) не должны уходить в релиз — сборка останавливается, пока
+        # текст не станет человеческим. Ручной запуск с notes=… проходит
+        # проверку так же: правило одно для всех.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES_TEXT: ${{ steps.notes.outputs.notes }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$NOTES_TEXT" > /tmp/release_notes.md
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=20" > /tmp/releases.json 2>/dev/null \
+            || echo '[]' > /tmp/releases.json
+          if ! python3 tool/check_notes.py /tmp/release_notes.md \
+              --history-json /tmp/releases.json --name "заметки к сборке"; then
+            echo "::error::Заметки не прошли проверку: поправь заголовки правок или запусти ship с notes=…"
+            exit 1
+          fi
+
       - name: Changelog для F-Droid
         # fdroiddata читает fastlane-заметки ИЗ КОММИТА, на который смотрит
         # рецепт. Тег релиза указывает на этот самый «release: v…» коммит, а
