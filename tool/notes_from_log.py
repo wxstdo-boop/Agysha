@@ -18,11 +18,13 @@ TRAILERS = ("co-authored-by:", "signed-off-by:", "reviewed-by:", "change-id:",
 # Служебные правки: инструменты сборки, заметки о релизах, проверки на сервере.
 # Пользователь их не видит, а в «Что нового» они превращаются в пункт ни о чём.
 SERVICE_WORDS = ("патчноут", "заметк", "changelog", "release note", "workflow",
-                 "ship.yml", "ci:", "скрипт", "тест")
+                 "ship.yml", "ci:")
 
 
 def main() -> int:
     raw = sys.stdin.read()
+    skipped = []
+    printed = 0
     for record in raw.split("\x1e"):
         record = record.strip("\n")
         if not record.strip():
@@ -35,7 +37,13 @@ def main() -> int:
         if not subject or low.startswith(("checkpoint", "release:", "wip", "revert \"")):
             continue
         if any(word in low for word in SERVICE_WORDS):
+            # Служебный заголовок пропускаем, но помним: если других не
+            # осталось, лучше показать его, чем выпустить заметку без единого
+            # пункта — тогда ship.yml подставляет «Обновление и мелкие
+            # улучшения», и релиз снова выглядит шаблоном.
+            skipped.append(subject)
             continue
+        printed += 1
         print("- " + subject)
         # Только первый абзац тела: остальные — обычно разбор по пунктам,
         # и в заметке они превращаются в простыню на четыреста слов.
@@ -71,6 +79,8 @@ def main() -> int:
         text = " ".join(prose).strip()
         if text:
             print("  " + text)
+    if printed == 0 and skipped:
+        print("- " + skipped[0])
     return 0
 
 
