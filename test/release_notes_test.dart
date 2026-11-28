@@ -180,8 +180,10 @@ void main() {
     expect(out, isNot(contains('Спасибо, что ты с нами')));
     expect(
       out.trimRight(),
-      endsWith('Ставится поверх: данные, вход и настройки остаются на месте.'),
+      endsWith('кнопка заедала'),
+      reason: 'тело заканчивается последним пунктом, без общей подписи',
     );
+    expect(out, isNot(contains('Ставится поверх')));
 
     final newAt = out.indexOf('**✨ Новое**');
     final polishAt = out.indexOf('**🫧 Плавнее и приятнее**');

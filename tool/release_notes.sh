@@ -445,5 +445,4 @@ for key in ("new", "polish", "fix"):
         print("- " + item["emoji"] + " " + item["text"])
     print("")
 
-print("Ставится поверх: данные, вход и настройки остаются на месте.")
 ' "$@" || true
