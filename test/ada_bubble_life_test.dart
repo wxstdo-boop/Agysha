@@ -60,9 +60,9 @@ void main() {
       reason: 'вход идёт выдохом альфы, а не вспышкой',
     );
     expect(
-      src.contains('reverseDuration: const Duration(milliseconds: 200)'),
+      src.contains('reverseDuration: const Duration(milliseconds: 320)'),
       isTrue,
-      reason: 'выход короче входа: приложение ждёт его перед чатом',
+      reason: 'выход не короче входа: раньше он обрывался на 200 мс',
     );
     expect(
       src.contains('0.86 + 0.14 * eased'),

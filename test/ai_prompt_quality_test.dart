@@ -244,4 +244,36 @@ void main() {
       );
     }
   });
+
+  test('ответ на грубость выбирает тон и не повторяется', () {
+    // «Заткнись» получает ответ про «помолчи», а не дежурное «иди ты».
+    // Семь вызовов подряд обходят весь пул: заодно видно, что каждая
+    // реплика с матом и ни одна не повторяется сразу.
+    final lines = <String>[];
+    for (var i = 0; i < 7; i++) {
+      final line = AiGuideService.snapBackForTesting('заткнись, достала');
+      expect(line, isNotNull);
+      lines.add(line!);
+    }
+    for (var i = 0; i < lines.length; i++) {
+      expect(
+        lines[i],
+        matches(RegExp(r'(бля|хули|хуй|ёб|охуе|нахуй|пошёл|пшёл|мразь)')),
+        reason: 'реплика без мата: ${lines[i]}',
+      );
+      if (i > 0) expect(lines[i], isNot(lines[i - 1]));
+    }
+    // Длинная тирада с оскорблением без задачи тоже получает ответ.
+    expect(
+      AiGuideService.snapBackForTesting(
+        'ты дегенерат ебучий, хули ты это сделать не можешь?',
+      ),
+      isNotNull,
+    );
+    // Отрицание — не оскорбление.
+    expect(
+      AiGuideService.snapBackForTesting('ты не дурак, всё нормально'),
+      isNull,
+    );
+  });
 }

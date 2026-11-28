@@ -1051,7 +1051,8 @@ Future<_StartupState> _loadStartupState() async {
     // окно на старте, если режим «в окне» выключен.
     unawaited(() async {
       try {
-        await closeAdaOverlay();
+        // Не гасим окно кадром: пузырь должен раствориться даже здесь.
+        await fadeOutAndCloseAdaOverlay();
       } catch (_) {}
     }());
   }
@@ -1482,13 +1483,13 @@ void _openAdaFromBubble() {
   attempt();
   // А пузырь параллельно плавно растворяется: резкое исчезновение в
   // момент подъёма приложения читалось как мигание. Пауза = reverse пузыря
-  // (200 мс) плюс кадр запаса: окно закрывается уже погасшим, но не висит
-  // прозрачным поверх выезжающего чата лишние 200 мс, как раньше.
+  // (320 мс) плюс запас на доставку команды между движками: окно закрывается
+  // уже полностью погасшим, а не обрывается на последних кадрах фейда.
   unawaited(() async {
     try {
       await syncOverlayState({'cmd': 'fade_out'});
     } catch (_) {}
-    await Future<void>.delayed(const Duration(milliseconds: 210));
+    await Future<void>.delayed(const Duration(milliseconds: 360));
     try {
       await closeAdaOverlay();
     } catch (_) {}
@@ -2755,7 +2756,9 @@ class AgyshaAppState extends State<AgyshaApp>
     // Вернулись в приложение, а «в окне» уже выключено — закрываем
     // системное окно Ады, если оно пережило уход в фон. Иначе оно висит
     // поверх и глотает касания (таблетка разделов).
-    if (!aiFloating.value && !kIsWeb) unawaited(closeAdaOverlay());
+    if (!aiFloating.value && !kIsWeb) {
+      unawaited(fadeOutAndCloseAdaOverlay());
+    }
     // В фоне тики таймеров замораживаются — при возврате пересчитываем
     // остаток по стенным часам, чтобы счётчик не отставал.
     TimerService().refreshFromClock();

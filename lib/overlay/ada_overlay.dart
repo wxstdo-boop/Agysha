@@ -121,7 +121,7 @@ class _AdaBubbleState extends State<_AdaBubble>
   late final AnimationController _appear = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 320),
-    reverseDuration: const Duration(milliseconds: 200),
+    reverseDuration: const Duration(milliseconds: 320),
     value: 1,
   );
 
