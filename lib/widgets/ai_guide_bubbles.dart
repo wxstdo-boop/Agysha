@@ -893,17 +893,9 @@ class _QuickChips extends StatelessWidget {
         itemBuilder: (context, i) {
           if (i < leadCount) return leading[i];
           final (label, template, chipIcon) = chips[i - leadCount];
-          // По-русски подсказка показывает саму команду целиком и с заглавной
-          // буквы — «Создай привычку», а не «Привычка»: человек видит ровно
-          // тот текст, который окажется в поле ввода. В других языках
-          // оставляем короткую переведённую подпись.
-          final isRu =
-              Localizations.maybeLocaleOf(context)?.languageCode == 'ru';
-          final shown = isRu
-              ? (template.endsWith(' на')
-                    ? template.substring(0, template.length - 3)
-                    : template)
-              : label;
+          // Кнопки остаются короткими («Привычка», «Задача»); в поле ввода
+          // уходит команда с заглавной буквы — «Создай привычку».
+          final shown = label;
           // Каскад появления + «вдавливание» при нажатии: раньше чипы были
           // абсолютно статичными — ни входа, ни отклика на тап.
           return StaggerIn(
@@ -913,7 +905,12 @@ class _QuickChips extends StatelessWidget {
               child: GestureDetector(
                 onTap: () {
                   Haptics.select();
-                  onTap(template);
+                  // Даже если шаблон когда-то напишут со строчной, в поле
+                  // он попадёт с заглавной: «Создай привычку», не «создай».
+                  final command = template.isEmpty
+                      ? template
+                      : template[0].toUpperCase() + template.substring(1);
+                  onTap(command);
                 },
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),

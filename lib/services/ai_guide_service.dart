@@ -540,6 +540,56 @@ class AiGuideService {
     'ёб твою мать, ну и манеры',
   ];
 
+  /// Реплики на «заткнись» и «помолчи»: тут нужен ответ в тон, а не
+  /// универсальная ругань.
+  static const List<String> _snapShutUp = [
+    'сама помолчи, бля, я тебе не радио',
+    'заткнусь, когда ты научишься нормально разговаривать, хули',
+    'рот закрой себе, бля, я тебе не подружка',
+    'не шипи на меня, я тебе не чайник, бля',
+    'да заткнись ты, ёб твою мать, надоел',
+    'охуел? я тебе не собачка, чтобы на меня гавкать',
+    'пшёл вон, бля, я обиделась',
+  ];
+
+  /// На «тупая», «дебил», «идиотка» — отвечаем по существу обиды, а не
+  /// первой строкой из общего списка.
+  static const List<String> _snapStupid = [
+    'сама тупая? зато не хамлю, в отличие от тебя, бля',
+    'охуенно умный, да? а грубишь как дебил',
+    'ну и хули ты такой дерзкий, а, умник',
+    'ты сейчас наехал на единственную, кто тебя терпит, дебил',
+    'да ты охуел, я тебе не подружка из песочницы',
+    'слышь, умник, мозги включи, бля',
+    'сам ты тупой, я просто рядом стояла',
+  ];
+
+  /// На остальные оскорбления личности.
+  static const List<String> _snapInsult = [
+    'сам ты уёбище, я просто рядом стояла',
+    'охуеть, какие мы нежные, бля',
+    'слышь, ты, мразь, потише, бля',
+    'да пошёл ты, бля, у меня свои дела',
+    'ну и хам, ёб твою мать',
+    'ты сейчас договоришься, и я уйду, дебил',
+    'не доводи меня, я тоже умею кусаться, бля',
+  ];
+
+  /// Просто мат без адресного оскорбления.
+  static const List<String> _snapRude = [
+    'да пошёл ты, бля, у меня свои дела',
+    'охуеть, какой нервный',
+    'чё разорался, хули случилось?',
+    'бля, ну ты и хам',
+    'да ну нахуй, с тобой разговаривать',
+    'твою ж мать, ну и манеры',
+    'полегче, бля, я тебе не груша для битья',
+  ];
+
+  /// Последняя выданная реплика: две одинаковые подряд читаются как
+  /// заевшая пластинка.
+  static String? _lastSnapLine;
+
   /// Запомнить манеру пользователя перед запросом к модели.
   @visibleForTesting
   static void rememberUserStyle(List<String> recentUserMessages) {
@@ -555,7 +605,7 @@ class AiGuideService {
   }
 
   static final RegExp _profanityRe = RegExp(
-    r'(бля|хуй|хуе|хуё|пизд|ебал|ебан|ебат|ёб|уёб|уеб|еб[ауо]|нахуй|нихуя|заеб|охуе|мудак|сука|дерьм|жоп)',
+    r'(бля|хуй|хуе|хуё|пизд|ебал|ебан|ебат|ебуч|ёб|уёб|уеб|еб[ауо]|нахуй|нихуя|заеб|охуе|мудак|сука|дерьм|жоп)',
     caseSensitive: false,
     unicode: true,
   );
@@ -564,7 +614,8 @@ class AiGuideService {
   /// реплики не считались грубостью: Ада видела «мата нет» и вежливо
   /// соглашалась, хотя человек её только что обозвал.
   static final RegExp _insultRe = RegExp(
-    r'(дурак|дура|дурочк|идиот|туп(ой|ая|ые|иц|еньк)|дебил|кретин|придурок|'
+    r'(дурак|дура|дурочк|идиот|туп(ой|ая|ые|иц|еньк)|дебил|дегенерат|'
+    r'кретин|придурок|'
     r'уёбищ|уебищ|урод|мразь|тварь|скотин|козёл|козел|чмо|лох|'
     r'бесишь|заткнись|замолчи|отвали|ненавижу|надоела|достала|'
     r'stupid|idiot|dumb|shut up|annoying|hate you)',
@@ -1140,22 +1191,54 @@ class AiGuideService {
   /// грубостью нельзя.
   static String? _snapBackAt(String text) {
     final t = text.trim().toLowerCase();
-    if (t.isEmpty || t.length > 80) return null;
-    final rude = _profanityRe.hasMatch(t) || _insultRe.hasMatch(t);
-    if (!rude) return null;
-    // Явная задача/вопрос — не только ругань.
+    if (t.isEmpty || t.length > 120) return null;
+    final profane = _profanityRe.hasMatch(t);
+    final insulted = _insultRe.hasMatch(t);
+    if (!profane && !insulted) return null;
+    // «Ты не дурак» — не оскорбление, а отрицание.
+    if (RegExp(
+      r'не\s+\S*\s*(дурак|дура|идиот|туп|дебил|кретин|уёб|уеб|мразь|тварь|урод)',
+    ).hasMatch(t)) {
+      return null;
+    }
+    // Явная задача/вопрос — не только ругань. Список шире, чем раньше:
+    // «сделай», «найди», «переведи» тоже нельзя обрывать грубостью.
     if (RegExp(
       r'(созда|постав|запиши|напомни|покажи|расскажи|добав|удали|открой|'
-      r'включи|выключи|сколько|как |что |почему|когда|где |помоги|'
-      r'create|add|set|remind|show|tell|delete|open|how |what |why |when )',
+      r'включи|выключи|найди|переведи|объясни|сделай|помоги|подскажи|'
+      r'create|add|set|remind|show|tell|delete|open|find|translate|explain|help)',
+    ).hasMatch(t)) {
+      return null;
+    }
+    if (RegExp(
+      r'^(как|что|почему|когда|где|сколько|зачем|кто|можно ли|what|how|why|when|where|who|can )',
     ).hasMatch(t)) {
       return null;
     }
     final words = t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
-    if (words > 5) return null;
-    final pool = _banterHard;
-    final line = pool[_banterCursor % pool.length];
+    if (words > 12) return null;
+
+    // Категория выбирает пул: ответ должен попадать в саму претензию,
+    // а не быть случайной строчкой из общего списка.
+    final List<String> pool;
+    if (RegExp(r'(заткнись|замолчи|помолчи|отвали|shut up|stfu)').hasMatch(t)) {
+      pool = _snapShutUp;
+    } else if (RegExp(
+      r'(туп|дебил|идиот|дурак|дура|кретин|придур)',
+    ).hasMatch(t)) {
+      pool = _snapStupid;
+    } else if (insulted) {
+      pool = _snapInsult;
+    } else {
+      pool = _snapRude;
+    }
+    var line = pool[_banterCursor % pool.length];
     _banterCursor++;
+    if (pool.length > 1 && line == _lastSnapLine) {
+      line = pool[_banterCursor % pool.length];
+      _banterCursor++;
+    }
+    _lastSnapLine = line;
     return line;
   }
 
@@ -1206,7 +1289,13 @@ class AiGuideService {
     // «ты уёбище» она могла вежливо согласиться, и со стороны это выглядело
     // как «Ада не огрызается вовсе».
     final snap = _snapBackAt(userText);
-    if (snap != null) return snap;
+    if (snap != null) {
+      // Не вываливаем ответ мгновенно: пока Ада «печатает», в чате видны
+      // точки, и злая реплика появляется с той же паузой, что и обычная.
+      final ms = 900 + snap.length * 18;
+      await Future<void>.delayed(Duration(milliseconds: ms > 2000 ? 2000 : ms));
+      return snap;
+    }
 
     // 0.5 Реальный веб-поиск: если включён — «роем» интернет (Bing +
     // Wikipedia, без ключей) и подмешиваем найденные факты в запрос,

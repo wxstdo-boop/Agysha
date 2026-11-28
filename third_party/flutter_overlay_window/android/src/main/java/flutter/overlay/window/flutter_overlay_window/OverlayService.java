@@ -247,8 +247,16 @@ public class OverlayService extends Service implements View.OnTouchListener {
             int h = displaymetrics.heightPixels;
             szWindow.set(w, h);
         }
-        int dx = startX == OverlayConstants.DEFAULT_XY ? 0 : startX;
-        int dy = startY == OverlayConstants.DEFAULT_XY ? -statusBarHeightPx() : startY;
+        // Стартовую позицию ставим в LayoutParams ДО addView. Раньше окно
+        // сначала появлялось в (0,0), а следующим кадром moveOverlay
+        // перекладывал его к сохранённому краю — это и был рывок «дёрнулся
+        // и только потом встал на место», особенно заметный справа.
+        final int initialX = startX == OverlayConstants.DEFAULT_XY
+                ? 0
+                : clampToScreenX(dpToPxF(startX), dpToPx(WindowSetup.width));
+        final int initialY = startY == OverlayConstants.DEFAULT_XY
+                ? -statusBarHeightPx()
+                : clampToScreenY(dpToPxF(startY), dpToPx(WindowSetup.height));
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 // ВАЖНО: стартовое окно тоже конвертируем dp→px, как и в
                 // resizeOverlay. Раньше showOverlay(300×520) создавал окно
@@ -256,8 +264,8 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 // мини-чат был крошечным: «пара букв и всё сжато».
                 WindowSetup.width == -1999 ? -1 : dpToPx(WindowSetup.width),
                 WindowSetup.height != -1999 ? dpToPx(WindowSetup.height) : screenHeight(),
-                0,
-                -statusBarHeightPx(),
+                initialX,
+                initialY,
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE,
                 // БЕЗ FLAG_LAYOUT_INSET_DECOR: при фокусе и открытой клавиатуре
                 // этот флаг заставляет систему «ужать» окно по IME-инсетам,
@@ -293,7 +301,14 @@ public class OverlayService extends Service implements View.OnTouchListener {
             stopSelfResult(startId);
             return START_NOT_STICKY;
         }
-        moveOverlay(dx, dy, null);
+        // Стартовая позиция уже в params: второй layout на первом кадре не
+        // нужен (именно он давал видимый рывок). Синхронизируем только
+        // внутреннее состояние, чтобы драг и снап стартовали с этого места.
+        pendingMoveX = initialX;
+        pendingMoveY = initialY;
+        dragPositionX = initialX;
+        dragPositionY = initialY;
+        lastYPosition = initialY;
         // Окно прозрачное: до первого кадра Flutter в нём ничего не
         // нарисовано, а сам пузырь проявляет Dart (выдох альфы и масштаба).
         // Поэтому альфу окна ставим сразу: любая задержка здесь и была тем

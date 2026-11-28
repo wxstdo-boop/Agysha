@@ -66,7 +66,7 @@ Future<void> disableAdaFloating() async {
 ///
 /// Единственный путь закрытия: снятие флага `aiFloating` вызывает слушатель
 /// в main.dart, а он раньше закрывал окно сразу — пузырь пропадал кадром,
-/// не успев доиграть 200-мс затухание. Теперь и слушатель, и
+/// не успев доиграть 320-мс затухание. Теперь и слушатель, и
 /// [disableAdaFloating] идут сюда; повторный вызов во время затухания
 /// игнорируется, чтобы два закрытия не спорили за окно.
 bool _adaOverlayClosing = false;
@@ -79,7 +79,7 @@ Future<void> fadeOutAndCloseAdaOverlay() async {
       try {
         await syncOverlayState({'cmd': 'fade_out'});
       } catch (_) {}
-      await Future<void>.delayed(const Duration(milliseconds: 210));
+      await Future<void>.delayed(const Duration(milliseconds: 360));
     }
   } catch (_) {
   } finally {
