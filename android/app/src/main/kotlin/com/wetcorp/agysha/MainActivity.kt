@@ -15,6 +15,10 @@ import android.provider.MediaStore
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
+import android.view.Surface
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
@@ -36,6 +40,7 @@ class MainActivity : AudioServiceActivity() {
     private val CHANNEL = "com.wetcorp.agysha/alarm_payload"
     private val HAPTICS_CHANNEL = "com.wetcorp.agysha/haptics"
     private val LAUNCH_CHANNEL = "com.wetcorp.agysha/launch"
+    private val DISPLAY_CHANNEL = "com.wetcorp.agysha/display"
     private val LIFECYCLE_PREFS = "agysha_lifecycle"
     private val TASK_CLOSED_KEY = "task_closed"
     private var methodChannel: MethodChannel? = null
@@ -195,6 +200,7 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         AlarmSchedulerPlugin.registerWith(flutterEngine, applicationContext)
         registerUpdaterChannel(flutterEngine)
+        registerDisplayChannel(flutterEngine)
 
         // Канал «подняли тапом по пузырю». Dart либо получает команду
         // сразу, либо забирает флаг на старте — метка из intent'а не
@@ -1427,6 +1433,75 @@ class MainActivity : AudioServiceActivity() {
         if (intent.getBooleanExtra("boot_completed", false)) {
             maybeNotifyBootReschedule()
         }
+    }
+
+    /**
+     * Частота обновления для окна приложения.
+     *
+     * Экран телефона 120-герцовый, но кадр при 120 Гц — это 8.3 мс, а сцена
+     * Agysha (прозрачные экраны + живой фон + панели с тенями) на слабом GPU
+     * растрируется 8-11 мс. Замер владельца: темп 8.3 мс при бюджете 8.4,
+     * растр ср 5.6, но каждый третий кадр 8.4-11.4 → 16.7% тормознувших.
+     * Ровные 60 кадров в секунду (бюджет 16.6 мс) тот же телефон держит без
+     * провалов, поэтому просим систему отдавать этому окну 60 Гц через
+     * `Surface.setFrameRate`. Это подсказка компоновщику, а не запрет:
+     * где система её не поддерживает — вызов просто ничего не меняет.
+     */
+    private fun registerDisplayChannel(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DISPLAY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setFrameRate" -> {
+                        val fps = call.argument<Int>("fps") ?: 60
+                        // Поверхность появляется не мгновенно: пробуем сразу,
+                        // затем ещё дважды — к этому времени кадр уже есть.
+                        val ok = applySurfaceFrameRate(fps)
+                        if (!ok) {
+                            window.decorView.postDelayed({ applySurfaceFrameRate(fps) }, 400)
+                            window.decorView.postDelayed({ applySurfaceFrameRate(fps) }, 1600)
+                        }
+                        result.success(ok)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /**
+     * Ставит подсказку частоты на поверхность Flutter.
+     *
+     * `Surface.setFrameRate` есть с Android 11 (API 30); ниже — молча
+     * выходим, там экраны и так 60 Гц. `FIXED_SOURCE` означает «источник
+     * рисует ровно с этой частотой» — именно то, что нужно: ровный шаг
+     * вместо качелей 60↔120.
+     */
+    private fun applySurfaceFrameRate(fps: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        return try {
+            val surfaceView = findSurfaceView(window.decorView) ?: return false
+            val surface = surfaceView.holder.surface
+            if (!surface.isValid) return false
+            surface.setFrameRate(
+                fps.toFloat(),
+                Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+            )
+            true
+        } catch (e: Exception) {
+            Log.e("MainActivity", "setFrameRate failed: $e")
+            false
+        }
+    }
+
+    /** Поверхность Flutter лежит внутри декора: ищем её обходом дерева. */
+    private fun findSurfaceView(view: View?): SurfaceView? {
+        if (view is SurfaceView) return view
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findSurfaceView(view.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
     }
 
     private fun cancelAlarmNotifications() {
