@@ -17,34 +17,14 @@ class _Vsync extends TickerProvider {
 }
 
 void main() {
-  testWidgets('между тиками кадр не запрошен', (tester) async {
-    final c = AnimationController(
-      vsync: FpsCapVsync(const _Vsync(), fps: 60),
-      duration: const Duration(milliseconds: 1000),
-    );
-    addTearDown(c.dispose);
-    c.repeat();
-
-    // Первый тик задаёт точку отсчёта: значение ещё 0.
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(c.value, greaterThan(0), reason: 'цикл обязан идти');
-    expect(
-      tester.binding.hasScheduledFrame,
-      isFalse,
-      reason: 'после тика тикер молчит — иначе движок рисует вхолостую',
-    );
-
-  });
-
-  testWidgets('декор идёт ровным шагом ~60 fps, а не реже', (tester) async {
-    // Раньше здесь стояло обратное: декоративный цикл обязан был идти
-    // РЕЖЕ частого (раз в 3–6 кадров). Замер показал, что это лечило не то:
-    // кадры всё равно запрашивались каждый vsync, а когда кадры пошли редко
-    // и неравномерно, бюджет замера откатился к 8.3 мс, GPU сбросил частоту,
-    // и каждый кадр стал дороже (ср 7.7 → 10.0 мс). Теперь шаг ровный и
-    // общий: два тика подряд — два заметных приращения.
+  testWidgets('декор тикает на границе кадров экрана, а не по таймеру', (
+    tester,
+  ) async {
+    // Раньше часы декора шли `Timer.periodic(15.6 мс)`. Таймер не знает, где
+    // проходит vsync: пробуждение ложилось то за 1 мс до кадра, то через
+    // 7 мс после, кадр уезжал на тик позже — и движение дёргалось при любой
+    // частоте экрана. Теперь часы идут по кадрам, и на 60-герцовом экране
+    // декор двигается КАЖДЫЙ кадр.
     final loop = AnimationController(
       vsync: AmbientVsync(const _Vsync()),
       duration: const Duration(milliseconds: 1000),
@@ -52,13 +32,52 @@ void main() {
     addTearDown(loop.dispose);
     loop.repeat();
 
-    await tester.pump(const Duration(milliseconds: 16));
-    final v1 = loop.value;
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(
-      loop.value,
-      isNot(v1),
-      reason: 'декор тикает каждый шаг часов, а не раз в несколько кадров',
+    final before = debugThrottledTicks;
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final ticks = debugThrottledTicks - before;
+    expect(ticks, greaterThanOrEqualTo(4), reason: 'почти каждый кадр — тик');
+    expect(loop.value, greaterThan(0), reason: 'цикл идёт');
+  });
+
+  testWidgets('на 120 Гц декор идёт каждый второй кадр', (tester) async {
+    final loop = AnimationController(
+      vsync: AmbientVsync(const _Vsync()),
+      duration: const Duration(milliseconds: 1000),
     );
+    addTearDown(loop.dispose);
+    loop.repeat();
+
+    final before = debugThrottledTicks;
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    final ticks = debugThrottledTicks - before;
+    expect(
+      ticks,
+      lessThanOrEqualTo(4),
+      reason: 'шаг часов 15.6 мс на 8-миллисекундных кадрах — половина кадров',
+    );
+    expect(ticks, greaterThanOrEqualTo(2), reason: 'но не реже');
+  });
+
+  testWidgets('тикер декора останавливается, когда петель не осталось', (
+    tester,
+  ) async {
+    final c = AnimationController(
+      vsync: FpsCapVsync(const _Vsync(), fps: 30),
+      duration: const Duration(milliseconds: 1000),
+    );
+    c.repeat();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 32));
+    }
+    c.stop();
+    c.dispose();
+    // Часы снимают себя с кадров, когда последняя петля остановилась: иначе
+    // движок продолжал бы просить кадры в простое.
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }
