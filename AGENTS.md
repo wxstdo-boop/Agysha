@@ -32,8 +32,8 @@ adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 `Ag`/`kAg`), идентификаторах хранилища (`agysha-json-v1`,
 `agysha_database_key_v1`, `agysha_recovery_*`), именах каналов уведомлений
 (`agysha_alarm`, `agysha_rc`, `agysha_main`), именах APK-ассетов
-(`Agysha-<ver>-<abi>.apk`), keystore (`agysha-release.jks`, alias `agysha`,
-`CN=Agysha`).
+(`Agysha-<ver>-<abi>.apk`), keystore (`agysha-release.jks`, alias `agysha`;
+сертификат внутри остался `CN=Keramika` — сверять по отпечатку, не по CN).
 
 Исключение — обратная совместимость хранилища в `lib/services/json_file.dart`:
 константы `_legacyFormat`/`_legacyKeyName` (`keramika-json-v1`,
@@ -143,13 +143,14 @@ from `test/section_pill_transition_test.dart`.
 релизов нет).
 
 Keystore проекта: `agysha-release.jks`, alias `agysha`, сертификат
-`CN=Agysha` (PKCS12, несмотря на расширение `.jks`). В рабочем дереве его
+`CN=Keramika` (PKCS12, несмотря на расширение `.jks`; CN не переименовывали,
+чтобы не менять подпись). В рабочем дереве его
 нет — он в `.gitignore` и должен лежать только локально у владельца и в
 секретах репозитория.
 
 Отпечаток для сверки подписи (должен совпасть у собранного APK):
 `4B:48:38:78:6F:5D:00:29:75:F4:51:B2:C9:6B:62:91:5D:74:1D:49:0D:24:F3:D6:9F:3A:0A:F0:45:4E:12:1D`
-(CN=Agysha, действует до 2053-12-13).
+(CN=Keramika, действует до 2053-12-13; проверено на `v1.6.420+45496`).
 
 ### Релизная цепочка: кто кого страхует
 
