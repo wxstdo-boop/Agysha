@@ -15,10 +15,6 @@ import android.provider.MediaStore
 import android.os.Handler
 import android.os.Looper
 import android.os.VibrationEffect
-import android.view.Surface
-import android.view.SurfaceView
-import android.view.View
-import android.view.ViewGroup
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
@@ -40,7 +36,6 @@ class MainActivity : AudioServiceActivity() {
     private val CHANNEL = "com.wetcorp.agysha/alarm_payload"
     private val HAPTICS_CHANNEL = "com.wetcorp.agysha/haptics"
     private val LAUNCH_CHANNEL = "com.wetcorp.agysha/launch"
-    private val DISPLAY_CHANNEL = "com.wetcorp.agysha/display"
     private val LIFECYCLE_PREFS = "agysha_lifecycle"
     private val TASK_CLOSED_KEY = "task_closed"
     private var methodChannel: MethodChannel? = null
@@ -200,7 +195,6 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         AlarmSchedulerPlugin.registerWith(flutterEngine, applicationContext)
         registerUpdaterChannel(flutterEngine)
-        registerDisplayChannel(flutterEngine)
 
         // Канал «подняли тапом по пузырю». Dart либо получает команду
         // сразу, либо забирает флаг на старте — метка из intent'а не
@@ -1403,14 +1397,6 @@ class MainActivity : AudioServiceActivity() {
         } catch (e: Exception) {
             Log.e("MainActivity", "appIsResumed failed: $e")
         }
-        // Система сбрасывает и режим экрана, и подсказку частоты после сна
-        // или переключения приложений: повторяем на каждом возврате.
-        try {
-            applyDisplayMode(60)
-            applySurfaceFrameRate(60)
-        } catch (e: Exception) {
-            Log.e("MainActivity", "re-apply frame rate failed: $e")
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1441,110 +1427,6 @@ class MainActivity : AudioServiceActivity() {
         if (intent.getBooleanExtra("boot_completed", false)) {
             maybeNotifyBootReschedule()
         }
-    }
-
-    /**
-     * Частота обновления для окна приложения.
-     *
-     * Экран телефона 120-герцовый, но кадр при 120 Гц — это 8.3 мс, а сцена
-     * Agysha (прозрачные экраны + живой фон + панели с тенями) на слабом GPU
-     * растрируется 8-11 мс. Замер владельца: темп 8.3 мс при бюджете 8.4,
-     * растр ср 5.6, но каждый третий кадр 8.4-11.4 → 16.7% тормознувших.
-     * Ровные 60 кадров в секунду (бюджет 16.6 мс) тот же телефон держит без
-     * провалов, поэтому просим систему отдавать этому окну 60 Гц через
-     * `Surface.setFrameRate`. Это подсказка компоновщику, а не запрет:
-     * где система её не поддерживает — вызов просто ничего не меняет.
-     */
-    private fun registerDisplayChannel(flutterEngine: FlutterEngine) {
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DISPLAY_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "setFrameRate" -> {
-                        val fps = call.argument<Int>("fps") ?: 60
-                        // Два независимых механизма, потому что одного мало:
-                        // подсказку `Surface.setFrameRate` HyperOS/Realme
-                        // игнорирует (замер владельца остался 120 Гц), а
-                        // смена режима экрана — это уже выбор самой частоты,
-                        // её прошивки уважают.
-                        val hint = applySurfaceFrameRate(fps)
-                        val mode = applyDisplayMode(fps)
-                        // Поверхность появляется не мгновенно: пробуем сразу,
-                        // затем ещё дважды — к этому времени кадр уже есть.
-                        if (!hint) {
-                            window.decorView.postDelayed({ applySurfaceFrameRate(fps) }, 400)
-                            window.decorView.postDelayed({ applySurfaceFrameRate(fps) }, 1600)
-                        }
-                        result.success(hint || mode)
-                    }
-                    else -> result.notImplemented()
-                }
-            }
-    }
-
-    /**
-     * Ставит подсказку частоты на поверхность Flutter.
-     *
-     * `Surface.setFrameRate` есть с Android 11 (API 30); ниже — молча
-     * выходим, там экраны и так 60 Гц. `FIXED_SOURCE` означает «источник
-     * рисует ровно с этой частотой» — именно то, что нужно: ровный шаг
-     * вместо качелей 60↔120.
-     */
-    private fun applySurfaceFrameRate(fps: Int): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
-        return try {
-            val surfaceView = findSurfaceView(window.decorView) ?: return false
-            val surface = surfaceView.holder.surface
-            if (!surface.isValid) return false
-            surface.setFrameRate(
-                fps.toFloat(),
-                Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
-            )
-            true
-        } catch (e: Exception) {
-            Log.e("MainActivity", "setFrameRate failed: $e")
-            false
-        }
-    }
-
-    /**
-     * Грубый, но работающий способ: переключить сам экран на режим ~60 Гц.
-     *
-     * `preferredDisplayModeId` — это выбор одного из поддерживаемых режимов
-     * дисплея, его компоновщик применяет к развёртке, пока окно на экране.
-     * В отличие от per-surface подсказки, которую прошивки Xiaomi/Realme
-     * часто не слушают, смену режима они применяют честно. Берём режим с
-     * частотой, ближайшей к запрошенной; если такого нет — ничего не делаем.
-     */
-    private fun applyDisplayMode(fps: Int): Boolean {
-        return try {
-            @Suppress("DEPRECATION")
-            val display = windowManager.defaultDisplay ?: return false
-            @Suppress("DEPRECATION")
-            val best = display.supportedModes
-                .filter { kotlin.math.abs(it.refreshRate - fps) <= 5f }
-                .minByOrNull { kotlin.math.abs(it.refreshRate - fps) }
-                ?: return false
-            val attrs = window.attributes
-            if (attrs.preferredDisplayModeId == best.modeId) return true
-            attrs.preferredDisplayModeId = best.modeId
-            window.attributes = attrs
-            true
-        } catch (e: Exception) {
-            Log.e("MainActivity", "applyDisplayMode failed: $e")
-            false
-        }
-    }
-
-    /** Поверхность Flutter лежит внутри декора: ищем её обходом дерева. */
-    private fun findSurfaceView(view: View?): SurfaceView? {
-        if (view is SurfaceView) return view
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                val found = findSurfaceView(view.getChildAt(i))
-                if (found != null) return found
-            }
-        }
-        return null
     }
 
     private fun cancelAlarmNotifications() {
