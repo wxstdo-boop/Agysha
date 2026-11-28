@@ -356,6 +356,97 @@ void main() {
     expect(out, contains('Вторая строка того же абзаца.'));
     expect(out, isNot(contains('Разбор по пунктам')));
   }, skip: skipWithoutBash);
+
+  test('подпись коммита не становится подробностью пункта', () {
+    // Живой случай: у v1.6.408 тело коммита состояло из одного трейлера, и в
+    // релизе под пунктом стояло «Co-authored-by: Wetidom <…>».
+    const input = '''
+- Плавность: декор идёт ровным шагом
+  Co-authored-by: Wetidom <users.noreply.gitlab.com>
+''';
+    final out = filterArgs(input, '--sections');
+    expect(out, isNot(contains('Co-authored')));
+    expect(out, isNot(contains('noreply')));
+    expect(out, isNot(contains('@')));
+    expect(out, isNot(contains('<')));
+  }, skip: skipWithoutBash);
+
+  test('незаконченная фраза тела не приезжает обрубком', () {
+    // Раньше из тела брали первые триста знаков и ставили многоточие, и
+    // заметка v1.6.406 кончалась «…» посреди перечисления. Теперь берём
+    // только целые предложения — пункт остаётся без пояснения.
+    const input = '''
+- Кузница: полировка пузырей
+  Наклон только по глубине и мягкое сглаживание,
+  ещё пара слов про то, чего не случилось
+''';
+    final out = filterArgs(input, '--sections');
+    expect(out, isNot(contains('…')));
+    expect(out, contains('Кузница'));
+  }, skip: skipWithoutBash);
+
+  test('пустые скобки от вырезанных имён не остаются в заметке', () {
+    // v1.6.409: «наклон только по глубине (, )» — после вырезки имени
+    // класса в скобках осталась одна запятая.
+    const input = '''
+- Кузница: наклон только по глубине (TiltDepthOnly, 0.08), фон не заезжает
+''';
+    final out = filterArgs(input, '--sections');
+    expect(out, isNot(contains('(,')));
+    expect(out, isNot(contains('()')));
+    expect(out, isNot(contains('  ')));
+    expect(out, contains('фон не заезжает'));
+  }, skip: skipWithoutBash);
+
+  test('один и тот же пункт не повторяется в двух формулировках', () {
+    // «Чтобы не повторялось больше»: заголовок и тело приносят одну мысль
+    // разными словами, и она печаталась дважды.
+    const input = '''
+- Плавность: декор идёт ровным шагом
+- Плавность — декор идёт ровным шагом
+''';
+    final out = filterArgs(input, '--sections');
+    final bullets = out
+        .split('\n')
+        .where((l) => l.startsWith('- ') && l.contains('ровным шагом'))
+        .length;
+    expect(bullets, 1);
+  }, skip: skipWithoutBash);
+
+  test('список в теле не подшивается чужими словами к заголовку', () {
+    // Тело-разбор (маркированный список) — не пояснение к заголовку: в
+    // v1.6.406 под пунктом про уголок стояли строки про шумоподавление.
+    final raw = 'Уголок: кайма не заезжает при зажатии\u001f'
+        '- Шумоподавление: наклон с наклоном и плавная подложка.\n'
+        '- Кузница переехала под шумоподавление.\n\u001e';
+    final tmp = File(
+      '${Directory.systemTemp.path}/notes_list_'
+      '${DateTime.now().microsecondsSinceEpoch}_$pid.txt',
+    )..writeAsStringSync(raw);
+    final res = Process.runSync(
+      'bash',
+      [
+        '-c',
+        'python3 ${posix(File('tool/notes_from_log.py').path)} < ${posix(tmp.path)} '
+            '| bash ${posix(File('tool/release_notes.sh').path)} --sections',
+      ],
+      stdoutEncoding: utf8,
+    );
+    tmp.deleteSync();
+    expect(res.exitCode, 0);
+    final out = res.stdout as String;
+    expect(out, contains('кайма не заезжает'));
+    expect(out, isNot(contains('переехала')));
+    expect(out, isNot(contains('плавная подложка')));
+  }, skip: skipWithoutBash);
+
+  test('короткая тема не срабатывает внутри другого слова', () {
+    // «ии» — тема Ada; подстрока находилась в «зажатии», и пункт про сплэш
+    // получал персик вместо палитры.
+    const input = '- Сплэш без ореола за авой, кнопка не разъезжается при зажатии\n';
+    final out = filterArgs(input, '--sections');
+    expect(out, isNot(contains('🍑')));
+  }, skip: skipWithoutBash);
 }
 
 /// Проверяет, что `bash` реально запускается.
