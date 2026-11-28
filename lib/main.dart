@@ -876,6 +876,11 @@ Future<void> _precacheLogo() async {
 @pragma('vm:entry-point')
 void overlayMain() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Ровные 60 кадров в секунду: при 120 Гц кадр стоит 8.3 мс, и эта сцена
+  // на слабом GPU в него не всегда влезает (см. [DisplayRate]). Ставим в
+  // самом начале main(): обычный старт идёт через [_startApp], и в ветке
+  // восстановления после сбоя вызов бы не случился вовсе.
+  DisplayRate.install();
   // Инициализируем канал (если Android/iOS)
   if (!kIsWeb) initOverlayChannel();
   // Сигнал от главного приложения: «окно пересоздано — сбросься и
@@ -1247,9 +1252,6 @@ Future<void> _restoreStartupBackup(Map<String, dynamic> backup) async {
   // после сбоя хранилища уже не вызовется, поэтому здесь нужен свой runApp.
   final startup = await _loadStartupState();
   _alarmBootPayload = await _readAlarmBootPayload();
-  // Ровные 60 кадров в секунду: при 120 Гц кадр стоит 8.3 мс, и эта сцена
-  // на слабом GPU в него не всегда влезает (см. [DisplayRate]).
-  DisplayRate.install();
   runApp(
     AgyshaApp(
       initialLocked: startup.hasPin,
