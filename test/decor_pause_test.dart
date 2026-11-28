@@ -90,6 +90,34 @@ void main() {
     expect(decorCoveredByModal.value, isFalse);
   });
 
+  testWidgets('без конца прокрутки декор всё равно оживает', (tester) async {
+    // Был баг: пауза снималась только по `ScrollEndNotification`. Если конец
+    // прокрутки не приходил (список ушёл с экрана вместе с маршрутом, жест
+    // перехватили), флаг висел навсегда — и весь декор, включая значок
+    // отправки, замирал до перезапуска приложения.
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => DecorPauseOnScroll(child: child!),
+        home: ListView.builder(
+          itemCount: 60,
+          itemBuilder: (_, i) => SizedBox(height: 90, child: Text('$i')),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(const Offset(200, 400));
+    await gesture.moveBy(const Offset(0, -120));
+    await tester.pump();
+    expect(decorScrolling.value, isTrue, reason: 'прокрутка идёт');
+    // Отпускаем палец, но кадр прокрутки не завершаем — ждём только тишину.
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(
+      decorScrolling.value,
+      isFalse,
+      reason: 'тишина снимает паузу и без ScrollEndNotification',
+    );
+    await gesture.up();
+  });
+
   testWidgets('прокрутка списка гасит декор и отпускает его после', (
     tester,
   ) async {
