@@ -15,7 +15,6 @@ import '../utils/context_menu.dart';
 import '../utils/snackbar.dart';
 import '../utils/wide_dash_formatter.dart';
 import '../utils/wide_dash_controller.dart';
-import '../widgets/stagger_in.dart';
 import '../widgets/sliding_picker.dart';
 import '../widgets/manual_time_dialog.dart';
 import '../widgets/volumetric_switch.dart';
@@ -591,347 +590,485 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              StaggerIn(
-                index: 0,
-                child: PressScale(
-                  // Плитка времени — плавная отдача-«вдавливание» всей карточки целиком.
-                  pressedScale: 0.94,
-                  // Фон отдачи набирается ПЛАВНО, а не вспышкой: при
-                  // easeOut и 140 мс тинт выходил на полную за первые 30 мс и
-                  // читался мгновенным. Симметричная кривая и 280 мс дают
-                  // мягкое «набухание» под пальцем.
-                  curve: Curves.easeInOutCubic,
-                  releaseCurve: Curves.easeInOutCubic,
-                  duration: const Duration(milliseconds: 280),
-                  releaseDuration: const Duration(milliseconds: 340),
-                  // Ровно та же отдача фона, что у строки «Вибрация»: слой
-                  // ПОВЕРХ карточки, сквозь который видно её собственную
-                  // поверхность. Без него нажатие читалось только сжатием, а
-                  // владелец ждал «такой же фон, как у вибрации» — и чтобы
-                  // фон под ним не глотался (0.07, не плотная заливка).
-                  pressOverlay: pressTintOverlay(
-                    BorderRadius.circular(20),
-                    strength: 0.05,
+              PressScale(
+                // Плитка времени — плавная отдача-«вдавливание» всей карточки целиком.
+                pressedScale: 0.94,
+                // Фон отдачи набирается ПЛАВНО, а не вспышкой: при
+                // easeOut и 140 мс тинт выходил на полную за первые 30 мс и
+                // читался мгновенным. Симметричная кривая и 280 мс дают
+                // мягкое «набухание» под пальцем.
+                curve: Curves.easeInOutCubic,
+                releaseCurve: Curves.easeInOutCubic,
+                duration: const Duration(milliseconds: 280),
+                releaseDuration: const Duration(milliseconds: 340),
+                // Ровно та же отдача фона, что у строки «Вибрация»: слой
+                // ПОВЕРХ карточки, сквозь который видно её собственную
+                // поверхность. Без него нажатие читалось только сжатием, а
+                // владелец ждал «такой же фон, как у вибрации» — и чтобы
+                // фон под ним не глотался (0.07, не плотная заливка).
+                pressOverlay: pressTintOverlay(
+                  BorderRadius.circular(20),
+                  strength: 0.05,
+                ),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
+                  child: Theme(
+                    data: Theme.of(context).copyWith(
+                      splashColor: Colors.transparent,
+                      highlightColor: Colors.transparent,
                     ),
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        splashColor: Colors.transparent,
-                        highlightColor: Colors.transparent,
+                    child: ListTile(
+                      leading: const Icon(Icons.access_time),
+                      title: ClipRect(
+                        // Выбранное время в окне правки плавно «проезжает»
+                        // при смене (как ролик в пикере), а не щёлкает.
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 260),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) =>
+                              SlideTransition(
+                                position: Tween(
+                                  begin: const Offset(0, 0.4),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: FadeTransition(
+                                  opacity: animation,
+                                  child: child,
+                                ),
+                              ),
+                          child: Text(
+                            _time.format(context),
+                            key: ValueKey('alarmedit_${_time.format(context)}'),
+                            style: theme.textTheme.headlineMedium,
+                          ),
+                        ),
                       ),
-                      child: ListTile(
-                        leading: const Icon(Icons.access_time),
-                        title: ClipRect(
-                          // Выбранное время в окне правки плавно «проезжает»
-                          // при смене (как ролик в пикере), а не щёлкает.
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 260),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) =>
-                                SlideTransition(
-                                  position: Tween(
-                                    begin: const Offset(0, 0.4),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: FadeTransition(
-                                    opacity: animation,
-                                    child: child,
+                      subtitle: Text(Translations.tapToChangeOf(context)),
+                      onTap: _pickTime,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        Translations.repeatOf(context),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: List.generate(7, (i) {
+                          final day = i + 1;
+                          final selected = _repeatDays.contains(day);
+                          return _AlarmDayChip(
+                            day: day,
+                            label: dayNames[i],
+                            selected: selected,
+                            onTap: () => _toggleDay(day),
+                          );
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        Translations.wakeUpTaskOf(context),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      ...WakeUpTask.values.map((task) {
+                        final selected = _taskType == task;
+                        IconData icon;
+                        switch (task) {
+                          case WakeUpTask.none:
+                            icon = Icons.notifications_off_outlined;
+                          case WakeUpTask.math:
+                            icon = Icons.calculate_outlined;
+                          case WakeUpTask.pattern:
+                            icon = Icons.touch_app_outlined;
+                          case WakeUpTask.memory:
+                            icon = Icons.psychology_outlined;
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: PressScale(
+                            // Плавная отдача-«вдавливание» выбора типа задачи.
+                            pressedScale: 0.97,
+                            duration: const Duration(milliseconds: 160),
+                            releaseDuration: const Duration(milliseconds: 220),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setState(() => _taskType = task),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 260),
+                                curve: Curves.easeOutCubic,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(16),
+                                  color: selected
+                                      ? theme.colorScheme.primaryContainer
+                                            .withValues(alpha: 0.45)
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: selected
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.outlineVariant
+                                              .withValues(alpha: 0.5),
+                                    width: selected ? 1.5 : 1,
                                   ),
                                 ),
-                            child: Text(
-                              _time.format(context),
-                              key: ValueKey(
-                                'alarmedit_${_time.format(context)}',
+                                child: Row(
+                                  children: [
+                                    Icon(icon, size: 20),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Text(
+                                        Translations.t(task.key, context),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
+                                      transitionBuilder: (child, animation) =>
+                                          ScaleTransition(
+                                            scale: animation,
+                                            child: FadeTransition(
+                                              opacity: animation,
+                                              child: child,
+                                            ),
+                                          ),
+                                      child: selected
+                                          ? Icon(
+                                              Icons.check_circle,
+                                              key: ValueKey(
+                                                'wake_selected_${task.key}',
+                                              ),
+                                              size: 20,
+                                              color: theme.colorScheme.primary,
+                                            )
+                                          : const SizedBox(
+                                              key: ValueKey('wake_unselected'),
+                                              width: 20,
+                                            ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              style: theme.textTheme.headlineMedium,
                             ),
                           ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: SmoothTyping(
+                    controller: _labelCtrl,
+                    builder: (style) => SmoothCaret(
+                      builder: (context, caret) => TextField(
+                        scrollController: caret,
+                        style: style,
+                        cursorOpacityAnimates: true,
+                        magnifierConfiguration:
+                            TextMagnifierConfiguration.disabled,
+                        controller: _labelCtrl,
+                        contextMenuBuilder: minimalContextMenuBuilder,
+                        maxLength: 100,
+                        inputFormatters: [WideDashFormatter()],
+                        enableSuggestions: false,
+                        autocorrect: false,
+                        maxLines: 2,
+                        buildCounter: smoothCharCounterBuilder,
+                        decoration: InputDecoration(
+                          labelText: Translations.labelOf(context),
+                          prefixIcon: const Icon(Icons.label_outline),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 16,
+                          ),
                         ),
-                        subtitle: Text(Translations.tapToChangeOf(context)),
-                        onTap: _pickTime,
                       ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              StaggerIn(
-                index: 1,
+              PressScale(
+                // Строка «Вибрация» — плавная отдача-«вдавливание» всей карточки целиком.
+                pressedScale: 0.94,
+                // Фон отдачи набирается ПЛАВНО, а не вспышкой: при
+                // easeOut и 140 мс тинт выходил на полную за первые 30 мс и
+                // читался мгновенным. Симметричная кривая и 280 мс дают
+                // мягкое «набухание» под пальцем.
+                curve: Curves.easeInOutCubic,
+                releaseCurve: Curves.easeInOutCubic,
+                duration: const Duration(milliseconds: 280),
+                releaseDuration: const Duration(milliseconds: 340),
+                // Card ниже залит непрозрачной поверхностью, поэтому
+                // pressTint под содержимым не виден. Отдача фона — слоем
+                // ПОВЕРХ карточки: под пальцем она темнеет красноватым,
+                // а не только сжимается.
+                pressOverlay: pressTintOverlay(
+                  BorderRadius.circular(20),
+                  strength: 0.05,
+                ),
                 child: Card(
                   clipBehavior: Clip.antiAlias,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          Translations.repeatOf(context),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: List.generate(7, (i) {
-                            final day = i + 1;
-                            final selected = _repeatDays.contains(day);
-                            return _AlarmDayChip(
-                              day: day,
-                              label: dayNames[i],
-                              selected: selected,
-                              onTap: () => _toggleDay(day),
-                            );
-                          }),
-                        ),
-                      ],
+                  child: Theme(
+                    data: Theme.of(context).copyWith(
+                      splashColor: Colors.transparent,
+                      highlightColor: Colors.transparent,
+                    ),
+                    child: ListTile(
+                      title: Text(Translations.vibrateOf(context)),
+                      leading: const Icon(Icons.vibration),
+                      onTap: () => setState(() => _vibrate = !_vibrate),
+                      trailing: VolumetricSwitch(
+                        value: _vibrate,
+                        onChanged: (v) => setState(() => _vibrate = v),
+                        activeColor: Theme.of(context).colorScheme.primary,
+                        semanticLabel: Translations.vibrateOf(context),
+                      ),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              StaggerIn(
-                index: 2,
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          Translations.wakeUpTaskOf(context),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: theme.colorScheme.primary,
+              Card(
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        Translations.soundOf(context),
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: theme.colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 520),
+                        layoutBuilder: (currentChild, previousChildren) =>
+                            Stack(
+                              alignment: Alignment.center,
+                              children: <Widget>[
+                                ...previousChildren,
+                                ?currentChild,
+                              ],
+                            ),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: Tween<double>(
+                              begin: 0.96,
+                              end: 1.0,
+                            ).animate(animation),
+                            child: child,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        ...WakeUpTask.values.map((task) {
-                          final selected = _taskType == task;
-                          IconData icon;
-                          switch (task) {
-                            case WakeUpTask.none:
-                              icon = Icons.notifications_off_outlined;
-                            case WakeUpTask.math:
-                              icon = Icons.calculate_outlined;
-                            case WakeUpTask.pattern:
-                              icon = Icons.touch_app_outlined;
-                            case WakeUpTask.memory:
-                              icon = Icons.psychology_outlined;
-                          }
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: PressScale(
-                              // Плавная отдача-«вдавливание» выбора типа задачи.
-                              pressedScale: 0.97,
+                        child: SlidingPicker<String>(
+                          key: ValueKey(_availableSounds.join('|')),
+                          items: _availableSounds,
+                          selected: _soundName,
+                          height: 84,
+                          // Карточки звуков были заметно уже карточки
+                          // настроек и выглядели «скукоженными»: при 0.6
+                          // в ячейку помещалось меньше половины полосы.
+                          // 0.72 всё ещё читалось как сжатая карточка,
+                          // поэтому 0.86: таблетка почти во всю ширину
+                          // карточки звуков, а соседи выглядывают ровной
+                          // узкой кромкой.
+                          viewportFraction: 0.86,
+                          onChanged: (s) => setState(() => _soundName = s),
+                          itemBuilder: (context, s, selected) {
+                            final isCustom = s == 'Custom';
+                            final displayName =
+                                isCustom && _customSoundPath != null
+                                ? _displaySoundName(_customSoundPath!)
+                                : (isCustom
+                                      ? Translations.t('customSound', context)
+                                      : s);
+                            // Красивая «таблетка» звука: форма ПОСТОЯННА
+                            // (одна толщина обводки, один padding, одна
+                            // весовка шрифта), а выбор проявляется лерпом
+                            // цвета. Выбранная — плоская монотонная заливка
+                            // (без градиента и без свечения-«отсвета»).
+                            final cs = theme.colorScheme;
+                            final selBorder = selected
+                                ? cs.primary.withValues(alpha: 0.85)
+                                : cs.outlineVariant.withValues(alpha: 0.45);
+                            final selFg = selected
+                                ? cs.onPrimaryContainer
+                                : cs.onSurface;
+                            final selIcon = selected
+                                ? cs.primary
+                                : cs.onSurfaceVariant;
+                            // Заливка МОНОТОННАЯ: одна спокойная поверхность
+                            // вместо градиента и без свечения-«отсвета» за
+                            // таблеткой (жалоба «жёсткий отсвет фона»).
+                            // Выбранность читается кромкой и цветом.
+                            final fill = selected
+                                ? cs.primaryContainer
+                                : cs.surfaceContainerHigh;
+                            return PressScale(
+                              // Таблетка звука: не только вдавливание, но и
+                              // наклон под палец с отсветом — раньше она
+                              // только сжималась, и отдача читалась слабо.
+                              pressedScale: 0.93,
+                              maxTiltAngle: 0.22,
+                              pressTint: cs.primary,
+                              pressTintStrength: 0.08,
+                              pressTintRadius: BorderRadius.circular(18),
+                              pressOverlay: pressGloss(
+                                BorderRadius.circular(18),
+                                strength: 0.14,
+                              ),
                               duration: const Duration(milliseconds: 160),
                               releaseDuration: const Duration(
-                                milliseconds: 220,
+                                milliseconds: 240,
                               ),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(12),
-                                onTap: () => setState(() => _taskType = task),
+                              child: GestureDetector(
+                                onTap: () => setState(() => _soundName = s),
+                                // Зажатие звука — удаление (свой файл или
+                                // встроенный).
+                                onLongPress: () => _deleteSound(s),
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 260),
-                                  curve: Curves.easeOutCubic,
+                                  duration: const Duration(milliseconds: 240),
+                                  // Симметричная кривая: заливка выбранной
+                                  // таблетки перетекает без «толчка» на
+                                  // старте и без рывка на финише.
+                                  curve: Curves.easeInOutCubic,
+                                  // Карточка заполняет ячейку карусели. Без
+                                  // этого AnimatedContainer сжимался по
+                                  // тексту (118 px из 248) и Align внутри
+                                  // ItemReveal прижимал его влево — владелец
+                                  // видел «скукоженные квадратики слева, не
+                                  // по центру».
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                    vertical: 4,
+                                  ),
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
+                                    horizontal: 10,
+                                    vertical: 6,
                                   ),
                                   decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(16),
-                                    color: selected
-                                        ? theme.colorScheme.primaryContainer
-                                              .withValues(alpha: 0.45)
-                                        : Colors.transparent,
+                                    // Почти прямоугольник: владелец просил,
+                                    // чтобы карточка звука читалась
+                                    // «прямоугольничком», а не пилюлей-
+                                    // капсулой. Радиус только смягчает углы.
+                                    borderRadius: BorderRadius.circular(9),
+                                    // Плоская монотонная заливка: без
+                                    // градиента и без свечения, никакого
+                                    // «отсвета» за таблеткой.
+                                    color: fill,
                                     border: Border.all(
-                                      color: selected
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.outlineVariant
-                                                .withValues(alpha: 0.5),
-                                      width: selected ? 1.5 : 1,
+                                      color: selBorder,
+                                      width: 1.5,
                                     ),
                                   ),
-                                  child: Row(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
                                     children: [
-                                      Icon(icon, size: 20),
-                                      const SizedBox(width: 12),
-                                      Text(Translations.t(task.key, context)),
-                                      const Spacer(),
-                                      AnimatedSwitcher(
-                                        duration: const Duration(
-                                          milliseconds: 220,
+                                      Icon(
+                                        isCustom
+                                            ? Icons.folder_open
+                                            : Icons.music_note_outlined,
+                                        size: 20,
+                                        color: selIcon,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      // Вес ПОСТОЯННЫЙ (w600): метрики текста
+                                      // не меняются — кнопка не «дёргается»
+                                      // при выборе. Выбранность читается по
+                                      // заливке и обводке.
+                                      Text(
+                                        displayName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: selFg,
                                         ),
-                                        transitionBuilder: (child, animation) =>
-                                            ScaleTransition(
-                                              scale: animation,
-                                              child: FadeTransition(
-                                                opacity: animation,
-                                                child: child,
-                                              ),
-                                            ),
-                                        child: selected
-                                            ? Icon(
-                                                Icons.check_circle,
-                                                key: ValueKey(
-                                                  'wake_selected_${task.key}',
-                                                ),
-                                                size: 20,
-                                                color:
-                                                    theme.colorScheme.primary,
-                                              )
-                                            : const SizedBox(
-                                                key: ValueKey(
-                                                  'wake_unselected',
-                                                ),
-                                                width: 20,
-                                              ),
                                       ),
                                     ],
                                   ),
                                 ),
                               ),
-                            ),
-                          );
-                        }),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              StaggerIn(
-                index: 3,
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: SmoothTyping(
-                      controller: _labelCtrl,
-                      builder: (style) => SmoothCaret(
-                        builder: (context, caret) => TextField(
-                          scrollController: caret,
-                          style: style,
-                          cursorOpacityAnimates: true,
-                          magnifierConfiguration:
-                              TextMagnifierConfiguration.disabled,
-                          controller: _labelCtrl,
-                          contextMenuBuilder: minimalContextMenuBuilder,
-                          maxLength: 100,
-                          inputFormatters: [WideDashFormatter()],
-                          enableSuggestions: false,
-                          autocorrect: false,
-                          maxLines: 2,
-                          buildCounter: smoothCharCounterBuilder,
-                          decoration: InputDecoration(
-                            labelText: Translations.labelOf(context),
-                            prefixIcon: const Icon(Icons.label_outline),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 16,
-                            ),
-                          ),
+                            );
+                          },
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              StaggerIn(
-                index: 4,
-                child: PressScale(
-                  // Строка «Вибрация» — плавная отдача-«вдавливание» всей карточки целиком.
-                  pressedScale: 0.94,
-                  // Фон отдачи набирается ПЛАВНО, а не вспышкой: при
-                  // easeOut и 140 мс тинт выходил на полную за первые 30 мс и
-                  // читался мгновенным. Симметричная кривая и 280 мс дают
-                  // мягкое «набухание» под пальцем.
-                  curve: Curves.easeInOutCubic,
-                  releaseCurve: Curves.easeInOutCubic,
-                  duration: const Duration(milliseconds: 280),
-                  releaseDuration: const Duration(milliseconds: 340),
-                  // Card ниже залит непрозрачной поверхностью, поэтому
-                  // pressTint под содержимым не виден. Отдача фона — слоем
-                  // ПОВЕРХ карточки: под пальцем она темнеет красноватым,
-                  // а не только сжимается.
-                  pressOverlay: pressTintOverlay(
-                    BorderRadius.circular(20),
-                    strength: 0.05,
-                  ),
-                  child: Card(
-                    clipBehavior: Clip.antiAlias,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Theme(
-                      data: Theme.of(context).copyWith(
-                        splashColor: Colors.transparent,
-                        highlightColor: Colors.transparent,
-                      ),
-                      child: ListTile(
-                        title: Text(Translations.vibrateOf(context)),
-                        leading: const Icon(Icons.vibration),
-                        onTap: () => setState(() => _vibrate = !_vibrate),
-                        trailing: VolumetricSwitch(
-                          value: _vibrate,
-                          onChanged: (v) => setState(() => _vibrate = v),
-                          activeColor: Theme.of(context).colorScheme.primary,
-                          semanticLabel: Translations.vibrateOf(context),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              StaggerIn(
-                index: 5,
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          Translations.soundOf(context),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 520),
-                          layoutBuilder: (currentChild, previousChildren) =>
-                              Stack(
-                                alignment: Alignment.center,
-                                children: <Widget>[
-                                  ...previousChildren,
-                                  ?currentChild,
-                                ],
-                              ),
+                      // Управление текущим звуком: прослушать / загрузить /
+                      // переименовать. Кнопки переключаются плавно, значок
+                      // проигрывания тает/появляется мягко.
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 300),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.center,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 300),
                           switchInCurve: Curves.easeOutCubic,
                           switchOutCurve: Curves.easeInCubic,
                           transitionBuilder: (child, animation) =>
@@ -939,248 +1076,84 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                 opacity: animation,
                                 child: ScaleTransition(
                                   scale: Tween<double>(
-                                    begin: 0.96,
+                                    begin: 0.9,
                                     end: 1.0,
                                   ).animate(animation),
                                   child: child,
                                 ),
                               ),
-                          child: SlidingPicker<String>(
-                            key: ValueKey(_availableSounds.join('|')),
-                            items: _availableSounds,
-                            selected: _soundName,
-                            height: 84,
-                            // Карточки звуков были заметно уже карточки
-                            // настроек и выглядели «скукоженными»: при 0.6
-                            // в ячейку помещалось меньше половины полосы.
-                            // 0.72 всё ещё читалось как сжатая карточка,
-                            // поэтому 0.86: таблетка почти во всю ширину
-                            // карточки звуков, а соседи выглядывают ровной
-                            // узкой кромкой.
-                            viewportFraction: 0.86,
-                            onChanged: (s) => setState(() => _soundName = s),
-                            itemBuilder: (context, s, selected) {
-                              final isCustom = s == 'Custom';
-                              final displayName =
-                                  isCustom && _customSoundPath != null
-                                  ? _displaySoundName(_customSoundPath!)
-                                  : (isCustom
-                                        ? Translations.t('customSound', context)
-                                        : s);
-                              // Красивая «таблетка» звука: форма ПОСТОЯННА
-                              // (одна толщина обводки, один padding, одна
-                              // весовка шрифта), а выбор проявляется лерпом
-                              // цвета. Выбранная — плоская монотонная заливка
-                              // (без градиента и без свечения-«отсвета»).
-                              final cs = theme.colorScheme;
-                              final selBorder = selected
-                                  ? cs.primary.withValues(alpha: 0.85)
-                                  : cs.outlineVariant.withValues(alpha: 0.45);
-                              final selFg = selected
-                                  ? cs.onPrimaryContainer
-                                  : cs.onSurface;
-                              final selIcon = selected
-                                  ? cs.primary
-                                  : cs.onSurfaceVariant;
-                              // Заливка МОНОТОННАЯ: одна спокойная поверхность
-                              // вместо градиента и без свечения-«отсвета» за
-                              // таблеткой (жалоба «жёсткий отсвет фона»).
-                              // Выбранность читается кромкой и цветом.
-                              final fill = selected
-                                  ? cs.primaryContainer
-                                  : cs.surfaceContainerHigh;
-                              return PressScale(
-                                // Таблетка звука: не только вдавливание, но и
-                                // наклон под палец с отсветом — раньше она
-                                // только сжималась, и отдача читалась слабо.
-                                pressedScale: 0.93,
-                                maxTiltAngle: 0.22,
-                                pressTint: cs.primary,
-                                pressTintStrength: 0.08,
-                                pressTintRadius: BorderRadius.circular(18),
-                                pressOverlay: pressGloss(
-                                  BorderRadius.circular(18),
-                                  strength: 0.14,
-                                ),
-                                duration: const Duration(milliseconds: 160),
-                                releaseDuration: const Duration(
-                                  milliseconds: 240,
-                                ),
-                                child: GestureDetector(
-                                  onTap: () => setState(() => _soundName = s),
-                                  // Зажатие звука — удаление (свой файл или
-                                  // встроенный).
-                                  onLongPress: () => _deleteSound(s),
-                                  child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 240),
-                                    // Симметричная кривая: заливка выбранной
-                                    // таблетки перетекает без «толчка» на
-                                    // старте и без рывка на финише.
-                                    curve: Curves.easeInOutCubic,
-                                    // Карточка заполняет ячейку карусели. Без
-                                    // этого AnimatedContainer сжимался по
-                                    // тексту (118 px из 248) и Align внутри
-                                    // ItemReveal прижимал его влево — владелец
-                                    // видел «скукоженные квадратики слева, не
-                                    // по центру».
-                                    width: double.infinity,
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: 3,
-                                      vertical: 4,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 6,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      // Почти прямоугольник: владелец просил,
-                                      // чтобы карточка звука читалась
-                                      // «прямоугольничком», а не пилюлей-
-                                      // капсулой. Радиус только смягчает углы.
-                                      borderRadius: BorderRadius.circular(9),
-                                      // Плоская монотонная заливка: без
-                                      // градиента и без свечения, никакого
-                                      // «отсвета» за таблеткой.
-                                      color: fill,
-                                      border: Border.all(
-                                        color: selBorder,
-                                        width: 1.5,
-                                      ),
-                                    ),
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(
-                                          isCustom
-                                              ? Icons.folder_open
-                                              : Icons.music_note_outlined,
-                                          size: 20,
-                                          color: selIcon,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        // Вес ПОСТОЯННЫЙ (w600): метрики текста
-                                        // не меняются — кнопка не «дёргается»
-                                        // при выборе. Выбранность читается по
-                                        // заливке и обводке.
-                                        Text(
-                                          displayName,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: selFg,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        // Управление текущим звуком: прослушать / загрузить /
-                        // переименовать. Кнопки переключаются плавно, значок
-                        // проигрывания тает/появляется мягко.
-                        AnimatedSize(
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeOutCubic,
-                          alignment: Alignment.center,
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 300),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) =>
-                                FadeTransition(
-                                  opacity: animation,
-                                  child: ScaleTransition(
-                                    scale: Tween<double>(
-                                      begin: 0.9,
-                                      end: 1.0,
-                                    ).animate(animation),
-                                    child: child,
-                                  ),
-                                ),
-                            child: Row(
-                              key: ValueKey(
-                                // Состояние «играет» больше не входит в ключ:
-                                // раньше каждый тап play/stop пересоздавал
-                                // весь ряд и он мигал. Теперь меняется только
-                                // значок внутри капсулы.
-                                '$_soundName|${_customSoundPath != null}',
-                              ),
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                // Красные кнопки-капсулы действий звука:
-                                // прослушать / загрузить свой / переименовать.
-                                // Были «голые» IconButton — stray-tap не ловился,
-                                // поверхность не было, выглядели случано.
-                                _SoundActionChip(
-                                  tooltip: Translations.soundOf(context),
-                                  glowing: _playingSound == _soundName,
-                                  onPressed: () => _previewSound(_soundName),
-                                  // Смена значка play ⇄ stop — медленнее и
-                                  // без «прыжка»: кросс-фейд 340 мс с
-                                  // минимальным масштабом вместо резкой
-                                  // подмены 250 мс с 0.75.
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 340),
-                                    switchInCurve: Curves.easeInOutCubic,
-                                    switchOutCurve: Curves.easeInOutCubic,
-                                    transitionBuilder: (child, animation) =>
-                                        FadeTransition(
-                                          opacity: animation,
-                                          child: ScaleTransition(
-                                            scale: Tween<double>(
-                                              begin: 0.92,
-                                              end: 1.0,
-                                            ).animate(animation),
-                                            child: child,
-                                          ),
-                                        ),
-                                    child: Icon(
-                                      _playingSound == _soundName
-                                          ? Icons.stop_rounded
-                                          : Icons.play_arrow_rounded,
-                                      key: ValueKey(
-                                        _playingSound == _soundName,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                if (_soundName == 'Custom')
-                                  _SoundActionChip(
-                                    tooltip: Translations.t(
-                                      'customSound',
-                                      context,
-                                    ),
-                                    onPressed: _pickCustomSound,
-                                    child: const Icon(
-                                      Icons.upload_file_rounded,
-                                    ),
-                                  ),
-                                if (_soundName == 'Custom' &&
-                                    _customSoundPath != null)
-                                  _SoundActionChip(
-                                    tooltip: Translations.t(
-                                      'renameSound',
-                                      context,
-                                      'Rename',
-                                    ),
-                                    onPressed: _renameCustomSound,
-                                    child: const Icon(
-                                      Icons.drive_file_rename_outline,
-                                    ),
-                                  ),
-                              ],
+                          child: Row(
+                            key: ValueKey(
+                              // Состояние «играет» больше не входит в ключ:
+                              // раньше каждый тап play/stop пересоздавал
+                              // весь ряд и он мигал. Теперь меняется только
+                              // значок внутри капсулы.
+                              '$_soundName|${_customSoundPath != null}',
                             ),
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              // Красные кнопки-капсулы действий звука:
+                              // прослушать / загрузить свой / переименовать.
+                              // Были «голые» IconButton — stray-tap не ловился,
+                              // поверхность не было, выглядели случано.
+                              _SoundActionChip(
+                                tooltip: Translations.soundOf(context),
+                                glowing: _playingSound == _soundName,
+                                onPressed: () => _previewSound(_soundName),
+                                // Смена значка play ⇄ stop — медленнее и
+                                // без «прыжка»: кросс-фейд 340 мс с
+                                // минимальным масштабом вместо резкой
+                                // подмены 250 мс с 0.75.
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 340),
+                                  switchInCurve: Curves.easeInOutCubic,
+                                  switchOutCurve: Curves.easeInOutCubic,
+                                  transitionBuilder: (child, animation) =>
+                                      FadeTransition(
+                                        opacity: animation,
+                                        child: ScaleTransition(
+                                          scale: Tween<double>(
+                                            begin: 0.92,
+                                            end: 1.0,
+                                          ).animate(animation),
+                                          child: child,
+                                        ),
+                                      ),
+                                  child: Icon(
+                                    _playingSound == _soundName
+                                        ? Icons.stop_rounded
+                                        : Icons.play_arrow_rounded,
+                                    key: ValueKey(_playingSound == _soundName),
+                                  ),
+                                ),
+                              ),
+                              if (_soundName == 'Custom')
+                                _SoundActionChip(
+                                  tooltip: Translations.t(
+                                    'customSound',
+                                    context,
+                                  ),
+                                  onPressed: _pickCustomSound,
+                                  child: const Icon(Icons.upload_file_rounded),
+                                ),
+                              if (_soundName == 'Custom' &&
+                                  _customSoundPath != null)
+                                _SoundActionChip(
+                                  tooltip: Translations.t(
+                                    'renameSound',
+                                    context,
+                                    'Rename',
+                                  ),
+                                  onPressed: _renameCustomSound,
+                                  child: const Icon(
+                                    Icons.drive_file_rename_outline,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
