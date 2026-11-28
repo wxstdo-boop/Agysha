@@ -970,13 +970,7 @@ class _NutritionScreenState extends State<NutritionScreen>
     final cs = theme.colorScheme;
     final active = _padOpen && _pad == field;
     return SmoothTyping(
-      // Плавность цифр ВЕРНУЛИ: отключили только «призраков» (гаснущие копии
-      // удалённых цифр). Заедание было именно на них — при зажатом бэкспейсе
-      // значения летят ~20 раз в секунду, и на каждый кадр троился десяток
-      // новых TextPainter-ов. Появление цифр по-прежнему плавное, а удаление
-      // мгновенное и ровное.
       enabled: true,
-      ghosts: false,
       controller: controller,
       builder: (style) => TextField(
         style: style,
@@ -1593,11 +1587,11 @@ class _NutritionScreenState extends State<NutritionScreen>
                                 Expanded(
                                   child: Text(
                                     meal.name.isEmpty
-                                          ? Translations.t(
-                                              'water',
-                                              context,
-                                              'Вода',
-                                            )
+                                        ? Translations.t(
+                                            'water',
+                                            context,
+                                            'Вода',
+                                          )
                                         : meal.name,
                                   ),
                                 ),

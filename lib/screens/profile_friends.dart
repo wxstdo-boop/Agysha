@@ -403,11 +403,6 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                                     child: SmoothTyping(
                                       controller: _ctrl,
                                       style: theme.textTheme.bodyLarge,
-                                      // Без «призраков»: при быстром стирании десяток
-                                      // гаснущих копий читался как заедание. Появление
-                                      // букв остаётся плавным, а удаление — мгновенным
-                                      // и ровным.
-                                      ghosts: false,
                                       builder: (style) => TextField(
                                         controller: _ctrl,
                                         style: style,
@@ -500,7 +495,6 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                                     child: SmoothTyping(
                                       controller: _scoreCtrl,
                                       style: theme.textTheme.bodyLarge,
-                                      ghosts: false,
                                       builder: (style) => TextField(
                                         controller: _scoreCtrl,
                                         style: style,
@@ -1015,7 +1009,6 @@ class _FriendScoreSheetState extends State<_FriendScoreSheet> {
                                     child: SmoothTyping(
                                       controller: _ctrl,
                                       style: theme.textTheme.bodyLarge,
-                                      ghosts: false,
                                       builder: (style) => TextField(
                                         controller: _ctrl,
                                         style: style,

@@ -20,8 +20,9 @@ import '../utils/glyph_styling.dart';
 ///
 /// Как это работает по буквам:
 ///  * при наборе новый символ проявляется из полностью прозрачного;
-///  * при стирании символ на ~длительность гаснет «призраком» на своём
-///    прежнем месте, схлопываясь по прозрачности.
+///  * при стирании символ гаснет «призраком» на своём прежнем месте, мягко
+///    уезжая влево (справа налево, без падения вниз), а при стирании
+///    нескольких букв они гаснут волной от правой к левой.
 ///
 /// Использование:
 /// ```dart
@@ -45,8 +46,12 @@ class SmoothTyping extends StatefulWidget {
   /// Цвет букв. Если не задан — берём из [style] или из темы.
   final Color? color;
 
-  /// Сколько живёт появление/исчезновение одной буквы.
+  /// Сколько проявляется введённая буква.
   final Duration duration;
+
+  /// Сколько гаснет стёртая буква. Чуть длиннее ввода: удаление должно
+  /// читаться мягким, а не мигать.
+  final Duration eraseDuration;
 
   /// «Призраки» — гаснущие копии удалённых букв. Именно они и есть источник
   /// заедания на быстром стирании: их десяток одновременно, и каждый кадр
@@ -74,9 +79,10 @@ class SmoothTyping extends StatefulWidget {
     this.style,
     this.color,
     this.cursorColor,
-    // Чуть медленнее прежних 190 мс: буква успевает «проявиться», а не
-    // мигнуть. Это общий темп для всех полей приложения.
-    this.duration = const Duration(milliseconds: 280),
+    // Быстрее прежних 280 мс, но всё ещё плавно: буква успевает проявиться
+    // и не отстаёт от пальцев. Общий темп для всех полей приложения.
+    this.duration = const Duration(milliseconds: 220),
+    this.eraseDuration = const Duration(milliseconds: 300),
     this.ghosts = true,
     this.enabled = true,
   });
@@ -115,11 +121,11 @@ class _Ghost {
   final String ch;
   final Offset pos;
 
-  /// Куда буква «уезжает», пока гаснет: к началу образовавшейся дыры, куда
-  /// уже сдвинулся остаток строки. Без этого гаснущая буква СТОЯЛА на старом
-  /// месте, пока весь текст уже прыгнул влево — именно это читалось как
-  /// «дёрнуло, а потом она плавно исчезает».
-  final Offset? to;
+  /// Куда буква уезжает, пока гаснет. Только влево и на пару пикселей:
+  /// стирание читается как движение справа налево. Вертикального сдвига нет
+  /// намеренно — раньше буква уезжала к «дыре» и могла уйти на строку ниже,
+  /// это и читалось как «тормозит вниз».
+  final Offset drift;
   final double from;
   final double t0;
 
@@ -129,7 +135,14 @@ class _Ghost {
   /// сохраняет прежний мягкий темп.
   final double life;
 
-  _Ghost(this.ch, this.pos, this.from, this.t0, {this.to, this.life = 0.28});
+  _Ghost(
+    this.ch,
+    this.pos,
+    this.from,
+    this.t0, {
+    this.drift = Offset.zero,
+    this.life = 0.30,
+  });
 
   double alphaAt(double now) {
     final t = ((now - t0) / life).clamp(0.0, 1.0);
@@ -138,15 +151,13 @@ class _Ghost {
     // непрозрачности) и пропадала рывком в конце — именно это при удержании
     // «стереть» читалось как «буквы заедают». Теперь буква начинает
     // растворяться сразу и гаснет мягко.
-    return from * (1 - Curves.easeOutQuad.transform(t));
+    return from * (1 - Curves.easeOutCubic.transform(t));
   }
 
-  /// Положение буквы в текущий момент: от старой точки к началу дыры.
+  /// Положение буквы в текущий момент: влево, без вертикального сдвига.
   Offset posAt(double now) {
-    final target = to;
-    if (target == null) return pos;
     final t = ((now - t0) / life).clamp(0.0, 1.0);
-    return Offset.lerp(pos, target, Curves.easeOutCubic.transform(t)) ?? pos;
+    return pos + drift * Curves.easeOutCubic.transform(t);
   }
 }
 
@@ -251,6 +262,9 @@ class _SmoothTypingState extends State<SmoothTyping>
   double get _dur =>
       math.max(0.0001, widget.duration.inMicroseconds / 1000000.0);
 
+  double get _eraseDur =>
+      math.max(_dur, widget.eraseDuration.inMicroseconds / 1000000.0);
+
   void _onControllerChanged() {
     if (!mounted) return;
     // Без setState: само поле перерисовывается контроллером, а наш слой
@@ -294,35 +308,28 @@ class _SmoothTypingState extends State<SmoothTyping>
       }
       final boxesMatch = _boxedText == oldText.toString();
       if (boxesMatch) {
-        // Куда «схлопывается» дыра: позиция первого уцелевшего символа
-        // остатка строки в старых рамках (после него текст уже сдвинут
-        // влево). Если удаляли с конца — дыра на месте самой буквы.
-        Offset? gap;
-        final firstKept = n - s;
-        if (firstKept < _boxes.length && _boxes[firstKept] != null) {
-          gap = _boxes[firstKept]!.topLeft;
-        } else if (p < _boxes.length && _boxes[p] != null) {
-          gap = _boxes[p]!.topLeft;
-        } else if (p > 0 && p - 1 < _boxes.length && _boxes[p - 1] != null) {
-          gap = _boxes[p - 1]!.topRight;
-        }
         // Удержание «стереть» присылает изменения чаще, чем раз в 90 мс.
         // Тогда буквы гаснут короче: следующий кадр уже добавляет новую,
         // и плотный поток сменяющих друг друга призраков читается
         // непрерывным исчезновением, без «заедания» на скопившейся пачке.
         final rapid = _lastDeleteAt >= 0 && now - _lastDeleteAt < 0.09;
-        final ghostLife = rapid ? math.min(0.12, _dur) : _dur;
+        final ghostLife = rapid ? math.min(0.11, _eraseDur) : _eraseDur;
         _lastDeleteAt = now;
-        for (var i = p; i < n - s; i++) {
+        final last = n - s - 1;
+        for (var i = p; i <= last; i++) {
           final box = i < _boxes.length ? _boxes[i] : null;
           if (box == null) continue;
+          // Справа налево: правая буква начинает гаснуть сразу, каждая
+          // следующая левее — на пару миллисекунд позже. Сдвиг только
+          // горизонтальный и маленький, поэтому буква не «падает вниз».
+          final delay = (last - i) * 0.006;
           _ghosts.add(
             _Ghost(
               old[i].ch,
               box.topLeft,
               old[i].alphaAt(now, _dur),
-              now,
-              to: gap,
+              now + delay,
+              drift: Offset(-math.min(7.0, math.max(2.0, box.width * 0.35)), 0),
               life: ghostLife,
             ),
           );
@@ -616,9 +623,7 @@ class _SmoothTypingPainter extends CustomPainter {
             editable.maxLines,
           ].join('|');
     TextPainter tp;
-    if (cacheKey.isNotEmpty &&
-        cacheKey == _cachedTpKey &&
-        _cachedTp != null) {
+    if (cacheKey.isNotEmpty && cacheKey == _cachedTpKey && _cachedTp != null) {
       tp = _cachedTp!;
     } else {
       _disposeCachedTp();
@@ -699,12 +704,7 @@ class _SmoothTypingPainter extends CustomPainter {
       final now = nowGetter();
       final a = gh.alphaAt(now);
       if (a <= 0.01) continue;
-      _ghostPainter(
-        editable,
-        gh.ch,
-        a,
-        base,
-      ).paint(canvas, gh.posAt(now));
+      _ghostPainter(editable, gh.ch, a, base).paint(canvas, gh.posAt(now));
     }
     canvas.restore();
   }
