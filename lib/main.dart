@@ -2608,9 +2608,10 @@ class AgyshaAppState extends State<AgyshaApp>
       _startOverlayCheck();
     } else {
       _stopOverlayCheck();
-      // Флаг «в окне» снят (пузырь убрали, чат открылся) — системное окно
-      // закрываем сразу, не дожидаясь опроса: иначе оно живёт своей жизнью.
-      if (!kIsWeb) unawaited(closeAdaOverlay());
+      // Флаг «в окне» снят (пузырь убрали, чат открылся) — растворяем окно
+      // той же дорогой, что и disableAdaFloating: раньше здесь стояло
+      // немедленное closeAdaOverlay(), и пузырь исчезал кадром.
+      if (!kIsWeb) unawaited(fadeOutAndCloseAdaOverlay());
     }
   }
 

@@ -215,4 +215,33 @@ void main() {
     expect(short, contains('выругаться'));
     expect(short, contains('Коротко у него'));
   });
+
+  test('чистое оскорбление получает злой ответ, просьба — нет', () {
+    for (final text in <String>[
+      'ты уёбище',
+      'Ты тупая',
+      'заткнись',
+      'идиотка',
+      'stupid',
+    ]) {
+      expect(
+        AiGuideService.snapBackForTesting(text),
+        isNotNull,
+        reason: 'оскорбление «$text» должно получить ответ',
+      );
+    }
+    // В сообщении есть дело: грубостью его обрывать нельзя.
+    for (final text in <String>[
+      'создай задачу, дурак',
+      'поставь будильник на 7, тупая',
+      'как дела, идиотка?',
+      'запиши приём пищи, дура',
+    ]) {
+      expect(
+        AiGuideService.snapBackForTesting(text),
+        isNull,
+        reason: 'в «$text» есть задача, её нельзя терять',
+      );
+    }
+  });
 }

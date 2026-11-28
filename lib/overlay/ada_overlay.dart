@@ -120,7 +120,7 @@ class _AdaBubbleState extends State<_AdaBubble>
   /// и задерживать приложение на нём нельзя.
   late final AnimationController _appear = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 260),
+    duration: const Duration(milliseconds: 320),
     reverseDuration: const Duration(milliseconds: 200),
     value: 1,
   );
@@ -144,7 +144,14 @@ class _AdaBubbleState extends State<_AdaBubble>
     // «выезд» целиком рисует Dart — мягкий выдох альфы 0 → 1. Масштаба здесь
     // нет намеренно: растяжение полупрозрачной текстуры по чужым обоям
     // пересэмплирует край и читается как мигание.
-    _appear.forward(from: 0);
+    // Старт — не в initState, а после короткой паузы: окно оверлея ещё не
+    // добавлено в оконный менеджер, и анимация успевала закончиться на
+    // невидимом кадре (пузырь «выскакивал» уже непрозрачным).
+    _appear.value = 0;
+    Timer(const Duration(milliseconds: 90), () {
+      if (!mounted || _appear.value > 0.001) return;
+      _appear.forward();
+    });
   }
 
   @override
@@ -267,13 +274,20 @@ class _AdaBubbleState extends State<_AdaBubble>
       unawaited(_openChat());
       return;
     }
-    if (moved > _tapSlop) _rememberSettledPosition();
+    if (moved > _tapSlop) {
+      // Сразу фиксируем, где палец отпустил окно: если приложение закроют
+      // в следующий миг, позиция уже сохранена. Второй замер — после
+      // доводки к краю, чтобы в памяти остался реальный финальный угол.
+      unawaited(_rememberPosition());
+      _rememberSettledPosition();
+    }
   }
 
   void _onCancel(PointerCancelEvent event) {
     _downAt = null;
     _downTime = null;
     _press.reverse();
+    unawaited(_rememberPosition());
     _rememberSettledPosition();
   }
 
@@ -304,7 +318,9 @@ class _AdaBubbleState extends State<_AdaBubble>
           final e = _appear.value;
           // Слой альфы живёт только пока идёт вход или выход: в покое его нет.
           if (e >= 0.999) return RepaintBoundary(child: child);
-          final eased = Curves.easeOutCubic.transform(e.clamp(0.0, 1.0));
+          // easeInOutCubic стартует с нулевой скоростью: пузырь не
+          // «выскакивает» первым кадром, а проявляется ровно и до конца.
+          final eased = Curves.easeInOutCubic.transform(e.clamp(0.0, 1.0));
           // Только альфа. Масштаб 0.86 → 1 заставлял каждый кадр
           // пересэмплировать полупрозрачную текстуру круга поверх чужих
           // обоев — край «дышал» и это читалось как мигание. Плавность

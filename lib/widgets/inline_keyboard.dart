@@ -57,7 +57,7 @@ class InlineKeyboard extends StatefulWidget {
     this.onAction,
     this.actionEmphasized = true,
     this.onCollapse,
-    this.keyHeight = 46,
+    this.keyHeight = 56,
   });
 
   @override
@@ -648,7 +648,7 @@ class InlineKeyboardShelf extends StatefulWidget {
     required this.onChar,
     required this.onBackspace,
     required this.onSpace,
-    this.keyHeight = 46,
+    this.keyHeight = 56,
   });
 
   @override
@@ -928,11 +928,18 @@ class _KeyState extends State<_Key> {
         // нажатия через `Listener` внутри PressScale, а тап отдаёт GestureDetector.
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () {
+          // Отклик даёт только onTapDown: вибрация и на касание, и на
+          // отпускание читалась как двойной щелчок. Долгое удержание
+          // по-прежнему тикает Haptics.select() из _startHold.
+          onTap: widget.onTap,
+          // Отклик — в момент касания, а не отпускания: палец чувствует
+          // клавишу сразу, и быстрый набор не «проглатывает» вибрацию.
+          onTapDown: (_) {
+            // Щелчок выбора читается на клавиатуре чётче «удара» и не
+            // сливается в гул на быстром наборе.
             Haptics.select();
-            widget.onTap();
+            _startHold();
           },
-          onTapDown: (_) => _startHold(),
           onTapUp: (_) => _stopHold(),
           onTapCancel: _stopHold,
           // AnimatedContainer: включение регистра и смена раскладки
@@ -981,7 +988,7 @@ class _KeyState extends State<_Key> {
                       child: Icon(
                         widget.icon,
                         key: ValueKey(widget.icon),
-                        size: 20,
+                        size: 24,
                         color: widget.active
                             ? Colors.white
                             : cs.onSurfaceVariant,
@@ -1001,7 +1008,10 @@ class _KeyState extends State<_Key> {
                         widget.label!,
                         key: ValueKey<String>(widget.label!),
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: widget.small ? 17 : null,
+                          // Служебные клавиши тоже крупнее: раньше подписи
+                          // наследовали titleMedium (~16) и на высоких
+                          // клавишах выглядели приписками.
+                          fontSize: widget.small ? 20 : 22,
                           fontWeight: Weights.semibold,
                           color: widget.emphasized
                               ? Colors.white
@@ -1116,9 +1126,9 @@ class _CaseGlyph extends StatelessWidget {
   Widget _glyph(String ch) => Text(
     ch,
     style: theme.textTheme.titleMedium?.copyWith(
-      // Крупнее системного titleMedium: на 46-пиксельных клавишах буква
+      // Крупнее системного titleMedium: на 56-пиксельных клавишах буква
       // должна читаться с ходу, а не выглядеть мелкой нашлёпкой.
-      fontSize: 22,
+      fontSize: 28,
       // Тот же вес, что у «пробела» и «стереть»: буквы больше не выглядят
       // тоньше служебных клавиш.
       fontWeight: Weights.semibold,

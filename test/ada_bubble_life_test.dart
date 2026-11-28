@@ -55,7 +55,7 @@ void main() {
   test('вход и выход пузыря одинаково плавные', () {
     final src = read(overlay);
     expect(
-      src.contains('milliseconds: 260'),
+      src.contains('milliseconds: 320'),
       isTrue,
       reason: 'вход идёт выдохом альфы, а не вспышкой',
     );
@@ -272,15 +272,24 @@ void main() {
     );
   });
 
-  test('после перетаскивания запоминается позиция уже у якоря', () {
+  test('после перетаскивания позиция сохраняется сразу и у якоря', () {
     final src = read(overlay);
-    // Окно доводится до края анимацией, поэтому сохранять позицию сразу
-    // после пальца нельзя: при следующем запуске пузырь вставал бы
-    // посреди экрана.
+    // Сразу после пальца пишем точку, где его отпустили (если процесс
+    // убьют до доводки к краю, пузырь не прыгнет на старое место), а
+    // затем ещё раз — уже у якоря после анимации.
     expect(src, contains('void _rememberSettledPosition()'));
     expect(src, contains('milliseconds: 320'));
-    expect(src, contains('if (moved > _tapSlop) _rememberSettledPosition();'));
-    expect(src, contains('_press.reverse();\n    _rememberSettledPosition();'));
+    final movedAt = src.indexOf('if (moved > _tapSlop) {');
+    final immediate = src.indexOf('unawaited(_rememberPosition());', movedAt);
+    final settled = src.indexOf('_rememberSettledPosition();', movedAt);
+    expect(movedAt, greaterThan(0));
+    expect(immediate, greaterThan(movedAt), reason: 'нет мгновенной записи');
+    expect(settled, greaterThan(immediate), reason: 'доводка пишется после');
+    final cancelAt = src.indexOf('void _onCancel(');
+    final cancelSave = src.indexOf('unawaited(_rememberPosition());', cancelAt);
+    final cancelSettled = src.indexOf('_rememberSettledPosition();', cancelAt);
+    expect(cancelSave, greaterThan(cancelAt));
+    expect(cancelSettled, greaterThan(cancelSave));
   });
 
   test('полный чат снимает режим пузыря ещё до открытия', () {

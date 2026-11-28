@@ -555,7 +555,19 @@ class AiGuideService {
   }
 
   static final RegExp _profanityRe = RegExp(
-    r'(бля|хуй|хуе|хуё|пизд|ебал|ебан|ебат|ёб|еб[ауо]|нахуй|нихуя|заеб|охуе|мудак|сука|дерьм|жоп)',
+    r'(бля|хуй|хуе|хуё|пизд|ебал|ебан|ебат|ёб|уёб|уеб|еб[ауо]|нахуй|нихуя|заеб|охуе|мудак|сука|дерьм|жоп)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  /// Оскорбление без мата («ты тупая», «заткнись», «бесишь»). Раньше такие
+  /// реплики не считались грубостью: Ада видела «мата нет» и вежливо
+  /// соглашалась, хотя человек её только что обозвал.
+  static final RegExp _insultRe = RegExp(
+    r'(дурак|дура|дурочк|идиот|туп(ой|ая|ые|иц|еньк)|дебил|кретин|придурок|'
+    r'уёбищ|уебищ|урод|мразь|тварь|скотин|козёл|козел|чмо|лох|'
+    r'бесишь|заткнись|замолчи|отвали|ненавижу|надоела|достала|'
+    r'stupid|idiot|dumb|shut up|annoying|hate you)',
     caseSensitive: false,
     unicode: true,
   );
@@ -580,6 +592,8 @@ class AiGuideService {
     final lower = joined.replaceAll(RegExp(r'[^а-яёa-z]'), '');
     final capsHeavy = upper.isNotEmpty && upper.length > lower.length ~/ 2;
     final swears = _profanityRe.allMatches(joined).length;
+    final insult = _insultRe.hasMatch(joined);
+    final rude = swears > 0 || insult;
     final emoji = RegExp(
       r'[\u{1F300}-\u{1FAFF}\u2600-\u27BF]',
       unicode: true,
@@ -601,7 +615,13 @@ class AiGuideService {
     if (capsHeavy) {
       buf.write('— часто пишет капсом/злится → говори прямее и резче.\n');
     }
-    if (swears > 0) {
+    if (insult && swears == 0) {
+      buf.write(
+        '— обозвал/оскорбил тебя («дура», «тупая», «заткнись») → это '
+        'грубость, ответь колко и обидно, в его же силу, без извинений '
+        'и без «я понимаю твои чувства».\n',
+      );
+    } else if (swears > 0) {
       buf.write(
         '— матерится в переписке → грубость в ответ уместна, '
         'но в меру, не в каждом предложении.\n',
@@ -628,8 +648,10 @@ class AiGuideService {
       final cut = s.length > 90 ? '${s.substring(0, 90)}…' : s;
       buf.write('— «$cut»\n');
     }
-    if (swears > 0) {
-      final hard = swears >= 2 || capsHeavy;
+    if (rude) {
+      // Прямое оскорбление — уже «жёсткий» случай, даже без мата: человек
+      // перешёл на личности, и Ада отвечает так же, а не пропускает мимо.
+      final hard = swears >= 2 || capsHeavy || insult;
       final pool = hard ? _banterHard : _banter;
       final a = pool[_banterCursor % pool.length];
       final b = pool[(_banterCursor + 5) % pool.length];
@@ -1111,6 +1133,37 @@ class AiGuideService {
     }
   }
 
+  /// Короткая злая реплика на чистое оскорбление («ты уёбище», «заткнись»).
+  ///
+  /// Возвращает null, если в сообщении есть ещё и дело («создай задачу,
+  /// дурак») — такие разбирает парсер команд или модель, и обрывать их
+  /// грубостью нельзя.
+  static String? _snapBackAt(String text) {
+    final t = text.trim().toLowerCase();
+    if (t.isEmpty || t.length > 80) return null;
+    final rude = _profanityRe.hasMatch(t) || _insultRe.hasMatch(t);
+    if (!rude) return null;
+    // Явная задача/вопрос — не только ругань.
+    if (RegExp(
+      r'(созда|постав|запиши|напомни|покажи|расскажи|добав|удали|открой|'
+      r'включи|выключи|сколько|как |что |почему|когда|где |помоги|'
+      r'create|add|set|remind|show|tell|delete|open|how |what |why |when )',
+    ).hasMatch(t)) {
+      return null;
+    }
+    final words = t.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
+    if (words > 5) return null;
+    final pool = _banterHard;
+    final line = pool[_banterCursor % pool.length];
+    _banterCursor++;
+    return line;
+  }
+
+  /// Тестовый вход к [snapBackAt]: проверяем, что чистое оскорбление
+  /// получает ответ сразу, а просьба с руганью — нет.
+  @visibleForTesting
+  static String? snapBackForTesting(String text) => _snapBackAt(text);
+
   /// Отправляет сообщение и возвращает ответ модели.
   /// [history] — предыдущие сообщения (user/model), без текущего.
   /// Кидает исключение при ошибке/таймауте.
@@ -1147,6 +1200,13 @@ class AiGuideService {
     //    Локальные команды в веб-поиск НЕ уходят — они и так мгновенны.
     final parsed = await _tryParseCommand(userText, languageCode);
     if (parsed != null) return parsed;
+
+    // 0.2 Чистое оскорбление без задачи: отвечаем сразу, не гоняя модель.
+    // Раньше ответ зависел от того, послушается ли модель промпта: на
+    // «ты уёбище» она могла вежливо согласиться, и со стороны это выглядело
+    // как «Ада не огрызается вовсе».
+    final snap = _snapBackAt(userText);
+    if (snap != null) return snap;
 
     // 0.5 Реальный веб-поиск: если включён — «роем» интернет (Bing +
     // Wikipedia, без ключей) и подмешиваем найденные факты в запрос,
