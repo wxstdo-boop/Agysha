@@ -858,27 +858,27 @@ class _QuickChips extends StatelessWidget {
     final chips = <(String, String, IconData)>[
       (
         Translations.t('aiChipHabit', context, 'Привычка'),
-        'создай привычку',
+        'Создай привычку',
         Icons.eco_rounded,
       ),
       (
         Translations.t('aiChipTask', context, 'Задача'),
-        'создай задачу',
+        'Создай задачу',
         Icons.check_circle_outline_rounded,
       ),
       (
         Translations.t('aiChipAlarm', context, 'Будильник'),
-        'поставь будильник на',
+        'Поставь будильник на',
         Icons.alarm_rounded,
       ),
       (
         Translations.t('aiChipRC', context, 'Проверка'),
-        'создай проверку реальности',
+        'Создай проверку реальности',
         Icons.visibility_outlined,
       ),
       (
         Translations.t('aiChipMeal', context, 'Еда'),
-        'запиши приём пищи',
+        'Запиши приём пищи',
         Icons.restaurant_menu_rounded,
       ),
     ];
@@ -893,6 +893,17 @@ class _QuickChips extends StatelessWidget {
         itemBuilder: (context, i) {
           if (i < leadCount) return leading[i];
           final (label, template, chipIcon) = chips[i - leadCount];
+          // По-русски подсказка показывает саму команду целиком и с заглавной
+          // буквы — «Создай привычку», а не «Привычка»: человек видит ровно
+          // тот текст, который окажется в поле ввода. В других языках
+          // оставляем короткую переведённую подпись.
+          final isRu =
+              Localizations.maybeLocaleOf(context)?.languageCode == 'ru';
+          final shown = isRu
+              ? (template.endsWith(' на')
+                    ? template.substring(0, template.length - 3)
+                    : template)
+              : label;
           // Каскад появления + «вдавливание» при нажатии: раньше чипы были
           // абсолютно статичными — ни входа, ни отклика на тап.
           return StaggerIn(
@@ -932,7 +943,7 @@ class _QuickChips extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        label,
+                        shown,
                         style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w700,

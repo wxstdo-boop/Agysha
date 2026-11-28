@@ -32,6 +32,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   final ValueNotifier<Offset> _posNotifier = ValueNotifier<Offset>(Offset.zero);
   final List<AiMessage> _messages = [];
   String? _historySnapshot;
+  Timer? _historyTickTimer;
   bool _busy = false;
   bool _typingFade = false;
   bool _storageErrorShown = false;
@@ -92,11 +93,15 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
       _stickToBottom = _scrollCtrl.position.pixels < 72;
     });
     aiFloating.addListener(_onFloatChanged);
+    // Второй вид того же чата (полный экран) мог очистить или дописать
+    // историю: подхватываем изменение, иначе свёрнутое окошко показывало
+    // старую ленту, пока его не переоткроют.
+    AiChatStore.tick.addListener(_onHistoryTick);
     // Первый запуск: если режим «в окне» включён из prefs, плюсик с Адой
     // проявляется очень медленно и плавно (не вспыхивает сразу после сплэша).
     if (aiFloating.value) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _ctrl.animateTo(1.0, curve: Curves.easeOutCubic);
+        if (mounted) _ctrl.animateTo(1.0, curve: Curves.linear);
       });
     }
   }
@@ -151,10 +156,22 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   }
 
   void _onFloatChanged() {
-    _ctrl.animateTo(aiFloating.value ? 1.0 : 0.0, curve: Curves.easeOutCubic);
+    _ctrl.animateTo(aiFloating.value ? 1.0 : 0.0, curve: Curves.linear);
     // Ответ мог долететь в фон, пока окошко было скрыто: подхватываем
     // историю заново, иначе новый ответ появится только после рестарта.
     if (aiFloating.value) _loadHistory();
+  }
+
+  /// Диск изменил второй вид чата. Читаем с короткой задержкой: запись
+  /// идёт цепочкой, и без неё мы успевали прочитать файл до неё.
+  void _onHistoryTick() {
+    // Пока ждём ответ, не перечитываем: ответ ещё не на диске, и замена
+    // ленты прочитанным файлом заставила бы его «мигнуть и исчезнуть».
+    if (_busy) return;
+    _historyTickTimer?.cancel();
+    _historyTickTimer = Timer(const Duration(milliseconds: 120), () {
+      if (mounted && !_busy) _loadHistory();
+    });
   }
 
   /// Загружаем ПОЛНУЮ историю диалога — единый контекст с полным чатом.
@@ -305,10 +322,14 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
       // только если «Вижу экран» включён. Раньше снимок запрашивался
       // всегда, и выключенный тумблер ни на что не влиял.
       final screenAware = await ScreenReaderService.isEnabledPref();
+      // Веб-поиск — общий выключатель из полного чата: мини-окно должно
+      // искать так же, а не отвечать «из головы» при включённом тумблере.
+      final webSearch = globalPrefs.getBool('ai_web_search') ?? false;
       final answer = await AiGuideService.send(
         userText: message,
         history: _messages.take(_messages.length - 1).toList(),
         languageCode: lang,
+        useWebSearch: webSearch,
         screenContext: screenAware
             ? await ScreenReaderService.snapshot()
             : null,
@@ -361,6 +382,8 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   @override
   void dispose() {
     aiFloating.removeListener(_onFloatChanged);
+    AiChatStore.tick.removeListener(_onHistoryTick);
+    _historyTickTimer?.cancel();
     _ctrl.dispose();
     _morph.dispose();
     _dotsCtrlMini.dispose();
@@ -589,7 +612,11 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
               // (масштаб 0.85→1), теперь пузырь ПРИЛЕТАЕТ мягко справа:
               // сдвиг + масштаб + фейд на easeOutCubic, исчезание — тем же
               // ходом в обратную сторону.
-              final t = Curves.easeOutCubic.transform(_ctrl.value);
+              // Кривая применяется ЗДЕСЬ, а не в animateTo: раньше
+              // easeOutCubic стоял в обоих местах, и двойное сглаживание
+              // давало рывок в начале (производная 3·3) и долгий хвост.
+              // easeInOutCubic стартует и финиширует с нулевой скоростью.
+              final t = Curves.easeInOutCubic.transform(_ctrl.value);
               if (t <= 0.001) return const SizedBox.shrink();
               return ValueListenableBuilder<Offset>(
                 valueListenable: _posNotifier,

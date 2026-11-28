@@ -59,10 +59,34 @@ Future<void> disableAdaFloating() async {
       await globalPrefs.setBool('ai_floating', false);
     }
   } catch (_) {}
-  if (!kIsWeb) {
+  await fadeOutAndCloseAdaOverlay();
+}
+
+/// Гасит пузырь и только потом закрывает системное окно.
+///
+/// Единственный путь закрытия: снятие флага `aiFloating` вызывает слушатель
+/// в main.dart, а он раньше закрывал окно сразу — пузырь пропадал кадром,
+/// не успев доиграть 200-мс затухание. Теперь и слушатель, и
+/// [disableAdaFloating] идут сюда; повторный вызов во время затухания
+/// игнорируется, чтобы два закрытия не спорили за окно.
+bool _adaOverlayClosing = false;
+
+Future<void> fadeOutAndCloseAdaOverlay() async {
+  if (kIsWeb || _adaOverlayClosing) return;
+  _adaOverlayClosing = true;
+  try {
+    if (await isAdaOverlayActive()) {
+      try {
+        await syncOverlayState({'cmd': 'fade_out'});
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 210));
+    }
+  } catch (_) {
+  } finally {
     try {
       await closeAdaOverlay();
     } catch (_) {}
+    _adaOverlayClosing = false;
   }
 }
 
@@ -845,7 +869,11 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _startPostTransitionWork() {
     if (_deferredInitStarted || !mounted) return;
     _deferredInitStarted = true;
-    if (!_historyLoaded) _loadHistory();
+    // Кэш даёт мгновенный первый кадр, но диск — источник правды: второй
+    // движок (мини-окно) мог дописать или очистить историю, пока чат был
+    // закрыт. Без этого перечитывания при повторном открытии показывалась
+    // устаревшая копия — «история то исчезает, то появляется».
+    _loadHistory();
     _refreshScreenPerm();
     // Остальное — на спокойном кадре. Раньше десяток setState (награды,
     // стрик, квота, модель, нудж) прилетал ровно в момент, когда лист
@@ -1139,6 +1167,10 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   Future<void> _saveHistory() {
+    // Кэш повторного открытия обновляем тем же кадром: иначе после
+    // закрытия чат показывал историю на момент прошлой загрузки, а не
+    // только что отправленные сообщения.
+    _historyCache = List<AiMessage>.of(_messages);
     // Снимок делаем СРАЗУ: к моменту записи список уже может быть очищен.
     final snapshot = _historySnapshot;
     final gen = adaChatGeneration;
@@ -1176,6 +1208,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         ..addAll(AiChatStore.adopt(_messages, visible));
       _seedLastTs();
     });
+    _historyCache = List<AiMessage>.of(_messages);
     _scrollToBottom(animate: false);
   }
 
@@ -1492,7 +1525,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (hasPerm) {
       setState(() => _screenAware = true);
       try {
-        await globalPrefs.setBool(ScreenReaderService.prefKey, true);
+        await ScreenReaderService.setEnabledPref(true);
       } catch (_) {}
       return;
     }
@@ -1519,7 +1552,13 @@ class _AiChatBodyState extends State<_AiChatBody>
       cancelLabel: Translations.t('notNow', context, 'Не сейчас'),
     );
     if (go == true && mounted) {
-      await ScreenReaderService.openSystemSettings();
+      // Запоминаем желание ДО ухода в настройки: вернувшись с выданным
+      // разрешением, _refreshScreenPerm сам включит значок. Иначе человек
+      // выдавал доступ и видел «Ада видит экран» по-прежнему выключенным.
+      try {
+        await ScreenReaderService.setEnabledPref(true);
+      } catch (_) {}
+      if (mounted) await ScreenReaderService.openSystemSettings();
     }
   }
 
@@ -1800,31 +1839,33 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   /// Плавная очистка всего чата: список гаснет (350мс), потом стирается.
   void _clearChat() {
-    if (_messages.isEmpty && !_busy) return;
+    // Не выходим на пустой ленте: файл мог ещё не догрузиться (или экран
+    // показывает пустоту после ошибки чтения), и «Очистить» обязано стереть
+    // историю на диске, а не тихо ничего не сделать.
     if (_clearCtrl.isAnimating) return;
+    // Пока идёт очистка, отправка заблокирована: иначе сообщение, ушедшее
+    // между меткой очистки и записью пустого файла, стиралось бы следом.
+    if (mounted) setState(() => _busy = true);
     // Старые «летящие» ответы больше не имеют права вернуться в пустой чат.
     adaChatGeneration++;
     // ...и чтение файла, начатое до очистки, тоже. Раньше `_loadHistory`
     // из соседнего тика успевал прочитать СТАРЫЙ файл и возвращал ленту.
     _historyEpoch++;
-    AiGuideService.markChatCleared();
-    _clearCtrl.forward(from: 0).then((_) async {
-      if (!mounted) return;
-      // Метку очистки фиксируем ДО записи пустого файла: второй движок,
-      // который пишет историю параллельно, обязан её увидеть, иначе он
-      // вернул бы стёртые сообщения в ленту.
-      await AiGuideService.markChatCleared();
+    // Очистка НЕ должна зависеть от того, дожил ли лист до конца анимации:
+    // раньше при закрытии чата в эти 350 мс `mounted` становился false и
+    // файл оставался нетронутым — «чат не удаляется». Метку ставим и
+    // пишем пустой список сразу, в общей очереди записей.
+    _historyCache = <AiMessage>[];
+    unawaited(AiGuideService.markChatCleared().then((_) => _clearHistory()));
+    _clearCtrl.forward(from: 0).then((_) {
       if (!mounted) return;
       setState(() {
         _messages.clear();
         _busy = false;
         _error = false;
       });
-      _historyCache = <AiMessage>[];
       _freshTs.clear();
       _dotsCtrl.stop();
-      await _clearHistory();
-      if (!mounted) return;
       _clearCtrl.reset();
     });
   }
@@ -2593,92 +2634,111 @@ class _AiChatBodyState extends State<_AiChatBody>
                             child: child,
                           );
                         },
-                        child: Stack(
-                          children: [
-                            // Каждую букву рисует SmoothTyping: она проявляется
-                            // из пустоты и плавно гаснет при стирании. Само поле
-                            // ниже — обычный редактор системной клавиатуры: оно
-                            // отвечает за каретку, выделение и ввод.
-                            SmoothTyping(
-                              controller: _inputCtrl,
-                              cursorColor: cs.primary,
-                              style: TextStyle(
-                                fontSize: 18,
-                                height: 1.4,
-                                color: cs.onSurface,
-                              ),
-                              builder: (style) => SmoothCaret(
-                                builder: (context, caret) => TextField(
-                                  scrollController: caret,
-                                  style: style,
-                                  magnifierConfiguration:
-                                      TextMagnifierConfiguration.disabled,
-                                  controller: _inputCtrl,
-                                  focusNode: _inputFocus,
-                                  // Ввод идёт своей панелью, поэтому системный
-                                  // IME не поднимается: поле остаётся только
-                                  // кареткой и выделением.
-                                  readOnly: true,
-                                  showCursor: true,
-                                  onTap: _expandKeyboard,
-                                  textInputAction: TextInputAction.send,
-                                  onSubmitted: (_) => _send(),
-                                  minLines: 1,
-                                  maxLines: 4,
-                                  maxLength: 13000,
-                                  inputFormatters: [WideDashFormatter()],
-                                  spellCheckConfiguration:
-                                      SpellCheckConfiguration.disabled(),
-                                  enableSuggestions: false,
-                                  autocorrect: false,
-                                  contextMenuBuilder: minimalContextMenuBuilder,
-                                  scrollPadding: EdgeInsets.zero,
-                                  cursorOpacityAnimates: true,
-                                  decoration: InputDecoration(
-                                    counterText: '',
-                                    border: InputBorder.none,
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 12,
+                        // Поле растёт и сжимается по строке за раз. Без
+                        // AnimatedSize высота TextField менялась кадром —
+                        // на переносе строки поле «прыгало». Нижний край
+                        // плашки стоит на месте, поэтому растёт вверх.
+                        child: AnimatedSize(
+                          // Дольше и мягче прежних 280 мс: на переносе
+                          // строки поле должно «дышать», а не подпрыгивать.
+                          // Низ плашки стоит на месте (bottomCenter), поэтому
+                          // новая строка поднимает верх, а не толкает
+                          // клавиатуру вниз.
+                          duration: const Duration(milliseconds: 340),
+                          curve: Curves.easeOutQuint,
+                          alignment: Alignment.bottomCenter,
+                          // Строка, которая ещё не помещается в растущую
+                          // высоту, обрезается, а не вылезает за плашку.
+                          clipBehavior: Clip.hardEdge,
+                          child: Stack(
+                            children: [
+                              // Каждую букву рисует SmoothTyping: она проявляется
+                              // из пустоты и плавно гаснет при стирании. Само поле
+                              // ниже — обычный редактор системной клавиатуры: оно
+                              // отвечает за каретку, выделение и ввод.
+                              SmoothTyping(
+                                controller: _inputCtrl,
+                                cursorColor: cs.primary,
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  height: 1.4,
+                                  color: cs.onSurface,
+                                ),
+                                builder: (style) => SmoothCaret(
+                                  builder: (context, caret) => TextField(
+                                    scrollController: caret,
+                                    style: style,
+                                    magnifierConfiguration:
+                                        TextMagnifierConfiguration.disabled,
+                                    controller: _inputCtrl,
+                                    focusNode: _inputFocus,
+                                    // Ввод идёт своей панелью, поэтому системный
+                                    // IME не поднимается: поле остаётся только
+                                    // кареткой и выделением.
+                                    readOnly: true,
+                                    showCursor: true,
+                                    onTap: _expandKeyboard,
+                                    textInputAction: TextInputAction.send,
+                                    onSubmitted: (_) => _send(),
+                                    minLines: 1,
+                                    maxLines: 4,
+                                    maxLength: 13000,
+                                    inputFormatters: [WideDashFormatter()],
+                                    spellCheckConfiguration:
+                                        SpellCheckConfiguration.disabled(),
+                                    enableSuggestions: false,
+                                    autocorrect: false,
+                                    contextMenuBuilder:
+                                        minimalContextMenuBuilder,
+                                    scrollPadding: EdgeInsets.zero,
+                                    cursorOpacityAnimates: true,
+                                    decoration: InputDecoration(
+                                      counterText: '',
+                                      border: InputBorder.none,
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 18,
+                                            vertical: 12,
+                                          ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                            // Плавная подсказка «Спроси меня»: гаснет, когда
-                            // начинаешь вводить, и мягко возвращается, когда
-                            // поле пустое — вместо резкого щелчка.
-                            IgnorePointer(
-                              child: ValueListenableBuilder<TextEditingValue>(
-                                valueListenable: _inputCtrl,
-                                builder: (context, v, _) => AnimatedOpacity(
-                                  opacity: v.text.isEmpty ? 1.0 : 0.0,
-                                  duration: const Duration(milliseconds: 240),
-                                  curve: Curves.easeOutCubic,
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 18,
-                                      vertical: 12,
-                                    ),
-                                    child: Text(
-                                      Translations.t(
-                                        'aiGuideHint',
-                                        context,
-                                        'Ask me…',
+                              // Плавная подсказка «Спроси меня»: гаснет, когда
+                              // начинаешь вводить, и мягко возвращается, когда
+                              // поле пустое — вместо резкого щелчка.
+                              IgnorePointer(
+                                child: ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: _inputCtrl,
+                                  builder: (context, v, _) => AnimatedOpacity(
+                                    opacity: v.text.isEmpty ? 1.0 : 0.0,
+                                    duration: const Duration(milliseconds: 240),
+                                    curve: Curves.easeOutCubic,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                        vertical: 12,
                                       ),
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        height: 1.4,
-                                        color: cs.onSurfaceVariant.withValues(
-                                          alpha: 0.8,
+                                      child: Text(
+                                        Translations.t(
+                                          'aiGuideHint',
+                                          context,
+                                          'Ask me…',
+                                        ),
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          height: 1.4,
+                                          color: cs.onSurfaceVariant.withValues(
+                                            alpha: 0.8,
+                                          ),
                                         ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -2702,7 +2762,7 @@ class _AiChatBodyState extends State<_AiChatBody>
           onChar: _insertChar,
           onBackspace: _backspace,
           onSpace: _space,
-          keyHeight: 46,
+          keyHeight: 56,
         ),
       ],
     );

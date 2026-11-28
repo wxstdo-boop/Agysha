@@ -321,7 +321,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
             stopSelfResult(startId);
             return;
         }
-        view.animate().alpha(0f).setDuration(150).withEndAction(new Runnable() {
+        view.animate().alpha(0f).setDuration(220).withEndAction(new Runnable() {
             @Override
             public void run() {
                 // Пока шёл фейд, пузырь могли показать заново: тогда новую
@@ -766,11 +766,16 @@ public class OverlayService extends Service implements View.OnTouchListener {
                 (WindowManager.LayoutParams) view.getLayoutParams();
         if (params == null) return;
         entryRevealed = true;
+        // Сначала гасим саму view, и только потом выставляем params.alpha:
+        // в обратном порядке WindowManager успевал показать окно на один
+        // кадр в полной альфе, и это читалось как вспышка/рывок при показе.
+        view.setAlpha(0f);
         params.alpha = ceiling;
         try {
             manager.updateViewLayout(view, params);
         } catch (RuntimeException error) {
             entryRevealed = false;
+            view.setAlpha(1f);
             return;
         }
         // Само окно проявляем альфой САМОЙ вьюхи: это свойство поверхности,
@@ -778,8 +783,7 @@ public class OverlayService extends Service implements View.OnTouchListener {
         // Раньше params.alpha прыгал с 0 на 1 одним кадром, и если движок
         // оверлея уже был поднят (повторный показ пузыря), пузырь появлялся
         // рывком — Dart-анимация к тому моменту была уже на конце.
-        view.setAlpha(0f);
-        view.animate().alpha(1f).setDuration(220).start();
+        view.animate().alpha(1f).setDuration(280).start();
     }
 
     /**

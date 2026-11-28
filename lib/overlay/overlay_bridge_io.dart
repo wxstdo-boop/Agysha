@@ -32,6 +32,13 @@ Future<bool> showAdaOverlay({
   if (!Platform.isAndroid) return false;
   try {
     if (!await FlutterOverlayWindow.isPermissionGranted()) return false;
+    // Движок оверлея пишет позицию пузыря в те же SharedPreferences, но
+    // главный движок держит свою копию кэша с момента старта. Без reload()
+    // мы читали старую (часто левую) координату и открывали пузырь не там,
+    // где его оставили — ровно «был справа, стал слева».
+    try {
+      await globalPrefs.reload();
+    } catch (_) {}
     // Сохраняем реальную плотность экрана: движок оверлея иногда рендерит
     // с DPR=1 и всё выглядит «скрученным». Оверлей читает это значение
     // и компенсирует масштабом.
@@ -144,8 +151,25 @@ Future<bool> ensureAdaOverlay({
 }
 
 /// Закрывает системный оверлей (если открыт).
+///
+/// Перед закрытием забираем живую позицию окна в prefs: движок пузыря
+/// успевает записать её сам не всегда (например, если окно убирают сразу
+/// после перетаскивания), а главному движку нужна последняя координата,
+/// чтобы открыть пузырь на том же краю.
 Future<void> closeAdaOverlay() async {
   if (!Platform.isAndroid) return;
+  try {
+    // Только у ЖИВОГО окна: у закрытого позиция нулевая, и запись 0,0
+    // отправляла бы следующий пузырь в левый верхний угол — ровно
+    // «был справа, переоткрыл — он на левом».
+    if (await isAdaOverlayActive()) {
+      final pos = await adaOverlayPosition();
+      if (pos != null) {
+        await globalPrefs.setDouble('ada_overlay_x', pos.x);
+        await globalPrefs.setDouble('ada_overlay_y', pos.y);
+      }
+    }
+  } catch (_) {}
   try {
     await FlutterOverlayWindow.closeOverlay();
   } catch (_) {}
