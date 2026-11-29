@@ -44,10 +44,12 @@ void main() {
       ),
     );
 
+    // Тон нажатия — скруглённая заливка `DecoratedBox`: клип вокруг него
+    // стоил отдельного offscreen на каждую карточку.
     double tintAlpha() {
       final alphas = tester
-          .widgetList<ColoredBox>(find.byType(ColoredBox))
-          .map((b) => b.color.a)
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .map((b) => (b.decoration as BoxDecoration).color?.a ?? 0)
           .toList();
       if (alphas.isEmpty) return 0;
       var max = 0.0;
@@ -151,8 +153,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
     }
     final alphas = tester
-        .widgetList<ColoredBox>(find.byType(ColoredBox))
-        .map((b) => b.color.a)
+        .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+        .map((b) => (b.decoration as BoxDecoration).color?.a ?? 0)
         .toList();
     final max = alphas.fold<double>(0, (a, b) => a > b ? a : b);
     expect(max, greaterThan(0.05));

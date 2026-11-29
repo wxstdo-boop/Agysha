@@ -4,16 +4,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:agysha/widgets/press_scale.dart';
 
 void main() {
+  /// Тон нажатия — скруглённая заливка (`DecoratedBox`), а не `ColoredBox`:
+  /// клип вокруг него стоил отдельного offscreen на каждую карточку.
   double alphaOf(WidgetTester tester) {
-    final box = tester.widget<ColoredBox>(
+    final box = tester.widget<DecoratedBox>(
       find
           .descendant(
             of: find.byType(PressTintBehind),
-            matching: find.byType(ColoredBox),
+            matching: find.byType(DecoratedBox),
           )
           .first,
     );
-    return box.color.a;
+    final decoration = box.decoration as BoxDecoration;
+    return decoration.color?.a ?? 0;
   }
 
   testWidgets('подложка нажатия набегает плавно, а не вспышкой', (

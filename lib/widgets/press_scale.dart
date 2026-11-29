@@ -781,14 +781,16 @@ Widget Function(BuildContext context, double progress) pressGloss(
         // Отступ от краёв: полоска не касается рамки, поэтому не выглядит
         // второй плашкой внутри кнопки.
         padding: const EdgeInsets.all(1.0),
-        child: ClipRRect(
-          borderRadius: radius,
-          child: Align(
+        child: Align(
             alignment: Alignment.topCenter,
             child: FractionallySizedBox(
               heightFactor: 0.45,
               child: DecoratedBox(
+                // Скругление задаёт сама заливка, а не клип: `ClipRRect` — это
+                // маска на область карточки в каждом кадре, а градиент блика и
+                // так сходит в ноль к нижней кромке.
                 decoration: BoxDecoration(
+                  borderRadius: radius,
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
@@ -802,7 +804,6 @@ Widget Function(BuildContext context, double progress) pressGloss(
               ),
             ),
           ),
-        ),
       ),
     );
   };
@@ -885,21 +886,22 @@ class PressTintBehind extends StatelessWidget {
                 scope.progress.value.clamp(0.0, 1.0),
               );
               final smooth = pressed * (fade?.value ?? 1.0);
-              return ColoredBox(
-                color: tint.withValues(
-                  alpha: (strength * smooth).clamp(0.0, 1.0),
+              // Скругление — свойством заливки, а не маской: `ClipRRect`
+              // вокруг тона добавлял ещё один offscreen на каждую нажимаемую
+              // карточку.
+              return DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: tint.withValues(
+                    alpha: (strength * smooth).clamp(0.0, 1.0),
+                  ),
                 ),
               );
             },
           );
     Widget body = Stack(
       children: [
-        Positioned.fill(
-          child: ClipRRect(
-            borderRadius: radius,
-            child: IgnorePointer(child: layer),
-          ),
-        ),
+        Positioned.fill(child: IgnorePointer(child: layer)),
         child,
       ],
     );

@@ -190,15 +190,21 @@ ThemeData buildAgyshaTheme(
       backgroundColor: Colors.transparent,
     ),
     cardTheme: CardThemeData(
-      // Карточка читается МЯГКОЙ ТЕНЬЮ (как было изначально): плоский кант из
-      // `outlineVariant` на светлом фоне почти не виден, и карточки «сливались»
-      // с фоном. Тень — единственная опора формы на обеих темах.
-      elevation: 1,
+      // Форму держит ВОЛОСЯНОЙ кант, а не тень. Размытая тень — это отдельный
+      // offscreen-проход на каждую карточку: на списке из восьми карточек она
+      // стоила 17–25 мс растровки на кадр прокрутки (Mali-G57, Impeller), то
+      // есть ровно те «жуткие подтормаживания» на слабом GPU. Кант
+      // `outlineVariant` — обычная линия, почти бесплатная, а заливка
+      // `surfaceContainerLow` и так отличается от фона.
+      elevation: 0,
       color: scheme.surfaceContainerLow,
-      shadowColor: scheme.shadow.withValues(alpha: isDark ? 0.30 : 0.12),
       surfaceTintColor: scheme.primary.withValues(alpha: isDark ? 0.03 : 0.025),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(isGrokStyle ? Radii.sm : Radii.xl),
+        side: BorderSide(
+          color: scheme.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.45),
+          width: 0.8,
+        ),
       ),
     ),
     // Цветокоррекция: единый мягкий стиль для всех диалогов и боттом-

@@ -7,8 +7,8 @@ import 'package:agysha/theme/app_theme.dart';
 import 'package:agysha/widgets/profile_avatar.dart';
 
 /// Регрессы полировки седьмого круга:
-///  * карточки снова читаются тенью (`elevation` > 0) — плоский кант на
-///    светлой теме «сливал» их с фоном;
+///  * карточки читаются формой: заливка `surfaceContainerLow` плюс ВОЛОСЯНОЙ
+///    кант `outlineVariant` (тень убрана — см. ниже);
 ///  * размытие своей аватарки живёт ПОД клипом и квантуется по сигме —
 ///    край круга ровный, а фильтр не пересобирается каждый кадр скролла;
 ///  * кольцо аватарки по-прежнему поверх картинки.
@@ -38,18 +38,29 @@ void main() {
     } catch (_) {}
   });
 
-  testWidgets('карточки читаются тенью, а не плоским кантом', (tester) async {
+  testWidgets('карточки читаются кантом, а не тенью', (tester) async {
     final theme = buildAgyshaTheme(
       ColorScheme.fromSeed(seedColor: const Color(0xFFB3261E)),
       isDark: false,
       isGrokStyle: false,
     );
+    // Тень у карточки — это размытие на каждую видимую карточку в каждом
+    // кадре прокрутки: на Mali-G57 список из восьми карточек стоил 17–25 мс
+    // растровки. Форму держит волосяной кант — он рисуется линией.
     expect(
       theme.cardTheme.elevation,
-      greaterThan(0),
-      reason: 'без тени и с невидимым кантом карточки сливались с фоном',
+      0,
+      reason: 'размытая тень на каждой карточке — это кадры прокрутки',
     );
-    expect(theme.cardTheme.shadowColor?.a, greaterThan(0));
+    final shape = theme.cardTheme.shape;
+    expect(shape, isA<RoundedRectangleBorder>());
+    final side = (shape as RoundedRectangleBorder).side;
+    expect(side.width, greaterThan(0));
+    expect(
+      side.color.a,
+      greaterThan(0),
+      reason: 'без канта и без тени карточки сливаются с фоном',
+    );
   });
 
   testWidgets('размытие авы под клипом: ImageFiltered и RepaintBoundary', (
