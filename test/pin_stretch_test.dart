@@ -66,4 +66,29 @@ void main() {
       reason: 'поперечное сжатие — чтобы клавиша «текла», а не сплющивалась',
     );
   });
+
+  test('клавиша ПИН щёлкает тем же звуком, что клавиатура Ады', () {
+    final down = src.indexOf('void _down(PointerDownEvent e) {');
+    expect(down, greaterThan(-1), reason: 'не нашёл обработчик касания');
+    final body = src.substring(down, src.indexOf('void _up(', down));
+    expect(
+      body,
+      contains('unawaited(KeySound.tap())'),
+      reason:
+          'пин-экран звучал иначе (или молчал), а владелец просил тот же клик',
+    );
+    expect(
+      body.indexOf('KeySound.tap()'),
+      lessThan(body.indexOf('_repeatGuard')),
+      reason:
+          'звук должен стоять до «стража повтора»: иначе быстрый набор '
+          'на пине глотает щелчки',
+    );
+    final lock = File('lib/screens/lock_screen.dart').readAsStringSync();
+    expect(
+      lock,
+      contains("import '../services/key_sound.dart';"),
+      reason: 'без импорта KeySound пин-клавиша не соберётся',
+    );
+  });
 }
