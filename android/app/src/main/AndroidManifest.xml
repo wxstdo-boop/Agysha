@@ -140,6 +140,20 @@
                 android:resource="@xml/screen_reader_config" />
         </service>
 
+        <!-- Плитка «Ада» в быстрых настройках: открывает чат тем же
+             extra, что и ярлык долгого нажатия. Плитку пользователь
+             добавляет сам — Android не позволяет положить её в шторку кодом. -->
+        <service
+            android:name=".AdaTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_ada"
+            android:label="@string/ada_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- BootReceiver ловит BOOT_COMPLETED/MY_PACKAGE_REPLACED — exported=true
              обязателен для receivers с <intent-filter> на Android 12+ (API 31+). -->
         <receiver android:name=".BootReceiver" android:exported="true">
