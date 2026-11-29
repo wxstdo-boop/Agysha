@@ -20,14 +20,14 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
           child: PressScale(
             pressedScale: 0.985,
             enableTilt: true,
-            // Широкая строка: боковой наклон уводил её края влево-вправо, и
-            // на полупрозрачной заливке это читалось как «фоны заезжают за
-            // бока кнопки». Оставляем только наклон по глубине: строка
-            // мягко вдавливается под палец, но края стоят на месте.
-            tiltDepthOnly: true,
-            maxTiltAngle: 0.08,
-            duration: const Duration(milliseconds: 150),
-            releaseDuration: const Duration(milliseconds: 260),
+            // Кнопка уголка — такая же карточка, как соседние: полный
+            // 3D-наклон, а не только «глубина». Раньше tiltDepthOnly
+            // выключал боковую составляющую, и зажатие читалось плоским.
+            maxTiltAngle: 0.16,
+            curve: Curves.easeInOutCubic,
+            releaseCurve: Curves.easeInOutCubic,
+            duration: const Duration(milliseconds: 240),
+            releaseDuration: const Duration(milliseconds: 340),
             // Подкраска нажатия — своим слоем внутри того же скругления.
             pressOverlay: pressTintOverlay(
               BorderRadius.circular(16),

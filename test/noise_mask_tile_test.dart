@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/services/noise_mask_service.dart';
 import 'package:agysha/widgets/noise_mask_tile.dart';
+import 'package:agysha/widgets/press_scale.dart';
 
 void main() {
   final service = NoiseMaskService.instance;
@@ -47,11 +48,29 @@ void main() {
     expect(find.textContaining('дождь играет'), findsOneWidget);
   });
 
+  testWidgets('встроенная плитка не даёт двойного наклона и мигания', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: const MaterialApp(
+          home: Scaffold(body: NoiseMaskTile(embedded: true)),
+        ),
+      ),
+    );
+    final press = tester.widget<PressScale>(find.byType(PressScale));
+    expect(press.enabled, isTrue, reason: 'подкраска должна остаться');
+    expect(press.enableTilt, isFalse, reason: 'наклон ведёт наружная плитка');
+    expect(press.pressedScale, 1.0);
+    expect(press.pressOverlay, isNotNull);
+  });
+
   test('в Уголке разработчика плитка первая и идёт до переключателей', () {
     final source = File(
       'lib/screens/settings_dev_tools.dart',
     ).readAsStringSync();
-    final tile = source.indexOf('const NoiseMaskTile(),');
+    final tile = source.indexOf('const NoiseMaskTile(embedded: true),');
     expect(tile, isNonNegative, reason: 'без плитки в уголке её и не видно');
     // «Шумоподавление» — первая плашка уголка: единственный пункт, которым
     // пользуются вне отладки, и искать его в конце списка было неудобно.
@@ -60,10 +79,7 @@ void main() {
     expect(tile, greaterThan(listStart));
     // Между началом списка и плиткой — только комментарий, ни одного
     // другого пункта: она действительно первая.
-    final between = source.substring(
-      listStart + 'children: ['.length,
-      tile,
-    );
+    final between = source.substring(listStart + 'children: ['.length, tile);
     expect(between, contains('Шумоподавление'));
     expect(between, isNot(contains('ListTile(')));
   });
@@ -72,7 +88,7 @@ void main() {
     final source = File(
       'lib/screens/settings_dev_tools.dart',
     ).readAsStringSync();
-    final tile = source.indexOf('const NoiseMaskTile(),');
+    final tile = source.indexOf('const NoiseMaskTile(embedded: true),');
     final forge = source.indexOf('forgeTitle');
     expect(tile, isNonNegative);
     expect(forge, isNonNegative);

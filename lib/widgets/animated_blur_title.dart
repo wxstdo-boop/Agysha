@@ -287,7 +287,7 @@ class _ClassifiedBadge extends StatelessWidget {
 /// смене имени или масштаба шрифта. От буквы к кружку идёт тонкий хвостик
 /// ([_DotTailPainter]) — кружок читается продолжением росчерка, а не
 /// отдельной точкой рядом.
-class _TitleWithDot extends StatelessWidget {
+class _TitleWithDot extends StatefulWidget {
   final String text;
   final TextStyle style;
   final double eraseProgress;
@@ -301,6 +301,11 @@ class _TitleWithDot extends StatelessWidget {
     required this.onDotTap,
   });
 
+  @override
+  State<_TitleWithDot> createState() => _TitleWithDotState();
+}
+
+class _TitleWithDotState extends State<_TitleWithDot> {
   /// Зазор между правым краем последней буквы и ЛЕВЫМ краем кружка, px.
   /// Кружок стоит справа с воздухом — на букву не налезает. Считается от
   /// диаметра кружка: он растёт, а зазор должен оставаться прежним.
@@ -310,15 +315,154 @@ class _TitleWithDot extends StatelessWidget {
   /// Отрицательное — приподнимает кружок над серединой («ещё над»).
   static const double _dropY = -3.0;
 
+  _TitleMetrics? _metrics;
+  String? _text;
+  TextStyle? _effective;
+  TextDirection? _direction;
+  TextScaler? _scaler;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _ensureMetrics();
+  }
+
+  @override
+  void didUpdateWidget(covariant _TitleWithDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text || oldWidget.style != widget.style) {
+      _ensureMetrics();
+    }
+  }
+
+  void _ensureMetrics() {
+    final effective = DefaultTextStyle.of(context).style.merge(widget.style);
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    if (_metrics != null &&
+        _text == widget.text &&
+        _effective == effective &&
+        _direction == direction &&
+        _scaler == scaler) {
+      return;
+    }
+    _text = widget.text;
+    _effective = effective;
+    _direction = direction;
+    _scaler = scaler;
+    _metrics = _TitleMetrics.build(
+      text: widget.text,
+      style: effective,
+      direction: direction,
+      scaler: scaler,
+      gapLeft: _gapLeft,
+      dropY: _dropY,
+    );
+  }
+
+  @override
+  void dispose() {
+    _metrics = null;
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
-    // `Text` раньше подмешивал цвет и метрики из `DefaultTextStyle` сам;
-    // `TypingText` рисует на холсте, поэтому собираем эффективный стиль тут.
-    final effective = DefaultTextStyle.of(context).style.merge(style);
+    final metrics = _metrics!;
+    final erase = widget.eraseProgress;
+    return SizedBox(
+      width: metrics.width,
+      height: metrics.height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: 0,
+            top: metrics.padTop,
+            child: RepaintBoundary(
+              child: TypingText(
+                key: const ValueKey('classified_name_typing'),
+                text: widget.text,
+                style: _effective!,
+                progress: erase,
+                erase: true,
+              ),
+            ),
+          ),
+          if (metrics.lastGlyph != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Opacity(
+                  opacity: (1 - erase).clamp(0.0, 1.0),
+                  child: CustomPaint(
+                    painter: _DotTailPainter(
+                      from: metrics.tailFrom.translate(0, metrics.padTop),
+                      to: metrics.tailTo.translate(0, metrics.padTop),
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (metrics.lastGlyph != null)
+            Positioned(
+              left: metrics.dotCx - metrics.tapHalf,
+              top: metrics.dotCy - metrics.tapHalf + metrics.padTop,
+              child: IgnorePointer(
+                ignoring: erase > 0.5,
+                child: Opacity(
+                  opacity: (1 - erase).clamp(0.0, 1.0),
+                  child: OnlineDot(onTap: widget.onDotTap),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Геометрия заголовка с кружком. Считается один раз на текст/стиль, а не
+/// в каждом кадре анимации: `TextPainter.getBoxesForSelection` на каждом
+/// кадре добавлял заметный лаг при переходе имени в CLASSIFIED.
+class _TitleMetrics {
+  final double width;
+  final double height;
+  final Rect? lastGlyph;
+  final double padTop;
+  final double padBottom;
+  final double padRight;
+  final double dotCx;
+  final double dotCy;
+  final double tapHalf;
+  final Offset tailFrom;
+  final Offset tailTo;
+
+  const _TitleMetrics({
+    required this.width,
+    required this.height,
+    required this.lastGlyph,
+    required this.padTop,
+    required this.padBottom,
+    required this.padRight,
+    required this.dotCx,
+    required this.dotCy,
+    required this.tapHalf,
+    required this.tailFrom,
+    required this.tailTo,
+  });
+
+  factory _TitleMetrics.build({
+    required String text,
+    required TextStyle style,
+    required TextDirection direction,
+    required TextScaler scaler,
+    required double gapLeft,
+    required double dropY,
+  }) {
     final painter = TextPainter(
-      text: TextSpan(text: text, style: effective),
-      textDirection: Directionality.of(context),
+      text: TextSpan(text: text, style: style),
+      textDirection: direction,
       textScaler: scaler,
       maxLines: 1,
     )..layout();
@@ -329,77 +473,35 @@ class _TitleWithDot extends StatelessWidget {
       );
       if (boxes.isNotEmpty) lastGlyph = boxes.last.toRect();
     }
-    // Центр кружка: СПРАВА от последней буквы, у СЕРЕДИНЫ её высоты (чуть
-    // выше середины — «ещё над»). Зона тапа OnlineDot — квадрат 30×30.
     final tapHalf = OnlineDot.tapTarget / 2;
-    // Левый край кружка ставим в фиксированный зазор от буквы: диаметр кружка
-    // может меняться, а воздух до буквы должен оставаться тем же.
     final dotRadius = OnlineDot.dotSize / 2;
-    final dotCx = (lastGlyph?.right ?? painter.width) + _gapLeft + dotRadius;
+    final dotCx = (lastGlyph?.right ?? painter.width) + gapLeft + dotRadius;
     final dotCy =
         ((lastGlyph?.top ?? 0) + (lastGlyph?.bottom ?? painter.height)) / 2 +
-        _dropY;
-
-    // Stack хит-тестит только ВНУТРИ своих границ: кружок, вынесенный за
-    // границы, было бы не нажать. Поэтому раздуваем рамку на недостающие поля,
-    // а текст внутри сдвигаем на ту же величину — вертикальный центр текста не
-    // меняется, шапка не «съезжает».
+        dropY;
     final padTop = math.max(0.0, tapHalf - dotCy);
     final padBottom = math.max(0.0, dotCy + tapHalf - painter.height);
     final padRight = math.max(0.0, dotCx + tapHalf - painter.width);
-    // Короткий росчерк от середины буквы к кружку — кружок читается
-    // продолжением имени, а не отдельной точкой.
     final tailFrom = Offset(
       lastGlyph?.right ?? painter.width,
       ((lastGlyph?.top ?? 0) + (lastGlyph?.bottom ?? painter.height)) / 2 - 1,
     );
     final tailTo = Offset(dotCx - 2.6, dotCy - 1.4);
-    return SizedBox(
-      width: painter.width + padRight,
-      height: painter.height + padTop + padBottom,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 0,
-            top: padTop,
-            child: TypingText(
-              key: const ValueKey('classified_name_typing'),
-              text: text,
-              style: effective,
-              progress: eraseProgress,
-              erase: true,
-            ),
-          ),
-          if (lastGlyph != null)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: (1 - eraseProgress).clamp(0.0, 1.0),
-                  child: CustomPaint(
-                    painter: _DotTailPainter(
-                      from: tailFrom.translate(0, padTop),
-                      to: tailTo.translate(0, padTop),
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          if (lastGlyph != null)
-            Positioned(
-              left: dotCx - tapHalf,
-              top: dotCy - tapHalf + padTop,
-              child: IgnorePointer(
-                ignoring: eraseProgress > 0.5,
-                child: Opacity(
-                  opacity: (1 - eraseProgress).clamp(0.0, 1.0),
-                  child: OnlineDot(onTap: onDotTap),
-                ),
-              ),
-            ),
-        ],
-      ),
+    final width = painter.width + padRight;
+    final height = painter.height + padTop + padBottom;
+    painter.dispose();
+    return _TitleMetrics(
+      width: width,
+      height: height,
+      lastGlyph: lastGlyph,
+      padTop: padTop,
+      padBottom: padBottom,
+      padRight: padRight,
+      dotCx: dotCx,
+      dotCy: dotCy,
+      tapHalf: tapHalf,
+      tailFrom: tailFrom,
+      tailTo: tailTo,
     );
   }
 }

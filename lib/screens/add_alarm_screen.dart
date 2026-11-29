@@ -1363,7 +1363,13 @@ class _SoundActionChipState extends State<_SoundActionChip> {
                   // На светлой теме под винной таблеткой — те же размашистые
                   // пятна, что у бейджа привычки; на тёмной подложка чистая.
                   child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: glowing ? 1.0 : 0.0),
+                    // На входе в окно значение уже стоит на месте: иначе
+                    // значок первое мгновение «разгорался» отдельным
+                    // каскадом, и будильник открывался не так, как привычка.
+                    tween: Tween(
+                      begin: glowing ? 1.0 : 0.0,
+                      end: glowing ? 1.0 : 0.0,
+                    ),
                     duration: const Duration(milliseconds: 260),
                     curve: Curves.easeOutCubic,
                     builder: (context, v, child) => IconTheme(

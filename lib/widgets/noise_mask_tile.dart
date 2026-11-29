@@ -18,7 +18,13 @@ import 'volumetric_switch.dart';
 class NoiseMaskTile extends StatelessWidget {
   static const Color _accent = Color(0xFF64B5F6);
 
-  const NoiseMaskTile({super.key});
+  /// Плитка живёт внутри [devWavyTile] уголка, у которого уже есть своя
+  /// отдача и 3D-наклон. Вложенный [PressScale] давал ДВОЙНОЙ наклон и
+  /// мигающую синюю подложку — здесь он оставляет только подкраску, а
+  /// масштаб и наклон ведёт наружная плашка, как у соседних карточек.
+  final bool embedded;
+
+  const NoiseMaskTile({super.key, this.embedded = false});
 
   static String _text(String code, String ru, String fr, String en) =>
       switch (code) {
@@ -79,8 +85,11 @@ class NoiseMaskTile extends StatelessWidget {
                 ? Icons.headphones_outlined
                 : Icons.water_drop_outlined;
             return PressScale(
-              pressedScale: 0.975,
-              enableTilt: true,
+              // В уголке масштаб и 3D-наклон ведёт наружная devWavyTile;
+              // внутренняя отдача оставляет только синюю подкраску, иначе
+              // два наклона складывались и фон «уходил» глубже соседей.
+              enableTilt: !embedded,
+              pressedScale: embedded ? 1.0 : 0.975,
               duration: const Duration(milliseconds: 150),
               releaseDuration: const Duration(milliseconds: 260),
               // Подкраска нажатия живёт внутри скругления самой плитки:

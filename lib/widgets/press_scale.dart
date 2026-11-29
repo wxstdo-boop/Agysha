@@ -702,12 +702,14 @@ Widget Function(BuildContext context, double progress) pressTintOverlay(
   double strength = 0.08,
 }) {
   return (context, progress) {
-    if (progress <= 0) return const SizedBox.shrink();
     final tint = color ?? Theme.of(context).colorScheme.primary;
     // easeInOutCubic распределяет тон по всему нажатию: старт и финиш
     // мягкие, без «полки» в середине. Прежний smoothstep в квадрате
     // разгонялся почти незаметно, а затем наливал фон рывком.
     final t = Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0));
+    // Структура слоя не меняется при progress == 0: раньше здесь
+    // возвращался SizedBox, и в первом кадре нажатия дерево подменялось —
+    // фон на миг «мигал». Теперь слой живёт всегда, меняется только альфа.
     return IgnorePointer(
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -732,10 +734,11 @@ Widget Function(BuildContext context, double progress) pressGloss(
   double strength = 0.20,
 }) {
   return (context, progress) {
-    if (progress <= 0) return const SizedBox.shrink();
     final a =
         (strength * Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0)))
             .clamp(0.0, 1.0);
+    // Как и у [pressTintOverlay], слой остаётся в дереве при нуле: подмена
+    // на SizedBox в первом/последнем кадре давала короткое мигание блика.
     return IgnorePointer(
       child: Padding(
         // Отступ от краёв: полоска не касается рамки, поэтому не выглядит

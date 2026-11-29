@@ -11,6 +11,8 @@ import 'package:agysha/services/action_log.dart';
 import 'package:agysha/services/debug_service.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/debug_checks.dart';
+import 'package:agysha/widgets/press_scale.dart';
+import 'package:agysha/widgets/smooth_tooltip.dart';
 
 Widget _app(Widget child) => LocaleProvider(
   locale: const Locale('ru'),
@@ -180,33 +182,30 @@ void main() {
     },
   );
 
-  test(
-    'проверки спрашивают код только при выключенной отладке',
-    () async {
-      expect(
-        DebugService.debugNeedsCode,
-        isTrue,
-        reason: 'по умолчанию отладка выключена',
-      );
+  test('проверки спрашивают код только при выключенной отладке', () async {
+    expect(
+      DebugService.debugNeedsCode,
+      isTrue,
+      reason: 'по умолчанию отладка выключена',
+    );
 
-      await DebugService.rememberUnlock();
-      expect(DebugService.debugEnabled.value, isTrue, reason: 'первый вход');
-      expect(DebugService.debugNeedsCode, isFalse, reason: 'кода больше нет');
+    await DebugService.rememberUnlock();
+    expect(DebugService.debugEnabled.value, isTrue, reason: 'первый вход');
+    expect(DebugService.debugNeedsCode, isFalse, reason: 'кода больше нет');
 
-      // Настройка переживает «перезапуск»: состояние читается из prefs.
-      DebugService.resetForTesting();
-      DebugService.init();
-      expect(DebugService.debugEnabled.value, isTrue);
-      expect(DebugService.debugNeedsCode, isFalse);
+    // Настройка переживает «перезапуск»: состояние читается из prefs.
+    DebugService.resetForTesting();
+    DebugService.init();
+    expect(DebugService.debugEnabled.value, isTrue);
+    expect(DebugService.debugNeedsCode, isFalse);
 
-      await DebugService.setDebugEnabled(false);
-      expect(
-        DebugService.debugNeedsCode,
-        isTrue,
-        reason: 'выключили — код снова нужен',
-      );
-    },
-  );
+    await DebugService.setDebugEnabled(false);
+    expect(
+      DebugService.debugNeedsCode,
+      isTrue,
+      reason: 'выключили — код снова нужен',
+    );
+  });
 
   test('отчёт отладкаа перечисляет проверки без секретов', () {
     final report = DebugChecks.report(const [
@@ -265,6 +264,20 @@ void main() {
     // Даём таймеру отложенной записи на диск отработать.
     await tester.pump(const Duration(milliseconds: 700));
     await tester.runAsync(ActionLog.flushForTesting);
+  });
+
+  testWidgets('меню отладки: назад и карточки отвечают отдачей и наклоном', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(const DebugMenuScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(BackButtonTooltip), findsOneWidget);
+    final scales = tester
+        .widgetList<PressScale>(find.byType(PressScale))
+        .toList();
+    expect(scales.length, greaterThanOrEqualTo(4));
+    expect(scales.every((s) => s.enableTilt), isTrue);
   });
 
   testWidgets('диалог принимает свой код и отвергает чужой', (tester) async {

@@ -427,10 +427,7 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
       // TalkBack иначе произносит просто «кнопка» без названия. `tooltip`
       // (а не `label`) — чтобы не дублировать подпись там, где у ребёнка
       // уже есть свой текст или `Semantics.label`.
-      child: Semantics(
-        tooltip: widget.message,
-        child: widget.child,
-      ),
+      child: Semantics(tooltip: widget.message, child: widget.child),
     );
   }
 }
@@ -731,8 +728,14 @@ class BackButtonTooltip extends StatelessWidget {
         child: PressScale(
           pressedScale: 0.95,
           enableTilt: true,
+          maxTiltAngle: 0.12,
           duration: const Duration(milliseconds: 140),
           releaseDuration: const Duration(milliseconds: 220),
+          // Круглая подкраска при зажатии — как у кнопок в шапке главной.
+          pressOverlay: pressTintOverlay(
+            BorderRadius.circular(999),
+            strength: 0.08,
+          ),
           child: Container(
             width: 42,
             height: 42,

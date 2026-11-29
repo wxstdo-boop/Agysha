@@ -68,7 +68,14 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       _estimateMinutes = null;
     }
     _taskSvc.load();
-    _catItems = <String>['', ..._taskSvc.categories];
+    // `__new__` кладём сразу, а не доезжающим после первого кадра: иначе
+    // на входе в задачу последний чип «вырастал» за 260 мс, тогда как у
+    // привычки весь ряд стоит на месте вместе с окном.
+    _catItems = <String>[
+      '',
+      ..._taskSvc.categories,
+      if (_taskSvc.categories.length < _taskSvc.maxCategories) '__new__',
+    ];
   }
 
   @override

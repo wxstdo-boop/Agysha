@@ -15,6 +15,7 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
 import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/animated_blur_title.dart';
+import 'package:agysha/widgets/inline_keyboard.dart';
 import 'package:agysha/widgets/typing_text.dart';
 import 'package:agysha/widgets/online_dot.dart';
 import 'package:agysha/widgets/profile_avatar.dart';
@@ -302,6 +303,57 @@ void main() {
     expect(
       find.ancestor(of: nameField, matching: find.byType(SmoothTyping)),
       findsOneWidget,
+    );
+  });
+
+  testWidgets('очки друга набираются своей клавиатурой, а не системной', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(411, 891) * 3;
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    await tester.runAsync(() async {
+      await ProfileService().addFriend(
+        name: 'Гончар',
+        colorIndex: 1,
+        score: 42,
+      );
+    });
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: const MaterialApp(home: ProfileScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.dragUntilVisible(
+      find.text('Гончар'),
+      find.byType(ListView).first,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Гончар'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Очки'));
+    await tester.pumpAndSettle();
+
+    final scoreField = tester.widget<TextField>(
+      find.byWidgetPredicate((w) => w is TextField && w.readOnly),
+    );
+    expect(scoreField.readOnly, isTrue);
+    expect(find.byType(InlineKeyboardShelf), findsOneWidget);
+
+    await tester.tap(
+      find.byWidgetPredicate((w) => w is TextField && w.readOnly),
+    );
+    await tester.pumpAndSettle();
+    // Своя панель остаётся в дереве и раскрыта; системный IME не поднимается
+    // именно потому, что поле readOnly.
+    expect(
+      tester.widget<InlineKeyboardShelf>(find.byType(InlineKeyboardShelf)).open,
+      isTrue,
     );
   });
 

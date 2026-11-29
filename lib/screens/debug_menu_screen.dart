@@ -5,6 +5,7 @@ import '../services/action_log.dart';
 import '../services/app_version.dart';
 import '../services/debug_service.dart';
 import '../services/error_log.dart';
+import '../widgets/press_scale.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 import 'action_log_screen.dart';
 import 'debug_checks_screen.dart';
@@ -26,6 +27,32 @@ class DebugMenuScreen extends StatefulWidget {
 }
 
 class _DebugMenuScreenState extends State<DebugMenuScreen> {
+  /// Карточка отладки отвечает на зажатие так же, как карточки настроек:
+  /// мягкое вдавливание, 3D-наклон к пальцу и плавная подкраска фона.
+  /// Раньше здесь был голый Card с InkWell — тап срабатывал, но палец
+  /// не чувствовал ни наклона, ни отдачи.
+  Widget _pressCard({
+    required Widget child,
+    ShapeBorder? shape,
+    Clip? clipBehavior,
+  }) {
+    return PressScale(
+      pressedScale: 0.99,
+      enableTilt: true,
+      maxTiltAngle: 0.12,
+      curve: Curves.easeInOutCubic,
+      releaseCurve: Curves.easeInOutCubic,
+      duration: const Duration(milliseconds: 240),
+      releaseDuration: const Duration(milliseconds: 340),
+      pressOverlay: pressTintOverlay(BorderRadius.circular(20), strength: 0.06),
+      child: Card(
+        shape: shape,
+        clipBehavior: clipBehavior ?? Clip.none,
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -42,7 +69,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
         children: [
           // Шапка по центральной оси — так же, как на экране проверок:
           // оба служебных экрана читаются одинаково.
-          Card(
+          _pressCard(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
@@ -81,7 +108,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
           ),
           const SizedBox(height: 12),
           // Режим и логирование: два независимых переключателя.
-          Card(
+          _pressCard(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
@@ -151,7 +178,7 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
           const SizedBox(height: 12),
           // Инструменты диагностики — списком тех же плиток, что и
           // остальные пункты Agysha.
-          Card(
+          _pressCard(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
@@ -174,7 +201,10 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                       'Устройство, версии, память и живой FPS',
                     ),
                   ),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                  ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const DebugSystemScreen(),
@@ -194,7 +224,10 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                       'Хранилище, данные, уведомления, переводы, часы',
                     ),
                   ),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                  ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const DebugChecksScreen(),
@@ -214,7 +247,10 @@ class _DebugMenuScreenState extends State<DebugMenuScreen> {
                       'INFO, WARNING, ERROR: поиск, фильтр и отчёт',
                     ),
                   ),
-                  trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                  ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
                       builder: (_) => const DebugLogsScreen(),

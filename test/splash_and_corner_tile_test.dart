@@ -19,14 +19,19 @@ void main() {
     expect(source, contains('BrandColors.blood'));
   });
 
-  test('кнопка уголка не наклоняется в стороны и не делит кайму', () {
+  test('кнопка уголка наклоняется в 3D и не делит кайму', () {
     final source = File(
       'lib/screens/settings_section_diagnostics.dart',
     ).readAsStringSync();
     expect(
       source,
-      contains('tiltDepthOnly: true'),
-      reason: 'боковой наклон уводил края строки — «фоны заезжали»',
+      contains('maxTiltAngle: 0.16'),
+      reason: 'кнопка должна отвечать полным наклоном, как соседние карточки',
+    );
+    expect(
+      source,
+      isNot(contains('tiltDepthOnly: true')),
+      reason: 'только глубина читалась плоским нажатием',
     );
     expect(
       source,

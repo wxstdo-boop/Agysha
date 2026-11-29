@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/l10n/locale_provider.dart';
@@ -5,6 +7,26 @@ import 'package:agysha/screens/developer_corner_screen.dart';
 import 'package:agysha/widgets/smooth_typing.dart';
 
 void main() {
+  test('кнопка уголка в настройках наклоняется как карточка', () {
+    final source = File(
+      'lib/screens/settings_section_diagnostics.dart',
+    ).readAsStringSync();
+    expect(
+      source.contains('tiltDepthOnly: true'),
+      isFalse,
+      reason: 'кнопка не должна быть плоской',
+    );
+    expect(source.contains('maxTiltAngle: 0.16'), isTrue);
+  });
+
+  test('подробного журнала изменений в уголке больше нет', () {
+    final source = File(
+      'lib/screens/settings_dev_tools.dart',
+    ).readAsStringSync();
+    expect(source.contains('changelogDetailedTitle'), isFalse);
+    expect(source.contains('ChangelogScreen(detailed: true)'), isFalse);
+  });
+
   testWidgets('developer code stays masked and can be accepted', (
     tester,
   ) async {

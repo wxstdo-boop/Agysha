@@ -10,7 +10,12 @@ import 'package:material_ui/material_ui.dart';
 /// задержкой между соседними. Темп и характер движения повторяют
 /// `SmoothTyping`, но без настоящего `TextField`: заголовку не нужны
 /// курсор, IME и выделение.
-class TypingText extends StatelessWidget {
+///
+/// Геометрия строки и все глифы раскладываются ОДИН раз на текст/стиль:
+/// в кадре анимации меняется только прозрачность и сдвиг уже готовых
+/// растеризаций. Раньше `TextPainter` пересобирался на каждую букву в каждом
+/// кадре, и переход имени в CLASSIFIED заметно лагал.
+class TypingText extends StatefulWidget {
   final String text;
   final TextStyle style;
   final double progress;
@@ -27,102 +32,197 @@ class TypingText extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  State<TypingText> createState() => _TypingTextState();
+}
+
+class _TypingTextState extends State<TypingText> {
+  _TypingLayout? _layout;
+  TextDirection? _direction;
+  TextScaler? _scaler;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
     final direction = Directionality.of(context);
     final scaler = MediaQuery.textScalerOf(context);
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: direction,
-      textScaler: scaler,
-      maxLines: 1,
-    )..layout();
-    final size = Size(painter.width, painter.height);
-    painter.dispose();
+    if (direction != _direction || scaler != _scaler) {
+      _direction = direction;
+      _scaler = scaler;
+      _rebuildLayout();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant TypingText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.text != widget.text || oldWidget.style != widget.style) {
+      _rebuildLayout();
+    }
+  }
+
+  void _rebuildLayout() {
+    _layout?.dispose();
+    _layout = _TypingLayout.build(
+      text: widget.text,
+      style: widget.style,
+      direction: _direction ?? TextDirection.ltr,
+      scaler: _scaler ?? TextScaler.noScaling,
+    );
+  }
+
+  @override
+  void dispose() {
+    _layout?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final layout = _layout ??= _TypingLayout.build(
+      text: widget.text,
+      style: widget.style,
+      direction: Directionality.of(context),
+      scaler: MediaQuery.textScalerOf(context),
+    );
     return Semantics(
-      label: text,
+      label: widget.text,
       child: CustomPaint(
-        size: size,
+        size: layout.size,
         painter: _TypingTextPainter(
-          text: text,
-          style: style,
-          progress: progress.clamp(0.0, 1.0),
-          erase: erase,
-          direction: direction,
-          scaler: scaler,
+          layout: layout,
+          progress: widget.progress.clamp(0.0, 1.0),
+          erase: widget.erase,
         ),
       ),
     );
   }
 }
 
-class _TypingTextPainter extends CustomPainter {
-  final String text;
-  final TextStyle style;
-  final double progress;
-  final bool erase;
-  final TextDirection direction;
-  final TextScaler scaler;
+/// Разложенная строка: полный [TextPainter] для геометрии и по глифу на
+/// каждую букву. Живёт столько же, сколько [TypingText], и пересобирается
+/// только при смене текста/стиля/масштаба — не в кадре анимации.
+class _TypingLayout {
+  final TextPainter full;
+  final List<_TypingGlyph> glyphs;
+  final Size size;
 
-  static const double _stagger = 0.008;
-  static const double _maxDrift = 16.0;
-
-  const _TypingTextPainter({
-    required this.text,
-    required this.style,
-    required this.progress,
-    required this.erase,
-    required this.direction,
-    required this.scaler,
+  const _TypingLayout({
+    required this.full,
+    required this.glyphs,
+    required this.size,
   });
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (text.isEmpty || (erase && progress >= 1.0)) return;
-    final chars = text.characters.toList();
-    if (chars.isEmpty) return;
-
+  factory _TypingLayout.build({
+    required String text,
+    required TextStyle style,
+    required TextDirection direction,
+    required TextScaler scaler,
+  }) {
     final full = TextPainter(
       text: TextSpan(text: text, style: style),
       textDirection: direction,
       textScaler: scaler,
       maxLines: 1,
     )..layout();
-
+    final glyphs = <_TypingGlyph>[];
+    final chars = text.characters.toList();
     var codeUnit = 0;
-    for (var i = 0; i < chars.length; i++) {
-      final ch = chars[i];
-      final local = _localProgress(i, chars.length);
+    for (final ch in chars) {
+      final offset = full.getOffsetForCaret(
+        TextPosition(offset: codeUnit),
+        Rect.zero,
+      );
+      final painter = TextPainter(
+        text: TextSpan(text: ch, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      glyphs.add(_TypingGlyph(ch: ch, painter: painter, offset: offset));
+      codeUnit += ch.length;
+    }
+    return _TypingLayout(
+      full: full,
+      glyphs: glyphs,
+      size: Size(full.width, full.height),
+    );
+  }
+
+  void dispose() {
+    full.dispose();
+    for (final glyph in glyphs) {
+      glyph.painter.dispose();
+    }
+  }
+}
+
+class _TypingGlyph {
+  final String ch;
+  final TextPainter painter;
+  final Offset offset;
+
+  const _TypingGlyph({
+    required this.ch,
+    required this.painter,
+    required this.offset,
+  });
+}
+
+class _TypingTextPainter extends CustomPainter {
+  final _TypingLayout layout;
+  final double progress;
+  final bool erase;
+
+  static const double _stagger = 0.008;
+  static const double _maxDrift = 16.0;
+
+  const _TypingTextPainter({
+    required this.layout,
+    required this.progress,
+    required this.erase,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (layout.glyphs.isEmpty || (erase && progress >= 1.0)) return;
+    final length = layout.glyphs.length;
+    final style = layout.full.text?.style;
+    final baseColor = style?.color ?? const Color(0xFF000000);
+
+    for (var i = 0; i < length; i++) {
+      final glyph = layout.glyphs[i];
+      final local = _localProgress(i, length);
       final alpha = erase ? 1.0 - local : local;
-      if (alpha > 0.004) {
-        final offset = full.getOffsetForCaret(
-          TextPosition(offset: codeUnit),
-          Rect.zero,
-        );
-        final baseColor = style.color ?? const Color(0xFF000000);
-        final charPainter = TextPainter(
+      if (alpha <= 0.004) continue;
+
+      // В каждый момент «в перелёте» только 1–3 буквы: остальные либо
+      // полностью видны, либо уже погашены. Поэтому готовый глиф рисуем
+      // напрямую, а временный слой краски создаём только для промежуточных.
+      final drift = erase
+          ? -math.min(_maxDrift, math.max(4.0, glyph.painter.width * 0.8)) *
+                Curves.easeOutCubic.transform(local)
+          : 0.0;
+      canvas.save();
+      canvas.translate(glyph.offset.dx + drift, glyph.offset.dy);
+      if (alpha >= 0.996) {
+        glyph.painter.paint(canvas, Offset.zero);
+      } else {
+        final tinted = TextPainter(
           text: TextSpan(
-            text: ch,
-            style: style.copyWith(
+            text: glyph.ch,
+            style: style?.copyWith(
               color: baseColor.withValues(alpha: baseColor.a * alpha),
             ),
           ),
-          textDirection: direction,
-          textScaler: scaler,
+          textDirection: layout.full.textDirection,
+          textScaler: layout.full.textScaler,
           maxLines: 1,
         )..layout();
-        final drift = erase
-            ? -math.min(_maxDrift, math.max(4.0, charPainter.width * 0.8)) *
-                  Curves.easeOutCubic.transform(local)
-            : 0.0;
-        canvas.save();
-        canvas.translate(offset.dx + drift, offset.dy);
-        charPainter.paint(canvas, Offset.zero);
-        canvas.restore();
-        charPainter.dispose();
+        tinted.paint(canvas, Offset.zero);
+        tinted.dispose();
       }
-      codeUnit += ch.length;
+      canvas.restore();
     }
-    full.dispose();
   }
 
   /// Задержка волны: при стирании первой гаснет правая буква, при наборе
@@ -135,10 +235,7 @@ class _TypingTextPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _TypingTextPainter oldDelegate) =>
-      oldDelegate.text != text ||
-      oldDelegate.style != style ||
+      oldDelegate.layout != layout ||
       oldDelegate.progress != progress ||
-      oldDelegate.erase != erase ||
-      oldDelegate.direction != direction ||
-      oldDelegate.scaler != scaler;
+      oldDelegate.erase != erase;
 }

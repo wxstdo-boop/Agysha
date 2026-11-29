@@ -1012,6 +1012,18 @@ class _FriendScoreSheetState extends State<_FriendScoreSheet> {
                                       builder: (style) => TextField(
                                         controller: _ctrl,
                                         style: style,
+                                        focusNode: _focus,
+                                        // Очки набираются СВОЕЙ клавиатурой
+                                        // внизу листа. Без readOnly поле
+                                        // поднимало системный IME и закрывало
+                                        // ею же панель — владелец видел
+                                        // «встроенную» клавиатуру вместо нашей.
+                                        readOnly: true,
+                                        showCursor: true,
+                                        onTap: () => setState(() {
+                                          _kbOpen = true;
+                                          _focus.requestFocus();
+                                        }),
                                         keyboardType: TextInputType.number,
                                         magnifierConfiguration:
                                             TextMagnifierConfiguration.disabled,

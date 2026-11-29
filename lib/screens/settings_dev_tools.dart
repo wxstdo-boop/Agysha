@@ -291,7 +291,7 @@ extension _SettingsDevTools on _SettingsScreenState {
               // уголка, которым пользуются вне отладки (дождь в наушниках,
               // чтобы уснуть в шумной комнате), и искать его в конце
               // длинного списка было неудобно.
-              const NoiseMaskTile(),
+              const NoiseMaskTile(embedded: true),
               ListTile(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
@@ -474,40 +474,6 @@ extension _SettingsDevTools on _SettingsScreenState {
                   ),
                 ),
                 onTap: () => saveHighRefresh(!highRefreshFlag.value),
-              ),
-              // Подробный журнал изменений: всё, что пришло из релизов, без
-              // выжимки для обычного человека (см. ChangelogScreen.detailed).
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const Icon(
-                  Icons.receipt_long_outlined,
-                  color: Color(0xFF9E9E9E),
-                ),
-                title: Text(
-                  Translations.t(
-                    'changelogDetailedTitle',
-                    routeContext,
-                    'Журнал изменений (подробный)',
-                  ),
-                ),
-                subtitle: Text(
-                  Translations.t(
-                    'changelogDetailedSubtitle',
-                    routeContext,
-                    'Все релизы и все пункты, без выжимки',
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                onTap: () => Navigator.of(routeContext).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const ChangelogScreen(detailed: true),
-                  ),
-                ),
               ),
               // Меню отладки — отдельная кнопка уголка и видна только при
               // включённой отладке: проверки, логирование, журнал и
