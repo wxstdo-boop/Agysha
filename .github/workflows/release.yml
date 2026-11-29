@@ -18,6 +18,40 @@ name: release
 # который тестировали.
 
 on:
+  # Ручной запуск — ТОЛЬКО для A/B сборки (dry_run=true обязателен по смыслу,
+  # иначе выпустит релиз с чужим тегом). Отдельный вход нужен потому, что
+  # диспетчер ship.yml делит concurrency-группу `ship` с обычным релизом и
+  # отменяет уже стоящий в очереди прогон; здесь группа своя (`release-<tag>`),
+  # и ничего не срывается.
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Имя версии без build number, напр. 1.6.72'
+        required: true
+        type: string
+      version_code:
+        description: 'Build number из pubspec, напр. 45144'
+        required: true
+        type: string
+      tag:
+        description: 'Тег (для dry_run имя артефакта; релиз не создаётся)'
+        required: true
+        type: string
+      notes:
+        description: 'Заметки к релизу (не нужны при dry_run)'
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: 'true — только APK в артефактах, без релиза'
+        required: false
+        type: string
+        default: 'true'
+      impeller:
+        description: 'Impeller (true) или Skia (false)'
+        required: false
+        type: string
+        default: 'true'
   workflow_call:
     inputs:
       version_name:
