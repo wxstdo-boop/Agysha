@@ -24,7 +24,8 @@ void main() {
     expect(
       file.existsSync(),
       isTrue,
-      reason: 'Не найден AndroidManifest.xml — тест запущен не из корня проекта',
+      reason:
+          'Не найден AndroidManifest.xml — тест запущен не из корня проекта',
     );
     final manifest = file.readAsStringSync();
 
@@ -97,6 +98,24 @@ void main() {
       reason:
           'USER_ACTION_NOT_REQUIRED снова просит тихую установку без '
           'подтверждения — это и включало «вредоносное приложение»',
+    );
+  });
+
+  test('уведомление загрузки APK гаснет вместе с окончанием загрузки', () {
+    final src = File(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
+    ).readAsStringSync();
+    // В комментарии рядом осталось имя старой константы, поэтому сверяем сам
+    // вызов, а не наличие строки в файле.
+    expect(
+      src,
+      contains(
+        '.setNotificationVisibility(DownloadManager.Request.'
+        'VISIBILITY_VISIBLE)',
+      ),
+      reason:
+          'С VISIBILITY_VISIBLE_NOTIFY_COMPLETED DownloadManager оставлял в '
+          'шторке «загрузка завершена» уже после установки обновления',
     );
   });
 

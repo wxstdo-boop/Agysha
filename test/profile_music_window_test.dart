@@ -9,7 +9,6 @@ import 'package:agysha/screens/profile_screen.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
-import 'package:agysha/widgets/music_pulse_ring.dart';
 
 /// Подборка музыки в профиле строится окном: в дереве живут только строки
 /// рядом с экраном, остальное — пустые проставки той же высоты. Тест держит
@@ -76,10 +75,12 @@ void main() {
   ) async {
     await pumpProfile(tester);
 
-    final rings = find.byType(MusicPulseRing).evaluate().length;
-    expect(rings, greaterThan(0), reason: 'видимые строки обязаны строиться');
+    // Строку трека опознаём по названию: кольца пульса у кнопки больше нет,
+    // а это единственный текст, который есть в каждой строке подборки.
+    final rows = find.textContaining('Трек номер').evaluate().length;
+    expect(rows, greaterThan(0), reason: 'видимые строки обязаны строиться');
     expect(
-      rings,
+      rows,
       lessThan(50),
       reason:
           'из 150 треков строятся только видимые (+запас), иначе профиль '
@@ -90,10 +91,10 @@ void main() {
   testWidgets('окно не ломает шаг строки и высоту подборки', (tester) async {
     await pumpProfile(tester);
 
-    final rings = find.byType(MusicPulseRing).evaluate().toList();
-    expect(rings.length, greaterThan(1));
+    final rows = find.textContaining('Трек номер').evaluate().toList();
+    expect(rows.length, greaterThan(1));
     double topOf(int i) =>
-        (rings[i].renderObject! as RenderBox).localToGlobal(Offset.zero).dy;
+        (rows[i].renderObject! as RenderBox).localToGlobal(Offset.zero).dy;
     final pitch = topOf(1) - topOf(0);
     expect(
       pitch,
@@ -116,6 +117,28 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(svc.tracks.length, 149);
-    expect(find.byType(MusicPulseRing).evaluate().length, lessThan(80));
+    expect(find.textContaining('Трек номер').evaluate().length, lessThan(80));
   });
+
+  test(
+    'у кнопки трека нет пульса, а значок плавно перетекает play ↔ pause',
+    () {
+      final src = File('lib/screens/profile_tracks.dart').readAsStringSync();
+      expect(
+        src,
+        isNot(contains('MusicPulseRing')),
+        reason: 'пульсирующие кольца вокруг кнопки убраны по просьбе',
+      );
+      expect(
+        src,
+        contains('AnimatedIcons.play_pause'),
+        reason: 'значок должен морфиться, а не подменяться',
+      );
+      expect(
+        src,
+        contains('Curves.easeInOutCubic'),
+        reason: 'смена значка — плавная кривая',
+      );
+    },
+  );
 }

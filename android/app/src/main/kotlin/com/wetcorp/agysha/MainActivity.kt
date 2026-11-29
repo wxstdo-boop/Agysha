@@ -1353,9 +1353,11 @@ class MainActivity : AudioServiceActivity() {
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle(title)
             .setDescription("Скачивание обновления")
-            .setNotificationVisibility(
-                DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED,
-            )
+            // Только на время загрузки: как файл докачался, системное
+            // уведомление DownloadManager убирается само. С
+            // VISIBILITY_VISIBLE_NOTIFY_COMPLETED оно висело в шторке с
+            // «загрузка завершена» уже после установки обновления.
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setMimeType("application/vnd.android.package-archive")
             .setDestinationInExternalFilesDir(
                 this,

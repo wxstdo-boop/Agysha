@@ -1,7 +1,7 @@
 part of 'profile_screen.dart';
 
-/// Одна строка трека в подборке профиля: кнопка проигрывания с пульсирующим
-/// кольцом, название и корзина.
+/// Одна строка трека в подборке профиля: кнопка проигрывания (значок плавно
+/// перетекает play ↔ pause), название и корзина.
 ///
 /// [growFromZero] — только у только что добавленного трека: первый кадр
 /// строка строится нулевой высоты и «вырастает», поэтому соседи подаются
@@ -79,39 +79,45 @@ class _TrackRowState extends State<_TrackRow>
         children: [
           PressScale(
             pressedScale: 0.88,
-            child: MusicPulseRing(
-              active: playing,
-              child: IconButton(
-                onPressed: widget.onToggle,
-                tooltip: playing
-                    ? Translations.t('musicPause', context, 'Пауза')
-                    : Translations.t('musicPlay', context, 'Играть'),
-                style: IconButton.styleFrom(
-                  shape: const CircleBorder(),
-                  backgroundColor: Colors.transparent,
-                  foregroundColor: cs.primary,
-                  splashFactory: NoSplash.splashFactory,
-                  highlightColor: Colors.transparent,
-                  hoverColor: Colors.transparent,
-                ),
-                // Морфинг одной иконки вместо кросс-фейда двух. У
-                // AnimatedSwitcher уходящий и приходящий значки какое-то
-                // время лежат в одном Stack — при частых тапах на экране
-                // оказывались две кнопки play/pause одновременно. У
-                // AnimatedIcon кадр всегда ровно один.
-                icon: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(end: playing ? 1.0 : 0.0),
-                  duration: reduce
-                      ? Duration.zero
-                      : const Duration(milliseconds: 260),
-                  curve: Curves.easeInOutCubic,
-                  builder: (context, value, _) => AnimatedIcon(
-                    icon: AnimatedIcons.play_pause,
-                    progress: AlwaysStoppedAnimation<double>(value),
-                    color: cs.primary,
-                    size: 24,
-                  ),
-                ),
+            child: IconButton(
+              onPressed: widget.onToggle,
+              tooltip: playing
+                  ? Translations.t('musicPause', context, 'Пауза')
+                  : Translations.t('musicPlay', context, 'Играть'),
+              style: IconButton.styleFrom(
+                shape: const CircleBorder(),
+                backgroundColor: Colors.transparent,
+                foregroundColor: cs.primary,
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
+                hoverColor: Colors.transparent,
+              ),
+              // Морфинг одной иконки вместо кросс-фейда двух. У
+              // AnimatedSwitcher уходящий и приходящий значки какое-то
+              // время лежат в одном Stack — при частых тапах на экране
+              // оказывались две кнопки play/pause одновременно. У
+              // AnimatedIcon кадр всегда ровно один.
+              icon: TweenAnimationBuilder<double>(
+                tween: Tween<double>(end: playing ? 1.0 : 0.0),
+                duration: reduce
+                    ? Duration.zero
+                    : const Duration(milliseconds: 300),
+                curve: Curves.easeInOutCubic,
+                builder: (context, value, _) {
+                  // Морф значка плюс лёгкая «отдача»: на середине смены
+                  // иконка чуть ужимается и возвращается — смена читается
+                  // как движение, а не как подмена картинки.
+                  final bump = reduce ? 0.0 : math.sin(math.pi * value);
+                  return Transform.scale(
+                    scale: 1.0 - 0.12 * bump,
+                    child: AnimatedIcon(
+                      icon: AnimatedIcons.play_pause,
+                      progress: AlwaysStoppedAnimation<double>(value),
+                      color: cs.primary,
+                      size: 26,
+                    ),
+                  );
+                },
               ),
             ),
           ),

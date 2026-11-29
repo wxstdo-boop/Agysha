@@ -330,11 +330,18 @@ class MusicService extends ChangeNotifier {
   String _signature(List<String> paths) =>
       paths.map((p) => '$p\u0001${_titles[p] ?? ''}').join('\u0002');
 
+  /// Файла трека нет на диске (или он пустой). Нужен вызывающему, чтобы
+  /// отличить «файл пропал» от «тап отменил воспроизведение»: [toggle] и
+  /// [play] возвращают `false` в обоих случаях.
+  bool isMissing(String path) {
+    final file = File(path);
+    return !file.existsSync() || file.lengthSync() == 0;
+  }
+
   /// Запустить (или продолжить) трек по пути. Возвращает `false`, если файла
   /// нет или воспроизведение не удалось — вызывающий показывает ошибку.
   Future<bool> play(String path) async {
-    final file = File(path);
-    if (!file.existsSync() || file.lengthSync() == 0) return false;
+    if (isMissing(path)) return false;
     final gen = ++_playGen;
     // Состояние и иконка меняются СРАЗУ, фейд идёт следом — тап по «плей»
     // отзывается мгновенно, а не через полсекунды.

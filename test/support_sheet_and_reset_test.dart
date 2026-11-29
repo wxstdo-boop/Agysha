@@ -107,6 +107,27 @@ void main() {
     expect(find.text('Boosty'), findsNothing);
   });
 
+  testWidgets('выход окна укладывается в четверть секунды', (tester) async {
+    tester.view.physicalSize = const Size(411, 891) * 3;
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(harness(onOpen: () {}));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    // Прежний выход ждал пружину (~0.6 с) и только потом снимал маршрут.
+    // Теперь окно уезжает 170 мс, а затемнение гаснет параллельно.
+    await tester.pump(); // кадр, на котором уходит pop
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.text('Boosty'),
+      findsNothing,
+      reason: 'окно должно закрыться заметно быстрее прежнего',
+    );
+  });
+
   testWidgets('последние две плашки полупрозрачные, как первые две', (
     tester,
   ) async {

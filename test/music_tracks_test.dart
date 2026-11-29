@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/screens/profile_screen.dart';
 import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/music_service.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
 
@@ -56,6 +57,23 @@ void main() {
     final overflow = await svc.addTrack(path: '/tmp/x.mp3', title: 'Лишний');
     expect(overflow, isFalse);
     expect(svc.tracks.length, ProfileService.maxTracks);
+  });
+
+  test('отсутствие файла отличается от отменённого воспроизведения', () {
+    final music = MusicService();
+    final present = File('${tmpDir.path}/present.wav')
+      ..writeAsBytesSync([1, 2, 3, 4]);
+    final empty = File('${tmpDir.path}/empty.wav')..writeAsBytesSync([]);
+
+    expect(music.isMissing('${tmpDir.path}/nowhere.wav'), isTrue);
+    expect(music.isMissing(empty.path), isTrue);
+    expect(
+      music.isMissing(present.path),
+      isFalse,
+      reason:
+          'живой файл — не повод для снекбара «Файл не найден»: toggle '
+          'возвращает false и когда тап отменил воспроизведение',
+    );
   });
 
   test('трек можно убрать и переименовать', () async {

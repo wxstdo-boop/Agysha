@@ -29,7 +29,6 @@ import '../widgets/audio_spectrum_ring.dart';
 import '../widgets/auto_save_on_exit.dart';
 import '../widgets/gift_card_3d.dart';
 import '../widgets/inline_keyboard.dart';
-import '../widgets/music_pulse_ring.dart';
 import '../widgets/online_dot.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/profile_avatar.dart';
@@ -1677,7 +1676,11 @@ class _ProfileScreenState extends State<ProfileScreen>
     Haptics.light();
     _syncMusicQueue();
     final ok = await _music.toggle(track.path);
-    if (!ok && mounted) {
+    // `false` приходит и когда тап пришёлся на паузу посреди фейда, и когда
+    // трек перебили другим тапом, — файл при этом цел. Поэтому про пропажу
+    // файла говорим только когда его действительно нет: раньше снекбар
+    // «Файл не найден» выскакивал на живом треке.
+    if (!ok && mounted && _music.isMissing(track.path)) {
       _toast(
         Translations.t('profileMusicMissing', context, 'Файл не найден'),
         icon: Icons.error_outline,

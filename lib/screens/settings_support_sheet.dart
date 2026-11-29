@@ -14,7 +14,7 @@ Future<void> showSupportSheet(
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: 0.52),
-    transitionDuration: const Duration(milliseconds: 420),
+    transitionDuration: const Duration(milliseconds: 240),
     pageBuilder: (ctx, _, _) =>
         _SupportSheet(boostyUrl: boostyUrl, onOpenLink: onOpenLink),
     transitionBuilder: (ctx, anim, _, child) {
@@ -55,7 +55,7 @@ class _SupportSheet extends StatefulWidget {
 }
 
 class _SupportSheetState extends State<_SupportSheet>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// Видимое смещение окна вниз, px. Через [ValueNotifier] — чтобы кадры
   /// перетаскивания не пересобирали плашки: они остаются тем же child.
   final ValueNotifier<double> _offset = ValueNotifier<double>(0);
@@ -75,12 +75,25 @@ class _SupportSheetState extends State<_SupportSheet>
   late final Ticker _ticker = createTicker(_onTick);
   Duration _lastTick = Duration.zero;
 
+  /// Выход на закрытии: короткая кривая вместо пружины. Пружина стартует с
+  /// нулевой скоростью и ещё полсекунды догоняла кромку — выход читался как
+  /// лаг. Здесь окно сразу уезжает вниз за 170 мс, а затемнение гаснет
+  /// обратным ходом маршрута (240 мс); они идут одновременно.
+  static const Duration _exitDuration = Duration(milliseconds: 170);
+  late final AnimationController _exit = AnimationController(
+    vsync: this,
+    duration: _exitDuration,
+  )..addListener(_onExitTick);
+  double _exitFrom = 0;
+  double _exitTo = 0;
+
   /// Жёсткость пружины: отклик ~20 мс — рука не чувствует задержки, но
   /// ступеньки касаний сглаживаются.
   static const double _omega = 34;
 
   @override
   void dispose() {
+    _exit.dispose();
     _ticker.dispose();
     _offset.dispose();
     super.dispose();
@@ -154,13 +167,28 @@ class _SupportSheetState extends State<_SupportSheet>
     }
   }
 
-  /// Закрытие «как рукой»: сначала окно уходит за кромку, только потом
-  /// снимаем маршрут (иначе поверх уже ничего нет и уход читается рывком).
+  /// Закрытие «как рукой»: окно уходит за кромку короткой кривой, а маршрут
+  /// снимается сразу — затемнение гаснет параллельно, без лишней паузы на
+  /// ожидание пружины.
   void _close() {
     if (_closing) return;
     _closing = true;
-    _target = (_height > 0 ? _height : 620.0) + 40;
-    _startTicker();
+    _ticker.stop();
+    _lastTick = Duration.zero;
+    _dragging = false;
+    _exitFrom = _offset.value;
+    _exitTo = (_height > 0 ? _height : 620.0) + 40;
+    _exit.forward(from: 0);
+    // Снимаем маршрут следующим кадром: обратный ход затемнения стартует
+    // сразу, а вызов pop не попадает внутрь обработки системного «назад».
+    WidgetsBinding.instance.addPostFrameCallback((_) => _popNow());
+  }
+
+  void _onExitTick() {
+    // easeInCubic — движение продолжает уже набранную скорость руки, а не
+    // начинает с нуля, как пружина.
+    final t = Curves.easeInCubic.transform(_exit.value);
+    _offset.value = _exitFrom + (_exitTo - _exitFrom) * t;
   }
 
   void _popNow() {
