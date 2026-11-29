@@ -1,0 +1,172 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:agysha/services/ada_emoji.dart';
+import 'package:agysha/services/ai_guide_service.dart';
+import 'package:agysha/services/prefs.dart';
+import 'package:agysha/widgets/ai_guide.dart';
+import 'package:agysha/widgets/inline_keyboard.dart';
+
+/// Два регресса от владельца: «назад» сначала убирает клавиатуру Ады и лишь
+/// потом закрывает окно, а Ада перестаёт ставить один и тот же смайлик.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('системный «назад»', () {
+    test('при открытой клавиатуре убирает только клавиатуру', () {
+      expect(
+        adaBackStepFor(keyboardOpen: true, inputFocused: false),
+        AdaBackStep.hideKeyboard,
+      );
+      // Курсор в поле, клавиатура свёрнута руками — «назад» всё равно
+      // сначала снимает фокус, иначе системная клавиатура останется висеть.
+      expect(
+        adaBackStepFor(keyboardOpen: false, inputFocused: true),
+        AdaBackStep.hideKeyboard,
+      );
+    });
+
+    test('без клавиатуры закрывает окно', () {
+      expect(
+        adaBackStepFor(keyboardOpen: false, inputFocused: false),
+        AdaBackStep.closeSheet,
+      );
+    });
+  });
+
+  group('эмодзи', () {
+    test('разбирает смайлик с модификатором целиком', () {
+      expect(adaEmojisIn('Привет ❤️ и 👨‍💻'), ['❤️', '👨‍💻']);
+    });
+
+    test('повтор из прошлых ответов заменяется родственником', () {
+      expect(varyAdaEmoji('Держись 💛', ['💛']), isNot(contains('💛')));
+      // Замена остаётся в той же смысловой группе: тепло не стало злостью.
+      final out = varyAdaEmoji('Держись 💛', ['💛']);
+      expect(kAdaEmojiGroups['тепло'], contains(adaEmojisIn(out).single));
+    });
+
+    test('новый смайлик остаётся как есть', () {
+      const text = 'Отдыхай 🌿';
+      expect(varyAdaEmoji(text, ['💛', '🔥']), text);
+    });
+
+    test('текст без эмодзи и пустая строка не меняются', () {
+      expect(varyAdaEmoji('Просто текст', ['💛']), 'Просто текст');
+      expect(varyAdaEmoji('', ['💛']), '');
+    });
+
+    test('маркеры списка и текст вокруг смайлика не портятся', () {
+      final out = varyAdaEmoji('• попить воды 💛\n• лечь спать', ['💛']);
+      expect(out, startsWith('• попить воды '));
+      expect(out, endsWith('\n• лечь спать'));
+      expect(out, isNot(contains('💛')));
+    });
+
+    test('в одном ответе два одинаковых меняются на разные', () {
+      final out = varyAdaEmoji('💛 раз, 💛 два', ['💛']);
+      final got = adaEmojisIn(out);
+      expect(got, hasLength(2));
+      expect(
+        got.toSet(),
+        hasLength(2),
+        reason: 'два одинаковых подряд — снова шаблон',
+      );
+    });
+  });
+
+  _widgetBackTests();
+
+  group('сервис помнит смайлики ответов', () {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await initPrefs();
+    });
+
+    test(
+      'смайлик прошлого ответа не повторяется, история помнит замену',
+      () async {
+        await globalPrefs.setStringList('ai_recent_emoji', ['💛']);
+        final out = AiGuideService.varyEmojiForTesting('Всё получится 💛');
+        expect(out, isNot(contains('💛')));
+        await Future<void>.delayed(Duration.zero);
+        // Старый 💛 остаётся «недавним» ещё на несколько ответов, но в
+        // конце списка теперь другой смайлик — именно его увидят дальше.
+        final recent = AiGuideService.recentEmojisForTesting();
+        expect(recent, isNotEmpty);
+        expect(recent.last, isNot('💛'));
+      },
+    );
+
+    test('список не растёт бесконечно', () async {
+      await globalPrefs.setStringList(
+        'ai_recent_emoji',
+        List<String>.generate(20, (i) => ['💛', '🌿'][i % 2]),
+      );
+      AiGuideService.varyEmojiForTesting('Готово ✅');
+      await Future<void>.delayed(Duration.zero);
+      expect(
+        AiGuideService.recentEmojisForTesting().length,
+        lessThanOrEqualTo(12),
+      );
+    });
+  });
+}
+
+/// Живая проверка на настоящем листе: «назад» сначала закрывает клавиатуру
+/// Ады, лист остаётся; следующий «назад» закрывает сам лист.
+void _widgetBackTests() {
+  testWidgets('назад: клавиатура, потом лист', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await initPrefs();
+    // Телефонный экран: чат Ады рисуется под высоту устройства, на
+    // тестовых 800×600 верхний блок не помещался и давал overflow.
+    tester.view.physicalSize = const Size(1290, 2796);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: ElevatedButton(
+                onPressed: () => showAiGuideChat(ctx),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InlineKeyboardShelf), findsOneWidget);
+    expect(
+      tester.widget<InlineKeyboardShelf>(find.byType(InlineKeyboardShelf)).open,
+      isTrue,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(InlineKeyboardShelf),
+      findsOneWidget,
+      reason: 'первый «назад» не должен закрывать окно Ады',
+    );
+    expect(
+      tester.widget<InlineKeyboardShelf>(find.byType(InlineKeyboardShelf)).open,
+      isFalse,
+      reason: 'первый «назад» убирает клавиатуру',
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      find.byType(InlineKeyboardShelf),
+      findsNothing,
+      reason: 'второй «назад» закрывает окно',
+    );
+  });
+}

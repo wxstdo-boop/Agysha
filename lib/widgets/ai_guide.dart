@@ -98,6 +98,20 @@ final ValueNotifier<bool> aiCollapsing = ValueNotifier<bool>(false);
 /// (PIN) — чтобы нельзя было открыть чат в обход блокировки.
 final ValueNotifier<bool> aiLockScreenVisible = ValueNotifier<bool>(false);
 
+/// Что делает системный «назад»/свайп от края в чате Ады.
+///
+/// Порядок шагов важен: пока открыта клавиатура, первый «назад» убирает
+/// только её, и лишь следующий закрывает окно. Иначе одним свайпом
+/// смахивало и клавиатуру, и весь чат с перепиской.
+enum AdaBackStep { hideKeyboard, closeSheet }
+
+AdaBackStep adaBackStepFor({
+  required bool keyboardOpen,
+  required bool inputFocused,
+}) => (keyboardOpen || inputFocused)
+    ? AdaBackStep.hideKeyboard
+    : AdaBackStep.closeSheet;
+
 /// Глобальный счётчик активных чатов — защита от множественного открытия
 /// плавающего окошка (tap → chat → tap → chat → ...).
 int _activeChats = 0;
@@ -500,6 +514,11 @@ class _AiChatSheetState extends State<_AiChatSheet>
     super.dispose();
   }
 
+  /// Клавиатура и её состояние живут в теле чата, а «назад» ловит лист:
+  /// ключ даёт листу право спросить тело, открыта ли клавиатура.
+  final GlobalKey<_AiChatBodyState> _bodyKey = GlobalKey<_AiChatBodyState>();
+  _AiChatBodyState? get body => _bodyKey.currentState;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -529,7 +548,11 @@ class _AiChatSheetState extends State<_AiChatSheet>
       // [_requestClose], лист плавно складывается — и только потом pop.
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _requestClose();
+        if (didPop) return;
+        // Сначала клавиатура Ады, потом само окно: «назад» на открытой
+        // клавиатуре не должен смахивать весь чат с перепиской.
+        if (body?.hideKeyboardForBack() ?? false) return;
+        _requestClose();
       },
       child: RepaintBoundary(
         // Отступ следует за IME покадрово (MediaQuery.viewInsets сам
@@ -606,7 +629,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
                               child: child,
                             ),
                           ),
-                          child: const _AiChatBody(),
+                          child: _AiChatBody(key: _bodyKey),
                         ),
                       ),
                     ),
@@ -641,7 +664,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
 }
 
 class _AiChatBody extends StatefulWidget {
-  const _AiChatBody();
+  const _AiChatBody({super.key});
 
   @override
   State<_AiChatBody> createState() => _AiChatBodyState();
@@ -1037,6 +1060,20 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   void _space() => _insertChar(' ');
+
+  /// Системный «назад»/свайп: если открыта клавиатура Ады — убираем
+  /// только её и говорим листу «не закрывайся». Возвращает true, если
+  /// событие забрали себе.
+  bool hideKeyboardForBack() {
+    final step = adaBackStepFor(
+      keyboardOpen: _keyboardOpen,
+      inputFocused: _inputFocus.hasFocus,
+    );
+    if (step != AdaBackStep.hideKeyboard) return false;
+    _inputFocus.unfocus();
+    _collapseKeyboard();
+    return true;
+  }
 
   void _collapseKeyboard() {
     if (!_keyboardOpen) return;

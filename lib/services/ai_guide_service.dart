@@ -8,6 +8,7 @@ import '../models/alarm.dart';
 import '../models/habit.dart';
 import '../models/reality_check.dart';
 import '../models/task.dart';
+import 'ada_emoji.dart';
 import 'alarm_service.dart';
 import 'habit_service.dart';
 import 'nutrition_service.dart';
@@ -1424,7 +1425,66 @@ class AiGuideService {
   /// Отправляет сообщение и возвращает ответ модели.
   /// [history] — предыдущие сообщения (user/model), без текущего.
   /// Кидает исключение при ошибке/таймауте.
+  ///
+  /// Обёртка над [_sendImpl]: в готовый ответ подмешивается разнообразие
+  /// эмодзи (см. [varyAdaEmoji]) — модель сама это правило игнорирует.
   static Future<String> send({
+    required String userText,
+    required List<AiMessage> history,
+    required String languageCode,
+    bool useWebSearch = false,
+    String? screenContext,
+    bool screenAware = false,
+  }) async {
+    final raw = await _sendImpl(
+      userText: userText,
+      history: history,
+      languageCode: languageCode,
+      useWebSearch: useWebSearch,
+      screenContext: screenContext,
+      screenAware: screenAware,
+    );
+    return _varyEmoji(raw);
+  }
+
+  /// Смайлики последних ответов. Двенадцать — примерно «вчерашняя» память:
+  /// смайлик возвращается в оборот, но не липнет к каждому сообщению.
+  static const _recentEmojiKey = 'ai_recent_emoji';
+  static const _recentEmojiKeep = 12;
+
+  @visibleForTesting
+  static List<String> recentEmojisForTesting() =>
+      List<String>.from(globalPrefs.getStringList(_recentEmojiKey) ?? const []);
+
+  @visibleForTesting
+  static String varyEmojiForTesting(String text) => _varyEmoji(text);
+
+  /// Подменяет смайлики, которые Ада уже ставила в последних ответах.
+  /// Если prefs ещё не подняты (юнит-тесты без initPrefs) — текст как есть.
+  static String _varyEmoji(String text) {
+    if (text.trim().isEmpty) return text;
+    List<String> recent;
+    try {
+      recent = List<String>.from(
+        globalPrefs.getStringList(_recentEmojiKey) ?? const <String>[],
+      );
+    } catch (_) {
+      return text;
+    }
+    final out = varyAdaEmoji(text, recent);
+    final now = adaEmojisIn(out);
+    if (now.isEmpty) return out;
+    final merged = <String>[...recent, ...now];
+    final keep = merged.length > _recentEmojiKeep
+        ? merged.sublist(merged.length - _recentEmojiKeep)
+        : merged;
+    // Ждать записи незачем: важно только, что увидит следующий ответ.
+    unawaited(globalPrefs.setStringList(_recentEmojiKey, keep));
+    return out;
+  }
+
+  /// Внутренняя реализация: сеть, провайдеры, чистка ответа.
+  static Future<String> _sendImpl({
     required String userText,
     required List<AiMessage> history,
     required String languageCode,
