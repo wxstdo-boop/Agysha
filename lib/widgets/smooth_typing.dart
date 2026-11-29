@@ -670,7 +670,28 @@ class _SmoothTypingPainter extends CustomPainter {
         final b = tp.getBoxesForSelection(
           TextSelection(baseOffset: cu, extentOffset: cu + g.ch.length),
         );
-        boxes.add(b.isEmpty ? null : b.first.toRect().shift(at));
+        if (b.isEmpty) {
+          boxes.add(null);
+        } else {
+          // Верх рамки выделения — не верх строки: при высоте шрифта 1.5
+          // рамка смещена вниз на половину межстрочного просвета. Гаснущая
+          // копия, нарисованная с такого верха, оказывалась на 4–6 px ниже
+          // текста — на глаз это «буква уезжает вниз при стирании». Верх
+          // строки даёт каретка: её прямоугольник начинается ровно с него.
+          final caret = tp.getOffsetForCaret(
+            TextPosition(offset: cu),
+            Rect.zero,
+          );
+          final r = b.first.toRect();
+          boxes.add(
+            Rect.fromLTWH(
+              at.dx + caret.dx,
+              at.dy + caret.dy,
+              r.width,
+              r.height,
+            ),
+          );
+        }
         cu += g.ch.length;
       }
       onBoxes(tp.plainText, boxes);
