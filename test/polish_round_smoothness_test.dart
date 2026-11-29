@@ -98,14 +98,25 @@ void main() {
       return matrix;
     }
 
-    testWidgets('наклон объёмный, но без projective-перспективы', (
+    testWidgets('наклон объёмный: перспектива мягкая, без «мыла»', (
       tester,
     ) async {
       {
         final matrix = await matrixWhilePressed(tester, const Size(300, 200));
-        // Перспектива (m[3][2]) заставляла Impeller растрировать текст:
-        // буквы под наклоном мылились. Аффинный наклон остаётся объёмным.
-        expect(matrix.storage[11], 0.0, reason: 'projection не нужна');
+        // Без перспективы поворот — это сжатие по одной стороне, и наклон
+        // читался плоским («не ощущается»). Перспектива нужна, но мелкая:
+        // край крупнеет на проценты, а не в разы, иначе Impeller мылит
+        // глифы под наклоном.
+        expect(
+          matrix.storage[11],
+          greaterThan(0.0),
+          reason: 'без перспективы наклон выглядит плоским сжатием',
+        );
+        expect(
+          matrix.storage[11],
+          lessThan(0.004),
+          reason: 'слишком глубокая перспектива — текст «плывёт»',
+        );
         final tilt = matrix.entry(1, 2).abs() > matrix.entry(0, 2).abs()
             ? matrix.entry(1, 2).abs()
             : matrix.entry(0, 2).abs();

@@ -134,7 +134,10 @@ void main() {
 
   testWidgets('мелкий элемент наклоняется сильнее крупного', (tester) async {
     Future<double> peak(Widget child) async {
-      await tester.pumpWidget(host(child));
+      // Свой State на каждый замер: иначе второй замер попадает под
+      // repeatGuard первого (он считает реальный DateTime) и наклон
+      // вообще не включается — сравнение выходило с нулём.
+      await tester.pumpWidget(host(KeyedSubtree(key: UniqueKey(), child: child)));
       await tester.pump();
       final rect = tester.getRect(find.byType(PressScale));
       final gesture = await tester.startGesture(
@@ -160,13 +163,102 @@ void main() {
     final large = await peak(card());
 
     // Квадрат «Запомнить паттерн» — 56–96 px: тот же угол на нём сдвигает
-    // углы на пару пикселей и «3D» не читается. Мелкие элементы получают
-    // надбавку (до 1.35), крупные остаются как были.
+    // углы на пару пикселей, поэтому у мелких надбавка к углу. Она
+    // намеренно маленькая (до 1.12): владелец просил у квадратов «тот же
+    // 3D, что у всех», а объём даёт перспектива, а не раздутый угол.
     expect(
       small,
-      greaterThan(large * 1.2),
-      reason: 'мелкий элемент должен наклоняться заметнее крупного',
+      greaterThan(large * 1.03),
+      reason: 'мелкий элемент должен наклоняться чуть сильнее крупного',
     );
+    expect(
+      small,
+      lessThan(large * 1.2),
+      reason: 'надбавка мелким не должна делать квадрат «другим» наклоном',
+    );
+  });
+
+  /// Экранные координаты угла карточки после матрицы наклона (с делением
+  /// на w — без него перспективы не видно вовсе).
+  List<double> project(Matrix4 m, double x, double y) {
+    final s = m.storage;
+    final w = s[3] * x + s[7] * y + s[15];
+    return [
+      (s[0] * x + s[4] * y + s[12]) / w,
+      (s[1] * x + s[5] * y + s[13]) / w,
+    ];
+  }
+
+  testWidgets('наклон разворачивает карточку в объёме (перспектива)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(host(card()));
+    await tester.pump();
+    final rect = tester.getRect(find.byType(PressScale));
+    // Палец у правого нижнего угла: этот край должен стать ближе к зрителю.
+    final gesture = await tester.startGesture(
+      Offset(rect.right - 12, rect.bottom - 10),
+    );
+    for (var i = 0; i < 25; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final m = tester
+        .widget<Transform>(find.byKey(const ValueKey('press_scale_transform')))
+        .transform;
+    expect(m.entry(3, 2), isNot(0), reason: 'в матрице нет перспективы');
+
+    final hx = rect.width / 2, hy = rect.height / 2;
+    final topL = project(m, -hx, -hy), topR = project(m, hx, -hy);
+    final botL = project(m, -hx, hy), botR = project(m, hx, hy);
+    final topW = topR[0] - topL[0];
+    final botW = botR[0] - botL[0];
+    final leftH = botL[1] - topL[1];
+    final rightH = botR[1] - topR[1];
+
+    expect(
+      botW,
+      greaterThan(topW * 1.02),
+      reason: 'нижний (под пальцем) край должен быть крупнее верхнего',
+    );
+    expect(
+      rightH,
+      greaterThan(leftH * 1.02),
+      reason: 'правый (под пальцем) край должен быть крупнее левого',
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('дрожание пальца не трясёт карточку', (tester) async {
+    await tester.pumpWidget(host(card()));
+    await tester.pump();
+    final rect = tester.getRect(find.byType(PressScale));
+    final base = rect.center + const Offset(-60, 20);
+    final gesture = await tester.startGesture(base);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final values = <double>[];
+    for (var i = 0; i < 24; i++) {
+      await gesture.moveTo(
+        base + Offset(i.isEven ? 1.4 : -1.4, i % 3 == 0 ? 1.2 : -1.2),
+      );
+      await tester.pump(const Duration(milliseconds: 16));
+      values.add(tiltOf(tester));
+    }
+    var maxStep = 0.0;
+    for (var i = 1; i < values.length; i++) {
+      maxStep = math.max(maxStep, (values[i] - values[i - 1]).abs());
+    }
+    expect(
+      maxStep,
+      lessThan(0.003),
+      reason: 'наклон дёргается на дрожании пальца (max шаг $maxStep)',
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('квадраты «Запомнить паттерн» наклоняются в 3D', (tester) async {

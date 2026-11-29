@@ -164,12 +164,12 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// в начале и в конце каждого движения пальца.
   Offset _tiltVelocity = Offset.zero;
 
-  /// Сглаженная цель наклона. Сырые координаты пальца приходят неровно
-  /// (30–240 Гц с дрожанием руки), и пружина, ведомая ими напрямую, передавала
-  /// этот дребезг в матрицу — карточка мелко «тряслась» под пальцем. Теперь
-  /// цель проходит короткий фильтр (см. [_onTiltTick]), а пружина ведёт угол
-  /// уже по сглаженной цели.
-  Offset _tiltFeed = Offset.zero;
+  /// Глубина перспективы для матрицы наклона (см. [_updateTilt], build).
+  /// Без неё поворот вокруг оси — это просто сжатие по одной стороне:
+  /// карточка «плющилась», а не разворачивалась в объём, и наклон читался
+  /// как кривой рендер. Считается от размера, чтобы доля перспективы была
+  /// одинаковой и у карточки, и у квадрата 80 px.
+  double _perspectiveEntry = 0.0015;
 
   /// Во сколько раз сильнее наклоняются МЕЛКИЕ элементы (см. [_updateTilt]):
   /// на квадрате 80 px угол в 5° почти не читается, а на карточке — заметен.
@@ -246,10 +246,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     return sign * damped;
   }
 
-  /// Наклон без projective-перспективы: `rotateX/rotateY` дают объём,
-  /// а матрица остаётся аффинной. Перспектива заставляла Impeller
-  /// растрировать текст под наклоном — буквы «мылились». Аффинный наклон
-  /// рисует глифы заново и держит их чёткими.
+  /// Наклон с ОЧЕНЬ мягкой projective-перспективой (см. [_perspectiveEntry]).
+  /// Без неё `rotateX/rotateY` — просто сжатие по одной стороне: карточка
+  /// «плющилась», и наклон читался как кривой рендер, а не как объём. Глубина
+  /// взята маленькой (край крупнеет на ~6% в полном наклоне), чтобы глифы
+  /// не «плыли» при растеризации под перспективой.
   @override
   void initState() {
     super.initState();
@@ -285,16 +286,16 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           // ПЕРВОЕ касание элемента включало угол кадром — владелец видел
           // рывок. Теперь вход всегда идёт кривой, как и все следующие.
           value: 0.0,
-          // Вход — 120 мс: короткий тап (90–120 мс) успевает показать
-          // наклон, а не только «мигнуть». Выход — 300 мс: карточка
-          // заметно «выдыхается» в плоскость, а не щёлкает.
-          duration: const Duration(milliseconds: 120),
+          // Вход — 90 мс: наклон появляется почти сразу под пальцем и
+          // дальше ведётся пружиной. Прежние 120 мс с фильтром читались как
+          // «отклик запаздывает». Выход — 300 мс: карточка заметно
+          // «выдыхается» в плоскость, а не щёлкает.
+          duration: const Duration(milliseconds: 90),
           reverseDuration: const Duration(milliseconds: 300),
         )..addStatusListener((status) {
           if (status != AnimationStatus.dismissed) return;
           // Наклон уже невидим (сила 0) — можно обнулить углы без рывка.
           _tilt = Offset.zero;
-          _tiltFeed = Offset.zero;
           _tiltVelocity = Offset.zero;
           _tiltNotifier.value = Offset.zero;
         });
@@ -356,14 +357,20 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Порог — только для настоящих микро-иконок: у короткой реплики чата
     // высота легко меньше 20px, и раньше она оставалась совсем без отклика.
     if (size.width < 12 || size.height < 12) return;
-    // Мелкие элементы (квадраты паттерна, клавиши, чипы) наклоняются на
-    // большую долю своей нормы: угол считается от размера, и на квадрате
-    // 80 px те же 5° сдвигают углы всего на пару пикселей — «3D не видно».
-    // Крупные карточки остаются при единице, мелкие получают до 1.35.
+    // Мелкие элементы (квадраты паттерна, клавиши, чипы) получают чуть
+    // большую долю нормы: на квадрате 80 px тот же угол сдвигает углы
+    // всего на пару пикселей. Владелец просил у квадратов «тот же 3D, что
+    // у всех», поэтому надбавка маленькая (до 1.12), а не 1.35: объём
+    // даёт перспектива, одинаковая в долях размера, а не раздутый угол.
     final diagonal = math.sqrt(
       size.width * size.width + size.height * size.height,
     );
-    _sizeBoost = (170.0 / diagonal).clamp(1.0, 1.35);
+    _sizeBoost = (170.0 / diagonal).clamp(1.0, 1.12);
+    // Перспектива в долях размера: край, ушедший к зрителю, крупнеет на
+    // ~6% при полном наклоне — этого хватает, чтобы объём читался, и не
+    // хватает, чтобы текст по краям «поплыл».
+    final maxSide = math.max(size.width, size.height);
+    _perspectiveEntry = (0.55 / maxSide).clamp(0.0008, 0.0060);
     final floorTilt = _minTilt * _sizeBoost;
     final rawNx = (pos.dx / size.width - 0.5) * 2.0;
     final rawNy = (pos.dy / size.height - 0.5) * 2.0;
@@ -394,13 +401,14 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     }
     // Мёртвая зона: дрожание руки в 1–2 px больше не дёргает карточку —
     // от этого «плясали» тексты под пальцем.
-    if (smooth && (floored - _tiltTarget).distance < 0.008) return;
+    // Зона 0.003, а не 0.006: крупный шаг цели потом читался ступеньками —
+    // наклон шёл к пальцу рывками по 0.006 нормы.
+    if (smooth && (floored - _tiltTarget).distance < 0.003) return;
     _tiltTarget = floored;
     if (!smooth) {
       _tiltTicker.stop();
       _tiltVelocity = Offset.zero;
       _tilt = floored;
-      _tiltFeed = floored;
       _tiltNotifier.value = _tilt;
       return;
     }
@@ -427,42 +435,34 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       0.05,
     );
     _lastTiltTick = elapsed;
-    // Критически задемпфированная пружина вместо «доли пути за кадр»:
-    // у неё есть скорость, поэтому движение и начинается, и заканчивается
-    // мягко — без скачка на первом кадре и без обрыва в конце. Время
-    // «догона» прежнее (2 / 16 ≈ 125 мс): карточка идёт за пальцем, но
-    // дрожание руки сглаживается.
-    const omega = 20.0; // 1/с
-    // Короткий фильтр цели (28 мс). Пружина получает уже сглаженную цель,
-    // поэтому мелкий дребезг пальца (1–2 px с неровной частотой событий)
-    // не пробивается в матрицу, а запаздывание фильтра незаметно.
-    final k = 1.0 - math.exp(-dt / 0.028);
-    _tiltFeed = Offset.lerp(_tiltFeed, _tiltTarget, k)!;
-    final diff = _tiltFeed - _tilt;
+    // Одна критически задемпфированная пружина, без промежуточного фильтра:
+    // двойное сглаживание (фильтр + пружина) давало заметное отставание —
+    // карточка «жевала» движение пальца и казалась вязкой. Критическое
+    // демпфирование само по себе не пропускает дребезг в матрицу: у него
+    // нет перелёта, а скорость гасит мелкие рывки событий.
+    const omega = 26.0; // 1/с; 2 / 26 ≈ 77 мс до цели — карточка не отстаёт
+    final diff = _tiltTarget - _tilt;
     final sx = criticallyDampedStep(
       value: _tilt.dx,
       velocity: _tiltVelocity.dx,
-      target: _tiltFeed.dx,
+      target: _tiltTarget.dx,
       omega: omega,
       dt: dt,
     );
     final sy = criticallyDampedStep(
       value: _tilt.dy,
       velocity: _tiltVelocity.dy,
-      target: _tiltFeed.dy,
+      target: _tiltTarget.dy,
       omega: omega,
       dt: dt,
     );
     _tilt = Offset(sx.value, sy.value);
     _tiltVelocity = Offset(sx.velocity, sy.velocity);
     // Пружина ушла в покой — тикер можно гасить, но только когда и скорость,
-    // и смещение к цели (а не к промежуточной сглаженной точке) практически
-    // нулевые: иначе остановка читалась бы кадром.
-    if (diff.distance < 0.0015 &&
-        _tiltVelocity.distance < 0.02 &&
-        (_tiltTarget - _tiltFeed).distance < 0.0015) {
+    // и смещение к цели практически нулевые: иначе остановка читалась бы
+    // отдельным кадром.
+    if (diff.distance < 0.0015 && _tiltVelocity.distance < 0.02) {
       _tilt = _tiltTarget;
-      _tiltFeed = _tiltTarget;
       _tiltVelocity = Offset.zero;
       _tiltTicker.stop();
     }
@@ -488,7 +488,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Наклон включается своим каналом — и гаснет он тоже плавно.
     _tiltFade.forward();
     // Первое касание: угол можно поставить сразу — вход всё равно ведёт
-    // кривая _tiltFade (0 → 1 за 150 мс), поэтому рывка нет. Если же
+    // кривая _tiltFade (0 → 1 за 90 мс), поэтому рывка нет. Если же
     // элемент ещё гасит прошлый наклон, ведём новую цель тикером: иначе
     // направление перескочило бы кадром на уже видимом угле.
     _updateTilt(e.localPosition, smooth: _tiltFade.value > 0.01);
@@ -720,6 +720,10 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           final angle = widget.maxTiltAngle * _globalTilt * tiltFade;
           final tiltX = -currentTilt.dy * angle;
           final tiltY = widget.tiltDepthOnly ? 0.0 : currentTilt.dx * angle;
+          // Перспектива (строка 3 матрицы): дальний от пальца край уходит
+          // вглубь, ближний — на зрителя. Именно она превращает «сжатие»
+          // в настоящий разворот в объёме.
+          tiltMatrix.setEntry(3, 2, _perspectiveEntry);
           tiltMatrix.rotateX(tiltX);
           tiltMatrix.rotateY(tiltY);
         }
