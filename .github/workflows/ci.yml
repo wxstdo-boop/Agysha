@@ -9,9 +9,17 @@ on:
 permissions:
   contents: read
 
+# Новый пуш в тот же PR отменяет предыдущий прогон: правки идут пачками, и
+# очередь из устаревших прогонов только жжёт минуты. На push в main отмена
+# выключена — там CI страхует релиз, а не проверяет промежуточное состояние.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
 
@@ -77,6 +85,32 @@ jobs:
         # на него исключение; все остальные проверки actionlint продолжают
         # фейлить CI.
         run: actionlint -ignore 'SC2129'
+
+  docs:
+    # Числа и версии в README/docs считает tool/docs_sync.py: тесты и файлы —
+    # по репозиторию, Flutter — из ci.yml, версия приложения — из pubspec.yaml,
+    # рецепт F-Droid — из pubspec.yaml и тега. Без этого шага они снова
+    # разъезжаются с кодом: так уже было трижды (199→234→245→424 теста,
+    # 33→39→42→75 файла, 49→56→65 компонентов).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Документация совпадает с кодом
+        run: python3 tool/docs_sync.py --check
+
+  test-policy:
+    # Тесты не должны читать исходник строками: `expect(src.contains(...))`
+    # ломается от переименования приватного метода и проходит, если нужное
+    # слово осталось в файле. Законные исключения (манифест, XML, скрипты)
+    # перечислены в tool/test_source_allowlist.txt с причиной; список обязан
+    # только сокращаться.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Сканы исходника только из allowlist
+        run: python3 tool/check_test_sources.py
 
   dependency-review:
     # Только для PR: diff двух lockfiles даёт список новых пакетов и их

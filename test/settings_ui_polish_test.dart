@@ -648,4 +648,82 @@ void main() {
     expect(yTbank, lessThan(yTelegram));
     expect(tester.takeException(), isNull);
   });
+
+  // Раньше это проверял `theme_drum_live_test` чтением исходника
+  // (`_syncHub()` в `_onPointerMove`, `onCommit` в `_onSpringSettled`).
+  // Теперь проверяем то, что видит человек: подпись в центре меняется, пока
+  // палец ещё крутит барабан, а тема применяется только после остановки.
+  String hubLabel(WidgetTester tester, Finder revolver) {
+    final text = tester.widget<Text>(
+      find
+          .descendant(
+            of: revolver,
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is Text &&
+                  w.key is ValueKey<String> &&
+                  (w.key! as ValueKey<String>).value.startsWith(
+                    'theme_label_',
+                  ),
+            ),
+          )
+          .first,
+    );
+    return text.data ?? '';
+  }
+
+  testWidgets('барабан: подпись идёт за пальцем, тема — только на остановке', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    final revolver = find.byKey(const ValueKey('theme_revolver'));
+    await tester.ensureVisible(revolver);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final appState = AgyshaApp.of(tester.element(revolver));
+    final themeBefore = appState.themeKey;
+    final labelBefore = hubLabel(tester, revolver);
+
+    // Палец обводит дугу вокруг центра (барабан считает угол, а не
+    // горизонтальный сдвиг) ровно на одну камору и НЕ отпускает.
+    final rect = tester.getRect(revolver);
+    final center = rect.center;
+    final radius = rect.width * 0.36;
+    Offset point(double deg) => center +
+        Offset(
+          radius * math.cos(deg * math.pi / 180),
+          radius * math.sin(deg * math.pi / 180),
+        );
+    final gesture = await tester.startGesture(point(-90));
+    const steps = 12;
+    for (var i = 1; i <= steps; i++) {
+      await gesture.moveTo(point(-90 + 40 * i / steps));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    // Даём подписи доиграть кросс-фейд (240 мс) — палец всё ещё на колесе.
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(
+      hubLabel(tester, revolver),
+      isNot(labelBefore),
+      reason: 'подпись в центре застыла, пока палец ещё крутит барабан',
+    );
+    expect(
+      appState.themeKey,
+      themeBefore,
+      reason: 'тема переключилась прямо под пальцем, а не после довода',
+    );
+
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+
+    expect(
+      appState.themeKey,
+      isNot(themeBefore),
+      reason: 'после остановки барабана тема обязана примениться',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

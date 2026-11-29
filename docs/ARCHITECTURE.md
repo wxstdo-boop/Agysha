@@ -9,11 +9,11 @@ Agysha — Flutter-приложение с нативным Android-слоем. 
 ```
 ┌─────────────────────────────────────────────┐
 │  Presentation (lib/screens, lib/widgets)    │
-│  42 файла · 66 UI-компонентов               │
+│  экраны и UI-компоненты                     │
 └───────────────┬─────────────────────────────┘
                 │  вызовы сервисов
 ┌───────────────▼─────────────────────────────┐
-│  Services (lib/services) — 39 штук          │
+│  Services (lib/services)                    │
 │  данные · уведомления · ИИ · обновления     │
 └───────┬───────────────────────────┬─────────┘
         │                           │
@@ -25,6 +25,12 @@ Agysha — Flutter-приложение с нативным Android-слоем. 
 
   Android: AlarmReceiver · AlarmForegroundService · OverlayService
 ```
+
+Цифры: тестов объявлено 1063, файлов тестов 192, файлов в lib/screens 55, в lib/services 57, в lib/widgets 86.
+
+Счёт ведёт `tool/docs_sync.py`: он считает файлы и тесты по репозиторию и
+обновляет строку выше. Руками эти числа не правятся — иначе они снова
+разойдутся с кодом, как уже было трижды.
 
 ## Слои
 
@@ -64,27 +70,26 @@ Agysha — Flutter-приложение с нативным Android-слоем. 
 | `settings_service.dart` | Пользовательские настройки |
 | `prefs.dart` | Единая точка инициализации `SharedPreferences` |
 | `json_file.dart` | Шифрованное JSON-хранилище с атомарной записью и слиянием изменений |
-| `safe_save.dart` | Обёртка с откатом при неудачной записи |
 | `migration.dart` | Обновление формата данных между версиями |
 | `alarm_black_box.dart` | Отладочный журнал срабатываний |
 | `timer_service.dart`, `screen_reader_service.dart`, `haptics.dart`, `new_year_event_service.dart` | Таймер, озвучка для скринридера, тактильный отклик, seasonal-баннер |
 
 ### 3. Экраны — `lib/screens/`
 
-42 экрана. Раньше крупнейшие файлы проекта (`translations.dart`,
+Экраны и их компоненты. Раньше крупнейшие файлы проекта (`translations.dart`,
 `settings_screen.dart`, `ai_guide_service.dart`) были монолитами по 150–170 КБ,
 но их разбили на мелкие компоненты: экран настроек — каркас
 `settings_screen.dart` плюс 13 секционных `settings_section_*.dart` /
 `settings_*.dart`, ИИ-сервис — на `ai_guide_service_{models,commands,providers,
 reports,web}.dart`, переводы — на `translations_{en,ru,fr}.dart`
 (см. «Локализация»). Чат Ады разделился на `ai_guide_bubbles.dart` и
-`ai_guide_floating.dart`. Сегодня самые крупные файлы проекта:
-`profile_screen.dart` (~113 КБ), `main.dart` (~104 КБ) и
-`habits_screen.dart` (~103 КБ).
+`ai_guide_floating.dart`. Самые крупные файлы и сейчас измеряются в сотнях
+килобайт, поэтому новый код идёт в отдельные part-файлы, а не в конец
+существующего.
 
 ### 4. Виджеты — `lib/widgets/`
 
-66 UI-компонентов. Отдельный интерес представляет «слой плавности»:
+UI-компоненты. Отдельный интерес представляет «слой плавности»:
 `page_spring.dart`, `press_splat.dart`, `smooth_typing.dart`,
 `rolling_counter.dart`, `smooth_tooltip.dart`, `section_pill.dart`,
 `stained_glass.dart`. Это то, чем приложение отличается от обычного
