@@ -202,23 +202,23 @@ class _ClassifiedBadge extends StatelessWidget {
     final dark = theme.brightness == Brightness.dark;
     final visible = typeProgress.clamp(0.0, 1.0);
     final textStyle = TextStyle(
-      fontSize: 8.5,
+      fontSize: 9.5,
       height: 1.0,
       fontWeight: FontWeight.w700,
-      letterSpacing: 1.6,
+      letterSpacing: 1.35,
       fontFamily: 'monospace',
-      color: cs.onSurfaceVariant.withValues(alpha: 0.82),
+      color: cs.onSurfaceVariant.withValues(alpha: 0.78),
     );
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: cs.surfaceContainerHighest.withValues(
-          alpha: (dark ? 0.40 : 0.55) * visible,
+          alpha: (dark ? 0.30 : 0.44) * visible,
         ),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(7),
         border: Border.all(
           color: cs.outlineVariant.withValues(
-            alpha: (dark ? 0.42 : 0.58) * visible,
+            alpha: (dark ? 0.32 : 0.46) * visible,
           ),
           width: 0.8,
         ),
@@ -229,11 +229,11 @@ class _ClassifiedBadge extends StatelessWidget {
           Opacity(
             opacity: visible,
             child: Container(
-              width: 3,
-              height: 3,
+              width: 3.5,
+              height: 3.5,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: BrandColors.red.withValues(alpha: 0.52),
+                color: BrandColors.red.withValues(alpha: 0.45),
               ),
             ),
           ),
@@ -374,20 +374,30 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                 top: metrics.padTop,
                 child: AnimatedSwitcher(
                   duration: _nameMotion,
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
+                  // Имя не «переклеивается» кросс-фейдом: сначала старое
+                  // полностью гаснет, потом проявляется новое. При
+                  // одновременном fade-in/fade-out два текста полсекунды
+                  // лежали друг на друге и читались мусором — особенно на
+                  // коротком «Я» → «Classified» → «Я».
+                  switchInCurve: const Interval(
+                    0.50,
+                    1.0,
+                    curve: Curves.easeOutCubic,
+                  ),
+                  switchOutCurve: const Interval(
+                    0.50,
+                    1.0,
+                    curve: Curves.easeInCubic,
+                  ),
+                  // Оба ребёнка держим слева: иначе короткое имя прыгало
+                  // бы в центр широкого слота.
+                  layoutBuilder: (currentChild, previousChildren) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [...previousChildren, ?currentChild],
+                  ),
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
-                    child: SlideTransition(
-                      position:
-                          Tween<Offset>(
-                                begin: const Offset(0, 0.06),
-                                end: Offset.zero,
-                              )
-                              .chain(CurveTween(curve: Curves.easeOutCubic))
-                              .animate(anim),
-                      child: RepaintBoundary(child: child),
-                    ),
+                    child: RepaintBoundary(child: child),
                   ),
                   child: KeyedSubtree(
                     key: ValueKey(widget.text),

@@ -209,7 +209,7 @@ void main() {
         (widget) => widget is TypingText && widget.text == 'Classified',
       );
       // Масштаб заставлял GPU фильтровать глифы — при смене имени заголовок
-      // расплывался. Теперь только прозрачность и лёгкий сдвиг.
+      // расплывался. Теперь только прозрачность.
       expect(
         find.ancestor(of: typed, matching: find.byType(ScaleTransition)),
         findsNothing,
@@ -218,6 +218,45 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 600));
       expect(typed, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('старое имя гаснет до появления нового', (tester) async {
+      await pumpTitle(tester);
+
+      double opacityOf(String text) {
+        final typed = find.byWidgetPredicate(
+          (widget) => widget is TypingText && widget.text == text,
+        );
+        if (typed.evaluate().isEmpty) return 0;
+        double? opacity;
+        typed.evaluate().first.visitAncestorElements((element) {
+          final widget = element.widget;
+          if (widget is FadeTransition) {
+            opacity = widget.opacity.value;
+            return false;
+          }
+          return true;
+        });
+        return opacity ?? 0;
+      }
+
+      await tester.runAsync(() => ProfileService().setName('Classified'));
+      await tester.pump();
+      // Первая половина перехода: старый текст уже гаснет, новый ещё не
+      // начал проявляться. Раньше оба были видны одновременно — это и
+      // читалось мусором.
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(opacityOf('Я'), greaterThan(0.01));
+      expect(opacityOf('Classified'), lessThan(0.01));
+
+      // Вторая половина: старый уже погас, новый проявляется.
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(opacityOf('Я'), lessThan(0.01));
+      expect(opacityOf('Classified'), greaterThan(0.01));
+
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(opacityOf('Classified'), greaterThan(0.99));
       expect(tester.takeException(), isNull);
     });
   });

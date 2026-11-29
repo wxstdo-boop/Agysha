@@ -556,9 +556,24 @@ class _TasksScreenState extends State<TasksScreen>
                   key: const ValueKey('tasks_scroll_view'),
                   // До загрузки данных — пустота: кадр пустого состояния,
                   // сменявшийся списком, читался как мигание после сплэша.
+                  // Список и пустое состояние меняются тем же фейдом, что в
+                  // привычках: удалил последнюю задачу — карточка-совет
+                  // проявляется, а не прыгает кадром.
                   child: !_loaded
                       ? const SizedBox.shrink(key: ValueKey('tasks_loading'))
-                      : _buildScrollList(context, theme, tasks, all),
+                      : AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 320),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(opacity: animation, child: child),
+                          child: KeyedSubtree(
+                            key: ValueKey(
+                              tasks.isEmpty ? 'tasks_empty' : 'tasks_list',
+                            ),
+                            child: _buildScrollList(context, theme, tasks, all),
+                          ),
+                        ),
                 ),
               ),
             ),

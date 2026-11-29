@@ -210,8 +210,8 @@ class _HomeScreenState extends State<HomeScreen>
     if (!mounted) return;
     final on = RealityCheckService().enabled;
     if (on) {
-      // Включили: раздел появляется в этом же кадре (его мягко проявляет
-      // _SectionReveal), флаг «уезжает» снимаем на случай гонки.
+      // Включили: раздел появляется в этом же кадре, как остальные
+      // вкладки; флаг «уезжает» снимаем на случай гонки.
       if (sectionRcLeaving.value) sectionRcLeaving.value = false;
       setState(() {});
       return;
@@ -762,13 +762,13 @@ class _HomeScreenState extends State<HomeScreen>
           index: 3,
           page: _railPage,
           child: RepaintBoundary(
-            // Появление раздела после включения РП в настройках: мягкое
-            // проявление вместо кадра «пусто → готовый экран».
-            child: _SectionReveal(
-              child: RealityChecksScreen(
-                scrollOffset: sectionScrollOffset,
-                pillIndex: 3,
-              ),
+            // Тот же вход, что у привычек/задач/будильников: без
+            // отдельного слайда поверх общей карусели. Свой _SectionReveal
+            // делал проверки единственным разделом с «двойным» движением
+            // (слайд PageView + собственный подъём содержимого).
+            child: RealityChecksScreen(
+              scrollOffset: sectionScrollOffset,
+              pillIndex: 3,
             ),
           ),
         ),
@@ -1075,47 +1075,6 @@ class _HomeScreenState extends State<HomeScreen>
     // builder (main.dart) — поверх Navigator, включая drag-прокси при
     // перетаскивании. Здесь Splatter больше не нужен (избегаем двойных пятен).
     return content;
-  }
-}
-
-/// Плавное появление только что созданного раздела (сейчас — РП после
-/// включения в настройках): короткий fade + едва заметный подъём, без
-/// влияния на габарит и на жесты страницы.
-class _SectionReveal extends StatefulWidget {
-  final Widget child;
-  const _SectionReveal({required this.child});
-
-  @override
-  State<_SectionReveal> createState() => _SectionRevealState();
-}
-
-class _SectionRevealState extends State<_SectionReveal>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 320),
-    value: 0,
-  )..forward();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final curved = CurvedAnimation(parent: _ctrl, curve: Curves.easeOutCubic);
-    return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0, 0.012),
-          end: Offset.zero,
-        ).animate(curved),
-        child: widget.child,
-      ),
-    );
   }
 }
 
