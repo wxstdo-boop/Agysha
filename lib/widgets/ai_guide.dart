@@ -1299,18 +1299,24 @@ class _AiChatBodyState extends State<_AiChatBody>
   /// Сердечко на сообщении Ады: пустое ↔ залитое, плавно и навсегда.
   void _toggleLike(AiMessage m) {
     final k = _msgKey(m);
+    final unliking = _liked.contains(k);
     setState(() {
-      if (_liked.contains(k)) {
+      if (unliking) {
         _liked.remove(k);
       } else {
         _liked.add(k);
       }
     });
     _saveLiked();
-    // Ада «запоминает» стиль/содержание лайкнутого ответа и подстраивается
-    // под него в следующих сообщениях (паттерн живёт в системном промпте).
+    // Лайк — это «говори со мной в этом тоне»: ответ попадает в системный
+    // промпт как образец голоса Ады. Снятый лайк убирает образец обратно,
+    // чтобы Ада вернулась к обычной манере.
     if (!m.isUser) {
-      AiGuideService.rememberLikedPattern(m.text);
+      if (unliking) {
+        AiGuideService.forgetLikedPattern(m.text);
+      } else {
+        AiGuideService.rememberLikedPattern(m.text);
+      }
     }
     Haptics.select();
   }
