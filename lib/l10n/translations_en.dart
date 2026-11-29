@@ -544,6 +544,9 @@ const Map<String, String> _en = {
   'aiGuideToggle': 'Enable AI guide',
   'aiGuideDesc':
       'A small circle appears next to the “+” button and opens a mini chat.',
+  'keySoundToggle': 'Key sound',
+  'keySoundDesc':
+      'A short click on every key of the built-in keyboard.',
   'aiGuideKeysTitle': 'PROVIDER KEY (Agnes AI, Poolside)',
   'aiGuideKey': 'Your own key is needed for paid models',
   'aiGuideAgnesKey': 'Agnes AI key (optional)',

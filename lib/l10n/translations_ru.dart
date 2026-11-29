@@ -552,6 +552,9 @@ const Map<String, String> _ru = {
   'aiGuideToggle': 'Включить проводника',
   'aiGuideDesc':
       'Рядом с кнопкой «+» появится мелкий кружок — он открывает мини-чат.',
+  'keySoundToggle': 'Звук клавиш',
+  'keySoundDesc':
+      'Короткий «ток» на каждую клавишу встроенной клавиатуры.',
   'aiGuideKeysTitle': 'КЛЮЧ ПРОВАЙДЕРА (Agnes AI, Poolside)',
   'aiGuideKey': 'Свой ключ нужен для платных моделей',
   'aiGuideAgnesKey': 'Ключ Agnes AI (необязательно)',
