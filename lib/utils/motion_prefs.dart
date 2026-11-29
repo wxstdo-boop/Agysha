@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'ambient_loop.dart';
-import 'decor_pause.dart';
 import 'perf_prefs.dart';
 
 /// Уважение к СИСТЕМНОЙ настройке «убрать анимации» (Android: «Удалить
@@ -93,17 +92,19 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   final List<bool> _motionReverse = [];
   bool _motionListenerAttached = false;
 
-  /// Движение сейчас не нужно никому: системный «убрать анимации» ИЛИ экран
-  /// накрыт модалкой (см. [decorCoveredByModal]). Наследники с условным
-  /// повтором сверяются с этим вместо одного [MotionPrefs.shouldReduceMotion].
+  /// Движение сейчас не нужно никому — только системный «убрать анимации».
+  ///
+  /// Модалка здесь БЫЛА, и это оказалось ошибкой: под листом живёт не только
+  /// фон, но и сам лист. Флаг гасил контроллеры у всех сразу — замирали и
+  /// анимации внутри листа (значок отправки в чате Ады, прогресс, «сочиняю»).
+  /// Движение при открытом листе стоит копейки по сравнению с тем, что оно
+  /// полностью пропадает.
   @protected
-  bool get motionPaused =>
-      MotionPrefs.shouldReduceMotion || decorCoveredByModal.value;
+  bool get motionPaused => MotionPrefs.shouldReduceMotion;
 
   void _ensureMotionListener() {
     if (_motionListenerAttached) return;
     MotionPrefs.enabled.addListener(_applyMotion);
-    decorCoveredByModal.addListener(_applyMotion);
     _motionListenerAttached = true;
   }
 
@@ -150,7 +151,6 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   void dispose() {
     if (_motionListenerAttached) {
       MotionPrefs.enabled.removeListener(_applyMotion);
-      decorCoveredByModal.removeListener(_applyMotion);
     }
     super.dispose();
   }

@@ -101,7 +101,14 @@ class _StaggerInState extends State<StaggerIn>
           opacity: Curves.easeOutQuart.transform(_ctrl.value),
           child: Transform.translate(
             offset: Offset(0, 16 * (1 - t)),
-            child: child,
+            // Граница перерисовки под прозрачностью: Opacity < 1 в любом
+            // случае делает saveLayer, но с границей содержимое карточки
+            // растеризуется ОДИН раз и потом только композитится с новой
+            // альфой. Без неё десять одновременно проявляющихся плиток (чипы
+            // Ады, карточки привычек и задач) перерисовываются целиком на
+            // каждом кадре каскада — это и читалось как «плашки тормозно
+            // появляются».
+            child: RepaintBoundary(child: child),
           ),
         );
       },

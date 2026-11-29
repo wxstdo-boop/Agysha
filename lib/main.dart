@@ -89,7 +89,6 @@ import 'utils/snackbar.dart';
 import 'utils/jank_probe.dart';
 import 'services/action_log.dart';
 import 'services/debug_service.dart';
-import 'utils/decor_pause.dart';
 import 'services/error_log.dart';
 import 'services/update_service.dart';
 import 'services/update_notice.dart';
@@ -3380,10 +3379,12 @@ class AgyshaAppState extends State<AgyshaApp>
                         // раньше AnimatedSwitcher оборачивал и контент, и пятна,
                         // поэтому при смене темы ВЕСЬ экран «вспыхивал» (fade
                         // контента + дубль двух subtree).
-                        // Прокрутка списков гасит декоративные тики: пока
-                        // палец тянет список, GPU нужен списку, а не фону
-                        // (см. [decorPaused]).
-                        DecorPauseOnScroll(child: child!),
+                        // Пауза декора по прокрутке убрана: она гасила
+                        // анимации у ВСЕГО дерева, включая сам список и
+                        // значок отправки в чате, если событие конца
+                        // прокрутки терялось. Фон дешёвый, пропажа движения
+                        // дороже.
+                        child!,
                         // Эффекты нажатий «IT-шника»: Мита, волна и пиксели
                         // в точке тапа. Слой не перехватывает жесты (Listener
                         // translucent + IgnorePointer) и живёт только при
