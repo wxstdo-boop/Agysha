@@ -64,7 +64,20 @@ android {
             // молча умирали. Код-минификация (R8) остаётся.
             isShrinkResources = false
             proguardFiles("proguard-rules.pro")
-            isCrunchPngs = false
+            // Картинки пережимаем без потерь: уменьшается вес, вид тот же.
+            isCrunchPngs = true
+        }
+    }
+
+    packaging {
+        // Нативные библиотеки (libapp.so + libflutter.so — 23,8 из 31,9 МБ
+        // APK) по умолчанию кладутся в APK БЕЗ сжатия: так система грузит их
+        // mmap'ом. Deflate сжимает их почти вдвое (31,9 → ~17,5 МБ), плата —
+        // распаковка при установке и чуть более долгий первый запуск.
+        // Для раздачи APK с GitHub это верный обмен; для Play нужна
+        // «магазинная» сборка без сжатия: AGYSHA_UNCOMPRESSED_LIBS=1.
+        jniLibs {
+            useLegacyPackaging = System.getenv("AGYSHA_UNCOMPRESSED_LIBS") != "1"
         }
     }
 
