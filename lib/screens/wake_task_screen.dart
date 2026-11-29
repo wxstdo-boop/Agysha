@@ -1871,6 +1871,10 @@ class _PatternCell extends StatelessWidget {
       ),
       child: PressScale(
         pressedScale: 0.93,
+        // Квадраты паттерна наклоняются тем же 3D-откликом, что карточки и
+        // кнопки. Флаг задан явно: если у родителя его когда-нибудь снимут,
+        // квадраты не должны остаться плоскими.
+        enableTilt: true,
         duration: const Duration(milliseconds: 160),
         releaseDuration: const Duration(milliseconds: 380),
         releaseCurve: Curves.easeOutCubic,

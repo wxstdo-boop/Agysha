@@ -128,7 +128,7 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
             _Line(
               'Режим',
               PerfPrefs.active
-                  ? 'Оптимизация включена: декор заморожен, наклона нет'
+                  ? 'Оптимизация включена: декор реже, наклон остаётся'
                   : 'обычный',
               cs: cs,
             ),
