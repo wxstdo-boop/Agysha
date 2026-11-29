@@ -1036,6 +1036,9 @@ const Map<String, String> _fr = {
   'streakResetDone': 'Série réinitialisée',
   'openSettings': 'Ouvrir les paramètres',
   'italic': 'Italique',
+  'highRefreshTitle': 'Autoriser un taux de rafraîchissement élevé',
+  'highRefreshSubtitle':
+      "L'application tourne à 60 Hz par défaut pour tenir le budget d'image. Active pour profiter des 120 Hz — le mouvement peut saccader.",
   'berserkCardTitle': 'MISE À NIVEAU MAXIMALE DU NIVEAU BERSERK',
   'berserkCardSubtitle':
       'Maintenez le « + » sur n’importe quel écran — un mode de force personnelle et de concentration s’ouvre.',

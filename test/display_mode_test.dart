@@ -11,6 +11,8 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.wetcorp.agysha/display');
 
+  setUp(DisplayMode.debugReset);
+
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
@@ -50,6 +52,47 @@ void main() {
     // Прошивка может не знать такого режима — приложение обязано жить дальше.
     expect(await DisplayMode.setRefreshCap(true), isFalse);
   });
+
+  test('по умолчанию приложение просит 60 Гц, а не системные 120', () async {
+    // Политика старта: 120-герцовый кадр (8.3 мс) сцена не тянет — замер на
+    // Realme 14 5G дал растровку 7.5 ср / 11.1 p90 и 29% рваных кадров.
+    // 60-герцовый режим удваивает бюджет, вид и длительности не меняются.
+    MethodCall? seen;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          seen = call;
+          return true;
+        });
+
+    DisplayMode.configure(allowHighRefresh: false);
+    await Future<void>.delayed(Duration.zero);
+    expect(seen?.arguments, <String, Object?>{'cap': true});
+
+    // «Разрешить высокую частоту» возвращает экран системе.
+    DisplayMode.configure(allowHighRefresh: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(seen?.arguments, <String, Object?>{'cap': false});
+  });
+
+  test(
+    '«Оптимизация» держит 60 Гц даже при разрешённой высокой частоте',
+    () async {
+      MethodCall? seen;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            seen = call;
+            return true;
+          });
+
+      DisplayMode.configure(allowHighRefresh: true, optimize: false);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen?.arguments, <String, Object?>{'cap': false});
+
+      DisplayMode.configure(optimize: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen?.arguments, <String, Object?>{'cap': true});
+    },
+  );
 
   test('манифест берёт Impeller из плейсхолдера, а не из константы', () {
     // A/B на Mali-G57: `-PenableImpeller=false` должен собирать Skia-APK.

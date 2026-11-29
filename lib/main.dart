@@ -35,6 +35,7 @@ import 'services/style_options.dart';
 import 'l10n/locale_provider.dart';
 import 'l10n/translations.dart';
 import 'services/pin_service.dart';
+import 'services/display_mode.dart';
 import 'services/settings_service.dart';
 import 'services/notification_service.dart';
 import 'services/noise_mask_service.dart';
@@ -92,7 +93,6 @@ import 'services/debug_service.dart';
 import 'services/error_log.dart';
 import 'services/update_service.dart';
 import 'services/update_notice.dart';
-import 'services/music_service.dart';
 import 'services/installer.dart';
 import 'services/app_version.dart';
 export 'services/backup_service.dart';
@@ -1068,6 +1068,15 @@ Future<_StartupState> _loadStartupState() async {
   // первого кадра: флаги читают декоративные петли и PressScale.
   MotionPrefs.install();
   PerfPrefs.install();
+  // Частота окна: по умолчанию 60 Гц. Сцена приложения растеризуется
+  // 7–11 мс, а 120-герцовому кадру нужно 8.3 — телефон честно показывает
+  // рваные 90–100 fps, и это читается как «везде подлагивает». 60-герцовый
+  // режим удваивает бюджет и не меняет ни вид, ни длительности анимаций.
+  // Кому нужны 120 — тумблер «разрешить высокую частоту» в уголке
+  // разработчика (ключ `allow_high_refresh`).
+  DisplayMode.configure(
+    allowHighRefresh: SettingsService.readAllowHighRefresh(),
+  );
 
   final migration = migrateFromPrefs();
   // ВЕЧНЫЙ БЕЛЫЙ ЭКРАН. Этот шаг — самый опасный из всего старта: внутри
@@ -2701,12 +2710,6 @@ class AgyshaAppState extends State<AgyshaApp>
     // открывается без PIN). Если PIN-экран уже на экране — не дублируем.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
-      // «Своя музыка» не должна играть после выхода из приложения. Пауза,
-      // а не stop: позиция и подборка остаются, и возврат продолжает трек.
-      // Системный UI (файл-пикер, разрешения) не считается выходом.
-      if (!systemUiActive && MusicService().playing) {
-        unawaited(MusicService().pause());
-      }
       // Сворачивание/закрытие может заморозить процесс в любой момент,
       // поэтому при включённом автосохранении пишем данные сразу, не
       // дожидаясь следующего десятисекундного тика.

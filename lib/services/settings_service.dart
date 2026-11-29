@@ -22,6 +22,10 @@ class SettingsService {
   // Ключ намеренно прежний: у кого режим уже был включён, тот останется
   // в нём после переименования пункта в «Оптимизация».
   static const _keyOptimize = 'setting_reduce_motion';
+  // «Разрешить высокую частоту» в уголке разработчика. По умолчанию false:
+  // приложение просит 60 Гц, потому что 120-герцовый кадр (8.3 мс) сцена
+  // не тянет — телефон показывает рваные 90–100 fps.
+  static const _keyHighRefresh = 'allow_high_refresh';
   static const _keyDeveloperPrompt = 'developer_prompt';
   static const _keyForgeModel = 'forge_model';
   static const _keyAutoExport = 'setting_auto_export';
@@ -149,8 +153,7 @@ class SettingsService {
   ///
   /// Читается синхронно: тема нужна уже на первом кадре, а не после
   /// асинхронной загрузки настроек.
-  static bool readNewYearThemeUnlocked() =>
-      _readBoolSafe(_keyNewYearUnlocked);
+  static bool readNewYearThemeUnlocked() => _readBoolSafe(_keyNewYearUnlocked);
 
   static Future<void> saveNewYearThemeUnlocked(bool value) async {
     final map = await _loadSettings();
@@ -223,6 +226,7 @@ class SettingsService {
   static const _keyItshnikFont = 'itshnik_font';
   static const _keyItshnikWallpaper = 'itshnik_wallpaper';
   static const _keyItshnikWallpaperVideo = 'itshnik_wallpaper_is_video';
+
   /// Вариант «IT-шника»: 'phosphor' | 'magenta' | 'frost'.
   static Future<String> loadItshnikVariant() async {
     final map = await _loadSettings();
@@ -535,6 +539,31 @@ class SettingsService {
 
   static Future<void> saveUpdateNotificationsEnabled(bool value) =>
       globalPrefs.setBool(_keyUpdateNotifications, value);
+
+  /// Синхронное чтение (нужно до первого кадра): при недоступных prefs —
+  /// «не разрешено», то есть 60 Гц.
+  static bool readAllowHighRefresh() {
+    try {
+      final v = globalPrefs.getBool(_keyHighRefresh);
+      return v ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> loadAllowHighRefresh() async {
+    final map = await _loadSettings();
+    return _bool(map[_keyHighRefresh], readAllowHighRefresh());
+  }
+
+  static Future<void> saveAllowHighRefresh(bool value) async {
+    final map = await _loadSettings();
+    map[_keyHighRefresh] = value;
+    await _saveSettings(map);
+    try {
+      await globalPrefs.setBool(_keyHighRefresh, value);
+    } catch (_) {}
+  }
 
   static Future<bool> loadOptimize() async {
     final map = await _loadSettings();

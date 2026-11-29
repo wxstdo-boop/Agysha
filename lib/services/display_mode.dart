@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show WidgetsBinding;
 
 /// Частота обновления окна приложения.
 ///
@@ -10,15 +13,67 @@ import 'package:flutter/services.dart';
 /// «везде подлагивает». 60-герцовый режим удваивает бюджет (16.6 мс), а
 /// анимации и вид не меняются: 60 ровных кадров плавнее, чем 120 пропущенных.
 ///
-/// Вызывается из [PerfPrefs]: «Оптимизация» включает ограничение, выключение
-/// возвращает системный выбор. На не-Android и при любой ошибке платформы —
-/// тихий no-op: приложение обязано работать как обычно.
+/// Решение принимает [configure] (одна точка правды):
+///  * по умолчанию приложение просит 60 Гц — сцена растеризуется 7–11 мс, а
+///    120-герцовому кадру нужно 8.3, и телефон показывает рваные ~90 fps;
+///  * «Оптимизация» держит 60 Гц принудительно;
+///  * «разрешить высокую частоту» (уголок разработчика) отдаёт экран системе.
+/// На не-Android и при любой ошибке платформы — тихий no-op.
 abstract final class DisplayMode {
   DisplayMode._();
 
   static const MethodChannel _channel = MethodChannel(
     'com.wetcorp.agysha/display',
   );
+
+  static bool _allowHighRefresh = false;
+  static bool _optimize = false;
+  static bool _applied = false;
+
+  /// Единственное место, где решается, просить ли 60-герцовый режим.
+  ///
+  /// Вызывается со старта (до первого кадра) и из «Оптимизации». Повторный
+  /// вызов с тем же итогом платформу не дёргает: смена режима экрана — это
+  /// перерисовка панели, её нельзя слать на каждое перестроение.
+  static void configure({bool? allowHighRefresh, bool? optimize}) {
+    final allow = allowHighRefresh ?? _allowHighRefresh;
+    final opt = optimize ?? _optimize;
+    if (_applied && allow == _allowHighRefresh && opt == _optimize) return;
+    _allowHighRefresh = allow;
+    _optimize = opt;
+    _applied = true;
+    unawaited(_applyCap(_optimize || !_allowHighRefresh));
+  }
+
+  static bool _retried = false;
+
+  /// Ставит режим и один раз повторяет попытку после первого кадра.
+  ///
+  /// На самом старте платформенный канал может быть ещё не готов (движок
+  /// прикрепил изолят раньше, чем активити отдала окно), и тогда запрос
+  /// молча терялся — приложение оставалось на 120 Гц. Один повтор после
+  /// первого кадра это закрывает и больше ничего не стоит.
+  static Future<void> _applyCap(bool cap) async {
+    final applied = await setRefreshCap(cap);
+    if (applied || _retried) return;
+    _retried = true;
+    try {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(setRefreshCap(cap));
+      });
+    } catch (_) {
+      // Биндинга ещё нет (вызов до runApp) — повтор не нужен: следующий
+      // configure из UI придёт уже после первого кадра.
+    }
+  }
+
+  /// Сброс к состоянию старта. Только для тестов: статика живёт между
+  /// тестами одного файла, и «тот же итог» съедал вызов платформы.
+  static void debugReset() {
+    _allowHighRefresh = false;
+    _optimize = false;
+    _applied = false;
+  }
 
   /// true — просить 60-герцовый режим, false — вернуть системный выбор.
   ///

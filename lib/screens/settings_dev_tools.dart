@@ -189,6 +189,12 @@ extension _SettingsDevTools on _SettingsScreenState {
           final perfectionismFlag = ValueNotifier<bool>(_perfectionism);
           final taskNotesFlag = ValueNotifier<bool>(_taskNotes);
           final berserkFlag = ValueNotifier<bool>(_berserk);
+          // Частота экрана: по умолчанию 60 Гц (см. DisplayMode), тумблер
+          // отдаёт её системе. Читаем синхронно — prefs к этому моменту уже
+          // загружены стартом приложения.
+          final highRefreshFlag = ValueNotifier<bool>(
+            SettingsService.readAllowHighRefresh(),
+          );
           final cs = Theme.of(routeContext).colorScheme;
 
           void syncOuterScreen() {
@@ -225,6 +231,20 @@ extension _SettingsDevTools on _SettingsScreenState {
             } catch (e) {
               taskNotesFlag.value = !value;
               syncOuterScreen();
+              if (routeContext.mounted) {
+                showBeautifulSnackBar(routeContext, message: e.toString());
+              }
+            }
+          }
+
+          Future<void> saveHighRefresh(bool value) async {
+            highRefreshFlag.value = value;
+            DisplayMode.configure(allowHighRefresh: value);
+            try {
+              await SettingsService.saveAllowHighRefresh(value);
+            } catch (e) {
+              highRefreshFlag.value = !value;
+              DisplayMode.configure(allowHighRefresh: !value);
               if (routeContext.mounted) {
                 showBeautifulSnackBar(routeContext, message: e.toString());
               }
@@ -424,6 +444,36 @@ extension _SettingsDevTools on _SettingsScreenState {
                   ),
                 ),
                 onTap: () => saveBerserk(!berserkFlag.value),
+              ),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+                leading: const Icon(
+                  Icons.speed_rounded,
+                  color: Color(0xFF7FD3C0),
+                ),
+                title: Text(Translations.t('highRefreshTitle', routeContext)),
+                subtitle: Text(
+                  Translations.t('highRefreshSubtitle', routeContext),
+                ),
+                trailing: ValueListenableBuilder<bool>(
+                  valueListenable: highRefreshFlag,
+                  builder: (context, value, _) => RepaintBoundary(
+                    child: VolumetricSwitch(
+                      value: value,
+                      onChanged: saveHighRefresh,
+                      activeColor: const Color(0xFF7FD3C0),
+                      semanticLabel: Translations.t(
+                        'highRefreshTitle',
+                        routeContext,
+                      ),
+                      scale: 1.28,
+                    ),
+                  ),
+                ),
+                onTap: () => saveHighRefresh(!highRefreshFlag.value),
               ),
               // Подробный журнал изменений: всё, что пришло из релизов, без
               // выжимки для обычного человека (см. ChangelogScreen.detailed).

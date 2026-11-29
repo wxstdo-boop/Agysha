@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
 import '../services/display_mode.dart';
@@ -76,8 +74,10 @@ abstract final class PerfPrefs {
   }
 
   /// Держит частоту окна в соответствии с тумблером: включённая
-  /// «Оптимизация» просит 60 Гц, выключенная возвращает системный выбор.
+  /// «Оптимизация» просит 60 Гц принудительно, выключенная — отдаёт решение
+  /// общей политике [DisplayMode.configure] (там же «разрешить высокую
+  /// частоту» из уголка разработчика).
   static void _applyDisplayCap() {
-    unawaited(DisplayMode.setRefreshCap(enabled.value));
+    DisplayMode.configure(optimize: enabled.value);
   }
 }
