@@ -391,3 +391,20 @@ Future<bool> openExactAlarmSettings() async {
   systemUiActive = false;
   return false;
 }
+
+/// Добавляет плитку «Ада» в быстрые настройки Android 13+.
+///
+/// Система показывает свой диалог добавления; возвращаем `true`, только
+/// если плитка действительно появилась (или уже была). На старых версиях
+/// и прошивках без поддержки — `false`: пользователь добавит вручную.
+Future<bool> requestAdaQuickTile() async {
+  if (!_isAndroid) return false;
+  try {
+    return await const MethodChannel(
+          'com.wetcorp.agysha/alarm_payload',
+        ).invokeMethod<bool>('requestAdaQuickTile') ??
+        false;
+  } catch (_) {
+    return false;
+  }
+}

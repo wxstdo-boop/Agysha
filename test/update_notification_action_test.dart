@@ -38,20 +38,35 @@ void main() {
           '«Обновить» не должно просто уводить в Настройки: установка '
           'начинается сразу и показывает прогресс',
     );
+    final actionStart = main.indexOf('Future<void> _runUpdateFromShade');
+    final actionEnd = main.indexOf(
+      'Future<void> _handleNotificationTap',
+      actionStart,
+    );
+    expect(actionStart, greaterThan(-1));
+    expect(actionEnd, greaterThan(actionStart));
+    final action = main.substring(actionStart, actionEnd);
     expect(
-      main.contains('UpdateNotice.instance.announce(info, force: true)'),
-      isTrue,
-      reason: 'поверх приложения встаёт плашка «Доступна свежая версия»',
+      action.contains('UpdateNotice.instance.announce(info, force: true)'),
+      isFalse,
+      reason:
+          'кнопка не должна ставить второй баннер: она уже закрыла первый, '
+          'а гонка show/hide оставляла дубль в шторке',
     );
     expect(
-      main.contains('silentDailyCheck(force: true)'),
+      action.contains('silentDailyCheck(force: true)'),
       isTrue,
       reason: 'суточный интервал не должен блокировать скачивание по кнопке',
     );
     expect(
-      main.contains('UpdateNotice.instance.installFromNotification(info)'),
+      action.contains('UpdateNotice.instance.installFromNotification(info)'),
       isTrue,
       reason: 'загрузка обязана запускаться тем же путём, что и плашка',
+    );
+    expect(
+      action.contains('globalPrefs.reload()'),
+      isTrue,
+      reason: 'кэш выпуска мог записать фоновый изолят — его надо перечитать',
     );
 
     final mainActivity = read(
@@ -83,6 +98,42 @@ void main() {
       notice.contains('Future<void> installFromNotification(UpdateInfo info)'),
       isTrue,
       reason: 'сервис должен уметь начать установку без плашки',
+    );
+  });
+
+  test('нативное нажатие не зависит от payload и не запускает дважды', () {
+    final activity = read(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
+    );
+    expect(
+      activity.contains(
+        'if (!actionId.isNullOrEmpty() && actionId != "dismiss")',
+      ),
+      isTrue,
+      reason: 'кнопка «Обновить» терялась, если payload не доехал',
+    );
+    final main = read('lib/main.dart');
+    expect(main.contains('_lastShadeUpdateAt'), isTrue);
+    expect(
+      main.contains('if (pendingAction == \'update\')'),
+      isTrue,
+      reason: 'нативная метка должна запускать загрузку без ready.actionId',
+    );
+    expect(
+      main.contains('Future<void> _consumePendingUpdateAction()'),
+      isTrue,
+      reason: 'возврат в приложение должен добирать отложенное нажатие',
+    );
+  });
+
+  test('баннер из кэша не дублируется: главный изолят перечитывает prefs', () {
+    final notice = read('lib/services/update_notice.dart');
+    expect(notice.contains('Future<void> notifyShadeFromCache()'), isTrue);
+    expect(notice.contains('await globalPrefs.reload()'), isTrue);
+    expect(
+      read('lib/main.dart').contains('await globalPrefs.reload()'),
+      isTrue,
+      reason: 'проверка обновлений тоже должна видеть запись фонового изолята',
     );
   });
 

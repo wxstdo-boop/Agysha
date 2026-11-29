@@ -97,7 +97,14 @@ class UpdateNotice {
   /// со стороны это «уведомление приходит через раз». Здесь мы просто
   /// пробуем ещё раз на каждом возврате в приложение и при заходе в
   /// настройки.
-  void notifyShadeFromCache() {
+  Future<void> notifyShadeFromCache() async {
+    // Кэш и отметку «баннер уже был» пишет фоновый изолят WorkManager.
+    // Главный изолят держит SharedPreferences в памяти, поэтому без reload()
+    // при возврате в приложение он видел старые значения и ставил второй
+    // баннер о том же выпуске.
+    try {
+      await globalPrefs.reload();
+    } catch (_) {}
     final cached = _resolve(null);
     if (cached != null) _notifyShade(cached);
   }

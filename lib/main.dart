@@ -148,6 +148,15 @@ bool _wakeScreenShowing = false;
 /// оверлея) — без этой отметки чат открывался повторно и мигал.
 DateTime? _lastBubbleOpenAt;
 
+/// Просьба открыть Аду пришла, пока был PIN/сплэш/загрузка. Держим её до
+/// первого Home-кадра: иначе чат либо оказывается под LockScreen, либо его
+/// стирает `pushAndRemoveUntil` при переходе на главный экран.
+bool _pendingAdaOpen = false;
+
+/// Home уже на экране. До этого `showAiGuideChat` открывать нельзя: на
+/// холодном старте контекст есть у сплэша, и лист Ады уходил вместе с ним.
+bool _homeReady = false;
+
 /// Payload будильника, с которым приложение ЗАПУЩЕНО (холодный старт).
 ///
 /// Читается из нативного intent ДО runApp. Это принципиально: раньше экран
@@ -428,6 +437,14 @@ bool _watchingInstallOutcome = false;
 /// выше маршрутов и легла бы поверх запроса PIN. Такую версию озвучиваем
 /// уже после разблокировки (см. `unlock`).
 Future<void> _checkUpdates({bool announce = true}) async {
+  // Фоновая проверка (WorkManager) пишет кэш выпуска и отметку «баннер уже
+  // был» в СВОЁМ изоляте. Главный изолят держит SharedPreferences в памяти,
+  // поэтому без перечитывания он видел старые значения: повторно ставил
+  // баннер и не находил выпуск для кнопки «Обновить». Перечитываем диск
+  // перед решениями, которые от этих ключей зависят.
+  try {
+    await globalPrefs.reload();
+  } catch (_) {}
   // Обновились, а баннер о прошлом выпуске остался в шторке — снимаем его
   // ДО новой проверки. Иначе получались две строки об одном обновлении.
   await UpdateService.instance.dropInstalledAnnouncement();
@@ -436,7 +453,7 @@ Future<void> _checkUpdates({bool announce = true}) async {
   // внутри приложения там показывать нельзя (она легла бы поверх PIN), а
   // системный баннер живёт своей жизнью. Если показ не удался, следующий
   // `notifyShadeFromCache()` повторит его без похода в сеть.
-  UpdateNotice.instance.notifyShadeFromCache();
+  await UpdateNotice.instance.notifyShadeFromCache();
   if (announce) await UpdateNotice.instance.announce(pendingUpdate.value);
 }
 
@@ -555,12 +572,36 @@ String? _lastUpdateActionPayload;
 DateTime? _lastUpdateActionAt;
 const Duration _updateActionDedupe = Duration(seconds: 3);
 
+/// Защита самого пути «Обновить из шторки» от двух входов: ответа плагина
+/// и отложенной нативной метки. Оба могут прийти в одном запуске.
+DateTime? _lastShadeUpdateAt;
+
 /// Кнопка «Обновить» из шторки — единая точка для обоих путей нажатия:
 /// ответа плагина на действие и «просто запуска» (на части прошивок
 /// действие теряется; нативная сторона запоминает такой запуск, и при
 /// старте его добирает вызывающий код). Дедупликацию повторов делает
 /// [_handleNotificationTap], поэтому двойного скачивания не будет.
 Future<void> _runUpdateFromShade() async {
+  final now = DateTime.now();
+  if (_lastShadeUpdateAt != null &&
+      now.difference(_lastShadeUpdateAt!) < _updateActionDedupe) {
+    return;
+  }
+  _lastShadeUpdateAt = now;
+  // Нативная сторона могла запомнить нажатие в prefs, даже если канал
+  // успел доставить actionId. Забираем флаг здесь же, чтобы возврат в
+  // приложение не запустил ту же загрузку второй раз.
+  if (!kIsWeb) {
+    try {
+      await _alarmPayloadChannel.invokeMethod<String>('consumeUpdateAction');
+    } catch (_) {}
+  }
+  // Кнопку могли нажать в живом приложении после фоновой проверки. Её кэш
+  // записан другим изолятом — без reload() `knownUpdate()` пуст, и нажатие
+  // уходило в сетевую проверку, которая на плохой связи ничего не находила.
+  try {
+    await globalPrefs.reload();
+  } catch (_) {}
   // О версии могли сообщить раньше, поэтому берём сохранённый выпуск, а
   // если его нет — проверяем принудительно: суточный интервал здесь не указ.
   var info = UpdateNotice.instance.knownUpdate();
@@ -569,9 +610,11 @@ Future<void> _runUpdateFromShade() async {
     info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
   }
   if (info != null) {
-    // Поверх приложения встаёт плашка «Доступна свежая версия», и по ней же
-    // идёт скачивание с прогрессом — тем же путём, что и тап по плашке.
-    unawaited(UpdateNotice.instance.announce(info, force: true));
+    // Не показываем баннер заново: кнопка уже закрыла его своим
+    // cancelNotification. Повторный announce() ставил вторую строку в
+    // шторку, а следующий hide() не всегда успевал её убрать — человек
+    // видел два уведомления об одном выпуске. Загрузка и прогресс сами
+    // скажут, что кнопка сработала.
     await UpdateNotice.instance.installFromNotification(info);
     return;
   }
@@ -592,6 +635,18 @@ Future<void> _runUpdateFromShade() async {
       duration: const Duration(seconds: 4),
     );
   }
+}
+
+/// Подбирает отложенное нажатие «Обновить», если нативный канал не успел
+/// отдать его в живом приложении (или actionId потерялся на прошивке).
+Future<void> _consumePendingUpdateAction() async {
+  if (kIsWeb) return;
+  try {
+    final pending = await _alarmPayloadChannel.invokeMethod<String>(
+      'consumeUpdateAction',
+    );
+    if (pending == 'update') unawaited(_runUpdateFromShade());
+  } catch (_) {}
 }
 
 Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
@@ -1439,7 +1494,7 @@ void _cancelIdleTasks() {
 /// [_openAdaFromBubble], поэтому вторая точка входа ничего не дублирует.
 Future<void> _wireBubbleLaunch() async {
   if (kIsWeb) return;
-  listenOpenAdaChat(_openAdaFromBubble);
+  listenOpenAdaChat(() => _openAdaFromBubble());
   // Метка, которую сервис окна записал в настройки: страховка на случай,
   // когда прошивка (Realme, ColorOS) не даёт сервису поднять задачу.
   _bubbleResumeListener ??= AppLifecycleListener(
@@ -1501,14 +1556,23 @@ Locale _startupDiagnosticLocale() {
 /// Открыть обычный чат Ады по тапу на пузырь. Приложение только что
 /// вернулось из фона: навигатор может быть ещё не готов, поэтому ждём
 /// контекст несколько кадров вместо одного «слепого» вызова.
-void _openAdaFromBubble() {
+void _openAdaFromBubble({bool force = false}) {
+  // PIN, сплэш и первый Home-кадр — не время для листа Ады. На холодном
+  // старте ярлык/плитка поднимают приложение, но чат успевал открыться
+  // ПОД LockScreen и бесследно исчезал после разблокировки. Запоминаем
+  // просьбу и выполним её, когда Home действительно на экране.
+  if (aiLockScreenVisible.value || !_homeReady) {
+    _pendingAdaOpen = true;
+    return;
+  }
   // Один тап приходит в приложение по трём каналам: native-обработчик
   // пузыря, метка в prefs на resume и команда из живого оверлея. Раньше
   // они открывали чат по очереди — лист чата пересоздавался, и со стороны
   // это читалось как мигание при каждом тапе. 1.2 с — заведомо больше
   // самой долгой доставки, но меньше паузы между двумя осознанными тапами.
   final now = DateTime.now();
-  if (_lastBubbleOpenAt != null &&
+  if (!force &&
+      _lastBubbleOpenAt != null &&
       now.difference(_lastBubbleOpenAt!) < const Duration(milliseconds: 1200)) {
     return;
   }
@@ -1926,7 +1990,10 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
       final pendingAction = await _alarmPayloadChannel.invokeMethod<String>(
         'consumeUpdateAction',
       );
-      if (pendingAction == 'update' && ready.notificationActionId != 'update') {
+      if (pendingAction == 'update') {
+        // Не сверяемся с ready.notificationActionId: плагин мог не отдать
+        // детали запуска, и тогда кнопка терялась. Повтор внутри
+        // _runUpdateFromShade гасится по времени.
         unawaited(_runUpdateFromShade());
       }
     } catch (_) {}
@@ -2520,6 +2587,7 @@ class AgyshaAppState extends State<AgyshaApp>
 
   void _pushHome(NavigatorState nav) {
     _homePushed = true;
+    _homeReady = true;
     _bootWatchdog?.cancel();
     // Лёгкий кросс-фейд (без slide+scale на весь 4-экранный дом):
     // тяжёлый [slideUpRoute] на большом PageView давал «подтормоз» на
@@ -2528,9 +2596,28 @@ class AgyshaAppState extends State<AgyshaApp>
       homeEntryRoute(const HomeScreen()),
       (route) => false,
     );
+    _flushPendingAda();
+  }
+
+  /// Выполнить отложенный вход в чат Ады, когда Home уже смонтирован.
+  /// Ждём ровно один кадр: `pushAndRemoveUntil` ещё достраивает Home.
+  void _flushPendingAda() {
+    if (!_pendingAdaOpen) return;
+    if (aiLockScreenVisible.value) return;
+    _pendingAdaOpen = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || aiLockScreenVisible.value || !_homeReady) {
+        _pendingAdaOpen = true;
+        return;
+      }
+      _openAdaFromBubble(force: true);
+    });
   }
 
   void _goSplash() {
+    // Home сейчас будет заменён сплэшем; просьба открыть Аду должна
+    // дождаться нового Home, а не открыть лист поверх заставки.
+    _homeReady = false;
     final nav = navigatorKey.currentState;
     if (nav != null) {
       // Тот же [lockRoute], что и у ПИН-экрана: блокировка и разблокировка —
@@ -2807,7 +2894,7 @@ class AgyshaAppState extends State<AgyshaApp>
       // Баннер об обновлении, который в прошлый раз не встал (не было
       // разрешения, канал был заблокирован), повторяем сразу — без сети и
       // без ожидания суточной проверки.
-      UpdateNotice.instance.notifyShadeFromCache();
+      unawaited(UpdateNotice.instance.notifyShadeFromCache());
       // Система могла вернуть панель на номинал, пока приложение было в
       // фоне (переключение задач, звонок). Режим просим заново и заодно
       // перечитываем фактическую частоту окна.
@@ -2891,6 +2978,11 @@ class AgyshaAppState extends State<AgyshaApp>
     // и перезаводим таймер на ближайшие 08:00/21:00.
     unawaited(_adaTrackTick());
     ActionLog.record('приложение', 'возврат из фона');
+    // Кнопка «Обновить» могла нажать нативную метку, пока приложение было
+    // в фоне: забираем её до обычной проверки.
+    if (kSelfUpdateEnabled) {
+      unawaited(_consumePendingUpdateAction());
+    }
     // Пока приложение лежало в фоне, мог выйти новый релиз: проверка
     // сама держит суточный интервал, а плашка — одну на версию.
     if (kSelfUpdateEnabled) {

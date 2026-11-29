@@ -340,6 +340,43 @@ extension _SettingsSectionAda on _SettingsScreenState {
                               ),
                             ),
                           ),
+                          const Divider(height: 20),
+                          // Плитка в системных быстрых настройках: путь
+                          // к Аде без поиска приложения в шторке.
+                          PressScale(
+                            child: ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              leading: Icon(
+                                Icons.widgets_outlined,
+                                color: theme.colorScheme.primary,
+                              ),
+                              title: Text(
+                                Translations.t(
+                                  'adaQuickTile',
+                                  context,
+                                  'Ada in Quick Settings',
+                                ),
+                              ),
+                              subtitle: Text(
+                                Translations.t(
+                                  'adaQuickTileDesc',
+                                  context,
+                                  'A tile in the shade opens the Ada chat in one tap.',
+                                ),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              trailing: Icon(
+                                Icons.add_circle_outline,
+                                color: theme.colorScheme.primary,
+                              ),
+                              onTap: _addAdaQuickTile,
+                            ),
+                          ),
                         ],
                       ),
                     )
@@ -350,4 +387,23 @@ extension _SettingsSectionAda on _SettingsScreenState {
       ),
     ),
   ];
+
+  Future<void> _addAdaQuickTile() async {
+    final added = await requestAdaQuickTile();
+    if (!mounted || !context.mounted) return;
+    final ctx = context;
+    showBeautifulSnackBar(
+      ctx,
+      message: Translations.t(
+        added ? 'adaQuickTileAdded' : 'adaQuickTileManual',
+        ctx,
+        added
+            ? 'The “Ada” tile was added to Quick Settings'
+            : 'Add the “Ada” tile manually: shade → edit',
+      ),
+      icon: added ? Icons.check_circle_outline : Icons.info_outline,
+      iconColor: added ? Colors.greenAccent : Colors.amberAccent,
+      groupKey: 'ada_quick_tile',
+    );
+  }
 }

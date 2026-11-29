@@ -2,12 +2,14 @@ package com.wetcorp.agysha
 
 import android.app.DownloadManager
 import android.app.NotificationManager
+import android.app.StatusBarManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -554,6 +556,36 @@ class MainActivity : AudioServiceActivity() {
                 "getTimeZone" -> {
                     // Returns IANA timezone ID (e.g. "Europe/Moscow") from the system
                     result.success(java.util.TimeZone.getDefault().id)
+                }
+                "requestAdaQuickTile" -> {
+                    // Android 13+: системный диалог «добавить плитку». На
+                    // старых версиях плитка доступна только в ручном
+                    // редактировании шторки — честно отвечаем false.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val manager = getSystemService(StatusBarManager::class.java)
+                        if (manager == null) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        manager.requestAddTileService(
+                            ComponentName(this, AdaTileService::class.java),
+                            getString(R.string.ada_tile_label),
+                            Icon.createWithResource(this, R.drawable.ic_tile_ada),
+                            mainExecutor,
+                        ) { code ->
+                            result.success(
+                                code == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED ||
+                                    code == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED,
+                            )
+                        }
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "requestAdaQuickTile failed: $e")
+                        result.success(false)
+                    }
                 }
                 "saveToDownloads" -> {
                     try {
@@ -1623,21 +1655,20 @@ class MainActivity : AudioServiceActivity() {
 
         val payload = intent.getStringExtra("payload")
         val actionId = intent.getStringExtra("actionId")
-        if (!payload.isNullOrEmpty()) {
-            if (!actionId.isNullOrEmpty() && actionId != "dismiss") {
-                // Кнопка уведомления («Обновить» и т.п.) открыла активность:
-                // actionId обязан доехать до Dart вместе с payload. Плагин
-                // уведомлений тоже получит этот intent, но payload здесь
-                // НЕ удаляем — иначе его onDidReceiveNotificationResponse
-                // придёт с пустым payload, и нажатие молча ничего не сделает.
-                methodChannel?.invokeMethod(
-                    "onNewNotificationAction",
-                    mapOf("payload" to payload, "actionId" to actionId),
-                )
-            } else {
-                methodChannel?.invokeMethod("onNewAlarmPayload", payload)
-                intent.removeExtra("payload")
-            }
+        if (!actionId.isNullOrEmpty() && actionId != "dismiss") {
+            // Кнопка уведомления («Обновить» и т.п.) открыла активность:
+            // actionId обязан доехать до Dart даже если payload пуст —
+            // для «Обновить» версия берётся из кэша выпуска. Плагин
+            // уведомлений тоже получит этот intent, но payload здесь
+            // НЕ удаляем — иначе его onDidReceiveNotificationResponse
+            // придёт с пустым payload, и нажатие молча ничего не сделает.
+            methodChannel?.invokeMethod(
+                "onNewNotificationAction",
+                mapOf("payload" to payload, "actionId" to actionId),
+            )
+        } else if (!payload.isNullOrEmpty()) {
+            methodChannel?.invokeMethod("onNewAlarmPayload", payload)
+            intent.removeExtra("payload")
         }
         // Свайп-удаление основного уведомления (см. handleCancelAlarm):
         // в hot-режиме приходит сюда, глушим звонок/вибрацию немедленно.

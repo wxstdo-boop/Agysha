@@ -293,6 +293,16 @@ arm64). Приложение сравнивает сначала `versionName` (
 `versionCode`. Скачанный APK сверяется по SHA-256 из `digest` релиза —
 если `digest` нет, обновление отменяется с `FormatException`.
 
+- **Кнопка «Обновить» в шторке и дубли баннера.** WorkManager пишет кэш
+  выпуска и `update_notification_version` в СВОЁМ изоляте, а главный изолят
+  держит `SharedPreferences` в памяти. Без `globalPrefs.reload()` на входе и
+  на возврате из фона приложение видело старые значения: ставило второй
+  баннер и не находило выпуск для кнопки. `_runUpdateFromShade` после reload
+  сразу идёт в `installFromNotification`, **не** вызывая `announce` заново
+  (кнопка уже закрыла баннер, повторный show/hide оставлял дубль). Нативная
+  метка нажатия обрабатывается даже без payload, а на resume добирается
+  через `consumeUpdateAction`; повтор пути гасит `_lastShadeUpdateAt`.
+
 ### Проверка в фоне (WorkManager)
 
 В приложении проверка идёт только на старте и при возврате из фона, поэтому
@@ -546,7 +556,7 @@ Play Protect, file an appeal», support.google.com/googleplay/answer/2812853).
   `find test -name '*.dart' | wc -l` — файлы, `flutter test` — число тестов,
   `find lib/services -name '*.dart' | wc -l` — сервисы. Расходились уже
   трижды (199→234→245→424 тестов, 33→39→42→75 файла, 49→56→65 компонентов).
-  Актуально на 2026-11-29: 1029 тестов (3 пропущено), 189 файлов, 90 компонентов,
+  Актуально на 2026-11-29: 1048 тестов (3 пропущено), 191 файл, 90 компонентов,
   58 сервисов, 56 экранов.
 
 - **Два списка изменений, один экран.** `ChangelogScreen(detailed:)`:
@@ -1216,6 +1226,23 @@ Play Protect, file an appeal», support.google.com/googleplay/answer/2812853).
   `check → uncheck → check` возвращает ту же цифру, а не +2; расписание и
   снятие в тот же день проверяются `test/habit_streak_test.dart` (ежедневная,
   расписание, длинная серия 14→15→14→15).
+
+## Ада: ярлык на иконке и плитка быстрых настроек
+
+- Долгое нажатие на иконке (`res/xml/shortcuts.xml`) и плитка `AdaTileService`
+  поднимают `MainActivity` с `agysha_open_ada_chat=true`; дальше нативная
+  метка идёт тем же путём, что пузырь Ады.
+- **Вход откладывается до Home.** `_openAdaFromBubble` при
+  `aiLockScreenVisible` или `!_homeReady` только ставит `_pendingAdaOpen`;
+  `_pushHome` зовёт `_flushPendingAda`. Иначе ярлык на PIN-экране открывал
+  чат ПОД LockScreen, а `_goSplash`/`pushAndRemoveUntil` стирал его — снаружи
+  выглядело как «ярлык открывает только пинкод». `_goSplash` обязан снова
+  сбрасывать `_homeReady`.
+- Плитка рисуется монохромным `ic_tile_ada` (глаза/улыбка — прозрачные окна
+  через `fillType="evenOdd"`, иконка только API 24+), ярлык — цветной
+  `ic_shortcut_ada`. Плитка добавляется из настроек Ады
+  (`requestAdaQuickTile`, Android 13+); Android 14 запускает её через
+  `PendingIntent`.
 
 ## Доступность
 

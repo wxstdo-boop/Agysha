@@ -555,6 +555,11 @@ const Map<String, String> _fr = {
       'Un petit cercle apparaît à côté du bouton « + » et ouvre un mini-chat.',
   'keySoundToggle': 'Son des touches',
   'keySoundDesc': 'Un petit clic sur chaque touche du clavier intégré.',
+  'adaQuickTile': 'Ada dans les réglages rapides',
+  'adaQuickTileDesc':
+      'Une tuile dans le volet ouvre le chat d’Ada en un geste.',
+  'adaQuickTileAdded': 'La tuile « Ada » a été ajoutée aux réglages rapides',
+  'adaQuickTileManual': 'Ajoutez la tuile « Ada » à la main : volet → modifier',
   'aiGuideKeysTitle': 'CLÉ DU FOURNISSEUR (Agnes AI, Poolside)',
   'aiGuideKey': 'Votre clé sert aux modèles payants',
   'aiGuideAgnesKey': 'Clé Agnes AI (optionnelle)',
