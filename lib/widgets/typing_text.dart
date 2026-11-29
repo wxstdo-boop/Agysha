@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -55,7 +56,9 @@ class _TypingTextState extends State<TypingText> {
   @override
   void didUpdateWidget(covariant TypingText oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.text != widget.text || oldWidget.style != widget.style) {
+    if (oldWidget.text != widget.text ||
+        oldWidget.style != widget.style ||
+        oldWidget.erase != widget.erase) {
       _rebuildLayout();
     }
   }
@@ -67,6 +70,7 @@ class _TypingTextState extends State<TypingText> {
       style: widget.style,
       direction: _direction ?? TextDirection.ltr,
       scaler: _scaler ?? TextScaler.noScaling,
+      erase: widget.erase,
     );
   }
 
@@ -83,6 +87,7 @@ class _TypingTextState extends State<TypingText> {
       style: widget.style,
       direction: Directionality.of(context),
       scaler: MediaQuery.textScalerOf(context),
+      erase: widget.erase,
     );
     return Semantics(
       label: widget.text,
@@ -105,27 +110,26 @@ class _TypingTextState extends State<TypingText> {
 /// только при смене текста/стиля/масштаба — не в кадре анимации.
 class _TypingLayout {
   final TextPainter full;
-  final List<TextPainter> faded;
-  final List<_TypingGlyph> glyphs;
+  final List<TextPainter> masked;
   final Size size;
 
   const _TypingLayout({
     required this.full,
-    required this.faded,
-    required this.glyphs,
+    required this.masked,
     required this.size,
   });
 
-  /// Сколько ступеней прозрачности держим готовыми на каждый глиф.
-  /// Шага ~1/16 достаточно: в кадре меняется только выбор готовой
-  /// растеризации, а не раскладка `TextPainter`.
-  static const int _tintLevels = 16;
+  /// Сколько ступеней сдвига мягкой кромки держим готовыми. В кадре
+  /// меняется только выбор готовой растеризации: ни `TextPainter`, ни
+  /// `ParagraphBuilder` заново не собираются.
+  static const int _maskLevels = 32;
 
   factory _TypingLayout.build({
     required String text,
     required TextStyle style,
     required TextDirection direction,
     required TextScaler scaler,
+    required bool erase,
   }) {
     final full = TextPainter(
       text: TextSpan(text: text, style: style),
@@ -133,93 +137,39 @@ class _TypingLayout {
       textScaler: scaler,
       maxLines: 1,
     )..layout();
-    final baseColor = style.color ?? const Color(0xFF000000);
-    final faded = <TextPainter>[
-      for (var level = 1; level <= _tintLevels; level++)
-        TextPainter(
-          text: TextSpan(
-            text: text,
-            style: style.copyWith(
-              color: baseColor.withValues(
-                alpha: baseColor.a * (level / _tintLevels),
-              ),
-            ),
-          ),
-          textDirection: direction,
-          textScaler: scaler,
-          maxLines: 1,
-        )..layout(),
-    ];
-    final glyphs = <_TypingGlyph>[];
-    final chars = text.characters.toList();
-    var codeUnit = 0;
-    for (final ch in chars) {
-      final offset = full.getOffsetForCaret(
-        TextPosition(offset: codeUnit),
-        Rect.zero,
+    final width = full.width;
+    final feather = math.max(6.0, width * 0.16);
+    final base = style.color ?? const Color(0xFF000000);
+    final masked = <TextPainter>[];
+    for (var level = 0; level <= _maskLevels; level++) {
+      final p = level / _maskLevels;
+      final boundary = (erase ? 1.0 - p : p) * width;
+      final shader = ui.Gradient.linear(
+        Offset(boundary - feather, 0),
+        Offset(boundary + feather, 0),
+        [base, base.withValues(alpha: 0)],
       );
       final painter = TextPainter(
-        text: TextSpan(text: ch, style: style),
+        text: TextSpan(
+          text: text,
+          style: style.copyWith(foreground: Paint()..shader = shader),
+        ),
         textDirection: direction,
         textScaler: scaler,
         maxLines: 1,
       )..layout();
-      final tinted = <TextPainter>[
-        for (var level = 1; level <= _tintLevels; level++)
-          TextPainter(
-            text: TextSpan(
-              text: ch,
-              style: style.copyWith(
-                color: baseColor.withValues(
-                  alpha: baseColor.a * (level / _tintLevels),
-                ),
-              ),
-            ),
-            textDirection: direction,
-            textScaler: scaler,
-            maxLines: 1,
-          )..layout(),
-      ];
-      glyphs.add(
-        _TypingGlyph(ch: ch, painter: painter, tinted: tinted, offset: offset),
-      );
-      codeUnit += ch.length;
+      masked.add(painter);
     }
     return _TypingLayout(
       full: full,
-      faded: faded,
-      glyphs: glyphs,
+      masked: masked,
       size: Size(full.width, full.height),
     );
   }
 
   void dispose() {
     full.dispose();
-    for (final p in faded) {
-      p.dispose();
-    }
-    for (final glyph in glyphs) {
-      glyph.dispose();
-    }
-  }
-}
-
-class _TypingGlyph {
-  final String ch;
-  final TextPainter painter;
-  final List<TextPainter> tinted;
-  final Offset offset;
-
-  const _TypingGlyph({
-    required this.ch,
-    required this.painter,
-    required this.tinted,
-    required this.offset,
-  });
-
-  void dispose() {
-    painter.dispose();
-    for (final p in tinted) {
+    for (final p in masked) {
       p.dispose();
     }
   }
@@ -230,9 +180,6 @@ class _TypingTextPainter extends CustomPainter {
   final double progress;
   final bool erase;
 
-  static const double _stagger = 0.008;
-  static const double _maxDrift = 16.0;
-
   const _TypingTextPainter({
     required this.layout,
     required this.progress,
@@ -241,56 +188,24 @@ class _TypingTextPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (layout.glyphs.isEmpty || (erase && progress >= 1.0)) return;
-    final length = layout.glyphs.length;
-
-    // Хвост набора/стирания: все буквы уже в одной и той же почти
-    // нулевой прозрачности. Рисуем строку ОДНИМ слоем, а не создаём
-    // TextPainter на каждую букву в каждом кадре — именно этот хвост
-    // давал рывок в конце возврата из CLASSIFIED.
-    final tail = math.min(0.45, math.max(0.06, length * _stagger + 0.02));
-    final fade = erase ? 1.0 - progress : progress;
-    if (fade <= 0.004) return;
-    if ((!erase && progress < tail) || (erase && progress > 1.0 - tail)) {
-      final level = (fade * _TypingLayout._tintLevels).ceil().clamp(
-        1,
-        _TypingLayout._tintLevels,
-      );
-      layout.faded[level - 1].paint(canvas, Offset.zero);
+    final p = progress.clamp(0.0, 1.0);
+    // На концах текст либо целиком виден, либо целиком погашен. Держим это
+    // отдельными ветками, чтобы не рисовать полностью прозрачный слой.
+    if (p <= 0.001) {
+      if (!erase) return;
+      layout.full.paint(canvas, Offset.zero);
       return;
     }
-
-    for (var i = 0; i < length; i++) {
-      final glyph = layout.glyphs[i];
-      final local = _localProgress(i, length);
-      final alpha = erase ? 1.0 - local : local;
-      if (alpha <= 0.004) continue;
-
-      final drift = erase
-          ? -math.min(_maxDrift, math.max(4.0, glyph.painter.width * 0.8)) *
-                Curves.easeOutCubic.transform(local)
-          : 0.0;
-      canvas.save();
-      canvas.translate(glyph.offset.dx + drift, glyph.offset.dy);
-      if (alpha >= 0.996 || glyph.tinted.isEmpty) {
-        glyph.painter.paint(canvas, Offset.zero);
-      } else {
-        final level = (alpha * _TypingLayout._tintLevels).ceil().clamp(
-          1,
-          _TypingLayout._tintLevels,
-        );
-        glyph.tinted[level - 1].paint(canvas, Offset.zero);
-      }
-      canvas.restore();
+    if (p >= 0.999) {
+      if (erase) return;
+      layout.full.paint(canvas, Offset.zero);
+      return;
     }
-  }
-
-  /// Задержка волны: при стирании первой гаснет правая буква, при наборе
-  /// первой появляется левая. Полное прохождение укладывается в progress=1.
-  double _localProgress(int index, int length) {
-    final span = 1.0 + math.max(0, length - 1) * _stagger;
-    final delay = erase ? (length - 1 - index) * _stagger : index * _stagger;
-    return (progress * span - delay).clamp(0.0, 1.0);
+    final level = (p * _TypingLayout._maskLevels).round().clamp(
+      1,
+      _TypingLayout._maskLevels - 1,
+    );
+    layout.masked[level].paint(canvas, Offset.zero);
   }
 
   @override
