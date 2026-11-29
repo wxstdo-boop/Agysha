@@ -35,12 +35,19 @@ void main() {
     );
   });
 
-  test('«Оптимизация» отключает 3D-наклон карточек', () {
-    expect(press.contains('!PerfPrefs.active'), isTrue);
+  test('«Оптимизация» не выключает 3D-наклон', () {
+    // Наклон — прямой отклик на палец, а не декоративный цикл: перспектива
+    // живёт только пока касание. Выключать её в «Оптимизации» значило
+    // ломать ощущение интерфейса на слабых устройствах.
     expect(
-      press.contains('PerfPrefs.enabled'),
+      press.contains('!PerfPrefs.active'),
+      isFalse,
+      reason: 'наклон не должен зависеть от режима оптимизации',
+    );
+    expect(
+      press.contains('if (!widget.enableTilt || MotionPrefs.shouldReduceMotion)'),
       isTrue,
-      reason: 'иначе карточка продолжает наклоняться до пересборки экрана',
+      reason: 'выключает наклон только системное «уменьшение движения»',
     );
   });
 
