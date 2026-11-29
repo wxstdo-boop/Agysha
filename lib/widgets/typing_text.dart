@@ -103,11 +103,13 @@ class _TypingTextState extends State<TypingText> {
 /// только при смене текста/стиля/масштаба — не в кадре анимации.
 class _TypingLayout {
   final TextPainter full;
+  final List<TextPainter> faded;
   final List<_TypingGlyph> glyphs;
   final Size size;
 
   const _TypingLayout({
     required this.full,
+    required this.faded,
     required this.glyphs,
     required this.size,
   });
@@ -129,6 +131,23 @@ class _TypingLayout {
       textScaler: scaler,
       maxLines: 1,
     )..layout();
+    final baseColor = style.color ?? const Color(0xFF000000);
+    final faded = <TextPainter>[
+      for (var level = 1; level <= _tintLevels; level++)
+        TextPainter(
+          text: TextSpan(
+            text: text,
+            style: style.copyWith(
+              color: baseColor.withValues(
+                alpha: baseColor.a * (level / _tintLevels),
+              ),
+            ),
+          ),
+          textDirection: direction,
+          textScaler: scaler,
+          maxLines: 1,
+        )..layout(),
+    ];
     final glyphs = <_TypingGlyph>[];
     final chars = text.characters.toList();
     var codeUnit = 0;
@@ -143,7 +162,6 @@ class _TypingLayout {
         textScaler: scaler,
         maxLines: 1,
       )..layout();
-      final baseColor = style.color ?? const Color(0xFF000000);
       final tinted = <TextPainter>[
         for (var level = 1; level <= _tintLevels; level++)
           TextPainter(
@@ -167,6 +185,7 @@ class _TypingLayout {
     }
     return _TypingLayout(
       full: full,
+      faded: faded,
       glyphs: glyphs,
       size: Size(full.width, full.height),
     );
@@ -174,6 +193,9 @@ class _TypingLayout {
 
   void dispose() {
     full.dispose();
+    for (final p in faded) {
+      p.dispose();
+    }
     for (final glyph in glyphs) {
       glyph.dispose();
     }
@@ -228,12 +250,11 @@ class _TypingTextPainter extends CustomPainter {
     final fade = erase ? 1.0 - progress : progress;
     if (fade <= 0.004) return;
     if ((!erase && progress < tail) || (erase && progress > 1.0 - tail)) {
-      canvas.saveLayer(
-        Offset.zero & size,
-        Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: fade),
+      final level = (fade * _TypingLayout._tintLevels).ceil().clamp(
+        1,
+        _TypingLayout._tintLevels,
       );
-      layout.full.paint(canvas, Offset.zero);
-      canvas.restore();
+      layout.faded[level - 1].paint(canvas, Offset.zero);
       return;
     }
 
