@@ -112,6 +112,11 @@ class _TypingLayout {
     required this.size,
   });
 
+  /// Сколько ступеней прозрачности держим готовыми на каждый глиф.
+  /// Шага ~1/16 достаточно: в кадре меняется только выбор готовой
+  /// растеризации, а не раскладка `TextPainter`.
+  static const int _tintLevels = 16;
+
   factory _TypingLayout.build({
     required String text,
     required TextStyle style,
@@ -138,7 +143,26 @@ class _TypingLayout {
         textScaler: scaler,
         maxLines: 1,
       )..layout();
-      glyphs.add(_TypingGlyph(ch: ch, painter: painter, offset: offset));
+      final baseColor = style.color ?? const Color(0xFF000000);
+      final tinted = <TextPainter>[
+        for (var level = 1; level <= _tintLevels; level++)
+          TextPainter(
+            text: TextSpan(
+              text: ch,
+              style: style.copyWith(
+                color: baseColor.withValues(
+                  alpha: baseColor.a * (level / _tintLevels),
+                ),
+              ),
+            ),
+            textDirection: direction,
+            textScaler: scaler,
+            maxLines: 1,
+          )..layout(),
+      ];
+      glyphs.add(
+        _TypingGlyph(ch: ch, painter: painter, tinted: tinted, offset: offset),
+      );
       codeUnit += ch.length;
     }
     return _TypingLayout(
@@ -151,7 +175,7 @@ class _TypingLayout {
   void dispose() {
     full.dispose();
     for (final glyph in glyphs) {
-      glyph.painter.dispose();
+      glyph.dispose();
     }
   }
 }
@@ -159,13 +183,22 @@ class _TypingLayout {
 class _TypingGlyph {
   final String ch;
   final TextPainter painter;
+  final List<TextPainter> tinted;
   final Offset offset;
 
   const _TypingGlyph({
     required this.ch,
     required this.painter,
+    required this.tinted,
     required this.offset,
   });
+
+  void dispose() {
+    painter.dispose();
+    for (final p in tinted) {
+      p.dispose();
+    }
+  }
 }
 
 class _TypingTextPainter extends CustomPainter {
@@ -186,8 +219,23 @@ class _TypingTextPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (layout.glyphs.isEmpty || (erase && progress >= 1.0)) return;
     final length = layout.glyphs.length;
-    final style = layout.full.text?.style;
-    final baseColor = style?.color ?? const Color(0xFF000000);
+
+    // Хвост набора/стирания: все буквы уже в одной и той же почти
+    // нулевой прозрачности. Рисуем строку ОДНИМ слоем, а не создаём
+    // TextPainter на каждую букву в каждом кадре — именно этот хвост
+    // давал рывок в конце возврата из CLASSIFIED.
+    final tail = math.min(0.45, math.max(0.06, length * _stagger + 0.02));
+    final fade = erase ? 1.0 - progress : progress;
+    if (fade <= 0.004) return;
+    if ((!erase && progress < tail) || (erase && progress > 1.0 - tail)) {
+      canvas.saveLayer(
+        Offset.zero & size,
+        Paint()..color = const Color(0xFFFFFFFF).withValues(alpha: fade),
+      );
+      layout.full.paint(canvas, Offset.zero);
+      canvas.restore();
+      return;
+    }
 
     for (var i = 0; i < length; i++) {
       final glyph = layout.glyphs[i];
@@ -195,31 +243,20 @@ class _TypingTextPainter extends CustomPainter {
       final alpha = erase ? 1.0 - local : local;
       if (alpha <= 0.004) continue;
 
-      // В каждый момент «в перелёте» только 1–3 буквы: остальные либо
-      // полностью видны, либо уже погашены. Поэтому готовый глиф рисуем
-      // напрямую, а временный слой краски создаём только для промежуточных.
       final drift = erase
           ? -math.min(_maxDrift, math.max(4.0, glyph.painter.width * 0.8)) *
                 Curves.easeOutCubic.transform(local)
           : 0.0;
       canvas.save();
       canvas.translate(glyph.offset.dx + drift, glyph.offset.dy);
-      if (alpha >= 0.996) {
+      if (alpha >= 0.996 || glyph.tinted.isEmpty) {
         glyph.painter.paint(canvas, Offset.zero);
       } else {
-        final tinted = TextPainter(
-          text: TextSpan(
-            text: glyph.ch,
-            style: style?.copyWith(
-              color: baseColor.withValues(alpha: baseColor.a * alpha),
-            ),
-          ),
-          textDirection: layout.full.textDirection,
-          textScaler: layout.full.textScaler,
-          maxLines: 1,
-        )..layout();
-        tinted.paint(canvas, Offset.zero);
-        tinted.dispose();
+        final level = (alpha * _TypingLayout._tintLevels).ceil().clamp(
+          1,
+          _TypingLayout._tintLevels,
+        );
+        glyph.tinted[level - 1].paint(canvas, Offset.zero);
       }
       canvas.restore();
     }
