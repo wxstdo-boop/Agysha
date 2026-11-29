@@ -175,11 +175,20 @@ class _MatrixRainPainter extends CustomPainter {
       // Колонка живёт в своей фазе и всегда идёт сверху вниз (скорость
       // положительная), поэтому дождь не «отматывается» назад.
       final headY = ((t * c.speed + c.offset) % 1.0) * span - trailH;
-      canvas.save();
-      canvas.translate(x, headY);
-      canvas.drawParagraph(trail, Offset.zero);
-      canvas.drawParagraph(head, Offset(0, trailH));
-      canvas.restore();
+      // Рисуем текущий виток и копию предыдущего на distance span выше.
+      // Копия входит сверху ровно в тот момент, когда текущая нить уходит
+      // за нижнюю кромку: на стыке 17-секундного витка нет скачка «снизу
+      // наверх», поэтому цикл читается бесконечным, а не «стоп/плей».
+      for (final shift in const [0.0, -1.0]) {
+        final y = headY + shift * span;
+        final headTop = y + trailH;
+        if (headTop < 0 || y > size.height) continue;
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.drawParagraph(trail, Offset.zero);
+        canvas.drawParagraph(head, Offset(0, trailH));
+        canvas.restore();
+      }
     }
   }
 

@@ -86,12 +86,14 @@ class _TypingTextState extends State<TypingText> {
     );
     return Semantics(
       label: widget.text,
-      child: CustomPaint(
-        size: layout.size,
-        painter: _TypingTextPainter(
-          layout: layout,
-          progress: widget.progress.clamp(0.0, 1.0),
-          erase: widget.erase,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: layout.size,
+          painter: _TypingTextPainter(
+            layout: layout,
+            progress: widget.progress.clamp(0.0, 1.0),
+            erase: widget.erase,
+          ),
         ),
       ),
     );

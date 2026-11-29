@@ -103,6 +103,14 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   final List<bool> _motionReverse = [];
   bool _motionListenerAttached = false;
 
+  /// Приложение на переднем плане. В фоне вечные циклы не должны крутиться:
+  /// система всё равно не рисует кадры, а при возврате старый `Ticker`
+  /// догонял бы пропущенное время и фаза прыгала бы вперёд. Останавливаем
+  /// контроллеры на паузе и запускаем их с текущего значения при возврате —
+  /// это и есть плавный stop/play без скачка.
+  bool _appActive = true;
+  final _MotionLifecycleObserver _lifeObserver = _MotionLifecycleObserver();
+
   /// Виден ли виджет по [TickerMode].
   ///
   /// Вечные циклы идут через [AmbientVsync]/[FpsCapVsync], а те создают СВОЙ
@@ -121,7 +129,27 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   /// Движение при открытом листе стоит копейки по сравнению с тем, что оно
   /// полностью пропадает.
   @protected
-  bool get motionPaused => MotionPrefs.shouldReduceMotion || !_tickerVisible;
+  bool get motionPaused =>
+      MotionPrefs.shouldReduceMotion || !_tickerVisible || !_appActive;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifeObserver.onState = _onAppLifecycle;
+    WidgetsBinding.instance.addObserver(_lifeObserver);
+  }
+
+  void _onAppLifecycle(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (active == _appActive) return;
+    _appActive = active;
+    if (active) {
+      // Часы декора после простоя гасятся; возврат в приложение — такой же
+      // сигнал, как касание, иначе циклы останутся стоять до первого тапа.
+      pokeDecorClock();
+    }
+    _applyMotion();
+  }
 
   void _ensureMotionListener() {
     if (_motionListenerAttached) return;
@@ -179,9 +207,21 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(_lifeObserver);
     if (_motionListenerAttached) {
       MotionPrefs.enabled.removeListener(_applyMotion);
     }
     super.dispose();
   }
+}
+
+/// Наблюдатель жизненного цикла для [MotionAwareRepeat]: сам миксин не может
+/// реализовать весь интерфейс [WidgetsBindingObserver], поэтому подписываем
+/// отдельный маленький объект.
+class _MotionLifecycleObserver extends WidgetsBindingObserver {
+  void Function(AppLifecycleState state)? onState;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      onState?.call(state);
 }

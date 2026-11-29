@@ -159,6 +159,40 @@ void main() {
     await tester.pump(const Duration(milliseconds: 32));
   });
 
+  testWidgets('пауза приложения мягко останавливает и возвращает петлю', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const _Pulse());
+    final state = tester.state<_PulseState>(find.byType(_Pulse));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(state.ctrl.isAnimating, isTrue);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(
+      state.ctrl.isAnimating,
+      isFalse,
+      reason: 'в фоне кадры не нужны — цикл стоит',
+    );
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    // Часы декора просыпаются на этом кадре; следующий кадр уже двигает
+    // значение — поэтому после возврата нужен ещё один тик.
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      state.ctrl.isAnimating,
+      isTrue,
+      reason: 'возврат продолжает с текущего значения, а не с нуля',
+    );
+    final before = debugThrottledTicks;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(debugThrottledTicks, greaterThan(before));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 32));
+  });
+
   testWidgets('петля снова идёт, когда TickerMode включили', (tester) async {
     await tester.pumpWidget(const TickerMode(enabled: false, child: _Pulse()));
     final state = tester.state<_PulseState>(find.byType(_Pulse));
