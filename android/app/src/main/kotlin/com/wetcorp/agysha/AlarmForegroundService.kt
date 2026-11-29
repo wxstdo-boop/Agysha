@@ -398,7 +398,7 @@ class AlarmForegroundService : Service() {
     private fun fadeOutAndStop(mp: MediaPlayer?) {
         if (mp == null) return
         val fadeHandler = Handler(Looper.getMainLooper())
-        val steps = 6
+        val steps = 12
         var left = steps
         val step = object : Runnable {
             override fun run() {
@@ -410,7 +410,7 @@ class AlarmForegroundService : Service() {
                         left = 0
                     }
                     left--
-                    fadeHandler.postDelayed(this, 20L)
+                    fadeHandler.postDelayed(this, 25L)
                     return
                 }
                 try {

@@ -206,22 +206,24 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
     _finished = true;
     _flipGuard?.cancel();
     _flipGuard = null;
+    // Нативный звонок гасим СРАЗУ, параллельно с плеером предпросмотра:
+    // раньше stopAlarmSound ждал 200 мс, пока отыграет Dart-затухание, и
+    // реальный будильник всё это время звучал на полной громкости.
+    try {
+      const MethodChannel(
+        'com.wetcorp.agysha/alarm_payload',
+      ).invokeMethod('stopAlarmSound');
+    } catch (_) {}
     // Плавное затухание вместо резкого stop — без «щелчка» на конце.
     // Последний шаг обязательно НОЛЬ: stop() на громкости 10% обрывает
     // волну на полупериоде, и на Realme это слышно как щелчок/шум.
     try {
       for (var i = 10; i >= 0; i--) {
         await _player.setVolume(i / 10);
-        await Future.delayed(const Duration(milliseconds: 20));
+        await Future.delayed(const Duration(milliseconds: 30));
       }
       await _player.stop();
       await _player.setVolume(1.0);
-    } catch (_) {}
-    // Останавливаем нативный звук будильника (MediaPlayer/Ringtone).
-    try {
-      const MethodChannel(
-        'com.wetcorp.agysha/alarm_payload',
-      ).invokeMethod('stopAlarmSound');
     } catch (_) {}
     if (!mounted) return;
 
@@ -497,7 +499,7 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
           bottomNavigationBar: widget.isTest
               ? SafeArea(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                    padding: const EdgeInsets.fromLTRB(28, 0, 28, 12),
                     child: SizedBox(
                       width: double.infinity,
                       child: _RedPillButton(

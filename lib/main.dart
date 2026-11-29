@@ -605,6 +605,13 @@ Future<void> _runUpdateFromShade() async {
   // О версии могли сообщить раньше, поэтому берём сохранённый выпуск, а
   // если его нет — проверяем принудительно: суточный интервал здесь не указ.
   var info = UpdateNotice.instance.knownUpdate();
+  // Кэш мог остаться от прошлого выпуска: после установки он уже не новее.
+  // Иначе «Обновить» скачивал ту же версию и система отвечала «не установлено».
+  if (info != null &&
+      UpdateService.compareVersionNames(info.versionName, AppVersion.current) <=
+          0) {
+    info = null;
+  }
   if (info == null) {
     await UpdateService.instance.silentDailyCheck(force: true);
     info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();

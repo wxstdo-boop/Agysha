@@ -169,7 +169,18 @@ class UpdateService {
     bool includePrereleases = false,
   }) async {
     final json = await _releaseJson(beta: includePrereleases);
-    if (json == null) return null;
+    if (json == null) {
+      // API мог ответить 403 (общий IP оператора) — тогда берём релиз из
+      // Atom-ленты: в её теле есть имена APK и таблица SHA-256.
+      if (!includePrereleases) {
+        return _checkFromAtom(
+          abi: abi,
+          currentVersionCode: currentVersionCode,
+          currentVersionName: currentVersionName,
+        );
+      }
+      return null;
+    }
     final tag = (json['tag_name'] as String?) ?? '';
     // Тег релиза: `v1.6.46+37120` (versionName + versionCode).
     final match = RegExp(r'v?(\d+(?:\.\d+)*)\+(\d+)').firstMatch(tag);
@@ -259,6 +270,97 @@ class UpdateService {
       name: match.group(1)!,
       code: int.tryParse(match.group(2) ?? '') ?? 0,
     );
+  }
+
+  /// Резервный путь, когда `api.github.com` недоступен/выдал 403.
+  ///
+  /// Atom-лента не имеет лимита, а в теле релиза GitHub кладёт таблицу
+  /// `APK | SHA-256`. Ссылку на ассет собираем из тега и имени файла — этого
+  /// достаточно, чтобы «Обновить» работало и при исчерпанном API.
+  static Future<UpdateInfo?> _checkFromAtom({
+    required String abi,
+    required int currentVersionCode,
+    required String currentVersionName,
+  }) async {
+    final entry = await _fetchAtomEntry();
+    if (entry == null) return null;
+    if (!isNewerVersion(
+      releaseName: entry.name,
+      releaseCode: entry.code,
+      currentName: currentVersionName,
+      currentCode: currentVersionCode,
+    )) {
+      return null;
+    }
+    final rows = RegExp(
+      r'<tr>\s*<td>([^<]+\.apk)</td>\s*<td>([0-9a-fA-F]{64})</td>',
+      dotAll: true,
+    ).allMatches(entry.content);
+    String? asset;
+    String? sha;
+    final abiLower = abi.toLowerCase();
+    for (final row in rows) {
+      final name = row.group(1)!.trim();
+      if (name.toLowerCase().contains(abiLower)) {
+        asset = name;
+        sha = row.group(2)!.toLowerCase();
+        break;
+      }
+    }
+    if (asset == null) {
+      final first = rows.isEmpty ? null : rows.first;
+      if (first != null) {
+        asset = first.group(1)!.trim();
+        sha = first.group(2)!.toLowerCase();
+      }
+    }
+    if (asset == null || sha == null) return null;
+    final encodedTag = Uri.encodeComponent(entry.tag);
+    final encodedAsset = Uri.encodeComponent(asset);
+    return UpdateInfo(
+      versionCode: entry.code,
+      versionName: entry.name,
+      downloadUrl:
+          'https://github.com/$kUpdateRepoOwner/$kUpdateRepoName/'
+          'releases/download/$encodedTag/$encodedAsset',
+      sha256: sha,
+      size: 0,
+      notes: _htmlToLines(entry.content),
+      releaseName: entry.tag,
+    );
+  }
+
+  /// Первый `<entry>` Atom-ленты с тегом и HTML-телом релиза.
+  static Future<({String name, int code, String tag, String content})?>
+  _fetchAtomEntry() async {
+    final uri = Uri.parse(
+      'https://github.com/$kUpdateRepoOwner/$kUpdateRepoName/releases.atom',
+    );
+    try {
+      final res = await http
+          .get(uri, headers: const {'User-Agent': 'Agysha'})
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      final block = RegExp(
+        r'<entry>(.*?)</entry>',
+        dotAll: true,
+      ).firstMatch(res.body)?.group(1);
+      if (block == null) return null;
+      final title = _atomTag(block, 'title');
+      final match = RegExp(r'v?(\d+(?:\.\d+)*)\+?(\d+)?').firstMatch(title);
+      if (match == null) return null;
+      final name = match.group(1)!;
+      final code = int.tryParse(match.group(2) ?? '') ?? 0;
+      if (code <= 0) return null;
+      return (
+        name: name,
+        code: code,
+        tag: title.startsWith('v') ? title : 'v$title',
+        content: _atomTag(block, 'content'),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   static const Map<String, String> _ghHeaders = {

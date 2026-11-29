@@ -118,7 +118,6 @@ class _TypingLayout {
   final List<Rect> rects;
   final List<Offset> offsets;
   final double pixelRatio;
-  final int levels;
   final Size size;
 
   const _TypingLayout({
@@ -127,11 +126,9 @@ class _TypingLayout {
     required this.rects,
     required this.offsets,
     required this.pixelRatio,
-    required this.levels,
     required this.size,
   });
 
-  static const int _levels = 16;
   static const double _pad = 1.0;
 
   factory _TypingLayout.build({
@@ -147,65 +144,53 @@ class _TypingLayout {
       textScaler: scaler,
       maxLines: 1,
     )..layout();
-    final base = style.color ?? const Color(0xFF000000);
     final chars = text.characters.toList();
+    final painters = <TextPainter>[];
     final offsets = <Offset>[];
-    final widths = <double>[];
-    final heights = <double>[];
     var codeUnit = 0;
     for (final ch in chars) {
       offsets.add(
         full.getOffsetForCaret(TextPosition(offset: codeUnit), Rect.zero),
       );
-      final measure = TextPainter(
-        text: TextSpan(text: ch, style: style),
-        textDirection: direction,
-        textScaler: scaler,
-        maxLines: 1,
-      )..layout();
-      widths.add(measure.width);
-      heights.add(measure.height);
-      measure.dispose();
-      codeUnit += ch.length;
-    }
-
-    var logicalWidth = _pad;
-    var cellHeight = 0.0;
-    for (var i = 0; i < widths.length; i++) {
-      logicalWidth += widths[i] + _pad * 2;
-      cellHeight = math.max(cellHeight, heights[i]);
-    }
-    cellHeight += _pad * 2;
-    final logicalHeight = math.max(1.0, cellHeight * _levels);
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)..scale(pixelRatio);
-    final rects = List<Rect>.filled(widths.length * _levels, Rect.zero);
-    var x = _pad;
-    for (var i = 0; i < widths.length; i++) {
-      for (var level = 0; level < _levels; level++) {
-        final alpha = (level + 1) / _levels;
-        final painter = TextPainter(
+      painters.add(
+        TextPainter(
           text: TextSpan(
-            text: chars[i],
-            style: style.copyWith(
-              color: base.withValues(alpha: base.a * alpha),
-            ),
+            text: ch,
+            // Белый глиф — как маска: цвет и альфу задаёт drawAtlas.
+            style: style.copyWith(color: const Color(0xFFFFFFFF)),
           ),
           textDirection: direction,
           textScaler: scaler,
           maxLines: 1,
-        )..layout();
-        final y = level * cellHeight + _pad;
-        painter.paint(canvas, Offset(x, y));
-        rects[i * _levels + level] = Rect.fromLTWH(
-          x * pixelRatio,
-          y * pixelRatio,
-          widths[i] * pixelRatio,
-          heights[i] * pixelRatio,
-        );
-        painter.dispose();
-      }
-      x += widths[i] + _pad * 2;
+        )..layout(),
+      );
+      codeUnit += ch.length;
+    }
+
+    var x = _pad;
+    var cellHeight = 0.0;
+    for (final painter in painters) {
+      x += painter.width + _pad * 2;
+      cellHeight = math.max(cellHeight, painter.height);
+    }
+    final logicalWidth = math.max(1.0, x);
+    final logicalHeight = math.max(1.0, cellHeight + _pad * 2);
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(pixelRatio);
+    final rects = <Rect>[];
+    x = _pad;
+    for (final painter in painters) {
+      painter.paint(canvas, Offset(x, _pad));
+      rects.add(
+        Rect.fromLTWH(
+          (x - _pad) * pixelRatio,
+          0,
+          (painter.width + _pad * 2) * pixelRatio,
+          (painter.height + _pad * 2) * pixelRatio,
+        ),
+      );
+      x += painter.width + _pad * 2;
+      painter.dispose();
     }
     final picture = recorder.endRecording();
     final atlas = picture.toImageSync(
@@ -219,7 +204,6 @@ class _TypingLayout {
       rects: rects,
       offsets: offsets,
       pixelRatio: pixelRatio,
-      levels: _levels,
       size: Size(full.width, full.height),
     );
   }
@@ -250,15 +234,16 @@ class _TypingTextPainter extends CustomPainter {
     final length = layout.offsets.length;
     final fade = erase ? 1.0 - progress : progress;
     if (fade <= 0.004) return;
+    final base = layout.full.text!.style!.color ?? const Color(0xFF000000);
 
     final transforms = <RSTransform>[];
     final rects = <Rect>[];
+    final colors = <Color>[];
     // Хвост, как в старом по-буквенном варианте: при самом начале набора и
     // самом конце стирания все буквы уже почти прозрачны. Рисуем их одним
     // уровнем без сдвига, чтобы не плодить разные альфы на пустом месте.
     final tail = math.min(0.45, math.max(0.06, length * _stagger + 0.02));
     if ((!erase && progress < tail) || (erase && progress > 1.0 - tail)) {
-      final level = (fade * layout.levels).ceil().clamp(1, layout.levels);
       for (var i = 0; i < length; i++) {
         transforms.add(
           RSTransform.fromComponents(
@@ -266,36 +251,27 @@ class _TypingTextPainter extends CustomPainter {
             scale: 1 / layout.pixelRatio,
             anchorX: 0,
             anchorY: 0,
-            translateX: layout.offsets[i].dx,
-            translateY: layout.offsets[i].dy,
+            translateX: layout.offsets[i].dx - _TypingLayout._pad,
+            translateY: layout.offsets[i].dy - _TypingLayout._pad,
           ),
         );
-        rects.add(layout.rects[i * layout.levels + level - 1]);
+        rects.add(layout.rects[i]);
+        colors.add(base.withValues(alpha: base.a * fade));
       }
-      canvas.drawAtlas(
-        layout.atlas,
-        transforms,
-        rects,
-        null,
-        null,
-        null,
-        Paint()..filterQuality = FilterQuality.medium,
-      );
+      _draw(canvas, transforms, rects, colors);
       return;
     }
+
     for (var i = 0; i < length; i++) {
       final local = _localProgress(i, length);
       final alpha = erase ? 1.0 - local : local;
       if (alpha <= 0.004) continue;
-      final level = ((alpha * layout.levels).ceil()).clamp(1, layout.levels);
       final drift = erase
           ? -math.min(
                   _maxDrift,
                   math.max(
                     4.0,
-                    layout.rects[i * layout.levels].width /
-                        layout.pixelRatio *
-                        0.8,
+                    layout.rects[i].width / layout.pixelRatio * 0.8,
                   ),
                 ) *
                 Curves.easeOutCubic.transform(local)
@@ -306,21 +282,31 @@ class _TypingTextPainter extends CustomPainter {
           scale: 1 / layout.pixelRatio,
           anchorX: 0,
           anchorY: 0,
-          translateX: layout.offsets[i].dx + drift,
-          translateY: layout.offsets[i].dy,
+          translateX: layout.offsets[i].dx + drift - _TypingLayout._pad,
+          translateY: layout.offsets[i].dy - _TypingLayout._pad,
         ),
       );
-      rects.add(layout.rects[i * layout.levels + level - 1]);
+      rects.add(layout.rects[i]);
+      colors.add(base.withValues(alpha: base.a * alpha));
     }
     if (transforms.isEmpty) return;
+    _draw(canvas, transforms, rects, colors);
+  }
+
+  void _draw(
+    Canvas canvas,
+    List<RSTransform> transforms,
+    List<Rect> rects,
+    List<Color> colors,
+  ) {
     canvas.drawAtlas(
       layout.atlas,
       transforms,
       rects,
+      colors,
+      BlendMode.modulate,
       null,
-      null,
-      null,
-      Paint()..filterQuality = FilterQuality.medium,
+      Paint()..filterQuality = FilterQuality.none,
     );
   }
 

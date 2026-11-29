@@ -220,6 +220,23 @@ class UpdateNotice {
 
   bool _installing = false;
 
+  /// Возвращает баннер в шторку, если установка сорвалась.
+  ///
+  /// Кнопка «Обновить» закрывает уведомление до скачивания. Раньше при
+  /// ошибке оно исчезало навсегда: человек видел, что «нажал — и ничего»,
+  /// без баннера и без возможности повторить. Теперь неудача возвращает
+  /// ту же строку с той же версией.
+  void _restoreShade(UpdateInfo info) {
+    if (!SettingsService.readUpdateNotificationsEnabled()) return;
+    unawaited(
+      NotificationService().showUpdateAvailable(
+        info.versionName,
+        notes: info.notes,
+        releaseName: info.releaseName,
+      ),
+    );
+  }
+
   /// Скачивает и ставит обновление по тапу на плашке.
   ///
   /// Загрузка и установка живут в [UpdateService] и переживают смену
@@ -237,6 +254,7 @@ class UpdateNotice {
     // ни загрузки, ни ошибки. Плашки — украшение, загрузка — работа.
     final context = navigatorKey.currentContext;
     if (!UpdateService.hasValidSha256(info.sha256)) {
+      _restoreShade(info);
       if (context != null && context.mounted) {
         _toast(
           context,
@@ -297,6 +315,7 @@ class UpdateNotice {
         // Итог установки уже озвучивает общий слушатель в main.dart.
         break;
       case UpdateOutcome.downloadFailed:
+        _restoreShade(info);
         _toast(
           after,
           Translations.t(
@@ -308,6 +327,7 @@ class UpdateNotice {
           iconColor: Colors.redAccent,
         );
       case UpdateOutcome.permissionNeeded:
+        _restoreShade(info);
         _toast(
           after,
           Translations.t(
@@ -318,6 +338,7 @@ class UpdateNotice {
           icon: Icons.info_outline,
         );
       case UpdateOutcome.installFailed:
+        _restoreShade(info);
         _toast(
           after,
           Translations.t(
