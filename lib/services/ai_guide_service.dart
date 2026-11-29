@@ -849,20 +849,38 @@ class AiGuideService {
   /// многочасовой диалог.
   static const int contextWindow = 100;
 
+  /// Бюджет сжатой памяти о том, что старше окна.
+  static const int _digestChars = 2400;
+
+  @visibleForTesting
+  static List<AiMessage> trimContextForTesting(List<AiMessage> history) =>
+      _trimContext(history);
+
   static List<AiMessage> _trimContext(List<AiMessage> history) {
     if (history.length <= contextWindow) return history;
     final cut = history.length - contextWindow;
     // Раньше всё, что старше окна, просто отрезалось — Ада «забывала»
     // начало разговора и переспрашивала. Теперь о старых сообщениях
-    // остаётся сжатая память: по одной короткой строке на реплику.
-    final digest = StringBuffer('Память о начале разговора (сжато):\n');
-    final from = cut > 16 ? cut - 16 : 0;
-    for (final m in history.sublist(from, cut)) {
-      final text = m.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+    // остаётся сжатая память: по одной короткой строке на реплику, пока
+    // не израсходован бюджет знаков. Идём от свежего края к старому:
+    // ближайшее прошлое важнее самых первых реплик, а раньше в память
+    // попадали только 16 сообщений перед окном, и вся середина диалога
+    // пропадала бесследно.
+    final lines = <String>[];
+    var budget = _digestChars;
+    for (var i = cut - 1; i >= 0 && budget > 0; i--) {
+      final text = history[i].text.replaceAll(RegExp(r'\s+'), ' ').trim();
       if (text.isEmpty) continue;
-      digest.write(m.isUser ? '— он: ' : '— ты: ');
-      digest.write(text.length > 90 ? '${text.substring(0, 90)}…' : text);
-      digest.write('\n');
+      final head = history[i].isUser ? '— он: ' : '— ты: ';
+      final body = text.length > 140 ? '${text.substring(0, 140)}…' : text;
+      final line = '$head$body';
+      lines.add(line);
+      budget -= line.length + 1;
+    }
+    if (lines.isEmpty) return history.sublist(cut);
+    final digest = StringBuffer('Память о начале разговора (сжато):\n');
+    for (final line in lines.reversed) {
+      digest.writeln(line);
     }
     return <AiMessage>[
       AiMessage(isUser: false, text: digest.toString().trim()),
@@ -1319,6 +1337,59 @@ class AiGuideService {
   @visibleForTesting
   static String? snapBackForTesting(String text) => _snapBackAt(text);
 
+  /// Вопрос «ты видишь мой экран?». Модель отвечала на него общими словами
+  /// («я не могу видеть, но по описанию…») — владелец называл это чушью.
+  /// Отвечаем детерминированно и честно, по фактическому состоянию зрения:
+  /// так ответ не зависит ни от промпта, ни от провайдера.
+  static final RegExp _screenAskRe = RegExp(
+    r'(видишь|видите|видно ли|можешь видеть|умеешь видеть|see|seeing)'
+    r'[^.?!]{0,30}(экран|screen)'
+    r'|(экран|screen)[^.?!]{0,30}(видишь|видите|see)',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  @visibleForTesting
+  static bool asksAboutScreenForTesting(String text) =>
+      _screenAskRe.hasMatch(text);
+
+  @visibleForTesting
+  static String screenAnswerForTesting(
+    String languageCode, {
+    required bool aware,
+    required bool readable,
+  }) => _screenAnswer(languageCode, aware: aware, readable: readable);
+
+  static String _screenAnswer(
+    String languageCode, {
+    required bool aware,
+    required bool readable,
+  }) {
+    if (languageCode == 'en') {
+      if (readable) {
+        return 'Yes — I can read your screen right now. Ask me what to do with '
+            'what is on it.';
+      }
+      if (aware) {
+        return 'No, I cannot read the screen at the moment. Turn on '
+            'accessibility for Agysha, and I will see it.';
+      }
+      return 'No — "See screen" is off. Turn it on in Ada settings and I will '
+          'be able to read your screen.';
+    }
+    if (readable) {
+      return 'Да, вижу: текст экрана читается прямо сейчас. Спроси, что на нём '
+          'нужно — подскажу по делу.';
+    }
+    if (aware) {
+      return 'Нет, сейчас экран не читается: похоже, у Agysha нет доступа '
+          'к экрану. Включи «Настройки → Специальные возможности → Agysha», '
+          'и я увижу.';
+    }
+    return 'Нет, «Вижу экран» выключено. Включи его в настройках Ады — и я '
+        'смогу читать экран.';
+  }
+
   /// Отправляет сообщение и возвращает ответ модели.
   /// [history] — предыдущие сообщения (user/model), без текущего.
   /// Кидает исключение при ошибке/таймауте.
@@ -1367,6 +1438,18 @@ class AiGuideService {
       final ms = 900 + snap.length * 18;
       await Future<void>.delayed(Duration(milliseconds: ms > 2000 ? 2000 : ms));
       return snap;
+    }
+
+    // 0.3 «Ты видишь мой экран?» — честный ответ по состоянию зрения,
+    //     без похода в модель: иначе она сочиняла, что видит и что нет.
+    if (_screenAskRe.hasMatch(userText)) {
+      final readable =
+          screenContext != null && screenContext.trim().length > 40;
+      return _screenAnswer(
+        languageCode,
+        aware: screenAware,
+        readable: readable,
+      );
     }
 
     // 0.5 Реальный веб-поиск: если включён — «роем» интернет (Bing +
@@ -1420,10 +1503,11 @@ class AiGuideService {
       effectiveText =
           'СЛУЖЕБНАЯ ЗАМЕТКА: пользователь включил «Вижу экран», но текст '
           'экрана сейчас не прочитан (сервис спец. возможностей выключен '
-          'или разрешение не выдано). Если он спрашивает про содержимое '
-          'экрана — скажи прямо, что экран сейчас не читается, и коротко '
+          'или разрешение не выдано). Если он спрашивает, видишь ли ты его '
+          'экран, — ответь прямо: «сейчас экран не читается», и коротко '
           'подскажи: Настройки → Специальные возможности → Agysha → '
-          'включить. Не выдумывай, что на экране.\n\n'
+          'включить. Ничего про содержимое экрана не придумывай и не '
+          'описывай.\n\n'
           '$effectiveText';
     }
     // Контекст экрана: добавляем ПЕРЕД сообщением как фон. Короткие снимки
@@ -1433,10 +1517,11 @@ class AiGuideService {
           'КОНТЕКСТ ЭКРАНА УСТРОЙСТВА (текст активного окна другого '
           'приложения, прочитан автоматически):\n'
           '${screenContext.trim()}\n\n'
-          'Используй этот текст только если он помогает ответить — например, '
-          'пользователь просит подсказать ответ собеседнику или что-то по '
-          'экрану. Не упоминай сам факт чтения экрана и не описывай его без '
-          'необходимости.\n\n'
+          'Ты действительно видишь этот экран. Если пользователь спросит, '
+          'видишь ли ты его экран, — ответь честно «да» и коротко назови, '
+          'что именно видно (приложение, переписка, заголовок — по тексту '
+          'выше), без пересказа всего списка. Если вопрос не про экран, '
+          'просто учти этот контекст и не упоминай сам факт чтения.\n\n'
           '$effectiveText';
     }
 

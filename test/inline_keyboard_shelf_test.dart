@@ -3,8 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agysha/widgets/inline_keyboard.dart';
 
-/// Свёрнутая ручка появляется ровно там, где была клавиатура, и высота полки
-/// меняется монотонно — без промежуточного рывка вниз.
+/// Свёрнутая ручка рождается на верхней кромке клавиатуры и вместе с ней
+/// съезжает вниз к нижнему краю листа, а высота полки меняется монотонно —
+/// без промежуточного рывка.
 void main() {
   Widget host(bool open, {required Key key}) {
     return MaterialApp(
@@ -50,12 +51,13 @@ void main() {
       heights.add(shelf.height);
       if (find.byType(InlineKeyboardHandle).evaluate().isNotEmpty) {
         final handle = tester.getRect(find.byType(InlineKeyboardHandle));
-        // Ручка прижата к низу полки: между её низом и низом полки только
-        // собственный отступ ручки.
+        // Ручка сидит на верхней кромке полки — там же, где верхняя
+        // кромка клавиатуры, за которую тянут: она не должна ни отрываться
+        // от клавиатуры, ни прыгать к нижнему краю посреди хода.
         expect(
-          shelf.height - (handle.bottom - tester.getTopLeft(find.byKey(key)).dy),
-          lessThan(16),
-          reason: 'на кадре $i ручка не у нижнего края полки',
+          (handle.top - tester.getTopLeft(find.byKey(key)).dy).abs(),
+          lessThan(2),
+          reason: 'на кадре $i ручка уехала с верхней кромки полки',
         );
         handleTops.add(handle.top);
       }
@@ -71,9 +73,20 @@ void main() {
       );
     }
     expect(closedHeight, lessThan(openHeight));
-    // Ручка растёт из нижнего края и ни разу не оказывается выше панели.
+    // Ручка едет вместе с кромкой вниз и в конце стоит у нижнего края.
     expect(handleTops, isNotEmpty);
-    expect(handleTops.last - handleTops.first, lessThan(24));
+    expect(
+      handleTops.last,
+      greaterThan(handleTops.first + 40),
+      reason: 'ручка должна съехать вниз вместе с кромкой клавиатуры',
+    );
+    final shelfTopClosed = tester.getTopLeft(find.byKey(key)).dy;
+    final handleClosed = tester.getRect(find.byType(InlineKeyboardHandle));
+    expect(
+      closedHeight - (handleClosed.bottom - shelfTopClosed),
+      lessThan(16),
+      reason: 'в свёрнутом виде ручка прижата к нижнему краю полки',
+    );
   });
 
   testWidgets('свёрнутая ручка открывает панель', (tester) async {
