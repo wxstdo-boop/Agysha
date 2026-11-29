@@ -1,7 +1,9 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:audioplayers/audioplayers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +12,7 @@ import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/services/key_click_audio.dart';
 import 'package:agysha/services/key_sound.dart';
 import 'package:agysha/services/prefs.dart';
+import 'package:agysha/widgets/ada_tap_ripple.dart';
 import 'package:agysha/widgets/hot_streak_pill.dart';
 import 'package:agysha/widgets/inline_keyboard.dart';
 import 'package:agysha/widgets/press_scale.dart';
@@ -50,6 +53,51 @@ void main() {
       expect(last, lessThan(400));
     });
 
+    test('клик не забирает аудиофокус — музыка не останавливается', () {
+      final ctx = KeySound.audioContextForTesting;
+      expect(
+        ctx.android.audioFocus,
+        AndroidAudioFocus.none,
+        reason: 'с фокусом GAIN Android ставит чужую музыку на паузу',
+      );
+      expect(
+        ctx.iOS.category,
+        AVAudioSessionCategory.ambient,
+        reason: 'ambient + mixWithOthers: клик поверх плеера',
+      );
+      // ambient сам по себе смешивается с плеером и слушает «без звука».
+      expect(ctx.iOS.options, isEmpty);
+    });
+
+    test('звук тёмный и мягкий: энергия сидит в низах', () {
+      final bytes = renderKeyClickWav();
+      final d = ByteData.sublistView(bytes);
+      final n = (d.lengthInBytes - 44) ~/ 2;
+      final x = List<double>.generate(
+        n,
+        (i) => d.getInt16(44 + i * 2, Endian.little) / 32768.0,
+      );
+      const sr = 44100.0;
+      // Центр тяжести спектра до 4 кГц: у тёмного «пока» он заметно ниже
+      // 1 кГц, у резкого клика уезжает вверх.
+      var num = 0.0;
+      var den = 0.0;
+      for (var f = 60.0; f <= 4000.0; f += 40.0) {
+        var re = 0.0;
+        var im = 0.0;
+        for (var i = 0; i < n; i++) {
+          final a = 2 * 3.141592653589793 * f * i / sr;
+          re += x[i] * math.cos(a);
+          im -= x[i] * math.sin(a);
+        }
+        final mag = math.sqrt(re * re + im * im);
+        num += f * mag;
+        den += mag;
+      }
+      final centroid = num / den;
+      expect(centroid, lessThan(1200), reason: 'центр тяжести $centroid Гц');
+    });
+
     test(
       'настройка по умолчанию включена и переключатель сохраняется',
       () async {
@@ -82,36 +130,32 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('тап раскрывает расшифровку, повторный — сворачивает', (
+    testWidgets('капсула только показывает число — тапа и раскрытия нет', (
       tester,
     ) async {
       addTearDown(() => AiGuideService.adaStreak.value = 0);
       await pumpPill(tester, 7);
-
       final pill = find.byType(HotStreakPill);
       expect(pill, findsOneWidget);
       expect(find.byKey(const ValueKey('hot_streak_7')), findsOneWidget);
+      expect(find.text('дней подряд'), findsNothing);
 
-      final explanation = find.textContaining(RegExp('дней подряд|streak'));
-      expect(explanation, findsNothing);
-
-      await tester.tap(pill);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 420));
+      // Пункт «эффекты нажатия на стрик» убран целиком: внутри капсулы
+      // нет ни одного обработчика касания, поэтому тап ничего не меняет.
       expect(
-        explanation,
-        findsWidgets,
-        reason: 'тап по капсуле должен раскрыть расшифровку',
-      );
-
-      await tester.tap(pill);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 420));
-      expect(
-        explanation,
+        find.descendant(of: pill, matching: find.byType(GestureDetector)),
         findsNothing,
-        reason: 'повторный тап сворачивает расшифровку',
       );
+      expect(
+        find.descendant(of: pill, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+
+      await tester.tap(pill);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(find.text('дней подряд'), findsNothing);
+      expect(find.byKey(const ValueKey('hot_streak_7')), findsOneWidget);
     });
 
     testWidgets('при нулевом стрике капсулы нет', (tester) async {
@@ -211,6 +255,124 @@ void main() {
       reason: 'после отпускания клавиша возвращается к прежнему виду',
     );
     expect(chars, contains('а'));
+  });
+
+  testWidgets('буквы клавиатуры крупные, а клавиши не сжаты', (tester) async {
+    tester.view.physicalSize = const Size(900, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: InlineKeyboard(
+              onChar: (_) {},
+              onBackspace: () {},
+              onSpace: () {},
+              keyHeight: 60,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final glyph = tester.widget<Text>(find.text('а'));
+    expect(glyph.style?.fontSize, 28, reason: 'буква должна быть крупной');
+
+    // Владелец: «скукожил клавиши и уменьшил». Шляпка не ниже 56 px,
+    // а палец должен попадать в неё целиком.
+    final cap = tester.getRect(
+      find
+          .ancestor(of: find.text('а'), matching: find.byType(PressScale))
+          .first,
+    );
+    expect(cap.height, greaterThanOrEqualTo(56));
+    expect(cap.width, greaterThanOrEqualTo(36));
+  });
+
+  testWidgets('касание в Аде оставляет красную каплю и не ест тапы', (
+    tester,
+  ) async {
+    var taps = 0;
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RepaintBoundary(
+            key: boundary,
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: TextButton(
+                      onPressed: () => taps++,
+                      child: const Text('кнопка'),
+                    ),
+                  ),
+                ),
+                const Positioned.fill(child: AdaTapRipple()),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Слой касание НЕ перехватывает: кнопка под ним получает тап.
+    await tester.tap(find.text('кнопка'));
+    // Дожидаемся, пока всплеск кнопки погаснет: иначе он попадёт в снимки.
+    await tester.pumpAndSettle();
+    expect(taps, 1, reason: 'слой эффекта не должен есть касания');
+
+    Future<Uint8List> shot() async {
+      final ro =
+          boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      late Uint8List out;
+      await tester.runAsync(() async {
+        final img = await ro.toImage();
+        final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+        out = data!.buffer.asUint8List();
+        img.dispose();
+      });
+      return out;
+    }
+
+    final before = await shot();
+    await tester.tapAt(const Offset(200, 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final after = await shot();
+
+    // ignore: avoid_print
+    // Капля именно КРАСНАЯ: красного прибавилось заметно больше, чем
+    // зелёного и синего, — на фоне появляется алый полупрозрачный круг.
+    var redPixels = 0;
+    for (var i = 0; i < before.length; i += 4) {
+      final dr = after[i] - before[i];
+      final dg = after[i + 1] - before[i + 1];
+      if (dr > 12 && dr - dg > 10) redPixels++;
+    }
+    expect(
+      redPixels,
+      greaterThan(50),
+      reason: 'под пальцем должна проявиться красная полупрозрачная капля',
+    );
+
+    // Капля гаснет сама: тикер останавливается, ничего не крутится вечно.
+    await tester.pumpAndSettle(const Duration(milliseconds: 900));
+    expect(tester.hasRunningAnimations, isFalse);
+    final settled = await shot();
+    var still = 0;
+    for (var i = 0; i < before.length; i += 4) {
+      final dr = settled[i] - before[i];
+      final dg = settled[i + 1] - before[i + 1];
+      if (dr > 12 && dr - dg > 10) still++;
+    }
+    expect(still, lessThan(20), reason: 'капля должна полностью растаять');
   });
 
   group('подсветка нажатия', () {

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
 import 'key_click_audio.dart';
@@ -19,6 +19,11 @@ import 'prefs.dart';
 /// SoundPool-кэша Android: быстрый набор не «глотает» звуки и не тянет
 /// загрузку файла на каждую букву. Проигрыватели берутся по кругу, поэтому
 /// хвост одного клика не обрывает следующий.
+///
+/// Звук клавиш НЕ забирает аудиофокус ([AndroidAudioFocus.none]): музыка,
+/// подкаст или видео продолжают играть, а клик просто звучит поверх них.
+/// По умолчанию audioplayers просит AUDIOFOCUS_GAIN с типом music — именно
+/// из-за этого музыка на телефоне замолкала при первом же нажатии.
 class KeySound {
   KeySound._();
 
@@ -34,7 +39,32 @@ class KeySound {
   static String? _path;
   static int _turn = 0;
   static final List<AudioPlayer> _pool = <AudioPlayer>[];
+
+  /// Режим аудиофокуса клика. `none` — единственный, при котором Android
+  /// не ставит чужую музыку/подкаст на паузу и не приглушает её.
+  static const AndroidAudioFocus audioFocusForTesting = AndroidAudioFocus.none;
+
+  static final AudioContext _context = AudioContext(
+    android: AudioContextAndroid(
+      // Ноль фокуса: чужая музыка не останавливается и не приглушается.
+      audioFocus: audioFocusForTesting,
+      contentType: AndroidContentType.sonification,
+      usageType: AndroidUsageType.assistanceSonification,
+      stayAwake: false,
+      audioMode: AndroidAudioMode.normal,
+    ),
+    iOS: AudioContextIOS(
+      // ambient уже смешивается с чужим звуком (плеер не встаёт) и уважает
+      // переключатель «без звука». mixWithOthers тут нельзя: платформа
+      // разрешает его только для playAndRecord/playback/multiRoute.
+      category: AVAudioSessionCategory.ambient,
+    ),
+  );
   static final math.Random _rand = math.Random();
+
+  /// Только для тестов: контекст, с которым играет клик.
+  @visibleForTesting
+  static AudioContext get audioContextForTesting => _context;
 
   /// Подтянуть настройку и прогреть пул до первого нажатия (клавиатура
   /// вызывает это при открытии) — тогда первый тап звучит без задержки.
@@ -65,7 +95,9 @@ class KeySound {
     _warming = true;
     try {
       final dir = await getTemporaryDirectory();
-      final file = File('${dir.path}/ada_key_click_v1.wav');
+      // Имя с версией: у старого семпла другой тембр, и без смены имени
+      // телефон играл бы из кэша прежний звонкий «ток».
+      final file = File('${dir.path}/ada_key_click_v2.wav');
       final bytes = renderKeyClickWav();
       if (!file.existsSync() || file.lengthSync() != bytes.length) {
         await file.writeAsBytes(bytes, flush: true);
@@ -75,6 +107,7 @@ class KeySound {
         final p = AudioPlayer();
         await p.setPlayerMode(PlayerMode.lowLatency);
         await p.setReleaseMode(ReleaseMode.stop);
+        await p.setAudioContext(_context);
         // Прогрев: SoundPool загружает семпл в память и кэширует по пути.
         await p.setSourceDeviceFile(file.path);
         _pool.add(p);

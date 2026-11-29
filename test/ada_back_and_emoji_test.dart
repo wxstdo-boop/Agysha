@@ -5,8 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/services/ada_emoji.dart';
 import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/services/prefs.dart';
+import 'package:agysha/widgets/ada_tap_ripple.dart';
 import 'package:agysha/widgets/ai_guide.dart';
 import 'package:agysha/widgets/inline_keyboard.dart';
+import 'package:agysha/widgets/press_scale.dart';
 
 /// Два регресса от владельца: «назад» сначала убирает клавиатуру Ады и лишь
 /// потом закрывает окно, а Ада перестаёт ставить один и тот же смайлик.
@@ -146,6 +148,29 @@ void _widgetBackTests() {
     expect(
       tester.widget<InlineKeyboardShelf>(find.byType(InlineKeyboardShelf)).open,
       isTrue,
+    );
+
+    // Отклик на касание живёт именно в Аде, и клавиши не сжаты.
+    expect(find.byType(AdaTapRipple), findsOneWidget);
+    expect(
+      tester.widget<InlineKeyboard>(find.byType(InlineKeyboard)).keyHeight,
+      60,
+      reason: 'клавиши Ады не должны сжиматься',
+    );
+    expect(
+      tester.widget<Text>(find.text('а')).style?.fontSize,
+      28,
+      reason: 'буквы клавиатуры Ады крупные',
+    );
+    final cap = tester.getRect(
+      find
+          .ancestor(of: find.text('а'), matching: find.byType(PressScale))
+          .first,
+    );
+    expect(
+      cap.height,
+      greaterThanOrEqualTo(56),
+      reason: 'клавиша не должна сжиматься: «скукожил и уменьшил»',
     );
 
     await tester.binding.handlePopRoute();
