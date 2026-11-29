@@ -86,10 +86,26 @@ class _SleepyTicker extends Ticker {
     _DecorClock.sleep(this);
   }
 
+  /// `muted` снимается на КАЖДОМ старте.
+  ///
+  /// Спящий тикер лежит погашенным (`muted = true`), а `Ticker.start()` на
+  /// погашенном тикере кадр не просит (`shouldScheduleTick` требует
+  /// `!muted`). Без сброса `stop()` → `repeat()` оставлял петлю мёртвой
+  /// навсегда: будит её только [_DecorClock], а тот знает лишь о тикерах,
+  /// которые сами позвали [sleep]. Так «зависала» скважина медальона после
+  /// отмены окна выхода (там фон замораживается на время окна) и любой декор
+  /// после сворачивания/разворачивания вкладки.
+  @override
+  TickerFuture start() {
+    muted = false;
+    return super.start();
+  }
+
   @override
   void stop({bool canceled = false}) {
     _DecorClock.forget(this);
     super.stop(canceled: canceled);
+    muted = false;
   }
 
   @override

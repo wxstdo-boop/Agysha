@@ -514,7 +514,7 @@ Future<void> _showExitDialog(
       lockBackgroundFrozen.value = true;
     },
   );
-  await showGeneralDialog<Object?>(
+  final Future<Object?> dialog = showGeneralDialog<Object?>(
     context: context,
     // Завеса прозрачная, а не чёрная: барьер не участвует в анимации
     // маршрута — вспыхивает и гаснет мгновенно, и фон «чернеет».
@@ -804,16 +804,25 @@ Future<void> _showExitDialog(
         ),
       ),
     ),
-  ).whenComplete(() {
+  );
+  try {
+    await dialog;
+  } finally {
+    // Разморозка в `finally`, а не в `whenComplete`: выход из окна любым
+    // путём (кнопка, ошибка внутри маршрута, снятие навигатором) обязан
+    // вернуть фону движение. Пока разморозка висела на успешном
+    // завершении, сбой в кадре закрытия оставлял флаг `true` — и скважина
+    // медальона замирала до перезапуска приложения.
+    //
     // Растр намеренно НЕ освобождаем вручную: последний кадр закрытия ещё
     // может его дорисовать, а `dispose` на живом изображении роняет кадр
     // («Cannot clone a disposed image»). Отдаём картинку сборщику мусора —
     // она уйдёт, как только её отпустит дерево.
     freezeTimer.cancel();
-    // Размораживаем только если заморозили: иначе могли бы запустить цикл,
-    // который и не останавливали (закрытие раньше конца въезда).
+    // Снимаем только то, что сами поставили: закрытие раньше конца въезда
+    // ничего не морозило, и трогать флаг не нужно.
     if (frozen) lockBackgroundFrozen.value = false;
-  });
+  }
 }
 
 /// Снимает корень ПИН-экрана и возвращает УЖЕ РАЗМЫТЫЙ растр.
@@ -1618,16 +1627,31 @@ class _PinMedallionState extends State<_PinMedallion>
     // фона он всё равно не виден. Без этого слушателя флаг [lockBackgroundFrozen]
     // был мёртвым объявлением, и GPU честно крутил цикл вхолостую.
     lockBackgroundFrozen.addListener(_onFreezeChanged);
+    watchMotion();
+    // Плашка могла родиться уже под замороженным фоном (перестройка
+    // медальона во время открытого окна выхода): приводим пульс к флагу.
+    _syncPulse();
   }
 
-  void _onFreezeChanged() {
+  /// Единственное место, где решается «крутится скважина или нет».
+  ///
+  /// Одна функция на оба повода — заморозку под окном выхода и смену
+  /// видимости/движения. Пока ветки были отдельные, флаг мог сняться в
+  /// момент, когда пульс ещё «не положено» запускать, и следующего события
+  /// уже не приходило: скважина оставалась стоять.
+  void _syncPulse() {
     if (!mounted) return;
-    if (lockBackgroundFrozen.value) {
-      _pulse.stop();
-    } else if (!motionPaused && !_pulse.isAnimating) {
+    if (lockBackgroundFrozen.value || motionPaused) {
+      if (_pulse.isAnimating) _pulse.stop();
+    } else if (!_pulse.isAnimating) {
       _pulse.repeat();
     }
   }
+
+  void _onFreezeChanged() => _syncPulse();
+
+  @override
+  void onMotionChanged() => _syncPulse();
 
   @override
   void dispose() {

@@ -129,6 +129,36 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
+  testWidgets('остановка и повторный запуск оживляют спящую петлю', (
+    tester,
+  ) async {
+    // Регресс «зависшей скважины»: тикер декора между тиками лежит
+    // ПОГАШЕННЫМ (`muted`), а `Ticker.start()` на погашенном тикере кадр не
+    // просит. После stop() + repeat() (заморозка фона под окном выхода,
+    // смена видимости вкладки, тумблер «убрать анимации») петля замолкала
+    // навсегда: её никто уже не будил, потому что будильщик — только часы,
+    // а часы знают лишь о спящих тикерах.
+    await tester.pumpWidget(const _Pulse());
+    final state = tester.state<_PulseState>(find.byType(_Pulse));
+    await tester.pump(const Duration(milliseconds: 16));
+
+    final before = debugThrottledTicks;
+    state.ctrl.stop();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(debugThrottledTicks, before, reason: 'стоим — тиков нет');
+
+    state.ctrl.repeat();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(
+      debugThrottledTicks,
+      greaterThan(before),
+      reason: 'после repeat() петля обязана снова тикать',
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 32));
+  });
+
   testWidgets('петля снова идёт, когда TickerMode включили', (tester) async {
     await tester.pumpWidget(const TickerMode(enabled: false, child: _Pulse()));
     final state = tester.state<_PulseState>(find.byType(_Pulse));
