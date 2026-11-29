@@ -101,23 +101,99 @@ void main() {
     );
   });
 
-  test('уведомление загрузки APK гаснет вместе с окончанием загрузки', () {
+  test('после скачивания APK менеджер загрузок не оставляет строку', () {
     final src = File(
       'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
     ).readAsStringSync();
-    // В комментарии рядом осталось имя старой константы, поэтому сверяем сам
-    // вызов, а не наличие строки в файле.
+    // Свою строку прогресса показывает приложение и убирает её само. Любая
+    // видимость менеджера загрузок означала «загрузка завершена» в шторке
+    // уже после установки — а это читалось как «APK скачан, обновления нет».
     expect(
       src,
       contains(
         '.setNotificationVisibility(DownloadManager.Request.'
-        'VISIBILITY_VISIBLE)',
+        'VISIBILITY_HIDDEN)',
       ),
       reason:
-          'С VISIBILITY_VISIBLE_NOTIFY_COMPLETED DownloadManager оставлял в '
-          'шторке «загрузка завершена» уже после установки обновления',
+          'Менеджер загрузок снова рисует свою строку: после установки в '
+          'шторке остаётся «APK скачан»',
+    );
+    expect(
+      src,
+      isNot(
+        contains(
+          '.setNotificationVisibility(DownloadManager.Request.'
+          'VISIBILITY_VISIBLE)',
+        ),
+      ),
+      reason: 'VISIBILITY_VISIBLE ставит строку загрузки насовсем',
     );
   });
+
+  test('«Обновить» из шторки доходит до Dart, даже когда actionId теряется', () {
+    final src = File(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
+    ).readAsStringSync();
+    // На части прошивок система поднимает приложение «обычным» запуском:
+    // actionId в ответе плагина пуст, и нажатие терялось — кнопка «ничего не
+    // делала». Натив обязан запомнить такой запуск и отдать флаг Dart'у.
+    expect(
+      src,
+      contains('captureUpdateAction(intent)'),
+      reason: 'onCreate/onNewIntent снова не смотрят на actionId в интенте',
+    );
+    expect(
+      src,
+      contains('getStringExtra("actionId")'),
+      reason: 'Флаг «нажали Обновить» перестал читаться из интента',
+    );
+    expect(
+      src,
+      contains('"consumeUpdateAction" ->'),
+      reason: 'Dart не может забрать отложенное нажатие через канал',
+    );
+    expect(
+      src,
+      contains('"discardDownload" ->'),
+      reason:
+          'Без этого вызова Installer.discardDownload() падал в '
+          'notImplemented, и битый APK залипал навсегда',
+    );
+
+    final main = File('lib/main.dart').readAsStringSync();
+    // dart format переносит вызов по строкам, поэтому сверяем имена, а не
+    // одну длинную строку.
+    expect(
+      main,
+      contains("'consumeUpdateAction'"),
+      reason: 'Приложение больше не забирает отложенное нажатие при старте',
+    );
+    expect(
+      main,
+      contains('_runUpdateFromShade()'),
+      reason: 'У нажатия «Обновить» из шторки нет общего пути к установке',
+    );
+  });
+
+  test('битый скачанный APK не залипает: сверка хеша и скачивание заново', () {
+    final src = File(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
+    ).readAsStringSync();
+    // Прежний код отдавал любой файл из папки обновлений как «готовый», а
+    // установщик отказывал по хешу — следующее «Обновить» опять упиралось в
+    // этот файл, и обновление не качалось никогда.
+    expect(
+      src,
+      contains('fileSha256(file)'),
+      reason: 'Наличие файла снова считается признаком годной загрузки',
+    );
+    expect(
+      src,
+      contains('stale APK hash mismatch'),
+      reason: 'Битый APK снова не удаляется перед повторной загрузкой',
+    );
+  });
+
 
   test('приёмник и мост сессии PackageInstaller удалены', () {
     final manifest = File(

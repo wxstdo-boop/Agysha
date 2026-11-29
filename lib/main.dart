@@ -428,6 +428,9 @@ bool _watchingInstallOutcome = false;
 /// выше маршрутов и легла бы поверх запроса PIN. Такую версию озвучиваем
 /// уже после разблокировки (см. `unlock`).
 Future<void> _checkUpdates({bool announce = true}) async {
+  // Обновились, а баннер о прошлом выпуске остался в шторке — снимаем его
+  // ДО новой проверки. Иначе получались две строки об одном обновлении.
+  await UpdateService.instance.dropInstalledAnnouncement();
   await UpdateService.instance.silentDailyCheck();
   // Баннер в шторку ставим всегда, даже на заблокированном экране: плашку
   // внутри приложения там показывать нельзя (она легла бы поверх PIN), а
@@ -552,6 +555,45 @@ String? _lastUpdateActionPayload;
 DateTime? _lastUpdateActionAt;
 const Duration _updateActionDedupe = Duration(seconds: 3);
 
+/// Кнопка «Обновить» из шторки — единая точка для обоих путей нажатия:
+/// ответа плагина на действие и «просто запуска» (на части прошивок
+/// действие теряется; нативная сторона запоминает такой запуск, и при
+/// старте его добирает вызывающий код). Дедупликацию повторов делает
+/// [_handleNotificationTap], поэтому двойного скачивания не будет.
+Future<void> _runUpdateFromShade() async {
+  // О версии могли сообщить раньше, поэтому берём сохранённый выпуск, а
+  // если его нет — проверяем принудительно: суточный интервал здесь не указ.
+  var info = UpdateNotice.instance.knownUpdate();
+  if (info == null) {
+    await UpdateService.instance.silentDailyCheck(force: true);
+    info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
+  }
+  if (info != null) {
+    // Поверх приложения встаёт плашка «Доступна свежая версия», и по ней же
+    // идёт скачивание с прогрессом — тем же путём, что и тап по плашке.
+    unawaited(UpdateNotice.instance.announce(info, force: true));
+    await UpdateNotice.instance.installFromNotification(info);
+    return;
+  }
+  // Сети нет или релиз снят: молча ничего не делать нельзя — человек уже
+  // нажал кнопку.
+  final context = navigatorKey.currentContext;
+  if (context != null && context.mounted) {
+    showBeautifulSnackBar(
+      context,
+      message: Translations.t(
+        'updateCheckFailed',
+        context,
+        'Не удалось проверить обновление. Попробуйте позже.',
+      ),
+      icon: Icons.error_outline,
+      iconColor: Colors.redAccent,
+      groupKey: 'update',
+      duration: const Duration(seconds: 4),
+    );
+  }
+}
+
 Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
   // «Позже» не открывает приложение и не должно показывать плашку.
   if (actionId == 'dismiss') return;
@@ -573,46 +615,18 @@ Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
       actionId == 'update' || (payload?.startsWith('update:') ?? false);
   if (!isUpdateAction && payload == null) return;
   if (isUpdateAction) {
-    // Тап по самому баннеру открывает приложение и плашку с установкой;
-    // кнопка «Обновить» в шторке скачивает APK сразу, не уводя человека
-    // в экран «Что нового». О версии могли сообщить раньше, поэтому
-    // берём сохранённый выпуск, а если его нет — проверяем принудительно:
-    // суточный интервал здесь не указ.
+    // Кнопка «Обновить» в шторке СРАЗУ качает APK, не уводя человека в
+    // экран «Что нового»; тап по самому баннеру только показывает плашку.
+    if (actionId == 'update') {
+      await _runUpdateFromShade();
+      return;
+    }
     var info = UpdateNotice.instance.knownUpdate();
     if (info == null) {
       await UpdateService.instance.silentDailyCheck(force: true);
       info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
     }
-    if (actionId == 'update') {
-      // Кнопка «Обновить» обязана СРАЗУ начать установку: приложение
-      // открывается, поверх него встаёт плашка «Доступна свежая версия» и
-      // по ней же идёт скачивание с прогрессом. В Настройки больше не
-      // уводим — человек нажимал «Обновить», а не «открыть настройки».
-      if (info != null) {
-        unawaited(UpdateNotice.instance.announce(info, force: true));
-        await UpdateNotice.instance.installFromNotification(info);
-      } else {
-        // Сети нет или релиз снят: молча ничего не делать нельзя —
-        // человек уже нажал кнопку.
-        final context = navigatorKey.currentContext;
-        if (context != null && context.mounted) {
-          showBeautifulSnackBar(
-            context,
-            message: Translations.t(
-              'updateCheckFailed',
-              context,
-              'Не удалось проверить обновление. Попробуйте позже.',
-            ),
-            icon: Icons.error_outline,
-            iconColor: Colors.redAccent,
-            groupKey: 'update',
-            duration: const Duration(seconds: 4),
-          );
-        }
-      }
-    } else {
-      await UpdateNotice.instance.announce(info, force: true);
-    }
+    await UpdateNotice.instance.announce(info, force: true);
     return;
   }
   if (payload == null) return;
@@ -1901,6 +1915,21 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
       _pendingAlarmPayload = null;
       alarmHandled = true;
     });
+  }
+
+  // Кнопка «Обновить» из шторки на части прошивок приходит обычным
+  // запуском: плагин отдаёт пустой actionId, и нажатие терялось. Нативная
+  // сторона помнит такой запуск — забираем флаг один раз и доводим дело до
+  // загрузки, не дожидаясь готовности интерфейса.
+  if (!kIsWeb) {
+    try {
+      final pendingAction = await _alarmPayloadChannel.invokeMethod<String>(
+        'consumeUpdateAction',
+      );
+      if (pendingAction == 'update' && ready.notificationActionId != 'update') {
+        unawaited(_runUpdateFromShade());
+      }
+    } catch (_) {}
   }
 
   // Также проверяем payload из intent (для fullScreenIntent).

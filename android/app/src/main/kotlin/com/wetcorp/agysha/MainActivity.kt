@@ -40,6 +40,10 @@ class MainActivity : AudioServiceActivity() {
     private val DISPLAY_CHANNEL = "com.wetcorp.agysha/display"
     private val LIFECYCLE_PREFS = "agysha_lifecycle"
     private val TASK_CLOSED_KEY = "task_closed"
+
+    /** Ключ в updatePrefs: приложение подняли кнопкой «Обновить» из шторки. */
+    private val PENDING_UPDATE_ACTION = "pending_action"
+
     private var methodChannel: MethodChannel? = null
     private var launchChannel: MethodChannel? = null
 
@@ -59,6 +63,22 @@ class MainActivity : AudioServiceActivity() {
         // Приложение уже на экране — команду можно отдать сразу. Если Dart
         // ещё не слушает канал, флаг останется и его заберут при старте.
         launchChannel?.invokeMethod("open_ada_chat", null)
+    }
+
+    /**
+     * Запоминает, что приложение подняли кнопкой «Обновить» из шторки.
+     *
+     * Плагин уведомлений отдаёт действие двумя путями: как ответ на
+     * действие (Dart видит actionId) и как обычный запуск активности — на
+     * части прошивок второй путь и выигрывает, а тогда действие терялось.
+     * Здесь ловим extras самого intent'а и отдаём флаг Dart'у через
+     * `consumeUpdateAction`.
+     */
+    private fun captureUpdateAction(intent: Intent?) {
+        if (intent == null) return
+        val actionId = intent.getStringExtra("actionId") ?: return
+        if (actionId != "update") return
+        updatePrefs.edit().putString(PENDING_UPDATE_ACTION, actionId).apply()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +106,8 @@ class MainActivity : AudioServiceActivity() {
         handleCancelAlarm()
         // Холодный старт по тапу на пузырь Ады.
         captureOpenAdaChat(intent)
+        // Холодный старт по кнопке «Обновить» в шторке.
+        captureUpdateAction(intent)
     }
 
     /**
@@ -1251,6 +1273,32 @@ class MainActivity : AudioServiceActivity() {
                     updatePrefs.edit().putLong("id", -1L).apply()
                     result.success(true)
                 }
+                // APK скачан, но не встал (битый файл, чужой хеш): убираем и
+                // файл, и запись загрузки. Иначе менеджер снова отдаёт его
+                // как готовый и «Обновить» больше никогда не качает.
+                "discardDownload" -> {
+                    val path = updatePrefs.getString("file", null)
+                    cancelNativeDownload()
+                    try {
+                        val f = path?.let { File(it) }
+                        if (f != null && f.exists()) f.delete()
+                    } catch (e: Exception) {
+                        Log.e("MainActivity", "discardDownload failed: $e")
+                    }
+                    result.success(true)
+                }
+                // Запуск по кнопке «Обновить» из шторки. На части прошивок
+                // система отдаёт его не как ответ на действие, а как обычный
+                // запуск: actionId теряется, и Dart запускал приложение в
+                // никуда — «кнопка не работает». Флаг ставим в onCreate/
+                // onNewIntent и забираем здесь ровно один раз.
+                "consumeUpdateAction" -> {
+                    val pending = updatePrefs.getString(PENDING_UPDATE_ACTION, null)
+                    if (pending != null) {
+                        updatePrefs.edit().remove(PENDING_UPDATE_ACTION).apply()
+                    }
+                    result.success(pending)
+                }
                 // После успешной установки APK больше не нужен: удаляем его
                 // при первом запуске НОВОЙ версии. Имя файла содержит версию,
                 // поэтому удаляем только файлы текущей версии — загрузку
@@ -1319,6 +1367,23 @@ class MainActivity : AudioServiceActivity() {
         return removed
     }
 
+    /** SHA-256 файла в hex; null — файл не читается. */
+    private fun fileSha256(file: File): String? = try {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(64 * 1024)
+            var n = input.read(buf)
+            while (n > 0) {
+                md.update(buf, 0, n)
+                n = input.read(buf)
+            }
+        }
+        md.digest().joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+    } catch (e: Exception) {
+        Log.e("MainActivity", "sha256 failed: $e")
+        null
+    }
+
     /** Куда DownloadManager кладёт APK: своя папка приложения, не общая. */
     private fun updaterFile(fileName: String): File {
         val dir = File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "updates")
@@ -1341,7 +1406,28 @@ class MainActivity : AudioServiceActivity() {
         val file = updaterFile(fileName)
         val savedFile = updatePrefs.getString("file", null)
         if (file.exists() && file.length() > 0 && savedFile == file.absolutePath) {
-            return mapOf("status" to "done", "path" to file.absolutePath, "sha256" to (sha ?: ""))
+            // Файл мог остаться от сорванной прошлой попытки (или от другой
+            // сборки). Установщик сверяет хеш и отказывает, а менеджер
+            // загрузок продолжал отдавать этот же файл как «готовый» —
+            // каждое следующее «Обновить» упиралось в него и не качало
+            // ничего. Годный файл отдаём сразу, битый убираем и качаем заново.
+            val expected = if (!sha.isNullOrEmpty()) {
+                sha
+            } else {
+                updatePrefs.getString("sha256", null)
+            }
+            val expectedValid =
+                expected != null && Regex("^[0-9a-fA-F]{64}$").matches(expected)
+            if (expectedValid && fileSha256(file)?.equals(expected, true) == true) {
+                return mapOf(
+                    "status" to "done",
+                    "path" to file.absolutePath,
+                    "sha256" to expected,
+                )
+            }
+            Log.w("MainActivity", "startDownload: stale APK hash mismatch, re-downloading")
+            file.delete()
+            updatePrefs.edit().putLong("id", -1L).apply()
         }
         val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
         // Прошлую (устаревшую или битую) загрузку убираем из менеджера.
@@ -1354,11 +1440,12 @@ class MainActivity : AudioServiceActivity() {
         val request = DownloadManager.Request(Uri.parse(url))
             .setTitle(title)
             .setDescription("Скачивание обновления")
-            // Только на время загрузки: как файл докачался, системное
-            // уведомление DownloadManager убирается само. С
-            // VISIBILITY_VISIBLE_NOTIFY_COMPLETED оно висело в шторке с
-            // «загрузка завершена» уже после установки обновления.
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+            // Своей строки у менеджера загрузок нет вовсе: ход загрузки
+            // показывает приложение (плашка и своя строка прогресса), и она
+            // же себя убирает. VISIBILITY_VISIBLE на MIUI/HyperOS оставляла
+            // в шторке «загрузка завершена» уже после установки — человек
+            // читал это как «APK скачан, а обновления всё нет».
+            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_HIDDEN)
             .setMimeType("application/vnd.android.package-archive")
             .setDestinationInExternalFilesDir(
                 this,
@@ -1523,6 +1610,7 @@ class MainActivity : AudioServiceActivity() {
         setIntent(intent)
         // Приложение было в памяти: пузырь просит открыть чат Ады.
         captureOpenAdaChat(intent)
+        captureUpdateAction(intent)
         // Активность уже жива (приложение было на экране) — флаги
         // «поверх блокировки / не гасить экран» нужно ставить заново,
         // в onCreate они уже не попадут.

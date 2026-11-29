@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'installer.dart';
+import 'app_version.dart';
 import 'notification_service.dart';
 import 'prefs.dart';
 import '../utils/snackbar.dart';
@@ -862,8 +863,16 @@ class UpdateService {
       return UpdateOutcome.permissionNeeded;
     }
     final ok = await Installer.installApk(path, expectedSha256: sha);
-    if (ok) await Installer.ackNativeDownload();
-    if (ok) _clearUpdateTraces();
+    if (ok) {
+      await Installer.ackNativeDownload();
+      _clearUpdateTraces();
+    } else {
+      // APK мог остаться от прошлой сорванной загрузки: менеджер отдаёт его
+      // как «готовый», установщик молча отказывает по хешу, и каждое
+      // следующее «Обновить» упирается в тот же файл — со стороны «кнопка
+      // не работает». Убираем файл, чтобы следующий тап качал заново.
+      await Installer.discardDownload();
+    }
     return ok ? UpdateOutcome.installed : UpdateOutcome.installFailed;
   }
 
@@ -873,7 +882,30 @@ class UpdateService {
   /// застывшие 100% на экране.
   void _clearUpdateTraces() {
     unawaited(NotificationService().hideUpdateNotification());
+    unawaited(NotificationService().hideUpdateDownloadProgress());
     dismissBeautifulSnackBar(groupKey: 'update');
+    // Кэш выпуска тоже отработан: если оставить его, следующая проверка
+    // сравнит старую версию с новой и снова предложит то же обновление.
+    unawaited(savePendingCache(null));
+  }
+
+  /// Снимает баннер «доступна свежая версия», если эта версия уже стоит.
+  ///
+  /// Баннер в шторке живёт своей жизнью и переживает установку: человек
+  /// обновился, а строка «обнова доступна» осталась висеть, да ещё и
+  /// двоилась с новым выпуском (id у всех один, прошивка не всегда
+  /// заменяет строку). Здесь при каждом старте сверяем сохранённый выпуск
+  /// с установленной версией и убираем устаревшее.
+  Future<void> dropInstalledAnnouncement() async {
+    final cached = cachedPendingUpdate();
+    if (cached == null) return;
+    if (compareVersionNames(cached.versionName, AppVersion.current) > 0) return;
+    await savePendingCache(null);
+    if (pendingUpdate.value?.versionName == cached.versionName) {
+      pendingUpdate.value = null;
+    }
+    unawaited(NotificationService().hideUpdateNotification());
+    unawaited(NotificationService().hideUpdateDownloadProgress());
   }
 
   /// Скачивает и СРАЗУ ставит APK — без участия экрана. Уход на другой
@@ -892,8 +924,12 @@ class UpdateService {
       return UpdateOutcome.permissionNeeded;
     }
     final ok = await Installer.installApk(path, expectedSha256: info.sha256);
-    if (ok) await Installer.ackNativeDownload();
-    if (ok) _clearUpdateTraces();
+    if (ok) {
+      await Installer.ackNativeDownload();
+      _clearUpdateTraces();
+    } else {
+      await Installer.discardDownload();
+    }
     return ok ? UpdateOutcome.installed : UpdateOutcome.installFailed;
   }
 

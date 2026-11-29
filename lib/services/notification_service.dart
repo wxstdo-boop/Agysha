@@ -468,6 +468,23 @@ class NotificationService extends ChangeNotifier {
         importance: Importance.high,
         enableVibration: true,
       ),
+      // Ход загрузки APK: тихая строка без звука и вибрации. Отдельный
+      // канал нужен потому, что важность канала в Android важнее, чем
+      // importance в конкретном уведомлении: на канале обновлений строка
+      // прогресса звенела бы на каждом проценте.
+      AndroidNotificationChannel(
+        _updateProgressChannelId,
+        Translations.tFor(lang, 'notifUpdateChannel', 'Обновления Agysha'),
+        description: Translations.tFor(
+          lang,
+          'notifUpdateChannelDesc',
+          'Сообщение о вышедшей новой версии',
+        ),
+        importance: Importance.low,
+        playSound: false,
+        enableVibration: false,
+        showBadge: false,
+      ),
       // Каналы, которые плагин создаёт сам при показе. Если их нет до
       // первого zonedSchedule, Android отдаёт уведомление дефолтному
       // каналу с defaultImportance — тихая строка в шторке вместо
@@ -653,6 +670,80 @@ class NotificationService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  /// id строки «Скачиваю обновление… N%» в шторке.
+  static const int updateProgressNotificationId = 4243;
+
+  /// Ход загрузки APK в шторке.
+  ///
+  /// Системный менеджер загрузок свою строку больше не показывает (он
+  /// оставлял в шторке «загрузка завершена» уже после установки), а без
+  /// неё нажатие «Обновить» из уведомления при свёрнутом приложении
+  /// выглядело как «ничего не происходит». Строку обязательно убираем —
+  /// см. [hideUpdateDownloadProgress].
+  Future<void> showUpdateDownloadProgress(double value) async {
+    if (!_supported) return;
+    // Показ мог прийти раньше инициализации (приложение только подняли из
+    // шторки): без этого строка прогресса молча пропадала бы.
+    if (!_initialized) {
+      try {
+        await init();
+      } catch (_) {}
+    }
+    if (!_initialized) return;
+    final pct = (value.clamp(0.0, 1.0) * 100).round();
+    final lang = globalPrefs.getString('setting_locale') ?? 'ru';
+    try {
+      await _plugin.show(
+        id: updateProgressNotificationId,
+        title: Translations.tFor(
+          lang,
+          'notifUpdateTitle',
+          'Доступна свежая версия',
+        ),
+        body:
+            '${Translations.tFor(lang, 'updateDownloading', 'Скачиваю обновление…')}'
+            ' $pct%',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _updateProgressChannelId,
+            Translations.tFor(lang, 'notifUpdateChannel', 'Обновления Agysha'),
+            channelDescription: Translations.tFor(
+              lang,
+              'notifUpdateChannelDesc',
+              'Сообщение о вышедшей новой версии',
+            ),
+            // Строка идёт молча: это статус уже начатой работы, а не новость.
+            importance: Importance.low,
+            priority: Priority.low,
+            onlyAlertOnce: true,
+            ongoing: true,
+            autoCancel: false,
+            silent: true,
+            showProgress: true,
+            maxProgress: 100,
+            progress: pct,
+            colorized: true,
+            color: _lightBg,
+            largeIcon: const DrawableResourceAndroidBitmap(
+              'ic_notification_large',
+            ),
+          ),
+        ),
+      );
+    } catch (_) {
+      // Прогресс — подсказка: её сбой не должен ломать загрузку.
+    }
+  }
+
+  /// Убирает строку прогресса (загрузка кончилась, установка запущена,
+  /// загрузка сорвалась или приложение поднялось заново).
+  Future<void> hideUpdateDownloadProgress() async {
+    if (!_supported) return;
+    try {
+      await _plugin.cancel(id: updateProgressNotificationId);
+    } catch (_) {}
+  }
+
   /// Напоминание привычки «Вспомнить всё»: [weekday] 0 = каждый день,
   /// 1–7 = конкретный день недели (используется dayOfWeekAndTime, чтобы
   /// уведомление приходило только в выбранные дни).
@@ -765,6 +856,9 @@ class NotificationService extends ChangeNotifier {
   /// Канал баннеров об обновлении. Один id на создание и на показ.
   static const String _updateChannelId = 'agysha_updates';
 
+  /// Канал строки прогресса загрузки APK (тихий, низкой важности).
+  static const String _updateProgressChannelId = 'agysha_updates_progress';
+
   /// Баннер в шторке о новой версии.
   ///
   /// Тап по баннеру открывает приложение с payload `update:<версия>`, а
@@ -866,20 +960,33 @@ class NotificationService extends ChangeNotifier {
         ],
       ),
     );
+    // Строку с тем же id мог оставить прошлый выпуск (или прошлая попытка
+    // показа): снимаем её ДО показа, чтобы в шторке не оказалось двух
+    // «доступно обновление» — на части прошивок повторный show с тем же id
+    // не заменяет, а добавляет строку.
     try {
-      await _plugin.show(
-        id: updateNotificationId,
-        title: text.title,
-        body: text.body,
-        notificationDetails: details,
-        payload: 'update:$version',
-      );
-      return true;
-    } catch (_) {
-      // Баннер — приятный бонус к плашке в приложении: его сбой не должен
-      // ломать саму проверку обновлений.
-      return false;
+      await _plugin.cancel(id: updateNotificationId);
+    } catch (_) {}
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await _plugin.show(
+          id: updateNotificationId,
+          title: text.title,
+          body: text.body,
+          notificationDetails: details,
+          payload: 'update:$version',
+        );
+        return true;
+      } catch (_) {
+        // Один повтор: канал мог быть занят сразу после `init()` (типично
+        // для фонового изолята). Второй сбой — уже настоящий отказ.
+        if (attempt == 1) break;
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+      }
     }
+    // Баннер — приятный бонус к плашке в приложении: его сбой не должен
+    // ломать саму проверку обновлений.
+    return false;
   }
 
   /// Подпись действия «Позже». Отдельного ключа в l10n нет, а новые ключи в

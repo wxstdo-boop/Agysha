@@ -198,47 +198,72 @@ class UpdateNotice {
   /// кнопка на плашке, но без лишнего шага.
   Future<void> installFromNotification(UpdateInfo info) async {
     if (!kSelfUpdateEnabled) return;
+    // Нажатие может прийти двумя путями сразу (ответ плагина и отложенный
+    // флаг натива на прошивках, где действие теряется). Вторая установка
+    // поверх первой означала бы две загрузки одного APK.
+    if (_installing) return;
+    _installing = true;
     pendingUpdate.value = info;
-    await _install(info);
+    try {
+      await _install(info);
+    } finally {
+      _installing = false;
+    }
   }
+
+  bool _installing = false;
 
   /// Скачивает и ставит обновление по тапу на плашке.
   ///
   /// Загрузка и установка живут в [UpdateService] и переживают смену
   /// экрана: плашка лишь запускает их и показывает итог.
   Future<void> _install(UpdateInfo info) async {
+    // Баннер «доступна свежая версия» уже врёт: версия ставится сейчас.
+    // Действие «Обновить» в шторке закрывает его само, но не на всех
+    // прошивках — а пока он висит, человек видит ДВЕ строки об одном
+    // обновлении. Снимаем явно.
+    unawaited(NotificationService().hideUpdateNotification());
     dismissBeautifulSnackBar(groupKey: 'update');
-    // Запуск из шторки: первый кадр приложения может ещё не дать контекста,
-    // а без него не показать ни прогресс, ни ошибку. Ждём его ограниченно.
-    final context = navigatorKey.currentContext ?? await _waitForContext();
-    if (context == null || !context.mounted) return;
+    // Контекст здесь больше НЕ условие запуска. Приложение, поднятое из
+    // шторки, первые секунды живёт без готового оверлея (сплэш, PIN), и
+    // прежний `return` на пустом контексте бросал нажатие «Обновить» молча:
+    // ни загрузки, ни ошибки. Плашки — украшение, загрузка — работа.
+    final context = navigatorKey.currentContext;
     if (!UpdateService.hasValidSha256(info.sha256)) {
-      _toast(
-        context,
-        Translations.t(
-          'updateHashMissing',
+      if (context != null && context.mounted) {
+        _toast(
           context,
-          'У релиза нет корректного SHA-256. Установка отменена.',
-        ),
-        icon: Icons.error_outline,
-        iconColor: Colors.redAccent,
-      );
+          Translations.t(
+            'updateHashMissing',
+            context,
+            'У релиза нет корректного SHA-256. Установка отменена.',
+          ),
+          icon: Icons.error_outline,
+          iconColor: Colors.redAccent,
+        );
+      }
       return;
     }
-    _toast(
-      context,
-      Translations.t('updateDownloading', context, 'Скачиваю обновление…'),
-      icon: Icons.downloading_rounded,
-    );
-    // Живой прогресс: пока APK качается, та же плашка показывает проценты.
-    // Без него нажатие «Обновить» из шторки выглядело как «ничего не
-    // происходит», и человек успевал уйти из приложения до установки.
+    if (context != null && context.mounted) {
+      _toast(
+        context,
+        Translations.t('updateDownloading', context, 'Скачиваю обновление…'),
+        icon: Icons.downloading_rounded,
+      );
+    }
+    // Живой прогресс: плашка в приложении и отдельная строка в шторке.
+    // Шторка важна именно для запуска из уведомления — приложение может
+    // уйти в фон, и тогда «ничего не происходит» читалось бы как сломанная
+    // кнопка, хотя APK уже качается.
     final progress = UpdateService.downloadProgress;
     var lastPercent = -1;
     void onProgress() {
       final pct = (progress.value * 100).round();
       if (pct <= 0 || pct == lastPercent) return;
       lastPercent = pct;
+      unawaited(
+        NotificationService().showUpdateDownloadProgress(progress.value),
+      );
       final ctx = navigatorKey.currentContext;
       if (ctx == null || !ctx.mounted) return;
       updateBeautifulSnackBar(
@@ -248,6 +273,7 @@ class UpdateNotice {
     }
 
     progress.addListener(onProgress);
+    unawaited(NotificationService().showUpdateDownloadProgress(progress.value));
     UpdateOutcome outcome;
     try {
       outcome = await UpdateService.instance.downloadAndInstall(info);
@@ -255,6 +281,7 @@ class UpdateNotice {
       outcome = UpdateOutcome.downloadFailed;
     } finally {
       progress.removeListener(onProgress);
+      unawaited(NotificationService().hideUpdateDownloadProgress());
     }
     final after = navigatorKey.currentContext;
     if (after == null || !after.mounted) return;

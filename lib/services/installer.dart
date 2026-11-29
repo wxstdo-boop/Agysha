@@ -119,10 +119,7 @@ class Installer {
     if (raw is! Map) return null;
     final status = (raw['status'] as num?)?.toInt();
     if (status == null) return null;
-    return InstallOutcome(
-      status: status,
-      message: raw['message'] as String?,
-    );
+    return InstallOutcome(status: status, message: raw['message'] as String?);
   }
 
   static void _emit(InstallOutcome? outcome) {
@@ -149,8 +146,7 @@ class Installer {
   static Future<String> supportedAbi() async {
     if (!_supported) return 'arm64-v8a';
     try {
-      return await _channel.invokeMethod<String>('supportedAbi') ??
-          'arm64-v8a';
+      return await _channel.invokeMethod<String>('supportedAbi') ?? 'arm64-v8a';
     } catch (_) {
       return 'arm64-v8a';
     }
@@ -192,9 +188,7 @@ class Installer {
   static Future<Map<String, dynamic>?> nativeDownloadStatus() async {
     if (!_supported) return null;
     try {
-      return await _channel.invokeMapMethod<String, dynamic>(
-        'downloadStatus',
-      );
+      return await _channel.invokeMapMethod<String, dynamic>('downloadStatus');
     } catch (_) {
       return null;
     }
@@ -239,6 +233,17 @@ class Installer {
     if (!_supported) return;
     try {
       await _channel.invokeMethod<bool>('ackDownload');
+    } catch (_) {}
+  }
+
+  /// Убирает скачанный APK, который так и не встал: менеджер загрузок
+  /// считает его готовым и отдаёт при следующем «Обновить», установщик снова
+  /// отказывает по хешу — и обновление не начинается никогда. После этого
+  /// вызова следующий тап качает файл заново.
+  static Future<void> discardDownload() async {
+    if (!_supported) return;
+    try {
+      await _channel.invokeMethod<bool>('discardDownload');
     } catch (_) {}
   }
 

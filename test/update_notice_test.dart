@@ -194,6 +194,39 @@ void main() {
     expect(find.textContaining('Доступна свежая версия'), findsNothing);
   });
 
+  test('баннер прошлого выпуска снимается, как только версия встала', () async {
+    // Сценарий пользователя: обновился, а в шторке висит «доступна свежая
+    // версия» о том же выпуске — и следующая проверка добавляет вторую
+    // строку. Старый кэш обязан уйти до новой проверки.
+    await UpdateService.savePendingCache(
+      UpdateInfo(
+        versionCode: 1,
+        versionName: AppVersion.current,
+        downloadUrl: 'https://example.invalid/app.apk',
+        sha256: '',
+        size: 1,
+        notes: '',
+      ),
+    );
+    await UpdateService.instance.dropInstalledAnnouncement();
+    expect(UpdateService.cachedPendingUpdate(), isNull);
+  });
+
+  test('баннер о ещё не поставленном выпуске не трогаем', () async {
+    await UpdateService.savePendingCache(
+      UpdateInfo(
+        versionCode: 99999,
+        versionName: '99.0.0',
+        downloadUrl: 'https://example.invalid/app.apk',
+        sha256: '',
+        size: 1,
+        notes: '',
+      ),
+    );
+    await UpdateService.instance.dropInstalledAnnouncement();
+    expect(UpdateService.cachedPendingUpdate()?.versionName, '99.0.0');
+  });
+
   test('битый кэш не мешает запуску', () async {
     await globalPrefs.setString(UpdateService.pendingCacheKey, '{не json');
     expect(UpdateService.cachedPendingUpdate(), isNull);
