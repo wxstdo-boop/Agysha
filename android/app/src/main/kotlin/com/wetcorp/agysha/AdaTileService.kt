@@ -23,7 +23,7 @@ class AdaTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         qsTile?.apply {
-            icon = Icon.createWithResource(this@AdaTileService, R.drawable.ic_tile_ada)
+            icon = Icon.createWithResource(this@AdaTileService, R.drawable.ic_ada)
             label = getString(R.string.ada_tile_label)
             // Плитка — кнопка-действие, а не переключатель: сразу «выключена».
             state = Tile.STATE_INACTIVE

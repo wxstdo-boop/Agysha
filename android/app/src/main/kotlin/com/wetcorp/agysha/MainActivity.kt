@@ -629,7 +629,7 @@ class MainActivity : AudioServiceActivity() {
                         manager.requestAddTileService(
                             ComponentName(this, AdaTileService::class.java),
                             getString(R.string.ada_tile_label),
-                            Icon.createWithResource(this, R.drawable.ic_tile_ada),
+                            Icon.createWithResource(this, R.drawable.ic_ada),
                             mainExecutor,
                         ) { code ->
                             result.success(

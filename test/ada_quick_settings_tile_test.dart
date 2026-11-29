@@ -69,4 +69,26 @@ void main() {
 
     expect(activity.contains('"agysha_open_ada_chat"'), isTrue);
   });
+
+  test('Kotlin не ссылается на удалённые значки', () {
+    // Вектор один — [ic_ada]. Если оставить R.drawable.ic_tile_ada,
+    // Gradle падает на compileReleaseKotlin и релиз не собирается.
+    final kt = Directory('android/app/src/main/kotlin')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.kt'));
+    for (final file in kt) {
+      final body = file.readAsStringSync();
+      expect(
+        body.contains('R.drawable.ic_tile_ada') ||
+            body.contains('R.drawable.ic_shortcut_ada'),
+        isFalse,
+        reason: '${file.path} держит ссылку на удалённый drawable',
+      );
+    }
+    final service = File(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/AdaTileService.kt',
+    ).readAsStringSync();
+    expect(service.contains('R.drawable.ic_ada'), isTrue);
+  });
 }
