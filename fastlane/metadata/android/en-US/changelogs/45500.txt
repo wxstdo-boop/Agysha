@@ -1,0 +1,1 @@
+- ✨ Deletion fades slowly and visibly, typing stays snappy
