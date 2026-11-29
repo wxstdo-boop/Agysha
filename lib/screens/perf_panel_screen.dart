@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../services/display_mode.dart';
 import '../services/settings_service.dart';
+import '../utils/ambient_loop.dart';
+import '../utils/decor_prefs.dart';
 import '../utils/jank_probe.dart';
 import '../utils/perf_prefs.dart';
 import '../widgets/press_scale.dart';
@@ -155,7 +157,26 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
                   : 'обычный',
               cs: cs,
             ),
-            _Line('Декор', 'ровный шаг ~30 fps', cs: cs),
+            _Line(
+              'Декор',
+              decorFrozen
+                  ? 'остановлен: фон не двигается и не просит кадров'
+                  : 'ровный шаг ~30 fps, в простое гаснет сам',
+              cs: cs,
+            ),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: decorFrozen,
+              onChanged: (v) {
+                unawaited(applyDecorFrozen(v));
+                setState(() {});
+              },
+              title: const Text('Фон и декор: остановить'),
+              subtitle: const Text(
+                'Снег, ленты, гексагоны и прочая вечная анимация замирают. '
+                'Всё остальное работает как обычно',
+              ),
+            ),
             const SizedBox(height: 20),
             Row(
               children: [

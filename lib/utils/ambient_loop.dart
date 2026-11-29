@@ -28,19 +28,65 @@ class _DecorClock {
   static Ticker? _vsync;
   static Duration _lastWake = Duration.zero;
 
+  /// Выключен целиком тумблером «Фон и декор» в панели «Плавность».
+  static bool _frozen = false;
+
+  /// Последнее касание экрана. Часы декора — единственный источник кадров в
+  /// простое: пока человек не трогает экран, каждый кадр — это полная сборка
+  /// сцены, и на слабом GPU она стоит 10+ мс. Гасим часы через [_idleAfter]
+  /// бездействия: приложение перестаёт просить кадры вовсе, GPU отдыхает, а
+  /// батарея не греется. Касание возвращает движение мгновенно ([poke]).
+  static DateTime? _lastInput;
+  static const Duration _idleAfter = Duration(seconds: 3);
+
+  static bool get _idle {
+    final at = _lastInput;
+    if (at == null) return false;
+    return DateTime.now().difference(at) > _idleAfter;
+  }
+
+  /// Касание экрана: декор снова живой.
+  static void poke() {
+    _lastInput = DateTime.now();
+    _arm();
+  }
+
+  static void setFrozen(bool value) {
+    if (_frozen == value) return;
+    _frozen = value;
+    if (value) {
+      _stop();
+    } else {
+      _arm();
+    }
+  }
+
+  static bool get frozen => _frozen;
+
+  static void _arm() {
+    // Без спящих часов не за чем идти: `poke` приходит на каждое касание, и
+    // без этой проверки тикер оставался жить после того, как дерево снесли
+    // («an animation is still running after the widget tree was disposed»).
+    if (_frozen || _idle || _sleepers.isEmpty) return;
+    _vsync ??= Ticker(_onFrame)..start();
+  }
+
+  static void _stop() {
+    _vsync?.stop();
+    _vsync?.dispose();
+    _vsync = null;
+    _lastWake = Duration.zero;
+  }
+
   static void sleep(_SleepyTicker ticker) {
     _sleepers.add(ticker);
-    _vsync ??= Ticker(_onFrame)..start();
+    _lastInput ??= DateTime.now();
+    _arm();
   }
 
   static void forget(_SleepyTicker ticker) {
     _sleepers.remove(ticker);
-    if (_sleepers.isEmpty) {
-      _vsync?.stop();
-      _vsync?.dispose();
-      _vsync = null;
-      _lastWake = Duration.zero;
-    }
+    if (_sleepers.isEmpty) _stop();
   }
 
   /// Часы идут по кадрам экрана, а не по таймеру.
@@ -58,6 +104,10 @@ class _DecorClock {
   /// Промежуточные кадры экрана остаются пустыми: движку нечего
   /// перерисовывать, полноэкранного растра они не стоят.
   static void _onFrame(Duration elapsed) {
+    if (_frozen || _idle) {
+      _stop();
+      return;
+    }
     if (elapsed - _lastWake < _decorStep) return;
     _lastWake = elapsed;
     for (final t in List<_SleepyTicker>.of(_sleepers)) {
@@ -205,3 +255,15 @@ class FpsCapVsync implements TickerProvider {
     return _throttledTicker(_inner, onTick, skip: skip);
   }
 }
+
+/// Касание экрана — сигнал декора, что он снова нужен.
+///
+/// Зовётся из корневого `Listener` (main.dart) на любом нажатии: часы декора
+/// гаснут после трёх секунд бездействия, и без этого «разбудить» их было бы
+/// некому — фон остался бы замороженным до перезапуска.
+void pokeDecorClock() => _DecorClock.poke();
+
+/// Полный стоп декора: тумблер в панели «Плавность».
+void setDecorFrozen(bool value) => _DecorClock.setFrozen(value);
+
+bool get decorFrozen => _DecorClock.frozen;

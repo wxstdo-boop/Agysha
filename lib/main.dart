@@ -44,6 +44,8 @@ import 'services/alarm_scheduler.dart';
 import 'services/haptics.dart';
 import 'services/sounds.dart';
 import 'theme/app_theme.dart';
+import 'utils/ambient_loop.dart';
+import 'utils/decor_prefs.dart';
 import 'utils/motion_prefs.dart';
 import 'utils/perf_prefs.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
@@ -188,6 +190,10 @@ Future<void> _loadStartupData() async {
       // Копилка очков рейтинга — до первого кадра профиля.
       ScoreService().load(),
     ]);
+
+    // Тумблер «Фон и декор» из панели «Плавность»: применяем ДО первого
+    // кадра, иначе декор успеет раскрутиться и кадры пойдут впустую.
+    setDecorFrozen(globalPrefs.getBool(kDecorFrozenKey) ?? false);
 
     // Свою аватарку декодируем до первого кадра профиля: иначе круг
     // секунду показывал сгенерированную заглушку, пока фото читается с
@@ -3349,12 +3355,19 @@ class AgyshaAppState extends State<AgyshaApp>
                 // своих затемнений, размытий и вспышек.
                 child: KeyedSubtree(
                   key: const ValueKey('app_root'),
-                  // Глобальное скругление углов приложения: при оттягивании
-                  // у крайних разделов (Будильники слева / РП справа) края
-                  // экрана остаются мягко закруглёнными, а не квадратными.
-                  // Радиус 22px — аккуратный «современный» скруглённый экран.
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
+                  // Раньше здесь стоял `ClipRRect(22)` на всё приложение:
+                  // скруглённые края при оттягивании у крайних разделов. Это
+                  // маска на ВЕСЬ кадр — движок применяет её при каждой
+                  // перерисовке, и на слабом GPU она стоит несколько
+                  // миллисекунд сама по себе. Физический экран телефона и так
+                  // скруглён, поэтому маску убрали.
+                  child: Listener(
+                    // Любое касание — сигнал декору: часы декора гаснут после
+                    // трёх секунд бездействия (см. ambient_loop.dart), и без
+                    // этого фон остался бы замороженным.
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (_) => pokeDecorClock(),
+                    onPointerMove: (_) => pokeDecorClock(),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
