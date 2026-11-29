@@ -107,6 +107,35 @@ void main() {
     );
   });
 
+  testWidgets('дальний тап переходит сразу, а не проездом через разделы', (
+    tester,
+  ) async {
+    await boot(tester);
+    final labels = sectionLabels(tester.element(find.byType(SectionPill)));
+    final last = labels.length - 1;
+
+    // Первый → последний: карусель обязана оказаться на цели в первом же
+    // кадре, без проезда через промежуточные разделы (владелец: «жмокан
+    // сразу на него, а не через все разделы»).
+    await tester.tapAt(tester.getCenter(pillLabel(labels[last])));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      (sectionRailPage.value - last).abs(),
+      lessThan(0.05),
+      reason: 'после тапа карусель сразу на последнем разделе',
+    );
+
+    // И обратно — так же сразу.
+    await tester.tapAt(tester.getCenter(pillLabel(labels[0])));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      sectionRailPage.value.abs(),
+      lessThan(0.05),
+      reason: 'обратный дальний тап тоже переходит сразу',
+    );
+    expect(sectionCurrentIndex.value, 0);
+  });
+
   testWidgets('повторный тап по выбранному разделу ничего не сдвигает', (
     tester,
   ) async {

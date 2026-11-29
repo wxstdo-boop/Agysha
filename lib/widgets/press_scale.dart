@@ -467,14 +467,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     if (_dragged) return;
     if (SwipeToDeleteScope.of(context)) {
       // Смахивание забирает палец у кнопки: отдачу больше не ведём.
-      // Гасим ТОЛЬКО прежнее нажатие до нуля мгновенно, а плавность
-      // возврата даёт один канал — [_swipeCtrl]. Раньше нажатие и свайп
-      // гасились параллельно, их кривые перемножались, и на возврате
-      // карточка «спотыкалась» — тот самый рывок.
-      if (_ctrl.value > 0) {
-        _ctrl.stop();
-        _ctrl.value = 0;
-      }
+      // Нажатие здесь НЕ обнуляем: гасит один канал — [_swipeCtrl]
+      // (280 мс, easeInOutCubic), а видимая отдача считается как
+      // `нажатие × _swipeAnim`. Раньше значение контроллера сбрасывалось
+      // кадром, и фон карточки под пальцем пропадал мгновенно — владелец
+      // видел «резко погасший фон» при свайпе и при доводе удаления.
       return;
     }
     _updateTilt(e.localPosition, smooth: true);
@@ -536,9 +533,16 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         _tiltFade.reverse();
         _swipeCtrl.reverse();
       } else {
-        // Возврат наклона только если палец всё ещё на карточке: после
-        // отпускания карточка должна остаться плоской.
-        if (_ctrl.value > 0) _tiltFade.forward();
+        // Свайп закончился. Если палец уже не на карточке, отдача не
+        // нужна: обнуляем её, пока `_swipeAnim` в нуле (сброс невидим), и
+        // возвращаем только наклон — иначе при отпускании карточка
+        // «подпрыгивала» бы нажатой. Держим палец — возвращаем обе кривые.
+        if (!_pointerDown && _ctrl.value > 0) {
+          _ctrl.stop();
+          _ctrl.value = 0;
+        } else if (_ctrl.value > 0) {
+          _tiltFade.forward();
+        }
         _swipeCtrl.forward();
       }
     }
@@ -660,7 +664,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           ),
         );
       },
-      child: PressScaleScope(progress: _ctrl, child: widget.child),
+      child: PressScaleScope(
+        progress: _ctrl,
+        fade: _swipeAnim,
+        child: widget.child,
+      ),
     );
 
     // Граница растра — СНАРУЖИ Transform, а не вокруг содержимого.
@@ -770,18 +778,27 @@ Widget Function(BuildContext context, double progress) pressGloss(
 class PressScaleScope extends InheritedWidget {
   final Animation<double> progress;
 
+  /// Гашение отдачи на время свайпа-удаления (1 — обычный вид, 0 — снята).
+  /// Подложка фона обязана гаснуть ВМЕСТЕ с карточкой: без этого множителя
+  /// она пропадала кадром, как только палец уводил строку вбок.
+  final Animation<double>? fade;
+
   const PressScaleScope({
     super.key,
     required this.progress,
+    this.fade,
     required super.child,
   });
+
+  static PressScaleScope? scopeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PressScaleScope>();
 
   static Animation<double>? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PressScaleScope>()?.progress;
 
   @override
   bool updateShouldNotify(PressScaleScope oldWidget) =>
-      oldWidget.progress != progress;
+      oldWidget.progress != progress || oldWidget.fade != fade;
 }
 
 /// Подложка отдачи ПОД содержимым карточки.
@@ -810,19 +827,27 @@ class PressTintBehind extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final progress = PressScaleScope.maybeOf(context);
+    final scope = PressScaleScope.scopeOf(context);
     final tint = color ?? Theme.of(context).colorScheme.primary;
-    final layer = progress == null
+    final fade = scope?.fade;
+    final layer = scope == null
         ? const SizedBox.shrink()
         : AnimatedBuilder(
-            animation: progress,
+            // Слушаем и прогресс нажатия, и гашение свайпа: подложка тает
+            // тем же движением, что и остальная отдача карточки.
+            animation: fade == null
+                ? scope.progress
+                : Listenable.merge([scope.progress, fade]),
             builder: (context, _) {
-              final fade = Curves.easeInOutCubic.transform(
-                progress.value.clamp(0.0, 1.0),
+              // Нажатие ведёт кривая, свайп — свой множитель: подложка тает
+              // вместе с карточкой, а не пропадает кадром.
+              final pressed = Curves.easeInOutCubic.transform(
+                scope.progress.value.clamp(0.0, 1.0),
               );
+              final smooth = pressed * (fade?.value ?? 1.0);
               return ColoredBox(
                 color: tint.withValues(
-                  alpha: (strength * fade).clamp(0.0, 1.0),
+                  alpha: (strength * smooth).clamp(0.0, 1.0),
                 ),
               );
             },

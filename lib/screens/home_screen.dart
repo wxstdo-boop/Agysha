@@ -144,7 +144,19 @@ class _HomeScreenState extends State<HomeScreen>
     // а common sectionScrollOffset при пересоздании State остаётся 0 —
     // таблетка на 100 % высоты налезала на прокрученный контент до первого
     // ручного скролла. Сразу восстанавливаем сохранённый офсет вкладки.
-    sectionScrollOffset.value = sectionOffsetByPage[savedTab] ?? 0;
+    //
+    // Но экраны разделов в новом State монтируются ЗАНОВО и стоят в начале
+    // списка, поэтому карты офсетов прежнего инстанса Home к ним не
+    // относятся. Без сброса спрятанная в прошлой прокрутке таблетка
+    // (общий [sectionPillVisible] — статический) оставалась за кадром до
+    // первого ручного скролла: «таблетки пропали при старте, хотя не
+    // скроллил». Чистим карты и показываем таблетку — она сама уедет,
+    // когда человек начнёт листать.
+    sectionPillSnapByPage.clear();
+    sectionOffsetByPage.clear();
+    sectionPillSnapTarget.value = null;
+    sectionScrollOffset.value = 0;
+    sectionPillVisible.value = true;
     // Тап по разделу таблетки (таблетка живёт в скролл-контенте экранов)
     // приходит сюда тиком — доезжаем до выбранной страницы.
     sectionTabTap.addListener(_onSectionTabTap);
@@ -614,6 +626,25 @@ class _HomeScreenState extends State<HomeScreen>
         ? (_pageController.page ?? _currentIndex.value.toDouble())
         : _currentIndex.value.toDouble();
     final distance = (index - fromPage).abs();
+    if (distance >= 1.5) {
+      // ДАЛЬНИЙ тап (первый раздел ↔ последний): переходим сразу, а не
+      // проезжаем через промежуточные разделы. Владелец: «если с первого
+      // раздела на последний и обратно — жмокан сразу на него, а не через
+      // все разделы». Пружина здесь только мешала: полсекунды мимо чужих
+      // списков, каждый из которых успевал перестроиться.
+      _tapTarget = index;
+      Haptics.select();
+      _dragSpring.stop();
+      _dragHold?.cancel();
+      _dragHold = null;
+      _pageSpring.stop();
+      _pageController.jumpToPage(index);
+      // Прыжок не анимируется, поэтому settle-фиксацию (подсветка, офсет
+      // таблетки, сохранённая вкладка) делаем сразу же, не дожидаясь
+      // ScrollEndNotification.
+      _onSpringSettled();
+      return;
+    }
     if (distance < 0.01) {
       // При отпускании таблетки у самого края округлённая цель иногда
       // отличалась от PageView на доли страницы. Ранний return оставлял

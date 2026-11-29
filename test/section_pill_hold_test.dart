@@ -161,7 +161,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('нажатие не сжимает подпись раздела и не тянет её влево', (
+  testWidgets('нажатие мягко сжимает ячейку раздела и не тянет подпись', (
     tester,
   ) async {
     await pumpPill(tester);
@@ -177,26 +177,42 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(label));
     var widest = 0.0;
     var narrowest = double.infinity;
-    var minLeft = double.infinity;
+    var minCenterX = double.infinity;
+    var maxCenterX = 0.0;
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       final r = tester.getRect(label);
       widest = r.width > widest ? r.width : widest;
       narrowest = r.width < narrowest ? r.width : narrowest;
-      minLeft = r.left < minLeft ? r.left : minLeft;
+      if (r.center.dx < minCenterX) minCenterX = r.center.dx;
+      if (r.center.dx > maxCenterX) maxCenterX = r.center.dx;
     }
     await gesture.up();
     await tester.pumpAndSettle();
 
+    // Отдача-сжатие есть (владелец просил отклик пальцем), но небольшая:
+    // подпись не должна читаться «сменившей кегль».
+    final shrink = widest - narrowest;
     expect(
-      widest - narrowest,
-      lessThan(0.5),
-      reason: 'подпись не должна скукоживаться под пальцем',
+      shrink,
+      greaterThan(rest.width * 0.01),
+      reason: 'подпись должна заметно отзываться на нажатие',
     );
     expect(
-      (minLeft - rest.left).abs(),
-      lessThan(0.5),
-      reason: 'подпись не должна съезжать влево при нажатии',
+      shrink,
+      lessThan(rest.width * 0.10),
+      reason: 'сжатие остаётся мягким, а не «скукоживанием»',
+    );
+    // Сжатие идёт из центра: подпись не съезжает ни влево, ни вправо.
+    expect(
+      (maxCenterX - minCenterX).abs(),
+      lessThan(1.0),
+      reason: 'подпись не должна съезжать вбок при нажатии',
+    );
+    expect(
+      (minCenterX - rest.center.dx).abs(),
+      lessThan(1.0),
+      reason: 'центр подписи остаётся на месте',
     );
   });
 }

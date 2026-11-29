@@ -61,8 +61,27 @@ void reportSectionPillOffset(int page, double offset) {
   // Страница карусели — дробная? Значит идёт переезд: высоту ведёт Home.
   final rail = sectionRailPage.value;
   if (rail.isFinite && (rail - rail.roundToDouble()).abs() > 0.002) return;
+  _syncPillVisibleFromOffset(offset);
   if ((sectionScrollOffset.value - offset).abs() <= 0.05) return;
   sectionScrollOffset.value = offset;
+}
+
+/// Порог «раздел у самого верха»: при нём таблетка обязана быть видна.
+/// То же число, что `showThreshold` у [FabScrollListener].
+const double kSectionPillShowOffset = 8;
+
+/// Самый верхний раздел возвращает таблетку на место.
+///
+/// Флаг видимости общий и статический: пока его поправляли только Home (на
+/// остановке страницы) и [FabScrollListener] (по событию скролла), он мог
+/// остаться «спрятанным» с прошлой прокрутки, а события, которое вернуло бы
+/// его, не приходило вовсе — таблетки пропадали при старте, хотя человек не
+/// скроллил. Теперь реальная позиция списка при монтировании раздела сама
+/// возвращает таблетку.
+void _syncPillVisibleFromOffset(double offset) {
+  if (offset <= kSectionPillShowOffset && !sectionPillVisible.value) {
+    sectionPillVisible.value = true;
+  }
 }
 
 /// Плавно прячет/возвращает ряд FAB-кнопок (плюс + Ада) при прокрутке.
@@ -193,7 +212,7 @@ class FabScrollListener extends StatelessWidget {
     required this.visible,
     required this.child,
     this.hideThreshold = 48,
-    this.showThreshold = 8,
+    this.showThreshold = kSectionPillShowOffset,
   });
 
   @override

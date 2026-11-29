@@ -891,14 +891,24 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.all(16),
+                  // Бока уже, чем у остальных карточек: владелец просил
+                  // «в самом низу карточки звука бока уменьшить сильно».
+                  // Верх/низ те же 16 — заголовок и кнопки звука дышат, а
+                  // карусель звуков занимает почти всю ширину карточки.
+                  padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        Translations.soundOf(context),
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: theme.colorScheme.primary,
+                      // Заголовок «Звук» стоит по краям остальных карточек,
+                      // поэтому компенсируем снятые 8 px его собственным
+                      // отступом: строка не прилипает к кромке.
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Text(
+                          Translations.soundOf(context),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -936,7 +946,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           // поэтому 0.86: таблетка почти во всю ширину
                           // карточки звуков, а соседи выглядывают ровной
                           // узкой кромкой.
-                          viewportFraction: 0.86,
+                          viewportFraction: 0.94,
                           onChanged: (s) => setState(() => _soundName = s),
                           itemBuilder: (context, s, selected) {
                             final isCustom = s == 'Custom';
