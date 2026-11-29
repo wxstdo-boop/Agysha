@@ -105,3 +105,173 @@ String polishAdaText(String raw) {
   if (!RegExp(r'[.!?…)\]»"”]$').hasMatch(s)) s = '$s.';
   return s;
 }
+
+/// Ставит заглавную букву в начале ответа и после конца предложения.
+///
+/// Мелкие модели отдают текст со строчной («готов помочь…») и после точки
+/// тоже, поэтому регистр приходится править. Раньше правка шла по КАЖДОМУ
+/// дефису и звёздочке: «из-за» превращалось в «из-За», «что-то» — в «что-То»,
+/// а слово в *курсиве* — в «*Курсив*». Теперь начало фразы задаёт только
+/// настоящий конец предложения, маркер списка в НАЧАЛЕ строки или открывающая
+/// кавычка; дефис и разметка внутри строки — часть слова, а не граница.
+String fixSentenceCase(String text) {
+  final chars = text.runes.toList();
+  var startOfSentence = true;
+  var atLineStart = true;
+  for (var i = 0; i < chars.length; i++) {
+    final c = chars[i];
+    final ch = String.fromCharCode(c);
+    if (ch == '\n') {
+      atLineStart = true;
+      startOfSentence = true;
+      continue;
+    }
+    if (c <= 0x20) continue; // пробел, табуляция — начало фразы не тратят
+    final nextIsSpace = i + 1 >= chars.length || chars[i + 1] <= 0x20;
+    // Маркер пункта списка: только в начале строки и только через пробел,
+    // иначе «-слово» в начале строки считалось бы пунктом.
+    const bulletGlyphs = {'•', '●', '◦', '▪', '‣', '·'};
+    final isDashOrStar = ch == '-' || ch == '*' || ch == '—' || ch == '–';
+    if (atLineStart && (bulletGlyphs.contains(ch) || isDashOrStar)) {
+      if (!isDashOrStar || nextIsSpace) {
+        startOfSentence = true;
+        atLineStart = false;
+        continue;
+      }
+    }
+    atLineStart = false;
+    // Кавычки, скобки и цитата не отменяют начало предложения: «Привет».
+    if (ch == '"' ||
+        ch == '«' ||
+        ch == '“' ||
+        ch == '>' ||
+        ch == '(' ||
+        ch == '[') {
+      continue;
+    }
+    // Дефис, звёздочки, подчёркивания и слэш внутри строки — часть слова
+    // или разметка: после них фраза НЕ начинается.
+    if (ch == '-' ||
+        ch == '–' ||
+        ch == '—' ||
+        ch == '*' ||
+        ch == '_' ||
+        ch == '`' ||
+        ch == '/' ||
+        ch == '\\') {
+      startOfSentence = false;
+      continue;
+    }
+    final lower =
+        (c >= 0x61 && c <= 0x7A) || (c >= 0x430 && c <= 0x44F) || c == 0x451;
+    if (startOfSentence && lower) {
+      chars[i] = String.fromCharCode(c).toUpperCase().runes.first;
+    }
+    if (ch == '.' || ch == '!' || ch == '?' || ch == '…') {
+      // «т.е.», «т.д.», «в т.ч.» — точка после одиночной буквы не кончает
+      // фразу, иначе получалось «т.Е.».
+      startOfSentence = !(ch == '.' && _afterSingleLetter(chars, i));
+    } else {
+      startOfSentence = false;
+    }
+  }
+  return String.fromCharCodes(chars);
+}
+
+/// Точка стоит сразу после одиночной буквы («т.», «в.») — это сокращение.
+bool _afterSingleLetter(List<int> chars, int dotIndex) {
+  if (dotIndex < 1) return false;
+  final prev = chars[dotIndex - 1];
+  final isLetter =
+      (prev >= 0x61 && prev <= 0x7A) ||
+      (prev >= 0x41 && prev <= 0x5A) ||
+      (prev >= 0x430 && prev <= 0x44F) ||
+      (prev >= 0x410 && prev <= 0x44F) ||
+      prev == 0x451 ||
+      prev == 0x401;
+  if (!isLetter) return false;
+  if (dotIndex < 2) return true;
+  final before = chars[dotIndex - 2];
+  final isWordChar =
+      (before >= 0x61 && before <= 0x7A) ||
+      (before >= 0x41 && before <= 0x5A) ||
+      (before >= 0x430 && before <= 0x44F) ||
+      (before >= 0x410 && before <= 0x44F) ||
+      before == 0x451 ||
+      before == 0x401 ||
+      (before >= 0x30 && before <= 0x39);
+  return !isWordChar;
+}
+
+/// Архаизмы и книжная староречь, на которые срываются маленькие бесплатные
+/// модели: «ибо», «дабы», «посему», «весьма». Живая девушка так не говорит,
+/// поэтому заменяем на современный синоним — по одному слову, без переделки
+/// фразы (иначе можно сломать грамматику).
+const Map<String, String> adaArchaisms = {
+  'ибо': 'потому что',
+  'дабы': 'чтобы',
+  'посему': 'поэтому',
+  'поелику': 'поскольку',
+  'понеже': 'потому что',
+  'нежели': 'чем',
+  'ежели': 'если',
+  'коли': 'если',
+  'аки': 'как',
+  'яко': 'как',
+  'столь': 'так',
+  'зело': 'очень',
+  'весьма': 'очень',
+  'оный': 'тот',
+  'оная': 'та',
+  'оное': 'то',
+  'оные': 'те',
+  'оных': 'тех',
+  'таковой': 'такой',
+  'таковая': 'такая',
+  'таковое': 'такое',
+  'надлежит': 'нужно',
+  'подобает': 'стоит',
+  'изволишь': 'хочешь',
+  'изволите': 'хотите',
+  'доколе': 'пока',
+  'дотоле': 'до тех пор',
+  'воистину': 'правда',
+  'паки': 'снова',
+  'вкупе': 'вместе',
+  'купно': 'вместе',
+  'отнюдь': 'вовсе',
+  'всуе': 'зря',
+  'тщательно': 'внимательно',
+  'надлежащим': 'как надо',
+  'упомянутый': 'тот',
+  'вышеуказанный': 'тот',
+  'нижеследующий': 'следующий',
+};
+
+/// Заменяет архаизмы и канцелярские слова на живые современные синонимы.
+/// Регистр первой буквы сохраняется, слова внутри других слов не трогаются
+/// («колибри» остаётся «колибри»).
+String modernizeRussian(String text) {
+  if (text.isEmpty) return text;
+  var out = text;
+  for (final entry in adaArchaisms.entries) {
+    // Границы слова считаем сами: `\b` в RegExp понимает только латиницу,
+    // и «\bибо\b» по-русски не находилось вовсе.
+    final pattern = RegExp(
+      '(^|[^\\p{L}\\p{N}])(${RegExp.escape(entry.key)})'
+      '(?=\$|[^\\p{L}\\p{N}])',
+      caseSensitive: false,
+      unicode: true,
+    );
+    out = out.replaceAllMapped(pattern, (m) {
+      final lead = m[1]!;
+      final found = m[2]!;
+      final replacement = entry.value;
+      final startsUpper = found[0].toUpperCase() == found[0];
+      if (!startsUpper) return '$lead$replacement';
+      return '$lead${replacement[0].toUpperCase()}'
+          '${replacement.substring(1)}';
+    });
+  }
+  return out;
+}
