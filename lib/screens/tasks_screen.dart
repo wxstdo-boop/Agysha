@@ -1085,23 +1085,13 @@ class _TasksScreenState extends State<TasksScreen>
       // отступ 8 (как у привычек и будильников), по бокам она стоит в общей
       // сетке 16 — фон не должен вылезать за неё.
       inset: const EdgeInsets.only(bottom: 8),
-      confirmDismiss: (_) async {
-        // Единая «стеклянная» карточка подтверждения вместо системного
-        // `AlertDialog` — как у окна сброса ивента.
-        return await showAgyshaConfirm(
-          context,
-          title: Translations.deleteOf(context),
-          body: task.title,
-          icon: Icons.delete_outline_rounded,
-          confirmLabel: Translations.deleteOf(context),
-          destructive: true,
-        );
-      },
+      confirmDismiss: (_) async =>
+          await showAgyshaDeleteConfirm(context, item: task.title),
       onDismissed: (_) => _service.remove(task.id),
       child: PressScale(
         pressedScale: 0.985,
         // Та же плавная отдача фона, что у карточек будильников: мягкий
-        // smoothstep-тинт под пальцем, а не «вспышка» карточки.
+        // мягкий тинт под пальцем, а не «вспышка» карточки.
         // Наклон у карточек задач и привычек включается тем же флагом, что
         // у будильников: без него 3D-отдача была видна «через раздел» —
         // на будильниках есть, а здесь карточка читалась плоской.

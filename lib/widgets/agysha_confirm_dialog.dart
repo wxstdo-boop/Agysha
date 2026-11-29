@@ -224,6 +224,31 @@ class AgyshaConfirmDialog extends StatelessWidget {
   }
 }
 
+/// Единое подтверждение удаления для свайпов: один и тот же вопрос и
+/// предупреждение на всех экранах. [item] — что именно удаляется; он идёт
+/// отдельной строкой, чтобы названия привычек, задач и будильников не
+/// превращали вопрос в случайную фразу.
+Future<bool?> showAgyshaDeleteConfirm(BuildContext context, {String? item}) {
+  final subject = item?.trim();
+  final tail = Translations.t(
+    'deleteConfirmBody',
+    context,
+    'Действие нельзя отменить.',
+  );
+  return showAgyshaConfirm(
+    context,
+    title: Translations.t(
+      'deleteConfirmTitle',
+      context,
+      'Вы уверены, что хотите удалить?',
+    ),
+    body: subject == null || subject.isEmpty ? tail : '«$subject»\n$tail',
+    icon: Icons.delete_outline_rounded,
+    confirmLabel: Translations.deleteOf(context),
+    destructive: true,
+  );
+}
+
 /// Показать [AgyshaConfirmDialog] тем же мягким всплытием, что и окно сброса
 /// ивента: барьер затемняет сам маршрут (одним слоем — без «вспышки»),
 /// карточка входит фейдом и лёгким масштабом.

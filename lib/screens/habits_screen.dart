@@ -1222,22 +1222,13 @@ class _HabitsScreenState extends State<HabitsScreen>
       dismissKey: ValueKey('dismiss_${habit.id}'),
       // Фон удаления = границы карточки (у неё margin снизу 8, см. Card ниже).
       inset: const EdgeInsets.only(bottom: 8),
-      confirmDismiss: (direction) async {
-        final confirmed = await showAgyshaConfirm(
-          context,
-          title: Translations.deleteOf(context),
-          body: '${habit.name}?',
-          icon: Icons.delete_outline_rounded,
-          confirmLabel: Translations.deleteOf(context),
-          destructive: true,
-        );
-        return confirmed ?? false;
-      },
+      confirmDismiss: (_) async =>
+          await showAgyshaDeleteConfirm(context, item: habit.name) ?? false,
       onDismissed: (_) => _service.remove(habit.id),
       child: PressScale(
         pressedScale: 0.985,
         // Та же плавная отдача фона, что у карточек будильников: мягкий
-        // smoothstep-тинт под пальцем, а не «вспышка» карточки.
+        // мягкий тинт под пальцем, а не «вспышка» карточки.
         // Наклон у карточек задач и привычек включается тем же флагом, что
         // у будильников: без него 3D-отдача была видна «через раздел» —
         // на будильниках есть, а здесь карточка читалась плоской.

@@ -31,11 +31,7 @@ class RealityChecksScreen extends StatefulWidget {
 
   /// Индекс этого раздела в PageView — ключ в sectionOffsetByPage.
   final int pillIndex;
-  const RealityChecksScreen({
-    super.key,
-    this.scrollOffset,
-    this.pillIndex = 0,
-  });
+  const RealityChecksScreen({super.key, this.scrollOffset, this.pillIndex = 0});
 
   @override
   State<RealityChecksScreen> createState() => _RealityChecksScreenState();
@@ -438,16 +434,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
               dismissKey: ValueKey('dismiss_${check.id}'),
               // Фон удаления = границы карточки (стандартный margin [Card] 4 px).
               inset: const EdgeInsets.all(4),
-              confirmDismiss: (_) async {
-                return await showAgyshaConfirm(
-                  context,
-                  title: Translations.deleteOf(context),
-                  body: check.question,
-                  icon: Icons.delete_outline_rounded,
-                  confirmLabel: Translations.deleteOf(context),
-                  destructive: true,
-                );
-              },
+              confirmDismiss: (_) async =>
+                  await showAgyshaDeleteConfirm(context, item: check.question),
               onDismissed: (_) async {
                 await _service.remove(check.id);
                 _scheduleReminders();

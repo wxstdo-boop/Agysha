@@ -250,11 +250,11 @@ void main() {
       isFalse,
       reason: 'слой поверх карточки больше не используется',
     );
-    // Мягкий старт тинта (smoothstep) живёт в общей подложке: прогресс
-    // нажатия идёт по easeOut, и без разгона фон вспыхивал первым кадром.
+    // Мягкий старт тинта живёт в общей подложке: easeInOutCubic
+    // распределяет тон по всему нажатию, без вспышки первым кадром.
     final press = File('lib/widgets/press_scale.dart').readAsStringSync();
     expect(
-      press.contains('progress * progress * (3.0 - 2.0 * progress)'),
+      press.contains('Curves.easeInOutCubic.transform'),
       isTrue,
       reason: 'подложка отдачи включается мягко, без вспышки',
     );

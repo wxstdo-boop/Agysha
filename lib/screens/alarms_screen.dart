@@ -734,16 +734,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           // Фон удаления = границы карточки: у неё margin снизу 8 (зазор
           // между будильниками). Без этого красная плашка выше карточки.
           inset: const EdgeInsets.only(bottom: 8),
-          confirmDismiss: (_) async {
-            return await showAgyshaConfirm(
-              context,
-              title: Translations.deleteOf(context),
-              body: alarm.timeLabel,
-              icon: Icons.delete_outline_rounded,
-              confirmLabel: Translations.deleteOf(context),
-              destructive: true,
-            );
-          },
+          confirmDismiss: (_) async =>
+              await showAgyshaDeleteConfirm(context, item: alarm.timeLabel),
           onDismissed: (_) async {
             await notificationService.cancelAlarm(alarm.id);
             await AlarmScheduler.stopRingingAlarm(alarm.id.hashCode);
@@ -766,7 +758,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             // через PressTintBehind внутри Card: тон набегает под пальцем,
             // но текст и значки остаются чистыми (слой pressOverlay лежал
             // поверх содержимого и накрывал их красноватой плёнкой).
-            // Мягкий smoothstep-разгон — фон набухает, а не вспыхивает.
+            // Мягкий мягкий разгон — фон набухает, а не вспыхивает.
             duration: const Duration(milliseconds: 240),
             releaseDuration: const Duration(milliseconds: 340),
             // Тап ловим на ВСЕЙ карточке, а не только на правой колонке с
@@ -1180,13 +1172,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       // читалась «шире карточки».
       inset: const EdgeInsets.symmetric(vertical: 4),
       confirmDismiss: (_) async {
-        final ok = await showAgyshaConfirm(
+        final ok = await showAgyshaDeleteConfirm(
           context,
-          title: Translations.deleteOf(context),
-          body: timer.displayLabel,
-          icon: Icons.delete_outline_rounded,
-          confirmLabel: Translations.deleteOf(context),
-          destructive: true,
+          item: timer.displayLabel,
         );
         // Последний таймер: пустой текст подкладываем ДО начала схлопывания,
         // иначе секция ужимается до нуля, а потом вырастает до текста —

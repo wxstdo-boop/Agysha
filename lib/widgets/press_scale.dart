@@ -154,9 +154,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// в начале и в конце каждого движения пальца.
   Offset _tiltVelocity = Offset.zero;
 
-  /// Размер элемента на момент последнего наклона: по нему подбирается сила
-  /// перспективы (см. [_perspectiveFor]).
-  Size? _tiltSize;
   final ValueNotifier<Offset> _tiltNotifier = ValueNotifier<Offset>(
     Offset.zero,
   );
@@ -224,25 +221,10 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     return sign * damped;
   }
 
-  /// Сила перспективы для матрицы наклона.
-  ///
-  /// Перспектива — это projective-преобразование, и при растеризации (слой
-  /// карточки в списке) её край «выпадает»: у 300 px карточки под пальцем
-  /// пропадала полоса фона ~10 px (alpha 0). Поэтому силу держим обратно
-  /// пропорциональной длинной стороне: у кнопок 40–90 px она полная
-  /// (0.0012 — сочный объём, который и просили «ощущать»), у карточек и
-  /// широких плашек — около 0.0002, и фон под пальцем цел.
-  static double _perspectiveFor(Size? size) {
-    if (size == null) return 0.0;
-    final longest = math.max(size.width, size.height);
-    if (longest <= 0) return 0.0;
-    // 0.42 вместо 0.11: у широких карточек (~360 px) перспектива выходила
-    // 0.0003 — почти ортогональная проекция, и наклон читался как «ничего не
-    // происходит». При 0.0011 край карточки ещё не выпадает, зато объём
-    // виден и на плашках, и на строках звука (у них 0.0024 — полный).
-    return math.min(0.0024, 0.42 / longest);
-  }
-
+  /// Наклон без projective-перспективы: `rotateX/rotateY` дают объём,
+  /// а матрица остаётся аффинной. Перспектива заставляла Impeller
+  /// растрировать текст под наклоном — буквы «мылились». Аффинный наклон
+  /// рисует глифы заново и держит их чёткими.
   @override
   void initState() {
     super.initState();
@@ -330,7 +312,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Порог — только для настоящих микро-иконок: у короткой реплики чата
     // высота легко меньше 20px, и раньше она оставалась совсем без отклика.
     if (size.width < 12 || size.height < 12) return;
-    _tiltSize = size;
     final rawNx = (pos.dx / size.width - 0.5) * 2.0;
     final rawNy = (pos.dy / size.height - 0.5) * 2.0;
     // Плюс «потяг» за пальцем от точки нажатия: кнопка отзывается наклоном
@@ -655,8 +636,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           final angle = widget.maxTiltAngle * _globalTilt * tiltFade;
           final tiltX = -currentTilt.dy * angle;
           final tiltY = widget.tiltDepthOnly ? 0.0 : currentTilt.dx * angle;
-          final perspective = _perspectiveFor(_tiltSize);
-          if (perspective > 0) tiltMatrix.setEntry(3, 2, perspective);
           tiltMatrix.rotateX(tiltX);
           tiltMatrix.rotateY(tiltY);
         }
@@ -717,13 +696,10 @@ Widget Function(BuildContext context, double progress) pressTintOverlay(
   return (context, progress) {
     if (progress <= 0) return const SizedBox.shrink();
     final tint = color ?? Theme.of(context).colorScheme.primary;
-    // Плавный старт (smoothstep): прогресс нажатия идёт по easeOut, то есть
-    // первые кадры уже дают треть тона — фон «вспыхивал» под пальцем
-    // мгновенно. Квадратичный разгон в начале гасит этот скачок.
-    // Плюс ещё один квадрат: старт получается почти незаметным, и фон
-    // «набегает» мягко, без вспышки под пальцем даже при быстрых тапах.
-    final smooth = progress * progress * (3.0 - 2.0 * progress);
-    final t = smooth * smooth;
+    // easeInOutCubic распределяет тон по всему нажатию: старт и финиш
+    // мягкие, без «полки» в середине. Прежний smoothstep в квадрате
+    // разгонялся почти незаметно, а затем наливал фон рывком.
+    final t = Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0));
     return IgnorePointer(
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -749,7 +725,9 @@ Widget Function(BuildContext context, double progress) pressGloss(
 }) {
   return (context, progress) {
     if (progress <= 0) return const SizedBox.shrink();
-    final a = (strength * progress).clamp(0.0, 1.0);
+    final a =
+        (strength * Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0)))
+            .clamp(0.0, 1.0);
     return IgnorePointer(
       child: Padding(
         // Отступ от краёв: полоска не касается рамки, поэтому не выглядит
@@ -839,10 +817,12 @@ class PressTintBehind extends StatelessWidget {
         : AnimatedBuilder(
             animation: progress,
             builder: (context, _) {
-              final smooth = _smoothstep(progress.value);
+              final fade = Curves.easeInOutCubic.transform(
+                progress.value.clamp(0.0, 1.0),
+              );
               return ColoredBox(
                 color: tint.withValues(
-                  alpha: (strength * smooth).clamp(0.0, 1.0),
+                  alpha: (strength * fade).clamp(0.0, 1.0),
                 ),
               );
             },
@@ -862,11 +842,5 @@ class PressTintBehind extends StatelessWidget {
       body = Padding(padding: padding!, child: body);
     }
     return body;
-  }
-
-  static double _smoothstep(double t) {
-    final c = t.clamp(0.0, 1.0);
-    final s = c * c * (3.0 - 2.0 * c);
-    return s * s;
   }
 }

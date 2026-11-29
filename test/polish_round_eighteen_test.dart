@@ -193,7 +193,8 @@ void main() {
     for (final path in clean) {
       final src = code(path);
       expect(
-        src.contains('showAgyshaConfirm('),
+        src.contains('showAgyshaConfirm(') ||
+            src.contains('showAgyshaDeleteConfirm('),
         isTrue,
         reason: '$path ещё на системном окне',
       );

@@ -1400,22 +1400,7 @@ class _NutritionScreenState extends State<NutritionScreen>
             // Свайп — это жест, клавиатура после него возвращаться не должна.
             FocusManager.instance.primaryFocus?.unfocus();
             _hidePad();
-            final ok = await showAgyshaConfirm(
-              context,
-              title: Translations.t(
-                'deleteMealConfirmTitle',
-                context,
-                'Удалить приём пищи?',
-              ),
-              body: Translations.t(
-                'deleteMealConfirmBody',
-                context,
-                'Этот приём пищи будет удалён. Действие нельзя отменить.',
-              ),
-              icon: Icons.delete_outline_rounded,
-              confirmLabel: Translations.t('delete', context, 'Удалить'),
-              destructive: true,
-            );
+            final ok = await showAgyshaDeleteConfirm(context);
             if (ok == true && mounted) {
               final today = DateTime.now();
               final mDate = DateTime(

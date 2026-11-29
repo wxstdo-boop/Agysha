@@ -63,11 +63,8 @@ void main() {
     });
   });
 
-  group('перспектива 3D-наклона', () {
-    Future<double> perspectiveWhilePressed(
-      WidgetTester tester,
-      Size size,
-    ) async {
+  group('3D-наклон без мыла', () {
+    Future<Matrix4> matrixWhilePressed(WidgetTester tester, Size size) async {
       await tester.pumpWidget(
         wrap(
           Center(
@@ -95,39 +92,25 @@ void main() {
             )
             .first,
       );
-      final matrix = transform.transform.storage;
+      final matrix = transform.transform.clone();
       await gesture.up();
       await tester.pumpAndSettle();
-      return matrix[11];
+      return matrix;
     }
 
-    testWidgets(
-      'у широкой карточки перспектива умеренная — объём виден, край цел',
-      (tester) async {
-        final wide = await perspectiveWhilePressed(
-          tester,
-          const Size(300, 200),
-        );
-        // Нижняя граница: при 0.11/longest наклон на карточке 360 px
-        // вырождался в плоскую картинку и читался как «наклона нет».
-        // Верхняя: сильнее — и угол зажатия уезжает за экран.
-        expect(
-          wide.abs(),
-          inInclusiveRange(0.0010, 0.0024),
-          reason: 'перспектива обязана читаться, но не срезать край',
-        );
-      },
-    );
-
-    testWidgets('у маленькой кнопки перспектива полная — объём ощущается', (
+    testWidgets('наклон объёмный, но без projective-перспективы', (
       tester,
     ) async {
-      final small = await perspectiveWhilePressed(tester, const Size(48, 48));
-      expect(
-        small.abs(),
-        greaterThan(0.001),
-        reason: 'на кнопке 3D должно читаться, иначе нажатие плоское',
-      );
+      {
+        final matrix = await matrixWhilePressed(tester, const Size(300, 200));
+        // Перспектива (m[3][2]) заставляла Impeller растрировать текст:
+        // буквы под наклоном мылились. Аффинный наклон остаётся объёмным.
+        expect(matrix.storage[11], 0.0, reason: 'projection не нужна');
+        final tilt = matrix.entry(1, 2).abs() > matrix.entry(0, 2).abs()
+            ? matrix.entry(1, 2).abs()
+            : matrix.entry(0, 2).abs();
+        expect(tilt, greaterThan(0.03), reason: 'наклон должен читаться');
+      }
     });
   });
 
