@@ -41,9 +41,7 @@ void main() {
     );
   }
 
-  testWidgets('первое касание наклоняется кривой, а не кадром', (
-    tester,
-  ) async {
+  testWidgets('первое касание наклоняется кривой, а не кадром', (tester) async {
     await tester.pumpWidget(host(card()));
     await tester.pump();
 
@@ -132,6 +130,43 @@ void main() {
 
     await gesture.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('мелкий элемент наклоняется сильнее крупного', (tester) async {
+    Future<double> peak(Widget child) async {
+      await tester.pumpWidget(host(child));
+      await tester.pump();
+      final rect = tester.getRect(find.byType(PressScale));
+      final gesture = await tester.startGesture(
+        Offset(rect.left + rect.width * 0.8, rect.top + rect.height * 0.75),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      final value = tiltOf(tester);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      return value;
+    }
+
+    final small = await peak(
+      PressScale(
+        child: Container(
+          width: 80,
+          height: 80,
+          decoration: const BoxDecoration(color: Color(0xFF3366AA)),
+        ),
+      ),
+    );
+    final large = await peak(card());
+
+    // Квадрат «Запомнить паттерн» — 56–96 px: тот же угол на нём сдвигает
+    // углы на пару пикселей и «3D» не читается. Мелкие элементы получают
+    // надбавку (до 1.35), крупные остаются как были.
+    expect(
+      small,
+      greaterThan(large * 1.2),
+      reason: 'мелкий элемент должен наклоняться заметнее крупного',
+    );
   });
 
   testWidgets('квадраты «Запомнить паттерн» наклоняются в 3D', (tester) async {

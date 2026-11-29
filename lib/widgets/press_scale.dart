@@ -164,6 +164,17 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// в начале и в конце каждого движения пальца.
   Offset _tiltVelocity = Offset.zero;
 
+  /// Сглаженная цель наклона. Сырые координаты пальца приходят неровно
+  /// (30–240 Гц с дрожанием руки), и пружина, ведомая ими напрямую, передавала
+  /// этот дребезг в матрицу — карточка мелко «тряслась» под пальцем. Теперь
+  /// цель проходит короткий фильтр (см. [_onTiltTick]), а пружина ведёт угол
+  /// уже по сглаженной цели.
+  Offset _tiltFeed = Offset.zero;
+
+  /// Во сколько раз сильнее наклоняются МЕЛКИЕ элементы (см. [_updateTilt]):
+  /// на квадрате 80 px угол в 5° почти не читается, а на карточке — заметен.
+  double _sizeBoost = 1.0;
+
   final ValueNotifier<Offset> _tiltNotifier = ValueNotifier<Offset>(
     Offset.zero,
   );
@@ -212,7 +223,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// 1.12 вместо 0.98: сглаженный (пружинный) наклон читается деликатнее,
   /// и прежняя амплитуда «не ощущалась» — объём вернулся той же добавкой
   /// ко всем элементам сразу.
-  static const double _globalTilt = 1.12;
+  /// 1.24 вместо 1.12: пружинный наклон читался деликатнее, чем «3D», и
+  /// владелец просил объём заметнее. Максимальный угол крупной карточки
+  /// вырос ровно на эти 11%, а мелким элементам объём добавила надбавка
+  /// [_sizeBoost] — там угол на краю доходит до 1.55 от нормы.
+  static const double _globalTilt = 1.24;
 
   /// Наклон для нажатия ровно по центру, где направления от пальца нет
   /// (сдвиг от точки касания нулевой): верх элемента уходит от пальца, низ
@@ -270,21 +285,25 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           // ПЕРВОЕ касание элемента включало угол кадром — владелец видел
           // рывок. Теперь вход всегда идёт кривой, как и все следующие.
           value: 0.0,
-          // Вход — 150 мс: короткий тап (90–120 мс) успевает показать
+          // Вход — 120 мс: короткий тап (90–120 мс) успевает показать
           // наклон, а не только «мигнуть». Выход — 300 мс: карточка
           // заметно «выдыхается» в плоскость, а не щёлкает.
-          duration: const Duration(milliseconds: 150),
+          duration: const Duration(milliseconds: 120),
           reverseDuration: const Duration(milliseconds: 300),
         )..addStatusListener((status) {
           if (status != AnimationStatus.dismissed) return;
           // Наклон уже невидим (сила 0) — можно обнулить углы без рывка.
           _tilt = Offset.zero;
+          _tiltFeed = Offset.zero;
           _tiltVelocity = Offset.zero;
           _tiltNotifier.value = Offset.zero;
         });
+    // Вход — easeInOut, а НЕ easeOut: у easeOut уже первый кадр отдаёт
+    // треть пути, и карточка «прыгала» в наклон, вместо того чтобы в него
+    // въезжать. Выход — та же симметричная кривая: угол плавно истаивает.
     _tiltFadeAnim = CurvedAnimation(
       parent: _tiltFade,
-      curve: Curves.easeOutCubic,
+      curve: Curves.easeInOutCubic,
       reverseCurve: Curves.easeInOutCubic,
     );
   }
@@ -337,6 +356,15 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Порог — только для настоящих микро-иконок: у короткой реплики чата
     // высота легко меньше 20px, и раньше она оставалась совсем без отклика.
     if (size.width < 12 || size.height < 12) return;
+    // Мелкие элементы (квадраты паттерна, клавиши, чипы) наклоняются на
+    // большую долю своей нормы: угол считается от размера, и на квадрате
+    // 80 px те же 5° сдвигают углы всего на пару пикселей — «3D не видно».
+    // Крупные карточки остаются при единице, мелкие получают до 1.35.
+    final diagonal = math.sqrt(
+      size.width * size.width + size.height * size.height,
+    );
+    _sizeBoost = (170.0 / diagonal).clamp(1.0, 1.35);
+    final floorTilt = _minTilt * _sizeBoost;
     final rawNx = (pos.dx / size.width - 0.5) * 2.0;
     final rawNy = (pos.dy / size.height - 0.5) * 2.0;
     // Плюс «потяг» за пальцем от точки нажатия: кнопка отзывается наклоном
@@ -347,22 +375,22 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         ? 0.0
         : (pos.dy - start.dy) / size.height * 2.0;
     final target = Offset(
-      _softClamp(rawNx * 0.92 + dragNx * 0.45),
-      _softClamp(rawNy * 0.92 + dragNy * 0.45),
+      _softClamp(rawNx * 0.92 + dragNx * 0.45) * _sizeBoost,
+      _softClamp(rawNy * 0.92 + dragNy * 0.45) * _sizeBoost,
     );
     // Держим наклон заметным и в центре элемента (см. [_minTilt]).
     final len = target.distance;
     final Offset floored;
-    if (len >= _minTilt) {
+    if (len >= floorTilt) {
       floored = target;
     } else {
       // У самого центра направления от пальца нет: подмешиваем «вдавливание»
       // тем сильнее, чем ближе касание к середине, — иначе случайные 1–2 px
       // раздувались бы до полной амплитуды в случайную сторону.
-      final t = (len / _minTilt).clamp(0.0, 1.0);
+      final t = (len / floorTilt).clamp(0.0, 1.0);
       final dir = (target / math.max(len, 1e-6)) * t + _centerTilt * (1.0 - t);
       final dl = dir.distance;
-      floored = dl > 1e-6 ? dir * (_minTilt / dl) : _centerTilt * _minTilt;
+      floored = dl > 1e-6 ? dir * (floorTilt / dl) : _centerTilt * floorTilt;
     }
     // Мёртвая зона: дрожание руки в 1–2 px больше не дёргает карточку —
     // от этого «плясали» тексты под пальцем.
@@ -372,6 +400,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       _tiltTicker.stop();
       _tiltVelocity = Offset.zero;
       _tilt = floored;
+      _tiltFeed = floored;
       _tiltNotifier.value = _tilt;
       return;
     }
@@ -403,28 +432,37 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // мягко — без скачка на первом кадре и без обрыва в конце. Время
     // «догона» прежнее (2 / 16 ≈ 125 мс): карточка идёт за пальцем, но
     // дрожание руки сглаживается.
-    const omega = 16.0; // 1/с
-    final diff = _tiltTarget - _tilt;
+    const omega = 20.0; // 1/с
+    // Короткий фильтр цели (28 мс). Пружина получает уже сглаженную цель,
+    // поэтому мелкий дребезг пальца (1–2 px с неровной частотой событий)
+    // не пробивается в матрицу, а запаздывание фильтра незаметно.
+    final k = 1.0 - math.exp(-dt / 0.028);
+    _tiltFeed = Offset.lerp(_tiltFeed, _tiltTarget, k)!;
+    final diff = _tiltFeed - _tilt;
     final sx = criticallyDampedStep(
       value: _tilt.dx,
       velocity: _tiltVelocity.dx,
-      target: _tiltTarget.dx,
+      target: _tiltFeed.dx,
       omega: omega,
       dt: dt,
     );
     final sy = criticallyDampedStep(
       value: _tilt.dy,
       velocity: _tiltVelocity.dy,
-      target: _tiltTarget.dy,
+      target: _tiltFeed.dy,
       omega: omega,
       dt: dt,
     );
     _tilt = Offset(sx.value, sy.value);
     _tiltVelocity = Offset(sx.velocity, sy.velocity);
     // Пружина ушла в покой — тикер можно гасить, но только когда и скорость,
-    // и смещение практически нулевые: иначе остановка читалась бы кадром.
-    if (diff.distance < 0.0015 && _tiltVelocity.distance < 0.02) {
+    // и смещение к цели (а не к промежуточной сглаженной точке) практически
+    // нулевые: иначе остановка читалась бы кадром.
+    if (diff.distance < 0.0015 &&
+        _tiltVelocity.distance < 0.02 &&
+        (_tiltTarget - _tiltFeed).distance < 0.0015) {
       _tilt = _tiltTarget;
+      _tiltFeed = _tiltTarget;
       _tiltVelocity = Offset.zero;
       _tiltTicker.stop();
     }
