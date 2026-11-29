@@ -1103,6 +1103,7 @@ class UpdateService {
       if (!force) {
         final latest = await latestReleaseFromAtom();
         if (latest != null &&
+            latest.code > 0 &&
             !isNewerVersion(
               releaseName: latest.name,
               releaseCode: latest.code,

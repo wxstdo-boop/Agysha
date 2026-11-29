@@ -253,6 +253,36 @@ class _TypingTextPainter extends CustomPainter {
 
     final transforms = <RSTransform>[];
     final rects = <Rect>[];
+    // Хвост, как в старом по-буквенном варианте: при самом начале набора и
+    // самом конце стирания все буквы уже почти прозрачны. Рисуем их одним
+    // уровнем без сдвига, чтобы не плодить разные альфы на пустом месте.
+    final tail = math.min(0.45, math.max(0.06, length * _stagger + 0.02));
+    if ((!erase && progress < tail) || (erase && progress > 1.0 - tail)) {
+      final level = (fade * layout.levels).ceil().clamp(1, layout.levels);
+      for (var i = 0; i < length; i++) {
+        transforms.add(
+          RSTransform.fromComponents(
+            rotation: 0,
+            scale: 1 / layout.pixelRatio,
+            anchorX: 0,
+            anchorY: 0,
+            translateX: layout.offsets[i].dx,
+            translateY: layout.offsets[i].dy,
+          ),
+        );
+        rects.add(layout.rects[i * layout.levels + level - 1]);
+      }
+      canvas.drawAtlas(
+        layout.atlas,
+        transforms,
+        rects,
+        null,
+        null,
+        null,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      return;
+    }
     for (var i = 0; i < length; i++) {
       final local = _localProgress(i, length);
       final alpha = erase ? 1.0 - local : local;
