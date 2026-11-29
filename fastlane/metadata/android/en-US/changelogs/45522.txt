@@ -1,0 +1,1 @@
+- ✨ Импорт PackageManager: без него не собирался release-APK
