@@ -207,15 +207,17 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
     }
   }
 
-  /// Запустить первый каскад шапок ПОСЛЕ того, как вход окна пройдёт 60 %.
-  /// Если вход уже позади (данные приехали поздно) — сеем сразу.
+  /// Запустить первый каскад шапок ТОЛЬКО после того, как вход окна
+  /// закончится. Раньше волна стартовала на 60 %, её 12 custom-paint слотов
+  /// ещё дорисовывались в последних кадрах входа — это и читалось как
+  /// «тормозит в конце». Пусть окно сначала встанет, а шапки пойдут следом.
   void _seedHatsAfterEntrance(int hats) {
     void fire() {
       if (!mounted) return;
       _setHats(hats, ms: 160 + 50 * hats);
     }
 
-    const gate = 0.6;
+    const gate = 1.0;
     if (_open.value >= gate) {
       fire();
       return;
@@ -440,6 +442,11 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
 
   void _close() {
     if (_closing) return;
+    // Пока карточка гаснет, волна шапок и вход уже не нужны: их тики только
+    // перерисовывают 12 слотов и мешают уходу. Замораживаем — карточка
+    // уходит готовым растром.
+    _hatsCtrl.stop();
+    _open.stop();
     setState(() => _closing = true);
     _out.addStatusListener(_onAnimEnd);
     // Прогресс ухода растёт вперёд (0 → 1), поэтому форма задаётся обычным
@@ -466,76 +473,91 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final scrimMax = isDark ? 0.68 : 0.44;
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned.fill(
-          child: IgnorePointer(
-            // Alpha считается НАПРЯМУЮ в цвете, без FadeTransition: фейд
-            // на весь экран — это Opacity-слой через saveLayer на каждый
-            // кадр, на телефоне он и давал «дерганый» фон.
-            child: AnimatedBuilder(
-              animation: _phase,
-              builder: (context, _) => ColoredBox(
-                color: Colors.black.withValues(alpha: scrimMax * _scrimT),
+    return PopScope(
+      // Системный «назад» и свайп-жест должны уходить тем же мягким
+      // выходом, что и крестик. Раньше роут закрывался сразу, и окно
+      // исчезало кадром — без fade/scale.
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              // Alpha считается НАПРЯМУЮ в цвете, без FadeTransition: фейд
+              // на весь экран — это Opacity-слой через saveLayer на каждый
+              // кадр, на телефоне он и давал «дерганый» фон.
+              child: AnimatedBuilder(
+                animation: _phase,
+                builder: (context, _) => ColoredBox(
+                  color: Colors.black.withValues(alpha: scrimMax * _scrimT),
+                ),
               ),
             ),
           ),
-        ),
-        // Карточка: прозрачность — только по её собственным границам.
-        Positioned.fill(
-          child: Center(
-            child: AnimatedBuilder(
-              animation: _phase,
-              // Карточка передаётся как `child:`, поэтому тики `_open`/`_out`
-              // её НЕ пересобирают — меняется только обёртка. Раньше каждый
-              // кадр входа/выхода перестраивал всё дерево (иконка, 12 шапок,
-              // кнопки), и это и были 654 медленных кадра окна ивента.
-              //
-              // Форма дерева при этом ОБЯЗАНА быть неизменной. Соблазн
-              // «в покое вообще снять Opacity/Transform» стоит того, что
-              // было: последним кадром входа дерево меняет тип, Flutter
-              // перемонтирует всю карточку, и у `AnimatedSwitcher`/`_SwapText`
-              // слетают состояния — волна счётчика и перелистывание текста
-              // обнулялись на середине (владельцу это выглядело как
-              // «плавные счётчики и смены текстов пропали»).
-              // Дешёвого пути это не отменяет: Opacity при 1.0 и 0.0
-              // рисуется fast-path'ом без saveLayer (proxy_box.dart:896),
-              // а Opacity с alpha>0 сам по себе композиционный слой, то
-              // есть есть и граница перерисовки между скримом и карточкой.
-              builder: (context, child) => Opacity(
-                opacity: _fadeT,
-                child: Transform.scale(
-                  scale: _popT,
-                  child: Transform.translate(
-                    offset: Offset(0, 16 * (1 - _fadeT)),
-                    child: child,
+          // Карточка: прозрачность — только по её собственным границам.
+          Positioned.fill(
+            child: Center(
+              child: AnimatedBuilder(
+                animation: _phase,
+                // Карточка передаётся как `child:`, поэтому тики `_open`/`_out`
+                // её НЕ пересобирают — меняется только обёртка. Раньше каждый
+                // кадр входа/выхода перестраивал всё дерево (иконка, 12 шапок,
+                // кнопки), и это и были 654 медленных кадра окна ивента.
+                //
+                // Форма дерева при этом ОБЯЗАНА быть неизменной. Соблазн
+                // «в покое вообще снять Opacity/Transform» стоит того, что
+                // было: последним кадром входа дерево меняет тип, Flutter
+                // перемонтирует всю карточку, и у `AnimatedSwitcher`/`_SwapText`
+                // слетают состояния — волна счётчика и перелистывание текста
+                // обнулялись на середине (владельцу это выглядело как
+                // «плавные счётчики и смены текстов пропали»).
+                // Дешёвого пути это не отменяет: Opacity при 1.0 и 0.0
+                // рисуется fast-path'ом без saveLayer (proxy_box.dart:896),
+                // а Opacity с alpha>0 сам по себе композиционный слой, то
+                // есть есть и граница перерисовки между скримом и карточкой.
+                builder: (context, child) => Opacity(
+                  opacity: _fadeT,
+                  child: Transform.scale(
+                    scale: _popT,
+                    child: Transform.translate(
+                      offset: Offset(0, 16 * (1 - _fadeT)),
+                      child: child,
+                    ),
                   ),
                 ),
-              ),
-              // Пока грузим — скелетон, дальше карточка. Смена идёт
-              // КРОССФЕЙДОМ: раньше карточка (вместе с кнопкой «Забрать»)
-              // появлялась одним кадром поверх скелетона и читалась как
-              // «дёрнулась». Тот же мягкий ход, что у прочих окон.
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.97, end: 1).animate(anim),
-                    child: child,
+                // Пока грузим — скелетон, дальше карточка. Смена идёт
+                // КРОССФЕЙДОМ: раньше карточка (вместе с кнопкой «Забрать»)
+                // появлялась одним кадром поверх скелетона и читалась как
+                // «дёрнулась». Тот же мягкий ход, что у прочих окон.
+                // Готовый карточный слой кэшируется: на уходе меняются
+                // только opacity/scale обёртки, а 12 шапок и тени заново не
+                // растеризуются. Раньше последние кадры выхода перерисовывали
+                // всю карточку и читались рывком.
+                child: RepaintBoundary(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 300),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.97, end: 1).animate(anim),
+                        child: child,
+                      ),
+                    ),
+                    child: _loading || !NewYearEventService.isActive
+                        ? _skeleton(cs)
+                        : _card(context, cs, isDark),
                   ),
                 ),
-                child: _loading || !NewYearEventService.isActive
-                    ? _skeleton(cs)
-                    : _card(context, cs, isDark),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -1276,7 +1298,7 @@ class _GiftPainter extends CustomPainter {
 /// Прогресс: полоса + 12 слотов. Забранные шапки — цветные, остальные —
 /// плоские силуэты; последний слот — подарок. [shown] дробное, поэтому
 /// набор и сброс идут волной: слот с номером выше `shown` гаснет плавно.
-class _HatProgress extends StatelessWidget {
+class _HatProgress extends StatefulWidget {
   final double shown;
   final int total;
   final Color accent;
@@ -1289,9 +1311,46 @@ class _HatProgress extends StatelessWidget {
   });
 
   @override
+  State<_HatProgress> createState() => _HatProgressState();
+}
+
+class _HatProgressState extends State<_HatProgress> {
+  static const _fullHat = _HatPainter(
+    base: _kHatRed,
+    trim: _kHatFur,
+    detailed: true,
+  );
+  static const _fullGift = _GiftPainter(
+    base: _kHatRed,
+    ribbon: _kHatFur,
+    detailed: true,
+  );
+
+  Color? _emptyColor;
+  _HatPainter? _emptyHat;
+  _GiftPainter? _emptyGift;
+
+  /// Кисти-«силуэты» одинаковы все 12 слотов: держим их ОДНИМ экземпляром.
+  /// Раньше каждый слот получал новый painter на каждом кадре волны, и
+  /// `CustomPaint` честно перерисовывал все 12 пустых шапок — лишняя работа
+  /// ровно в тот момент, когда анимируется счётчик.
+  void _ensurePainters(Color empty) {
+    if (_emptyColor == empty) return;
+    _emptyColor = empty;
+    _emptyHat = _HatPainter(base: empty, trim: empty, detailed: false);
+    _emptyGift = _GiftPainter(base: empty, ribbon: empty, detailed: false);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final empty = cs.outlineVariant.withValues(alpha: isDark ? 0.42 : 0.55);
+    final empty = cs.outlineVariant.withValues(
+      alpha: widget.isDark ? 0.42 : 0.55,
+    );
+    _ensurePainters(empty);
+    final shown = widget.shown;
+    final total = widget.total;
+    final accent = widget.accent;
 
     Widget slot(int i, double px) {
       final isGift = i == total - 1;
@@ -1321,12 +1380,7 @@ class _HatProgress extends StatelessWidget {
                   ),
                 ),
               ),
-            CustomPaint(
-              size: size,
-              painter: isGift
-                  ? _GiftPainter(base: empty, ribbon: empty, detailed: false)
-                  : _HatPainter(base: empty, trim: empty, detailed: false),
-            ),
+            CustomPaint(size: size, painter: isGift ? _emptyGift : _emptyHat),
             if (vis > 0.001)
               Opacity(
                 opacity: vis,
@@ -1335,17 +1389,7 @@ class _HatProgress extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: CustomPaint(
                     size: size,
-                    painter: isGift
-                        ? _GiftPainter(
-                            base: _kHatRed,
-                            ribbon: _kHatFur,
-                            detailed: true,
-                          )
-                        : _HatPainter(
-                            base: _kHatRed,
-                            trim: _kHatFur,
-                            detailed: true,
-                          ),
+                    painter: isGift ? _fullGift : _fullHat,
                   ),
                 ),
               ),

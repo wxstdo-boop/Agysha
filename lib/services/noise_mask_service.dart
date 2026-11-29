@@ -7,7 +7,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:audio_session/audio_session.dart';
-import 'package:audioplayers/audioplayers.dart';
+import 'package:just_audio/just_audio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -34,8 +34,11 @@ class NoiseMaskService {
   // байт (длина петли не менялась), и проверка размера его бы не отличила —
   // человек слушал бы прежний тихий дождь после обновления. Новое имя
   // заставляет отрендерить звук заново; старый файл удаляем рядом.
-  static const String _cacheName = 'agysha_rain_loop_v2.wav';
-  static const String _legacyCacheName = 'agysha_rain_loop.wav';
+  static const String _cacheName = 'agysha_rain_loop_v3.wav';
+  static const List<String> _legacyCacheNames = [
+    'agysha_rain_loop_v2.wav',
+    'agysha_rain_loop.wav',
+  ];
 
   /// Громкость дождя. 0.95 от нормализованного пика (пик WAV — 0.90 от
   /// полной шкалы): ливень должен накрывать общежитие, а не шелестеть
@@ -117,12 +120,26 @@ class NoiseMaskService {
     _busy = true;
     try {
       final path = await _ensureFile();
-      final player = _player ??= AudioPlayer(playerId: 'agysha-noise-mask');
-      await player.setReleaseMode(ReleaseMode.loop);
+      // just_audio/ExoPlayer держит `LoopMode.one` без слышимой дырки на
+      // стыке. audioplayers на Android перезапускал трек через MediaPlayer,
+      // и каждые 20 секунд дождь «начинался» заново — это и было слышно.
+      final player = _player ??= AudioPlayer(
+        // Дождь не должен перетягивать на себя аудиофокус у будильника или
+        // музыки: он просто тихо играет в наушниках.
+        handleAudioSessionActivation: false,
+      );
+      await player.setLoopMode(LoopMode.one);
       await player.setVolume(0);
-      await player.play(DeviceFileSource(path), volume: 0);
+      await player.setFilePath(path);
+      // just_audio завершает `play()` только когда воспроизведение
+      // остановится; ждать его здесь нельзя — фейд не начался бы.
+      unawaited(
+        player.play().catchError((Object error) {
+          debugPrint('noise mask play failed: $error');
+        }),
+      );
       playing.value = true;
-      await _fadeTo(volume, const Duration(milliseconds: 1500));
+      await _fadeTo(volume, const Duration(milliseconds: 1800));
     } catch (error) {
       debugPrint('noise mask start failed: $error');
       playing.value = false;
@@ -135,7 +152,7 @@ class NoiseMaskService {
     if (!playing.value || _busy) return;
     _busy = true;
     try {
-      await _fadeTo(0, const Duration(milliseconds: 900));
+      await _fadeTo(0, const Duration(milliseconds: 1000));
       final player = _player;
       if (player != null) await player.stop();
     } catch (error) {
@@ -147,20 +164,25 @@ class NoiseMaskService {
   }
 
   /// Плавный вход и выход: дождь не должен «щёлкать» на включении и
-  /// выдёргивании наушников — громкость идёт ступенями по 40 мс.
+  /// выдёргивании наушников. Кривая не линейная: на старте громкость
+  /// поднимается медленно, а к концу — мягко догоняет цель; на затухании
+  /// наоборот, сразу отпускает и долго провожает до нуля.
   Future<void> _fadeTo(double target, Duration total) async {
     final player = _player;
     if (player == null) return;
-    const steps = 22;
+    const steps = 28;
     final stepTime = Duration(
       microseconds: (total.inMicroseconds / steps).round(),
     );
     // Текущую громкость держим сами: `AudioPlayer` её не отдаёт, а
     // затухание должно продолжаться с того места, где его прервали.
     final from = _volume;
+    final rising = target >= from;
     for (var i = 1; i <= steps; i++) {
       if (_player != player) return;
-      _volume = from + (target - from) * (i / steps);
+      final t = i / steps;
+      final eased = rising ? t * t : 1 - (1 - t) * (1 - t);
+      _volume = from + (target - from) * eased;
       await player.setVolume(_volume);
       await Future<void>.delayed(stepTime);
     }
@@ -171,9 +193,10 @@ class NoiseMaskService {
     if (cached != null && File(cached).existsSync()) return cached;
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/$_cacheName');
-    // Прежний рендер (тихий, из трёх слоёв) больше не нужен.
-    final legacy = File('${dir.path}/$_legacyCacheName');
-    if (legacy.existsSync()) {
+    // Прежние рендеры (тихий и с линейным кроссфейдом) больше не нужны.
+    for (final name in _legacyCacheNames) {
+      final legacy = File('${dir.path}/$name');
+      if (!legacy.existsSync()) continue;
       try {
         await legacy.delete();
       } catch (_) {

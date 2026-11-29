@@ -147,8 +147,14 @@ Uint8List renderRainWav({
   }
   for (var i = 0; i < fade; i++) {
     final k = fade <= 1 ? 1.0 : i / (fade - 1);
-    outL[i] = left[i] * k + left[loop + i] * (1 - k);
-    outR[i] = right[i] * k + right[loop + i] * (1 - k);
+    // Equal-power, а не линейный кроссфейд: два некоррелированных шумовых
+    // слоя при линейных весах дают провал громкости в середине (до −3 дБ),
+    // и петля раз в 20 секунд «дышала»/начиналась тише. Сумма квадратов
+    // весов здесь всегда 1, поэтому стык ровный.
+    final head = math.sqrt(k);
+    final tail = math.sqrt(1 - k);
+    outL[i] = left[i] * head + left[loop + i] * tail;
+    outR[i] = right[i] * head + right[loop + i] * tail;
   }
 
   return _encodeWav(outL, outR, gain, sampleRate);

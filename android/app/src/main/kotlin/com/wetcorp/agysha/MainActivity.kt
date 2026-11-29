@@ -1534,9 +1534,22 @@ class MainActivity : AudioServiceActivity() {
         // (через stopAlarmSound в Dart-канале).
 
         val payload = intent.getStringExtra("payload")
+        val actionId = intent.getStringExtra("actionId")
         if (!payload.isNullOrEmpty()) {
-            methodChannel?.invokeMethod("onNewAlarmPayload", payload)
-            intent.removeExtra("payload")
+            if (!actionId.isNullOrEmpty() && actionId != "dismiss") {
+                // Кнопка уведомления («Обновить» и т.п.) открыла активность:
+                // actionId обязан доехать до Dart вместе с payload. Плагин
+                // уведомлений тоже получит этот intent, но payload здесь
+                // НЕ удаляем — иначе его onDidReceiveNotificationResponse
+                // придёт с пустым payload, и нажатие молча ничего не сделает.
+                methodChannel?.invokeMethod(
+                    "onNewNotificationAction",
+                    mapOf("payload" to payload, "actionId" to actionId),
+                )
+            } else {
+                methodChannel?.invokeMethod("onNewAlarmPayload", payload)
+                intent.removeExtra("payload")
+            }
         }
         // Свайп-удаление основного уведомления (см. handleCancelAlarm):
         // в hot-режиме приходит сюда, глушим звонок/вибрацию немедленно.

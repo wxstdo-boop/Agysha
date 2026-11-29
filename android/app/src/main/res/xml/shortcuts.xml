@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Долгое нажатие на иконку Agysha: сразу открыть чат с Адой. -->
+    <shortcut
+        android:shortcutId="ada_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_ada"
+        android:shortcutShortLabel="@string/shortcut_ada_short"
+        android:shortcutLongLabel="@string/shortcut_ada_long"
+        android:shortcutDisabledMessage="@string/shortcut_ada_disabled">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.wetcorp.agysha"
+            android:targetClass="com.wetcorp.agysha.MainActivity">
+            <extra
+                android:name="agysha_open_ada_chat"
+                android:value="true" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

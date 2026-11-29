@@ -54,6 +54,30 @@ void main() {
       reason: 'загрузка обязана запускаться тем же путём, что и плашка',
     );
 
+    final mainActivity = read(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
+    );
+    expect(
+      mainActivity.contains('onNewNotificationAction'),
+      isTrue,
+      reason: 'живое приложение получает actionId через нативный канал',
+    );
+    expect(
+      mainActivity.contains('val actionId = intent.getStringExtra("actionId")'),
+      isTrue,
+      reason: 'MainActivity обязан прочитать actionId из intent',
+    );
+    expect(
+      main.contains("call.method == 'onNewNotificationAction'"),
+      isTrue,
+      reason: 'Dart должен принять payload и actionId вместе',
+    );
+    expect(
+      main.contains('_lastUpdateActionAt'),
+      isTrue,
+      reason: 'два пути одного тапа не должны запускать две загрузки',
+    );
+
     final notice = read('lib/services/update_notice.dart');
     expect(
       notice.contains('Future<void> installFromNotification(UpdateInfo info)'),

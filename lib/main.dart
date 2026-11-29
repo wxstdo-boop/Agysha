@@ -544,9 +544,35 @@ final MethodChannel _alarmPayloadChannel = const MethodChannel(
   'com.wetcorp.agysha/alarm_payload',
 );
 
+/// Действие «Обновить» из шторки приходит ДВУМЯ путями: колбэком плагина
+/// уведомлений и нативным каналом MainActivity (см. `onNewIntent`). Оба
+/// несут один payload, поэтому второй вызов в пределах пары секунд — это
+/// тот же тап, а не новое намерение. Без этого APK качался бы дважды.
+String? _lastUpdateActionPayload;
+DateTime? _lastUpdateActionAt;
+const Duration _updateActionDedupe = Duration(seconds: 3);
+
 Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
-  if (payload == null) return;
-  if (payload.startsWith('update:')) {
+  // «Позже» не открывает приложение и не должно показывать плашку.
+  if (actionId == 'dismiss') return;
+  if (actionId == 'update') {
+    final now = DateTime.now();
+    final last = _lastUpdateActionAt;
+    if (_lastUpdateActionPayload == payload &&
+        last != null &&
+        now.difference(last) < _updateActionDedupe) {
+      return;
+    }
+    _lastUpdateActionPayload = payload;
+    _lastUpdateActionAt = now;
+  }
+  // actionId может прийти без payload (например, плагин уже отдал
+  // действие отдельным колбэком). Для «Обновить» версия берётся из
+  // сохранённого выпуска, поэтому payload не обязателен.
+  final isUpdateAction =
+      actionId == 'update' || (payload?.startsWith('update:') ?? false);
+  if (!isUpdateAction && payload == null) return;
+  if (isUpdateAction) {
     // Тап по самому баннеру открывает приложение и плашку с установкой;
     // кнопка «Обновить» в шторке скачивает APK сразу, не уводя человека
     // в экран «Что нового». О версии могли сообщить раньше, поэтому
@@ -589,6 +615,7 @@ Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
     }
     return;
   }
+  if (payload == null) return;
   if (payload.startsWith('ada:')) {
     // Уведомление Ада-трекинга (утренний отчёт / вечерний разбор) —
     // открываем мини-чат с Адой, чтобы можно было продолжить диалог.
@@ -1912,6 +1939,17 @@ void _listenForAlarmPayloads() {
       final payload = call.arguments as String?;
       if (payload != null && payload.isNotEmpty) {
         await _handleNotificationTap(payload);
+      }
+    } else if (call.method == 'onNewNotificationAction') {
+      // Кнопка баннера обновления в живом приложении: MainActivity передаёт
+      // payload И actionId, иначе «Обновить» открывал бы приложение, но не
+      // начинал загрузку.
+      final args = call.arguments;
+      if (args is Map) {
+        await _handleNotificationTap(
+          args['payload'] as String?,
+          args['actionId'] as String?,
+        );
       }
     } else if (call.method == 'onBootCompleted') {
       // Телефон перезагрузился (или приложение обновилось) — система

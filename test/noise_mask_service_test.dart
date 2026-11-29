@@ -1,5 +1,6 @@
 // ignore_for_file: experimental_member_use
 
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:agysha/services/noise_mask_service.dart';
@@ -71,6 +72,34 @@ void main() {
       final meanStep = steps / (frames - 1);
       final seam = (frame(0) - frame(frames - 1)).abs();
       expect(seam, lessThan(meanStep * 5));
+    });
+
+    test('кроссфейд петли равной мощности: нет провала в середине', () {
+      // Петля 4 с, вплавление 1 с: 8 окон по 0.125 с покрывают кроссфейд.
+      // При линейном кроссфейде середина проседает почти на 3 дБ — дождь
+      // раз в петлю «нырял». Equal-power держит RMS ровным.
+      final bytes = renderRainWav(sampleRate: 8000, seconds: 4, fadeSeconds: 1);
+      final pcm = Int16List.sublistView(bytes, 44);
+      final frames = pcm.length ~/ 2;
+      final window = frames ~/ 32;
+      double rms(int start) {
+        var sum = 0.0;
+        for (var i = start; i < start + window; i++) {
+          final v = pcm[i * 2] / 32768.0;
+          sum += v * v;
+        }
+        return math.sqrt(sum / window);
+      }
+
+      final values = <double>[for (var i = 0; i < 8; i++) rms(i * window)];
+      final mean = values.reduce((a, b) => a + b) / values.length;
+      final min = values.reduce(math.min);
+      expect(mean, greaterThan(0.001));
+      expect(
+        min,
+        greaterThan(mean * 0.8),
+        reason: 'в середине кроссфейда не должно быть слышимого провала',
+      );
     });
 
     test('положительный запас: стерео-каналы не идентичны', () {
