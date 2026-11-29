@@ -882,6 +882,8 @@ const Map<String, String> _fr = {
       'Le paiement via Ozon arrive très bientôt — restez à l’affût !',
   'supportOzonSubtitle': 'Méthode de soutien principale',
   'supportBoostySubtitle': 'Don unique ou abonnement',
+  'supportTbankSubtitle': 'Virement instantané',
+  'supportTelegramSubtitle': 'Écrire à l’auteur',
   'support': 'Offrir un café',
   'rcNotificationTitle': 'Test de réalité',
   'appMisasoc': 'Misasoc',
@@ -1275,5 +1277,6 @@ const Map<String, String> _fr = {
   'debugErrorsCritical': 'critique',
   'debugErrorsNoStack': 'Sans trace',
   'debugSystemSubtitle': 'Appareil, versions, mémoire et FPS en direct',
-  'debugChecksSubtitle': 'Stockage, données, notifications, traductions, horloge',
+  'debugChecksSubtitle':
+      'Stockage, données, notifications, traductions, horloge',
 };

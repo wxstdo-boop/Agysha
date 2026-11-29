@@ -38,6 +38,8 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   late AnimationController _controller;
   late final Animation<double> _nameOpacity;
   late final Animation<double> _badgeOpacity;
+  late final Animation<Offset> _nameShift;
+  late final Animation<Offset> _badgeShift;
   bool _hidden = false;
 
   @override
@@ -79,6 +81,45 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         TweenSequenceItem(tween: ConstantTween<double>(0), weight: 56),
       ]),
     );
+    // Лёгкая вертикальная передача: имя поднимается с нижней позиции, бейдж
+    // уходит вверх. Смещение — доли высоты самого слоя (2–3 px), поэтому
+    // движение читается, но не выглядит «прыжком»; масштаба нет, чтобы
+    // глифы не мылились.
+    _nameShift = _controller.drive(
+      TweenSequence<Offset>([
+        TweenSequenceItem(
+          tween: ConstantTween<Offset>(const Offset(0, 0.08)),
+          weight: 32,
+        ),
+        TweenSequenceItem(
+          tween: Tween<Offset>(
+            begin: const Offset(0, 0.08),
+            end: Offset.zero,
+          ).chain(CurveTween(curve: Curves.easeOutCubic)),
+          weight: 52,
+        ),
+        TweenSequenceItem(
+          tween: ConstantTween<Offset>(Offset.zero),
+          weight: 16,
+        ),
+      ]),
+    );
+    _badgeShift = _controller.drive(
+      TweenSequence<Offset>([
+        TweenSequenceItem(tween: ConstantTween<Offset>(Offset.zero), weight: 4),
+        TweenSequenceItem(
+          tween: Tween<Offset>(
+            begin: Offset.zero,
+            end: const Offset(0, -0.14),
+          ).chain(CurveTween(curve: Curves.easeInCubic)),
+          weight: 40,
+        ),
+        TweenSequenceItem(
+          tween: ConstantTween<Offset>(const Offset(0, -0.14)),
+          weight: 56,
+        ),
+      ]),
+    );
   }
 
   @override
@@ -118,6 +159,8 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         child: _ClassifiedReveal(
           nameOpacity: _nameOpacity,
           badgeOpacity: _badgeOpacity,
+          nameShift: _nameShift,
+          badgeShift: _badgeShift,
           visibleChild: FittedBox(
             fit: BoxFit.scaleDown,
             child: AnimatedBuilder(
@@ -129,18 +172,25 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
                 // чтобы шапка не оставалась пустой у нового пользователя.
                 final name = ProfileService().displayName;
                 final title = name.isNotEmpty ? name : 'Agysha';
-                // Смена имени — плавная: кросс-фейд со лёгким «проявлением»,
-                // а не мгновенная подмена текста. Заметно медленнее обычного —
-                // читается как мягкое перетекание.
+                // Смена имени — плавная: кросс-фейд со сдвигом, а не
+                // мгновенная подмена текста. Масштаба здесь НЕТ: он заставлял
+                // GPU фильтровать буквы, и при смене на «Classified»/обратно
+                // заголовок расплывался. Глифы остаются растром в своём слое.
                 return AnimatedSwitcher(
                   duration: const Duration(milliseconds: 520),
                   switchInCurve: Curves.easeOutCubic,
                   switchOutCurve: Curves.easeInCubic,
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
-                    child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.94, end: 1).animate(anim),
-                      child: child,
+                    child: SlideTransition(
+                      position:
+                          Tween<Offset>(
+                                begin: const Offset(0, 0.06),
+                                end: Offset.zero,
+                              )
+                              .chain(CurveTween(curve: Curves.easeOutCubic))
+                              .animate(anim),
+                      child: RepaintBoundary(child: child),
                     ),
                   ),
                   child: _TitleWithDot(
@@ -169,11 +219,15 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
 class _ClassifiedReveal extends StatelessWidget {
   final Animation<double> nameOpacity;
   final Animation<double> badgeOpacity;
+  final Animation<Offset> nameShift;
+  final Animation<Offset> badgeShift;
   final Widget visibleChild;
 
   const _ClassifiedReveal({
     required this.nameOpacity,
     required this.badgeOpacity,
+    required this.nameShift,
+    required this.badgeShift,
     required this.visibleChild,
   });
 
@@ -184,21 +238,29 @@ class _ClassifiedReveal extends StatelessWidget {
       children: [
         // Текст растрируется в СВОЁМ слое и только один раз: прозрачность
         // гасит готовый растр, а не перерисовывает глифы каждый кадр.
-        // Масштаба здесь нет сознательно — он заставлял GPU фильтровать
-        // буквы и в середине перехода они «мылились».
-        FadeTransition(
-          key: const ValueKey('classified_name_fade'),
-          opacity: nameOpacity,
-          child: RepaintBoundary(child: visibleChild),
+        // Сдвиг не масштабирует буквы — растр лишь переносится на 2–3 px,
+        // поэтому глифы остаются чёткими.
+        SlideTransition(
+          key: const ValueKey('classified_name_shift'),
+          position: nameShift,
+          child: FadeTransition(
+            key: const ValueKey('classified_name_fade'),
+            opacity: nameOpacity,
+            child: RepaintBoundary(child: visibleChild),
+          ),
         ),
         // Бейдж живёт в дереве всегда (при нулевой прозрачности) — он
         // держит ширину будущего состояния. Иначе у короткого имени шапка
         // на переходе расширялась бы под бейдж и кружок онлайна прыгал.
-        FadeTransition(
-          key: const ValueKey('classified_badge_fade'),
-          opacity: badgeOpacity,
-          child: const RepaintBoundary(
-            child: IgnorePointer(child: _ClassifiedBadge()),
+        SlideTransition(
+          key: const ValueKey('classified_badge_shift'),
+          position: badgeShift,
+          child: FadeTransition(
+            key: const ValueKey('classified_badge_fade'),
+            opacity: badgeOpacity,
+            child: const RepaintBoundary(
+              child: IgnorePointer(child: _ClassifiedBadge()),
+            ),
           ),
         ),
       ],

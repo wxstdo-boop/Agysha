@@ -38,6 +38,12 @@ class MusicService extends ChangeNotifier {
       // следующий трек подборки, хотя на кнопке горел «повтор одного».
       final playing =
           state.playing && state.processingState != ProcessingState.completed;
+      // Пока источник только загружается, плеер успевает прислать
+      // `playing: false` (loading/idle) — это НЕ пауза. Если принять его за
+      // паузу, оптимистично показанный «пауза»-значок откатывается, человек
+      // жмёт второй раз и только тогда слышит трек. Ждём настоящий старт.
+      if (playing) _starting = false;
+      if (_starting && !playing) return;
       if (playing != _playing) {
         _playing = playing;
         notifyListeners();
@@ -57,6 +63,7 @@ class MusicService extends ChangeNotifier {
       }
     });
     _player.errorStream.listen((_) {
+      _starting = false;
       _playing = false;
       notifyListeners();
     });
@@ -67,7 +74,12 @@ class MusicService extends ChangeNotifier {
     _player.processingStateStream.listen((state) {
       // `idle` бывает и в момент, когда мы сами только заводим источник
       // (плеер ещё не поднялся) — тогда трек уже выбран и его не трогаем.
-      if (state != ProcessingState.idle || _path == null || _playing) return;
+      if (state != ProcessingState.idle ||
+          _path == null ||
+          _playing ||
+          _starting) {
+        return;
+      }
       _path = null;
       _playlist = const [];
       _sourceSig = '';
@@ -99,6 +111,11 @@ class MusicService extends ChangeNotifier {
   );
 
   bool _playing = false;
+
+  /// Идёт запуск/возобновление: источник ещё грузится, и промежуточный
+  /// `playing: false` от плеера нельзя показывать как паузу.
+  bool _starting = false;
+
   String? _path;
 
   /// Режим очереди: как вести себя после завершения текущего трека.
@@ -303,6 +320,7 @@ class MusicService extends ChangeNotifier {
     // Состояние и иконка меняются СРАЗУ, фейд идёт следом — тап по «плей»
     // отзывается мгновенно, а не через полсекунды.
     _playing = true;
+    _starting = true;
     _path = path;
     notifyListeners();
     // Без разрешения на уведомления (Android 13+) система молча не
@@ -335,11 +353,17 @@ class MusicService extends ChangeNotifier {
       _playing = false;
       notifyListeners();
       return false;
+    } finally {
+      _starting = false;
     }
   }
 
   /// Переключить воспроизведение для трека по пути.
   Future<bool> toggle(String path) async {
+    // Первый тап уже запускает загрузку источника. Повторный тап по тому же
+    // треку в это окно НЕ должен превращаться в «паузу»: человек не успевал
+    // услышать звук и жал ещё раз — получалось «надо нажать дважды».
+    if (_starting && _path == path) return true;
     if (_playing && _path == path) {
       await pause();
       return true;
@@ -347,6 +371,7 @@ class MusicService extends ChangeNotifier {
     // Тот же трек, но на паузе — продолжаем с места, без перезагрузки.
     if (!_playing && _path == path && _player.audioSource != null) {
       _playing = true;
+      _starting = true;
       notifyListeners();
       try {
         _level = 0;
@@ -358,6 +383,8 @@ class MusicService extends ChangeNotifier {
         _playing = false;
         notifyListeners();
         return false;
+      } finally {
+        _starting = false;
       }
     }
     return play(path);
@@ -366,6 +393,7 @@ class MusicService extends ChangeNotifier {
   /// Пауза без потери позиции: громкость мягко уходит в ноль, и только потом
   /// плеер встаёт на паузу. Повторный [toggle] продолжит с того же места.
   Future<void> pause() async {
+    _starting = false;
     _playing = false;
     notifyListeners();
     final faded = await _ramp(_level, 0, over: _fadeOut);
@@ -391,6 +419,7 @@ class MusicService extends ChangeNotifier {
   /// треку), а остановка должна стереть его вместе с плеером: иначе в
   /// шторке висит трек, которого уже нет ни в подборке, ни на диске.
   Future<void> stop() async {
+    _starting = false;
     _playing = false;
     _path = null;
     // Очередь отпускаем сразу: после остановки индекс в уведомлении не

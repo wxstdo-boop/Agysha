@@ -624,4 +624,28 @@ void main() {
     expect(Haptics.enabled, wasHaptics);
     expect(Sounds.enabled, wasSounds);
   });
+
+  testWidgets('поддержка: T-Bank и Telegram стоят после Boosty', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    final scrollable = find.byType(Scrollable).first;
+    final support = find.text('Угостить кофе');
+    await revealInSettings(tester, support, scrollable);
+    await tester.tap(support);
+    await tester.pump(const Duration(milliseconds: 450));
+
+    expect(find.text('Boosty'), findsOneWidget);
+    expect(find.text('T-Bank'), findsOneWidget);
+    expect(find.text('Telegram'), findsOneWidget);
+    expect(find.text('Перевод по СБП'), findsOneWidget);
+    expect(find.text('Написать автору'), findsOneWidget);
+
+    final yBoosty = tester.getTopLeft(find.text('Boosty')).dy;
+    final yTbank = tester.getTopLeft(find.text('T-Bank')).dy;
+    final yTelegram = tester.getTopLeft(find.text('Telegram')).dy;
+    expect(yBoosty, lessThan(yTbank));
+    expect(yTbank, lessThan(yTelegram));
+    expect(tester.takeException(), isNull);
+  });
 }

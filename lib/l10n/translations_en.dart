@@ -853,6 +853,8 @@ const Map<String, String> _en = {
   'supportSoonToast': 'Ozon support is on its way — coming very soon!',
   'supportOzonSubtitle': 'Main support method',
   'supportBoostySubtitle': 'One-time donation or subscription',
+  'supportTbankSubtitle': 'Instant transfer',
+  'supportTelegramSubtitle': 'Message the author',
   'support': 'Buy me a coffee',
   'rcNotificationTitle': 'Reality Check',
   'appMisasoc': 'Misasoc',

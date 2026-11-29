@@ -77,11 +77,14 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
   }
 
   Future<void> _load({bool force = false}) async {
-    if (force && mounted) setState(() => _loading = true);
     final fetched = await UpdateService.instance.fetchChangelog(force: force);
     if (!mounted) return;
     setState(() {
-      _entries = fetched;
+      // Обновление поверх уже показанного списка не должно подменять его
+      // скелетоном: смена целой страницы на «пустую» и обратно читалась как
+      // вязкое расплывание. Список остаётся на месте, пока не придут новые
+      // данные; при ошибке — тоже остаётся старый, а не экран «нет связи».
+      if (fetched != null) _entries = fetched;
       _loading = false;
     });
   }
@@ -127,13 +130,11 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
               // первый кадр экрана и «съедало» память. ListView.builder строит
               // только видимое + запас, поэтому открытие остаётся мгновенным.
               : ListView.builder(
-                  // Ключ зависит от содержимого: когда список обновляется
-                  // (refresh или новый релиз), AnimatedSwitcher кросс-фейдит
-                  // старый и новый списки, а не подменяет их одним кадром.
-                  key: ValueKey(
-                    'changelog_list_${entries.length}_'
-                    '${entries.isEmpty ? '' : entries.first.version}',
-                  ),
+                  // Ключ постоянный: обновление списка (pull-to-refresh или
+                  // новый релиз) меняет его НА МЕСТЕ. Раньше ключ считался от
+                  // содержимого, поэтому AnimatedSwitcher кросс-фейдил два
+                  // целых списка — текст двоился и «расплывался».
+                  key: const ValueKey('changelog_list'),
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(Spacing.md),
                   // Индекс 0 — плашка-заголовок, дальше — карточки релизов.
@@ -171,69 +172,81 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
   }
 
   Widget _buildHeader(ThemeData theme, int totalReleases, int shownReleases) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(Spacing.lg),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            theme.colorScheme.primaryContainer,
-            theme.colorScheme.primaryContainer.withValues(alpha: 0.6),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+    return PressScale(
+      key: const ValueKey('changelog_developing_card'),
+      // Плашка «Как развивается приложение» живёт в одном языке с
+      // карточками релизов: мягкое уменьшение под пальцем и тот же
+      // тактильный 3D-наклон, а не «мёртвая» цветная плашка.
+      pressedScale: 0.975,
+      duration: const Duration(milliseconds: 480),
+      releaseDuration: const Duration(milliseconds: 560),
+      curve: Curves.easeOutCubic,
+      pressedOpacity: 0.96,
+      maxTiltAngle: 0.12,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(Spacing.lg),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              theme.colorScheme.primaryContainer,
+              theme.colorScheme.primaryContainer.withValues(alpha: 0.6),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(Radii.lg),
         ),
-        borderRadius: BorderRadius.circular(Radii.lg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Заголовок плашки — сразу «Как развивается приложение» (без
-          // отдельной строки «Список изменений»), а под ним мелким текстом
-          // план работ. В конце заголовка — красное сердечко: приложение
-          // растёт «с любовью», тем же тёплым акцентом, что и свежий релиз.
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: Translations.t(
-                    'patchDeveloping',
-                    context,
-                    'How the app is developing',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Заголовок плашки — сразу «Как развивается приложение» (без
+            // отдельной строки «Список изменений»), а под ним мелким текстом
+            // план работ. В конце заголовка — красное сердечко: приложение
+            // растёт «с любовью», тем же тёплым акцентом, что и свежий релиз.
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: Translations.t(
+                      'patchDeveloping',
+                      context,
+                      'How the app is developing',
+                    ),
                   ),
-                ),
-                const TextSpan(text: '  '),
-                const TextSpan(
-                  text: '\u2764',
-                  style: TextStyle(color: BrandColors.freshRed),
-                ),
-              ],
-            ),
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: theme.colorScheme.onPrimaryContainer,
-              fontWeight: Weights.bold,
-            ),
-          ),
-          const SizedBox(height: Spacing.xxs),
-          Text(
-            widget.detailed
-                // В подробном режиме плашка — счётчик, а не лирика: сразу
-                // видно, сколько релизов подтянулось и сколько показано.
-                ? '${Translations.t('changelogDetailedHint', context, 'Все выпуски и все пункты без купюр')} · '
-                      '$shownReleases/$totalReleases'
-                : Translations.t(
-                    'patchRoadmap',
-                    context,
-                    'Minor tweaks, PR in 2027',
+                  const TextSpan(text: '  '),
+                  const TextSpan(
+                    text: '\u2764',
+                    style: TextStyle(color: BrandColors.freshRed),
                   ),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onPrimaryContainer.withValues(
-                alpha: 0.86,
+                ],
               ),
-              fontStyle: FontStyle.italic,
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onPrimaryContainer,
+                fontWeight: Weights.bold,
+              ),
             ),
-          ),
-        ],
+            const SizedBox(height: Spacing.xxs),
+            Text(
+              widget.detailed
+                  // В подробном режиме плашка — счётчик, а не лирика: сразу
+                  // видно, сколько релизов подтянулось и сколько показано.
+                  ? '${Translations.t('changelogDetailedHint', context, 'Все выпуски и все пункты без купюр')} · '
+                        '$shownReleases/$totalReleases'
+                  : Translations.t(
+                      'patchRoadmap',
+                      context,
+                      'Minor tweaks, PR in 2027',
+                    ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onPrimaryContainer.withValues(
+                  alpha: 0.86,
+                ),
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

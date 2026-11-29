@@ -858,6 +858,8 @@ const Map<String, String> _ru = {
   'supportSoonToast': 'Оплата через Ozon уже на подходе — совсем скоро!',
   'supportOzonSubtitle': 'Основной метод поддержки',
   'supportBoostySubtitle': 'Разовый донат или подписка',
+  'supportTbankSubtitle': 'Перевод по СБП',
+  'supportTelegramSubtitle': 'Написать автору',
   'support': 'Угостить кофе',
   'rcNotificationTitle': 'Проверка реальности',
   'appMisasoc': 'Misasoc',
