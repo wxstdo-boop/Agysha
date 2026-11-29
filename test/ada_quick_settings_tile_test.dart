@@ -31,12 +31,20 @@ void main() {
       block.contains('android.service.quicksettings.action.QS_TILE'),
       isTrue,
     );
-    expect(block.contains('android:icon="@drawable/ic_tile_ada"'), isTrue);
+    // Один значок на плитку и ярлык: в шторке и в меню долгого нажатия
+    // должна стоять одна и та же искра.
+    expect(block.contains('android:icon="@drawable/ic_ada"'), isTrue);
+    expect(
+      read('android/app/src/main/res/xml/shortcuts.xml'),
+      contains('android:icon="@drawable/ic_ada"'),
+    );
+    expect(File('android/app/src/main/res/drawable/ic_shortcut_ada.xml').existsSync(), isFalse);
+    expect(File('android/app/src/main/res/drawable/ic_tile_ada.xml').existsSync(), isFalse);
     expect(block.contains('android:label="@string/ada_tile_label"'), isTrue);
   });
 
   test('иконка и подпись плитки существуют', () {
-    expect(File('android/app/src/main/res/drawable/ic_tile_ada.xml').existsSync(), isTrue);
+    expect(File('android/app/src/main/res/drawable/ic_ada.xml').existsSync(), isTrue);
     expect(
       read('android/app/src/main/res/values/strings.xml'),
       contains('<string name="ada_tile_label">Ада</string>'),

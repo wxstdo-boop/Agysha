@@ -4,7 +4,7 @@
     <shortcut
         android:shortcutId="ada_chat"
         android:enabled="true"
-        android:icon="@drawable/ic_shortcut_ada"
+        android:icon="@drawable/ic_ada"
         android:shortcutShortLabel="@string/shortcut_ada_short"
         android:shortcutLongLabel="@string/shortcut_ada_long"
         android:shortcutDisabledMessage="@string/shortcut_ada_disabled">

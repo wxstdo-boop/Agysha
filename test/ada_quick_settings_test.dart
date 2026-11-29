@@ -24,7 +24,7 @@ void main() {
       manifest.contains('android.permission.BIND_QUICK_SETTINGS_TILE'),
       isTrue,
     );
-    expect(manifest.contains('@drawable/ic_tile_ada'), isTrue);
+    expect(manifest.contains('@drawable/ic_ada'), isTrue);
     expect(manifest.contains('@string/ada_tile_label'), isTrue);
   });
 
@@ -48,22 +48,34 @@ void main() {
     );
   });
 
-  test('значки ярлыка и плитки — векторные и с лицом Ады', () {
-    final shortcut = read(
-      'android/app/src/main/res/drawable/ic_shortcut_ada.xml',
-    );
-    expect(shortcut.contains('<vector'), isTrue);
-    expect(shortcut.contains('#E0192F'), isTrue);
-    expect(shortcut.contains('strokeLineCap="round"'), isTrue);
-
-    final tile = read('android/app/src/main/res/drawable/ic_tile_ada.xml');
-    expect(tile.contains('<vector'), isTrue);
+  test('значок Ады один на ярлык и плитку — фирменная искра с глазами', () {
+    // Требование: в шторке должна стоять та же Ада, что и в меню долгого
+    // нажатия, поэтому значок ровно один — [ic_ada].
+    final icon = read('android/app/src/main/res/drawable/ic_ada.xml');
+    expect(icon.contains('<vector'), isTrue);
+    expect(icon.contains('FB5C8C'), isTrue, reason: 'фирменный градиент Ады');
     expect(
-      tile.contains('fillType="evenOdd"'),
+      icon.contains('fillType="evenOdd"'),
       isTrue,
       reason:
-          'глаза и улыбка должны быть прозрачными окнами, а не белым '
-          'поверх белого',
+          'глазки должны быть прозрачными окнами, а не заливкой поверх '
+          'заливки: SystemUI красит плитку в один цвет',
+    );
+
+    final shortcuts = read('android/app/src/main/res/xml/shortcuts.xml');
+    expect(shortcuts.contains('android:icon="@drawable/ic_ada"'), isTrue);
+    expect(
+      read('android/app/src/main/AndroidManifest.xml')
+          .contains('android:icon="@drawable/ic_ada"'),
+      isTrue,
+    );
+    expect(
+      File('android/app/src/main/res/drawable/ic_shortcut_ada.xml').existsSync(),
+      isFalse,
+    );
+    expect(
+      File('android/app/src/main/res/drawable/ic_tile_ada.xml').existsSync(),
+      isFalse,
     );
   });
 
@@ -101,14 +113,19 @@ void main() {
     }
   });
 
-  test('вход по ярлыку/плитке ждёт разблокировки и Home', () {
+  test('вход по ярлыку/плитке открывает Аду поверх PIN, но не поверх сплэша', () {
     final main = read('lib/main.dart');
     expect(main.contains('bool _pendingAdaOpen'), isTrue);
     expect(main.contains('bool _homeReady'), isTrue);
     expect(
-      main.contains('if (aiLockScreenVisible.value || !_homeReady)'),
+      main.contains('final overLock = aiLockScreenVisible.value;'),
       isTrue,
-      reason: 'чат нельзя открывать поверх PIN или сплэша',
+      reason: 'PIN не повод откладывать вход',
+    );
+    expect(
+      main.contains('if (!force && !overLock && !_homeReady)'),
+      isTrue,
+      reason: 'сплэш и первый кадр Home по-прежнему ждут',
     );
     expect(main.contains('_flushPendingAda();'), isTrue);
     expect(

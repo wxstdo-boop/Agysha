@@ -326,6 +326,10 @@ void cycleAdaAvatar() {
   writeAdaSyncState(avatar: best);
 }
 
+/// Чат Ады сейчас на экране. Нужен навигации: экран PIN заменяет весь
+/// стек маршрутов и сносит открытый лист, а чат после этого надо вернуть.
+bool get aiGuideChatOpen => _activeChats > 0;
+
 /// Открывает мини-чат Ады снизу экрана.
 Future<void> showAiGuideChat(BuildContext context) {
   // Быстрые повторные тапы по значку Ады не должны дёргать окно туда-сюда:

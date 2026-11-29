@@ -15,6 +15,8 @@ void main() {
     final shortcuts = read('android/app/src/main/res/xml/shortcuts.xml');
     expect(shortcuts.contains('android:shortcutId="ada_chat"'), isTrue);
     expect(shortcuts.contains('@string/shortcut_ada_short'), isTrue);
+    // Значок Ады — фирменная розовая искра, общая с плиткой в шторке.
+    expect(shortcuts.contains('android:icon="@drawable/ic_ada"'), isTrue);
     expect(
       shortcuts.contains('android:name="agysha_open_ada_chat"'),
       isTrue,

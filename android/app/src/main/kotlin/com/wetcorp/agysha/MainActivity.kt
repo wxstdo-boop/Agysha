@@ -54,17 +54,69 @@ class MainActivity : AudioServiceActivity() {
     // её принять, и без этого флага чат не открывался вообще.
     private var pendingOpenAdaChat = false
 
+    /** Extra ярлыка долгого нажатия и плитки в шторке (см. shortcuts.xml). */
+    private val EXTRA_OPEN_ADA_CHAT = "agysha_open_ada_chat"
+
+    /** Окно висит над ключгейрдом ради чата Ады — снимаем, когда ушли в фон. */
+    private var adaOverLock = false
+
     /** Задачу убрали из недавних — Dart должен подняться заново (см. onDestroy). */
     private var taskClosedAfterDestroy = false
 
     private fun captureOpenAdaChat(intent: Intent?) {
         if (intent == null) return
-        if (!intent.getBooleanExtra("agysha_open_ada_chat", false)) return
-        intent.removeExtra("agysha_open_ada_chat")
+        if (!intent.getBooleanExtra(EXTRA_OPEN_ADA_CHAT, false)) return
+        intent.removeExtra(EXTRA_OPEN_ADA_CHAT)
         pendingOpenAdaChat = true
         // Приложение уже на экране — команду можно отдать сразу. Если Dart
         // ещё не слушает канал, флаг останется и его заберут при старте.
         launchChannel?.invokeMethod("open_ada_chat", null)
+    }
+
+    /**
+     * Ярлык и плитка Ады открывают чат ПОВЕРХ PIN-экрана телефона.
+     *
+     * Без этого окно приложения показывается только после разблокировки:
+     * человек жмёт «Ада», видит набор PIN и решает, что ярлык не работает.
+     * `setShowWhenLocked` разрешает окну висеть над ключгейрдом и получать
+     * касания, `setTurnScreenOn` зажигает экран, если телефон лежал с
+     * погасшим. Ключгейрд при этом НЕ снимаем (в отличие от будильника) —
+     * PIN остаётся за чатом, и после закрытия чата человек снова видит
+     * блокировку. Экран не удерживаем: чат не должен жечь батарею.
+     *
+     * На Android 8.1+ это методы окна, ниже — старые флаги LayoutParams:
+     * манифестные атрибуты тут не годятся, потому что действуют не на всех
+     * OEM-прошивках и не при переиспользовании уже созданной активности.
+     */
+    private fun applyAdaWindowFlags() {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ADA_CHAT, false) != true) return
+        adaOverLock = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON,
+            )
+        }
+    }
+
+    /**
+     * Флаг «поверх ключгейрда» живёт ровно один показ чата. Ушли в фон или
+     * погасили экран — возвращаем обычное поведение, иначе приложение так и
+     * висело бы над блокировкой до следующего запуска. Будильник это не
+     * задевает: у него свой флаг и своё снятие (см. clearAlarmWakeFlags).
+     */
+    override fun onStop() {
+        super.onStop()
+        if (!adaOverLock) return
+        adaOverLock = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(false)
+            setTurnScreenOn(false)
+        }
     }
 
     /**
@@ -100,6 +152,9 @@ class MainActivity : AudioServiceActivity() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         applyAlarmWindowFlags()
+        // Ярлык/плитка Ады: чат обязан висеть над PIN-экраном телефона.
+        // Читаем extra до captureOpenAdaChat — тот её удаляет.
+        applyAdaWindowFlags()
         // FIX (swipe не глушит звонок): удаление основного уведомления
         // будильника приходит через deleteIntent (см.
         // AlarmReceiver.showNotification) как Intent с action CANCEL_ALARM.
@@ -1640,13 +1695,15 @@ class MainActivity : AudioServiceActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // Активность уже жива (приложение было на экране) — флаги
+        // «поверх блокировки / не гасить экран» нужно ставить заново,
+        // в onCreate они уже не попадут. Сначала флаги (им нужна ещё
+        // не тронутая метка Ады), потом разбор extra.
+        applyAlarmWindowFlags()
+        applyAdaWindowFlags()
         // Приложение было в памяти: пузырь просит открыть чат Ады.
         captureOpenAdaChat(intent)
         captureUpdateAction(intent)
-        // Активность уже жива (приложение было на экране) — флаги
-        // «поверх блокировки / не гасить экран» нужно ставить заново,
-        // в onCreate они уже не попадут.
-        applyAlarmWindowFlags()
 
         // Уведомления НЕ отменяем здесь — fullScreenIntent только что
         // открыл приложение и убийство нотификации закроет WakeTaskScreen.
