@@ -111,6 +111,12 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   bool _appActive = true;
   final _MotionLifecycleObserver _lifeObserver = _MotionLifecycleObserver();
 
+  /// Что крутилось ДО ухода в фон. На возврате запускаем только эти
+  /// контроллеры: `_applyMotion` без фильтра поднимал и те, что были
+  /// остановлены намеренно (пауза музыки, погашенный оверлей), и после
+  /// каждого возврата оживало больше декора, чем нужно.
+  final Set<AnimationController> _pausedByLifecycle = <AnimationController>{};
+
   /// Виден ли виджет по [TickerMode].
   ///
   /// Вечные циклы идут через [AmbientVsync]/[FpsCapVsync], а те создают СВОЙ
@@ -147,8 +153,14 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
       // Часы декора после простоя гасятся; возврат в приложение — такой же
       // сигнал, как касание, иначе циклы останутся стоять до первого тапа.
       pokeDecorClock();
+      _applyMotion(onlyPaused: true);
+      _pausedByLifecycle.clear();
+    } else {
+      _pausedByLifecycle
+        ..clear()
+        ..addAll(_motionCtrls.where((c) => c.isAnimating));
+      _applyMotion();
     }
-    _applyMotion();
   }
 
   void _ensureMotionListener() {
@@ -191,14 +203,15 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   @protected
   void onMotionChanged() {}
 
-  void _applyMotion() {
+  void _applyMotion({bool onlyPaused = false}) {
     if (!mounted) return;
     final frozen = motionPaused;
     for (var i = 0; i < _motionCtrls.length; i++) {
       final c = _motionCtrls[i];
       if (frozen) {
         c.stop();
-      } else if (!c.isAnimating) {
+      } else if (!c.isAnimating &&
+          (!onlyPaused || _pausedByLifecycle.contains(c))) {
         c.repeat(reverse: _motionReverse[i]);
       }
     }
