@@ -9,6 +9,7 @@ import '../services/profile_service.dart';
 import '../utils/design_tokens.dart';
 import 'online_dot.dart';
 import 'press_scale.dart';
+import 'typing_text.dart';
 
 /// Заголовок шапки главного экрана: «Agysha» или короткое имя юзера.
 ///
@@ -20,12 +21,12 @@ import 'press_scale.dart';
 /// Имя в профиле можно сменить на лету: заголовок меняется плавным
 /// кросс-фейдом со сдвигом, без масштаба — глифы не расплываются.
 ///
-/// Тап по заголовку прячет имя: поперёк шапки плавно проходит
-/// полупрозрачная стеклянная полоса, под её полным покрытием имя сменяется
-/// бейджем `CLASSIFIED`, и полоса так же мягко уходит. Повторный тап
-/// возвращает имя. Состояние живёт в prefs (`title_blurred`), поэтому
-/// переживает перезапуск. Частые тапы не смешивают надписи: видимым всегда
-/// остаётся ровно один слой, а полоса лишь ведёт переход.
+/// Тап по заголовку прячет имя ПО БУКВАМ: буквы гаснут справа налево и
+/// мягко уезжают влево, затем так же набирается `CLASSIFIED`. Повторный тап
+/// стирает бейдж и набирает имя обратно — тем же темпом, что и в полях
+/// ввода. Состояние живёт в prefs (`title_blurred`), поэтому переживает
+/// перезапуск. Частые тапы не смешивают надписи: пока имя не стёрто, бейдж
+/// ещё не начинает появляться.
 class AnimatedBlurTitle extends StatefulWidget {
   /// Тап по кружку онлайна — открыть профиль.
   final VoidCallback? onOnlineTap;
@@ -38,11 +39,13 @@ class AnimatedBlurTitle extends StatefulWidget {
 
 class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     with SingleTickerProviderStateMixin {
-  static const Duration _veilMotion = Duration(milliseconds: 620);
+  /// Стирание 420 мс + набор 220 мс — те же длительности, что у
+  /// `SmoothTyping` в полях ввода.
+  static const Duration _letterMotion = Duration(milliseconds: 640);
 
   /// 0 — видно имя, 1 — виден бейдж `CLASSIFIED`. Одно числовое состояние:
-  /// при частых тапах полоса просто разворачивается обратно, и два слоя
-  /// никогда не оказываются видимыми одновременно.
+  /// при частых тапах буквы просто идут обратно, и два слоя никогда не
+  /// оказываются видимыми одновременно.
   late AnimationController _controller;
   bool _hidden = false;
 
@@ -51,7 +54,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     super.initState();
     _hidden = globalPrefs.getBool('title_blurred') ?? false;
     _controller = AnimationController(
-      duration: _veilMotion,
+      duration: _letterMotion,
       vsync: this,
       value: _hidden ? 1.0 : 0.0,
     );
@@ -71,11 +74,14 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       _controller.value = _hidden ? 1.0 : 0.0;
     } else {
       // `animateTo`, а не `forward/reverse`: повторный тап меняет только
-      // цель, поэтому полоса плавно разворачивается с текущей ширины.
+      // цель, поэтому буквы идут обратно с текущего места. Темп задаёт
+      // `TypingText`: стирание 420 мс, набор 220 мс.
       _controller.animateTo(
         _hidden ? 1.0 : 0.0,
-        duration: _veilMotion,
-        curve: Curves.easeInOutCubic,
+        duration: _letterMotion,
+        // На скрытие имя стирается 420 мс, бейдж набирается 220 мс. На
+        // возврате наоборот: бейдж стирается 420 мс, имя набирается 220 мс.
+        curve: _hidden ? Curves.linear : const _ReverseLetterCurve(),
       );
     }
   }
@@ -97,7 +103,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         behavior: HitTestBehavior.opaque,
         child: _ClassifiedReveal(
           reveal: _controller,
-          visibleChild: FittedBox(
+          nameBuilder: (eraseProgress) => FittedBox(
             fit: BoxFit.scaleDown,
             child: AnimatedBuilder(
               // Имя юзера в шапке: как только профиль сохраняет короткое имя,
@@ -133,6 +139,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
                     key: ValueKey(title),
                     text: title,
                     style: style,
+                    eraseProgress: eraseProgress,
                     onDotTap: widget.onOnlineTap ?? () {},
                   ),
                 );
@@ -145,78 +152,52 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   }
 }
 
-/// «Засекретка» полупрозрачной полосой: полоса растёт слева направо,
-/// полностью накрывает заголовок, под её покровом видимый слой меняется
-/// (имя ↔ бейдж), затем полоса уходит тем же движением.
-///
-/// Слои не смешиваются: в любой момент виден РОВНО один — имя при
-/// `reveal < 0.5`, бейдж при `reveal >= 0.5`; переключение происходит в
-/// середине, когда полоса уже полностью закрыла текст. Поэтому частые тапы
-/// лишь разворачивают полосу, а не показывают две надписи одновременно.
+/// Кривая возврата из CLASSIFIED: первые 420 мс уходят на стирание бейджа,
+/// последние 220 мс — на набор имени. Без неё при обратном движении
+/// длительности менялись местами (набор шёл медленнее стирания).
+class _ReverseLetterCurve extends Curve {
+  const _ReverseLetterCurve();
+
+  static const double _eraseEnd = 420 / 640;
+
+  @override
+  double transformInternal(double t) {
+    if (t <= _eraseEnd) return (1 - _eraseEnd) * (t / _eraseEnd);
+    return (1 - _eraseEnd) + _eraseEnd * ((t - _eraseEnd) / (1 - _eraseEnd));
+  }
+}
+
+/// «Засекретка» по буквам: имя стирается справа налево, затем набирается
+/// `CLASSIFIED`; при повторном тапе — наоборот. В любой момент виден ровно
+/// один слой: пока имя не стёрто до конца, бейдж ещё не начинает появляться.
 ///
 /// Оба слоя остаются в дереве: они держат ширину шапки, иначе при уходе в
 /// CLASSIFIED заголовок схлопывался бы и кружок онлайна прыгал.
 class _ClassifiedReveal extends StatelessWidget {
   final Animation<double> reveal;
-  final Widget visibleChild;
+  final Widget Function(double eraseProgress) nameBuilder;
 
-  const _ClassifiedReveal({required this.reveal, required this.visibleChild});
+  const _ClassifiedReveal({required this.reveal, required this.nameBuilder});
 
-  /// Доля ширины, которую закрывает полоса. На краях — 0, в середине — 1;
-  /// полка 0.44…0.56 держит полное покрытие, чтобы смена слоя была скрыта.
-  static double _cover(double value) {
-    final v = value.clamp(0.0, 1.0);
-    final progress = v <= 0.5 ? v / 0.44 : (1 - v) / 0.44;
-    return Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0));
-  }
+  /// Стирание 420 мс и набор 220 мс от общих 640 мс.
+  static const double _eraseEnd = 420 / 640;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
     return AnimatedBuilder(
       animation: reveal,
       builder: (context, _) {
-        final value = reveal.value;
-        final showBadge = value >= 0.5;
-        final cover = _cover(value);
+        final value = reveal.value.clamp(0.0, 1.0);
+        final erase = (value / _eraseEnd).clamp(0.0, 1.0);
+        final type = ((value - _eraseEnd) / (1 - _eraseEnd)).clamp(0.0, 1.0);
         return Stack(
           alignment: Alignment.centerLeft,
           children: [
-            // Текст растрируется в СВОЁМ слое, прозрачность не перерисовывает
-            // глифы. Невидимый слой остаётся ради стабильной ширины.
-            Opacity(
-              key: const ValueKey('classified_name_fade'),
-              opacity: showBadge ? 0.0 : 1.0,
-              child: RepaintBoundary(child: visibleChild),
+            ExcludeSemantics(excluding: erase > 0.5, child: nameBuilder(erase)),
+            ExcludeSemantics(
+              excluding: type < 0.5,
+              child: IgnorePointer(child: _ClassifiedBadge(typeProgress: type)),
             ),
-            Opacity(
-              key: const ValueKey('classified_badge_fade'),
-              opacity: showBadge ? 1.0 : 0.0,
-              child: const RepaintBoundary(
-                child: IgnorePointer(child: _ClassifiedBadge()),
-              ),
-            ),
-            if (cover > 0.004)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      key: const ValueKey('classified_veil'),
-                      widthFactor: cover,
-                      heightFactor: 1,
-                      child: _ClassifiedVeil(
-                        base: cs.surfaceContainerHighest,
-                        accent: BrandColors.red,
-                        outline: cs.outlineVariant,
-                        dark: dark,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
           ],
         );
       },
@@ -224,105 +205,72 @@ class _ClassifiedReveal extends StatelessWidget {
   }
 }
 
-/// Полупрозрачная «стеклянная» полоса поверх заголовка. Без `BackdropFilter`
-/// и размытия: они пересобирают слой каждый кадр и мигают под анимацией.
-/// Тот же вид даёт градиент с тонкой кромкой и световым краем.
-class _ClassifiedVeil extends StatelessWidget {
-  final Color base;
-  final Color accent;
-  final Color outline;
-  final bool dark;
-
-  const _ClassifiedVeil({
-    required this.base,
-    required this.accent,
-    required this.outline,
-    required this.dark,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [
-                base.withValues(alpha: dark ? 0.56 : 0.70),
-                accent.withValues(alpha: dark ? 0.18 : 0.13),
-                base.withValues(alpha: dark ? 0.62 : 0.76),
-              ],
-              stops: const [0.0, 0.56, 1.0],
-            ),
-            borderRadius: BorderRadius.circular(7),
-            border: Border.all(
-              color: outline.withValues(alpha: dark ? 0.44 : 0.58),
-              width: 0.7,
-            ),
-          ),
-        ),
-        // Световой край ведёт полосу: он чуть ярче подложки и читается
-        // движущейся кромкой, а не второй рамкой.
-        Align(
-          alignment: Alignment.centerRight,
-          child: Container(
-            width: 1.2,
-            margin: const EdgeInsets.symmetric(vertical: 2.5),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: dark ? 0.40 : 0.30),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 /// Полупрозрачный бейдж «CLASSIFIED»: без свечения, сканлайнов и цветных
 /// двойников. Один тон темы, тонкая кромка и тихая алая точка.
 class _ClassifiedBadge extends StatelessWidget {
-  const _ClassifiedBadge();
+  /// 0 — бейдж ещё не появился, 1 — набран полностью.
+  final double typeProgress;
+
+  const _ClassifiedBadge({required this.typeProgress});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
+    final visible = typeProgress.clamp(0.0, 1.0);
+    final textStyle = TextStyle(
+      fontSize: 8.5,
+      height: 1.0,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1.6,
+      fontFamily: 'monospace',
+      color: cs.onSurfaceVariant.withValues(alpha: 0.82),
+    );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
       decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest.withValues(alpha: dark ? 0.40 : 0.55),
+        color: cs.surfaceContainerHighest.withValues(
+          alpha: (dark ? 0.40 : 0.55) * visible,
+        ),
         borderRadius: BorderRadius.circular(6),
         border: Border.all(
-          color: cs.outlineVariant.withValues(alpha: dark ? 0.42 : 0.58),
+          color: cs.outlineVariant.withValues(
+            alpha: (dark ? 0.42 : 0.58) * visible,
+          ),
           width: 0.8,
         ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 3,
-            height: 3,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: BrandColors.red.withValues(alpha: 0.52),
+          Opacity(
+            opacity: visible,
+            child: Container(
+              width: 3,
+              height: 3,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: BrandColors.red.withValues(alpha: 0.52),
+              ),
             ),
           ),
           const SizedBox(width: 5),
-          Text(
-            'CLASSIFIED',
-            style: TextStyle(
-              fontSize: 8.5,
-              height: 1.0,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 1.6,
-              fontFamily: 'monospace',
-              color: cs.onSurfaceVariant.withValues(alpha: 0.82),
+          // Ширина текста постоянна (TypingText меряет полную строку),
+          // поэтому бейдж не дёргается, пока буквы набираются. На узкой
+          // шапке (320 px) `FittedBox` мягко ужимает надпись, иначе
+          // `CustomPaint` выходил за `Row` и давал overflow.
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: TypingText(
+                key: const ValueKey('classified_badge_typing'),
+                text: 'CLASSIFIED',
+                style: textStyle,
+                progress: typeProgress,
+                erase: false,
+              ),
             ),
           ),
         ],
@@ -342,12 +290,14 @@ class _ClassifiedBadge extends StatelessWidget {
 class _TitleWithDot extends StatelessWidget {
   final String text;
   final TextStyle style;
+  final double eraseProgress;
   final VoidCallback onDotTap;
 
   const _TitleWithDot({
     super.key,
     required this.text,
     required this.style,
+    required this.eraseProgress,
     required this.onDotTap,
   });
 
@@ -363,8 +313,11 @@ class _TitleWithDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
+    // `Text` раньше подмешивал цвет и метрики из `DefaultTextStyle` сам;
+    // `TypingText` рисует на холсте, поэтому собираем эффективный стиль тут.
+    final effective = DefaultTextStyle.of(context).style.merge(style);
     final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
+      text: TextSpan(text: text, style: effective),
       textDirection: Directionality.of(context),
       textScaler: scaler,
       maxLines: 1,
@@ -410,21 +363,25 @@ class _TitleWithDot extends StatelessWidget {
           Positioned(
             left: 0,
             top: padTop,
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
+            child: TypingText(
+              key: const ValueKey('classified_name_typing'),
+              text: text,
+              style: effective,
+              progress: eraseProgress,
+              erase: true,
             ),
           ),
           if (lastGlyph != null)
             Positioned.fill(
               child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _DotTailPainter(
-                    from: tailFrom.translate(0, padTop),
-                    to: tailTo.translate(0, padTop),
-                    color: Theme.of(context).colorScheme.onSurface,
+                child: Opacity(
+                  opacity: (1 - eraseProgress).clamp(0.0, 1.0),
+                  child: CustomPaint(
+                    painter: _DotTailPainter(
+                      from: tailFrom.translate(0, padTop),
+                      to: tailTo.translate(0, padTop),
+                      color: Theme.of(context).colorScheme.onSurface,
+                    ),
                   ),
                 ),
               ),
@@ -433,7 +390,13 @@ class _TitleWithDot extends StatelessWidget {
             Positioned(
               left: dotCx - tapHalf,
               top: dotCy - tapHalf + padTop,
-              child: OnlineDot(onTap: onDotTap),
+              child: IgnorePointer(
+                ignoring: eraseProgress > 0.5,
+                child: Opacity(
+                  opacity: (1 - eraseProgress).clamp(0.0, 1.0),
+                  child: OnlineDot(onTap: onDotTap),
+                ),
+              ),
             ),
         ],
       ),
