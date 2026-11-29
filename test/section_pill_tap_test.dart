@@ -107,51 +107,57 @@ void main() {
     );
   });
 
-  testWidgets('дальний тап переходит сразу, а не проездом через разделы', (
+  testWidgets('дальний тап едет тем же движением, что и на соседний', (
     tester,
   ) async {
     await boot(tester);
     final labels = sectionLabels(tester.element(find.byType(SectionPill)));
     final last = labels.length - 1;
 
-    // Первый → последний: содержимое обязано оказаться на цели в первом же
-    // кадре, без проезда через промежуточные разделы (владелец: «жмокан
-    // сразу на него, а не через все разделы»), а капсула таблетки догоняет
-    // его тем же движением, что и при переключении на соседний раздел.
+    PageView pageView() => tester.widget<PageView>(find.byType(PageView));
+
+    // Первый → последний: карусель ЕДЕТ (как при обычном переключении на
+    // соседний раздел), а не телепортируется — владелец: «прыжок тот же
+    // должен быть, как при переключении с одного на следующий».
     await tester.tapAt(tester.getCenter(pillLabel(labels[last])));
-    await tester.pump(const Duration(milliseconds: 16));
+    await pumpFrames(tester, 6);
+    final early = pageView().controller!.page!;
     expect(
-      (tester.widget<PageView>(find.byType(PageView)).controller!.page! - last)
-          .abs(),
-      lessThan(0.05),
-      reason: 'содержимое сразу на последнем разделе',
+      early,
+      greaterThan(0.02),
+      reason: 'карусель начала движение к последнему разделу',
     );
     expect(
-      (sectionRailPage.value - last).abs(),
-      greaterThan(0.5),
-      reason: 'капсула не телепортируется, а едет к разделу',
+      early,
+      lessThan(last - 0.02),
+      reason: 'переезд не мгновенный — это то же движение, что и на соседний',
     );
-    await pumpFrames(tester, 40);
+    // Капсула таблетки идёт вместе с каруселью, а не отдельным прыжком.
     expect(
-      (sectionRailPage.value - last).abs(),
-      lessThan(0.02),
-      reason: 'капсула доехала до выбранного раздела',
+      (sectionRailPage.value - early).abs(),
+      lessThan(0.2),
+      reason: 'капсула следует за страницей',
     );
 
-    // И обратно — так же.
-    await tester.tapAt(tester.getCenter(pillLabel(labels[0])));
-    await tester.pump(const Duration(milliseconds: 16));
+    await pumpFrames(tester, 90);
     expect(
-      tester.widget<PageView>(find.byType(PageView)).controller!.page!.abs(),
-      lessThan(0.05),
-      reason: 'обратный дальний тап переводит содержимое сразу',
-    );
-    await pumpFrames(tester, 40);
-    expect(
-      sectionRailPage.value.abs(),
+      (pageView().controller!.page! - last).abs(),
       lessThan(0.02),
-      reason: 'обратный прыжок тоже доезжает капсулой',
+      reason: 'карусель доехала до выбранного раздела',
     );
+    expect(
+      (sectionRailPage.value - last).abs(),
+      lessThan(0.02),
+      reason: 'капсула на выбранном разделе',
+    );
+    expect(sectionCurrentIndex.value, last);
+
+    // И обратно — так же движением.
+    await tester.tapAt(tester.getCenter(pillLabel(labels[0])));
+    await pumpFrames(tester, 6);
+    expect(pageView().controller!.page!, lessThan(last - 0.02));
+    await pumpFrames(tester, 90);
+    expect(pageView().controller!.page!.abs(), lessThan(0.02));
     expect(sectionCurrentIndex.value, 0);
   });
 

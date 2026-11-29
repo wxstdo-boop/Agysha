@@ -887,15 +887,16 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
               const SizedBox(height: 16),
               Card(
                 clipBehavior: Clip.antiAlias,
+                // Бока карточки звука поджаты: владелец просил «в самом низу
+                // карточки звука бока уменьшить сильно» — карточка уже
+                // остальных и сидит с заметным отступом от краёв. Высота и
+                // внутренние поля прежние: ужимать надо бока, а не низ.
+                margin: const EdgeInsets.symmetric(horizontal: 26, vertical: 4),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Padding(
-                  // Бока уже, чем у остальных карточек: владелец просил
-                  // «в самом низу карточки звука бока уменьшить сильно».
-                  // Верх/низ те же 16 — заголовок и кнопки звука дышат, а
-                  // карусель звуков занимает почти всю ширину карточки.
-                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+                  padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -911,7 +912,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 8),
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 520),
                         layoutBuilder: (currentChild, previousChildren) =>
@@ -938,11 +939,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           key: ValueKey(_availableSounds.join('|')),
                           items: _availableSounds,
                           selected: _soundName,
-                          // Карточка звука была самой высокой в окне:
-                          // 84 px карусель плюс отступы читались как
-                          // «полоса во весь низ». 62 px хватает значку и
-                          // подписи, и раздел звука стал короче.
-                          height: 62,
+                          height: 84,
                           // Карточки звуков были заметно уже карточки
                           // настроек и выглядели «скукоженными»: при 0.6
                           // в ячейку помещалось меньше половины полосы.
@@ -1022,11 +1019,11 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                   // шире даёт ровный зазор, не сжимая текст.
                                   margin: const EdgeInsets.symmetric(
                                     horizontal: 4.5,
-                                    vertical: 3,
+                                    vertical: 4,
                                   ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
-                                    vertical: 4,
+                                    vertical: 6,
                                   ),
                                   decoration: BoxDecoration(
                                     // Почти прямоугольник: владелец просил,
@@ -1050,10 +1047,10 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                         isCustom
                                             ? Icons.folder_open
                                             : Icons.music_note_outlined,
-                                        size: 17,
+                                        size: 20,
                                         color: selIcon,
                                       ),
-                                      const SizedBox(height: 2),
+                                      const SizedBox(height: 4),
                                       // Вес ПОСТОЯННЫЙ (w600): метрики текста
                                       // не меняются — кнопка не «дёргается»
                                       // при выборе. Выбранность читается по
@@ -1064,7 +1061,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 12.5,
                                           fontWeight: FontWeight.w600,
                                           color: selFg,
                                         ),

@@ -67,12 +67,12 @@ class _HomeScreenState extends State<HomeScreen>
   /// Страховка выбора раздела (см. [_armTapWatchdog]).
   Timer? _tapWatchdog;
 
-  /// Дальний тап: карусель прыгает на раздел сразу, а капсулу таблетки
-  /// везём к нему отдельной анимацией — тем же движением, что при обычном
-  /// переключении на соседний раздел, только длиннее на пройденные разделы.
-  AnimationController? _farJumpCtrl;
-  double? _farJumpFrom;
-  double? _farJumpTo;
+  /// Дальний тап (первый ↔ последний): карусель едет ТОЙ ЖЕ пружиной, что и
+  /// на соседний раздел, просто длиннее. Пока идёт переезд, подсветка
+  /// подписи меняется один раз, на середине пути (`sectionPillJump`), а не
+  /// перебирает промежуточные разделы, через которые капсула проезжает.
+  double? _jumpFrom;
+  int? _jumpTo;
 
   /// Отложенная запись выбранного раздела. Раньше `globalPrefs.setInt`
   /// вызывался прямо в кадре остановки пружины — платформенный канал
@@ -315,7 +315,8 @@ class _HomeScreenState extends State<HomeScreen>
     sectionDragPage.removeListener(_onSectionDragPage);
     _pageController.removeListener(_onPageScroll);
     _saveTabTimer?.cancel();
-    _farJumpCtrl?.dispose();
+    _jumpFrom = null;
+    _jumpTo = null;
     sectionPillJump.value = null;
     _pageSpring.dispose();
     _dragSpring.dispose();
@@ -460,15 +461,23 @@ class _HomeScreenState extends State<HomeScreen>
     if (page == null || !page.isFinite) return;
     // Палец сам ведёт камень разделов — выбор тапом отменён.
     if (sectionDragPage.value != null) _tapTarget = null;
-    if (_farJumpFrom != null) {
-      final target = _farJumpTo;
-      if (target == null || (page - target).abs() <= 0.002) {
-        // Карусель уже стоит на выбранном разделе: капсулу ведёт анимация
-        // прыжка, писать позицию из PageView нельзя — она бы её дёргала.
-        return;
+    // Дальний тап: подсветка подписи меняется один раз, на середине пути —
+    // капсула проезжает соседние разделы, но не зажигает их красным.
+    final jumpTo = _jumpTo;
+    final jumpFrom = _jumpFrom;
+    if (jumpTo != null && jumpFrom != null) {
+      final span = jumpTo - jumpFrom;
+      if (span.abs() < 0.01 || (page - jumpTo).abs() <= 0.002) {
+        _jumpTo = null;
+        _jumpFrom = null;
+        sectionPillJump.value = null;
+      } else {
+        sectionPillJump.value = (
+          from: jumpFrom.round(),
+          to: jumpTo,
+          t: ((page - jumpFrom) / span).clamp(0.0, 1.0),
+        );
       }
-      // Пользователь увёл карусель с цели — прыжок больше не нужен.
-      _endFarJump();
     }
     if ((page - page.roundToDouble()).abs() > 0.002 &&
         sectionPillSnapTarget.value != null) {
@@ -646,25 +655,20 @@ class _HomeScreenState extends State<HomeScreen>
         : _currentIndex.value.toDouble();
     final distance = (index - fromPage).abs();
     if (distance >= 1.5) {
-      // ДАЛЬНИЙ тап (первый раздел ↔ последний): переходим сразу, а не
-      // проезжаем через промежуточные разделы. Владелец: «если с первого
-      // раздела на последний и обратно — жмокан сразу на него, а не через
-      // все разделы». Пружина здесь только мешала: полсекунды мимо чужих
-      // списков, каждый из которых успевал перестроиться.
+      // ДАЛЬНИЙ тап (первый раздел ↔ последний) — ТЕМ ЖЕ движением, что и
+      // на соседний: та же пружина, та же капсула, тот же переезд содержимого.
+      // Владелец: «прыжок тот же должен быть, как при переключении с одного
+      // на следующий». Отличие одно: подсветка подписи меняется не по
+      // ближайшему разделу (иначе она перебрала бы всех, мимо кого едет
+      // капсула), а один раз — на середине пути (см. _onPageScroll).
       _tapTarget = index;
       Haptics.select();
       _dragSpring.stop();
       _dragHold?.cancel();
       _dragHold = null;
-      _pageSpring.stop();
-      _pageController.jumpToPage(index);
-      // Капсула таблетки едет к выбранному разделу тем же движением, что и
-      // при обычном переключении на соседний: содержимое меняется сразу,
-      // а «камень» догоняет его плавно. Дальше разделов — дольше путь.
-      _startFarJump(fromPage, index);
-      // Settle-фиксацию (подсветка, офсет, сохранённая вкладка) делаем
-      // сразу же, не дожидаясь ScrollEndNotification: прыжок не скролл.
-      _onSpringSettled();
+      _jumpFrom = fromPage;
+      _jumpTo = index;
+      _pageSpring.to(index.toDouble(), maxPage: (_pagesCount - 1).toDouble());
       return;
     }
     if (distance < 0.01) {
@@ -694,48 +698,6 @@ class _HomeScreenState extends State<HomeScreen>
     // «перезапускается с нуля» (как делал animateToPage), а плавно доворачивает
     // с уже набранной скоростью — без заеданий и «езды по чуть-чуть».
     _pageSpring.to(index.toDouble(), maxPage: (_pagesCount - 1).toDouble());
-  }
-
-  /// Ведёт капсулу таблетки к разделу [to] от текущей позиции [from].
-  ///
-  /// Раньше дальний тап был телепортом: и содержимое, и капсула менялись
-  /// кадром — владелец просил «как при переключении с одного на следующий»,
-  /// то есть такое же плавное движение, просто сразу на нужный раздел.
-  /// Промежуточные разделы при этом не проезжаются содержимым, а подсветка
-  /// подписи меняется один раз (см. [sectionPillJump]).
-  void _startFarJump(double from, int to) {
-    _endFarJump();
-    final distance = (to - from).abs();
-    final ms = 260 + 80 * ((distance - 1).clamp(0, 4)).round();
-    final ctrl = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: ms),
-    );
-    _farJumpCtrl = ctrl;
-    _farJumpFrom = from;
-    _farJumpTo = to.toDouble();
-    sectionPillJump.value = (from: from.round(), to: to, t: 0);
-    ctrl.addListener(() {
-      final t = Curves.easeInOutCubic.transform(ctrl.value);
-      final page = from + (to - from) * t;
-      if ((_railPage.value - page).abs() > 0.001) _railPage.value = page;
-      _applyRailPillOffset(page);
-      sectionPillJump.value = (from: from.round(), to: to, t: t);
-    });
-    ctrl.addStatusListener((status) {
-      if (status != AnimationStatus.completed) return;
-      _endFarJump();
-      _applyRailPillOffset(to.toDouble());
-    });
-    ctrl.forward();
-  }
-
-  void _endFarJump() {
-    _farJumpCtrl?.dispose();
-    _farJumpCtrl = null;
-    _farJumpFrom = null;
-    _farJumpTo = null;
-    if (sectionPillJump.value != null) sectionPillJump.value = null;
   }
 
   @override

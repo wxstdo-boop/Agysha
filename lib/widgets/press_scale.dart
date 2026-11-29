@@ -640,7 +640,12 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         }
 
         if (widget.pressOverlay != null) {
+          // passthrough, а НЕ loose: Stack по умолчанию даёт детям СВОБОДНЫЕ
+          // ограничения, и любой ребёнок, который сам не тянется на всю
+          // ширину (шляпка клавиши, плитка звука), сжимался до текста и
+          // прилипал влево — «клавиши съехали влево и не под фон».
           content = Stack(
+            fit: StackFit.passthrough,
             children: [
               content,
               Positioned.fill(
