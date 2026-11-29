@@ -3,6 +3,41 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:agysha/utils/ambient_loop.dart';
+import 'package:agysha/utils/motion_prefs.dart';
+
+/// Виджет с вечной декоративной петлёй — как настоящие «пульсы» и «дыхание»
+/// в приложении.
+class _Pulse extends StatefulWidget {
+  const _Pulse();
+
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse>
+    with SingleTickerProviderStateMixin, MotionAwareRepeat {
+  late final AnimationController ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    ctrl = ambientRepeat(
+      AnimationController(
+        vsync: MotionPrefs.capped(this),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
+}
 
 /// Тикер декора знает свою частоту и не просит кадров чаще неё.
 ///
@@ -79,5 +114,42 @@ void main() {
     // движок продолжал бы просить кадры в простое.
     await tester.pump(const Duration(milliseconds: 32));
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('петля в скрытом TickerMode не просит кадров', (tester) async {
+    // Вечные циклы идут через собственный Ticker (AmbientVsync/FpsCapVsync),
+    // который сам по себе на TickerMode не подписан. Без явной проверки
+    // скрытая вкладка PageView продолжала бы гонять кадры — приложение не
+    // уходило бы в покой, а на 120 Гц это 120 полных кадров в секунду.
+    await tester.pumpWidget(const TickerMode(enabled: false, child: _Pulse()));
+    final state = tester.state<_PulseState>(find.byType(_Pulse));
+    expect(state.ctrl.isAnimating, isFalse, reason: 'скрыто — стоим');
+
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('петля снова идёт, когда TickerMode включили', (tester) async {
+    await tester.pumpWidget(const TickerMode(enabled: false, child: _Pulse()));
+    final state = tester.state<_PulseState>(find.byType(_Pulse));
+    expect(state.ctrl.isAnimating, isFalse);
+
+    await tester.pumpWidget(const TickerMode(enabled: true, child: _Pulse()));
+    expect(
+      identical(tester.state<_PulseState>(find.byType(_Pulse)), state),
+      isTrue,
+      reason: 'State переиспользуется, это не новый виджет',
+    );
+    expect(state.ctrl.isAnimating, isTrue, reason: 'видно — снова тикаем');
+
+    final before = debugThrottledTicks;
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(debugThrottledTicks, greaterThan(before));
+
+    // Снять виджет: иначе петелька уйдёт из теста живой и flutter_test
+    // ругнётся «animation is still running». (Что часы после последней
+    // петли гаснут — проверено отдельным тестом выше.)
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 32));
   });
 }

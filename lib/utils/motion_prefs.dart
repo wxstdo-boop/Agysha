@@ -92,7 +92,17 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   final List<bool> _motionReverse = [];
   bool _motionListenerAttached = false;
 
-  /// Движение сейчас не нужно никому — только системный «убрать анимации».
+  /// Виден ли виджет по [TickerMode].
+  ///
+  /// Вечные циклы идут через [AmbientVsync]/[FpsCapVsync], а те создают СВОЙ
+  /// `Ticker` (нужен `dispose`, чтобы снимать его с общих часов декора).
+  /// Собственный тикер не подписан на `TickerMode`, поэтому скрытая вкладка
+  /// PageView или экран под другим маршрутом продолжали бы просить кадры.
+  /// Здесь читаем `TickerMode` сами и гасим контроллеры, пока нас не видно.
+  bool _tickerVisible = true;
+
+  /// Движение сейчас не нужно никому: системный «убрать анимации» или нас
+  /// не видно (скрытая вкладка, экран под другим маршрутом).
   ///
   /// Модалка здесь БЫЛА, и это оказалось ошибкой: под листом живёт не только
   /// фон, но и сам лист. Флаг гасил контроллеры у всех сразу — замирали и
@@ -100,7 +110,7 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   /// Движение при открытом листе стоит копейки по сравнению с тем, что оно
   /// полностью пропадает.
   @protected
-  bool get motionPaused => MotionPrefs.shouldReduceMotion;
+  bool get motionPaused => MotionPrefs.shouldReduceMotion || !_tickerVisible;
 
   void _ensureMotionListener() {
     if (_motionListenerAttached) return;
@@ -127,6 +137,15 @@ mixin MotionAwareRepeat<T extends StatefulWidget> on State<T> {
   /// условным повтором (зависит от `active`), которые переопределяют
   /// [onMotionChanged] и сами решают, что перезапустить.
   void watchMotion() => _ensureMotionListener();
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _tickerVisible) return;
+    _tickerVisible = visible;
+    _applyMotion();
+  }
 
   /// Хук на смену тумблера. Переопределяйте, если у виджета свой критерий
   /// «крутиться или нет» (например, активный таймер).

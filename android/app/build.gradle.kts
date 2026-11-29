@@ -31,6 +31,16 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // A/B движка отрисовки без правки исходников:
+        //   flutter build apk --release -PenableImpeller=false
+        // (или AGYSHA_IMPELLER=false в окружении). По умолчанию Impeller.
+        // На Mali-G57 Impeller может проигрывать Skia — этот флаг нужен,
+        // чтобы сравнить оба движка на одном и том же APK-е и снять
+        // показания панели «Плавность».
+        manifestPlaceholders["enableImpeller"] =
+            (findProperty("enableImpeller") as String?)
+                ?: System.getenv("AGYSHA_IMPELLER")
+                ?: "true"
     }
 
     signingConfigs {

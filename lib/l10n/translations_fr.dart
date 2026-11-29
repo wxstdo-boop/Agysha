@@ -704,7 +704,8 @@ const Map<String, String> _fr = {
   'soundsDesc': 'Cliquetis système discret lors des confirmations',
   'reduceMotion': 'Optimisation',
   'reduceMotionDesc':
-      'Graphismes plus légers : les animations restent, l’app est plus fluide',
+      'Graphismes plus légers : les animations restent, l’app est plus fluide ; '
+      '60 images/s sur les écrans 120 Hz',
   'devMode': 'Mode développeur',
   'devModePrompt': 'Saisissez le code d’accès pour continuer',
   'devModeInvalidCode': 'Code incorrect. Veuillez réessayer.',

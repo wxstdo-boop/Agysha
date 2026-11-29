@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
+
+import '../services/display_mode.dart';
 
 /// Режим «Оптимизация»: анимации остаются как есть, но приложение тратит
 /// меньше кадрового бюджета.
@@ -8,7 +12,10 @@ import 'package:flutter/widgets.dart';
 ///    частоты экрана, а под нагрузкой декор сам уступает дорогу
 ///    ([JankProbe.ambientBackoff]);
 ///  * карточки не наклоняются в 3D под пальцем: перспективный Transform
-///    поднимает слой и перерисовывает его каждый кадр драга.
+///    поднимает слой и перерисовывает его каждый кадр драга;
+///  * на высокочастотных экранах окно просит 60-герцовый режим
+///    ([DisplayMode]): бюджет кадра удваивается, а 60 ровных кадров
+///    читаются плавнее, чем рваные 90–100 из 120.
 ///
 /// Кеш картинок режим НЕ трогает. Раньше он ужимался до 64 МБ / 400 картинок,
 /// и это оказалось ровно тем, из-за чего «после включения всё подлагивает»:
@@ -60,5 +67,13 @@ abstract final class PerfPrefs {
   static void install() {
     if (_installed) return;
     _installed = true;
+    enabled.addListener(_applyDisplayCap);
+    if (enabled.value) _applyDisplayCap();
+  }
+
+  /// Держит частоту окна в соответствии с тумблером: включённая
+  /// «Оптимизация» просит 60 Гц, выключенная возвращает системный выбор.
+  static void _applyDisplayCap() {
+    unawaited(DisplayMode.setRefreshCap(enabled.value));
   }
 }

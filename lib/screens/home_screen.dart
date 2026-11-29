@@ -779,260 +779,238 @@ class _HomeScreenState extends State<HomeScreen>
       );
     }
 
-    // Скругляем ВСЕ углы главного экрана (не только глобальным ClipRRect
-    // на корне): на MIUI статус-бар остаётся отдельной чёрной полосой, и
-    // при оттягивании крайних разделов (Будильники/РП) квадратные верхние
-    // углы AppBar/подложки выглядели незакруглёнными. Скруглённый Scaffold
-    // даёт аккуратную дугу во всех углах — и при обычном виде, и при
-    // оттягивании полосы.
-    final content = ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      clipBehavior: Clip.antiAlias,
-      child: Scaffold(
-        // НЕ уменьшать экран при появлении клавиатуры: иначе при открытом
-        // ИИ-чате (bottom sheet) весь экран под ним пересчитывает layout на
-        // каждом кадре подъёма/опускания IME — чат «тормозил». Клавиатуру
-        // обслуживает сам лист (bodyInsets), фону ресайз не нужен.
-        resizeToAvoidBottomInset: false,
-        appBar: AppBar(
-          // Прежняя раскладка (её и просили вернуть): слева «обновить», сразу
-          // за ним имя, справа ровным блоком три кнопки — статистика, питание,
-          // настройки. Центральное имя с кнопкой статистики слева читалось
-          // перекошенным, поэтому раскладка снова односторонняя: акцент у
-          // левого края, действия — у правого.
-          titleSpacing: 4,
-          leading: buildAppBarButton(
-            icon: Icons.refresh_outlined,
-            tooltip: Translations.refreshOf(context),
-            onTap: () => AgyshaApp.of(context).refreshApp(),
-          ),
-          // Тап по кружку онлайна под «K» открывает профиль.
-          title: AnimatedBlurTitle(onOnlineTap: _openProfile),
-          centerTitle: false,
-          actions: [
-            buildAppBarButton(
-              icon: Icons.bar_chart_outlined,
-              tooltip: Translations.t('statistics', context, 'Статистика'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const RealityCheckStatsScreen(),
-                ),
-              ),
-            ),
-            buildAppBarButton(
-              icon: Icons.restaurant_outlined,
-              tooltip: Translations.t('nutrition', context, 'Питание'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const NutritionScreen()),
-              ),
-            ),
-            buildAppBarButton(
-              icon: Icons.settings_outlined,
-              tooltip: Translations.t('settings', context, 'Настройки'),
-              onTap: () => Navigator.of(
-                context,
-              ).push(slideSideRoute(const SettingsScreen())),
-            ),
-            const SizedBox(width: 8),
-          ],
+    // Корневой ClipRRect (main.dart) уже скругляет весь экран, поэтому второй
+    // антиалиасированный клип на весь Home не нужен: на Impeller каждый
+    // AA-клип — отдельный проход по большой площади, а на 120 Гц это заметные
+    // миллисекунды в каждом кадре. Внешний вид тот же — углы режет корень.
+    final content = Scaffold(
+      // НЕ уменьшать экран при появлении клавиатуры: иначе при открытом
+      // ИИ-чате (bottom sheet) весь экран под ним пересчитывает layout на
+      // каждом кадре подъёма/опускания IME — чат «тормозил». Клавиатуру
+      // обслуживает сам лист (bodyInsets), фону ресайз не нужен.
+      resizeToAvoidBottomInset: false,
+      appBar: AppBar(
+        // Прежняя раскладка (её и просили вернуть): слева «обновить», сразу
+        // за ним имя, справа ровным блоком три кнопки — статистика, питание,
+        // настройки. Центральное имя с кнопкой статистики слева читалось
+        // перекошенным, поэтому раскладка снова односторонняя: акцент у
+        // левого края, действия — у правого.
+        titleSpacing: 4,
+        leading: buildAppBarButton(
+          icon: Icons.refresh_outlined,
+          tooltip: Translations.refreshOf(context),
+          onTap: () => AgyshaApp.of(context).refreshApp(),
         ),
-        body: Stack(
-          children: [
-            // Фон раздела — СТАТИЧНЫЙ слой под контентом. Раньше здесь была
-            // «кожа», которая ездила вверх вместе со скроллом (top: 64-off),
-            // и при сворачивании таблетки её белая кромка поднималась ПОД
-            // капсулу — в переходных кадрах это читалось как «белая шторка
-            // закрывает таблетку». Теперь белый не двигается вообще: он
-            // всегда лежит ЗА PageView, а таблетка — отдельный верхний слой.
-            // Двигать нечего — перекрыть таблетку физически нечем.
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ColoredBox(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                ),
+        // Тап по кружку онлайна под «K» открывает профиль.
+        title: AnimatedBlurTitle(onOnlineTap: _openProfile),
+        centerTitle: false,
+        actions: [
+          buildAppBarButton(
+            icon: Icons.bar_chart_outlined,
+            tooltip: Translations.t('statistics', context, 'Статистика'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => const RealityCheckStatsScreen(),
               ),
             ),
+          ),
+          buildAppBarButton(
+            icon: Icons.restaurant_outlined,
+            tooltip: Translations.t('nutrition', context, 'Питание'),
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const NutritionScreen())),
+          ),
+          buildAppBarButton(
+            icon: Icons.settings_outlined,
+            tooltip: Translations.t('settings', context, 'Настройки'),
+            onTap: () => Navigator.of(
+              context,
+            ).push(slideSideRoute(const SettingsScreen())),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: Stack(
+        children: [
+          // Фон раздела — СТАТИЧНЫЙ слой под контентом. Раньше здесь была
+          // «кожа», которая ездила вверх вместе со скроллом (top: 64-off),
+          // и при сворачивании таблетки её белая кромка поднималась ПОД
+          // капсулу — в переходных кадрах это читалось как «белая шторка
+          // закрывает таблетку». Теперь белый не двигается вообще: он
+          // всегда лежит ЗА PageView, а таблетка — отдельный верхний слой.
+          // Двигать нечего — перекрыть таблетку физически нечем.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ColoredBox(
+                color: Theme.of(context).scaffoldBackgroundColor,
+              ),
+            ),
+          ),
 
-            // Таблетка разделов больше НЕ фиксирована сверху: она живёт внутри
-            // скролл-контента каждого экрана (см. SectionPill) и листается
-            // вместе с ним, как обычный контент. Здесь остаётся только
-            // PageView с разделами на весь body — свайп пальцем работает
-            // по всей высоте, включая область над таблеткой.
-            // AnimatedBuilder сам растянут на весь Stack (Positioned.fill),
-            // а его child заполняет его через SizedBox.expand: Expanded тут
-            // нельзя — AnimatedBuilder не Flex, и Expanded под ним падал
-            // с «ParentData is not a subtype of FlexParentData».
-            Positioned.fill(
-              child: AnimatedBuilder(
-                animation: _animCtrl,
-                // Таблетка разделов — НАД PageView, в обычном потоке (не поверх
-                // контента): при переключении разделов она остаётся на месте,
-                // а листается только содержимое под ней — как было раньше.
-                // При прокрутке вниз таблетка вместе с фоном сворачивается
-                // (AnimatedSize), при долистывании до верха — возвращается.
-                // Таблетка разделов — СТЕКЛО ПОВЕРХ контента: она лежит в Stack
-                // над PageView, а каждый экран резервирует сверху
-                // [kSectionPillSlotHeight] своего скролла. В покое список
-                // начинается под капсулой, при прокрутке уходит ПОД неё — и
-                // blur размывает реальный контент, а не сплошную подложку.
-                // Opacity вокруг BackdropFilter ставить нельзя: слой
-                // прозрачности лишает blur валидного бэкдропа и заливает
-                // экран серым — сворачивание сделано обрезком (ClipRect+Align).
-                child: ClipRRect(
-                  // ClipRRect вокруг PageView скругляет края при
-                  // overscroll (BouncingScrollPhysics) — когда тянем
-                  // влево на Будильниках или вправо на РП, видимый
-                  // контент за краем остаётся скруглённым.
-                  // PageView должен клипаться именно в родительском
-                  // контейнере: его собственный overscroll иначе рисует
-                  // соседний кадр поверх квадратного края.
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(22),
-                    bottom: Radius.circular(22),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      RepaintBoundary(
-                        // При выезде чата/другого route слой текущего раздела
-                        // двигается готовой текстурой, без повторной отрисовки
-                        // четырёх заранее созданных экранов.
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: (notification) {
-                            // Палец повёл разделы — пружина уступает жесту.
-                            if (notification is ScrollStartNotification &&
-                                notification.dragDetails != null) {
-                              _pageSpring.stop();
-                              _tapTarget = null;
-                            }
-                            if (notification is ScrollEndNotification) {
-                              return _onPageScrollEnd(notification);
-                            }
-                            return false;
-                          },
-                          child: PageView(
-                            controller: _pageController,
-                            onPageChanged: _onPageChanged,
-                            // Соседние разделы строятся/раскладываются ЗАРАНЕЕ (до
-                            // появления на экране), а не в момент свайпа. Без этого
-                            // быстрый свайп «первый → последний» каждый раз рендерил
-                            // новую страницу на лету — отсюда подлагивания.
-                            allowImplicitScrolling: true,
-                            // Кэш на 3 вьюпорта: при 4 разделах строятся ВСЕ
-                            // страницы заранее, поэтому дальний переход «первый →
-                            physics: const BouncingScrollPhysics(
-                              parent: AlwaysScrollableScrollPhysics(),
-                            ),
-                            children: screens,
-                          ),
+          // Таблетка разделов больше НЕ фиксирована сверху: она живёт внутри
+          // скролл-контента каждого экрана (см. SectionPill) и листается
+          // вместе с ним, как обычный контент. Здесь остаётся только
+          // PageView с разделами на весь body — свайп пальцем работает
+          // по всей высоте, включая область над таблеткой.
+          // AnimatedBuilder сам растянут на весь Stack (Positioned.fill),
+          // а его child заполняет его через SizedBox.expand: Expanded тут
+          // нельзя — AnimatedBuilder не Flex, и Expanded под ним падал
+          // с «ParentData is not a subtype of FlexParentData».
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _animCtrl,
+              // Таблетка разделов — НАД PageView, в обычном потоке (не поверх
+              // контента): при переключении разделов она остаётся на месте,
+              // а листается только содержимое под ней — как было раньше.
+              // При прокрутке вниз таблетка вместе с фоном сворачивается
+              // (AnimatedSize), при долистывании до верха — возвращается.
+              // Таблетка разделов — СТЕКЛО ПОВЕРХ контента: она лежит в Stack
+              // над PageView, а каждый экран резервирует сверху
+              // [kSectionPillSlotHeight] своего скролла. В покое список
+              // начинается под капсулой, при прокрутке уходит ПОД неё — и
+              // blur размывает реальный контент, а не сплошную подложку.
+              // Opacity вокруг BackdropFilter ставить нельзя: слой
+              // прозрачности лишает blur валидного бэкдропа и заливает
+              // экран серым — сворачивание сделано обрезком (ClipRect+Align).
+              // Клипа вокруг PageView больше нет: он был ЧЕТВЁРТЫМ
+              // антиалиасированным скруглением поверх всего экрана (после
+              // корневого ClipRRect, скруглённого Scaffold и клипа
+              // оттягивания). Каждый такой клип на Impeller — отдельный
+              // проход по большой площади, а на 120 Гц это лишние
+              // миллисекунды в каждом кадре. Края всё равно скругляет
+              // корневой ClipRRect; при оттягивании — клип ниже.
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RepaintBoundary(
+                    // При выезде чата/другого route слой текущего раздела
+                    // двигается готовой текстурой, без повторной отрисовки
+                    // четырёх заранее созданных экранов.
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        // Палец повёл разделы — пружина уступает жесту.
+                        if (notification is ScrollStartNotification &&
+                            notification.dragDetails != null) {
+                          _pageSpring.stop();
+                          _tapTarget = null;
+                        }
+                        if (notification is ScrollEndNotification) {
+                          return _onPageScrollEnd(notification);
+                        }
+                        return false;
+                      },
+                      child: PageView(
+                        controller: _pageController,
+                        onPageChanged: _onPageChanged,
+                        // Соседние разделы строятся/раскладываются ЗАРАНЕЕ (до
+                        // появления на экране), а не в момент свайпа. Без этого
+                        // быстрый свайп «первый → последний» каждый раз рендерил
+                        // новую страницу на лету — отсюда подлагивания.
+                        allowImplicitScrolling: true,
+                        // Кэш на 3 вьюпорта: при 4 разделах строятся ВСЕ
+                        // страницы заранее, поэтому дальний переход «первый →
+                        physics: const BouncingScrollPhysics(
+                          parent: AlwaysScrollableScrollPhysics(),
                         ),
-                      ),
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        // Таблетка плавно уезжает вверх при прокрутке вниз и
-                        // возвращается при долистывании до верха — см.
-                        // [SectionPillHost]. Высоту слота она сохраняет, поэтому
-                        // контент разделов не перекладывается.
-                        child: const SectionPillHost(),
-                      ),
-                    ],
-                  ),
-                ),
-                builder: (context, child) {
-                  final offset = _animCtrl.value;
-                  final absOffset = offset.abs().clamp(0.0, 320.0);
-                  if (absOffset <= 0.0001) {
-                    return child!;
-                  }
-
-                  // Закругление углов: растёт с натяжением (0 → 32px).
-                  // Радиус не должен исчезать в нулевой точке: при pull край
-                  // всё равно должен оставаться круглым, иначе видны острые углы.
-                  // Этот радиус относится только к движущемуся блоку разделов,
-                  // а не к корню приложения. Не округляем весь экран: именно
-                  // это давало мигание при запуске.
-                  final cornerRadius =
-                      22.0 + (absOffset / 320.0 * 10.0).clamp(0.0, 10.0);
-
-                  // Тень: появляется и растёт с натяжением.
-                  final shadowAlpha = (absOffset / 320.0 * 0.22).clamp(
-                    0.0,
-                    0.22,
-                  );
-                  final shadowBlur = (absOffset / 320.0 * 24.0).clamp(
-                    0.0,
-                    24.0,
-                  );
-                  final shadowDy = (absOffset / 320.0 * 12.0).clamp(0.0, 12.0);
-
-                  return Transform.translate(
-                    // Ограничиваем оттягивание. Капсула остаётся привязанной к
-                    // своему месту и не «уезжает» при pull слева/справа.
-                    offset: Offset(0, offset.clamp(0.0, 42.0)),
-                    child: Transform.scale(
-                      scale: 1.0 - (absOffset / 900.0).clamp(0.0, 0.045),
-                      alignment: Alignment.topCenter,
-                      // Opacity здесь ставить нельзя: внутри блока лежит
-                      // BackdropFilter таблетки, а слой прозрачности лишает blur
-                      // валидного бэкдропа — при оттягивании экран залило серым.
-                      // Лёгкое затемнение при pull и так даёт растущая тень.
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: shadowAlpha * 0.55,
-                              ),
-                              blurRadius: shadowBlur * 0.65,
-                              offset: Offset(0, shadowDy * 0.55),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          clipBehavior: Clip.antiAlias,
-                          borderRadius: BorderRadius.circular(cornerRadius),
-                          // Без рамки: тонкая серая кромка вокруг контента
-                          // читалась как «полоса», разделяющая шапку и список.
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).scaffoldBackgroundColor,
-                              borderRadius: BorderRadius.circular(cornerRadius),
-                            ),
-                            child: child,
-                          ),
-                        ),
+                        children: screens,
                       ),
                     ),
-                  );
-                },
+                  ),
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    // Таблетка плавно уезжает вверх при прокрутке вниз и
+                    // возвращается при долистывании до верха — см.
+                    // [SectionPillHost]. Высоту слота она сохраняет, поэтому
+                    // контент разделов не перекладывается.
+                    child: const SectionPillHost(),
+                  ),
+                ],
               ),
+              builder: (context, child) {
+                final offset = _animCtrl.value;
+                final absOffset = offset.abs().clamp(0.0, 320.0);
+                if (absOffset <= 0.0001) {
+                  return child!;
+                }
+
+                // Закругление углов: растёт с натяжением (0 → 32px).
+                // Радиус не должен исчезать в нулевой точке: при pull край
+                // всё равно должен оставаться круглым, иначе видны острые углы.
+                // Этот радиус относится только к движущемуся блоку разделов,
+                // а не к корню приложения. Не округляем весь экран: именно
+                // это давало мигание при запуске.
+                final cornerRadius =
+                    22.0 + (absOffset / 320.0 * 10.0).clamp(0.0, 10.0);
+
+                // Тень: появляется и растёт с натяжением.
+                final shadowAlpha = (absOffset / 320.0 * 0.22).clamp(0.0, 0.22);
+                final shadowBlur = (absOffset / 320.0 * 24.0).clamp(0.0, 24.0);
+                final shadowDy = (absOffset / 320.0 * 12.0).clamp(0.0, 12.0);
+
+                return Transform.translate(
+                  // Ограничиваем оттягивание. Капсула остаётся привязанной к
+                  // своему месту и не «уезжает» при pull слева/справа.
+                  offset: Offset(0, offset.clamp(0.0, 42.0)),
+                  // Масштаба всего блока здесь больше нет: 1.0 → 0.955 на
+                  // ВЕСЬ PageView заставлял GPU каждый кадр перефильтровывать
+                  // огромный слой, и на слабом GPU оттягивание читалось
+                  // рывком (тот же класс ошибки, что убран из маршрутов).
+                  // Натяжение дают сдвиг, тень и растущий радиус.
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: shadowAlpha * 0.55,
+                          ),
+                          blurRadius: shadowBlur * 0.65,
+                          offset: Offset(0, shadowDy * 0.55),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      clipBehavior: Clip.antiAlias,
+                      borderRadius: BorderRadius.circular(cornerRadius),
+                      // Без рамки: тонкая серая кромка вокруг контента
+                      // читалась как «полоса», разделяющая шапку и список.
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).scaffoldBackgroundColor,
+                          borderRadius: BorderRadius.circular(cornerRadius),
+                        ),
+                        child: child,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+      // ОДИН общий ряд «плюс + Ада» на все разделы. Раньше он жил в
+      // floatingActionButton каждого экрана, поэтому при свайпе между
+      // страницами кнопка была частью страницы и «рисовалась заново».
+      // Теперь ряд стоит НАД PageView: страницы листаются под ним, а
+      // кнопки остаются на месте. Действие берётся у активного раздела
+      // из [sectionAddActions].
+      floatingActionButton: AnimatedFabRow(
+        visible: sectionPillVisible,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            const AiGuideFloatingButton(),
+            const SizedBox(width: 10),
+            OrganicFab(
+              seed: 3.1,
+              onTap: () => sectionAddActions[_currentIndex.value]?.call(),
+              onLongPress: () => showBerserkSheet(context),
             ),
           ],
-        ),
-        // ОДИН общий ряд «плюс + Ада» на все разделы. Раньше он жил в
-        // floatingActionButton каждого экрана, поэтому при свайпе между
-        // страницами кнопка была частью страницы и «рисовалась заново».
-        // Теперь ряд стоит НАД PageView: страницы листаются под ним, а
-        // кнопки остаются на месте. Действие берётся у активного раздела
-        // из [sectionAddActions].
-        floatingActionButton: AnimatedFabRow(
-          visible: sectionPillVisible,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              const AiGuideFloatingButton(),
-              const SizedBox(width: 10),
-              OrganicFab(
-                seed: 3.1,
-                onTap: () => sectionAddActions[_currentIndex.value]?.call(),
-                onLongPress: () => showBerserkSheet(context),
-              ),
-            ],
-          ),
         ),
       ),
     );

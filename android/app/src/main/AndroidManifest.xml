@@ -54,9 +54,14 @@
              считает их дешевле Skia и не компилирует шейдеры прямо в кадре
              (на Skia это давало «иногда лагает, иногда нет»). Вид и
              анимации НЕ меняются — только движок отрисовки. -->
+        <!-- Impeller включён по умолчанию. Значение — манифест-плейсхолдер:
+             `-PenableImpeller=false` (или AGYSHA_IMPELLER=false) собирает
+             тот же APK на Skia, чтобы A/B-замером на Mali-G57 проверить,
+             какой движок быстрее. Релизы и F-Droid собираются без флага,
+             то есть с Impeller. -->
         <meta-data
             android:name="io.flutter.embedding.android.EnableImpeller"
-            android:value="true" />
+            android:value="${enableImpeller}" />
         <!-- ВАЖНО: здесь НЕТ android:showWhenLocked / android:turnScreenOn.
              Эти флаги на самой активности действуют ВСЕГДА — приложение
              вылезало поверх экрана блокировки при любом запуске, включая

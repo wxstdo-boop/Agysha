@@ -36,6 +36,7 @@ class MainActivity : AudioServiceActivity() {
     private val CHANNEL = "com.wetcorp.agysha/alarm_payload"
     private val HAPTICS_CHANNEL = "com.wetcorp.agysha/haptics"
     private val LAUNCH_CHANNEL = "com.wetcorp.agysha/launch"
+    private val DISPLAY_CHANNEL = "com.wetcorp.agysha/display"
     private val LIFECYCLE_PREFS = "agysha_lifecycle"
     private val TASK_CLOSED_KEY = "task_closed"
     private var methodChannel: MethodChannel? = null
@@ -191,6 +192,41 @@ class MainActivity : AudioServiceActivity() {
         } catch (_: Exception) {}
     }
 
+    /**
+     * Ограничить окно ближайшим к 60 Гц режимом дисплея.
+     *
+     * Зачем: на 120-герцовом экране бюджет кадра 8.3 мс, а растровка сложной
+     * сцены на Mali-G57 идёт 8–11 мс — приложение честно не успевает, и
+     * телефон показывает рваные 90–100 fps. 60 Гц дают 16.6 мс, тот же кадр
+     * укладывается, вид и анимации не меняются.
+     *
+     * `preferredDisplayModeId = 0` возвращает системный выбор. Часть прошивок
+     * предпочтение игнорирует — это не ошибка: приложение работает как обычно,
+     * поэтому любые сбои только логируем.
+     */
+    @Suppress("DEPRECATION")
+    private fun applyRefreshCap(cap: Boolean): Boolean {
+        return try {
+            val attrs = window.attributes
+            if (!cap) {
+                attrs.preferredDisplayModeId = 0
+                window.attributes = attrs
+                return true
+            }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+            val modes = windowManager.defaultDisplay.supportedModes
+            if (modes.isEmpty()) return false
+            val target = modes.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }
+                ?: return false
+            attrs.preferredDisplayModeId = target.modeId
+            window.attributes = attrs
+            true
+        } catch (t: Throwable) {
+            Log.w("MainActivity", "setRefreshCap($cap) failed", t)
+            false
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AlarmSchedulerPlugin.registerWith(flutterEngine, applicationContext)
@@ -221,6 +257,19 @@ class MainActivity : AudioServiceActivity() {
             }
         }
         launchChannel = launch
+
+        // Частота окна под «Оптимизацию»: см. applyRefreshCap. Отдельный
+        // канал, чтобы Dart мог вернуть системный режим при выключении.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DISPLAY_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setRefreshCap" -> {
+                        val cap = call.argument<Boolean>("cap") ?: false
+                        result.success(applyRefreshCap(cap))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         // Уведомления НЕ отменяем — fullScreenIntent только что показал
         // alarm-нотификацию с играющим звуком. cancelAlarmNotifications()

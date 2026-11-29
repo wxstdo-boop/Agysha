@@ -688,7 +688,8 @@ const Map<String, String> _en = {
   'soundsDesc': 'Soft system click on confirmations',
   'reduceMotion': 'Optimization',
   'reduceMotionDesc':
-      'Lighter graphics: animations stay, the app runs smoother',
+      'Lighter graphics: animations stay, the app runs smoother; '
+      '60 fps on 120 Hz screens',
   'devMode': 'Developer mode',
   'devModePrompt': 'Enter the access code to continue',
   'devModeInvalidCode': 'That code did not match. Try again.',
