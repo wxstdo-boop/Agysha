@@ -159,7 +159,7 @@ void _widgetBackTests() {
     );
     expect(
       tester.widget<Text>(find.text('а')).style?.fontSize,
-      28,
+      26,
       reason: 'буквы клавиатуры Ады крупные',
     );
     final cap = tester.getRect(

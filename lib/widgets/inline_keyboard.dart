@@ -284,163 +284,175 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final Widget panel = Container(
-      // Бока — минимальные: 11 клавиш в ряду на узком экране упирались
-      // в скруглённые углы листа (владелец: «по бокам не влезает»).
-      // Вертикаль оставляем воздушной.
-      // Бока — 6 px: крайние клавиши больше не наезжают на скругление листа
-      // и «не заезжают» в стенки окна. Сами клавиши чуть уже, зато ряд
-      // читается целым — владелец просил именно уменьшить панель по бокам.
-      // Боковые поля панели поджаты: клавиши должны быть шире, чтобы по ним
-      // попадать пальцем (владелец: «кнопки на клавиатуре расширь»).
-      padding: EdgeInsets.fromLTRB(2, widget.onCollapse == null ? 8 : 0, 2, 10),
-      decoration: BoxDecoration(
-        // Панель — нейтральное стекло: сквозь неё просвечивает лист, и
-        // клавиатура читается его частью, а не чужой красной вставкой.
-        // Оттенок берём из текста темы (onSurface), поэтому панель одинаково
-        // спокойно выглядит на любой палитре — и светлой, и тёмной.
-        color: Color.alphaBlend(
-          theme.colorScheme.onSurface.withValues(alpha: 0.06),
-          theme.colorScheme.surfaceContainer.withValues(alpha: 0.30),
+    // Клавиатура живёт в своём масштабе текста. Системный «крупный шрифт»
+    // (у владельца он включён) раздувал глиф до 36–42 px при шляпке 32 px:
+    // буква упиралась в края, ряд читался «сжатым» и съехавшим, а подпись
+    // вылезала из-под фона клавиши. Размер букв задаём сами и ровно.
+    final Widget panel = MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
+      child: Container(
+        // Бока — минимальные: 11 клавиш в ряду на узком экране упирались
+        // в скруглённые углы листа (владелец: «по бокам не влезает»).
+        // Вертикаль оставляем воздушной.
+        // Бока — 6 px: крайние клавиши больше не наезжают на скругление листа
+        // и «не заезжают» в стенки окна. Сами клавиши чуть уже, зато ряд
+        // читается целым — владелец просил именно уменьшить панель по бокам.
+        // Боковые поля панели поджаты: клавиши должны быть шире, чтобы по ним
+        // попадать пальцем (владелец: «кнопки на клавиатуре расширь»).
+        padding: EdgeInsets.fromLTRB(
+          0,
+          widget.onCollapse == null ? 8 : 0,
+          0,
+          10,
         ),
-        // Скруглены ВСЕ углы: панель сидит внутри листа, и нижние углы
-        // раньше обрезались о скругление окна.
-        borderRadius: BorderRadius.circular(Radii.xl),
-        border: Border(
-          top: BorderSide(
-            color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
+        decoration: BoxDecoration(
+          // Панель — нейтральное стекло: сквозь неё просвечивает лист, и
+          // клавиатура читается его частью, а не чужой красной вставкой.
+          // Оттенок берём из текста темы (onSurface), поэтому панель одинаково
+          // спокойно выглядит на любой палитре — и светлой, и тёмной.
+          color: Color.alphaBlend(
+            theme.colorScheme.onSurface.withValues(alpha: 0.06),
+            theme.colorScheme.surfaceContainer.withValues(alpha: 0.30),
+          ),
+          // Скруглены ВСЕ углы: панель сидит внутри листа, и нижние углы
+          // раньше обрезались о скругление окна.
+          borderRadius: BorderRadius.circular(Radii.xl),
+          border: Border(
+            top: BorderSide(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
+            ),
           ),
         ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.onCollapse != null)
-            _CollapseHandle(
-              theme: theme,
-              onTap: _onHandleTap,
-              onDrag: _onHandleDrag,
-              onRelease: _onHandleRelease,
-            ),
-          _row(theme, _digits, widget.keyHeight),
-          const SizedBox(height: 6),
-          // Смена раскладки — чистый кросс-фейд БЕЗ сдвига. Раньше новые
-          // буквы въезжали снизу, а старые уезжали: полкадра на экране жили
-          // два ряда со смещением, и набор читался как «буквы дёргаются и
-          // смещаются». Теперь буквы меняются на месте: положение каждой
-          // клавиши одинаково в обеих раскладках, двигаться нечему.
-          // Высота полки раскладок ЗАФИКСИРОВАНА. Ряды у букв и у символов
-          // чуть разной высоты, и панель при переключении подрастала и
-          // поджималась — вместе с ней подъезжало и всё окно листа
-          // (владелец: «на знаках клавиатуру окно смещает»). Фиксированная
-          // высота убирает сам источник смещения: переключение теперь
-          // кросс-фейд на месте, панель не меняет размер ни на пиксель.
-          SizedBox(
-            height: 3 * (widget.keyHeight + 2) + 16,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 210),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              layoutBuilder: (current, previous) => Stack(
-                alignment: Alignment.center,
-                children: [...previous, ?current],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (widget.onCollapse != null)
+              _CollapseHandle(
+                theme: theme,
+                onTap: _onHandleTap,
+                onDrag: _onHandleDrag,
+                onRelease: _onHandleRelease,
               ),
-              // Кросс-фейд с еле заметным «дыханием» масштаба: буквы
-              // проявляются на месте, но не выглядят плоской подменой кадра.
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: ScaleTransition(
-                  scale: Tween<double>(begin: 0.985, end: 1).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
+            _row(theme, _digits, widget.keyHeight),
+            const SizedBox(height: 6),
+            // Смена раскладки — чистый кросс-фейд БЕЗ сдвига. Раньше новые
+            // буквы въезжали снизу, а старые уезжали: полкадра на экране жили
+            // два ряда со смещением, и набор читался как «буквы дёргаются и
+            // смещаются». Теперь буквы меняются на месте: положение каждой
+            // клавиши одинаково в обеих раскладках, двигаться нечему.
+            // Высота полки раскладок ЗАФИКСИРОВАНА. Ряды у букв и у символов
+            // чуть разной высоты, и панель при переключении подрастала и
+            // поджималась — вместе с ней подъезжало и всё окно листа
+            // (владелец: «на знаках клавиатуру окно смещает»). Фиксированная
+            // высота убирает сам источник смещения: переключение теперь
+            // кросс-фейд на месте, панель не меняет размер ни на пиксель.
+            SizedBox(
+              height: 3 * (widget.keyHeight + 2) + 16,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 210),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.center,
+                  children: [...previous, ?current],
+                ),
+                // Кросс-фейд с еле заметным «дыханием» масштаба: буквы
+                // проявляются на месте, но не выглядят плоской подменой кадра.
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.985, end: 1).animate(
+                      CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeOutCubic,
+                      ),
                     ),
+                    child: child,
                   ),
-                  child: child,
                 ),
-              ),
-              child: Column(
-                key: ValueKey(_layout),
-                mainAxisSize: MainAxisSize.min,
-                children: _layoutRows(theme),
+                child: Column(
+                  key: ValueKey(_layout),
+                  mainAxisSize: MainAxisSize.min,
+                  children: _layoutRows(theme),
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: _Key(
-                  theme: theme,
-                  label: _layout.badge,
-                  height: widget.keyHeight,
-                  onTap: _cycleLayout,
-                ),
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                flex: 1,
-                child: _Key(
-                  theme: theme,
-                  label: ',',
-                  height: widget.keyHeight,
-                  small: true,
-                  onTap: () => widget.onChar(','),
-                ),
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                // Кнопка-действие отъедает часть строки у пробела: так она
-                // заметная, но не отдельная «полка» под клавиатурой.
-                flex: widget.actionLabel == null ? 4 : 3,
-                child: _Key(
-                  theme: theme,
-                  label: 'пробел',
-                  height: widget.keyHeight,
-                  onTap: widget.onSpace,
-                ),
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                flex: 1,
-                child: _Key(
-                  theme: theme,
-                  label: '.',
-                  height: widget.keyHeight,
-                  small: true,
-                  onTap: () => widget.onChar('.'),
-                ),
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                flex: 2,
-                child: _Key(
-                  theme: theme,
-                  icon: Icons.backspace_outlined,
-                  height: widget.keyHeight,
-                  // Возврат повторяется при удержании — как у системной
-                  // клавиатуры: стереть длинное имя одним тапом было нельзя.
-                  repeat: true,
-                  onTap: widget.onBackspace,
-                ),
-              ),
-              if (widget.actionLabel != null) ...[
-                const SizedBox(width: 2),
+            const SizedBox(height: 6),
+            Row(
+              children: [
                 Expanded(
-                  flex: 3,
+                  flex: 2,
                   child: _Key(
                     theme: theme,
-                    label: widget.actionLabel,
+                    label: _layout.badge,
                     height: widget.keyHeight,
-                    emphasized: widget.actionEmphasized,
-                    onTap: widget.onAction ?? () {},
+                    onTap: _cycleLayout,
                   ),
                 ),
+                const SizedBox(width: 2),
+                Expanded(
+                  flex: 1,
+                  child: _Key(
+                    theme: theme,
+                    label: ',',
+                    height: widget.keyHeight,
+                    small: true,
+                    onTap: () => widget.onChar(','),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Expanded(
+                  // Кнопка-действие отъедает часть строки у пробела: так она
+                  // заметная, но не отдельная «полка» под клавиатурой.
+                  flex: widget.actionLabel == null ? 4 : 3,
+                  child: _Key(
+                    theme: theme,
+                    label: 'пробел',
+                    height: widget.keyHeight,
+                    onTap: widget.onSpace,
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Expanded(
+                  flex: 1,
+                  child: _Key(
+                    theme: theme,
+                    label: '.',
+                    height: widget.keyHeight,
+                    small: true,
+                    onTap: () => widget.onChar('.'),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Expanded(
+                  flex: 2,
+                  child: _Key(
+                    theme: theme,
+                    icon: Icons.backspace_outlined,
+                    height: widget.keyHeight,
+                    // Возврат повторяется при удержании — как у системной
+                    // клавиатуры: стереть длинное имя одним тапом было нельзя.
+                    repeat: true,
+                    onTap: widget.onBackspace,
+                  ),
+                ),
+                if (widget.actionLabel != null) ...[
+                  const SizedBox(width: 2),
+                  Expanded(
+                    flex: 3,
+                    child: _Key(
+                      theme: theme,
+                      label: widget.actionLabel,
+                      height: widget.keyHeight,
+                      emphasized: widget.actionEmphasized,
+                      onTap: widget.onAction ?? () {},
+                    ),
+                  ),
+                ],
               ],
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
     final out = 1 - (_drag / (_offscreen * 1.25)).clamp(0.0, 1.0);
@@ -907,7 +919,7 @@ class _KeyState extends State<_Key> {
       // Четверть пикселя по бокам: зазор между шляпками остаётся (их
       // разделяет ещё и рамка), но каждая клавиша получает максимум ширины,
       // какой даёт ряд из 11 штук. Шире — только за счёт числа клавиш в ряду.
-      padding: const EdgeInsets.symmetric(horizontal: 0.25, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 0.15, vertical: 1),
       child: PressScale(
         // Отдача клавиши — заметно медленнее и мягче прежних 90/180 мс:
         // на быстром наборе клавиша «щёлкала» кадром и не читалась как
@@ -1065,7 +1077,7 @@ class _CaseGlyph extends StatelessWidget {
     // на 2 px выше шляпок и «отдавали» сильнее, из-за чего ряд читался
     // съехавшим вниз, а наклон под пальцем двигал сами буквы.
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 0.25, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 0.15, vertical: 1),
       child: PressScale(
         pressedScale: 0.90,
         duration: const Duration(milliseconds: 150),
@@ -1147,7 +1159,7 @@ class _CaseGlyph extends StatelessWidget {
       // Крупнее системного titleMedium: буква занимает половину шляпки и
       // читается с ходу. Было 22 — владелец сказал, что клавиши «скукожились
       // и уменьшились»: вернули крупный размер, на котором он работал раньше.
-      fontSize: 28,
+      fontSize: 26,
       // Тот же вес, что у «пробела» и «стереть»: буквы больше не выглядят
       // тоньше служебных клавиш.
       fontWeight: Weights.semibold,

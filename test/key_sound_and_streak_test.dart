@@ -37,7 +37,7 @@ void main() {
       expect(d.getUint32(4, Endian.little), 36 + dataBytes);
     });
 
-    test('звук громкий, но не клиппует, и кончается тишиной', () {
+    test('звук слышен, но не клиппует, и кончается тишиной', () {
       final bytes = renderKeyClickWav();
       final d = ByteData.sublistView(bytes);
       var peak = 0;
@@ -45,9 +45,10 @@ void main() {
         final v = d.getInt16(i, Endian.little).abs();
         if (v > peak) peak = v;
       }
-      // Слышимый «ток»: пик близок к полной шкале, но не в упоре.
-      expect(peak, greaterThan(25000));
-      expect(peak, lessThanOrEqualTo(32767));
+      // Слышимый «ток», но не в упоре: владелец назвал прежний клик
+      // «чересчур громким», поэтому пик держим около половины шкалы.
+      expect(peak, greaterThan(12000));
+      expect(peak, lessThanOrEqualTo(19000));
       // Последняя выборка почти нулевая — нет железного щелчка на конце.
       final last = d.getInt16(bytes.length - 2, Endian.little).abs();
       expect(last, lessThan(400));
@@ -97,6 +98,31 @@ void main() {
       final centroid = num / den;
       expect(centroid, lessThan(1200), reason: 'центр тяжести $centroid Гц');
     });
+
+    test(
+      'клик тихий: пик не выше −5 dBFS, а громкость плеера ниже единицы',
+      () {
+        final bytes = renderKeyClickWav();
+        final d = ByteData.sublistView(bytes);
+        final n = (d.lengthInBytes - 44) ~/ 2;
+        var peak = 0.0;
+        for (var i = 0; i < n; i++) {
+          final a = d.getInt16(44 + i * 2, Endian.little).abs() / 32768.0;
+          if (a > peak) peak = a;
+        }
+        final dbfs = 20 * math.log(peak) / math.ln10;
+        expect(
+          dbfs,
+          lessThan(-5.0),
+          reason: 'слишком громко: $dbfs dBFS (владелец: «чересчур громкий»)',
+        );
+        expect(
+          KeySound.clickVolume,
+          lessThan(0.7),
+          reason: 'полная громкость плеера бьёт по ушам',
+        );
+      },
+    );
 
     test(
       'настройка по умолчанию включена и переключатель сохраняется',
@@ -279,7 +305,7 @@ void main() {
     await tester.pump();
 
     final glyph = tester.widget<Text>(find.text('а'));
-    expect(glyph.style?.fontSize, 28, reason: 'буква должна быть крупной');
+    expect(glyph.style?.fontSize, 26, reason: 'буква должна быть крупной');
 
     // Владелец: «скукожил клавиши и уменьшил». Шляпка не ниже 56 px,
     // а палец должен попадать в неё целиком.
@@ -291,6 +317,62 @@ void main() {
     expect(cap.height, greaterThanOrEqualTo(56));
     expect(cap.width, greaterThanOrEqualTo(36));
   });
+
+  testWidgets(
+    'крупный системный шрифт не раздувает клавиши и не сдвигает ряд',
+    (tester) async {
+      // У владельца включён увеличенный системный шрифт. Раньше он умножал и
+      // глиф клавиатуры: при 1.3 буква занимала всю шляпку, ряд читался
+      // «сжатым» и съехавшим, а подпись вылезала из-под фона клавиши.
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      Future<Rect> glyphRect(double scale) async {
+        await tester.pumpWidget(
+          MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+            child: MaterialApp(
+              home: Scaffold(
+                body: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: InlineKeyboard(
+                    onChar: (_) {},
+                    onBackspace: () {},
+                    onSpace: () {},
+                    keyHeight: 60,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        return tester.getRect(find.text('й').first);
+      }
+
+      final normal = await glyphRect(1.0);
+      final large = await glyphRect(1.3);
+      expect(
+        large.width,
+        lessThanOrEqualTo(normal.width + 0.5),
+        reason: 'системный масштаб не должен раздувать букву: ряд «съезжает»',
+      );
+      expect(
+        large.height,
+        lessThanOrEqualTo(normal.height + 0.5),
+        reason: 'буква не должна вылезать из шляпки',
+      );
+
+      // Шляпка шире буквы: остаётся фон по краям, а не буква в упор.
+      final cap = tester.getRect(
+        find
+            .ancestor(of: find.text('й'), matching: find.byType(PressScale))
+            .first,
+      );
+      expect(cap.width - large.width, greaterThanOrEqualTo(4));
+    },
+  );
 
   testWidgets('касание в Аде оставляет красную каплю и не ест тапы', (
     tester,
