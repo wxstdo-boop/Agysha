@@ -99,23 +99,33 @@ void main() {
     );
   });
 
-  /// Ручка работает как маркер окна Ады: панель идёт за пальцем, на
+  /// Маркер работает как маркер окна Ады: панель идёт за пальцем, на
   /// отпускании коротко доезжает. Малое движение возвращает панель,
   /// большое — сворачивает.
-  testWidgets('ручка ведёт панель за пальцем и сворачивает её', (tester) async {
+  ///
+  /// Геометрию ведёт полка (InlineKeyboardShelf): панель прижата верхом к
+  /// своей полке и уходит вниз за кромку листа, поэтому верхняя кромка
+  /// (маркер) идёт за пальцем один к одному — без кривой, которая
+  /// отставала, и без второго движения, которое читалось как «резинка».
+  testWidgets('маркер ведёт панель за пальцем и сворачивает её', (
+    tester,
+  ) async {
     var collapsed = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Center(
+          body: Align(
+            alignment: Alignment.bottomCenter,
             child: SizedBox(
               width: 360,
-              child: InlineKeyboard(
+              child: InlineKeyboardShelf(
+                open: true,
                 keyHeight: 44,
+                onExpand: () {},
+                onCollapse: () => collapsed++,
                 onChar: (_) {},
                 onBackspace: () {},
                 onSpace: () {},
-                onCollapse: () => collapsed++,
               ),
             ),
           ),
@@ -133,38 +143,56 @@ void main() {
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(0, 2));
     await tester.pump(const Duration(milliseconds: 20));
+    // Первый шаг после слопа распознаватель «съедает» целиком, поэтому
+    // меряем по второму.
     await gesture.moveBy(const Offset(0, 40));
     await tester.pump(const Duration(milliseconds: 20));
     await gesture.moveBy(const Offset(0, 40));
     await tester.pump(const Duration(milliseconds: 20));
-
+    final moved = tester.getRect(anchor).top - top;
     expect(
-      tester.getRect(anchor).top,
-      greaterThan(top + 25),
+      moved,
+      greaterThan(25),
       reason: 'панель должна ехать за ручкой, а не стоять на месте',
     );
+    // Один к одному: 40 px пальца вниз → те же 40 px панели вниз
+    // (допуск на слоп распознавателя и округление раскладки).
+    expect(
+      moved,
+      inInclusiveRange(28, 52),
+      reason: 'панель должна идти за пальцем один к одному, без натяжения',
+    );
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump(const Duration(milliseconds: 20));
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump(const Duration(milliseconds: 20));
 
     await gesture.up();
     await tester.pumpAndSettle();
     expect(collapsed, 1, reason: 'сильный рывок вниз должен свернуть панель');
   });
 
-  testWidgets('короткое движение ручки возвращает панель на место', (
+  testWidgets('короткое движение маркера возвращает панель на место', (
     tester,
   ) async {
     var collapsed = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: Center(
+          body: Align(
+            alignment: Alignment.bottomCenter,
             child: SizedBox(
               width: 360,
-              child: InlineKeyboard(
+              child: InlineKeyboardShelf(
+                open: true,
                 keyHeight: 44,
+                onExpand: () {},
+                onCollapse: () => collapsed++,
                 onChar: (_) {},
                 onBackspace: () {},
                 onSpace: () {},
-                onCollapse: () => collapsed++,
               ),
             ),
           ),

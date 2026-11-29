@@ -774,12 +774,40 @@ class _AiChatBodyState extends State<_AiChatBody>
   // вечный repeat() гонял кадры даже когда индикатор не виден — на
   // слабых устройствах это постоянный расход CPU/батареи.
   late final AnimationController _dotsCtrl = AnimationController(
-    // Троеточие — три точки с периодом 900 мс: 60 тиков/с читаются так же,
-    // а на 120-герцовом экране кадров вдвое меньше (лист Ады открыт долго,
-    // и каждый кадр — перерисовка шторки поверх всей страницы).
-    vsync: MotionPrefs.capped(this),
+    // Троеточие — три точки с периодом 900 мс. Vsync — прямой, без
+    // «спящих» часов AmbientLoop: их тикер глушится между шагами, и если
+    // будильник часов опаздывал, «Сочиняю…» замирало на середине вдоха
+    // (владелец: «анимация с точками встаёт намертво»). Пока идёт ответ,
+    // 900-мс дыхание стоит двух десятков лишних кадров — это дешевле
+    // застывшего индикатора.
+    vsync: this,
     duration: const Duration(milliseconds: 900),
   );
+
+  /// Сторож «Сочиняю…»: если значение контроллера не сдвинулось за 400 мс,
+  /// пока ответ ещё идёт, дыхание перезапускается. Страховка на случай,
+  /// что тикер всё же уснул (смена видимости, пауза кадров).
+  Timer? _dotsWatch;
+  double _dotsSeen = 0;
+
+  void _guardDots() {
+    _dotsWatch?.cancel();
+    _dotsSeen = _dotsCtrl.value;
+    _dotsWatch = Timer.periodic(const Duration(milliseconds: 400), (t) {
+      if (!mounted || !_busy) {
+        t.cancel();
+        _dotsWatch = null;
+        return;
+      }
+      if (_dotsCtrl.value == _dotsSeen) {
+        _dotsCtrl
+          ..stop()
+          ..repeat();
+      }
+      _dotsSeen = _dotsCtrl.value;
+    });
+  }
+
   // Плавное выделение поля ввода при фокусе: обводка мягко разгорается
   // (цвет primary) при тапе и гаснет обратно при снятии фокуса. Раньше
   // переключалась мгновенно — @@@@@@ просто «щёлкала».
@@ -1100,6 +1128,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _chatRouteAnimation?.removeStatusListener(_onChatRouteStatus);
     _syncTimer?.cancel();
     _clearCtrl.dispose();
+    _dotsWatch?.cancel();
     _dotsCtrl.dispose();
     _focusAnim.dispose();
     _inputCtrl.dispose();
@@ -1708,6 +1737,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       if (!keepUserBubble) _error = false;
     });
     _dotsCtrl.repeat();
+    _guardDots();
     // Сохраняем ДО сетевого запроса: если окно закроют, фоновый ответ
     // допишется в уже сохранённую историю и не потеряет сообщение.
     await _saveHistory();
