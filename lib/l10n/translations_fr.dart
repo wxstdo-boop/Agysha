@@ -502,10 +502,10 @@ const Map<String, String> _fr = {
   'resetAllConfirmTitle': 'Tout réinitialiser ?',
   'resetAllConfirmBody':
       'Tous les enregistrements seront supprimés : habitudes, tâches, '
-          'alarmes, minuteurs, vérifications de réalité, nutrition, '
-          'statistiques, chapeaux de l’événement et historique d’Ada. Les '
-          'réglages, le thème, le PIN et les fichiers restent. Les '
-          'enregistrements ne peuvent être restaurés que depuis une sauvegarde.',
+      'alarmes, minuteurs, vérifications de réalité, nutrition, '
+      'statistiques, chapeaux de l’événement et historique d’Ada. Les '
+      'réglages, le thème, le PIN et les fichiers restent. Les '
+      'enregistrements ne peuvent être restaurés que depuis une sauvegarde.',
   'resetAllAction': 'Réinitialiser',
   'resetAllDone': 'Tous les enregistrements sont supprimés',
   'resetAllError': 'Tout n’a pas été réinitialisé — réessaie',
@@ -554,8 +554,7 @@ const Map<String, String> _fr = {
   'aiGuideDesc':
       'Un petit cercle apparaît à côté du bouton « + » et ouvre un mini-chat.',
   'keySoundToggle': 'Son des touches',
-  'keySoundDesc':
-      'Un petit clic sur chaque touche du clavier intégré.',
+  'keySoundDesc': 'Un petit clic sur chaque touche du clavier intégré.',
   'aiGuideKeysTitle': 'CLÉ DU FOURNISSEUR (Agnes AI, Poolside)',
   'aiGuideKey': 'Votre clé sert aux modèles payants',
   'aiGuideAgnesKey': 'Clé Agnes AI (optionnelle)',
@@ -1148,7 +1147,7 @@ const Map<String, String> _fr = {
   'trackSaveFailed': 'Impossible d’enregistrer la piste',
   // Строки, которые раньше были зашиты в виджетах: подсказки Ады,  // уведомления и каналы, предупреждения о разрешениях.
 
-  'adaCryTitle': 'Ada Cry',
+  'adaCryTitle': 'Ada Cry 0.212',
   'adaReplying': 'Ada répond…',
   'aiErrorAllDown':
       'Tous les canaux gratuits sont indisponibles pour le moment. Vérifie ta connexion — ou colle ta clé Poolside dans les réglages et appuie sur « actualiser ».',

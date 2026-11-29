@@ -494,9 +494,9 @@ const Map<String, String> _en = {
   'resetAllConfirmTitle': 'Reset everything?',
   'resetAllConfirmBody':
       'All records will be deleted: habits, tasks, alarms, timers, reality '
-          'checks, nutrition, statistics, event hats and Ada history. '
-          'Settings, theme, PIN and files on the device stay. Records can '
-          'only be restored from a backup.',
+      'checks, nutrition, statistics, event hats and Ada history. '
+      'Settings, theme, PIN and files on the device stay. Records can '
+      'only be restored from a backup.',
   'resetAllAction': 'Reset',
   'resetAllDone': 'All records deleted',
   'resetAllError': 'Not everything was reset — please try again',
@@ -544,8 +544,7 @@ const Map<String, String> _en = {
   'aiGuideDesc':
       'A small circle appears next to the “+” button and opens a mini chat.',
   'keySoundToggle': 'Key sound',
-  'keySoundDesc':
-      'A short click on every key of the built-in keyboard.',
+  'keySoundDesc': 'A short click on every key of the built-in keyboard.',
   'aiGuideKeysTitle': 'PROVIDER KEY (Agnes AI, Poolside)',
   'aiGuideKey': 'Your own key is needed for paid models',
   'aiGuideAgnesKey': 'Agnes AI key (optional)',
@@ -1096,7 +1095,7 @@ const Map<String, String> _en = {
   'trackSaveFailed': 'Could not save the track',
   // Строки, которые раньше были зашиты в виджетах: подсказки Ады,  // уведомления и каналы, предупреждения о разрешениях.
 
-  'adaCryTitle': 'Ada Cry',
+  'adaCryTitle': 'Ada Cry 0.212',
   'adaReplying': 'Ada is replying…',
   'aiErrorAllDown':
       'All free channels are unavailable right now. Check your connection — or paste your own Poolside key in settings and tap "refresh".',

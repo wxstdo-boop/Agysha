@@ -956,17 +956,22 @@ class _KeyState extends State<_Key> {
         // Отдачу рисует сам PressScale: `Material`+`InkWell` на каждую клавишу
         // — лишние слои и чернильные всплески. Держим только один «блик»
         // нажатия через `Listener` внутри PressScale, а тап отдаёт GestureDetector.
-        child: GestureDetector(
+        // Срабатываем на КАСАНИЕ, а не на отпускание. `GestureDetector`
+        // ждал pointer-up и отменял тап, если палец успевал сдвинуться на
+        // kTouchSlop (18 px) — при быстром наборе это и глотало буквы
+        // (владелец: «если быстро печатать, буквы иногда глотаются»).
+        // Listener отдаёт символ сразу, и касание доходит даже с уходом.
+        child: Listener(
           behavior: HitTestBehavior.opaque,
-          onTap: () {
+          onPointerDown: (_) {
             Haptics.select();
             // Свой сочный «ток» на каждую клавишу — слышно, что нажал.
             unawaited(KeySound.tap());
             widget.onTap();
+            _startHold();
           },
-          onTapDown: (_) => _startHold(),
-          onTapUp: (_) => _stopHold(),
-          onTapCancel: _stopHold,
+          onPointerUp: (_) => _stopHold(),
+          onPointerCancel: (_) => _stopHold(),
           // AnimatedContainer: включение регистра и смена раскладки
           // перекрашивают клавишу плавно, а не кадром — вместе с перелётом
           // букв это одно движение.
@@ -1097,9 +1102,12 @@ class _CaseGlyph extends StatelessWidget {
         // отдача снимается сама.
         repeatGuard: Duration.zero,
         maxPressDuration: const Duration(milliseconds: 400),
-        child: GestureDetector(
+        // Как и у служебных клавиш — символ на касании: тап через
+        // `GestureDetector` отменялся, стоило пальцу сдвинуться, и на
+        // быстром наборе буквы терялись.
+        child: Listener(
           behavior: HitTestBehavior.opaque,
-          onTap: () {
+          onPointerDown: (_) {
             Haptics.select();
             unawaited(KeySound.tap());
             onTap();
