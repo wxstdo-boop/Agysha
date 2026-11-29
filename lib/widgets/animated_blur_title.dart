@@ -114,34 +114,16 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
                 // чтобы шапка не оставалась пустой у нового пользователя.
                 final name = ProfileService().displayName;
                 final title = name.isNotEmpty ? name : 'Agysha';
-                // Смена имени — плавная: кросс-фейд со сдвигом, а не
-                // мгновенная подмена текста. Масштаба здесь НЕТ: он заставлял
-                // GPU фильтровать буквы, и при смене на «Classified»/обратно
-                // заголовок расплывался. Глифы остаются растром в своём слое.
-                return AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 520),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: SlideTransition(
-                      position:
-                          Tween<Offset>(
-                                begin: const Offset(0, 0.06),
-                                end: Offset.zero,
-                              )
-                              .chain(CurveTween(curve: Curves.easeOutCubic))
-                              .animate(anim),
-                      child: RepaintBoundary(child: child),
-                    ),
-                  ),
-                  child: _TitleWithDot(
-                    key: ValueKey(title),
-                    text: title,
-                    style: style,
-                    eraseProgress: eraseProgress,
-                    onDotTap: widget.onOnlineTap ?? () {},
-                  ),
+                // Смену имени ведёт сам заголовок: кросс-фейд только
+                // текста, а кружок и хвостик остаются ОДНИМ слоем. Внешний
+                // `AnimatedSwitcher` держал два `_TitleWithDot` сразу, и в
+                // переходе «Classified»/обратно на миг появлялись два кружка
+                // и две дорожки — это и читалось мусором.
+                return _TitleWithDot(
+                  text: title,
+                  style: style,
+                  eraseProgress: eraseProgress,
+                  onDotTap: widget.onOnlineTap ?? () {},
                 );
               },
             ),
@@ -294,7 +276,6 @@ class _TitleWithDot extends StatefulWidget {
   final VoidCallback onDotTap;
 
   const _TitleWithDot({
-    super.key,
     required this.text,
     required this.style,
     required this.eraseProgress,
@@ -316,10 +297,14 @@ class _TitleWithDotState extends State<_TitleWithDot> {
   static const double _dropY = -3.0;
 
   _TitleMetrics? _metrics;
+  _TitleMetrics? _previousMetrics;
   String? _text;
   TextStyle? _effective;
   TextDirection? _direction;
   TextScaler? _scaler;
+
+  /// Длительность кросс-фейда имени; она же ведёт переезд кружка.
+  static const Duration _nameMotion = Duration(milliseconds: 520);
 
   @override
   void didChangeDependencies() {
@@ -346,6 +331,7 @@ class _TitleWithDotState extends State<_TitleWithDot> {
         _scaler == scaler) {
       return;
     }
+    final previous = _metrics;
     _text = widget.text;
     _effective = effective;
     _direction = direction;
@@ -358,6 +344,7 @@ class _TitleWithDotState extends State<_TitleWithDot> {
       gapLeft: _gapLeft,
       dropY: _dropY,
     );
+    _previousMetrics = previous;
   }
 
   @override
@@ -368,56 +355,85 @@ class _TitleWithDotState extends State<_TitleWithDot> {
 
   @override
   Widget build(BuildContext context) {
-    final metrics = _metrics!;
+    final target = _metrics!;
+    final previous = _previousMetrics ?? target;
     final erase = widget.eraseProgress;
-    return SizedBox(
-      width: metrics.width,
-      height: metrics.height,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned(
-            left: 0,
-            top: metrics.padTop,
-            child: RepaintBoundary(
-              child: TypingText(
-                key: const ValueKey('classified_name_typing'),
-                text: widget.text,
-                style: _effective!,
-                progress: erase,
-                erase: true,
-              ),
-            ),
-          ),
-          if (metrics.lastGlyph != null)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: Opacity(
-                  opacity: (1 - erase).clamp(0.0, 1.0),
-                  child: CustomPaint(
-                    painter: _DotTailPainter(
-                      from: metrics.tailFrom.translate(0, metrics.padTop),
-                      to: metrics.tailTo.translate(0, metrics.padTop),
-                      color: Theme.of(context).colorScheme.onSurface,
+    return TweenAnimationBuilder<_TitleMetrics>(
+      tween: _TitleMetricsTween(begin: previous, end: target),
+      duration: _nameMotion,
+      curve: Curves.easeOutCubic,
+      builder: (context, metrics, _) {
+        return SizedBox(
+          width: metrics.width,
+          height: metrics.height,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: 0,
+                top: metrics.padTop,
+                child: AnimatedSwitcher(
+                  duration: _nameMotion,
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position:
+                          Tween<Offset>(
+                                begin: const Offset(0, 0.06),
+                                end: Offset.zero,
+                              )
+                              .chain(CurveTween(curve: Curves.easeOutCubic))
+                              .animate(anim),
+                      child: RepaintBoundary(child: child),
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(widget.text),
+                    child: RepaintBoundary(
+                      child: TypingText(
+                        key: const ValueKey('classified_name_typing'),
+                        text: widget.text,
+                        style: _effective!,
+                        progress: erase,
+                        erase: true,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          if (metrics.lastGlyph != null)
-            Positioned(
-              left: metrics.dotCx - metrics.tapHalf,
-              top: metrics.dotCy - metrics.tapHalf + metrics.padTop,
-              child: IgnorePointer(
-                ignoring: erase > 0.5,
-                child: Opacity(
-                  opacity: (1 - erase).clamp(0.0, 1.0),
-                  child: OnlineDot(onTap: widget.onDotTap),
+              if (metrics.lastGlyph != null)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: (1 - erase).clamp(0.0, 1.0),
+                      child: CustomPaint(
+                        painter: _DotTailPainter(
+                          from: metrics.tailFrom.translate(0, metrics.padTop),
+                          to: metrics.tailTo.translate(0, metrics.padTop),
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-        ],
-      ),
+              if (metrics.lastGlyph != null)
+                Positioned(
+                  left: metrics.dotCx - metrics.tapHalf,
+                  top: metrics.dotCy - metrics.tapHalf + metrics.padTop,
+                  child: IgnorePointer(
+                    ignoring: erase > 0.5,
+                    child: Opacity(
+                      opacity: (1 - erase).clamp(0.0, 1.0),
+                      child: OnlineDot(onTap: widget.onDotTap),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -451,6 +467,23 @@ class _TitleMetrics {
     required this.tailFrom,
     required this.tailTo,
   });
+
+  static _TitleMetrics lerp(_TitleMetrics a, _TitleMetrics b, double t) {
+    double mix(double x, double y) => x + (y - x) * t;
+    return _TitleMetrics(
+      width: mix(a.width, b.width),
+      height: mix(a.height, b.height),
+      lastGlyph: b.lastGlyph,
+      padTop: mix(a.padTop, b.padTop),
+      padBottom: mix(a.padBottom, b.padBottom),
+      padRight: mix(a.padRight, b.padRight),
+      dotCx: mix(a.dotCx, b.dotCx),
+      dotCy: mix(a.dotCy, b.dotCy),
+      tapHalf: mix(a.tapHalf, b.tapHalf),
+      tailFrom: Offset.lerp(a.tailFrom, b.tailFrom, t)!,
+      tailTo: Offset.lerp(a.tailTo, b.tailTo, t)!,
+    );
+  }
 
   factory _TitleMetrics.build({
     required String text,
@@ -504,6 +537,13 @@ class _TitleMetrics {
       tailTo: tailTo,
     );
   }
+}
+
+class _TitleMetricsTween extends Tween<_TitleMetrics> {
+  _TitleMetricsTween({required super.begin, required super.end});
+
+  @override
+  _TitleMetrics lerp(double t) => _TitleMetrics.lerp(begin!, end!, t);
 }
 
 /// Тонкий «хвостик» от буквы заголовка к кружку онлайна: короткая дуга с

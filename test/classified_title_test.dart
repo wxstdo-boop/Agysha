@@ -10,6 +10,7 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
 import 'package:agysha/utils/motion_prefs.dart';
 import 'package:agysha/widgets/animated_blur_title.dart';
+import 'package:agysha/widgets/online_dot.dart';
 import 'package:agysha/widgets/typing_text.dart';
 
 /// Шапка «CLASSIFIED»: смена должна идти мягкой последовательной сменой, а не глитчем,
@@ -171,6 +172,30 @@ void main() {
 
       final after = tester.getSize(find.byType(AnimatedBlurTitle));
       expect(after.width, closeTo(before.width, 0.5));
+    });
+
+    testWidgets('смена имени не плодит второй кружок онлайна', (tester) async {
+      await pumpTitle(tester);
+      expect(find.byType(OnlineDot), findsOneWidget);
+      final before = tester.getCenter(find.byType(OnlineDot));
+
+      await tester.runAsync(() => ProfileService().setName('Classified'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 260));
+
+      // Старый и новый текст живут одновременно, но кружок и хвостик —
+      // ОДИН слой: второй `_TitleWithDot` давал два кружка и «мусор».
+      expect(find.byType(OnlineDot), findsOneWidget);
+      final mid = tester.getCenter(find.byType(OnlineDot));
+      expect(
+        mid.dx,
+        greaterThan(before.dx),
+        reason: 'кружок едет, а не прыгает',
+      );
+
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(OnlineDot), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('смена имени «Classified» — фейд без масштаба', (tester) async {
