@@ -197,6 +197,14 @@ def main() -> int:
             if old_line != new_line:
                 print(f"{path}:\n  - {old_line}\n  + {new_line}")
 
+    # Коммит в рецепте F-Droid — предупреждение, а не провал: сразу после
+    # релиза ship бампит версию и ставит тег, рецепт по определению отстаёт
+    # до следующей подачи. Молчать об этом нельзя — F-Droid соберёт не тот
+    # код, — но и валить локальную проверку после каждого релиза незачем.
+    recipe_note = check_recipe_commit()
+    if recipe_note:
+        print(f"docs_sync: внимание: {recipe_note}", file=sys.stderr)
+
     if problems:
         for problem in problems:
             print(f"docs_sync: {problem}", file=sys.stderr)
