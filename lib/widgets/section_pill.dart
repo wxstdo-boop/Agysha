@@ -253,6 +253,24 @@ class SectionPill extends StatefulWidget {
   State<SectionPill> createState() => _SectionPillState();
 }
 
+/// Пора ли пересчитывать кегль подписей таблетки.
+///
+/// Состав подписей, их число или системный масштаб шрифта сменились — да,
+/// считаем заново. Сменилась только ширина, и то на пару пикселей — нет:
+/// `LayoutBuilder` на первом кадре после перезахода отдаёт промежуточную
+/// ширину, и каждый такой пересчёт читался как «разделы на миг скукожились».
+/// Допуск 16 px покрывает дробные пиксели и набивку, но пропускает реальную
+/// смену ширины (поворот экрана, другой размер окна).
+bool sectionPillFitStale({
+  required String key,
+  required String? cachedKey,
+  required double width,
+  required double? cachedWidth,
+}) {
+  if (key != cachedKey || cachedWidth == null) return true;
+  return (width - cachedWidth).abs() > 16;
+}
+
 class _SectionPillState extends State<SectionPill>
     with TickerProviderStateMixin {
   /// Тумблер проверок реальности в настройках включает/выключает четвёртый
@@ -287,6 +305,7 @@ class _SectionPillState extends State<SectionPill>
   /// пересозданиями, поэтому первый же кадр рисуется уже верным кеглем.
   static double? _fittedSize;
   static String? _fittedKey;
+  static double? _fittedWidth;
 
   /// Signed-тяга пальца за край рельса (-0.72..0.72). Под пальцем —
   /// чистая функция кадра, БЕЗ лага: общий ValueNotifier +
@@ -614,10 +633,7 @@ class _SectionPillState extends State<SectionPill>
     );
   }
 
-  Widget _buildStoneRow({
-    required BuildContext context,
-    required bool dark,
-  }) {
+  Widget _buildStoneRow({required BuildContext context, required bool dark}) {
     // Состав ячеек берём у Home ([sectionCount]), а не считаем сами: столько
     // же страниц в карусели — столько и ячеек. Своя арифметика расходилась с
     // каруселью, когда флаг «Проверки уезжают» застревал (см. [sectionCount]).
@@ -794,70 +810,105 @@ class _SectionPillState extends State<SectionPill>
   /// ширину, а сама ширина во время листания не анимируется — роста «на
   /// глазах» больше нет.
   double _stableFittedSize(List<String> labels, int count, double width) {
-    // Ширины ещё нет (первый кадр после перезахода, нулевой layout):
-    // отдаём последний подобранный кегль, а не крупные 14 px — иначе
-    // подписи успевают «расправиться» и тут же сжаться.
+    // Ключ — состав подписей, их число и системный масштаб шрифта. ШИРИНА в
+    // ключе не участвует: она приходит из `LayoutBuilder` и на первом кадре
+    // после перезахода бывает нулевой или промежуточной, а каждая правка
+    // ширины на волосок заново пересчитывала кегль. Именно так подписи
+    // «на миг скукоживались» и расправлялись обратно.
+    final key =
+        '${labels.join('|')}#$count'
+        '@${MediaQuery.textScalerOf(context).scale(100).round()}';
+    // Ширины ещё нет (первый кадр, нулевой layout): отдаём последний
+    // подобранный кегль, а не крупные 14 px.
     if (width <= 0 || count <= 0) return _fittedSize ?? 11.0;
-    final key = '${labels.join('|')}#$count@${width.round()}';
-    if (key == _fittedKey) {
-      final cached = _fittedSize;
-      if (cached != null) return cached;
+    if (_fittedSize != null &&
+        !sectionPillFitStale(
+          key: key,
+          cachedKey: _fittedKey,
+          width: width,
+          cachedWidth: _fittedWidth,
+        )) {
+      return _fittedSize!;
     }
     final next = _fittedFontSize(labels, count, width);
     _fittedKey = key;
     _fittedSize = next;
+    _fittedWidth = width;
     return next;
   }
 
-  /// Самый крупный кегль (шаг 0.5 от 14 вниз до 9.5), при котором САМАЯ
-  /// длинная подпись целиком влезает в свою ячейку. Один размер на все
-  /// разделы — поэтому тексты всегда выровнены между собой.
+  /// Самый крупный кегль, при котором САМАЯ длинная подпись целиком влезает
+  /// в свою ячейку. Один размер на все разделы — поэтому тексты всегда
+  /// выровнены между собой.
   double _fittedFontSize(List<String> labels, int count, double width) {
-    if (labels.isEmpty || count <= 0 || width <= 0) return 14.0;
-    // Сколько ширины ячейки реально достаётся подписи. Раньше здесь
-    // вычиталось 8 px набивки и ещё 18 px «на значок с зазором» — при трёх
-    // разделах это съедало почти половину ячейки, кегль падал к 10-11, и
-    // строка разделов читалась как «сверху скукожено»: мелкий текст,
-    // сбитый влево. Значок у подписи крошечный (13.5) и стоит вплотную,
-    // поэтому запас теперь 6 + 14 = 20 px, а не 26: подписи вырастают на
-    // полтора-два кегля и расходятся на всю ширину, как карточки ниже.
-    final cell = width / count - 6 - 14;
-    for (final size in const [
-      15.0,
-      14.5,
-      14.0,
-      13.5,
-      13.0,
-      12.5,
-      12.0,
-      11.5,
-      11.0,
-    ]) {
-      final style = TextStyle(
-        fontSize: size,
-        fontWeight: FontWeight.w600,
-        letterSpacing: -0.2,
-      );
-      var fits = true;
-      for (final label in labels) {
-        final tp = TextPainter(
-          text: TextSpan(text: label, style: style),
-          maxLines: 1,
-          textDirection: TextDirection.ltr,
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout();
-        if (tp.width > cell) {
-          fits = false;
-          break;
-        }
-      }
-      if (fits) return size;
-    }
-    // Ниже 11 кегль не опускаем: на 10 подписи разделов заметно мельче
-    // времени в карточках и читаются «скукоженными» даже когда влезают.
-    // Лучше лёгкое многоточие у самой длинной подписи, чем мелкая строка.
-    return 11.0;
+    return sectionPillFittedSize(
+      labels: labels,
+      count: count,
+      width: width,
+      // Шрифт берём из темы, а не «по умолчанию»: у эксклюзивных тем
+      // (IT-шник — Pixelify, Cyber, Новый год) подписи рисуются своим
+      // шрифтом, и замер «голым» TextStyle мерил не тот шрифт. Кегль
+      // выходил крупнее, чем влезает, и `FittedBox` поджимал самую длинную
+      // подпись — «разделы скукоживаются».
+      baseStyle: DefaultTextStyle.of(context).style,
+      scaler: MediaQuery.textScalerOf(context),
+    );
   }
+}
+
+/// Подбор кегля подписей таблетки под ширину ячейки.
+///
+/// Вынесен из состояния виджета чистой функцией: правило («один кегль на все
+/// подписи, самый крупный из влезающих») проверяется тестом без виджетов.
+double sectionPillFittedSize({
+  required List<String> labels,
+  required int count,
+  required double width,
+  required TextStyle baseStyle,
+  required TextScaler scaler,
+}) {
+  if (labels.isEmpty || count <= 0 || width <= 0) return 15.0;
+  // Сколько ширины ячейки реально достаётся содержимому: набивка 4+4,
+  // значок 13.5 и зазор 3.5. Запас обязан совпадать с реальной геометрией:
+  // если бюджет шире, подпись выбирает кегль, при котором она в ячейку НЕ
+  // влезает, и `FittedBox` поджимает её целиком — самая длинная подпись
+  // выглядит мельче соседних («разделы скукоживаются»).
+  final cell = width / count - 25;
+  for (final size in const [
+    15.0,
+    14.5,
+    14.0,
+    13.5,
+    13.0,
+    12.5,
+    12.0,
+    11.5,
+    11.0,
+  ]) {
+    final style = baseStyle.copyWith(
+      fontSize: size,
+      fontWeight: FontWeight.w600,
+      letterSpacing: -0.2,
+    );
+    var fits = true;
+    for (final label in labels) {
+      final tp = TextPainter(
+        text: TextSpan(text: label, style: style),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+        textScaler: scaler,
+      )..layout();
+      if (tp.width > cell) {
+        fits = false;
+        break;
+      }
+    }
+    if (fits) return size;
+  }
+  // Ниже 11 кегль не опускаем: на 10 подписи разделов заметно мельче
+  // времени в карточках и читаются «скукоженными» даже когда влезают.
+  // Лучше лёгкое многоточие у самой длинной подписи, чем мелкая строка.
+  return 11.0;
 }
 
 /// Горит ли подпись [index] при дробной странице карусели [page].
@@ -1063,12 +1114,19 @@ class _PillLabelState extends State<_PillLabel>
                     animation: _ctrl,
                     builder: (context, child) =>
                         Opacity(opacity: _value.clamp(0.0, 1.0), child: child),
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: activeStyle,
+                    // Готовый слой: глифы растеризуются ОДИН раз, а кросс-фейд
+                    // лишь меняет прозрачность готового растра. Без границы
+                    // `Opacity` каждый кадр перерисовывал текст заново — на
+                    // слабом GPU это ровно тот подлаг, что читался на финише
+                    // перехода между разделами.
+                    child: RepaintBoundary(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: activeStyle,
+                      ),
                     ),
                   ),
                 ],

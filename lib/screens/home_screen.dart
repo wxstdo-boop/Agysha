@@ -80,11 +80,31 @@ class _HomeScreenState extends State<HomeScreen>
   /// уезжает за анимацию и склеивается при быстрых переключениях.
   Timer? _saveTabTimer;
 
+  /// Раздел, который ещё не записан в prefs. Выбор держим В ПАМЯТИ сразу,
+  /// как только он сделан, а на диск отдаём отложенно. Иначе между тапом и
+  /// записью проходит вся пружина (до ~1 с) плюс задержка таймера: если
+  /// свернуть приложение в этом окне, на диск уходил ПРЕЖНИЙ раздел — и
+  /// после перезахода человека выбрасывало на «Привычки» из «Задач»
+  /// (владелец: «рандомно кидает»).
+  int? _pendingTab;
+
   void _saveTabSoon(int index) {
+    _pendingTab = index;
     _saveTabTimer?.cancel();
-    _saveTabTimer = Timer(const Duration(milliseconds: 450), () {
-      globalPrefs.setInt('last_home_tab', index);
-    });
+    _saveTabTimer = Timer(const Duration(milliseconds: 450), _flushTab);
+  }
+
+  /// Отдать на диск раздел, выбранный последним. Зовётся таймером, а также
+  /// при уходе в фон и при сносе экрана — тогда запись не теряется.
+  void _flushTab() {
+    _saveTabTimer?.cancel();
+    _saveTabTimer = null;
+    final pending = _pendingTab;
+    if (pending == null) return;
+    _pendingTab = null;
+    if (globalPrefs.getInt('last_home_tab') != pending) {
+      globalPrefs.setInt('last_home_tab', pending);
+    }
   }
 
   // Плавный перелёт разделов пружиной: повторный тап по другой вкладке лишь
@@ -148,7 +168,10 @@ class _HomeScreenState extends State<HomeScreen>
     // страховка уводила карусель на «Задачи» первым же кадром («кидает на
     // второй раздел»).
     final maxTab = RealityCheckService().enabled ? 3 : 2;
-    final savedTab = (globalPrefs.getInt('last_home_tab') ?? 0).clamp(0, maxTab);
+    final savedTab = (globalPrefs.getInt('last_home_tab') ?? 0).clamp(
+      0,
+      maxTab,
+    );
     _lastSettledPage = savedTab;
     sectionCurrentIndex.value = savedTab;
     sectionRailPage.value = savedTab.toDouble();
@@ -342,7 +365,7 @@ class _HomeScreenState extends State<HomeScreen>
     sectionTabTap.removeListener(_onSectionTabTap);
     sectionDragPage.removeListener(_onSectionDragPage);
     _pageController.removeListener(_onPageScroll);
-    _saveTabTimer?.cancel();
+    _flushTab();
     _jumpFrom = null;
     _jumpTo = null;
     sectionPillJump.value = null;
@@ -367,9 +390,18 @@ class _HomeScreenState extends State<HomeScreen>
       // таблетка сразу встала по месту (без пролистывания списка).
       sectionScrollOffset.value = sectionOffsetByPage[_currentIndex.value] ?? 0;
     }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      // Уходим из приложения: недописанный раздел отдаём на диск СЕЙЧАС.
+      // Процесс может быть убит в любой момент, и тогда перезаход вернул бы
+      // прежний раздел.
+      _flushTab();
+    }
     if (state == AppLifecycleState.inactive) {
       // Останавливаем незавершённый переход между вкладками и встаём
       // ровно на текущую страницу (ту, что уже выбрана чипами).
+      _flushTab();
       _pageSpring.stop();
       _dragSpring.stop();
       if (_pageController.hasClients) {
@@ -577,11 +609,23 @@ class _HomeScreenState extends State<HomeScreen>
     // заголовки всех разделов. Кадром позже этого никто не видит.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      sectionScrollOffset.value =
-          sectionPillSnapByPage[settled] ?? sectionOffsetByPage[settled] ?? 0;
-      sectionPillVisible.value = sectionScrollOffset.value <= 8;
+      _writeRailOffset(settled);
     });
     _saveTabSoon(settled);
+  }
+
+  /// Высота таблетки на остановившемся разделе. Пишем ТОЛЬКО при реальном
+  /// изменении: оба уведомления пересобирают заголовки всех разделов, а на
+  /// финише переезда (самый дорогой кадр) лишняя пересборка читалась
+  /// подлагом.
+  void _writeRailOffset(int page) {
+    final target =
+        sectionPillSnapByPage[page] ?? sectionOffsetByPage[page] ?? 0.0;
+    if ((sectionScrollOffset.value - target).abs() > 0.6) {
+      sectionScrollOffset.value = target;
+    }
+    final visible = sectionScrollOffset.value <= 8;
+    if (sectionPillVisible.value != visible) sectionPillVisible.value = visible;
   }
 
   void _onPageChanged(int index) {
@@ -639,11 +683,7 @@ class _HomeScreenState extends State<HomeScreen>
         }
         if (settled != _lastSettledPage && landed) {
           _lastSettledPage = settled;
-          sectionScrollOffset.value =
-              sectionPillSnapByPage[settled] ??
-              sectionOffsetByPage[settled] ??
-              0;
-          sectionPillVisible.value = sectionScrollOffset.value <= 8;
+          _writeRailOffset(settled);
           _saveTabSoon(settled);
         }
       }
@@ -678,6 +718,9 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
     _armTapWatchdog(index);
+    // Выбор запоминаем сразу: если человек свернёт приложение, пока карусель
+    // ещё едет, уйдёт именно этот раздел, а не прежний.
+    _pendingTab = index;
     final fromPage = _pageController.hasClients
         ? (_pageController.page ?? _currentIndex.value.toDouble())
         : _currentIndex.value.toDouble();
@@ -1010,7 +1053,9 @@ class _HomeScreenState extends State<HomeScreen>
                         // подлаг в конце доводки экранов». Теперь все четыре
                         // экрана строятся на старте (за сплэшем), а переход —
                         // только движение готовых слоёв.
-                        scrollCacheExtent: const ScrollCacheExtent.viewport(4.0),
+                        scrollCacheExtent: const ScrollCacheExtent.viewport(
+                          4.0,
+                        ),
                         // Дальний переход «первый → последний» поэтому идёт
                         // по уже готовым страницам.
                         physics: const BouncingScrollPhysics(
