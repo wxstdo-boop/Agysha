@@ -706,11 +706,13 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       // поэтому раздел будильников с 1-2 карточками не листался и не
       // свайпался вверх/вниз, в отличие от остальных разделов.
       physics: const AlwaysScrollableScrollPhysics(),
-      // 26 по бокам: на общей сетке в 16 карточки будильников тянулись
-      // почти от края до края и читались шире остальных плашек приложения.
-      // Отступ тот же, что у карточки звука в редакторе будильника (26):
-      // боковой зазор один на весь раздел.
-      padding: const EdgeInsets.fromLTRB(26, 8, 26, 8),
+      // 38 по бокам: владелец дважды просил ужать плашки будильников
+      // слева и справа, и оба прошлых шага (16 → 26) он на глаз не принял.
+      // 38 — это карточка в 79% ширины экрана: зазор читается с первого
+      // взгляда. Внутренние поля поджаты на те же ~10 px (переключатель
+      // 60 → 56 — он и так 54, правый отступ содержимого 12 → 8, ручка
+      // 4 → 2), поэтому время и подписи не стали теснее прежнего.
+      padding: const EdgeInsets.fromLTRB(38, 8, 38, 8),
       itemCount: alarms.length,
       // Предзагрузка вне вьюпорта и изоляция отрисовки каждой карточки от
       // соседних — при прокрутке и драге список не «дёргается» на слабых
@@ -802,7 +804,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                           duration: const Duration(milliseconds: 160),
                           releaseDuration: const Duration(milliseconds: 240),
                           child: const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 4),
+                            padding: EdgeInsets.symmetric(horizontal: 2),
                             child: Icon(
                               Icons.drag_indicator,
                               size: 22,
@@ -813,7 +815,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                       ),
                       // Switch в левой колонке, как чекбокс в привычках
                       SizedBox(
-                        width: 60,
+                        width: 56,
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -876,7 +878,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                           behavior: HitTestBehavior.opaque,
                           onTap: () => _editAlarm(alarm),
                           child: Padding(
-                            padding: const EdgeInsets.fromLTRB(4, 12, 12, 8),
+                            padding: const EdgeInsets.fromLTRB(2, 12, 8, 8),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [

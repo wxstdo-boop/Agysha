@@ -71,7 +71,7 @@ void main() {
     } catch (_) {}
   });
 
-  testWidgets('карточка будильника уже экрана на 26 с каждой стороны', (
+  testWidgets('карточка будильника уже экрана на 38 с каждой стороны', (
     tester,
   ) async {
     // Ширина 800, а не 420: тестовый шрифт (Ahem) вдвое шире настоящего, и
@@ -97,17 +97,17 @@ void main() {
     final rect = tester.getRect(card);
     expect(
       rect.left,
-      greaterThanOrEqualTo(26.0),
+      greaterThanOrEqualTo(38.0),
       reason: 'слева карточка прижата к краю экрана',
     );
     expect(
       800.0 - rect.right,
-      greaterThanOrEqualTo(26.0),
+      greaterThanOrEqualTo(38.0),
       reason: 'справа карточка прижата к краю экрана',
     );
     expect(
       rect.width,
-      closeTo(800.0 - 52.0, 0.6),
+      closeTo(800.0 - 76.0, 0.6),
       reason: 'ширина карточки должна быть экран минус отступы по бокам',
     );
   });
