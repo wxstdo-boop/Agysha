@@ -1992,17 +1992,27 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TweenAnimationBuilder<Color?>(
-          duration: const Duration(milliseconds: 360),
-          curve: Curves.easeInOutCubic,
-          tween: ColorTween(end: accent),
-          builder: (context, animColor, _) => ArtifactEmblem(
-            giftId: gift.id,
-            icon: gift.icon,
-            color: rarity.color,
-            isFavorite: fav,
-            activeColorOverride: animColor,
-            size: 92,
+        // Сам значок в окне артефакта живой, как и карточка в списке:
+        // мягко уходит под палец и слегка наклоняется вслед за ним.
+        PressScale(
+          pressedScale: 0.94,
+          enableTilt: true,
+          maxTiltAngle: 0.22,
+          tiltDepthOnly: false,
+          duration: const Duration(milliseconds: 140),
+          releaseDuration: const Duration(milliseconds: 340),
+          child: TweenAnimationBuilder<Color?>(
+            duration: const Duration(milliseconds: 360),
+            curve: Curves.easeInOutCubic,
+            tween: ColorTween(end: accent),
+            builder: (context, animColor, _) => ArtifactEmblem(
+              giftId: gift.id,
+              icon: gift.icon,
+              color: rarity.color,
+              isFavorite: fav,
+              activeColorOverride: animColor,
+              size: 92,
+            ),
           ),
         ),
         const SizedBox(height: 12),

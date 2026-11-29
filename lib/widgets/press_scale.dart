@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../utils/motion_prefs.dart';
+import '../utils/spring_math.dart';
 import 'swipe_to_delete.dart' show SwipeToDeleteScope;
 
 /// Плавная отдача «вдавливания» и тактильного 3D-наклона для карточек и кнопок:
@@ -147,6 +148,12 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   late final Ticker _tiltTicker;
   Duration _lastTiltTick = Duration.zero;
 
+  /// Скорость наклона: тикер ведёт угол к цели пружиной, а не «долей за
+  /// кадр». Без скорости движение начиналось скачком (первый кадр сразу
+  /// давал 12% пути) и останавливалось кадром — отсюда читались рывки
+  /// в начале и в конце каждого движения пальца.
+  Offset _tiltVelocity = Offset.zero;
+
   /// Размер элемента на момент последнего наклона: по нему подбирается сила
   /// перспективы (см. [_perspectiveFor]).
   Size? _tiltSize;
@@ -177,8 +184,9 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   bool _dragged = false;
 
   /// Палец считается ушедшим в жест после этого сдвига (логические пиксели).
-  /// 26 px: у 12 px наклон гас от малейшего дрожания руки при удержании.
-  static const double _dragSlop = 26.0;
+  /// 36 px: при 26 px наклон гас от обычного «уплывания» пальца при
+  /// нажатии, и карточка резко выпрямлялась посреди касания.
+  static const double _dragSlop = 36.0;
 
   /// Минимальная сила наклона при зажатии. Палец почти всегда лежит
   /// серединой небольшой кнопки, и наклон там выходил почти нулевым: у
@@ -193,7 +201,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// сжимаются здесь одним коэффициентом: карточки, кнопки и таблетки
   /// наклоняются на одну и ту же долю мягче, а относительная разница между
   /// мелкими и крупными элементами сохраняется.
-  static const double _globalTilt = 0.98;
+  ///
+  /// 1.12 вместо 0.98: сглаженный (пружинный) наклон читается деликатнее,
+  /// и прежняя амплитуда «не ощущалась» — объём вернулся той же добавкой
+  /// ко всем элементам сразу.
+  static const double _globalTilt = 1.12;
 
   /// Наклон для нажатия ровно по центру, где направления от пальца нет
   /// (сдвиг от точки касания нулевой): верх элемента уходит от пальца, низ
@@ -262,6 +274,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           if (status != AnimationStatus.dismissed) return;
           // Наклон уже невидим (сила 0) — можно обнулить углы без рывка.
           _tilt = Offset.zero;
+          _tiltVelocity = Offset.zero;
           _tiltNotifier.value = Offset.zero;
         });
     _tiltFadeAnim = CurvedAnimation(
@@ -284,7 +297,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       _pointerDown = false;
       _downPos = null;
       _dragged = false;
-      _tiltTicker.stop();
+      _stopTiltFollow();
       _tiltFade.reverse();
       if (_ctrl.value > 0) {
         _ctrl.duration = widget.releaseDuration ?? widget.duration;
@@ -347,10 +360,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     }
     // Мёртвая зона: дрожание руки в 1–2 px больше не дёргает карточку —
     // от этого «плясали» тексты под пальцем.
-    if (smooth && (floored - _tiltTarget).distance < 0.012) return;
+    if (smooth && (floored - _tiltTarget).distance < 0.008) return;
     _tiltTarget = floored;
     if (!smooth) {
       _tiltTicker.stop();
+      _tiltVelocity = Offset.zero;
       _tilt = floored;
       _tiltNotifier.value = _tilt;
       return;
@@ -359,6 +373,14 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       _lastTiltTick = Duration.zero;
       _tiltTicker.start();
     }
+  }
+
+  /// Останавливает догон пальца, не оставляя скорость «в воздухе»: иначе
+  /// следующее движение (или новое касание) начиналось бы с рывка,
+  /// унаследованного от прошлого нажатия.
+  void _stopTiltFollow() {
+    _tiltTicker.stop();
+    _tiltVelocity = Offset.zero;
   }
 
   /// Кадровое сглаживание наклона: доля перехода считается от времени кадра,
@@ -370,14 +392,34 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       0.05,
     );
     _lastTiltTick = elapsed;
-    // 120 мс — время «догона» пальца. Пока наклон был вдвое медленнее
-    // (160 мс) и вход гасился ещё одной кривой, короткий тап не успевал
-    // показать объём: к отпусканию угол был меньше половины. 120 мс ещё
-    // сглаживает дрожание руки, но карточка уже идёт за пальцем.
-    final k = 1.0 - math.exp(-dt / 0.120);
-    _tilt = _tilt + (_tiltTarget - _tilt) * k;
-    if ((_tiltTarget - _tilt).distance < 0.002) {
+    // Критически задемпфированная пружина вместо «доли пути за кадр»:
+    // у неё есть скорость, поэтому движение и начинается, и заканчивается
+    // мягко — без скачка на первом кадре и без обрыва в конце. Время
+    // «догона» прежнее (2 / 16 ≈ 125 мс): карточка идёт за пальцем, но
+    // дрожание руки сглаживается.
+    const omega = 16.0; // 1/с
+    final diff = _tiltTarget - _tilt;
+    final sx = criticallyDampedStep(
+      value: _tilt.dx,
+      velocity: _tiltVelocity.dx,
+      target: _tiltTarget.dx,
+      omega: omega,
+      dt: dt,
+    );
+    final sy = criticallyDampedStep(
+      value: _tilt.dy,
+      velocity: _tiltVelocity.dy,
+      target: _tiltTarget.dy,
+      omega: omega,
+      dt: dt,
+    );
+    _tilt = Offset(sx.value, sy.value);
+    _tiltVelocity = Offset(sx.velocity, sy.velocity);
+    // Пружина ушла в покой — тикер можно гасить, но только когда и скорость,
+    // и смещение практически нулевые: иначе остановка читалась бы кадром.
+    if (diff.distance < 0.0015 && _tiltVelocity.distance < 0.02) {
       _tilt = _tiltTarget;
+      _tiltVelocity = Offset.zero;
       _tiltTicker.stop();
     }
     _tiltNotifier.value = _tilt;
@@ -421,7 +463,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     if (limit == null) return;
     _stuckGuard = Timer(limit, () {
       if (!mounted || _ctrl.value <= 0) return;
-      _tiltTicker.stop();
+      _stopTiltFollow();
       _ctrl.duration = widget.releaseDuration ?? widget.duration;
       _ctrl.reverse();
       _tiltFade.reverse();
@@ -437,6 +479,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     if (!_dragged && start != null) {
       if ((e.localPosition - start).distance > _dragSlop) {
         _dragged = true;
+        _stopTiltFollow();
         _tiltFade.reverse();
       }
     }
@@ -469,7 +512,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Раньше тикер продолжал ехать к цели уже после отпускания, а показ
     // брал замороженный снимок — и в момент смены источника (конец
     // вдавливания) карточка перескакивала на другой угол.
-    _tiltTicker.stop();
+    _stopTiltFollow();
     // Наклон гаснет СВОИМ каналом и ВСЕГДА, независимо от прогресса
     // вдавливания: раньше при отпускании до первого кадра анимации
     // (`_ctrl.value` ещё 0) наклон оставался висеть на карточке навсегда.
@@ -490,7 +533,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     _dragged = false;
     _pointerDown = false;
     if (!mounted) return;
-    _tiltTicker.stop();
+    _stopTiltFollow();
     _tiltFade.reverse();
     if (!_ctrl.isAnimating && _ctrl.value <= 0) return;
     _ctrl.duration = widget.releaseDuration ?? widget.duration;
@@ -531,7 +574,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         _selfHealScheduled = false;
         if (!mounted || _pointerDown) return;
         if (_ctrl.status != AnimationStatus.completed) return;
-        _tiltTicker.stop();
+        _stopTiltFollow();
         _tiltFade.reverse();
         _ctrl.duration = widget.releaseDuration ?? widget.duration;
         _ctrl.reverse();

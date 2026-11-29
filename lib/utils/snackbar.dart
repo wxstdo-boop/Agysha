@@ -29,6 +29,22 @@ void dismissBeautifulSnackBar({String? groupKey}) {
   state.dismissOut(ms: 260);
 }
 
+/// Подменяет текст уже висящей плашки на месте (плавно, без новой панели).
+///
+/// Нужно там, где сообщение живёт вместе с процессом: прогресс скачивания
+/// обновления обновляется десятки раз, и каждый раз новый снекбар мигал бы.
+void updateBeautifulSnackBar(
+  String message, {
+  IconData icon = Icons.downloading_rounded,
+  Color? iconColor,
+  String? actionLabel,
+  VoidCallback? onAction,
+}) {
+  final state = _activeSnackState;
+  if (state == null || !state.mounted) return;
+  state.updateContent(message, icon, iconColor, actionLabel: actionLabel, onAction: onAction);
+}
+
 void showBeautifulSnackBar(
   BuildContext context, {
   required String message,

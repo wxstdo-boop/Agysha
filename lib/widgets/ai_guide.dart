@@ -17,6 +17,7 @@ import '../l10n/translations.dart';
 import '../services/ai_guide_service.dart';
 import '../services/ai_chat_store.dart';
 import '../services/json_file.dart';
+import '../utils/spring_math.dart';
 import '../utils/wide_dash_formatter.dart';
 import '../utils/wide_dash_controller.dart';
 import '../services/prefs.dart';
@@ -379,7 +380,7 @@ class _AiChatSheet extends StatefulWidget {
 }
 
 class _AiChatSheetState extends State<_AiChatSheet>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// Насколько лист уже сложен вниз, px. Ведётся пальцем за маркер и
   /// доводится анимацией до 0 (вернулись) или до полной высоты (закрылись).
   double _fold = 0;
@@ -399,6 +400,57 @@ class _AiChatSheetState extends State<_AiChatSheet>
   bool _closing = false;
   late final AnimationController _foldAnim = AnimationController(vsync: this)
     ..addListener(_onFoldTick);
+
+  /// Пока палец ведёт маркер, видимая складка догоняет палец пружиной, а не
+  /// повторяет ровно те ступеньки, что пришли от сенсора. Отклик ~20 мс —
+  /// рука не чувствует задержки, а рывки касаний сглаживаются.
+  double _foldTarget = 0;
+  double _foldVelocity = 0;
+  late final Ticker _dragTicker = createTicker(_onDragTick);
+  Duration _dragLast = Duration.zero;
+  static const double _dragOmega = 32;
+
+  void _onDragTick(Duration now) {
+    final dt = _dragLast == Duration.zero
+        // Первый кадр: обычный шаг 120 Гц, иначе пружина получает скачок.
+        ? 1 / 120
+        : ((now - _dragLast).inMicroseconds / 1e6).clamp(1 / 240, 1 / 20);
+    _dragLast = now;
+    final step = criticallyDampedStep(
+      value: _fold,
+      velocity: _foldVelocity,
+      target: _foldTarget,
+      omega: _dragOmega,
+      dt: dt,
+    );
+    _foldVelocity = step.velocity;
+    var next = step.value;
+    // Складка не бывает отрицательной и не уезжает дальше цели.
+    if (next < 0) next = 0;
+    if (next > _foldTarget) next = _foldTarget;
+    if (!mounted) return;
+    if ((next - _fold).abs() < 0.01 && step.velocity.abs() < 1) {
+      // Дошли до пальца — тикер гасим, чтобы не крутился, пока рука стоит.
+      _foldVelocity = 0;
+      _dragTicker.stop();
+      _dragLast = Duration.zero;
+      return;
+    }
+    setState(() => _fold = next);
+  }
+
+  void _startDragTicker() {
+    if (!_dragTicker.isActive) {
+      _dragLast = Duration.zero;
+      _dragTicker.start();
+    }
+  }
+
+  void _stopDragTicker() {
+    _dragTicker.stop();
+    _dragLast = Duration.zero;
+    _foldVelocity = 0;
+  }
 
   void _onFoldTick() {
     if (!mounted) return;
@@ -430,18 +482,27 @@ class _AiChatSheetState extends State<_AiChatSheet>
   void _onFoldStart(DragStartDetails _) {
     _foldAnim.stop();
     _foldDone = null;
+    _foldTarget = _fold;
+    _foldVelocity = 0;
+    _startDragTicker();
     setState(() => _folding = true);
   }
 
   void _onFoldUpdate(DragUpdateDetails details, double sheetHeight) {
-    setState(() {
-      _fold = (_fold + details.delta.dy).clamp(0.0, sheetHeight);
-    });
+    // Только цель: видимое значение ведёт пружина в [_onDragTick].
+    _foldTarget = (_foldTarget + details.delta.dy).clamp(0.0, sheetHeight);
+    _startDragTicker();
   }
 
   void _onFoldEnd(DragEndDetails details, double sheetHeight) {
     final velocity = details.velocity.pixelsPerSecond.dy;
-    setState(() => _folding = false);
+    _stopDragTicker();
+    // Догоняем палец ровно на отпускании: остаток в пару пикселей пружина
+    // бы отдавала уже во время анимации закрытия и давала ступеньку.
+    setState(() {
+      _fold = _foldTarget;
+      _folding = false;
+    });
     if (velocity > 620 || _fold > sheetHeight * 0.26) {
       // Закрытие уже началось: тап по крестику в этот момент не должен
       // перезапускать складку (она сбросила бы ожидающий pop, и лист
@@ -496,6 +557,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
 
   @override
   void dispose() {
+    _dragTicker.dispose();
     _foldAnim.dispose();
     super.dispose();
   }

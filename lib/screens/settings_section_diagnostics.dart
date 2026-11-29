@@ -195,6 +195,10 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
               ],
             ),
             const SizedBox(height: 12),
+            // «Сбросить всё» — сразу под экспортом: чистка записей без
+            // пути назад, поэтому только через подтверждение.
+            _resetAllPlate(context, theme),
+            const SizedBox(height: 12),
             Text(
               Translations.t('license', context),
               style: theme.textTheme.bodySmall?.copyWith(

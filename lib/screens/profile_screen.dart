@@ -1692,8 +1692,10 @@ class _ProfileScreenState extends State<ProfileScreen>
     // Останавливаем не только играющий трек, но и стоящий на паузе: если
     // удалить именно его, в шторке осталось бы уведомление с треком,
     // которого больше нет в подборке, а кнопки вели бы в пустоту.
+    // Без фейда: затухание 0.4 с мог перебить тап по «плей», и уведомление
+    // оставалось на удалённом треке.
     if (_music.path == track.path) {
-      unawaited(_music.stop());
+      unawaited(_music.stop(fade: false));
     }
     await Future<void>.delayed(_trackCollapse);
     if (!mounted) return;

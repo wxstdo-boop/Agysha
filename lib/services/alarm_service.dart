@@ -20,6 +20,18 @@ class AlarmService extends ChangeNotifier {
   /// Данные уже загружены с диска (в main() до первого кадра).
   bool get isLoaded => _loaded;
 
+
+  /// «Сбросить всё» из настроек: удаляем и файл, и память. Одного удаления
+  /// файла мало — [load] на пустом файле оставляет прежний список в памяти,
+  /// и синглтон после refreshApp показал бы старые записи.
+  Future<void> resetAll() async {
+    _alarms = [];
+    _snapshot = null;
+    _loaded = false;
+    notifyListeners();
+    await JsonFile.remove(_key);
+  }
+
   Future<void> load() async {
     final raw = await JsonFile.read(_key);
     _snapshot = raw;

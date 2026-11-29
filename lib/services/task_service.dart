@@ -35,6 +35,21 @@ class TaskService extends ChangeNotifier {
   int get maxCategories =>
       NewYearEventService().prizeGranted ? kMaxPrizeCategories : kMaxCategories;
 
+
+  /// «Сбросить всё» из настроек: удаляем и файл, и память. Одного удаления
+  /// файла мало — [load] на пустом файле оставляет прежний список в памяти,
+  /// и синглтон после refreshApp показал бы старые записи.
+  Future<void> resetAll() async {
+    _tasks = [];
+    _categories = [];
+    _tasksSnapshot = null;
+    _categoriesSnapshot = null;
+    _loaded = false;
+    notifyListeners();
+    await JsonFile.remove(_key);
+    await JsonFile.remove(_catKey);
+  }
+
   Future<void> load() async {
     // Если файл с момента последнего известного состояния не менялся, то
     // прочитанное НЕ новее того, что уже в памяти: перетирать список нельзя.

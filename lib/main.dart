@@ -13,7 +13,6 @@ import 'screens/home_screen.dart';
 import 'screens/wake_task_screen.dart';
 import 'screens/startup_recovery_screen.dart';
 import 'screens/startup_diagnostic_screen.dart';
-import 'screens/settings_screen.dart';
 import 'widgets/mutilated_overlay.dart';
 import 'widgets/metel_overlay.dart';
 import 'widgets/itshnik_overlay.dart';
@@ -31,6 +30,7 @@ import 'theme/new_year_keys.dart';
 import 'theme/new_year_theme.dart';
 import 'widgets/new_year_overlay.dart';
 import 'widgets/new_year_tap_effects.dart';
+import 'services/music_service.dart';
 import 'services/style_options.dart';
 import 'l10n/locale_provider.dart';
 import 'l10n/translations.dart';
@@ -538,37 +538,26 @@ final MethodChannel _alarmPayloadChannel = const MethodChannel(
   'com.wetcorp.agysha/alarm_payload',
 );
 
-/// Настройки по кнопке «Обновить» из шторки: ждём навигатор (холодный старт
-/// ещё поднимает дерево) и не выходим поверх экрана PIN.
-Future<void> _openSettingsForUpdate() async {
-  for (var i = 0; i < 30; i++) {
-    final nav = navigatorKey.currentState;
-    if (nav != null && !aiLockScreenVisible.value) {
-      nav.push(slideSideRoute<void>(const SettingsScreen()));
-      return;
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 200));
-  }
-}
-
 Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
   if (payload == null) return;
   if (payload.startsWith('update:')) {
     // Тап по самому баннеру открывает приложение и плашку с установкой;
     // кнопка «Обновить» в шторке скачивает APK сразу, не уводя человека
     // в экран «Что нового». О версии могли сообщить раньше, поэтому
-    // проверяем её принудительно: суточный интервал здесь не указ.
-    var info = pendingUpdate.value;
+    // берём сохранённый выпуск, а если его нет — проверяем принудительно:
+    // суточный интервал здесь не указ.
+    var info = UpdateNotice.instance.knownUpdate();
     if (info == null) {
       await UpdateService.instance.silentDailyCheck(force: true);
-      info = pendingUpdate.value;
+      info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
     }
     if (actionId == 'update') {
-      // Приложение открываем на Настройках — там плашка обновления с
-      // версией и прогрессом, и оттуда человек видит, что происходит.
-      // Поверх экрана PIN не лезем: сначала разблокировка.
-      await _openSettingsForUpdate();
+      // Кнопка «Обновить» обязана СРАЗУ начать установку: приложение
+      // открывается, поверх него встаёт плашка «Доступна свежая версия» и
+      // по ней же идёт скачивание с прогрессом. В Настройки больше не
+      // уводим — человек нажимал «Обновить», а не «открыть настройки».
       if (info != null) {
+        unawaited(UpdateNotice.instance.announce(info, force: true));
         await UpdateNotice.instance.installFromNotification(info);
       } else {
         // Сети нет или релиз снят: молча ничего не делать нельзя —
@@ -2713,6 +2702,15 @@ class AgyshaAppState extends State<AgyshaApp>
     // открывается без PIN). Если PIN-экран уже на экране — не дублируем.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      // «Своя музыка» не должна оставаться после выхода из приложения —
+      // ни звуком, ни медиауведомлением в шторке. Поэтому stop, а не
+      // pause: пауза нарочно оставляла уведомление, и после закрытия
+      // приложения в шторке висел трек без звука. Фейд не ждём: процесс
+      // могут убить раньше, чем он доиграет. Системный UI (файл-пикер,
+      // разрешения) не считается выходом.
+      if (!systemUiActive && MusicService().path != null) {
+        unawaited(MusicService().stop(fade: false));
+      }
       // Сворачивание/закрытие может заморозить процесс в любой момент,
       // поэтому при включённом автосохранении пишем данные сразу, не
       // дожидаясь следующего десятисекундного тика.

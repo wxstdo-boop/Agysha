@@ -79,6 +79,20 @@ class NewYearEventService extends ChangeNotifier {
     return prizeGranted;
   }
 
+
+  /// «Сбросить всё» из настроек: удаляем и файл, и память. Одного удаления
+  /// файла мало — [load] на пустом файле оставляет прежний список в памяти,
+  /// и синглтон после refreshApp показал бы старые записи.
+  Future<void> resetAll() async {
+    _hats = 0;
+    _snapshot = null;
+    notifyListeners();
+    await JsonFile.remove(_fileKey);
+    try {
+      await globalPrefs.setBool(_prizeKey, false);
+    } catch (_) {}
+  }
+
   Future<Map<String, bool>> _load() async {
     final raw = await JsonFile.read(_fileKey);
     _snapshot = raw;

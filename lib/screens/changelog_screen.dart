@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -66,27 +67,75 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
   /// читался как «сломанный».
   bool _entranceDone = false;
 
+  /// Номер показа списка. Входит в ключ карточек, поэтому обновление
+  /// журнала (новый релиз) пересоздаёт их и каскадный вход проигрывается
+  /// заново — карточки проявляются и сменяются, а не подменяются кадром.
+  int _listGen = 0;
+
+  Timer? _entranceTimer;
+
   @override
   void initState() {
     super.initState();
     _load();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    _scheduleEntranceDone();
+  }
+
+  @override
+  void dispose() {
+    _entranceTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Гасит каскад после того, как он отыграл: в ленивом списке карточки,
+  /// построенные прокруткой позже, обязаны появляться сразу.
+  void _scheduleEntranceDone() {
+    _entranceTimer?.cancel();
+    _entranceTimer = Timer(const Duration(milliseconds: 900), () {
       if (!mounted) return;
       setState(() => _entranceDone = true);
     });
   }
 
+  /// Подпись содержимого: версия, дата и пункты каждого релиза. По ней
+  /// видно, пришли ли из сети НОВЫЕ данные, или ответ тот же самый —
+  /// тогда список не трогаем и ничего не переигрываем.
+  String _signature(List<ChangelogEntry>? entries) {
+    if (entries == null) return '';
+    final b = StringBuffer();
+    for (final e in entries) {
+      b
+        ..write(e.version)
+        ..write('|')
+        ..write(e.date)
+        ..write('|')
+        ..write(e.time)
+        ..write('|')
+        ..write(e.changes.join('~'))
+        ..write('\n');
+    }
+    return b.toString();
+  }
+
   Future<void> _load({bool force = false}) async {
     final fetched = await UpdateService.instance.fetchChangelog(force: force);
     if (!mounted) return;
+    final before = _signature(_entries);
+    var refreshed = false;
     setState(() {
       // Обновление поверх уже показанного списка не должно подменять его
       // скелетоном: смена целой страницы на «пустую» и обратно читалась как
       // вязкое расплывание. Список остаётся на месте, пока не придут новые
       // данные; при ошибке — тоже остаётся старый, а не экран «нет связи».
-      if (fetched != null) _entries = fetched;
+      if (fetched != null) {
+        refreshed = before.isNotEmpty && _signature(fetched) != before;
+        _entries = fetched;
+        if (refreshed) _listGen++;
+      }
       _loading = false;
+      if (refreshed) _entranceDone = false;
     });
+    if (refreshed) _scheduleEntranceDone();
   }
 
   @override
@@ -153,6 +202,9 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                     // Карточки входят каскадом: длинный список проявляется
                     // мягко, а не возникает одним кадром.
                     return StaggerIn(
+                      // Ключ с номером показа: после обновления журнала
+                      // карточки монтируются заново и входят каскадом.
+                      key: ValueKey('changelog_card_${card}_$_listGen'),
                       index: card,
                       // В ленивом списке анимировать можно только первый
                       // кадр — см. [_entranceDone].

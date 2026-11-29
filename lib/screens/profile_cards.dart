@@ -82,9 +82,14 @@ extension _ProfileCards on _ProfileScreenState {
                     ? KeyedSubtree(
                         key: ValueKey('floating_talisman_${gift.id}'),
                         child: PressScale(
-                          pressedScale: 0.90,
+                          pressedScale: 0.88,
+                          // Значок на обложке тоже наклоняется, как все
+                          // кнопки: раньше он только проседал.
+                          enableTilt: true,
+                          maxTiltAngle: 0.22,
+                          tiltDepthOnly: true,
                           duration: const Duration(milliseconds: 180),
-                          releaseDuration: const Duration(milliseconds: 240),
+                          releaseDuration: const Duration(milliseconds: 260),
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: () {

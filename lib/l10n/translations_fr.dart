@@ -498,6 +498,19 @@ const Map<String, String> _fr = {
   'diagEnableNotif':
       'Notifications désactivées — ouvrez les paramètres pour les activer.',
   'diagError': 'Erreur',
+  'resetAllData': 'Tout réinitialiser',
+  'resetAllDataSubtitle':
+      'Habitudes, tâches, alarmes, minuteurs et autres enregistrements',
+  'resetAllConfirmTitle': 'Tout réinitialiser ?',
+  'resetAllConfirmBody':
+      'Tous les enregistrements seront supprimés : habitudes, tâches, '
+          'alarmes, minuteurs, vérifications de réalité, nutrition, '
+          'statistiques, chapeaux de l’événement et historique d’Ada. Les '
+          'réglages, le thème, le PIN et les fichiers restent. Les '
+          'enregistrements ne peuvent être restaurés que depuis une sauvegarde.',
+  'resetAllAction': 'Réinitialiser',
+  'resetAllDone': 'Tous les enregistrements sont supprimés',
+  'resetAllError': 'Tout n’a pas été réinitialisé — réessaie',
   'resetWarnings': 'Réinitialiser les avertissements',
   'warningsResetDone': 'Avertissements réinitialisés — ils réapparaîtront',
   'mildImprovements': 'Améliorations mineures',

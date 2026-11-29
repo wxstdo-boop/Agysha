@@ -74,6 +74,24 @@ class TimerService extends ChangeNotifier {
     return 0;
   }
 
+  /// «Сбросить всё» из настроек: удаляем и файл, и память. Одного удаления
+  /// файла мало — [load] на пустом файле оставляет прежний список в памяти,
+  /// и синглтон после refreshApp показал бы старые записи.
+  Future<void> resetAll() async {
+    _ticker?.cancel();
+    _ticker = null;
+    _timers = [];
+    _remainingSeconds.clear();
+    _running.clear();
+    _endsAt.clear();
+    _snapshot = null;
+    _runtimeWritten = null;
+    _loaded = false;
+    notifyListeners();
+    await JsonFile.remove(_key);
+    await JsonFile.remove(_runtimeKey);
+  }
+
   Future<void> load() async {
     final raw = await JsonFile.read(_key);
     _snapshot = raw;

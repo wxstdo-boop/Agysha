@@ -102,6 +102,13 @@ class UpdateNotice {
     if (cached != null) _notifyShade(cached);
   }
 
+  /// Уже известный выпуск: свежий результат проверки или сохранённый, если
+  /// проверка в этом процессе ещё не отвечала.
+  ///
+  /// Нужно действию «Обновить» из шторки: нажатие обязано сработать сразу,
+  /// даже когда приложение только что поднялось и сети в этот момент нет.
+  UpdateInfo? knownUpdate() => _resolve(null);
+
   /// Показывает плашку, если в [info] есть версия новее и о ней ещё не
   /// сообщали. Возвращает true, если плашка действительно показана.
   ///
@@ -223,11 +230,31 @@ class UpdateNotice {
       Translations.t('updateDownloading', context, 'Скачиваю обновление…'),
       icon: Icons.downloading_rounded,
     );
+    // Живой прогресс: пока APK качается, та же плашка показывает проценты.
+    // Без него нажатие «Обновить» из шторки выглядело как «ничего не
+    // происходит», и человек успевал уйти из приложения до установки.
+    final progress = UpdateService.downloadProgress;
+    var lastPercent = -1;
+    void onProgress() {
+      final pct = (progress.value * 100).round();
+      if (pct <= 0 || pct == lastPercent) return;
+      lastPercent = pct;
+      final ctx = navigatorKey.currentContext;
+      if (ctx == null || !ctx.mounted) return;
+      updateBeautifulSnackBar(
+        '${Translations.t('updateDownloading', ctx, 'Скачиваю обновление…')} $pct%',
+        icon: Icons.downloading_rounded,
+      );
+    }
+
+    progress.addListener(onProgress);
     UpdateOutcome outcome;
     try {
       outcome = await UpdateService.instance.downloadAndInstall(info);
     } catch (_) {
       outcome = UpdateOutcome.downloadFailed;
+    } finally {
+      progress.removeListener(onProgress);
     }
     final after = navigatorKey.currentContext;
     if (after == null || !after.mounted) return;

@@ -490,6 +490,17 @@ const Map<String, String> _en = {
   'diagNotEnabled': 'Notifications are disabled',
   'diagEnableNotif': 'Notifications are off — open settings to enable them.',
   'diagError': 'Error',
+  'resetAllData': 'Reset everything',
+  'resetAllDataSubtitle': 'Habits, tasks, alarms, timers and other records',
+  'resetAllConfirmTitle': 'Reset everything?',
+  'resetAllConfirmBody':
+      'All records will be deleted: habits, tasks, alarms, timers, reality '
+          'checks, nutrition, statistics, event hats and Ada history. '
+          'Settings, theme, PIN and files on the device stay. Records can '
+          'only be restored from a backup.',
+  'resetAllAction': 'Reset',
+  'resetAllDone': 'All records deleted',
+  'resetAllError': 'Not everything was reset — please try again',
   'resetWarnings': 'Reset warnings',
   'warningsResetDone': 'Warnings reset — they will appear again',
   'mildImprovements': 'Mild improvements',

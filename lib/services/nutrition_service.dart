@@ -279,6 +279,22 @@ class NutritionService extends ChangeNotifier {
     }),
   );
 
+
+  /// «Сбросить всё» из настроек: удаляем и файл, и память. Одного удаления
+  /// файла мало — [load] на пустом файле оставляет прежний список в памяти,
+  /// и синглтон после refreshApp показал бы старые записи.
+  Future<void> resetAll() async {
+    _meals = [];
+    _norm = kDefaultCalorieNorm;
+    _snapshot = null;
+    _loaded = false;
+    notifyListeners();
+    await JsonFile.remove(_key);
+    try {
+      await globalPrefs.remove(_normKey);
+    } catch (_) {}
+  }
+
   Future<void> load() async {
     final raw = await JsonFile.read(_key);
     _snapshot = raw;

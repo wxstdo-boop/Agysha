@@ -773,6 +773,11 @@ Future<void> _showExitDialog(
                                   ),
                                 ),
                                 onPressed: () {
+                                  // Музыка уходит вместе с приложением: гасим
+                                  // её до pop(), иначе foreground-сервис
+                                  // продолжает жить и медиауведомление
+                                  // остаётся в шторке после выхода.
+                                  unawaited(MusicService().stop(fade: false));
                                   // Обратный проход (glassMs) должен успеть отыграть:
                                   // SystemNavigator.pop() убивает Activity в том же
                                   // кадре, и «стекло» обрывается на середине.

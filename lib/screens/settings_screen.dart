@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import '../main.dart';
@@ -37,6 +38,10 @@ import '../services/task_service.dart';
 import '../services/nutrition_service.dart';
 import '../services/new_year_event_service.dart';
 import '../services/ai_guide_service.dart';
+import '../services/ai_chat_store.dart';
+import '../services/completion_log_service.dart';
+import '../services/music_service.dart';
+import '../utils/spring_math.dart';
 import '../l10n/translations.dart';
 import '../l10n/locale_provider.dart';
 import '../utils/context_menu.dart';
@@ -83,6 +88,8 @@ part 'settings_section_access.dart';
 part 'settings_section_behavior.dart';
 part 'settings_section_ada.dart';
 part 'settings_section_diagnostics.dart';
+part 'settings_reset.dart';
+part 'settings_support_sheet.dart';
 
 /// Чип, который реагирует на зажатие N секунд (по таймеру), а не
 /// через системный LongPressGesture (тот срабатывает через ~0.5с).

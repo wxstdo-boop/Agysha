@@ -32,9 +32,16 @@ void main() {
       reason: 'действие «Обновить» должно уходить в загрузку APK',
     );
     expect(
-      main.contains('await _openSettingsForUpdate();'),
+      main.contains('_openSettingsForUpdate'),
+      isFalse,
+      reason:
+          '«Обновить» не должно просто уводить в Настройки: установка '
+          'начинается сразу и показывает прогресс',
+    );
+    expect(
+      main.contains('UpdateNotice.instance.announce(info, force: true)'),
       isTrue,
-      reason: 'сначала Настройки: там виден прогресс установки',
+      reason: 'поверх приложения встаёт плашка «Доступна свежая версия»',
     );
     expect(
       main.contains('silentDailyCheck(force: true)'),
