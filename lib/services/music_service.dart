@@ -684,6 +684,14 @@ class MusicService extends ChangeNotifier {
       try {
         await _player.setVolume(v);
       } catch (_) {}
+      // Пока шёл `await`, мог начаться новый фейд. Не перетираем его
+      // целевой уровень и не сообщаем «доиграл».
+      if (gen != _rampGen) {
+        t.cancel();
+        if (!done.isCompleted) done.complete(false);
+        if (identical(_fadeDone, done)) _fadeDone = null;
+        return;
+      }
       if (i >= steps) {
         t.cancel();
         _level = target;
