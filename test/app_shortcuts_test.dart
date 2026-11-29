@@ -35,8 +35,5 @@ void main() {
     expect(activity.contains('captureOpenAdaChat(intent)'), isTrue);
     expect(activity.contains('"agysha_open_ada_chat"'), isTrue);
     expect(activity.contains('"open_ada_chat"'), isTrue);
-
-    final launch = read('lib/overlay/launch_intent.dart');
-    expect(launch.contains("call.method != 'open_ada_chat'"), isTrue);
   });
 }

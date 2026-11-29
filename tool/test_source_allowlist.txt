@@ -11,6 +11,7 @@ test/ada_bubble_life_test.dart | оверлей Ады и MainActivity: отде
 test/ada_free_card_test.dart | легаси UI-скан: тексты и вёрстка карточки «бесплатно, без ключа»
 test/ai_prompt_quality_test.dart | протокол провайдеров и порядок цепочки: HTTP/WebSocket-клиент не подменяется
 test/alarm_reorder_and_reliability_test.dart | легаси UI-скан: карточки будильников и PressScale
+test/app_shortcuts_test.dart | контракт: манифест, res/xml/shortcuts.xml и MainActivity — ярлык «Ада» живёт в нативной части, виджет-тест её не монтирует; Dart-сторона покрыта ada_launch_intent_test
 test/app_version_test.dart | контракт: pubspec.yaml против константы версии
 test/autosave_services_persistence_test.dart | порядок регистрации автосохранения в main.dart
 test/boot_backdrop_colors_test.dart | контракт: XML-цвета сплэша против констант Dart
