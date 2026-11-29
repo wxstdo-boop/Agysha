@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -169,6 +171,21 @@ void main() {
     }
 
     expect(tester.getRect(find.byType(TextField)).bottom, closeTo(start, 0.5));
+  });
+
+  test('доводка сама заказывает кадр под post-frame колбэком', () {
+    final src = File(
+      'lib/widgets/smooth_keyboard_body.dart',
+    ).readAsStringSync();
+    // `addPostFrameCallback` кадр не планирует. Если после остановки
+    // клавиатуры новых кадров нет, колбэк не выполняется — и на устройстве
+    // поле остаётся под клавиатурой (владелец прокручивает вручную).
+    expect(
+      src.contains('..scheduleFrame()'),
+      isTrue,
+      reason:
+          'без scheduleFrame доводка может не случиться до следующего кадра',
+    );
   });
 }
 

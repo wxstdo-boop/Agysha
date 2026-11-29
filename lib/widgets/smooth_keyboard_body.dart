@@ -154,65 +154,72 @@ class _SmoothKeyboardBodyState extends State<SmoothKeyboardBody> {
   void _reveal({required bool animate}) {
     // Ждём кадр: после нового inset дерево ещё не переложено, и старые
     // прямоугольники дали бы неверную цель.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final editable = _focusedEditable();
-      final box = _focusedFieldBox();
-      final viewport = context.findRenderObject();
-      if (editable == null || box == null) return;
-      if (viewport is! RenderBox || !viewport.hasSize) return;
+    //
+    // Кадр заказываем САМИ. `addPostFrameCallback` его не планирует, а после
+    // остановки клавиатуры новых кадров может не быть вовсе (курсор мигает
+    // раз в полсекунды): колбэк тогда не выполнялся, и на устройстве поле
+    // оставалось под клавиатурой — владелец докручивал экран руками.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (!mounted) return;
+        final editable = _focusedEditable();
+        final box = _focusedFieldBox();
+        final viewport = context.findRenderObject();
+        if (editable == null || box == null) return;
+        if (viewport is! RenderBox || !viewport.hasSize) return;
 
-      final screenBottom = MediaQuery.sizeOf(context).height;
-      final viewportBottom = viewport
-          .localToGlobal(Offset(0, viewport.size.height))
-          .dy;
-      final visibleBottom = math.min(viewportBottom, screenBottom - _bottom);
-      final fieldBottom = box.localToGlobal(Offset(0, box.size.height)).dy;
-      var need = fieldBottom + widget.revealMargin - visibleBottom;
-      if (need <= 0.5) return;
+        final screenBottom = MediaQuery.sizeOf(context).height;
+        final viewportBottom = viewport
+            .localToGlobal(Offset(0, viewport.size.height))
+            .dy;
+        final visibleBottom = math.min(viewportBottom, screenBottom - _bottom);
+        final fieldBottom = box.localToGlobal(Offset(0, box.size.height)).dy;
+        var need = fieldBottom + widget.revealMargin - visibleBottom;
+        if (need <= 0.5) return;
 
-      // Нужный сдвиг раздаём по ВСЕМ прокручиваемым предкам поля — от
-      // ближайшего (внутренний список экрана) к внешней обёртке. Раньше
-      // двигалась только своя прокрутка: в длинном списке поле лежало ниже
-      // её предела, и доехать до него было нечем.
-      // Обходим предков не самого EditableText, а его TextField: внутри
-      // поля есть своя прокрутка текста (многострочное поле), и её сдвиг
-      // «съел» бы весь нужный ход, не показав само поле.
-      Element? fieldElement;
-      editable.visitAncestorElements((e) {
-        if (e.widget is TextField) {
-          fieldElement = e;
-          return false;
+        // Нужный сдвиг раздаём по ВСЕМ прокручиваемым предкам поля — от
+        // ближайшего (внутренний список экрана) к внешней обёртке. Раньше
+        // двигалась только своя прокрутка: в длинном списке поле лежало ниже
+        // её предела, и доехать до него было нечем.
+        // Обходим предков не самого EditableText, а его TextField: внутри
+        // поля есть своя прокрутка текста (многострочное поле), и её сдвиг
+        // «съел» бы весь нужный ход, не показав само поле.
+        Element? fieldElement;
+        editable.visitAncestorElements((e) {
+          if (e.widget is TextField) {
+            fieldElement = e;
+            return false;
+          }
+          return true;
+        });
+        final scrollables = <ScrollableState>[];
+        (fieldElement ?? editable).visitAncestorElements((e) {
+          final state = e is StatefulElement ? e.state : null;
+          if (state is ScrollableState) scrollables.add(state);
+          return true;
+        });
+
+        for (final s in scrollables) {
+          if (need <= 0.5) break;
+          final pos = s.position;
+          if (!pos.hasPixels || !pos.hasContentDimensions) continue;
+          final available = pos.maxScrollExtent - pos.pixels;
+          if (available <= 0.5) continue;
+          final step = math.min(need, available);
+          final target = pos.pixels + step;
+          if (animate) {
+            pos.animateTo(
+              target,
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+            );
+          } else {
+            pos.jumpTo(target);
+          }
+          need -= step;
         }
-        return true;
-      });
-      final scrollables = <ScrollableState>[];
-      (fieldElement ?? editable).visitAncestorElements((e) {
-        final state = e is StatefulElement ? e.state : null;
-        if (state is ScrollableState) scrollables.add(state);
-        return true;
-      });
-
-      for (final s in scrollables) {
-        if (need <= 0.5) break;
-        final pos = s.position;
-        if (!pos.hasPixels || !pos.hasContentDimensions) continue;
-        final available = pos.maxScrollExtent - pos.pixels;
-        if (available <= 0.5) continue;
-        final step = math.min(need, available);
-        final target = pos.pixels + step;
-        if (animate) {
-          pos.animateTo(
-            target,
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-          );
-        } else {
-          pos.jumpTo(target);
-        }
-        need -= step;
-      }
-    });
+      })
+      ..scheduleFrame();
   }
 
   @override
