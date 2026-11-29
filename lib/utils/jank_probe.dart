@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
-import 'decor_pause.dart';
 
 /// Сводка замера кадров: по ней видно, ЧТО тормозит — Dart или растровка.
 ///
@@ -433,8 +432,7 @@ class JankProbe {
 /// Наблюдатель за роутами: подписывает каждый кадр именем текущего экрана,
 /// чтобы по логу было видно, ГДЕ именно летят кадры.
 class JankRouteObserver extends NavigatorObserver {
-  /// Держим САМИ роуты, а не только имена: по верхнему роуту решается, надо ли
-  /// ставить декоративные циклы на паузу (см. [decorCoveredByModal]).
+  /// Держим САМИ роуты, а не только имена: подпись кадра зависит от верхнего.
   final List<Route<dynamic>?> _stack = <Route<dynamic>?>[null];
 
   static String _name(Route<dynamic>? r) =>
@@ -450,10 +448,6 @@ class JankRouteObserver extends NavigatorObserver {
     final route = _stack.last;
     final top = _name(route);
     JankProbe.setLabel(top == '/' || top.isEmpty ? JankProbe.baseLabel : top);
-    // `PopupRoute` — это нижние листы, диалоги, меню. Они не считаются
-    // непрозрачными, поэтому Flutter не гасит тикеры под ними и декоративные
-    // циклы продолжают перерисовывать невидимый экран. Ставим их на паузу.
-    decorCoveredByModal.value = route is PopupRoute;
   }
 
   @override

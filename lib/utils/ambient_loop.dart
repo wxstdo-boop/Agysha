@@ -1,6 +1,5 @@
 import 'package:flutter/scheduler.dart';
 
-import 'decor_pause.dart';
 
 
 /// Сколько раз декоративные циклы проснулись за всё время работы.
@@ -61,7 +60,6 @@ class _DecorClock {
   /// Промежуточные кадры экрана остаются пустыми: движку нечего
   /// перерисовывать, полноэкранного растра они не стоят.
   static void _onFrame(Duration elapsed) {
-    if (decorPaused) return;
     if (elapsed - _lastWake < _decorStep) return;
     _lastWake = elapsed;
     for (final t in List<_SleepyTicker>.of(_sleepers)) {
