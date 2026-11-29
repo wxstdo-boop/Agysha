@@ -1,0 +1,45 @@
+# Файлы, которым разрешено читать исходник строками.
+#
+# Формат: путь | причина. Причина обязательна. Список обязан сокращаться:
+# если файл больше не читает исходник, проверка упадёт и попросит убрать
+# строку. Новый файл сюда добавляется только для контракта, который
+# виджет-тест не может проверить (манифест, XML, workflow, shell-скрипт).
+# Проверяет tool/check_test_sources.py в CI (job test-policy).
+
+test/accessibility_capability_test.dart | контракт: манифест и screen_reader_config.xml, виджет-тест их не монтирует
+test/ada_bubble_life_test.dart | оверлей Ады и MainActivity: отдельный engine, виджет-тест не монтирует
+test/ada_free_card_test.dart | легаси UI-скан: тексты и вёрстка карточки «бесплатно, без ключа»
+test/ai_prompt_quality_test.dart | протокол провайдеров и порядок цепочки: HTTP/WebSocket-клиент не подменяется
+test/alarm_reorder_and_reliability_test.dart | легаси UI-скан: карточки будильников и PressScale
+test/app_version_test.dart | контракт: pubspec.yaml против константы версии
+test/autosave_services_persistence_test.dart | порядок регистрации автосохранения в main.dart
+test/boot_backdrop_colors_test.dart | контракт: XML-цвета сплэша против констант Dart
+test/chat_clear_and_web_test.dart | легаси UI-скан: очистка чата и web-ветка сервиса
+test/chat_impeller_smooth_test.dart | легаси UI-скан: анимации чата Ады
+test/delete_confirm_test.dart | легаси UI-скан: единый диалог удаления на пяти экранах
+test/developer_corner_screen_test.dart | легаси UI-скан: тумблеры уголка разработчика
+test/display_mode_test.dart | контракт: build.gradle.kts и манифест (enableImpeller)
+test/noise_mask_tile_test.dart | легаси UI-скан: плитка шумоподавления
+test/optimize_mode_and_timer_delete_test.dart | легаси UI-скан: структура секции таймеров
+test/perf_budget_and_ai_close_test.dart | легаси UI-скан: бюджеты JankProbe и закрытие Ады
+test/pin_stretch_test.dart | легаси UI-скан: растяжение ПИН-экрана
+test/polish_round_eighteen_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_fourteen_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_nineteen_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_seventeen_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_sixteen_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_smoothness_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_thirteen_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_twelve_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_twenty_one_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_twenty_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_twenty_three_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/polish_round_twenty_two_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
+test/profile_music_window_test.dart | легаси UI-скан: окно подборки музыки
+test/release_notes_test.dart | контракт: shell/python-скрипты заметок запускаются как есть
+test/source_scope.dart | хелпер: собирает библиотеку с part-файлами для остальных тестов
+test/splash_and_corner_tile_test.dart | легаси UI-скан: сплэш и плитка уголка разработчика
+test/strike_line_pixels_test.dart | легаси UI-скан: цвета зачёркивания задаются только StrikeStyle
+test/trusted_update_test.dart | контракт: манифест и Kotlin, отсутствие сессии PackageInstaller
+test/typing_handoff_and_mini_window_test.dart | легаси UI-скан: передача набора в чат и мини-окно
+test/update_notification_action_test.dart | нативные action'ы уведомления и main.dart

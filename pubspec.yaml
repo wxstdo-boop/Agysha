@@ -3,10 +3,10 @@ description: "FOSS alarm clock with tasks — Material You design."
 publish_to: 'none'
 # versionCode должен быть строго ВЫШЕ установленного на телефоне, иначе
 # `adb install -r` падает с INSTALL_FAILED_VERSION_DOWNGRADE. У split-APK
-# Flutter прибавляет к номеру из pubspec индекс ABI (v7a +1000, arm64 +2000),
-# т.е. для arm64 Flutter прибавляет 2000 к номеру базы. На телефоне сейчас
-# 47125 (1.6.53), поэтому номер базы должен быть не ниже 45126.
-# Обновление ставится поверх старого с сохранением данных (PIN, будильники).
+# Flutter прибавляет к номеру из pubspec индекс ABI (v7a +1000, arm64 +2000,
+# x64 +4000). Обновление ставится поверх старого с сохранением данных (PIN,
+# будильники). Текущую версию здесь не дублируем: она в `version` ниже и в
+# последнем теге, а расхождение ловит `tool/docs_sync.py --check`.
 version: 1.6.459+45535
 
 environment:

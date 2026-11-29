@@ -71,7 +71,7 @@ Neo Store, Droid-ify и других клиентах F-Droid.
 - `fdroid checkupdates com.wetcorp.agysha` — на проверенном релизе `commit:`
   совпадал с тегом, `versionName`/`versionCode` — с `pubspec.yaml`.
 - `fdroid lint com.wetcorp.agysha` — замечаний нет.
-- Полная сборка по шагам рецепта (Flutter 3.47.5, NDK 28.2.13676358,
+- Полная сборка по шагам рецепта (Flutter 3.50.1, NDK 28.2.13676358,
   `flutter pub get --enforce-lockfile`, дописывание `flutter.sdk` в
   `android/local.properties`, `flutter build apk --release
   --dart-define=AGYSHA_NO_SELF_UPDATE=true`) — успешно, unsigned APK ~70 МБ
@@ -248,7 +248,9 @@ PR в `main` по их шаблону.
 > * Merge request: **https://gitlab.com/fdroid/fdroiddata/-/merge_requests/57343**
 >   — заголовок `New app: Agysha`, ветка `com.wetcorp.agysha` форка
 >   `wxstdo/fdroiddata`, ровно один файл `metadata/com.wetcorp.agysha.yml`.
->   Текущий рецепт в MR: `v1.6.327+45403` (`4ca93b4`), `srclibs: flutter@stable`
+>   В MR пока рецепт `v1.6.327+45403` (`4ca93b4`); копия в репозитории новее
+>   (её версию и commit держит `tool/docs_sync.py`), в MR берём её.
+>   `srclibs: flutter@stable`
 >   с checkout версии из `.github/workflows/release.yml` (3.50.1),
 >   `sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0'`, строка
 >   `signingConfig` вырезается (F-Droid подписывает своим ключом), категории —
