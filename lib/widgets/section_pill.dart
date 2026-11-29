@@ -66,6 +66,15 @@ final ValueNotifier<int> sectionCurrentIndex = ValueNotifier<int>(0);
 /// плавно, без скачков при переходах через 1–2 раздела.
 final ValueNotifier<double> sectionRailPage = ValueNotifier<double>(0);
 
+/// Дальний тап по разделам (первый ↔ последний): капсула едет к цели так же,
+/// как при обычном переключении на соседний, а содержимое уже стоит на
+/// выбранном разделе. Пока значение не null, подсветка меняется РОВНО ОДИН
+/// раз — на середине пути, а не перебирает промежуточные разделы, через
+/// которые капсула проезжает. `t` — сглаженный прогресс 0…1.
+typedef SectionPillJump = ({int from, int to, double t});
+final ValueNotifier<SectionPillJump?> sectionPillJump =
+    ValueNotifier<SectionPillJump?>(null);
+
 /// Тик тапа по разделу: Home слушает и доезжает до нужной страницы.
 final ValueNotifier<int> sectionTabTap = ValueNotifier<int>(0);
 
@@ -934,6 +943,14 @@ class _PillLabelState extends State<_PillLabel>
   /// Теперь горит РОВНО ближайший раздел; переезд подсветки ведёт кросс-фейд
   /// контроллера, поэтому смена читается плавно, а не кадром.
   double _target() {
+    // Дальний тап: капсула едет через соседние разделы, но подсветка
+    // переключается один раз, на середине пути — как при обычном
+    // переключении на следующий раздел, а не перебором всех по дороге.
+    final jump = sectionPillJump.value;
+    if (jump != null) {
+      final active = jump.t < 0.5 ? jump.from : jump.to;
+      return active == widget.index ? 1.0 : 0.0;
+    }
     final raw = sectionDragPage.value ?? sectionRailPage.value;
     return sectionPillGlow(raw, widget.index, widget.count);
   }

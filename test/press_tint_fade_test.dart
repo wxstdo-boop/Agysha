@@ -53,4 +53,75 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
   });
+
+  testWidgets('подложка не наследует темп карточки и гаснет долго', (
+    tester,
+  ) async {
+    // Быстрая карточка (120/160 мс): раньше подложка шла её кривой и
+    // вспыхивала кадром. Теперь у подложки свой канал у ВСЕХ карточек.
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: PressScale(
+              pressedScale: 0.98,
+              duration: const Duration(milliseconds: 120),
+              releaseDuration: const Duration(milliseconds: 160),
+              child: PressTintBehind(
+                radius: BorderRadius.circular(16),
+                strength: 0.20,
+                child: const SizedBox(width: 240, height: 90),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(PressScale)),
+    );
+    final rising = <double>[];
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      rising.add(alphaOf(tester));
+    }
+    final peak = rising.last;
+    expect(peak, greaterThan(0.05), reason: 'под пальцем подложка видна');
+    var growing = 0;
+    for (var i = 1; i < rising.length; i++) {
+      if (rising[i] > rising[i - 1] + 0.001) growing++;
+    }
+    expect(
+      growing,
+      greaterThanOrEqualTo(6),
+      reason: 'подложка проявляется постепенно, а не за пару кадров',
+    );
+    expect(
+      rising[4],
+      lessThan(peak * 0.7),
+      reason: 'в начале нажатия фон только начинает проявляться',
+    );
+
+    await gesture.up();
+    final falling = <double>[];
+    for (var i = 0; i < 45; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      falling.add(alphaOf(tester));
+    }
+    var fading = 0;
+    for (var i = 1; i < falling.length; i++) {
+      expect(
+        falling[i],
+        lessThanOrEqualTo(falling[i - 1] + 0.0001),
+        reason: 'гашение идёт монотонно',
+      );
+      if (falling[i] < falling[i - 1] - 0.001) fading++;
+    }
+    expect(
+      fading,
+      greaterThanOrEqualTo(10),
+      reason: 'подложка растворяется долго и мягко',
+    );
+    expect(falling.last, lessThan(0.002), reason: 'к концу подложки нет');
+  });
 }

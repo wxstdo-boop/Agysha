@@ -895,7 +895,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                   // «в самом низу карточки звука бока уменьшить сильно».
                   // Верх/низ те же 16 — заголовок и кнопки звука дышат, а
                   // карусель звуков занимает почти всю ширину карточки.
-                  padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
+                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -911,7 +911,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 520),
                         layoutBuilder: (currentChild, previousChildren) =>
@@ -938,7 +938,11 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           key: ValueKey(_availableSounds.join('|')),
                           items: _availableSounds,
                           selected: _soundName,
-                          height: 84,
+                          // Карточка звука была самой высокой в окне:
+                          // 84 px карусель плюс отступы читались как
+                          // «полоса во весь низ». 62 px хватает значку и
+                          // подписи, и раздел звука стал короче.
+                          height: 62,
                           // Карточки звуков были заметно уже карточки
                           // настроек и выглядели «скукоженными»: при 0.6
                           // в ячейку помещалось меньше половины полосы.
@@ -1018,11 +1022,11 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                   // шире даёт ровный зазор, не сжимая текст.
                                   margin: const EdgeInsets.symmetric(
                                     horizontal: 4.5,
-                                    vertical: 4,
+                                    vertical: 3,
                                   ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
-                                    vertical: 6,
+                                    vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
                                     // Почти прямоугольник: владелец просил,
@@ -1046,10 +1050,10 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                         isCustom
                                             ? Icons.folder_open
                                             : Icons.music_note_outlined,
-                                        size: 20,
+                                        size: 17,
                                         color: selIcon,
                                       ),
-                                      const SizedBox(height: 4),
+                                      const SizedBox(height: 2),
                                       // Вес ПОСТОЯННЫЙ (w600): метрики текста
                                       // не меняются — кнопка не «дёргается»
                                       // при выборе. Выбранность читается по
@@ -1060,7 +1064,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                         overflow: TextOverflow.ellipsis,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
-                                          fontSize: 12.5,
+                                          fontSize: 12,
                                           fontWeight: FontWeight.w600,
                                           color: selFg,
                                         ),

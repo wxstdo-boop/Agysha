@@ -113,6 +113,16 @@ class PressScale extends StatefulWidget {
 class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   late final AnimationController _ctrl;
 
+  /// Отдельный канал ПОДЛОЖКИ отдачи: фон под пальцем живёт своей, более
+  /// медленной и симметричной кривой, чем вдавливание. Раньше подложка шла
+  /// той же кривой, что и масштаб (у каждой карточки своя длительность,
+  /// местами 160 мс), и вспыхивала/пропадала резче, чем читается «мягко».
+  late final AnimationController _tintCtrl;
+
+  /// Сглаженная подложка: мягкий вход и мягкий выход (easeInOutSine —
+  /// нулевая скорость на обоих концах, без «толчка» на первом кадре).
+  late final Animation<double> _tintAnim;
+
   /// Гашение отдачи, пока строку смахивают на удаление: 1 — обычный вид,
   /// 0 — отдача полностью снята. Раньше значение «сваливалось» в 0 одним
   /// кадром, и карточка под пальцем дёргалась обратно в полный размер.
@@ -229,6 +239,19 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _ctrl = AnimationController(vsync: this, duration: widget.duration);
+    _tintCtrl = AnimationController(
+      vsync: this,
+      // Вход 300 мс, выход 560 мс: фон появляется мягко и растворяется
+      // заметно медленнее, чем карточка возвращается в размер — так
+      // нажатие читается «теплом», а не вспышкой.
+      duration: const Duration(milliseconds: 300),
+      reverseDuration: const Duration(milliseconds: 560),
+    );
+    _tintAnim = CurvedAnimation(
+      parent: _tintCtrl,
+      curve: Curves.easeInOutSine,
+      reverseCurve: Curves.easeInOutSine,
+    );
     _swipeCtrl = AnimationController(
       vsync: this,
       value: 1.0,
@@ -285,6 +308,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         _ctrl.duration = widget.releaseDuration ?? widget.duration;
         _ctrl.reverse();
       }
+      if (_tintCtrl.value > 0) _tintCtrl.reverse();
     }
   }
 
@@ -295,6 +319,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     _tiltNotifier.dispose();
     _tiltFade.dispose();
     _swipeCtrl.dispose();
+    _tintCtrl.dispose();
     _ctrl.dispose();
     super.dispose();
   }
@@ -433,6 +458,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // после первого же нажатия он запомнил бы длину отпускания.
     _ctrl.duration = widget.duration;
     _ctrl.forward();
+    _tintCtrl.forward();
     _armStuckGuard();
   }
 
@@ -447,6 +473,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       _stopTiltFollow();
       _ctrl.duration = widget.releaseDuration ?? widget.duration;
       _ctrl.reverse();
+      _tintCtrl.reverse();
       _tiltFade.reverse();
     });
   }
@@ -499,6 +526,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // отпускание в одном кадре) отпускание не заставало анимацию — она
     // стартовала уже ПОСЛЕ него и доезжала до конца, оставляя клавишу
     // вдавленной и залитой. Отпускание теперь всегда разворачивает канал.
+    if (_tintCtrl.value > 0) _tintCtrl.reverse();
     if (!_ctrl.isAnimating && _ctrl.value <= 0) return;
     _ctrl.duration = widget.releaseDuration ?? widget.duration;
     _ctrl.reverse();
@@ -513,6 +541,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     if (!mounted) return;
     _stopTiltFollow();
     _tiltFade.reverse();
+    if (_tintCtrl.value > 0) _tintCtrl.reverse();
     if (!_ctrl.isAnimating && _ctrl.value <= 0) return;
     _ctrl.duration = widget.releaseDuration ?? widget.duration;
     _ctrl.reverse();
@@ -540,6 +569,8 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         if (!_pointerDown && _ctrl.value > 0) {
           _ctrl.stop();
           _ctrl.value = 0;
+          _tintCtrl.stop();
+          _tintCtrl.value = 0;
         } else if (_ctrl.value > 0) {
           _tiltFade.forward();
         }
@@ -563,6 +594,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         _tiltFade.reverse();
         _ctrl.duration = widget.releaseDuration ?? widget.duration;
         _ctrl.reverse();
+        _tintCtrl.reverse();
       });
     }
 
@@ -573,6 +605,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     final pressed = AnimatedBuilder(
       animation: Listenable.merge([
         _ctrl,
+        _tintAnim,
         _swipeAnim,
         _tiltNotifier,
         _tiltFade,
@@ -585,6 +618,10 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
             : widget.curve);
         final v = curve.transform(_ctrl.value) * _swipeAnim.value;
         final s = 1.0 + (widget.pressedScale - 1.0) * v;
+        // Подложка — своим каналом (см. [_tintCtrl]) и тоже гаснет вместе
+        // со свайпом: у всех карточек она проявляется и растворяется
+        // одинаково мягко, независимо от их скорости вдавливания.
+        final tintV = _tintAnim.value * _swipeAnim.value;
 
         // Подложка отдачи живёт ВНУТРИ Transform: она проявляется и
         // сжимается вместе с содержимым, без резкого появления фона.
@@ -594,7 +631,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           content = DecoratedBox(
             decoration: BoxDecoration(
               color: tint.withValues(
-                alpha: (widget.pressTintStrength * v).clamp(0.0, 1.0),
+                alpha: (widget.pressTintStrength * tintV).clamp(0.0, 1.0),
               ),
               borderRadius: widget.pressTintRadius,
             ),
@@ -665,7 +702,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         );
       },
       child: PressScaleScope(
-        progress: _ctrl,
+        progress: _tintAnim,
         fade: _swipeAnim,
         child: widget.child,
       ),
