@@ -650,10 +650,11 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final h = _panelKey.currentContext?.size?.height;
+      // Высота нужна и счёту перетаскивания, и высоте полки, поэтому
+      // перестраиваемся — но только когда размер реально изменился
+      // (один раз на раскладку), а не на каждом кадре.
       if (h != null && h > 60 && (h - _panelH).abs() > 0.5) {
-        // Без setState: высота нужна только счёту перетаскивания, а
-        // перерисовка на каждом кадре перетаскивания ни к чему.
-        _panelH = h;
+        setState(() => _panelH = h);
       }
     });
   }
@@ -691,55 +692,71 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
         // Без кривой: геометрия линейна по пальцу (кривая на перетаскивании
         // отставала — «упругое натяжение»). Плавность даёт длина хода.
         final t = _ctrl.value;
-        final closedSliver = 1 - t;
-        // Высота полки = высота панели, но не меньше полоски-ручки: на
-        // последних пикселях хода полка перестаёт сжиматься, и ручка
-        // проявляется на месте верхней кромки клавиатуры — без прыжка.
-        return Stack(
-          alignment: Alignment.topCenter,
-          children: [
-            if (t > 0.001)
-              // Панель прижата ВЕРХОМ к своей полке и уходит вниз за
-              // нижнюю кромку листа: та кромка, за которую тянут,
-              // идёт за пальцем, а ряды скрываются снизу — как у
-              // настоящей клавиатуры. Раньше панель сжималась с
-              // прижатым низом: маркер пропадал из-под пальца на
-              // первом же пикселе, а из-под низа выезжала вторая ручка.
-              ClipRect(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  heightFactor: t,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                    child: InlineKeyboard(
-                      key: _panelKey,
-                      keyHeight: widget.keyHeight,
-                      onChar: widget.onChar,
-                      onBackspace: widget.onBackspace,
-                      onSpace: widget.onSpace,
-                      onCollapse: widget.onCollapse,
+        final panelH = _panelH;
+        final shown = panelH * t;
+        // Полка не сжимается ниже полоски-ручки: на последних пикселях хода
+        // панель уходит в ноль, а ручка остаётся на её месте.
+        final height = shown < 26 ? 26.0 : shown;
+        return SizedBox(
+          height: height,
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              if (t > 0.001)
+                // Панель не обрезается кромкой, а РАСТЯГИВАЕТСЯ: она
+                // отрисована в полную высоту и сжата по вертикали к низу.
+                // Верхняя кромка едет за пальцем один к одному, ряды
+                // стягиваются плавно — без жёсткого среза и без «окна»,
+                // из которого выезжает вторая ручка.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: shown,
+                  child: OverflowBox(
+                    // Даём панели её собственную высоту: иначе она получает
+                    // сжатые ограничения и Column переполняется вниз.
+                    alignment: Alignment.bottomCenter,
+                    minHeight: 0,
+                    maxHeight: double.infinity,
+                    child: Transform.scale(
+                      scaleY: t,
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
+                        child: InlineKeyboard(
+                          key: _panelKey,
+                          keyHeight: widget.keyHeight,
+                          onChar: widget.onChar,
+                          onBackspace: widget.onBackspace,
+                          onSpace: widget.onSpace,
+                          onCollapse: widget.onCollapse,
+                          onPull: _pull,
+                          onPullEnd: _pullEnd,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (t < 0.12)
+                // Ручка проявляется там же, куда уехала панель (у нижнего
+                // края), поэтому подмены на глазах не видно.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 26,
+                  child: Opacity(
+                    opacity: ((0.12 - t) / 0.12).clamp(0.0, 1.0),
+                    child: InlineKeyboardHandle(
+                      onExpand: widget.onExpand,
                       onPull: _pull,
                       onPullEnd: _pullEnd,
                     ),
                   ),
                 ),
-              ),
-            if (closedSliver > 0.001)
-              SizedBox(
-                height: 26,
-                child: Opacity(
-                  // Проявляется только в самом конце, поверх верхней
-                  // кромки панели: иначе на середине хода в кадре было
-                  // бы два маркера рядом.
-                  opacity: ((0.8 - t) / 0.2).clamp(0.0, 1.0),
-                  child: InlineKeyboardHandle(
-                    onExpand: widget.onExpand,
-                    onPull: _pull,
-                    onPullEnd: _pullEnd,
-                  ),
-                ),
-              ),
-          ],
+            ],
+          ),
         );
       },
     );
