@@ -39,10 +39,11 @@ void main() {
   }
 
   double opacityOf(WidgetTester tester, String text) {
-    final opacity = tester.widget<Opacity>(
-      find.ancestor(of: find.text(text), matching: find.byType(Opacity)).first,
-    );
-    return opacity.opacity;
+    final key = text == 'CLASSIFIED'
+        ? 'classified_badge_fade'
+        : 'classified_name_fade';
+    final fade = tester.widget<FadeTransition>(find.byKey(ValueKey(key)));
+    return fade.opacity.value;
   }
 
   testWidgets('имя гаснет, CLASSIFIED проявляется и ширина не скачет', (

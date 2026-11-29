@@ -15,7 +15,7 @@ const _gift = ProfileGift(
 );
 
 void main() {
-  testWidgets('кэш растра карточки лежит ПОД поворотом', (tester) async {
+  testWidgets('граница растра стоит СНАРУЖИ поворота', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -27,10 +27,16 @@ void main() {
 
     final transform = find.byKey(const ValueKey('gift_tilt_transform'));
     expect(transform, findsOneWidget);
-    // Если RepaintBoundary окажется снаружи Transform, каждый кадр наклона
-    // растрирует карточку заново — на листании соседние карточки пропадают.
+    // Внутри поворота готового растра быть не должно: иначе матрица
+    // сэмплирует текстуру и текст под наклоном идёт полосами.
     expect(
       find.descendant(of: transform, matching: find.byType(RepaintBoundary)),
+      findsNothing,
+    );
+    // Но карточка всё равно изолирована от соседей в списке: граница
+    // [PressScale] лежит выше Transform.
+    expect(
+      find.ancestor(of: transform, matching: find.byType(RepaintBoundary)),
       findsWidgets,
     );
   });

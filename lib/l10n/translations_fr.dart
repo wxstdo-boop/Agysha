@@ -52,6 +52,8 @@ const Map<String, String> _fr = {
   'profileMusicSet': 'Musique enregistrée',
   'profileMusicFailed': 'Impossible de charger la musique',
   'profileMusicMissing': 'Fichier introuvable',
+  'musicPlay': 'Lire',
+  'musicPause': 'Pause',
   'profileLeaderboard': 'Classement',
   'profileAddFriend': 'Ajouter un ami',
   'profileNoFriends': 'Ajoutez des amis pour comparer les progrès',

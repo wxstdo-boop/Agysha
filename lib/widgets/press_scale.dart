@@ -623,6 +623,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         return Opacity(
           opacity: 1.0 - (1.0 - widget.pressedOpacity) * v,
           child: Transform(
+            key: const ValueKey('press_scale_transform'),
             transform: matrix,
             alignment: Alignment.center,
             transformHitTests: false,
@@ -630,19 +631,22 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           ),
         );
       },
-      child: PressScaleScope(
-        progress: _ctrl,
-        child: RepaintBoundary(child: widget.child),
-      ),
+      child: PressScaleScope(progress: _ctrl, child: widget.child),
     );
 
+    // Граница растра — СНАРУЖИ Transform, а не вокруг содержимого.
+    // Внутри она превращала карточку в готовую текстуру, и перспективная
+    // матрица каждый кадр СЭМПЛИРОВАЛА её: текст под наклоном мылился и
+    // распадался на полосы. Снаружи наклон перерисовывает только свою
+    // карточку (соседи в списке не страдают), а глифы рисуются заново с
+    // чётким контуром.
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _down,
       onPointerMove: _move,
       onPointerUp: _up,
       onPointerCancel: _cancel,
-      child: pressed,
+      child: RepaintBoundary(child: pressed),
     );
   }
 }

@@ -372,4 +372,64 @@ void main() {
     // Осиротевший счётчик без даты — тоже 0.
     expect(svc.displayStreak(makeHabit(streak: 5)), 0);
   });
+
+  test(
+    'многократные снятия/отметки НЕ раздувают стрик (один день — одна ступень)',
+    () async {
+      final svc = HabitService();
+      await seed(svc, makeHabit(streak: 5, lastDone: day(1)));
+      for (var i = 0; i < 3; i++) {
+        await svc.toggle('h1');
+        expect(one(svc).streak, 6, reason: 'отметка сегодня даёт ровно +1');
+        expect(one(svc).doneToday, isTrue);
+        await svc.toggle('h1');
+        expect(one(svc).streak, 5, reason: 'снятие возвращает прошлую ступень');
+        expect(one(svc).doneToday, isFalse);
+      }
+      expect(
+        HabitService().displayStreak(one(svc)),
+        5,
+        reason: 'серия не должна «нафармиться» повторными тапами',
+      );
+    },
+  );
+
+  test(
+    'расписание: снятие и повторная отметка в тот же день не считаются дважды',
+    () async {
+      final svc = HabitService();
+      final schedule = <int>[HabitService.mskToday().weekday];
+      await seed(svc, makeHabit(streak: 3, lastDone: day(7)));
+      await svc.update(
+        Habit(
+          id: 'h1',
+          name: 'test',
+          streak: 3,
+          lastDoneDate: day(7),
+          doneToday: false,
+          type: 'good',
+          activeDays: schedule,
+        ),
+      );
+      await svc.toggle('h1');
+      expect(one(svc).streak, 4);
+      await svc.toggle('h1');
+      expect(one(svc).streak, 3);
+      await svc.toggle('h1');
+      expect(one(svc).streak, 4);
+      expect(HabitService().displayStreak(one(svc)), 4);
+    },
+  );
+
+  test('длинная серия: после снятия и возврата растёт ровно на один', () async {
+    final svc = HabitService();
+    await seed(svc, makeHabit(streak: 14, lastDone: day(1)));
+    await svc.toggle('h1');
+    expect(one(svc).streak, 15);
+    await svc.toggle('h1');
+    expect(one(svc).streak, 14);
+    await svc.toggle('h1');
+    expect(one(svc).streak, 15);
+    expect(HabitService().displayStreak(one(svc)), 15);
+  });
 }

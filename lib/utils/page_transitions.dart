@@ -43,19 +43,17 @@ Route<T> slideUpRoute<T>(Widget page) {
         // обратное — быстрый отъезд и мягкое торможение внизу.
         reverseCurve: Curves.easeInCubic,
       );
+      // Только слайд и проявка. Масштаб 0.97 на ВЕСЬ экран заставлял GPU
+      // каждый кадр перефильтровывать большой слой: на длинных формах
+      // задачи/будильника это читалось «подтормаживанием», а текст в
+      // середине перехода мылился. Та же причина, по которой масштаб убран
+      // из [homeEntryRoute].
       return SlideTransition(
         position: Tween<Offset>(
           begin: const Offset(0, 0.12),
           end: Offset.zero,
         ).animate(curved),
-        child: FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.97, end: 1.0).animate(curved),
-            alignment: Alignment.bottomCenter,
-            child: child,
-          ),
-        ),
+        child: FadeTransition(opacity: curved, child: child),
       );
     },
   );

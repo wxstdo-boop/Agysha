@@ -23,6 +23,41 @@ void main() {
     expect(route.transitionDuration, lockRouteReverseDuration);
   });
 
+  testWidgets('slideUpRoute: слайд и проявка без масштаба всего экрана', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: Material(child: Text('home'))),
+    );
+    // transitionsBuilder читает только animation/child — контекст нужен
+    // формально, поэтому берём живой element.
+    final context = tester.element(find.text('home'));
+    final route =
+        slideUpRoute<void>(const SizedBox.shrink()) as PageRouteBuilder<void>;
+    final built = route.transitionsBuilder(
+      context,
+      const AlwaysStoppedAnimation<double>(0.5),
+      const AlwaysStoppedAnimation<double>(0),
+      const SizedBox.shrink(),
+    );
+
+    bool hasScale(Widget? w) => switch (w) {
+      ScaleTransition() => true,
+      SlideTransition(:final child) => hasScale(child),
+      FadeTransition(:final child) => hasScale(child),
+      _ => false,
+    };
+
+    expect(built, isA<SlideTransition>());
+    expect(
+      hasScale(built),
+      isFalse,
+      reason:
+          'масштаб всего экрана на длинных формах перефильтровывает слой '
+          'каждый кадр — вход читается подтормаживанием',
+    );
+  });
+
   testWidgets('lockRoute проявляет страницу от прозрачной к плотной', (
     tester,
   ) async {
@@ -42,7 +77,11 @@ void main() {
         .widgetList<FadeTransition>(find.byType(FadeTransition))
         .map((f) => f.opacity.value)
         .reduce((a, b) => a < b ? a : b);
-    expect(startOpacity, lessThan(0.4), reason: 'в начале экран почти прозрачен');
+    expect(
+      startOpacity,
+      lessThan(0.4),
+      reason: 'в начале экран почти прозрачен',
+    );
 
     await tester.pumpAndSettle();
     final endOpacity = tester

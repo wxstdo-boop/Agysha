@@ -441,16 +441,16 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
               // Transform держим всегда, даже с единичной матрицей: раньше
               // при возврате карточка меняла поддерево (Transform → child),
               // и перелив пересоздавался — отсюда мигание фона.
+              //
+              // Растрового кэша ВНУТРИ поворота нет: с ним матрица каждый
+              // кадр сэмплировала готовую текстуру, и под наклоном шрифт
+              // покрывался полосами. Карточку от соседей защищает граница
+              // в [PressScale] — она снаружи Transform.
               return Transform(
                 key: const ValueKey('gift_tilt_transform'),
                 transform: transform,
                 alignment: FractionalOffset.center,
-                // Кэш растра живёт ВНУТРИ поворота: карточка растрируется
-                // один раз, а наклон каждый кадр меняет только матрицу
-                // слоя. Снаружи (как было в полосе артефактов) наклон
-                // перерисовывал всю карточку целиком — на быстром листании
-                // соседние карточки не успевали отрисоваться и пропадали.
-                child: RepaintBoundary(child: child!),
+                child: child!,
               );
             },
             child: cardContent,
@@ -524,43 +524,63 @@ class ArtifactEmblem extends StatelessWidget {
                   ),
                 ),
               ),
-              // Фасетная кристаллическая подложка с многослойным градиентом
+              // Камень-медальон: свет сверху-слева, цветное тело, тёмная
+              // оправа снизу. Радиальный градиент даёт объём без размытий.
               Container(
                 width: size * 0.74,
                 height: size * 0.74,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.34, -0.40),
+                    radius: 0.98,
                     colors: [
-                      Colors.white.withValues(alpha: 0.28),
-                      activeColor.withValues(alpha: 0.22),
-                      const Color(0xFF0C0E1A),
+                      Colors.white.withValues(alpha: 0.26),
+                      activeColor.withValues(alpha: 0.30),
+                      const Color(0xFF0B0D17),
                     ],
+                    stops: const [0.0, 0.46, 1.0],
                   ),
                   border: Border.all(
-                    color: activeColor.withValues(alpha: 0.70),
-                    width: 1.4,
+                    color: activeColor.withValues(alpha: 0.78),
+                    width: 1.25,
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: activeColor.withValues(alpha: 0.38),
-                      blurRadius: 12,
+                      color: activeColor.withValues(alpha: 0.34),
+                      blurRadius: 10,
                       spreadRadius: -2,
+                      offset: const Offset(0, 2),
                     ),
                   ],
                 ),
               ),
+              // Металлический кант, верхний блик и нижний отсвет: один дешёвый
+              // painter вместо десятка вложенных контейнеров.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _EmblemBevelPainter(color: activeColor),
+                  ),
+                ),
+              ),
               // Острый геометрический векторный артефакт
               SizedBox(
-                width: size * 0.58,
-                height: size * 0.58,
+                width: size * 0.60,
+                height: size * 0.60,
                 child: CustomPaint(
                   painter: SharpArtifactPainter(
                     giftId: giftId,
                     color: activeColor,
                     isFavorite: isFavorite,
+                  ),
+                ),
+              ),
+              // Искра на верхней кромке — читается даже на 25–30 px.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _EmblemSparklePainter(color: activeColor),
                   ),
                 ),
               ),
@@ -570,6 +590,101 @@ class ArtifactEmblem extends StatelessWidget {
       },
     );
   }
+}
+
+/// Тонкий металлический кант медальона: разнотонное кольцо, блик сверху-слева
+/// и цветной отсвет снизу. Всё — линии и дуги, без `MaskFilter` и `saveLayer`.
+class _EmblemBevelPainter extends CustomPainter {
+  final Color color;
+
+  const _EmblemBevelPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+
+    final ringRect = Rect.fromCircle(center: c, radius: r * 0.70);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.7, r * 0.035)
+      ..shader = SweepGradient(
+        startAngle: -math.pi / 2,
+        endAngle: math.pi * 1.5,
+        colors: [
+          Colors.white.withValues(alpha: 0.42),
+          color.withValues(alpha: 0.50),
+          Colors.white.withValues(alpha: 0.10),
+          color.withValues(alpha: 0.62),
+          Colors.white.withValues(alpha: 0.42),
+        ],
+        stops: const [0.0, 0.28, 0.55, 0.78, 1.0],
+      ).createShader(ringRect);
+    canvas.drawCircle(c, r * 0.70, ring);
+
+    final highlight = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = math.max(0.8, r * 0.030)
+      ..color = Colors.white.withValues(alpha: 0.58);
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.57),
+      math.pi * 1.06,
+      math.pi * 0.38,
+      false,
+      highlight,
+    );
+
+    final lower = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = math.max(0.8, r * 0.030)
+      ..color = color.withValues(alpha: 0.52);
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.57),
+      math.pi * 0.10,
+      math.pi * 0.30,
+      false,
+      lower,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EmblemBevelPainter old) => old.color != color;
+}
+
+/// Четырёхлучевая искра на верхней кромке медальона.
+class _EmblemSparklePainter extends CustomPainter {
+  final Color color;
+
+  const _EmblemSparklePainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final r = size.shortestSide / 2;
+    final at = c + Offset(r * 0.27, -r * 0.31);
+    final s = math.max(1.2, r * 0.095);
+    final star = Path()
+      ..moveTo(at.dx, at.dy - s)
+      ..quadraticBezierTo(at.dx + s * 0.18, at.dy - s * 0.18, at.dx + s, at.dy)
+      ..quadraticBezierTo(at.dx + s * 0.18, at.dy + s * 0.18, at.dx, at.dy + s)
+      ..quadraticBezierTo(at.dx - s * 0.18, at.dy + s * 0.18, at.dx - s, at.dy)
+      ..quadraticBezierTo(at.dx - s * 0.18, at.dy - s * 0.18, at.dx, at.dy - s)
+      ..close();
+    canvas.drawPath(
+      star,
+      Paint()..color = Colors.white.withValues(alpha: 0.88),
+    );
+    canvas.drawCircle(
+      at,
+      s * 0.20,
+      Paint()..color = color.withValues(alpha: 0.90),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _EmblemSparklePainter old) => old.color != color;
 }
 
 /// Оправа вокруг эмблемы артефакта. У каждой серии своя форма: шестигранный
@@ -1526,6 +1641,10 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
     return pill > serial ? pill : serial;
   }
 
+  /// Воздух НАД страницей карусели: повёрнутая «кубом» страница не
+  /// должна упираться верхней кромкой в полоску-ручку и обрезаться о фон.
+  static const double _cubePad = 10;
+
   /// Высота одной страницы-артефакта при ширине листа [width].
   double _pageHeightFor(BuildContext context, ProfileGift gift, double width) {
     final title = _textHeight(
@@ -1561,7 +1680,10 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
         title +
         _rarityRowHeight(context, width) +
         panel +
-        2;
+        2 +
+        // Только сверху: снизу страница обязана совпадать с рамкой
+        // описания, иначе под ней остаётся пустая полоса.
+        _cubePad;
   }
 
   late final PageController _pages = PageController(
@@ -1827,28 +1949,38 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
   /// смещению контроллера, поэтому страница поворачивается ровно за пальцем,
   /// а не догоняет его анимацией.
   Widget _cube(BuildContext context, int i) {
-    return AnimatedBuilder(
-      animation: _pages,
-      child: RepaintBoundary(child: _page(context, widget.gifts[i])),
-      builder: (context, built) {
-        final page = _pages.hasClients && _pages.position.haveDimensions
-            ? (_pages.page ?? _index.toDouble())
-            : _index.toDouble();
-        final t = (page - i).clamp(-1.0, 1.0);
-        final depth = 1 - t.abs() * 0.10;
-        final transform = Matrix4.identity()
-          ..setEntry(3, 2, 0.0014)
-          ..rotateY(t * (math.pi / 3.1))
-          ..scaleByDouble(depth, depth, 1, 1);
-        return Transform(
-          alignment: t < 0 ? Alignment.centerRight : Alignment.centerLeft,
-          transform: transform,
-          child: Opacity(
-            opacity: (1 - t.abs() * 0.55).clamp(0.0, 1.0),
-            child: built,
-          ),
-        );
-      },
+    // Была граница растра ПОД поворотом: страница кэшировалась текстурой и
+    // при листании «кубом» шрифт сэмплировался — полосы. Теперь страница
+    // рисуется заново под матрицей, но изолирована от соседних страниц.
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _pages,
+        child: Padding(
+          padding: const EdgeInsets.only(top: _cubePad),
+          child: _page(context, widget.gifts[i]),
+        ),
+        builder: (context, built) {
+          final page = _pages.hasClients && _pages.position.haveDimensions
+              ? (_pages.page ?? _index.toDouble())
+              : _index.toDouble();
+          final t = (page - i).clamp(-1.0, 1.0);
+          final depth = 1 - t.abs() * 0.10;
+          final transform = Matrix4.identity()
+            ..setEntry(3, 2, 0.0014)
+            // 40°, а не 58°: на большом угле верх страницы уходил под
+            // полоску-ручку и обрезался о фон окна.
+            ..rotateY(t * (math.pi / 4.5))
+            ..scaleByDouble(depth, depth, 1, 1);
+          return Transform(
+            alignment: t < 0 ? Alignment.centerRight : Alignment.centerLeft,
+            transform: transform,
+            child: Opacity(
+              opacity: (1 - t.abs() * 0.55).clamp(0.0, 1.0),
+              child: built,
+            ),
+          );
+        },
+      ),
     );
   }
 

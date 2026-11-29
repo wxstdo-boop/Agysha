@@ -93,38 +93,16 @@ extension _ProfileCards on _ProfileScreenState {
                                 if (mounted) refreshUi(() {});
                               });
                             },
-                            child: Container(
-                              width: 25,
-                              height: 25,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: const Color(0xFF0C0E1A),
-                                border: Border.all(
-                                  color: gift.rarity.color,
-                                  width: 1.1,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: gift.rarity.color.withValues(
-                                      alpha: 0.40,
-                                    ),
-                                    blurRadius: 6,
-                                    spreadRadius: 0,
-                                  ),
-                                ],
-                              ),
-                              child: Center(
-                                child: SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CustomPaint(
-                                    painter: SharpArtifactPainter(
-                                      giftId: gift.id,
-                                      color: gift.rarity.color,
-                                      isFavorite: true,
-                                    ),
-                                  ),
-                                ),
+                            child: SizedBox(
+                              width: 30,
+                              height: 30,
+                              child: ArtifactEmblem(
+                                giftId: gift.id,
+                                icon: gift.icon,
+                                color: gift.rarity.color,
+                                activeColorOverride: gift.rarity.color,
+                                isFavorite: false,
+                                size: 30,
                               ),
                             ),
                           ),
@@ -570,7 +548,10 @@ extension _ProfileCards on _ProfileScreenState {
         ),
       ),
       child: SizedBox(
-        height: 220,
+        // 210 px карточка + по 10 px воздуха сверху и снизу: иначе верхняя
+        // кромка при наклоне и её тень уходили за границу вьюпорта и
+        // «проваливались» под фон плашки.
+        height: 230,
         // Ленивый список с фиксированной шириной карточки: коллекция на
         // сотни артефактов раньше строилась вся целиком при каждом кадре
         // прокрутки — отсюда рывки у краёв. Растяжение по краям — Bouncing.
@@ -580,6 +561,7 @@ extension _ProfileCards on _ProfileScreenState {
         // карточка сама отличает листание от игры и гаснет без анимации.
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(vertical: 10),
           // hardEdge: за краем вьюпорта карточка обрезается ровно по
           // границе плашки, а не дорисовывается поверх страницы.
           clipBehavior: Clip.hardEdge,
@@ -595,8 +577,6 @@ extension _ProfileCards on _ProfileScreenState {
           itemCount: gifts.length,
           itemBuilder: (context, i) => Padding(
             padding: const EdgeInsets.only(right: Spacing.sm),
-            // RepaintBoundary — внутри GiftCard3D, под поворотом: так наклон
-            // не растрирует карточку заново на каждом кадре.
             child: GiftCard3D(
               key: ValueKey('gift_card_${gifts[i].id}'),
               gift: gifts[i],

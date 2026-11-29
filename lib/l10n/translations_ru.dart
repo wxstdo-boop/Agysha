@@ -49,6 +49,8 @@ const Map<String, String> _ru = {
   'profileMusicSet': 'Музыка сохранена',
   'profileMusicFailed': 'Не удалось загрузить музыку',
   'profileMusicMissing': 'Файл не найден',
+  'musicPlay': 'Играть',
+  'musicPause': 'Пауза',
   'profileLeaderboard': 'Рейтинг',
   'profileAddFriend': 'Добавить друга',
   'profileNoFriends': 'Добавьте друзей, чтобы сравнивать прогресс',

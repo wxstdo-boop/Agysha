@@ -36,6 +36,8 @@ class AnimatedBlurTitle extends StatefulWidget {
 class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
+  late final Animation<double> _nameOpacity;
+  late final Animation<double> _badgeOpacity;
   bool _hidden = false;
 
   @override
@@ -43,9 +45,39 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     super.initState();
     _hidden = globalPrefs.getBool('title_blurred') ?? false;
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 650),
+      duration: const Duration(milliseconds: 520),
       vsync: this,
       value: _hidden ? 0.0 : 1.0,
+    );
+    // Оба слоя читают ОДИН контроллер напрямую: кадр обновляет только
+    // прозрачность (RenderAnimatedOpacity), без пересборки Stack и текста.
+    // Имя уходит первым и возвращается последним, поэтому две надписи не
+    // накладываются; общий конец фазы (32–44 %) даёт мягкую передачу.
+    _nameOpacity = _controller.drive(
+      TweenSequence<double>([
+        TweenSequenceItem(tween: ConstantTween<double>(0), weight: 32),
+        TweenSequenceItem(
+          tween: Tween(
+            begin: 0.0,
+            end: 1.0,
+          ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+          weight: 52,
+        ),
+        TweenSequenceItem(tween: ConstantTween<double>(1), weight: 16),
+      ]),
+    );
+    _badgeOpacity = _controller.drive(
+      TweenSequence<double>([
+        TweenSequenceItem(tween: ConstantTween<double>(1), weight: 4),
+        TweenSequenceItem(
+          tween: Tween(
+            begin: 1.0,
+            end: 0.0,
+          ).chain(CurveTween(curve: Curves.easeInOutCubic)),
+          weight: 40,
+        ),
+        TweenSequenceItem(tween: ConstantTween<double>(0), weight: 56),
+      ]),
     );
   }
 
@@ -83,15 +115,10 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       child: GestureDetector(
         onTap: _toggle,
         behavior: HitTestBehavior.opaque,
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
-            return _ClassifiedReveal(
-              progress: _controller.value,
-              visibleChild: child!,
-            );
-          },
-          child: FittedBox(
+        child: _ClassifiedReveal(
+          nameOpacity: _nameOpacity,
+          badgeOpacity: _badgeOpacity,
+          visibleChild: FittedBox(
             fit: BoxFit.scaleDown,
             child: AnimatedBuilder(
               // Имя юзера в шапке: как только профиль сохраняет короткое имя,
@@ -140,46 +167,38 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
 /// Имя остаётся в дереве даже скрытым: оно держит ширину шапки, иначе при
 /// уходе в CLASSIFIED заголовок схлопывался и кружок онлайна прыгал.
 class _ClassifiedReveal extends StatelessWidget {
-  final double progress; // 0.0 = скрыто, 1.0 = имя видно
+  final Animation<double> nameOpacity;
+  final Animation<double> badgeOpacity;
   final Widget visibleChild;
 
-  const _ClassifiedReveal({required this.progress, required this.visibleChild});
+  const _ClassifiedReveal({
+    required this.nameOpacity,
+    required this.badgeOpacity,
+    required this.visibleChild,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final t = progress.clamp(0.0, 1.0);
-    // Имя уходит ПЕРВЫМ и полностью, бейдж приходит уже на освободившееся
-    // место: наложения двух надписей (тот самый «мусор») нет.
-    final nameFade = Curves.easeInOutCubic.transform(
-      ((t - 0.30) / 0.40).clamp(0.0, 1.0),
-    );
-    final badgeFade =
-        1.0 - Curves.easeInOutCubic.transform((t / 0.32).clamp(0.0, 1.0));
-    final nameScale = 0.96 + 0.04 * nameFade;
-    final badgeScale = 0.94 + 0.06 * badgeFade;
-
     return Stack(
       alignment: Alignment.centerLeft,
       children: [
-        Opacity(
-          opacity: nameFade,
-          child: Transform.scale(
-            scale: nameScale,
-            alignment: Alignment.centerLeft,
-            child: visibleChild,
-          ),
+        // Текст растрируется в СВОЁМ слое и только один раз: прозрачность
+        // гасит готовый растр, а не перерисовывает глифы каждый кадр.
+        // Масштаба здесь нет сознательно — он заставлял GPU фильтровать
+        // буквы и в середине перехода они «мылились».
+        FadeTransition(
+          key: const ValueKey('classified_name_fade'),
+          opacity: nameOpacity,
+          child: RepaintBoundary(child: visibleChild),
         ),
         // Бейдж живёт в дереве всегда (при нулевой прозрачности) — он
         // держит ширину будущего состояния. Иначе у короткого имени шапка
         // на переходе расширялась бы под бейдж и кружок онлайна прыгал.
-        Opacity(
-          opacity: badgeFade,
-          child: IgnorePointer(
-            child: Transform.scale(
-              scale: badgeScale,
-              alignment: Alignment.centerLeft,
-              child: const _ClassifiedBadge(),
-            ),
+        FadeTransition(
+          key: const ValueKey('classified_badge_fade'),
+          opacity: badgeOpacity,
+          child: const RepaintBoundary(
+            child: IgnorePointer(child: _ClassifiedBadge()),
           ),
         ),
       ],

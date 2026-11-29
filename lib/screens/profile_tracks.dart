@@ -83,6 +83,9 @@ class _TrackRowState extends State<_TrackRow>
               active: playing,
               child: IconButton(
                 onPressed: widget.onToggle,
+                tooltip: playing
+                    ? Translations.t('musicPause', context, 'Пауза')
+                    : Translations.t('musicPlay', context, 'Играть'),
                 style: IconButton.styleFrom(
                   shape: const CircleBorder(),
                   backgroundColor: Colors.transparent,
@@ -91,26 +94,22 @@ class _TrackRowState extends State<_TrackRow>
                   highlightColor: Colors.transparent,
                   hoverColor: Colors.transparent,
                 ),
-                icon: AnimatedSwitcher(
+                // Морфинг одной иконки вместо кросс-фейда двух. У
+                // AnimatedSwitcher уходящий и приходящий значки какое-то
+                // время лежат в одном Stack — при частых тапах на экране
+                // оказывались две кнопки play/pause одновременно. У
+                // AnimatedIcon кадр всегда ровно один.
+                icon: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: playing ? 1.0 : 0.0),
                   duration: reduce
                       ? Duration.zero
-                      : const Duration(milliseconds: 420),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.center,
-                    children: [...previous, ?current],
-                  ),
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: ScaleTransition(
-                      scale: Tween<double>(begin: 0.75, end: 1).animate(anim),
-                      child: child,
-                    ),
-                  ),
-                  child: Icon(
-                    playing ? Icons.pause : Icons.play_arrow_rounded,
-                    key: ValueKey(playing),
+                      : const Duration(milliseconds: 260),
+                  curve: Curves.easeInOutCubic,
+                  builder: (context, value, _) => AnimatedIcon(
+                    icon: AnimatedIcons.play_pause,
+                    progress: AlwaysStoppedAnimation<double>(value),
+                    color: cs.primary,
+                    size: 24,
                   ),
                 ),
               ),

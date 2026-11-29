@@ -1003,8 +1003,11 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                   // видел «скукоженные квадратики слева, не
                                   // по центру».
                                   width: double.infinity,
+                                  // Боковой воздух между таблетками — 4.5:
+                                  // прежние 3 px читались впритык, а 1.5×
+                                  // шире даёт ровный зазор, не сжимая текст.
                                   margin: const EdgeInsets.symmetric(
-                                    horizontal: 3,
+                                    horizontal: 4.5,
                                     vertical: 4,
                                   ),
                                   padding: const EdgeInsets.symmetric(

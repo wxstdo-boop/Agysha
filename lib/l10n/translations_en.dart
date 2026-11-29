@@ -46,6 +46,8 @@ const Map<String, String> _en = {
   'profileMusicSet': 'Music saved',
   'profileMusicFailed': 'Could not load the music',
   'profileMusicMissing': 'File not found',
+  'musicPlay': 'Play',
+  'musicPause': 'Pause',
   'profileLeaderboard': 'Rating',
   'profileAddFriend': 'Add a friend',
   'profileNoFriends': 'Add friends to compare progress',
