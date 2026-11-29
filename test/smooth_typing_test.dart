@@ -109,7 +109,11 @@ void main() {
       ),
     );
     expect(received, isNotNull);
-    expect(received!.color!.a, 0.0, reason: 'настоящее поле должно быть невидимым');
+    expect(
+      received!.color!.a,
+      0.0,
+      reason: 'настоящее поле должно быть невидимым',
+    );
   });
 
   testWidgets('буквы проявляются постепенно, а не вспыхивают', (tester) async {
@@ -127,12 +131,22 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     final done = await _ink(tester);
 
-    expect(birth, lessThan(mid), reason: 'в момент рождения буква ещё почти прозрачна');
-    expect(mid, lessThan(done), reason: 'в середине анимации буква ещё не добрала плотность');
+    expect(
+      birth,
+      lessThan(mid),
+      reason: 'в момент рождения буква ещё почти прозрачна',
+    );
+    expect(
+      mid,
+      lessThan(done),
+      reason: 'в середине анимации буква ещё не добрала плотность',
+    );
     expect(done, greaterThan(0), reason: 'к концу буквы полностью видны');
   });
 
-  testWidgets('буква гаснет при стирании, а не исчезает рывком', (tester) async {
+  testWidgets('буква гаснет при стирании, а не исчезает рывком', (
+    tester,
+  ) async {
     final controller = TextEditingController();
     await tester.pumpWidget(_host(controller));
 
@@ -154,6 +168,74 @@ void main() {
     expect(fading, lessThan(full), reason: 'и уже не такая плотная, как была');
   });
 
+  testWidgets('стёртая буква гаснет долго, а не пропадает за первые кадры', (
+    tester,
+  ) async {
+    final controller = TextEditingController();
+    await tester.pumpWidget(_host(controller));
+
+    controller.text = 'MMMM';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final full = await _ink(tester);
+    expect(full, greaterThan(0));
+
+    controller.text = 'MMM';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    final early = await _ink(tester);
+
+    await tester.pump(const Duration(milliseconds: 160));
+    final middle = await _ink(tester);
+
+    await tester.pump(const Duration(milliseconds: 500));
+    final done = await _ink(tester);
+
+    // Три оставшиеся буквы — это примерно 3/4 прежних чернил. Если бы
+    // удалённая буква гасла рывком (easeOut), уже на 40 мс осталось бы
+    // меньше 80%: призрак почти исчез бы в первом кадре.
+    expect(
+      early,
+      greaterThan(full * 0.93),
+      reason: 'в начале стирания удалённая буква ещё почти непрозрачна',
+    );
+    expect(middle, lessThan(early), reason: 'к середине она уже растворяется');
+    expect(middle, greaterThan(full * 0.78), reason: 'но не исчезает рывком');
+    expect(done, lessThan(middle), reason: 'к концу призрак гаснет совсем');
+    expect(done, greaterThan(full * 0.7), reason: 'остальные буквы на месте');
+  });
+
+  testWidgets('одиночное стирание после паузы остаётся долгим', (tester) async {
+    // Призрак не должен укорачиваться от того, что до него уже стирали:
+    // короткая жизнь (110 мс) положена только потоку удержания «стереть».
+    final controller = TextEditingController();
+    await tester.pumpWidget(_host(controller));
+
+    controller.text = 'MMMM';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    // Первое удаление задаёт метку «только что стирали».
+    controller.text = 'MMM';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final full = await _ink(tester);
+
+    // Пауза: тикер остановлен, анимационные часы стоят. Второе удаление
+    // должно считаться одиночным, а не «быстрым».
+    controller.text = 'MM';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final early = await _ink(tester);
+
+    expect(
+      early,
+      greaterThan(full * 0.85),
+      reason:
+          'призрак второго удаления должен гаснуть так же долго, как первый',
+    );
+  });
+
   testWidgets('наш слой рисует буквы ровно там же, где поле', (tester) async {
     // Нативный рендер (эффект выключен — поле рисует текст само).
     final nativeCtrl = TextEditingController(text: 'Wg');
@@ -169,7 +251,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     final overlay = await _bounds(tester);
 
-    expect(native, isNotNull, reason: 'нативное поле должно было что-то нарисовать');
+    expect(
+      native,
+      isNotNull,
+      reason: 'нативное поле должно было что-то нарисовать',
+    );
     expect(overlay, isNotNull, reason: 'наш слой должен был что-то нарисовать');
     expect(overlay!.left, closeTo(native!.left, 1.0));
     expect(overlay.top, closeTo(native.top, 1.0));
@@ -285,7 +371,10 @@ void main() {
       await tester.pump();
       // Ставим внутреннюю прокрутку поля в середину текста: так же, как
       // поле оказывается после свайпа по тексту / набора за пятой строкой.
-      tester.state<ScrollableState>(find.byType(Scrollable)).position.jumpTo(48);
+      tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position
+          .jumpTo(48);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       return _bounds(tester);
