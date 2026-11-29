@@ -40,6 +40,10 @@ class KeySound {
   static int _turn = 0;
   static final List<AudioPlayer> _pool = <AudioPlayer>[];
 
+  /// Громкость клика у плеера. Не 1.0: даже тихий по сэмплу клик на
+  /// телефонном динамике с полной громкостью бил по ушам.
+  static const double clickVolume = 0.55;
+
   /// Режим аудиофокуса клика. `none` — единственный, при котором Android
   /// не ставит чужую музыку/подкаст на паузу и не приглушает её.
   static const AndroidAudioFocus audioFocusForTesting = AndroidAudioFocus.none;
@@ -96,8 +100,8 @@ class KeySound {
     try {
       final dir = await getTemporaryDirectory();
       // Имя с версией: у старого семпла другой тембр, и без смены имени
-      // телефон играл бы из кэша прежний звонкий «ток».
-      final file = File('${dir.path}/ada_key_click_v2.wav');
+      // телефон играл бы из кэша прежний гулкий и громкий клик.
+      final file = File('${dir.path}/ada_key_click_v3.wav');
       final bytes = renderKeyClickWav();
       if (!file.existsSync() || file.lengthSync() != bytes.length) {
         await file.writeAsBytes(bytes, flush: true);
@@ -136,7 +140,7 @@ class KeySound {
       // а не одной зацикленной пулей.
       await p.setPlaybackRate(0.96 + _rand.nextDouble() * 0.08);
       await p.stop();
-      await p.play(DeviceFileSource(_path!), volume: 1.0);
+      await p.play(DeviceFileSource(_path!), volume: clickVolume);
     } catch (_) {
       // Устройство занято другим звуком — пропускаем один клик.
     }
