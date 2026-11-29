@@ -104,6 +104,7 @@ jobs:
       code: ${{ steps.ver.outputs.code }}
       tag: ${{ steps.ver.outputs.tag }}
       notes: ${{ steps.notes.outputs.notes }}
+      skip: ${{ steps.notes.outputs.skip }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -213,8 +214,19 @@ jobs:
           NOTES="$(git log --no-merges --pretty=format:'%s%x1f%b%x1e' "$RANGE" \
             | python3 tool/notes_from_log.py \
             | bash tool/release_notes.sh --sections || true)"
+          # Пустые заметки — это пуш без изменений для человека (docs, тесты,
+          # CI): релиз с заглушкой «Обновление и мелкие улучшения» не проходит
+          # check_notes и ронял ship на каждом таком коммите. Вместо этого
+          # релиз не выпускаем вовсе: версия в pubspec остаётся равной
+          # опубликованной, release-watchdog догонять нечего.
           if [ -z "${NOTES//[[:space:]]/}" ]; then
-            NOTES="- ✨ Обновление и мелкие улучшения"
+            if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::В пуше нет изменений для пользователя — релиз не выпускаем."
+              exit 0
+            fi
+            echo "::error::Заметок нет: для ручного запуска заполни поле notes."
+            exit 1
           fi
           {
             echo "notes<<EOF"
@@ -225,6 +237,7 @@ jobs:
           echo "Заметки собраны из ${RANGE}"
 
       - name: Проверка заметок
+        if: ${{ steps.notes.outputs.skip != 'true' }}
         # Правила заметок записаны в AGENTS.md, а здесь они проверяются на
         # настоящем тексте до публикации. Плохие заметки (шаблонные фразы,
         # подписи git, номера правок, повторы прошлых сборок, огрызки вместо
@@ -253,7 +266,7 @@ jobs:
         # «Что нового» у ревьюера было пусто. Поэтому генерим файл
         # <versionCode>.txt из тех же коммитов, что и заметки релиза, и
         # коммитим его вместе с бампом.
-        if: ${{ inputs.dry_run != 'true' }}
+        if: ${{ inputs.dry_run != 'true' && steps.notes.outputs.skip != 'true' }}
         env:
           MANUAL_NOTES: ${{ inputs.notes }}
         run: |
@@ -304,7 +317,7 @@ jobs:
           cat "$FILE"
 
       - name: Коммит версии
-        if: ${{ inputs.dry_run != 'true' }}
+        if: ${{ inputs.dry_run != 'true' && steps.notes.outputs.skip != 'true' }}
         run: |
           set -euo pipefail
           git config user.name "Wetidom"
@@ -346,6 +359,7 @@ jobs:
     # с нулём job'ов, а в списке он называется путём `.github/workflows/ship.yml`
     # вместо `ship`. Именно так авторелиз молча не запускался.
     needs: bump
+    if: ${{ needs.bump.outputs.skip != 'true' }}
     uses: ./.github/workflows/release.yml
     with:
       version_name: ${{ needs.bump.outputs.name }}
