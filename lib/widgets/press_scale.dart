@@ -313,12 +313,25 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       _dragged = false;
       _stopTiltFollow();
       _tiltFade.reverse();
-      if (_ctrl.value > 0) {
-        _ctrl.duration = widget.releaseDuration ?? widget.duration;
-        _ctrl.reverse();
-      }
-      if (_tintCtrl.value > 0) _tintCtrl.reverse();
+      _releaseFeedback();
     }
+  }
+
+  /// Отпускание отдачи: гасим оба канала — и вдавливание, и подложку.
+  ///
+  /// Проверять только `value > 0` НЕЛЬЗЯ. У контроллера, которому только что
+  /// вызвали `forward()`, значение ещё ноль до первого тика, и такая проверка
+  /// пропускала `reverse()` — а набиравший ход прямой ход спокойно доезжал до
+  /// единицы. Подложка оставалась залитой насовсем: анимаций больше нет,
+  /// `_pointerDown` уже false, страховочный таймер снят. Именно так красная
+  /// плашка таблетки разделов «зависала» при тапе во время доводки карусели.
+  /// Поэтому спрашиваем `isAnimating` тоже.
+  void _releaseFeedback() {
+    if (_ctrl.value > 0 || _ctrl.isAnimating) {
+      _ctrl.duration = widget.releaseDuration ?? widget.duration;
+      _ctrl.reverse();
+    }
+    if (_tintCtrl.value > 0 || _tintCtrl.isAnimating) _tintCtrl.reverse();
   }
 
   @override
@@ -492,12 +505,13 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     final limit = widget.maxPressDuration;
     if (limit == null) return;
     _stuckGuard = Timer(limit, () {
-      if (!mounted || _ctrl.value <= 0) return;
+      // Снимаем отдачу независимо от прогресса: у только что нажатой
+      // карточки `_ctrl.value` ещё ноль, а подложка уже набирает ход.
+      if (!mounted) return;
+      _pointerDown = false;
       _stopTiltFollow();
-      _ctrl.duration = widget.releaseDuration ?? widget.duration;
-      _ctrl.reverse();
-      _tintCtrl.reverse();
       _tiltFade.reverse();
+      _releaseFeedback();
     });
   }
 
@@ -549,10 +563,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // отпускание в одном кадре) отпускание не заставало анимацию — она
     // стартовала уже ПОСЛЕ него и доезжала до конца, оставляя клавишу
     // вдавленной и залитой. Отпускание теперь всегда разворачивает канал.
-    if (_tintCtrl.value > 0) _tintCtrl.reverse();
-    if (!_ctrl.isAnimating && _ctrl.value <= 0) return;
-    _ctrl.duration = widget.releaseDuration ?? widget.duration;
-    _ctrl.reverse();
+    _releaseFeedback();
   }
 
   void _cancel(PointerCancelEvent _) {
@@ -564,10 +575,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     if (!mounted) return;
     _stopTiltFollow();
     _tiltFade.reverse();
-    if (_tintCtrl.value > 0) _tintCtrl.reverse();
-    if (!_ctrl.isAnimating && _ctrl.value <= 0) return;
-    _ctrl.duration = widget.releaseDuration ?? widget.duration;
-    _ctrl.reverse();
+    _releaseFeedback();
   }
 
   @override

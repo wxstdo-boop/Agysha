@@ -1,11 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../services/reality_check_service.dart';
+import '../services/sounds.dart';
 import '../widgets/animated_fab_row.dart' show sectionPillVisible;
 import '../widgets/icons/agysha_icons.dart';
 import '../widgets/press_scale.dart';
@@ -95,6 +94,16 @@ final ValueNotifier<double?> sectionDragPage = ValueNotifier<double?>(null);
 /// ячейки. Поэтому сначала Home мягко доводит карусель на «Задачи» и лишь
 /// потом снимает этот флаг — только тогда раздел убирается из списка.
 final ValueNotifier<bool> sectionRcLeaving = ValueNotifier<bool>(false);
+
+/// Сколько разделов сейчас в карусели. Пишет Home (ровно `screens.length`),
+/// читает таблетка — поэтому ячеек в ней ВСЕГДА столько же, сколько страниц.
+///
+/// Раньше таблетка считала состав сама (`sectionLabels`), а Home — по флагу
+/// [sectionRcLeaving]. Флаг статический: если Home пересоздавали (разблокировка
+/// ПИН, перезапуск) в момент, когда «Проверки» уезжали, он оставался поднятым
+/// навсегда — и получалось 4 страницы при 3 ячейках. Владелец видел «три
+/// раздела скукожились под четыре», а тапы уезжали не в тот раздел.
+final ValueNotifier<int> sectionCount = ValueNotifier<int>(4);
 
 /// Показывается ли раздел проверок сейчас (включён или ещё уезжает).
 bool sectionRcTabShown() =>
@@ -254,36 +263,6 @@ class _SectionPillState extends State<SectionPill>
     if (mounted) setState(() {});
   }
 
-  /// Флаг «раздел проверок уезжает» тоже меняет состав подписей.
-  ///
-  /// Ячейка гаснущего раздела живёт в строке РОВНО столько, сколько длится
-  /// затухание подписи (240 мс), и дальше исчезает независимо от того,
-  /// успел ли владелец экрана снять [sectionRcLeaving]. Раньше её видимость
-  /// зависела только от общего флага: если флаг «застревал» (сервис
-  /// уведомлял повторно, таймер Home не перевзводился), пустая четвёртая
-  /// ячейка оставалась в строке навсегда и отжимала три живые подписи в
-  /// первые три четверти ширины — владелец видел «скукоживание, которое
-  /// мигает и остаётся».
-  bool _rcCellVisible = false;
-  Timer? _rcCellTimer;
-
-  void _onRcLeavingChanged() {
-    if (!mounted) return;
-    final leaving = sectionRcLeaving.value && !RealityCheckService().enabled;
-    _rcCellTimer?.cancel();
-    _rcCellTimer = null;
-    if (leaving) {
-      _rcCellVisible = true;
-      _rcCellTimer = Timer(const Duration(milliseconds: 280), () {
-        if (!mounted) return;
-        setState(() => _rcCellVisible = false);
-      });
-    } else {
-      _rcCellVisible = false;
-    }
-    setState(() {});
-  }
-
   /// Внутренняя ширина капсулы: 304 минус набивка 4 слева и справа. Ровно
   /// столько же занимает жест-дорожка: она лежит в `Stack(StackFit.expand)`.
   /// По этой ширине палец переводится в долю карусели — камень едет ровно
@@ -363,7 +342,6 @@ class _SectionPillState extends State<SectionPill>
     super.initState();
     // Четвёртый раздел «Проверки» появляется/исчезает сразу по тумблеру.
     RealityCheckService().addListener(_onRcChanged);
-    sectionRcLeaving.addListener(_onRcLeavingChanged);
     _edgeSettle =
         AnimationController(
           vsync: this,
@@ -404,8 +382,6 @@ class _SectionPillState extends State<SectionPill>
   @override
   void dispose() {
     RealityCheckService().removeListener(_onRcChanged);
-    sectionRcLeaving.removeListener(_onRcLeavingChanged);
-    _rcCellTimer?.cancel();
     _edgeSettle.dispose();
     _edgePullNotifier.dispose();
     // Экран мог закрыться прямо во время тяги — не оставляем Home с
@@ -589,16 +565,7 @@ class _SectionPillState extends State<SectionPill>
 
   @override
   Widget build(BuildContext context) {
-    final labels = sectionLabels(context);
-    final iconBuilders = sectionIconsFor(context);
-    var count = iconBuilders.length;
-    if (count == 0) return const SizedBox.shrink();
-    // «Проверки» занимают ячейку только пока реально гаснут. Если сервис уже
-    // выключен, а общий флаг «уезжает» всё ещё поднят, ячейку не строим:
-    // иначе пустое место справа навсегда отжимает три живые подписи влево.
-    if (!RealityCheckService().enabled && sectionRcLeaving.value) {
-      count = _rcCellVisible ? count : count - 1;
-    }
+    if (sectionIconsFor(context).isEmpty) return const SizedBox.shrink();
     final dark = Theme.of(context).brightness == Brightness.dark;
 
     // Таблетка разделов без фонов: полупрозрачные тексты разделов
@@ -633,18 +600,10 @@ class _SectionPillState extends State<SectionPill>
                     animation: Listenable.merge([
                       sectionCurrentIndex,
                       sectionRcLeaving,
+                      sectionCount,
                     ]),
-                    builder: (context, _) {
-                      return _buildStoneRow(
-                        context: context,
-                        dark: dark,
-                        count: count,
-                        icons: iconBuilders,
-                        labels: labels.length > count
-                            ? labels.sublist(0, count)
-                            : labels,
-                      );
-                    },
+                    builder: (context, _) =>
+                        _buildStoneRow(context: context, dark: dark),
                   ),
                 ),
               ),
@@ -658,10 +617,17 @@ class _SectionPillState extends State<SectionPill>
   Widget _buildStoneRow({
     required BuildContext context,
     required bool dark,
-    required int count,
-    required List<SectionIconBuilder> icons,
-    required List<String> labels,
   }) {
+    // Состав ячеек берём у Home ([sectionCount]), а не считаем сами: столько
+    // же страниц в карусели — столько и ячеек. Своя арифметика расходилась с
+    // каруселью, когда флаг «Проверки уезжают» застревал (см. [sectionCount]).
+    // Подписи и значки читаем ЗДЕСЬ, а не в `build`: смену состава ловит
+    // AnimatedBuilder ниже, и он пересобирает только эту строку — захваченный
+    // снаружи список остался бы прежним.
+    final icons = sectionIconsFor(context);
+    final labels = sectionLabels(context);
+    final count = sectionCount.value.clamp(1, icons.length);
+    final rowLabels = labels.length > count ? labels.sublist(0, count) : labels;
     // Выбранный раздел — тот, куда переключились. Дробную позицию карусели
     // строка больше не читает: она приходила каждый кадр листания и гнала
     // полную пересборку Row со всеми подписями (на этом и подтормаживало
@@ -696,10 +662,14 @@ class _SectionPillState extends State<SectionPill>
               // и подписи обрезались многоточием каждая по-своему —
               // выглядело как «тексты не выровнены». Теперь подписи
               // ужимаются целиком и стоят ровно.
-              final fontSize = _stableFittedSize(labels, count, box.maxWidth);
+              final fontSize = _stableFittedSize(
+                rowLabels,
+                count,
+                box.maxWidth,
+              );
               return Row(
                 children: List.generate(count, (i) {
-                  final label = i < labels.length ? labels[i] : '';
+                  final label = i < rowLabels.length ? rowLabels[i] : '';
                   final isSelected = selectedIndex == i;
                   final fading =
                       rcFading && i == sectionIconBuilders.length - 1;
@@ -762,10 +732,22 @@ class _SectionPillState extends State<SectionPill>
                             borderRadius: BorderRadius.circular(18),
                             splashColor: Colors.transparent,
                             highlightColor: Colors.transparent,
+                            // Клик играет наша звуковая подложка ([Sounds]),
+                            // а не InkWell: штатный Feedback.forTap не знает
+                            // про тумблер «Звуки» и при включённых звуках
+                            // давал ВТОРОЙ клик поверх нашего — таблетка
+                            // щёлкала дважды.
+                            enableFeedback: false,
                             onTap: fading
                                 ? null
                                 : () {
                                     if (!mounted) return;
+                                    // Тот же штатный клик, что у остальных
+                                    // подтверждений (см. [Sounds]): тап по
+                                    // разделу раньше отвечал только вибрацией,
+                                    // поэтому при включённых звуках таблетка
+                                    // оставалась единственным немым элементом.
+                                    Sounds.click();
                                     Haptics.select();
                                     _settleForTap();
                                     sectionCurrentIndex.value = i;

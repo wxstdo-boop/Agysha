@@ -135,8 +135,20 @@ class _HomeScreenState extends State<HomeScreen>
       duration: const Duration(milliseconds: 230),
     );
     sectionPillSnapTarget.addListener(_onPillSnapTarget);
-    // Запускаемся в том разделе, где пользователь был в прошлый раз.
-    final savedTab = (globalPrefs.getInt('last_home_tab') ?? 0).clamp(0, 3);
+    // «Проверки уезжают» — флаг Home и только Home. Он статический, а таймер
+    // его снятия живёт в этом State: если экран пересоздали (разблокировка
+    // ПИН, перезапуск) посреди отъезда, таймер умирал вместе с State, флаг
+    // оставался поднятым НАВСЕГДА — карусель держала 4 страницы при трёх
+    // ячейках таблетки, и тапы уезжали не в тот раздел. Новый Home знает
+    // настоящий состав по сервису, поэтому начинает с чистого флага.
+    sectionRcLeaving.value = false;
+    // Запускаемся в том разделе, где пользователь был в прошлый раз. Верхняя
+    // граница — реальный состав: сохранённая «Проверки» при выключенном
+    // разделе давала PageController(initialPage: 3) на три страницы, и
+    // страховка уводила карусель на «Задачи» первым же кадром («кидает на
+    // второй раздел»).
+    final maxTab = RealityCheckService().enabled ? 3 : 2;
+    final savedTab = (globalPrefs.getInt('last_home_tab') ?? 0).clamp(0, maxTab);
     _lastSettledPage = savedTab;
     sectionCurrentIndex.value = savedTab;
     sectionRailPage.value = savedTab.toDouble();
@@ -164,6 +176,7 @@ class _HomeScreenState extends State<HomeScreen>
     sectionPillSnapTarget.value = null;
     sectionScrollOffset.value = 0;
     sectionPillVisible.value = true;
+    _publishSectionCount();
     // Тап по разделу таблетки (таблетка живёт в скролл-контенте экранов)
     // приходит сюда тиком — доезжаем до выбранной страницы.
     sectionTabTap.addListener(_onSectionTabTap);
@@ -206,6 +219,18 @@ class _HomeScreenState extends State<HomeScreen>
     _pillSnapCtrl.forward(from: 0);
   }
 
+  /// Сообщает таблетке точный состав карусели (см. [sectionCount]).
+  ///
+  /// Пишем не из `build`: уведомление notifier'а посреди сборки дерева
+  /// помечает соседнюю таблетку грязной и роняет кадр. Состав меняется только
+  /// здесь — на старте, при включении и при снятии флага «уезжает».
+  void _publishSectionCount() {
+    final count = RealityCheckService().enabled || sectionRcLeaving.value
+        ? 4
+        : 3;
+    if (sectionCount.value != count) sectionCount.value = count;
+  }
+
   void _onRcChanged() {
     if (!mounted) return;
     final on = RealityCheckService().enabled;
@@ -213,6 +238,7 @@ class _HomeScreenState extends State<HomeScreen>
       // Включили: раздел появляется в этом же кадре, как остальные
       // вкладки; флаг «уезжает» снимаем на случай гонки.
       if (sectionRcLeaving.value) sectionRcLeaving.value = false;
+      _publishSectionCount();
       setState(() {});
       return;
     }
@@ -235,6 +261,7 @@ class _HomeScreenState extends State<HomeScreen>
     // (флаг sectionRcLeaving держит раздел в списке и в таблетке), и только
     // по прибытии четвёртый раздел убирается.
     sectionRcLeaving.value = true;
+    _publishSectionCount();
     setState(() {});
     _rcLeaveTimer?.cancel();
     // «Проверки» — последняя страница карусели; живая цель после них — «Задачи».
@@ -264,6 +291,7 @@ class _HomeScreenState extends State<HomeScreen>
     if (!mounted) return;
     if (RealityCheckService().enabled) return;
     if (sectionRcLeaving.value) sectionRcLeaving.value = false;
+    _publishSectionCount();
     setState(() {});
   }
 
@@ -775,6 +803,15 @@ class _HomeScreenState extends State<HomeScreen>
     ];
 
     _pagesCount = screens.length;
+    // Таблетка обязана знать РОВНО столько разделов, сколько страниц. Если
+    // состав поменялся мимо `_publishSectionCount`, в отладочной сборке
+    // падаем сразу: иначе владелец снова увидит «три ячейки под четыре
+    // страницы» и будет искать причину на телефоне.
+    assert(
+      sectionCount.value == _pagesCount,
+      'таблетка знает ${sectionCount.value} разделов, а в карусели '
+      '$_pagesCount — вызови _publishSectionCount()',
+    );
 
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
@@ -965,8 +1002,17 @@ class _HomeScreenState extends State<HomeScreen>
                         // быстрый свайп «первый → последний» каждый раз рендерил
                         // новую страницу на лету — отсюда подлагивания.
                         allowImplicitScrolling: true,
-                        // Кэш на 3 вьюпорта: при 4 разделах строятся ВСЕ
-                        // страницы заранее, поэтому дальний переход «первый →
+                        // Кэш на ВСЕ разделы, а не на соседа. С одним вьюпортом
+                        // (дефолт при allowImplicitScrolling) раздел, до которого
+                        // два шага, строился ПЕРВЫЙ раз посреди доводки — замер:
+                        // 148 мс на кадре тапа «Будильники → Задачи» при 0.2 мс
+                        // в остальных кадрах. Владелец слышал это как «жёсткий
+                        // подлаг в конце доводки экранов». Теперь все четыре
+                        // экрана строятся на старте (за сплэшем), а переход —
+                        // только движение готовых слоёв.
+                        scrollCacheExtent: const ScrollCacheExtent.viewport(4.0),
+                        // Дальний переход «первый → последний» поэтому идёт
+                        // по уже готовым страницам.
                         physics: const BouncingScrollPhysics(
                           parent: AlwaysScrollableScrollPhysics(),
                         ),

@@ -641,10 +641,17 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                     color: theme.colorScheme.primary,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    Translations.t('rcChecksPerDay', context),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.primary,
+                  // Flexible + многоточие: заголовок карточки в узком окне
+                  // (или с увеличенным системным шрифтом) ужимается, а не
+                  // выпирает за карточку полосатой плашкой.
+                  Flexible(
+                    child: Text(
+                      Translations.t('rcChecksPerDay', context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                   ),
                   const Spacer(),
@@ -862,12 +869,23 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                   }
                                 },
                               ),
-                              const Spacer(),
                               if (_service.todaySchedule.isNotEmpty)
-                                Text(
-                                  '${_service.todaySchedule.length} ${Translations.t('rcScheduled', context)}',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                // Expanded, а не Spacer + Text: обычный Text в
+                                // Row получает НЕОГРАНИЧЕННУЮ ширину и не
+                                // переносится — «12 по расписанию» выпирало за
+                                // карточку на 411dp (замер: строка 501 px при
+                                // 339 доступных). Теперь остаток ширины
+                                // достаётся счётчику, а хвост ужимается
+                                // многоточием.
+                                Expanded(
+                                  child: Text(
+                                    '${_service.todaySchedule.length} ${Translations.t('rcScheduled', context)}',
+                                    textAlign: TextAlign.end,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                             ],
