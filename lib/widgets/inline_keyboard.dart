@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/haptics.dart';
+import '../services/key_sound.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
@@ -108,6 +109,14 @@ class _InlineKeyboardState extends State<InlineKeyboard>
           _closing = false;
           widget.onCollapse?.call();
         });
+
+  @override
+  void initState() {
+    super.initState();
+    // Звук клавиш греется, пока панель выезжает: к первому тапу семпл уже
+    // в памяти и звучит без задержки.
+    unawaited(KeySound.warmUp());
+  }
 
   @override
   void dispose() {
@@ -916,7 +925,16 @@ class _KeyState extends State<_Key> {
         // светлую полосу на 45% высоты — на 33-пиксельной клавише она
         // накрывала саму букву (владелец: «полоской покрывает символ»).
         // Отдача осталась вдавливанием, а сама шляпка стала шире.
-        pressOverlay: null,
+        // Подсветка нажатия: фон клавиши плавно набегает под пальцем и так
+        // же плавно уходит. Живёт ПОВЕРХ шляпки (у неё своя заливка), поэтому
+        // видно, какая именно клавиша нажата, даже на быстром наборе.
+        pressOverlay: pressTintOverlay(
+          BorderRadius.circular(Radii.md),
+          color: widget.emphasized || widget.active
+              ? Colors.white
+              : cs.onSurface,
+          strength: 0.16,
+        ),
         // Каждый тап клавиши обязан отозваться: общий «страж повтора»
         // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
         // казалась «залипшей». Заодно страховка: если отпускание потерялось,
@@ -930,6 +948,8 @@ class _KeyState extends State<_Key> {
           behavior: HitTestBehavior.opaque,
           onTap: () {
             Haptics.select();
+            // Свой сочный «ток» на каждую клавишу — слышно, что нажал.
+            unawaited(KeySound.tap());
             widget.onTap();
           },
           onTapDown: (_) => _startHold(),
@@ -1051,7 +1071,14 @@ class _CaseGlyph extends StatelessWidget {
         duration: const Duration(milliseconds: 150),
         releaseDuration: const Duration(milliseconds: 260),
         enableTilt: false,
-        pressOverlay: null,
+        // Подсветка нажатия и у букв: раньше фон набегал только у служебных
+        // клавиш, а на самих буквах не появлялся вовсе — не видно, какую
+        // клавишу нажал.
+        pressOverlay: pressTintOverlay(
+          BorderRadius.circular(Radii.md),
+          color: theme.colorScheme.onSurface,
+          strength: 0.16,
+        ),
         // Каждый тап клавиши обязан отозваться: общий «страж повтора»
         // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
         // казалась «залипшей». Заодно страховка: если отпускание потерялось,
@@ -1062,6 +1089,7 @@ class _CaseGlyph extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: () {
             Haptics.select();
+            unawaited(KeySound.tap());
             onTap();
           },
           child: DecoratedBox(

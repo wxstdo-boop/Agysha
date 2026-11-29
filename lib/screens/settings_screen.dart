@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../services/haptics.dart';
+import '../services/key_sound.dart';
 import '../services/sounds.dart';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -164,6 +165,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _hasPin = false;
   bool _autoSave = false;
   bool _aiGuide = false;
+  bool _keySound = true;
   String _aiKey = '';
   final TextEditingController _aiKeyController = TextEditingController();
   bool _aiKeyVisible = false;
@@ -302,6 +304,7 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _loadAiGuide() async {
     _aiGuide = await SettingsService.loadAiGuide();
+    _keySound = await KeySound.readEnabled();
     _aiKey = await SettingsService.loadAiKey();
     // Старые сборки хранили ключ Agnes отдельно — подхватываем его, чтобы
     // после обновления единственное поле не оказалось пустым.

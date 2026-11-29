@@ -35,6 +35,7 @@ import 'agysha_confirm_dialog.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import '../widgets/smooth_caret.dart';
+import '../widgets/hot_streak_pill.dart';
 import '../widgets/inline_keyboard.dart';
 import '../utils/app_sheet_style.dart';
 

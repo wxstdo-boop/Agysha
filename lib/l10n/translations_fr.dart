@@ -553,6 +553,9 @@ const Map<String, String> _fr = {
   'aiGuideToggle': 'Activer le guide IA',
   'aiGuideDesc':
       'Un petit cercle apparaît à côté du bouton « + » et ouvre un mini-chat.',
+  'keySoundToggle': 'Son des touches',
+  'keySoundDesc':
+      'Un petit clic sur chaque touche du clavier intégré.',
   'aiGuideKeysTitle': 'CLÉ DU FOURNISSEUR (Agnes AI, Poolside)',
   'aiGuideKey': 'Votre clé sert aux modèles payants',
   'aiGuideAgnesKey': 'Clé Agnes AI (optionnelle)',
