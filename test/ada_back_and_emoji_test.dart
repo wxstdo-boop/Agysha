@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:agysha/l10n/translations.dart';
 import 'package:agysha/services/ada_emoji.dart';
 import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/services/prefs.dart';
@@ -195,6 +196,11 @@ void _widgetBackTests() {
     );
   });
 
+  test('заголовок Ады показывает её версию', () {
+    expect(Translations.tFor('ru', 'adaCryTitle'), 'Ада Край (Cry 0.212)');
+    expect(Translations.tFor('en', 'adaCryTitle'), 'Ada Cry 0.212');
+  });
+
   group('клавиатура Ады: каждая клавиша ловит палец', () {
     Future<List<String>> pumpKeyboard(WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 800);
@@ -242,6 +248,42 @@ void _widgetBackTests() {
         }
       }
       expect(dead, isEmpty, reason: 'мёртвые зоны на клавишах: $dead');
+    });
+
+    testWidgets('быстрый набор: касание с уходом пальца всё равно печатает', (
+      tester,
+    ) async {
+      final got = await pumpKeyboard(tester);
+      final cap = tester.getRect(
+        find
+            .ancestor(of: find.text('а'), matching: find.byType(PressScale))
+            .first,
+      );
+      // Палец при быстром наборе успевает проехать больше kTouchSlop
+      // (18 px) — раньше GestureDetector отменял такой тап и буква терялась.
+      final g = await tester.startGesture(cap.center);
+      await g.moveBy(const Offset(30, 0));
+      await g.up();
+      await tester.pump();
+      expect(got, ['а'], reason: 'буква потерялась при сдвиге пальца');
+    });
+
+    testWidgets('подряд идущие быстрые касания дают все символы', (
+      tester,
+    ) async {
+      final got = await pumpKeyboard(tester);
+      const word = 'привет';
+      for (final ch in word.split('')) {
+        final cap = tester.getRect(
+          find
+              .ancestor(of: find.text(ch), matching: find.byType(PressScale))
+              .first,
+        );
+        final g = await tester.startGesture(cap.center);
+        await g.up();
+      }
+      await tester.pump();
+      expect(got.join(), word, reason: 'часть касаний проглочена');
     });
 
     testWidgets('буква стоит по центру шляпки, а не у левого края', (

@@ -245,7 +245,7 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton>
   Widget _buildFab(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return SmoothTooltip(
-      message: Translations.t('aiGuide', context, 'Ада Край (Cry)'),
+      message: Translations.t('aiGuide', context, 'Ада Край (Cry 0.212)'),
       preferredAbove: true,
       child: PressScale(
         pressedScale: 0.92,
@@ -2285,9 +2285,13 @@ class _AiChatBodyState extends State<_AiChatBody>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Заголовок: «Ада Край (Cry)»
+                    // Заголовок: «Ада Край (Cry 0.212)»
                     Text(
-                      Translations.t('adaCryTitle', context, 'Ада Край (Cry)'),
+                      Translations.t(
+                        'adaCryTitle',
+                        context,
+                        'Ада Край (Cry 0.212)',
+                      ),
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
