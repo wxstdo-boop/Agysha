@@ -89,4 +89,52 @@ void main() {
       isTrue,
     );
   });
+
+  test('после установки баннер шторки и плашка процентов стираются', () {
+    final service = read('lib/services/update_service.dart');
+    expect(
+      service.contains('_clearUpdateTraces()'),
+      isTrue,
+      reason: 'установка обязана убирать следы обновления',
+    );
+    expect(
+      service.contains("dismissBeautifulSnackBar(groupKey: 'update')"),
+      isTrue,
+      reason: 'плашка «Скачиваю обновление… 100%» не должна застывать',
+    );
+    final notifications = read('lib/services/notification_service.dart');
+    expect(
+      notifications.contains('Future<void> hideUpdateNotification()'),
+      isTrue,
+    );
+    expect(
+      notifications.contains('await _plugin.cancel(id: updateNotificationId)'),
+      isTrue,
+      reason: 'баннер «доступна версия» снимается после установки',
+    );
+  });
+
+  test('музыка гаснет только при удалении трека и полном закрытии', () {
+    final main = read('lib/main.dart');
+    final pausedAt = main.indexOf('AppLifecycleState.paused ||');
+    final detachedAt = main.indexOf('if (state == AppLifecycleState.detached)');
+    final resumedAt = main.indexOf('if (state == AppLifecycleState.resumed)');
+    expect(pausedAt, greaterThan(-1));
+    expect(detachedAt, greaterThan(pausedAt));
+    expect(resumedAt, greaterThan(detachedAt));
+
+    final background = main.substring(pausedAt, detachedAt);
+    expect(
+      background.contains('MusicService().stop('),
+      isFalse,
+      reason: 'сворачивание и погасший экран не должны останавливать музыку',
+    );
+
+    final closing = main.substring(detachedAt, resumedAt);
+    expect(
+      closing.contains('MusicService().stop(fade: false)'),
+      isTrue,
+      reason: 'полное закрытие приложения гасит музыку и медиауведомление',
+    );
+  });
 }

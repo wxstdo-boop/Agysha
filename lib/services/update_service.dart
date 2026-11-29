@@ -7,7 +7,9 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
 import 'installer.dart';
+import 'notification_service.dart';
 import 'prefs.dart';
+import '../utils/snackbar.dart';
 import '../models/changelog_entry.dart';
 import '../utils/swallow.dart';
 
@@ -861,7 +863,17 @@ class UpdateService {
     }
     final ok = await Installer.installApk(path, expectedSha256: sha);
     if (ok) await Installer.ackNativeDownload();
+    if (ok) _clearUpdateTraces();
     return ok ? UpdateOutcome.installed : UpdateOutcome.installFailed;
+  }
+
+  /// Стирает следы обновления после успешной установки: баннер в шторке и
+  /// плашку «Скачиваю обновление… N%» в приложении. Иначе поверх уже
+  /// установленной версии оставались «доступно обновление» в шторке и
+  /// застывшие 100% на экране.
+  void _clearUpdateTraces() {
+    unawaited(NotificationService().hideUpdateNotification());
+    dismissBeautifulSnackBar(groupKey: 'update');
   }
 
   /// Скачивает и СРАЗУ ставит APK — без участия экрана. Уход на другой
@@ -881,6 +893,7 @@ class UpdateService {
     }
     final ok = await Installer.installApk(path, expectedSha256: info.sha256);
     if (ok) await Installer.ackNativeDownload();
+    if (ok) _clearUpdateTraces();
     return ok ? UpdateOutcome.installed : UpdateOutcome.installFailed;
   }
 

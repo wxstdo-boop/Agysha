@@ -142,6 +142,29 @@ void main() {
     }
   });
 
+  testWidgets('тексты окна не получают жёлтое подчёркивание', (tester) async {
+    tester.view.physicalSize = const Size(411, 891) * 3;
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(harness(onOpen: () {}));
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    // У маршрута showGeneralDialog нет предка Material, поэтому Text
+    // наследовал фолбэк-стиль с жёлтым двойным подчёркиванием.
+    final paragraphs = tester.widgetList<RichText>(find.byType(RichText));
+    expect(paragraphs, isNotEmpty);
+    for (final p in paragraphs) {
+      final style = p.text.style;
+      expect(
+        style?.decoration,
+        isNot(TextDecoration.underline),
+        reason: 'текст «${p.text.toPlainText()}» подчёркнут',
+      );
+    }
+  });
+
   testWidgets('«Сбросить всё» под экспортом требует подтверждения', (
     tester,
   ) async {

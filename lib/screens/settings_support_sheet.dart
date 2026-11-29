@@ -343,8 +343,7 @@ class _SupportSheetState extends State<_SupportSheet>
                     ],
                     glow: const Color(0xFFFFC400),
                     foreground: const Color(0xB3000000),
-                    onTap: () =>
-                        _open('https://t.tb.ru/pm_short/53ESGCsaxMK'),
+                    onTap: () => _open('https://t.tb.ru/pm_short/53ESGCsaxMK'),
                   ),
                   const SizedBox(height: 10),
                   _SupportPill(
@@ -404,7 +403,18 @@ class _SupportSheetState extends State<_SupportSheet>
                     constraints: BoxConstraints(
                       maxHeight: mq.size.height * 0.86,
                     ),
-                    child: panel,
+                    // У маршрута showGeneralDialog нет предка ни с
+                    // Material, ни с DefaultTextStyle, поэтому Text
+                    // наследовал фолбэк-стиль с жёлтым двойным
+                    // подчёркиванием — оно появлялось под каждым
+                    // заголовком и подписью окна. Свой стиль темы
+                    // покрывает его, не добавляя лишнего слоя Material.
+                    child: DefaultTextStyle(
+                      style:
+                          theme.textTheme.bodyMedium ??
+                          const TextStyle(fontSize: 14),
+                      child: panel,
+                    ),
                   );
                 },
               ),
