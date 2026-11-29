@@ -47,3 +47,4 @@ test/update_notification_action_test.dart | нативные action'ы увед�
 test/smooth_keyboard_reveal_test.dart | доводка поля заказывает кадр (scheduleFrame): в тесте кадр планируется всегда, на устройстве — нет
 test/ada_quick_settings_tile_test.dart | контракт: объявление TileService в манифесте, иконка и строки — виджет-тест их не монтирует
 test/ada_quick_settings_test.dart | контракт: объявление TileService и намерение запуска в AdaTileService.kt — виджет-тест натив не монтирует
+test/ada_over_lock_test.dart | контракт: флаги окна над ключгейрдом в MainActivity.kt и _goLock в main.dart — виджет-тест натив не монтирует
