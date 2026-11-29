@@ -92,6 +92,7 @@ import 'services/debug_service.dart';
 import 'services/error_log.dart';
 import 'services/update_service.dart';
 import 'services/update_notice.dart';
+import 'services/music_service.dart';
 import 'services/installer.dart';
 import 'services/app_version.dart';
 export 'services/backup_service.dart';
@@ -2700,6 +2701,12 @@ class AgyshaAppState extends State<AgyshaApp>
     // открывается без PIN). Если PIN-экран уже на экране — не дублируем.
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden) {
+      // «Своя музыка» не должна играть после выхода из приложения. Пауза,
+      // а не stop: позиция и подборка остаются, и возврат продолжает трек.
+      // Системный UI (файл-пикер, разрешения) не считается выходом.
+      if (!systemUiActive && MusicService().playing) {
+        unawaited(MusicService().pause());
+      }
       // Сворачивание/закрытие может заморозить процесс в любой момент,
       // поэтому при включённом автосохранении пишем данные сразу, не
       // дожидаясь следующего десятисекундного тика.
