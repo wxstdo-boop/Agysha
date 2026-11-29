@@ -32,7 +32,7 @@ const Duration kBackgroundUpdateInterval = Duration(hours: 1);
 
 /// Задержка разового прогона: приложению нужно успеть сохранить версию и ABI
 /// в prefs, иначе проверке нечем сравнивать.
-const Duration kBackgroundUpdateCatchUpDelay = Duration(minutes: 10);
+const Duration kBackgroundUpdateCatchUpDelay = Duration(minutes: 2);
 
 /// Ключи, которые основной изолят кладёт в prefs для фонового работника:
 /// в фоне нет доступа к нативному каналу `appInfo`, поэтому версия и ABI

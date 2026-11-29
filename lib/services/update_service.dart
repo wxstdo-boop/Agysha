@@ -106,9 +106,11 @@ class UpdateService {
 
   /// Как часто проверяем релизы. Раньше было раз в сутки, но баннер в шторке
   /// должен приходить «как только вышла новая версия», а не через день:
-  /// проверка идёт только на старте и при возврате из фона, поэтому час —
-  /// это потолок частоты, а не расписание в сети.
-  static const Duration _minInterval = Duration(hours: 1);
+  /// проверка идёт только на старте и при возврате из фона. API-запрос
+  /// дорогой (60/час на IP), поэтому сначала смотрим Atom-ленту github.com
+  /// — она без лимита — и идём в API только если там действительно новый
+  /// тег. Две минуты дают новость почти сразу, не выбирая лимит.
+  static const Duration _minInterval = Duration(minutes: 2);
   static const String _lastCheckKey = 'update_last_check_ms';
 
   /// Найденный выпуск, переживающий перезапуск процесса.
@@ -215,6 +217,47 @@ class UpdateService {
       size: (apk['size'] as num?)?.toInt() ?? 0,
       notes: (json['body'] as String?) ?? '',
       releaseName: (json['name'] as String?) ?? '',
+    );
+  }
+
+  /// Самый свежий релиз из Atom-ленты `github.com/<repo>/releases.atom`.
+  ///
+  /// Нужен как дешёвый предварительный фильтр: лента не расходует лимит
+  /// GitHub API (60/час на общий IP оператора), поэтому приложение может
+  /// проверять её на каждом возврате в foreground, а в API идти только
+  /// когда появился новый тег. Возвращает null, если лента недоступна или
+  /// в ней нет тегов — тогда вызывающий идёт в API как раньше.
+  @visibleForTesting
+  static Future<({String name, int code})?> latestReleaseFromAtom() async {
+    final uri = Uri.parse(
+      'https://github.com/$kUpdateRepoOwner/$kUpdateRepoName/releases.atom',
+    );
+    try {
+      final res = await http
+          .get(uri, headers: const {'User-Agent': 'Agysha'})
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) return null;
+      return parseLatestAtomRelease(res.body);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Разбор первого `<entry>` Atom-ленты. Вынесен отдельно, чтобы проверить
+  /// тегом без сети.
+  @visibleForTesting
+  static ({String name, int code})? parseLatestAtomRelease(String xml) {
+    final entry = RegExp(
+      r'<entry>.*?<title[^>]*>(.*?)</title>',
+      dotAll: true,
+    ).firstMatch(xml);
+    if (entry == null) return null;
+    final title = _unescapeXml(entry.group(1)!);
+    final match = RegExp(r'v?(\d+(?:\.\d+)*)\+?(\d+)?').firstMatch(title);
+    if (match == null) return null;
+    return (
+      name: match.group(1)!,
+      code: int.tryParse(match.group(2) ?? '') ?? 0,
     );
   }
 
@@ -1055,6 +1098,23 @@ class UpdateService {
       if (!force && now - last < _minInterval.inMilliseconds) return;
       final info = await Installer.appInfo();
       if (info == null) return;
+      // Дешёвая проверка без лимита GitHub API: Atom-лента релизов. Если
+      // там нет ничего новее установленного, API не трогаем вообще.
+      if (!force) {
+        final latest = await latestReleaseFromAtom();
+        if (latest != null &&
+            !isNewerVersion(
+              releaseName: latest.name,
+              releaseCode: latest.code,
+              currentName: info.versionName,
+              currentCode: info.versionCode,
+            )) {
+          await globalPrefs.setInt(_lastCheckKey, now);
+          pendingUpdate.value = null;
+          await savePendingCache(null);
+          return;
+        }
+      }
       final abi = await Installer.supportedAbi();
       final update = await check(
         abi: abi,

@@ -65,6 +65,20 @@ void main() {
     expect(entries.map((e) => e.version).toList(), ['1.6.10', '1.6.9']);
   });
 
+  test('Atom: первый entry даёт версию и build для проверки обновления', () {
+    final latest = UpdateService.parseLatestAtomRelease(
+      '<feed><entry><title>v1.6.466+45542</title></entry></feed>',
+    );
+    expect(latest?.name, '1.6.466');
+    expect(latest?.code, 45542);
+    expect(
+      UpdateService.parseLatestAtomRelease(
+        '<feed><title>Agysha</title></feed>',
+      ),
+      isNull,
+    );
+  });
+
   test('Atom: пустая лента — пустой список, а не падение', () {
     expect(UpdateService.parseAtomFeed(''), isEmpty);
     expect(UpdateService.parseAtomFeed('<feed></feed>'), isEmpty);
