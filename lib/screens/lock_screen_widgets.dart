@@ -1247,6 +1247,10 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
   }
 
   void _down(PointerDownEvent e) {
+    // Тот же клик, что у клавиатуры Ады: пин-экран не должен звучать иначе.
+    // Звук — на касание, а не на отпускание, и до «стража повтора»: при
+    // быстром наборе волну пятна не зажигаем, но щелчок слышен всегда.
+    unawaited(KeySound.tap());
     _aim(e.localPosition);
     _tiltCtrl.forward();
     final last = _lastReleaseAt;

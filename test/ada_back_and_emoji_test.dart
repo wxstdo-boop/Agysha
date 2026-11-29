@@ -194,4 +194,78 @@ void _widgetBackTests() {
       reason: 'второй «назад» закрывает окно',
     );
   });
+
+  group('клавиатура Ады: каждая клавиша ловит палец', () {
+    Future<List<String>> pumpKeyboard(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final got = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: InlineKeyboard(
+                onChar: got.add,
+                onBackspace: () {},
+                onSpace: () {},
+                keyHeight: 60,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return got;
+    }
+
+    testWidgets('любая буква отвечает по всей площади шляпки', (tester) async {
+      final got = await pumpKeyboard(tester);
+      const letters = 'йцукенгшщзхфывапролджэячсмитьбюъ';
+      final dead = <String>[];
+      for (final ch in letters.split('')) {
+        final cap = tester.getRect(
+          find
+              .ancestor(of: find.text(ch), matching: find.byType(PressScale))
+              .first,
+        );
+        // Ближе к краю, чем палец реально попадает: владелец жаловался, что
+        // «буква о не нажимается» — правая полоса шляпки не ловила тап.
+        for (final dx in [-0.44, 0.0, 0.44]) {
+          got.clear();
+          await tester.tapAt(
+            Offset(cap.center.dx + cap.width * dx, cap.center.dy),
+          );
+          await tester.pump();
+          if (got.join() != ch) dead.add('$ch@$dx');
+        }
+      }
+      expect(dead, isEmpty, reason: 'мёртвые зоны на клавишах: $dead');
+    });
+
+    testWidgets('буква стоит по центру шляпки, а не у левого края', (
+      tester,
+    ) async {
+      await pumpKeyboard(tester);
+      for (final ch in ['о', 'л', 'а', 'п']) {
+        final cap = tester.getRect(
+          find
+              .ancestor(of: find.text(ch), matching: find.byType(PressScale))
+              .first,
+        );
+        final glyph = tester.getRect(find.text(ch));
+        final left = glyph.left - cap.left;
+        final right = cap.right - glyph.right;
+        expect(
+          (left - right).abs(),
+          lessThan(0.6),
+          reason:
+              '«$ch» съехала: слева $left px, справа $right px '
+              '(владелец: «съехали влево и не под фон»)',
+        );
+        expect(left, greaterThan(1.5), reason: 'буква «$ch» в упор к краю');
+      }
+    });
+  });
 }

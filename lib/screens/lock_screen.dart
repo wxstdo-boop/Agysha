@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import '../services/music_service.dart';
+import '../services/key_sound.dart';
 import '../services/pin_service.dart';
 import '../l10n/translations.dart';
 import '../utils/jank_probe.dart';
@@ -100,6 +101,9 @@ class _LockScreenState extends State<LockScreen>
     // логе кадров он смешался бы с домашним. Базовая метка — чтобы диалог
     // поверх ПИНа после закрытия не оставлял свою подпись на его кадрах.
     JankProbe.setBaseLabel('lock');
+    // Пул клика готовим заранее: первый тап по цифре должен щёлкнуть сразу,
+    // а не после записи сэмпла в кэш.
+    unawaited(KeySound.warmUp());
     _shakeCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 620),

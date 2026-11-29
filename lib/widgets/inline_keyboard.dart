@@ -1117,8 +1117,13 @@ class _CaseGlyph extends StatelessWidget {
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
               ),
             ),
+            // Ширина ОБЯЗАТЕЛЬНО полная: без неё Stack обнимал саму букву
+            // (26 px в шляпке 32 px), буква стояла прижатой к левому краю,
+            // а правая полоса шляпки вообще не ловила тап — владелец:
+            // «съехали влево» и «буква о не нажимается».
             child: SizedBox(
               height: height,
+              width: double.infinity,
               child: AnimatedBuilder(
                 animation: animation,
                 builder: (context, _) {
