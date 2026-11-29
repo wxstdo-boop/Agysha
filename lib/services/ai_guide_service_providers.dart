@@ -1,4 +1,4 @@
-// Провайдеры LLM: Agnes, Poolside, Horde, OVHcloud, Murakumo, Kilo.
+// Провайдеры LLM: Agnes, Poolside, Kilo, BlockRun, Pollinations, AI Horde.
 
 part of 'ai_guide_service.dart';
 
@@ -334,82 +334,6 @@ String freePromptForTest(String userText, String languageCode) {
   return '$lang\n\n$short';
 }
 
-/// LLM7.io — бесплатный OpenAI-совместимый шлюз БЕЗ ключа. Отвечает
-/// заметно быстрее Pollinations и держит полноценный системный промпт,
-/// поэтому стоит первым среди бесплатных провайдеров.
-///
-/// Модель `gpt-oss:20b` (Ollama-хост) отдаёт ответ в `message.content`,
-/// а свои черновики — в отдельном поле `reasoning`; черновики НЕ берём.
-const _llm7Url = 'https://api.llm7.io/v1/chat/completions';
-
-Future<String> _sendLlm7(
-  String userText,
-  List<AiMessage> history,
-  String languageCode,
-) async {
-  final ctx = AiGuideService._trimContext(history);
-  final messages = <Map<String, dynamic>>[
-    {
-      'role': 'system',
-      'content': AiGuideService.systemPrompt(languageCode, withContext: true),
-    },
-    for (final m in ctx)
-      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
-    {'role': 'user', 'content': userText},
-  ];
-
-  // Три живые модели шлюза: если одна отвечает пустым content или 429,
-  // следующая обычно отвечает нормально. Без этого одно падение модели
-  // выбивало весь бесплатный слой.
-  for (final model in const [
-    'gpt-oss:20b',
-    'codestral-latest',
-    'mistral-Nemo-Instruct-2407',
-    'gemma-3-27b',
-  ]) {
-    try {
-      final resp = await http
-          .post(
-            Uri.parse(_llm7Url),
-            headers: {
-              'Content-Type': 'application/json',
-              // Шлюз отдаёт анонимный ключ "unused" — с ним лимиты выше.
-              'Authorization': 'Bearer unused',
-              'User-Agent':
-                  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36',
-            },
-            body: jsonEncode({
-              'model': model,
-              'messages': messages,
-              'temperature': 0.6,
-              // Щедрый лимит: часть токенов модель тратит на reasoning,
-              // и при маленьком лимите content приходит обрезанным.
-              'max_tokens': 6000,
-              'stream': false,
-            }),
-          )
-          .timeout(const Duration(seconds: 18));
-
-      if (resp.statusCode != 200) continue;
-      final decoded = jsonDecode(resp.body);
-      if (decoded is! Map) continue;
-      final choices = decoded['choices'];
-      if (choices is! List || choices.isEmpty) continue;
-      final msg = (choices.first as Map)['message'];
-      if (msg is! Map) continue;
-      final raw = msg['content'];
-      if (raw is! String) continue;
-      final cleaned = AiGuideService._cleanText(raw);
-      if (cleaned.length < 2) continue;
-      if (AiGuideService._isRefusal(cleaned)) continue;
-      AiGuideService._noteModelWith('LLM7', model);
-      return cleaned;
-    } catch (_) {}
-  }
-
-  throw Exception('LLM7 unavailable');
-}
-
 /// Pollinations AI — 100% бесплатный, сверхбыстрый и надёжный LLM API без ключа.
 /// Работает анонимно, стабильно отвечает на русском языке и следует системному промпту.
 const _pollinationsUrl = 'https://text.pollinations.ai/';
@@ -460,11 +384,21 @@ String _flatPollinationsPrompt(
   return prompt;
 }
 
+/// Анонимный уровень Pollinations — обычно одна модель; список всё равно
+/// тянем из каталога: если завтра откроют посильнее, она попадёт в перебор
+/// без правки кода.
+List<String> _pollinationsModels() => AiModelCatalog.load(
+  'Pollinations',
+  fallback: const ['openai-fast'],
+  fetch: AiModelCatalog.pollinations,
+);
+
 Future<String> _sendPollinations(
   String userText,
   List<AiMessage> history,
   String languageCode,
 ) async {
+  final getModel = AiModelHealth.order('Pollinations', _pollinationsModels()).first;
   // GET-маршрут идёт ПЕРВЫМ: он не требует тела запроса и ключа, отвечает
   // за 2–3 секунды даже с выдержками веб-поиска (проверено: промпт 1659
   // символов → 200 за 2.4 с). POST /openai на анонимном IP сразу отдаёт
@@ -475,7 +409,7 @@ Future<String> _sendPollinations(
           Uri.parse(
             '$_pollinationsUrl'
             '${Uri.encodeComponent(_flatPollinationsPrompt(userText, history, languageCode))}'
-            '?model=openai-fast&referrer=agysha',
+            '?model=$getModel&referrer=agysha',
           ),
           headers: {
             'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36',
@@ -487,8 +421,8 @@ Future<String> _sendPollinations(
       if (!body.startsWith('<')) {
         final cleaned = AiGuideService._cleanText(body);
         if (cleaned.isNotEmpty && !AiGuideService._isRefusal(cleaned)) {
-          // GET-маршрут всегда идёт моделью openai-fast (см. URL выше).
-          AiGuideService._noteModelWith('Pollinations', 'openai-fast');
+          AiGuideService._noteModelWith('Pollinations', getModel);
+          AiModelHealth.noteOk('Pollinations', getModel);
           return cleaned;
         }
       }
@@ -510,7 +444,7 @@ Future<String> _sendPollinations(
   // промпт и историю), но на анонимном IP упирается в 402 FREE_LIMIT.
   // Поэтому одна модель и короткий таймаут: если лимит есть, ответ
   // приходит сразу, и нет смысла ждать ещё три раза.
-  for (final model in const ['openai-fast']) {
+  for (final model in AiModelHealth.order('Pollinations', _pollinationsModels())) {
     try {
       final resp = await http
           .post(
@@ -535,9 +469,14 @@ Future<String> _sendPollinations(
           final cleaned = AiGuideService._cleanText(body);
           if (cleaned.isNotEmpty && !AiGuideService._isRefusal(cleaned)) {
             AiGuideService._noteModelWith('Pollinations', model);
+            AiModelHealth.noteOk('Pollinations', model);
             return cleaned;
           }
         }
+      } else if (resp.statusCode == 400 || resp.statusCode == 404) {
+        // 402/429 — это лимит на IP, модель тут не виновата: в память её
+        // не пишем, иначе живая модель уходит в конец перебора.
+        AiModelHealth.noteFail('Pollinations', model);
       }
     } catch (_) {}
   }
@@ -548,6 +487,12 @@ Future<String> _sendPollinations(
 /// AI Horde — асинхронный распределённый text API. Анонимный ключ
 /// разрешён. Заголовок браузера предотвращает Cloudflare 1010 блокировку.
 const _hordeBaseUrl = 'https://aihorde.net/api/v2';
+
+/// Без явного списка Horde отдаёт случайную модель из пула, и часто это
+/// ролплей-«Скайфолл», который отвечает медленно и лезет в персонажа.
+/// `Qwen3.8-Flash-Next` держит 6 воркеров и короткую очередь: 13 секунд
+/// против 52 у случайной модели.
+const _hordeModels = <String>['Qwen/Qwen3.8-Flash-Next'];
 
 Future<String> _sendHorde(String userText, String languageCode) async {
   const headers = {
@@ -569,7 +514,15 @@ Future<String> _sendHorde(String userText, String languageCode) async {
             'max_length': 320,
             'temperature': 0.7,
             'top_p': 0.9,
-            'stop_sequence': ['</s>', '<|endoftext|>'],
+            'models': AiModelHealth.order(
+              'AI Horde',
+              AiModelCatalog.load(
+                'AI Horde',
+                fallback: _hordeModels,
+                fetch: AiModelCatalog.horde,
+              ),
+            ).take(4).toList(),
+            'stop_sequence': ['</s>', '<|endoftext|>', '<|im_end|>'],
           },
           'r2': false,
           'dry_run': false,
@@ -606,10 +559,9 @@ Future<String> _sendHorde(String userText, String languageCode) async {
       final first = generations.first;
       final text = first is Map ? first['text'] : null;
       if (text is String && text.trim().isNotEmpty) {
-        AiGuideService._noteModelWith(
-          'AI Horde',
-          first is Map ? first['model'] as String? : null,
-        );
+        final used = first is Map ? first['model'] as String? : null;
+        AiGuideService._noteModelWith('AI Horde', used);
+        AiModelHealth.noteOk('AI Horde', used);
         final body = text.startsWith(prompt)
             ? text.substring(prompt.length)
             : text;
@@ -623,75 +575,87 @@ Future<String> _sendHorde(String userText, String languageCode) async {
   throw TimeoutException('AI Horde queue timeout');
 }
 
-/// OVHcloud AI Endpoints — бесплатный шлюз без ключа (Kepler).
-/// Живые модели: gpt-oss-20b, Qwen3.5-9B, Qwen3.8-27B, Llama-3.3-70B.
-/// У части моделей ответ уходит в `reasoning`, а `content` приходит пустым,
-/// поэтому лимит токенов щедрый и модели перебираются по очереди.
-const _ovhUrl =
-    'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions';
+/// Kilo Gateway — бесплатный OpenAI-совместимый шлюз без ключа.
+///
+/// Бесплатный набор моделей меняется каждые пару недель: в октябре были
+/// laguna/north-mini-code/dots-3, в ноябре их уже нет. Поэтому список берём
+/// из каталога `/models` по флагу `isFree` и кэшируем на 12 часов. Каталог
+/// НИКОГДА не ждёт ответ Ады: пока кэша нет, работает запасной перечень, а
+/// обновление уходит в фон — иначе первый же вопрос платил бы лишний запрос.
+const _kiloUrl = 'https://api.kilo.ai/api/gateway/chat/completions';
+const _kiloModelsUrl = 'https://api.kilo.ai/api/gateway/models';
 
-Future<String> _sendOvh(
-  String userText,
-  List<AiMessage> history,
-  String languageCode,
-) async {
-  final ctx = AiGuideService._trimContext(history);
-  final messages = <Map<String, dynamic>>[
-    {
-      'role': 'system',
-      'content': AiGuideService.systemPrompt(languageCode, withContext: true),
-    },
-    for (final m in ctx)
-      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
-    {'role': 'user', 'content': userText},
-  ];
+/// Порядок попыток: сначала самые сильные и быстрые, `kilo-auto/free` —
+/// последним (он сам роутит в `reflection/beam` и отвечает медленнее).
+const _kiloPreferred = <String>[
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'baidu/ernie-5.5-flash-preview:free',
+  'reflection/beam-free',
+  'particle-ai/particle-1:free',
+  'kilo-auto/free',
+];
 
-  for (final model in const [
-    'gpt-oss-20b',
-    'Qwen3.5-9B',
-    'Qwen3.8-27B',
-    'Meta-Llama-3_3-70B-Instruct',
-  ]) {
-    try {
-      final resp = await http
-          .post(
-            Uri.parse(_ovhUrl),
-            headers: {
-              'Content-Type': 'application/json',
-              'User-Agent': 'AgyshaApp/1.6.0',
-            },
-            body: jsonEncode({
-              'model': model,
-              'messages': messages,
-              'temperature': 0.6,
-              'max_tokens': 1200,
-            }),
-          )
-          .timeout(const Duration(seconds: 4));
-      if (resp.statusCode != 200) continue;
-      final decoded = jsonDecode(resp.body);
-      if (decoded is! Map) continue;
-      final choices = decoded['choices'];
-      if (choices is! List || choices.isEmpty) continue;
-      final msg = (choices.first as Map)['message'];
-      if (msg is! Map) continue;
-      final raw = msg['content'];
-      if (raw is! String) continue;
-      final cleaned = AiGuideService._cleanText(raw);
-      if (cleaned.length < 2) continue;
-      if (AiGuideService._isRefusal(cleaned)) continue;
-      AiGuideService._noteModelWith('OVHcloud', model);
-      return cleaned;
-    } catch (_) {}
-  }
+/// Запасной перечень (проверено 2026-11-29): нужен, пока каталог не пришёл.
+const _kiloFallback = <String>[
+  ..._kiloPreferred,
+  'stealth/glyph-cluster',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'nvidia/nemotron-3.5-lightning:free',
+  'openrouter/free',
+];
 
-  throw Exception('OVHcloud unavailable');
+/// Бесплатные модели Kilo из каталога `/models` (флаг `isFree`). Список
+/// меняется раз в пару недель, поэтому он не зашит в код целиком: сильные
+/// модели держим впереди привычным порядком, остальные добавляются по
+/// размеру контекста.
+Future<List<String>?> _fetchKiloModels() async {
+  final resp = await http
+      .get(
+        Uri.parse(_kiloModelsUrl),
+        headers: const {
+          'Accept': 'application/json',
+          'User-Agent': 'AgyshaApp/1.6.0',
+        },
+      )
+      .timeout(const Duration(seconds: 6));
+  if (resp.statusCode != 200) return null;
+  return parseKiloCatalog(resp.body);
 }
 
-/// Kilo Gateway — бесплатный OpenAI-совместимый шлюз без ключа.
-/// `kilo-auto/free` крутит бесплатные модели и иногда упирается в лимит
-/// вышестоящего провайдера, поэтому короткий таймаут и одна попытка.
-const _kiloUrl = 'https://api.kilo.ai/api/gateway/chat/completions';
+/// Разбор каталога Kilo: берём только `isFree`, сильные модели — привычным
+/// порядком, остальные по размеру контекста. Вынесено отдельно, чтобы
+/// проверялось без сети.
+List<String>? parseKiloCatalog(String rawBody) {
+  final body = AiGuideService._asMap(jsonDecode(rawBody));
+  final free = <(String, int)>[];
+  for (final item in AiGuideService._asList(body['data'])) {
+    final model = AiGuideService._asMap(item);
+    final id = AiGuideService._asString(model['id']);
+    if (id == null || id.isEmpty) continue;
+    final isFree = model['isFree'] == true ||
+        id.endsWith(':free') ||
+        id == 'kilo-auto/free';
+    if (!isFree) continue;
+    final ctx = model['context_length'];
+    free.add((id, ctx is int ? ctx : 0));
+  }
+  if (free.isEmpty) return null;
+  final ordered = <String>[
+    for (final id in _kiloPreferred)
+      if (free.any((m) => m.$1 == id)) id,
+  ];
+  final rest = free.where((m) => !ordered.contains(m.$1)).toList()
+    ..sort((a, b) => b.$2.compareTo(a.$2));
+  ordered.addAll(rest.map((m) => m.$1));
+  return ordered.take(8).toList();
+}
+
+/// Бесплатные модели Kilo: кэш каталога, иначе запасной перечень.
+List<String> _kiloFreeModels() => AiModelCatalog.load(
+  'Kilo',
+  fallback: _kiloFallback,
+  fetch: _fetchKiloModels,
+);
 
 Future<String> _sendKilo(
   String userText,
@@ -709,38 +673,260 @@ Future<String> _sendKilo(
     {'role': 'user', 'content': userText},
   ];
 
+  Object? lastError;
+  // Три модели на попытку: бюджет провайдера — секунды, а не минуты.
+  // Порядок даёт память: сначала то, что отвечало в прошлые разы.
+  final models = AiModelHealth.order('Kilo', _kiloFreeModels()).take(3);
+  for (final model in models) {
+    try {
+      final answer = await _askOpenAiStyle(
+        url: _kiloUrl,
+        model: model,
+        messages: messages,
+        maxTokens: 1600,
+        label: 'Kilo',
+      );
+      AiGuideService._noteModelWith('Kilo', answer.model);
+      AiModelHealth.noteOk('Kilo', answer.model);
+      return answer.text;
+    } catch (e) {
+      AiModelHealth.noteFail('Kilo', model);
+      lastError = e;
+    }
+  }
+  // Не ответила ни одна модель — каталог мог протухнуть: обновляем его,
+  // чтобы следующий заход шёл уже по свежему списку.
+  unawaited(AiModelCatalog.refreshNow('Kilo', _fetchKiloModels));
+  throw lastError ?? Exception('Kilo unavailable');
+}
+
+/// Один запрос к OpenAI-совместимому чату. Возвращает текст и модель,
+/// которая реально ответила: шлюзы подменяют занятую модель здоровой.
+Future<({String text, String model})> _askOpenAiStyle({
+  required String url,
+  required String model,
+  required List<Map<String, dynamic>> messages,
+  required String label,
+  int maxTokens = 1600,
+  Duration timeout = const Duration(seconds: 6),
+}) async {
   final resp = await http
       .post(
-        Uri.parse(_kiloUrl),
-        headers: {
+        Uri.parse(url),
+        headers: const {
           'Content-Type': 'application/json',
           'User-Agent': 'AgyshaApp/1.6.0',
         },
         body: jsonEncode({
-          'model': 'kilo-auto/free',
+          'model': model,
           'messages': messages,
           'temperature': 0.6,
-          'max_tokens': 1200,
+          'max_tokens': maxTokens,
         }),
       )
-      .timeout(const Duration(seconds: 12));
+      .timeout(timeout);
   if (resp.statusCode != 200) {
-    throw Exception('Kilo ${resp.statusCode}');
+    throw Exception('$label $model ${resp.statusCode}');
   }
   final decoded = jsonDecode(resp.body);
-  if (decoded is! Map) throw Exception('Kilo invalid response');
+  if (decoded is! Map) throw Exception('$label invalid response');
   final choices = decoded['choices'];
   if (choices is! List || choices.isEmpty) {
-    throw Exception('Kilo empty response');
+    throw Exception('$label empty response');
   }
   final msg = (choices.first as Map)['message'];
   final raw = msg is Map ? msg['content'] : null;
-  if (raw is! String) throw Exception('Kilo empty text');
+  if (raw is! String) throw Exception('$label empty text');
   final cleaned = AiGuideService._cleanText(raw);
-  if (cleaned.isEmpty) throw Exception('Kilo empty text');
-  AiGuideService._noteModelWith(
-    'Kilo',
-    decoded['model'] is String ? decoded['model'] as String : 'kilo-auto/free',
+  if (cleaned.isEmpty) throw Exception('$label empty text');
+  final used = decoded['model'];
+  return (text: cleaned, model: used is String && used.isNotEmpty ? used : model);
+}
+
+/// BlockRun — шлюз с оплатой по вызову, но восемь моделей NVIDIA отдаются
+/// бесплатно и БЕЗ ключа (`nvidia/*` с ценой 0 в каталоге). Свободная ёмкость
+/// у них общая и часто занята: на занятой модели приходит 429 «Free model
+/// capacity exhausted», поэтому идём по короткому перечню быстрых моделей и
+/// на 429 не ждём, а сразу берём следующую.
+const _blockRunUrl = 'https://blockrun.ai/api/v1/chat/completions';
+
+/// Запасной перечень: нужен, пока каталог BlockRun не пришёл или в нём не
+/// осталось живых моделей.
+const _blockRunFallback = <String>[
+  'nvidia/nemotron-3.5-bolt',
+  'poolside/laguna-xs-2.1',
+  'nvidia/nemotron-3-ultra-550b',
+  'nvidia/nemotron-3-super-120b',
+  'nvidia/nemotron-3.5-lightning',
+];
+
+Future<String> _sendBlockRun(
+  String userText,
+  List<AiMessage> history,
+  String languageCode,
+) async {
+  final ctx = AiGuideService._trimContext(history);
+  final messages = <Map<String, dynamic>>[
+    {
+      'role': 'system',
+      'content': AiGuideService.systemPrompt(languageCode, withContext: true),
+    },
+    for (final m in ctx)
+      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
+    {'role': 'user', 'content': userText},
+  ];
+
+  final catalogue = AiModelCatalog.load(
+    'BlockRun',
+    fallback: _blockRunFallback,
+    fetch: AiModelCatalog.blockRun,
   );
-  return cleaned;
+  Object? lastError;
+  for (final model in AiModelHealth.order('BlockRun', catalogue)) {
+    try {
+      final answer = await _askOpenAiStyle(
+        url: _blockRunUrl,
+        model: model,
+        messages: messages,
+        label: 'BlockRun',
+        timeout: const Duration(seconds: 5),
+      );
+      AiGuideService._noteModelWith('BlockRun', answer.model);
+      AiModelHealth.noteOk('BlockRun', answer.model);
+      return answer.text;
+    } catch (e) {
+      // 429 «Free model capacity exhausted» — модель занята; в память её,
+      // чтобы следующие 45 минут не тратить на неё попытку.
+      AiModelHealth.noteFail('BlockRun', model);
+      lastError = e;
+    }
+  }
+  // Весь перечень занят или протух — тянем каталог заново.
+  unawaited(AiModelCatalog.refreshNow('BlockRun', AiModelCatalog.blockRun));
+  throw lastError ?? Exception('BlockRun unavailable');
+}
+
+/// Cloudflare AI Playground — Workers AI (`gpt-oss-120b`), доступный по
+/// WebSocket песочницы БЕЗ ключа и без аккаунта. Канал неофициальный: это
+/// интерфейс плейграунда, а не публичный API, поэтому он резервный, а не
+/// основной, и может закрыться в любой день.
+///
+/// Протокол: `cf_agent_state` задаёт модель и системный промпт,
+/// `cf_agent_use_chat_request` запускает генерацию, ответ приходит склейкой
+/// событий AI SDK (`parseCloudflarePlaygroundStream` берёт только текст,
+/// черновики `reasoning-delta` отбрасываются).
+const _cloudflareBase = 'wss://playground.ai.cloudflare.com/agents/playground';
+
+const _cloudflareModels = <String>[
+  '@cf/openai/gpt-oss-120b',
+  '@cf/zai-org/glm-4.7-flash',
+];
+
+Future<String> _sendCloudflare(
+  String userText,
+  List<AiMessage> history,
+  String languageCode,
+) async {
+  const uuid = Uuid();
+  final ctx = AiGuideService._trimContext(history);
+  final messages = <Map<String, dynamic>>[
+    for (final m in ctx)
+      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
+    {'role': 'user', 'content': userText},
+  ];
+  final system = AiGuideService.systemPrompt(languageCode, withContext: true);
+
+  // Свой дедлайн короче бюджета канала: иначе внешний таймаут бросит
+  // ожидание раньше, чем закроется сокет, и он повисит открытым.
+  final deadline = DateTime.now().add(const Duration(seconds: 8));
+  Object? lastError;
+  for (final model in AiModelHealth.order('Cloudflare', _cloudflareModels)) {
+    final left = deadline.difference(DateTime.now()).inMilliseconds;
+    if (left < 2500) break;
+    WebSocket? socket;
+    try {
+      final url = '$_cloudflareBase/${uuid.v4()}?_pk=${uuid.v4()}'
+          '&model=${Uri.encodeComponent(model)}';
+      socket = await WebSocket.connect(
+        url,
+        headers: const {
+          'Origin': 'https://playground.ai.cloudflare.com',
+          'User-Agent': 'AgyshaApp/1.6.0',
+        },
+      ).timeout(Duration(milliseconds: left > 5000 ? 5000 : left));
+
+      final answer = Completer<String>();
+      final text = StringBuffer();
+      var pending = '';
+      socket.listen(
+        (frame) {
+          if (answer.isCompleted || frame is! String) return;
+          final Map<String, dynamic> event;
+          try {
+            final decoded = jsonDecode(frame);
+            if (decoded is! Map) return;
+            event = decoded.cast<String, dynamic>();
+          } catch (_) {
+            return;
+          }
+          if (event['type'] != 'cf_agent_use_chat_response') return;
+          final body = event['body'];
+          if (body is String && body.isNotEmpty) {
+            pending += body;
+            final parsed = parseCloudflarePlaygroundStream(pending);
+            pending = parsed.rest;
+            text.write(parsed.text);
+          }
+          final error = event['error'];
+          if (error != null) {
+            answer.completeError(Exception('Cloudflare $error'));
+          } else if (event['done'] == true) {
+            answer.complete(text.toString());
+          }
+        },
+        onError: (Object error) {
+          if (!answer.isCompleted) answer.completeError(error);
+        },
+        onDone: () {
+          if (!answer.isCompleted) answer.complete(text.toString());
+        },
+      );
+
+      socket.add(jsonEncode({
+        'type': 'cf_agent_state',
+        'state': {
+          'model': model,
+          'system': system,
+          'temperature': 0.6,
+          'stream': true,
+        },
+      }));
+      socket.add(jsonEncode({
+        'type': 'cf_agent_use_chat_request',
+        'id': uuid.v4(),
+        'init': {
+          'method': 'POST',
+          'body': jsonEncode({'messages': messages, 'stream': true}),
+        },
+      }));
+
+      final wait = deadline.difference(DateTime.now()).inMilliseconds;
+      final raw = await answer.future.timeout(
+        Duration(milliseconds: wait > 3000 ? wait : 3000),
+      );
+      final cleaned = AiGuideService._cleanText(raw);
+      if (cleaned.isEmpty) throw Exception('Cloudflare empty text');
+      AiGuideService._noteModelWith('Cloudflare', model);
+      AiModelHealth.noteOk('Cloudflare', model);
+      return cleaned;
+    } catch (e) {
+      AiModelHealth.noteFail('Cloudflare', model);
+      lastError = e;
+    } finally {
+      try {
+        await socket?.close();
+      } catch (_) {}
+    }
+  }
+  throw lastError ?? Exception('Cloudflare unavailable');
 }

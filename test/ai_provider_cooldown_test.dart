@@ -22,10 +22,10 @@ void main() {
   });
 
   test('кулдаун истекает сам', () {
-    AiGuideService.markCooldownForTest('LLM7');
+    AiGuideService.markCooldownForTest('BlockRun');
     expect(
       AiGuideService.onCooldownForTest(
-        'LLM7',
+        'BlockRun',
         DateTime.now().add(const Duration(minutes: 10)),
       ),
       isFalse,
@@ -42,18 +42,18 @@ void main() {
       return at == null ? null : DateTime.fromMillisecondsSinceEpoch(at);
     }
 
-    AiGuideService.markCooldownForTest('OVHcloud');
-    final first = untilOf('OVHcloud')!;
-    AiGuideService.markCooldownForTest('OVHcloud');
-    final second = untilOf('OVHcloud')!;
+    AiGuideService.markCooldownForTest('Pollinations');
+    final first = untilOf('Pollinations')!;
+    AiGuideService.markCooldownForTest('Pollinations');
+    final second = untilOf('Pollinations')!;
     expect(second.difference(first), greaterThan(const Duration(seconds: 30)));
-    expect(AiGuideService.failStreakForTest('OVHcloud'), 2);
+    expect(AiGuideService.failStreakForTest('Pollinations'), 2);
 
-    AiGuideService.markSuccessForTest('OVHcloud');
-    expect(AiGuideService.failStreakForTest('OVHcloud'), 0);
-    expect(AiGuideService.onCooldownForTest('OVHcloud'), isFalse);
-    expect(untilOf('OVHcloud'), isNull);
-    expect(AiGuideService.lastGoodChannelForTest(), 'OVHcloud');
+    AiGuideService.markSuccessForTest('Pollinations');
+    expect(AiGuideService.failStreakForTest('Pollinations'), 0);
+    expect(AiGuideService.onCooldownForTest('Pollinations'), isFalse);
+    expect(untilOf('Pollinations'), isNull);
+    expect(AiGuideService.lastGoodChannelForTest(), 'Pollinations');
   });
 
   test('кулдаун переживает перезапуск приложения', () {

@@ -552,7 +552,7 @@ const Map<String, String> _fr = {
   'geminiKeyHint': 'Colle ta clé Google AI Studio',
   'adaFreeProviders': 'Gratuit, sans clé',
   'adaFreeProvidersDesc':
-      'LLM7, Pollinations et AI Horde répondent sans aucune clé.',
+      'Kilo, Pollinations et AI Horde répondent sans aucune clé.',
   'freeFallbacks': 'Solutions de secours gratuites :',
   'aiResort': 'L’IA est en vacances, attends un peu',
   'changelogOfflineTitle': 'Pas de connexion à GitHub',

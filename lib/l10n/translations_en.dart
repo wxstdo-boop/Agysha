@@ -542,7 +542,7 @@ const Map<String, String> _en = {
   'geminiKeyHint': 'Paste your Google AI Studio key',
   'adaFreeProviders': 'Free, no key',
   'adaFreeProvidersDesc':
-      'LLM7, Pollinations and AI Horde answer without any key.',
+      'Kilo, Pollinations and AI Horde answer without any key.',
   'freeFallbacks': 'Free fallbacks:',
   'aiResort': 'AI is on vacation, wait a bit',
   'changelogOfflineTitle': 'No connection to GitHub',

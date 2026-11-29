@@ -2,7 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 /// Лейбл модели с бейджем PREMIUM у основной модели Ады.
 ///
-/// Имена текущих резервных провайдеров (Kilo, OVHcloud, AI Horde) показываются
+/// Имена текущих резервных провайдеров (Kilo, Pollinations, BlockRun, AI Horde)
+/// показываются
 /// обычным текстом. У «ada-0.0.3» рядом выводится маленькая золотая плашка
 /// PREMIUM — чтобы было видно, что это основная, особенная модель.
 class ModelLabel extends StatelessWidget {

@@ -549,7 +549,7 @@ const Map<String, String> _ru = {
   'geminiKeyHint': 'Вставь ключ из Google AI Studio',
   'adaFreeProviders': 'Бесплатно, без ключа',
   'adaFreeProvidersDesc':
-      'LLM7, Pollinations и AI Horde отвечают без всякого ключа.',
+      'Kilo, Pollinations и AI Horde отвечают без всякого ключа.',
   'freeFallbacks': 'Бесплатные фолбэки:',
   'aiResort': 'ИИ на курорте, подожди немного',
   'changelogOfflineTitle': 'Нет связи с GitHub',

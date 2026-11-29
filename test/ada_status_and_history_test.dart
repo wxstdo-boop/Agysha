@@ -69,9 +69,9 @@ void main() {
     });
 
     test('имя без модели остаётся как есть', () async {
-      AiGuideService.recordModelUsed('LLM7');
+      AiGuideService.recordModelUsed('BlockRun');
       await Future<void>.delayed(const Duration(milliseconds: 1100));
-      expect(await AiGuideService.currentModelLabel(), 'LLM7');
+      expect(await AiGuideService.currentModelLabel(), 'BlockRun');
     });
   });
 

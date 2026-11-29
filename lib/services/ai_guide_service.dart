@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show WebSocket;
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -18,7 +19,9 @@ import 'score_service.dart';
 import 'settings_service.dart';
 import '../utils/date_keys.dart';
 import '../utils/time_format.dart';
+import '../utils/cf_stream.dart';
 import 'ada_text.dart';
+import 'ai_model_catalog.dart';
 import 'notification_service.dart';
 import 'task_service.dart';
 
@@ -97,8 +100,8 @@ class AiGuideService {
     'Poolside',
     'Kilo',
     'Pollinations',
-    'LLM7',
-    'OVHcloud',
+    'BlockRun',
+    'Cloudflare',
     'AI Horde',
   ];
 
@@ -1616,7 +1619,7 @@ class AiGuideService {
             history,
             languageCode,
             // Не трогаем суточную квоту встроенной Ады: повтор идёт только
-            // по бесплатным резервам (Kilo/OVHcloud/AI Horde).
+            // по бесплатным резервам (Kilo/Pollinations/BlockRun/AI Horde).
             useHf: false,
           ).timeout(const Duration(seconds: 26));
           if (retried.trim().isNotEmpty && !_isMostlyEnglish(retried)) {
@@ -1854,13 +1857,15 @@ class AiGuideService {
     }
 
     // Бесплатные провайдеры без ключа. Порядок — по живучести на сегодня:
-    // Kilo Gateway отвечает первым за ~1.3 с, дальше Pollinations (GET одной
-    // строкой), LLM7.io, OVHcloud AI Endpoints (с общего адреса отдаёт 429)
-    // и AI Horde (асинхронный, последний).
+    // Kilo (12 бесплатных моделей, ~200 запросов в час на IP), дальше
+    // Pollinations (лучшая модель — GPT-6 Luna, но один ответ в 45 секунд),
+    // BlockRun (бесплатная ёмкость NVIDIA, часто занята — короткие попытки),
+    // Cloudflare Playground (неофициальный WebSocket, сильная gpt-oss-120b) и
+    // AI Horde последним: очередь отдаёт ответ за 10–15 секунд.
     final providers = <(String, int, Future<String?> Function(int))>[
       (
         'Kilo',
-        6,
+        8,
         (s) => _tryProvider(
           'Kilo',
           () => _sendKilo(userText, history, languageCode),
@@ -1869,7 +1874,7 @@ class AiGuideService {
       ),
       (
         'Pollinations',
-        8,
+        7,
         (s) => _tryProvider(
           'Pollinations',
           () => _sendPollinations(userText, history, languageCode),
@@ -1877,26 +1882,26 @@ class AiGuideService {
         ),
       ),
       (
-        'LLM7',
-        8,
+        'BlockRun',
+        6,
         (s) => _tryProvider(
-          'LLM7',
-          () => _sendLlm7(userText, history, languageCode),
+          'BlockRun',
+          () => _sendBlockRun(userText, history, languageCode),
           s,
         ),
       ),
       (
-        'OVHcloud',
-        5,
+        'Cloudflare',
+        9,
         (s) => _tryProvider(
-          'OVHcloud',
-          () => _sendOvh(userText, history, languageCode),
+          'Cloudflare',
+          () => _sendCloudflare(userText, history, languageCode),
           s,
         ),
       ),
       (
         'AI Horde',
-        8,
+        9,
         (s) => _tryProvider(
           'AI Horde',
           () => _sendHorde(userText, languageCode),
@@ -2154,7 +2159,7 @@ class AiGuideService {
   /// Голое имя провайдера затирает «провайдер • модель» только у ДРУГОГО
   /// провайдера. Тот же провайдер без модели (частый повтор публикации в
   /// цепочке) оставляет модель на месте: иначе плашка показывала модель на
-  /// миг и «дёргалась» на голое «Agnes»/«Kilo»/«OVHcloud».
+  /// миг и «дёргалась» на голое «Agnes»/«Kilo»/«BlockRun».
   static bool _erasesModel(String label) {
     if (_hasModel(label)) return false;
     final shown = _hasModel(_shownModel)
@@ -2165,7 +2170,7 @@ class AiGuideService {
   }
 
   /// Плашка статуса — «провайдер • модель» единым видом у всех: Agnes,
-  /// LLM7, Pollinations, OVHcloud, AI Horde, Kilo. Старые сохранённые
+  /// Kilo, Pollinations, BlockRun, AI Horde. Старые сохранённые
   /// метки писались через « · » — переводим их к тому же виду.
   static String _shortLabel(String label) {
     return label

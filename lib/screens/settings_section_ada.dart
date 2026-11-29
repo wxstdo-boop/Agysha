@@ -239,7 +239,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                           Translations.t(
                                             'adaFreeProvidersDesc',
                                             context,
-                                            'LLM7, Pollinations и AI Horde '
+                                            'Kilo, Pollinations и AI Horde '
                                                 'отвечают без всякого ключа.',
                                           ),
                                           style: theme.textTheme.bodySmall

@@ -119,24 +119,60 @@ void main() {
     expect(body, contains('_flatPollinationsPrompt('));
   });
 
-  test('Kilo Gateway в цепочке раньше LLM7, OVH и Horde', () {
-    // Kilo без ключа отвечает 200 за ~1.3 с, а LLM7 и OVHcloud с общего
-    // адреса отдают 429 — Kilo обязан быть первым из «ключевых» источников,
-    // иначе Ада тратит бюджет на заведомо мёртвые попытки.
+  test('Kilo Gateway идёт в цепочке первым, Horde — последним', () {
+    // Kilo без ключа отдаёт 12 бесплатных моделей и держит ~200 запросов в
+    // час на IP, Pollinations — лучшую модель, но один ответ в 45 секунд,
+    // BlockRun — занятую чужую ёмкость, Horde — очередь. Порядок обязан
+    // отражать эту живучесть, иначе Ада тратит бюджет на мёртвые попытки.
     final src = File('lib/services/ai_guide_service.dart').readAsStringSync();
     // Порядок ищем только внутри самой цепочки: имена провайдеров
     // встречаются и в _knownProviders выше по файлу.
     final chain = src.indexOf('final providers = <(String, int,');
     expect(chain, greaterThan(0), reason: 'цепочка провайдеров не найдена');
-    final kilo = src.indexOf("'Kilo',\n        6,", chain);
+    final kilo = src.indexOf("'Kilo',", chain);
     expect(kilo, greaterThan(chain), reason: 'Kilo пропал из цепочки');
-    for (final later in ["'LLM7',", "'OVHcloud',", "'AI Horde',"]) {
+    for (final later in [
+      "'Pollinations',",
+      "'BlockRun',",
+      "'Cloudflare',",
+      "'AI Horde',",
+    ]) {
       expect(
         src.indexOf(later, chain),
         greaterThan(kilo),
         reason: '$later должен идти после Kilo',
       );
     }
+    // Выпиленные каналы не должны вернуться в цепочку.
+    for (final gone in ["'LLM7',", "'OVHcloud',"]) {
+      expect(src.indexOf(gone, chain), -1, reason: '$gone больше не в цепочке');
+    }
+  });
+
+  test('Cloudflare работает через WebSocket плейграунда, без ключа', () {
+    final src = File('lib/services/ai_guide_service_providers.dart')
+        .readAsStringSync();
+    // Канал неофициальный: если Cloudflare прикроет песочницу, провайдер
+    // просто упадёт в кулдаун — но URL и протокол должны быть на месте.
+    expect(
+      src,
+      contains('wss://playground.ai.cloudflare.com/agents/playground'),
+    );
+    expect(src, contains("'cf_agent_use_chat_request'"));
+    expect(src, contains('@cf/openai/gpt-oss-120b'));
+    // Ключа тут нет и быть не может: только Origin песочницы.
+    expect(src, contains("'Origin': 'https://playground.ai.cloudflare.com'"));
+  });
+
+  test('BlockRun перебирает бесплатные модели NVIDIA и чтит подмену', () {
+    final src =
+        File('lib/services/ai_guide_service_providers.dart').readAsStringSync();
+    expect(src, contains('https://blockrun.ai/api/v1/chat/completions'));
+    expect(src, contains("'nvidia/nemotron-3.5-bolt'"));
+    // Шлюз отвечает моделью, которая реально обслужила запрос.
+    expect(src, contains("AiGuideService._noteModelWith('BlockRun', answer.model)"));
+    // Список моделей — из каталога, а не зашит: ёмкость у них снимают.
+    expect(src, contains('AiModelCatalog.blockRun'));
   });
 
   test('Agnes перебирает актуальные модели, а не удалённую 2.0', () {
@@ -208,7 +244,7 @@ void main() {
 
   test('Аде разрешено огрызаться и подстраиваться под речь', () {
     // Системный промпт до бесплатных провайдеров доезжает не всегда, поэтому
-    // тон задан и в коротком промпте — иначе на LLM7/Pollinations Ада снова
+    // тон задан и в коротком промпте — иначе на Kilo/Pollinations Ада снова
     // становилась вежливой справочной.
     final short = freePromptForTest('братан, как дела?', 'ru');
     expect(short, contains('огрызнись'));

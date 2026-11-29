@@ -1,0 +1,197 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:agysha/services/ai_guide_service.dart';
+import 'package:agysha/services/ai_model_catalog.dart';
+import 'package:agysha/services/prefs.dart';
+
+/// Бесплатные каналы живут недолго: модель выпиливают, ёмкость снимают,
+/// воркеры пропадают. Эти тесты держат логику, которая за этим следит:
+/// разбор каталогов, порядок моделей по живучести и кэш.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await initPrefs();
+  });
+
+  group('Каталог Kilo', () {
+    test('берёт только бесплатные и ставит сильные вперёд', () {
+      final body = jsonEncode({
+        'data': [
+          {'id': 'openai/gpt-6.2-astra', 'isFree': false, 'context_length': 32},
+          {'id': 'boring/small:free', 'isFree': false, 'context_length': 8000},
+          {'id': 'nvidia/nemotron-3-ultra-550b-a55b:free', 'isFree': true},
+          {'id': 'kilo-auto/free', 'isFree': true},
+          {'id': 'stealth/glyph-cluster', 'isFree': true, 'context_length': 2000},
+        ],
+      });
+      final models = parseKiloCatalog(body)!;
+      expect(models.first, 'nvidia/nemotron-3-ultra-550b-a55b:free');
+      expect(models, contains('kilo-auto/free'));
+      expect(models, contains('stealth/glyph-cluster'));
+      expect(models, isNot(contains('openai/gpt-6.2-astra')));
+      // `:free` в идентификаторе — тоже бесплатная, даже без флага.
+      expect(models, contains('boring/small:free'));
+    });
+
+    test('платный каталог не подменяет запасной перечень', () {
+      final body = jsonEncode({
+        'data': [
+          {'id': 'openai/gpt-6.2-astra', 'isFree': false},
+        ],
+      });
+      expect(parseKiloCatalog(body), isNull);
+    });
+  });
+
+  group('Каталог BlockRun', () {
+    test('оставляет нулевую цену и пропускает недоступные модели', () {
+      final body = jsonEncode({
+        'data': [
+          {
+            'id': 'openai/gpt-6.2-astra',
+            'pricing': {'input': 3, 'output': 15},
+            'available': true,
+          },
+          {
+            'id': 'nvidia/nemotron-3.5-bolt',
+            'pricing': {'input': 0, 'output': 0},
+            'available': true,
+            'context_window': 131072,
+          },
+          {
+            'id': 'nvidia/minimax-m3.1-flash',
+            'pricing': {'input': 0, 'output': 0},
+            'available': false,
+            'context_window': 1048576,
+          },
+        ],
+      });
+      final models = AiModelCatalog.parseBlockRun(body)!;
+      expect(models, ['nvidia/nemotron-3.5-bolt']);
+    });
+  });
+
+  group('Каталог AI Horde', () {
+    test('берёт модели с воркерами и отсеивает ролплей', () {
+      final body = jsonEncode([
+        {'name': 'Qwen/Qwen3.8-Flash-Next', 'count': 6, 'eta': 13},
+        {'name': 'aphrodite/TheDrummer/Skyfall-31B', 'count': 9, 'eta': 5},
+        {'name': 'some/Model-7B', 'count': 0, 'eta': 0},
+        {'name': 'mistralai/Mistral-Small-4', 'count': 2, 'eta': 40},
+      ]);
+      final models = AiModelCatalog.parseHorde(body)!;
+      expect(models.first, 'Qwen/Qwen3.8-Flash-Next');
+      expect(models, contains('mistralai/Mistral-Small-4'));
+      expect(models, isNot(contains('aphrodite/TheDrummer/Skyfall-31B')));
+      expect(models, isNot(contains('some/Model-7B')));
+    });
+
+    test('мелкие модели уходят, если крупных хватает', () {
+      final body = jsonEncode([
+        {'name': 'Qwen/Qwen3.8-27B', 'count': 2, 'eta': 20},
+        {'name': 'koboldcpp/Qwen3-14B', 'count': 1, 'eta': 30},
+        {'name': 'koboldcpp/Qwen_Qwen3-0.6B-IQ4_XS', 'count': 9, 'eta': 1},
+      ]);
+      final models = AiModelCatalog.parseHorde(body)!;
+      expect(models.first, 'Qwen/Qwen3.8-27B');
+      expect(models, isNot(contains('koboldcpp/Qwen_Qwen3-0.6B-IQ4_XS')));
+    });
+
+    test('пустой пул — это «нет данных», а не «пустой список»', () {
+      final body = jsonEncode([
+        {'name': 'some/Model-7B', 'count': 0},
+      ]);
+      expect(AiModelCatalog.parseHorde(body), isNull);
+    });
+  });
+
+  group('Каталог Pollinations', () {
+    test('берёт только анонимный уровень', () {
+      final body = jsonEncode([
+        {'name': 'openai-fast', 'tier': 'anonymous'},
+        {'name': 'openai-large', 'tier': 'seed'},
+      ]);
+      expect(AiModelCatalog.parsePollinations(body), ['openai-fast']);
+    });
+  });
+
+  group('Память о живучести моделей', () {
+    test('ответившая модель поднимается наверх', () {
+      AiModelHealth.noteOk('Kilo', 'reflection/beam-free');
+      expect(
+        AiModelHealth.order('Kilo', ['a/free', 'b/free', 'c/free']),
+        ['a/free', 'b/free', 'c/free'],
+      );
+      expect(
+        AiModelHealth.order('Kilo', [
+          'a/free',
+          'reflection/beam-free',
+          'c/free',
+        ]),
+        ['reflection/beam-free', 'a/free', 'c/free'],
+      );
+    });
+
+    test('упавшая модель пропускается на 45 минут', () {
+      AiModelHealth.noteFail('BlockRun', 'nvidia/minimax-m3.1-flash');
+      final order = AiModelHealth.order('BlockRun', [
+        'nvidia/minimax-m3.1-flash',
+        'nvidia/nemotron-3.5-bolt',
+      ]);
+      expect(order, ['nvidia/nemotron-3.5-bolt']);
+    });
+
+    test('успех снимает прежнюю отметку об отказе', () {
+      AiModelHealth.noteFail('Kilo', 'a/free');
+      AiModelHealth.noteOk('Kilo', 'a/free');
+      expect(
+        AiModelHealth.order('Kilo', ['a/free', 'b/free']),
+        ['a/free', 'b/free'],
+      );
+    });
+
+    test('если плохие все — перебор не пустеет', () {
+      for (final model in ['a/free', 'b/free']) {
+        AiModelHealth.noteFail('Cloudflare', model);
+      }
+      expect(
+        AiModelHealth.order('Cloudflare', ['a/free', 'b/free']),
+        ['a/free', 'b/free'],
+      );
+    });
+  });
+
+  group('Кэш каталога', () {
+    test('без кэша отдаётся запасной перечень', () {
+      expect(
+        AiModelCatalog.load(
+          'BlockRun',
+          fallback: const ['nvidia/nemotron-3.5-bolt'],
+          fetch: () async => null,
+        ),
+        ['nvidia/nemotron-3.5-bolt'],
+      );
+    });
+
+    test('свежий кэш отдаётся как есть', () async {
+      await globalPrefs.setStringList('ai_cat_BlockRun', ['fresh/model']);
+      await globalPrefs.setInt(
+        'ai_cat_at_BlockRun',
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      expect(
+        AiModelCatalog.load(
+          'BlockRun',
+          fallback: const ['nvidia/nemotron-3.5-bolt'],
+          fetch: () async => null,
+        ),
+        ['fresh/model'],
+      );
+    });
+  });
+}
