@@ -97,7 +97,7 @@ class PressScale extends StatefulWidget {
     this.pressedOpacity = 1.0,
     this.enableTilt = true,
     this.tiltDepthOnly = false,
-    this.maxTiltAngle = 0.18,
+    this.maxTiltAngle = 0.15,
     this.pressTint,
     this.pressTintStrength = 0.12,
     this.pressTintRadius,
@@ -171,10 +171,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// одинаковой и у карточки, и у квадрата 80 px.
   double _perspectiveEntry = 0.0015;
 
-  /// Во сколько раз сильнее наклоняются МЕЛКИЕ элементы (см. [_updateTilt]):
-  /// на квадрате 80 px угол в 5° почти не читается, а на карточке — заметен.
-  double _sizeBoost = 1.0;
-
   final ValueNotifier<Offset> _tiltNotifier = ValueNotifier<Offset>(
     Offset.zero,
   );
@@ -214,20 +210,14 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// «щёлкала» в наклон вместо того, чтобы мягко ехать за пальцем.
   static const double _minTilt = 0.42;
 
-  /// Общий множитель амплитуды. Владелец просил «3D у всего чуть меньше и
-  /// плавнее» — вместо правки восемнадцати точечных `maxTiltAngle` углы
-  /// сжимаются здесь одним коэффициентом: карточки, кнопки и таблетки
-  /// наклоняются на одну и ту же долю мягче, а относительная разница между
-  /// мелкими и крупными элементами сохраняется.
+  /// Общий множитель амплитуды. Владелец просил «приятнее и плавнее», а не
+  /// сильнее: углы сжимаются здесь одним коэффициентом, поэтому карточки,
+  /// кнопки и таблетки наклоняются на одну и ту же долю мягче.
   ///
-  /// 1.12 вместо 0.98: сглаженный (пружинный) наклон читается деликатнее,
-  /// и прежняя амплитуда «не ощущалась» — объём вернулся той же добавкой
-  /// ко всем элементам сразу.
-  /// 1.24 вместо 1.12: пружинный наклон читался деликатнее, чем «3D», и
-  /// владелец просил объём заметнее. Максимальный угол крупной карточки
-  /// вырос ровно на эти 11%, а мелким элементам объём добавила надбавка
-  /// [_sizeBoost] — там угол на краю доходит до 1.55 от нормы.
-  static const double _globalTilt = 1.24;
+  /// 1.0 вместо 1.24: предыдущий раунд усиливал наклон, и владелец ответил,
+  /// что от него «аж фон заезжает за фон». Объём теперь даёт только
+  /// перспектива, одинаковая в долях размера, — без раздувания угла.
+  static const double _globalTilt = 1.0;
 
   /// Наклон для нажатия ровно по центру, где направления от пальца нет
   /// (сдвиг от точки касания нулевой): верх элемента уходит от пальца, низ
@@ -286,11 +276,10 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           // ПЕРВОЕ касание элемента включало угол кадром — владелец видел
           // рывок. Теперь вход всегда идёт кривой, как и все следующие.
           value: 0.0,
-          // Вход — 90 мс: наклон появляется почти сразу под пальцем и
-          // дальше ведётся пружиной. Прежние 120 мс с фильтром читались как
-          // «отклик запаздывает». Выход — 300 мс: карточка заметно
-          // «выдыхается» в плоскость, а не щёлкает.
-          duration: const Duration(milliseconds: 90),
+          // Вход — 150 мс по easeInOutCubic: наклон «проявляется», а не
+          // выскакивает. Выход — 300 мс: карточка заметно «выдыхается»
+          // в плоскость, а не щёлкает.
+          duration: const Duration(milliseconds: 150),
           reverseDuration: const Duration(milliseconds: 300),
         )..addStatusListener((status) {
           if (status != AnimationStatus.dismissed) return;
@@ -357,21 +346,14 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Порог — только для настоящих микро-иконок: у короткой реплики чата
     // высота легко меньше 20px, и раньше она оставалась совсем без отклика.
     if (size.width < 12 || size.height < 12) return;
-    // Мелкие элементы (квадраты паттерна, клавиши, чипы) получают чуть
-    // большую долю нормы: на квадрате 80 px тот же угол сдвигает углы
-    // всего на пару пикселей. Владелец просил у квадратов «тот же 3D, что
-    // у всех», поэтому надбавка маленькая (до 1.12), а не 1.35: объём
-    // даёт перспектива, одинаковая в долях размера, а не раздутый угол.
-    final diagonal = math.sqrt(
-      size.width * size.width + size.height * size.height,
-    );
-    _sizeBoost = (170.0 / diagonal).clamp(1.0, 1.12);
     // Перспектива в долях размера: край, ушедший к зрителю, крупнеет на
-    // ~6% при полном наклоне — этого хватает, чтобы объём читался, и не
-    // хватает, чтобы текст по краям «поплыл».
+    // ~4% при полном наклоне — этого хватает, чтобы объём читался, и не
+    // хватает, чтобы фон «выезжал» за плашку и текст по краям «поплыл».
+    // Одна и та же доля на любой размер: карточка и квадрат 80 px
+    // разворачиваются одинаково, без раздувания угла у мелких.
     final maxSide = math.max(size.width, size.height);
-    _perspectiveEntry = (0.55 / maxSide).clamp(0.0008, 0.0060);
-    final floorTilt = _minTilt * _sizeBoost;
+    _perspectiveEntry = (0.35 / maxSide).clamp(0.0006, 0.0035);
+    final floorTilt = _minTilt;
     final rawNx = (pos.dx / size.width - 0.5) * 2.0;
     final rawNy = (pos.dy / size.height - 0.5) * 2.0;
     // Плюс «потяг» за пальцем от точки нажатия: кнопка отзывается наклоном
@@ -382,8 +364,8 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         ? 0.0
         : (pos.dy - start.dy) / size.height * 2.0;
     final target = Offset(
-      _softClamp(rawNx * 0.92 + dragNx * 0.45) * _sizeBoost,
-      _softClamp(rawNy * 0.92 + dragNy * 0.45) * _sizeBoost,
+      _softClamp(rawNx * 0.92 + dragNx * 0.45),
+      _softClamp(rawNy * 0.92 + dragNy * 0.45),
     );
     // Держим наклон заметным и в центре элемента (см. [_minTilt]).
     final len = target.distance;
@@ -440,7 +422,10 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // карточка «жевала» движение пальца и казалась вязкой. Критическое
     // демпфирование само по себе не пропускает дребезг в матрицу: у него
     // нет перелёта, а скорость гасит мелкие рывки событий.
-    const omega = 26.0; // 1/с; 2 / 26 ≈ 77 мс до цели — карточка не отстаёт
+    // 18 вместо 26: на быстрой пружине наклон «дёргался» вслед за каждым
+    // событием пальца. Критическое демпфирование без перелёта даёт мягкий
+    // въезд и такой же мягкий останов — это и читается «приятно».
+    const omega = 18.0; // 1/с; 2 / 18 ≈ 110 мс до цели
     final diff = _tiltTarget - _tilt;
     final sx = criticallyDampedStep(
       value: _tilt.dx,
@@ -488,7 +473,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Наклон включается своим каналом — и гаснет он тоже плавно.
     _tiltFade.forward();
     // Первое касание: угол можно поставить сразу — вход всё равно ведёт
-    // кривая _tiltFade (0 → 1 за 90 мс), поэтому рывка нет. Если же
+    // кривая _tiltFade (0 → 1 за 150 мс), поэтому рывка нет. Если же
     // элемент ещё гасит прошлый наклон, ведём новую цель тикером: иначе
     // направление перескочило бы кадром на уже видимом угле.
     _updateTilt(e.localPosition, smooth: _tiltFade.value > 0.01);
@@ -829,28 +814,28 @@ Widget Function(BuildContext context, double progress) pressGloss(
         // второй плашкой внутри кнопки.
         padding: const EdgeInsets.all(1.0),
         child: Align(
-            alignment: Alignment.topCenter,
-            child: FractionallySizedBox(
-              heightFactor: 0.45,
-              child: DecoratedBox(
-                // Скругление задаёт сама заливка, а не клип: `ClipRRect` — это
-                // маска на область карточки в каждом кадре, а градиент блика и
-                // так сходит в ноль к нижней кромке.
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[
-                      Colors.white.withValues(alpha: a * 0.55),
-                      Colors.white.withValues(alpha: 0.0),
-                    ],
-                    stops: const <double>[0.0, 1.0],
-                  ),
+          alignment: Alignment.topCenter,
+          child: FractionallySizedBox(
+            heightFactor: 0.45,
+            child: DecoratedBox(
+              // Скругление задаёт сама заливка, а не клип: `ClipRRect` — это
+              // маска на область карточки в каждом кадре, а градиент блика и
+              // так сходит в ноль к нижней кромке.
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    Colors.white.withValues(alpha: a * 0.55),
+                    Colors.white.withValues(alpha: 0.0),
+                  ],
+                  stops: const <double>[0.0, 1.0],
                 ),
               ),
             ),
           ),
+        ),
       ),
     );
   };

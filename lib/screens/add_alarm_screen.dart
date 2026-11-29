@@ -979,94 +979,104 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                             final fill = selected
                                 ? cs.primaryContainer
                                 : cs.surfaceContainerHigh;
-                            return PressScale(
-                              // Таблетка звука: не только вдавливание, но и
-                              // наклон под палец с отсветом — раньше она
-                              // только сжималась, и отдача читалась слабо.
-                              pressedScale: 0.93,
-                              maxTiltAngle: 0.22,
-                              pressTint: cs.primary,
-                              pressTintStrength: 0.08,
-                              pressTintRadius: BorderRadius.circular(18),
-                              pressOverlay: pressGloss(
-                                BorderRadius.circular(18),
-                                strength: 0.14,
+                            // Зазор карусели — СНАРУЖИ PressScale. Пока он
+                            // лежал margin'ом у самой плашки, подложка
+                            // отдачи и блик (они накрывают весь бокс
+                            // нажатия) были на 4.5 px шире карточки и
+                            // торчали из-под её углов — «фон заезжает за
+                            // фон», особенно в наклоне.
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4.5,
+                                vertical: 4,
                               ),
-                              duration: const Duration(milliseconds: 160),
-                              releaseDuration: const Duration(
-                                milliseconds: 240,
-                              ),
-                              child: GestureDetector(
-                                onTap: () => setState(() => _soundName = s),
-                                // Зажатие звука — удаление (свой файл или
-                                // встроенный).
-                                onLongPress: () => _deleteSound(s),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 240),
-                                  // Симметричная кривая: заливка выбранной
-                                  // таблетки перетекает без «толчка» на
-                                  // старте и без рывка на финише.
-                                  curve: Curves.easeInOutCubic,
-                                  // Карточка заполняет ячейку карусели. Без
-                                  // этого AnimatedContainer сжимался по
-                                  // тексту (118 px из 248) и Align внутри
-                                  // ItemReveal прижимал его влево — владелец
-                                  // видел «скукоженные квадратики слева, не
-                                  // по центру».
-                                  width: double.infinity,
-                                  // Боковой воздух между таблетками — 4.5:
-                                  // прежние 3 px читались впритык, а 1.5×
-                                  // шире даёт ровный зазор, не сжимая текст.
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 4.5,
-                                    vertical: 4,
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    // Почти прямоугольник: владелец просил,
-                                    // чтобы карточка звука читалась
-                                    // «прямоугольничком», а не пилюлей-
-                                    // капсулой. Радиус только смягчает углы.
-                                    borderRadius: BorderRadius.circular(9),
-                                    // Плоская монотонная заливка: без
-                                    // градиента и без свечения, никакого
-                                    // «отсвета» за таблеткой.
-                                    color: fill,
-                                    border: Border.all(
-                                      color: selBorder,
-                                      width: 1.5,
+                              child: PressScale(
+                                // Таблетка звука: вдавливание, наклон под
+                                // палец и блик. Своего угла нет — наклон
+                                // общий, как у остальных плашек.
+                                pressedScale: 0.93,
+                                pressTint: cs.primary,
+                                pressTintStrength: 0.08,
+                                // Радиус тот же, что у плашки (9): слой
+                                // отдачи не шире и не круглее карточки.
+                                pressTintRadius: BorderRadius.circular(9),
+                                pressOverlay: pressGloss(
+                                  BorderRadius.circular(9),
+                                  strength: 0.14,
+                                ),
+                                duration: const Duration(milliseconds: 160),
+                                releaseDuration: const Duration(
+                                  milliseconds: 240,
+                                ),
+                                child: GestureDetector(
+                                  onTap: () => setState(() => _soundName = s),
+                                  // Зажатие звука — удаление (свой файл или
+                                  // встроенный).
+                                  onLongPress: () => _deleteSound(s),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 240),
+                                    // Симметричная кривая: заливка выбранной
+                                    // таблетки перетекает без «толчка» на
+                                    // старте и без рывка на финише.
+                                    curve: Curves.easeInOutCubic,
+                                    // Карточка заполняет ячейку карусели. Без
+                                    // этого AnimatedContainer сжимался по
+                                    // тексту (118 px из 248) и Align внутри
+                                    // ItemReveal прижимал его влево — владелец
+                                    // видел «скукоженные квадратики слева, не
+                                    // по центру».
+                                    width: double.infinity,
+                                    // Боковой воздух между таблетками — у
+                                    // Padding СНАРУЖИ PressScale (см. выше):
+                                    // внутри он расширял слои отдачи.
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 6,
                                     ),
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        isCustom
-                                            ? Icons.folder_open
-                                            : Icons.music_note_outlined,
-                                        size: 20,
-                                        color: selIcon,
+                                    decoration: BoxDecoration(
+                                      // Почти прямоугольник: владелец просил,
+                                      // чтобы карточка звука читалась
+                                      // «прямоугольничком», а не пилюлей-
+                                      // капсулой. Радиус только смягчает углы.
+                                      borderRadius: BorderRadius.circular(9),
+                                      // Плоская монотонная заливка: без
+                                      // градиента и без свечения, никакого
+                                      // «отсвета» за таблеткой.
+                                      color: fill,
+                                      border: Border.all(
+                                        color: selBorder,
+                                        width: 1.5,
                                       ),
-                                      const SizedBox(height: 4),
-                                      // Вес ПОСТОЯННЫЙ (w600): метрики текста
-                                      // не меняются — кнопка не «дёргается»
-                                      // при выборе. Выбранность читается по
-                                      // заливке и обводке.
-                                      Text(
-                                        displayName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 12.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: selFg,
+                                    ),
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Icon(
+                                          isCustom
+                                              ? Icons.folder_open
+                                              : Icons.music_note_outlined,
+                                          size: 20,
+                                          color: selIcon,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(height: 4),
+                                        // Вес ПОСТОЯННЫЙ (w600): метрики текста
+                                        // не меняются — кнопка не «дёргается»
+                                        // при выборе. Выбранность читается по
+                                        // заливке и обводке.
+                                        Text(
+                                          displayName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: selFg,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
