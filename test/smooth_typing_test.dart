@@ -236,6 +236,31 @@ void main() {
     );
   });
 
+  testWidgets('гаснущая буква не уезжает вниз', (tester) async {
+    final controller = TextEditingController();
+    await tester.pumpWidget(_host(controller));
+    controller.text = 'Hello world';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+
+    final before = await _bounds(tester);
+    controller.text = 'Hello worl';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final during = await _bounds(tester);
+
+    expect(before, isNotNull);
+    expect(during, isNotNull);
+    expect(
+      during!.bottom,
+      closeTo(before!.bottom, 1.0),
+      reason:
+          'призрак рисовался от верха рамки выделения, а не от верха строки, '
+          'и буква при стирании опускалась на 4–6 px',
+    );
+    expect(during.top, closeTo(before.top, 1.0));
+  });
+
   testWidgets('наш слой рисует буквы ровно там же, где поле', (tester) async {
     // Нативный рендер (эффект выключен — поле рисует текст само).
     final nativeCtrl = TextEditingController(text: 'Wg');
