@@ -42,70 +42,86 @@ void main() {
     final key = text == 'CLASSIFIED'
         ? 'classified_badge_fade'
         : 'classified_name_fade';
-    final fade = tester.widget<FadeTransition>(find.byKey(ValueKey(key)));
-    return fade.opacity.value;
+    return tester.widget<Opacity>(find.byKey(ValueKey(key))).opacity;
   }
 
-  double shiftOf(WidgetTester tester, String text) {
-    final key = text == 'CLASSIFIED'
-        ? 'classified_badge_shift'
-        : 'classified_name_shift';
-    final slide = tester.widget<SlideTransition>(find.byKey(ValueKey(key)));
-    return slide.position.value.dy;
+  double veilCover(WidgetTester tester) {
+    final finder = find.byKey(const ValueKey('classified_veil'));
+    if (finder.evaluate().isEmpty) return 0.0;
+    final box = tester.widget<FractionallySizedBox>(finder);
+    return box.widthFactor ?? 0.0;
   }
 
-  testWidgets('имя гаснет, CLASSIFIED проявляется и ширина не скачет', (
+  void expectOnlyOneVisible(WidgetTester tester) {
+    final name = opacityOf(tester, 'Agysha');
+    final badge = opacityOf(tester, 'CLASSIFIED');
+    expect(name == 0.0 || badge == 0.0, isTrue);
+    expect(name + badge, 1.0);
+  }
+
+  testWidgets('имя уходит под полупрозрачной полосой и ширина не скачет', (
     tester,
   ) async {
     await pumpTitle(tester);
     final before = tester.getSize(find.byType(AnimatedBlurTitle));
     expect(opacityOf(tester, 'Agysha'), 1.0);
     expect(opacityOf(tester, 'CLASSIFIED'), 0.0);
-    expect(shiftOf(tester, 'Agysha'), 0.0);
-    // Бейдж ждёт «над» своей позицией и опускается в неё при появлении;
-    // при уходе он поднимается обратно.
-    expect(shiftOf(tester, 'CLASSIFIED'), lessThan(0.0));
+    expect(veilCover(tester), 0.0);
 
     await tester.tap(find.byType(AnimatedBlurTitle));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
-    expect(opacityOf(tester, 'Agysha'), lessThan(1.0));
-    // Лёгкая вертикальная передача: имя уходит вниз, бейдж опускается на
-    // своё место. Масштаба нет — это и держит глифы чёткими.
-    expect(shiftOf(tester, 'Agysha'), lessThan(0.08));
-    expect(shiftOf(tester, 'Agysha'), greaterThan(0.0));
-    expect(shiftOf(tester, 'CLASSIFIED'), lessThan(0.0));
+    // К середине полоса накрывает заголовок целиком — именно под покровом
+    // происходит смена слоя.
+    expect(veilCover(tester), greaterThan(0.9));
+    expectOnlyOneVisible(tester);
     // Никаких цветных двойников и сканлайнов от старого глитча.
     expect(find.byType(ColorFiltered), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 900));
     expect(opacityOf(tester, 'Agysha'), 0.0);
     expect(opacityOf(tester, 'CLASSIFIED'), 1.0);
-    expect(shiftOf(tester, 'Agysha'), 0.08);
-    expect(shiftOf(tester, 'CLASSIFIED'), closeTo(0.0, 0.001));
+    expect(veilCover(tester), 0.0);
     final after = tester.getSize(find.byType(AnimatedBlurTitle));
     expect(after.width, closeTo(before.width, 0.5));
   });
 
-  testWidgets('обратно имя возвращается тем же мягким движением', (
+  testWidgets('обратно имя возвращается тем же движением полосы', (
     tester,
   ) async {
     await pumpTitle(tester);
     await tester.tap(find.byType(AnimatedBlurTitle));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 900));
     expect(opacityOf(tester, 'Agysha'), 0.0);
 
     await tester.tap(find.byType(AnimatedBlurTitle));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
-    expect(opacityOf(tester, 'Agysha'), greaterThan(0.0));
-    expect(opacityOf(tester, 'Agysha'), lessThan(1.0));
+    expect(veilCover(tester), greaterThan(0.0));
+    expectOnlyOneVisible(tester);
 
-    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pump(const Duration(milliseconds: 900));
     expect(opacityOf(tester, 'Agysha'), 1.0);
     expect(opacityOf(tester, 'CLASSIFIED'), 0.0);
+    expect(veilCover(tester), 0.0);
+  });
+
+  testWidgets('частые тапы не смешивают имя и CLASSIFIED', (tester) async {
+    await pumpTitle(tester);
+    // Шесть тапов подряд в разных фазах полосы: смена цели на лету не должна
+    // оставлять два слоя видимыми одновременно.
+    for (var i = 0; i < 6; i++) {
+      await tester.tap(find.byType(AnimatedBlurTitle));
+      await tester.pump(const Duration(milliseconds: 137));
+      expectOnlyOneVisible(tester);
+    }
+    await tester.pump(const Duration(milliseconds: 900));
+    expectOnlyOneVisible(tester);
+    // Чётное число тапов из видимого имени — снова имя.
+    expect(opacityOf(tester, 'Agysha'), 1.0);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('при «убрать анимации» переключение мгновенное', (tester) async {

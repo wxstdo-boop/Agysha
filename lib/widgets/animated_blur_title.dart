@@ -17,12 +17,15 @@ import 'press_scale.dart';
 /// открывается профиль ([OnlineDot]). Новогодняя шапка Деда Мороза отсюда
 /// убрана.
 ///
-/// Имя в профиле можно сменить на лету: заголовок меняется плавно
-/// (AnimatedSwitcher — кросс-фейд с лёгким масштабом), а не подменяется кадром.
+/// Имя в профиле можно сменить на лету: заголовок меняется плавным
+/// кросс-фейдом со сдвигом, без масштаба — глифы не расплываются.
 ///
-/// Тап по заголовку прячет имя: оно мягко гаснет, а на его месте проявляется
-/// прозрачный бейдж `CLASSIFIED`. Повторный тап возвращает имя. Состояние
-/// живёт в prefs (`title_blurred`), поэтому переживает перезапуск.
+/// Тап по заголовку прячет имя: поперёк шапки плавно проходит
+/// полупрозрачная стеклянная полоса, под её полным покрытием имя сменяется
+/// бейджем `CLASSIFIED`, и полоса так же мягко уходит. Повторный тап
+/// возвращает имя. Состояние живёт в prefs (`title_blurred`), поэтому
+/// переживает перезапуск. Частые тапы не смешивают надписи: видимым всегда
+/// остаётся ровно один слой, а полоса лишь ведёт переход.
 class AnimatedBlurTitle extends StatefulWidget {
   /// Тап по кружку онлайна — открыть профиль.
   final VoidCallback? onOnlineTap;
@@ -35,11 +38,12 @@ class AnimatedBlurTitle extends StatefulWidget {
 
 class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     with SingleTickerProviderStateMixin {
+  static const Duration _veilMotion = Duration(milliseconds: 620);
+
+  /// 0 — видно имя, 1 — виден бейдж `CLASSIFIED`. Одно числовое состояние:
+  /// при частых тапах полоса просто разворачивается обратно, и два слоя
+  /// никогда не оказываются видимыми одновременно.
   late AnimationController _controller;
-  late final Animation<double> _nameOpacity;
-  late final Animation<double> _badgeOpacity;
-  late final Animation<Offset> _nameShift;
-  late final Animation<Offset> _badgeShift;
   bool _hidden = false;
 
   @override
@@ -47,78 +51,9 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     super.initState();
     _hidden = globalPrefs.getBool('title_blurred') ?? false;
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 520),
+      duration: _veilMotion,
       vsync: this,
-      value: _hidden ? 0.0 : 1.0,
-    );
-    // Оба слоя читают ОДИН контроллер напрямую: кадр обновляет только
-    // прозрачность (RenderAnimatedOpacity), без пересборки Stack и текста.
-    // Имя уходит первым и возвращается последним, поэтому две надписи не
-    // накладываются; общий конец фазы (32–44 %) даёт мягкую передачу.
-    _nameOpacity = _controller.drive(
-      TweenSequence<double>([
-        TweenSequenceItem(tween: ConstantTween<double>(0), weight: 32),
-        TweenSequenceItem(
-          tween: Tween(
-            begin: 0.0,
-            end: 1.0,
-          ).chain(CurveTween(curve: Curves.easeInOutCubic)),
-          weight: 52,
-        ),
-        TweenSequenceItem(tween: ConstantTween<double>(1), weight: 16),
-      ]),
-    );
-    _badgeOpacity = _controller.drive(
-      TweenSequence<double>([
-        TweenSequenceItem(tween: ConstantTween<double>(1), weight: 4),
-        TweenSequenceItem(
-          tween: Tween(
-            begin: 1.0,
-            end: 0.0,
-          ).chain(CurveTween(curve: Curves.easeInOutCubic)),
-          weight: 40,
-        ),
-        TweenSequenceItem(tween: ConstantTween<double>(0), weight: 56),
-      ]),
-    );
-    // Лёгкая вертикальная передача: имя поднимается с нижней позиции, бейдж
-    // уходит вверх. Смещение — доли высоты самого слоя (2–3 px), поэтому
-    // движение читается, но не выглядит «прыжком»; масштаба нет, чтобы
-    // глифы не мылились.
-    _nameShift = _controller.drive(
-      TweenSequence<Offset>([
-        TweenSequenceItem(
-          tween: ConstantTween<Offset>(const Offset(0, 0.08)),
-          weight: 32,
-        ),
-        TweenSequenceItem(
-          tween: Tween<Offset>(
-            begin: const Offset(0, 0.08),
-            end: Offset.zero,
-          ).chain(CurveTween(curve: Curves.easeOutCubic)),
-          weight: 52,
-        ),
-        TweenSequenceItem(
-          tween: ConstantTween<Offset>(Offset.zero),
-          weight: 16,
-        ),
-      ]),
-    );
-    _badgeShift = _controller.drive(
-      TweenSequence<Offset>([
-        TweenSequenceItem(tween: ConstantTween<Offset>(Offset.zero), weight: 4),
-        TweenSequenceItem(
-          tween: Tween<Offset>(
-            begin: Offset.zero,
-            end: const Offset(0, -0.14),
-          ).chain(CurveTween(curve: Curves.easeInCubic)),
-          weight: 40,
-        ),
-        TweenSequenceItem(
-          tween: ConstantTween<Offset>(const Offset(0, -0.14)),
-          weight: 56,
-        ),
-      ]),
+      value: _hidden ? 1.0 : 0.0,
     );
   }
 
@@ -133,11 +68,15 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     setState(() => _hidden = !_hidden);
     globalPrefs.setBool('title_blurred', _hidden);
     if (MotionPrefs.shouldReduceMotion) {
-      _controller.value = _hidden ? 0.0 : 1.0;
-    } else if (_hidden) {
-      _controller.reverse();
+      _controller.value = _hidden ? 1.0 : 0.0;
     } else {
-      _controller.forward();
+      // `animateTo`, а не `forward/reverse`: повторный тап меняет только
+      // цель, поэтому полоса плавно разворачивается с текущей ширины.
+      _controller.animateTo(
+        _hidden ? 1.0 : 0.0,
+        duration: _veilMotion,
+        curve: Curves.easeInOutCubic,
+      );
     }
   }
 
@@ -157,10 +96,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         onTap: _toggle,
         behavior: HitTestBehavior.opaque,
         child: _ClassifiedReveal(
-          nameOpacity: _nameOpacity,
-          badgeOpacity: _badgeOpacity,
-          nameShift: _nameShift,
-          badgeShift: _badgeShift,
+          reveal: _controller,
           visibleChild: FittedBox(
             fit: BoxFit.scaleDown,
             child: AnimatedBuilder(
@@ -209,57 +145,135 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   }
 }
 
-/// Мягкая «засекретка» вместо глитча: имя сначала гаснет, потом на его
-/// месте проявляется полупрозрачный бейдж. Обе стороны идут по одной кривой
-/// с нулевой скоростью на концах — перехода не видно как «щелчка», а две
-/// надписи не накладываются друг на друга.
+/// «Засекретка» полупрозрачной полосой: полоса растёт слева направо,
+/// полностью накрывает заголовок, под её покровом видимый слой меняется
+/// (имя ↔ бейдж), затем полоса уходит тем же движением.
 ///
-/// Имя остаётся в дереве даже скрытым: оно держит ширину шапки, иначе при
-/// уходе в CLASSIFIED заголовок схлопывался и кружок онлайна прыгал.
+/// Слои не смешиваются: в любой момент виден РОВНО один — имя при
+/// `reveal < 0.5`, бейдж при `reveal >= 0.5`; переключение происходит в
+/// середине, когда полоса уже полностью закрыла текст. Поэтому частые тапы
+/// лишь разворачивают полосу, а не показывают две надписи одновременно.
+///
+/// Оба слоя остаются в дереве: они держат ширину шапки, иначе при уходе в
+/// CLASSIFIED заголовок схлопывался бы и кружок онлайна прыгал.
 class _ClassifiedReveal extends StatelessWidget {
-  final Animation<double> nameOpacity;
-  final Animation<double> badgeOpacity;
-  final Animation<Offset> nameShift;
-  final Animation<Offset> badgeShift;
+  final Animation<double> reveal;
   final Widget visibleChild;
 
-  const _ClassifiedReveal({
-    required this.nameOpacity,
-    required this.badgeOpacity,
-    required this.nameShift,
-    required this.badgeShift,
-    required this.visibleChild,
+  const _ClassifiedReveal({required this.reveal, required this.visibleChild});
+
+  /// Доля ширины, которую закрывает полоса. На краях — 0, в середине — 1;
+  /// полка 0.44…0.56 держит полное покрытие, чтобы смена слоя была скрыта.
+  static double _cover(double value) {
+    final v = value.clamp(0.0, 1.0);
+    final progress = v <= 0.5 ? v / 0.44 : (1 - v) / 0.44;
+    return Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return AnimatedBuilder(
+      animation: reveal,
+      builder: (context, _) {
+        final value = reveal.value;
+        final showBadge = value >= 0.5;
+        final cover = _cover(value);
+        return Stack(
+          alignment: Alignment.centerLeft,
+          children: [
+            // Текст растрируется в СВОЁМ слое, прозрачность не перерисовывает
+            // глифы. Невидимый слой остаётся ради стабильной ширины.
+            Opacity(
+              key: const ValueKey('classified_name_fade'),
+              opacity: showBadge ? 0.0 : 1.0,
+              child: RepaintBoundary(child: visibleChild),
+            ),
+            Opacity(
+              key: const ValueKey('classified_badge_fade'),
+              opacity: showBadge ? 1.0 : 0.0,
+              child: const RepaintBoundary(
+                child: IgnorePointer(child: _ClassifiedBadge()),
+              ),
+            ),
+            if (cover > 0.004)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      key: const ValueKey('classified_veil'),
+                      widthFactor: cover,
+                      heightFactor: 1,
+                      child: _ClassifiedVeil(
+                        base: cs.surfaceContainerHighest,
+                        accent: BrandColors.red,
+                        outline: cs.outlineVariant,
+                        dark: dark,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Полупрозрачная «стеклянная» полоса поверх заголовка. Без `BackdropFilter`
+/// и размытия: они пересобирают слой каждый кадр и мигают под анимацией.
+/// Тот же вид даёт градиент с тонкой кромкой и световым краем.
+class _ClassifiedVeil extends StatelessWidget {
+  final Color base;
+  final Color accent;
+  final Color outline;
+  final bool dark;
+
+  const _ClassifiedVeil({
+    required this.base,
+    required this.accent,
+    required this.outline,
+    required this.dark,
   });
 
   @override
   Widget build(BuildContext context) {
     return Stack(
-      alignment: Alignment.centerLeft,
+      fit: StackFit.expand,
       children: [
-        // Текст растрируется в СВОЁМ слое и только один раз: прозрачность
-        // гасит готовый растр, а не перерисовывает глифы каждый кадр.
-        // Сдвиг не масштабирует буквы — растр лишь переносится на 2–3 px,
-        // поэтому глифы остаются чёткими.
-        SlideTransition(
-          key: const ValueKey('classified_name_shift'),
-          position: nameShift,
-          child: FadeTransition(
-            key: const ValueKey('classified_name_fade'),
-            opacity: nameOpacity,
-            child: RepaintBoundary(child: visibleChild),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                base.withValues(alpha: dark ? 0.56 : 0.70),
+                accent.withValues(alpha: dark ? 0.18 : 0.13),
+                base.withValues(alpha: dark ? 0.62 : 0.76),
+              ],
+              stops: const [0.0, 0.56, 1.0],
+            ),
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(
+              color: outline.withValues(alpha: dark ? 0.44 : 0.58),
+              width: 0.7,
+            ),
           ),
         ),
-        // Бейдж живёт в дереве всегда (при нулевой прозрачности) — он
-        // держит ширину будущего состояния. Иначе у короткого имени шапка
-        // на переходе расширялась бы под бейдж и кружок онлайна прыгал.
-        SlideTransition(
-          key: const ValueKey('classified_badge_shift'),
-          position: badgeShift,
-          child: FadeTransition(
-            key: const ValueKey('classified_badge_fade'),
-            opacity: badgeOpacity,
-            child: const RepaintBoundary(
-              child: IgnorePointer(child: _ClassifiedBadge()),
+        // Световой край ведёт полосу: он чуть ярче подложки и читается
+        // движущейся кромкой, а не второй рамкой.
+        Align(
+          alignment: Alignment.centerRight,
+          child: Container(
+            width: 1.2,
+            margin: const EdgeInsets.symmetric(vertical: 2.5),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: dark ? 0.40 : 0.30),
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
         ),

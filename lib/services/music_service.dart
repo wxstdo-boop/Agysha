@@ -52,7 +52,10 @@ class MusicService extends ChangeNotifier {
       }
       // Возобновили из шторки после нашей паузы — уровень остался в нуле,
       // поэтому возвращаем громкость фейдом, иначе трек играл бы молча.
-      if (playing && _level <= 0.01) {
+      // Во время `_starting` фейд-ин уже ведёт `play()`: второй `_ramp`
+      // отменял его таймер, и `play()` навсегда ждал незавершённый фьючерс —
+      // после этого пауза не срабатывала вовсе.
+      if (playing && !_starting && _level <= 0.01) {
         unawaited(_ramp(0, 1, over: _fadeIn));
       }
     });
@@ -65,6 +68,7 @@ class MusicService extends ChangeNotifier {
       }
     });
     _player.errorStream.listen((_) {
+      _playGen++;
       _starting = false;
       _playing = false;
       notifyListeners();
@@ -118,6 +122,10 @@ class MusicService extends ChangeNotifier {
   /// `playing: false` от плеера нельзя показывать как паузу.
   bool _starting = false;
 
+  /// Поколение запуска: пауза/стоп во время загрузки источника отменяют
+  /// запоздавший `play()`, иначе трек зазвучал бы уже после нажатия «пауза».
+  int _playGen = 0;
+
   String? _path;
 
   /// Режим очереди: как вести себя после завершения текущего трека.
@@ -144,6 +152,11 @@ class MusicService extends ChangeNotifier {
   bool _pendingQueueRefresh = false;
 
   Timer? _fadeTimer;
+
+  /// Ожидание текущего фейда. Новый фейд обязан завершить старое `false`,
+  /// иначе `await _ramp(...)` в `play()` навсегда остаётся висеть и
+  /// `_starting` не сбрасывается — пауза после этого не работает.
+  Completer<bool>? _fadeDone;
 
   /// Поколение фейдов: старый таймер, увидев чужое поколение, тихо выходит,
   /// иначе два фейда дрались бы за громкость.
@@ -319,6 +332,7 @@ class MusicService extends ChangeNotifier {
   Future<bool> play(String path) async {
     final file = File(path);
     if (!file.existsSync() || file.lengthSync() == 0) return false;
+    final gen = ++_playGen;
     // Состояние и иконка меняются СРАЗУ, фейд идёт следом — тап по «плей»
     // отзывается мгновенно, а не через полсекунды.
     _playing = true;
@@ -341,52 +355,64 @@ class MusicService extends ChangeNotifier {
     }
     try {
       await _ensureSource(path);
+      if (gen != _playGen || !_playing) return false;
       // Режим очереди применяем ПЕРЕД стартом: если он менялся, пока
       // источник ещё не был загружен, `_applyLoopMode` тогда молчал, и
       // плеер оставался в чужом режиме — на кнопке «повтор одного», а
       // играло очередями.
       await _applyLoopMode();
+      if (gen != _playGen || !_playing) return false;
       _level = 0;
       await _player.setVolume(0);
+      if (gen != _playGen || !_playing) return false;
       unawaited(_player.play());
       await _ramp(0, 1, over: _fadeIn);
-      return true;
+      return gen == _playGen && _playing;
     } catch (_) {
-      _playing = false;
-      notifyListeners();
+      if (gen == _playGen) {
+        _playing = false;
+        notifyListeners();
+      }
       return false;
     } finally {
-      _starting = false;
+      if (gen == _playGen) _starting = false;
     }
   }
 
   /// Переключить воспроизведение для трека по пути.
   Future<bool> toggle(String path) async {
-    // Первый тап уже запускает загрузку источника. Повторный тап по тому же
-    // треку в это окно НЕ должен превращаться в «паузу»: человек не успевал
-    // услышать звук и жал ещё раз — получалось «надо нажать дважды».
-    if (_starting && _path == path) return true;
+    // Тап во время запуска — это осознанная «пауза»: отменяем запоздавший
+    // play и гасим звук. Иначе первый тап после старта пропадал вхолостую и
+    // человеку приходилось жать ещё раз.
+    if (_starting && _path == path) {
+      await pause();
+      return true;
+    }
     if (_playing && _path == path) {
       await pause();
       return true;
     }
     // Тот же трек, но на паузе — продолжаем с места, без перезагрузки.
     if (!_playing && _path == path && _player.audioSource != null) {
+      final gen = ++_playGen;
       _playing = true;
       _starting = true;
       notifyListeners();
       try {
         _level = 0;
         await _player.setVolume(0);
+        if (gen != _playGen || !_playing) return false;
         unawaited(_player.play());
         await _ramp(0, 1, over: _fadeIn);
-        return true;
+        return gen == _playGen && _playing;
       } catch (_) {
-        _playing = false;
-        notifyListeners();
+        if (gen == _playGen) {
+          _playing = false;
+          notifyListeners();
+        }
         return false;
       } finally {
-        _starting = false;
+        if (gen == _playGen) _starting = false;
       }
     }
     return play(path);
@@ -395,6 +421,9 @@ class MusicService extends ChangeNotifier {
   /// Пауза без потери позиции: громкость мягко уходит в ноль, и только потом
   /// плеер встаёт на паузу. Повторный [toggle] продолжит с того же места.
   Future<void> pause() async {
+    // Отменяем запоздавший запуск: если источник ещё грузился, `play()`
+    // увидит чужое поколение и не начнёт трек после паузы.
+    _playGen++;
     _starting = false;
     _playing = false;
     notifyListeners();
@@ -421,6 +450,7 @@ class MusicService extends ChangeNotifier {
   /// треку), а остановка должна стереть его вместе с плеером: иначе в
   /// шторке висит трек, которого уже нет ни в подборке, ни на диске.
   Future<void> stop() async {
+    _playGen++;
     _starting = false;
     _playing = false;
     _path = null;
@@ -620,6 +650,12 @@ class MusicService extends ChangeNotifier {
   /// звук гас, а трек продолжал играть, и уведомление оставалось «играющим».
   Future<bool> _ramp(double from, double to, {required Duration over}) async {
     _fadeTimer?.cancel();
+    // Отменённый фейд обязан ответить `false`: иначе его `await` висит
+    // вечно. Так `play()` не застревает на середине и `_starting`
+    // сбрасывается — пауза остаётся доступной.
+    final previous = _fadeDone;
+    if (previous != null && !previous.isCompleted) previous.complete(false);
+    _fadeDone = null;
     final gen = ++_rampGen;
     final start = from.clamp(0.0, 1.0);
     final target = to.clamp(0.0, 1.0);
@@ -634,10 +670,12 @@ class MusicService extends ChangeNotifier {
     final stepMs = (over.inMilliseconds / steps).round().clamp(1, 1000);
     var i = 0;
     final done = Completer<bool>();
+    _fadeDone = done;
     _fadeTimer = Timer.periodic(Duration(milliseconds: stepMs), (t) async {
       if (gen != _rampGen) {
         t.cancel();
         if (!done.isCompleted) done.complete(false);
+        if (identical(_fadeDone, done)) _fadeDone = null;
         return;
       }
       i++;
@@ -648,7 +686,9 @@ class MusicService extends ChangeNotifier {
       } catch (_) {}
       if (i >= steps) {
         t.cancel();
+        _level = target;
         if (!done.isCompleted) done.complete(true);
+        if (identical(_fadeDone, done)) _fadeDone = null;
       }
     });
     return done.future;
