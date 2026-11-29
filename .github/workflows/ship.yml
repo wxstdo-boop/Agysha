@@ -46,6 +46,13 @@ on:
           - 'false'
           - 'true'
         default: 'false'
+      impeller:
+        description: 'Движок: true — Impeller, false — Skia (A/B на устройстве)'
+        type: choice
+        options:
+          - 'true'
+          - 'false'
+        default: 'true'
   push:
     branches: [main]
     paths:
@@ -349,4 +356,5 @@ jobs:
       # с одной таблицей SHA-256 — «Что нового» показывал пустые пункты.
       notes: ${{ needs.bump.outputs.notes }}
       dry_run: ${{ inputs.dry_run }}
+      impeller: ${{ inputs.impeller == 'false' && 'false' || 'true' }}
     secrets: inherit

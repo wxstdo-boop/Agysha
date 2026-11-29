@@ -18,7 +18,12 @@ void main() {
       isFalse,
       reason: 'константа 16.6 мс врёт на 120 Гц',
     );
-    expect(probe.contains('static double get budgetMs => _budget;'), isTrue);
+    // Бюджет обязан считаться в момент чтения: кэш оставлял на панели
+    // бюджет старта 8.3 мс рядом с темпом 20 мс.
+    expect(
+      probe.contains('static double get budgetMs => _computeBudget();'),
+      isTrue,
+    );
     expect(
       probe.contains('1000.0 / hz'),
       isTrue,
@@ -45,7 +50,9 @@ void main() {
       reason: 'наклон не должен зависеть от режима оптимизации',
     );
     expect(
-      press.contains('if (!widget.enableTilt || MotionPrefs.shouldReduceMotion)'),
+      press.contains(
+        'if (!widget.enableTilt || MotionPrefs.shouldReduceMotion)',
+      ),
       isTrue,
       reason: 'выключает наклон только системное «уменьшение движения»',
     );

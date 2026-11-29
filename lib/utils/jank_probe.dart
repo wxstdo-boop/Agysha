@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:ui' show FramePhase, FrameTiming;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../services/display_mode.dart';
 
 /// Сводка замера кадров: по ней видно, ЧТО тормозит — Dart или растровка.
 ///
@@ -88,9 +88,7 @@ class JankProbe {
   /// петли никогда не уступали дорогу ([ambientBackoff] оставался 1).
   /// Отсюда и «иногда норм, иногда лагает»: телефон сам переключает
   /// частоту, а бюджет замера был всегда 60-герцовый.
-  static double get budgetMs => _budget;
-  static double _budget = _fallbackBudgetMs;
-  static int _budgetTick = 0;
+  static double get budgetMs => _computeBudget();
 
   /// Сглаженный интервал между кадрами и время предыдущего кадра.
   ///
@@ -151,7 +149,7 @@ class JankProbe {
   /// миллисекунд уже тесно, на 60 Гц — половина кадра. Порог начинается с
   /// 62% бюджета (обычная жизнь), единица — на 172% бюджета (кадр не влез).
   static double get pressure {
-    final b = _budget;
+    final b = budgetMs;
     final over = _load - b * 0.62;
     if (over <= 0) return 0;
     return (over / (b * 1.10)).clamp(0.0, 1.0);
@@ -227,13 +225,19 @@ class JankProbe {
     _worstLabel = '';
     _worstRaster = 0;
     _load = 0;
-    _budgetTick = 0;
     _intervalMs = 0;
     _prevTsUs = 0;
-    _budget = _computeBudget();
   }
 
+  /// Частота, под которую считаем бюджет кадра.
+  ///
+  /// Сначала — фактический режим окна из платформы ([DisplayMode.windowRate]):
+  /// `Displays.refreshRate` в Dart на адаптивных панелях отдаёт НОМИНАЛ
+  /// (120), и бюджет 8.3 мс объявлял тормозами нормальные кадры 60-герцового
+  /// режима («45 % кадров сверх бюджета» на ровном экране).
   static double get _refreshRate {
+    final native = DisplayMode.windowRate;
+    if (native > 1) return native;
     try {
       final displays = WidgetsBinding.instance.platformDispatcher.displays;
       if (displays.isEmpty) return 60;
@@ -243,17 +247,16 @@ class JankProbe {
     }
   }
 
-  /// Бюджет кадра: не строже ни заявленной частоты экрана, ни фактического
-  /// темпа приходящих кадров.
+  /// Бюджет кадра — ровно один интервал панели.
+  ///
+  /// Раньше сюда подмешивался фактический темп кадров (`max(byHz, interval)`):
+  /// приложение, отдающее 50 fps, само себе поднимало планку до 20 мс и
+  /// объявляло «всё в порядке». Темп теперь показывается отдельной строкой, а
+  /// бюджет остаётся тем, чего требует экран.
   static double _computeBudget() {
     final hz = _refreshRate;
-    final byHz = hz > 1
-        ? (1000.0 / hz).clamp(6.0, 20.0).toDouble()
-        : _fallbackBudgetMs;
-    if (_intervalMs > 0.5 && _intervalMs < 20.5) {
-      return math.max(byHz, _intervalMs.clamp(6.0, 20.0).toDouble());
-    }
-    return byHz;
+    if (hz <= 1) return _fallbackBudgetMs;
+    return (1000.0 / hz).clamp(6.0, 34.0).toDouble();
   }
 
   static JankSummary get summary {
@@ -296,7 +299,7 @@ class JankProbe {
           'макс ${s.rasterMax.toStringAsFixed(1)} мс',
       'вердикт: ${s.rasterBound ? 'GPU (растровка)' : 'Dart (сборка)'}',
       'темп: ${_intervalMs < 0.5 ? '—' : '${_intervalMs.toStringAsFixed(1)} мс '
-          '(≈${(1000 / _intervalMs).round()} fps)'} · '
+                    '(≈${(1000 / _intervalMs).round()} fps)'} · '
           'бюджет ${budgetMs.toStringAsFixed(1)} мс',
       'тормоз из-за: сборка $_jankBuild · растровка $_jankRaster',
       if (s.worstLabel.isNotEmpty)
@@ -313,9 +316,10 @@ class JankProbe {
   }
 
   static void _onTimings(List<FrameTiming> timings) {
-    // Бюджет пересчитываем раз в ~30 кадров: экран сам меняет частоту
-    // (60 в покое, 120 при касании), а `displays` дёргать каждый кадр незачем.
-    if (_budgetTick++ % 30 == 0) _budget = _computeBudget();
+    // Бюджет считается по требованию (см. [budgetMs]): раньше он кэшировался
+    // и панель показывала бюджет старта (8.3 мс) рядом с темпом 20 мс — числа
+    // противоречили друг другу.
+
     for (final t in timings) {
       // Интервал между кадрами — только по подряд идущим кадрам: пауза в
       // простое (экран не перерисовывается) не должна раздувать бюджет.
@@ -410,9 +414,7 @@ class JankProbe {
       if (ext == null) return null;
       final dir = Directory('${ext.path}${Platform.pathSeparator}perf');
       if (!await dir.exists()) await dir.create(recursive: true);
-      final file = File(
-        '${dir.path}${Platform.pathSeparator}agysha_jank.txt',
-      );
+      final file = File('${dir.path}${Platform.pathSeparator}agysha_jank.txt');
       // Новый замер = новый файл: иначе старые кадры смешиваются с новыми и
       // цифры врут после каждой пересборки.
       if (await file.exists()) await file.delete();

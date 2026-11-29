@@ -42,6 +42,16 @@ on:
         required: false
         type: string
         default: 'false'
+      # A/B движка отрисовки: 'false' собирает APK на Skia. Нужен, чтобы
+      # сравнить растровку Impeller и Skia на одном телефоне (Mali-G57):
+      # на нём Impeller заметно дороже на тенях/слоях, а первый кадр нового
+      # шейдера на Skia — единственный минус. Сборка подменяет только
+      # плейсхолдер манифеста, подпись и версия те же, APK встаёт поверх.
+      impeller:
+        description: 'Impeller (true) или Skia (false) — для A/B'
+        required: false
+        type: string
+        default: 'true'
 
 permissions:
   contents: write
@@ -143,6 +153,9 @@ jobs:
           grep -E '^(org.gradle.jvmargs|org.gradle.workers.max|kotlin.daemon.jvmargs)=' android/gradle.properties
 
       - name: Сборка APK (retry x3)
+        env:
+          # Плейсхолдер `enableImpeller` в build.gradle.kts читает этот env.
+          AGYSHA_IMPELLER: ${{ inputs.impeller == '' && 'true' || inputs.impeller }}
         # Один неустойчивый раннер или зависший Gradle-демон больше не
         # «глотает» релиз: до трёх попыток, каждая с чистыми выходами,
         # чтобы повтор стартал с чистого состояния. Только полный провал

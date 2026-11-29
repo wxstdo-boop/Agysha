@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../services/display_mode.dart';
 import '../utils/jank_probe.dart';
 import '../utils/perf_prefs.dart';
 import '../widgets/press_scale.dart';
@@ -29,6 +30,9 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
     super.initState();
     // Раз в секунду, а не каждый кадр: панель не должна сама себе мешать.
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      // Частоту перечитываем вместе с кадром: режим окна меняется от
+      // системы, и цифра должна быть текущей, а не с момента старта.
+      unawaited(DisplayMode.readState());
       if (mounted) setState(() {});
     });
   }
@@ -57,23 +61,18 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
 
     return Scaffold(
       backgroundColor: cs.surface,
-      appBar: AppBar(
-        title: const Text('Плавность'),
-        centerTitle: false,
-      ),
+      appBar: AppBar(title: const Text('Плавность'), centerTitle: false),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
           children: [
             _Big(
               title: 'Кадры сверх бюджета',
-              value: s.isEmpty
-                  ? '—'
-                  : '${s.jankPercent.toStringAsFixed(1)} %',
+              value: s.isEmpty ? '—' : '${s.jankPercent.toStringAsFixed(1)} %',
               hint: s.isEmpty
                   ? 'счётчик ещё не получал кадры'
                   : '${s.janky} из ${s.frames} дольше '
-                      '${budget.toStringAsFixed(1)} мс (${hz.toStringAsFixed(0)} Гц)',
+                        '${budget.toStringAsFixed(1)} мс (${hz.toStringAsFixed(0)} Гц)',
               accent: s.jankPercent == 0
                   ? cs.primary
                   : (s.jankPercent > 12 ? cs.error : cs.tertiary),
@@ -98,12 +97,27 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
             ),
             const SizedBox(height: 16),
             _Line(
+              'Частота',
+              [
+                if (DisplayMode.windowRate > 1)
+                  'окно ${DisplayMode.windowRate.toStringAsFixed(0)} Гц'
+                else
+                  'окно —',
+                if (DisplayMode.maxRate > 1)
+                  'панель ${DisplayMode.maxRate.toStringAsFixed(0)} Гц',
+                'лимит 60 Гц: '
+                    '${DisplayMode.capped ? 'применён' : 'отклонён системой'}',
+              ].join(' · '),
+              cs: cs,
+            ),
+            const SizedBox(height: 8),
+            _Line(
               'Вердикт',
               s.isEmpty
                   ? '—'
                   : (s.rasterBound
-                      ? 'GPU: пиксели (blur, тени, слои)'
-                      : 'Dart: пересборка виджетов'),
+                        ? 'GPU: пиксели (blur, тени, слои)'
+                        : 'Dart: пересборка виджетов'),
               cs: cs,
             ),
             if (s.worstLabel.isNotEmpty)
@@ -114,8 +128,9 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
               ),
             if (s.byLabel.isNotEmpty) ...[
               const SizedBox(height: 8),
-              for (final e in (s.byLabel.entries.toList()
-                ..sort((a, b) => b.value.compareTo(a.value))))
+              for (final e
+                  in (s.byLabel.entries.toList()
+                    ..sort((a, b) => b.value.compareTo(a.value))))
                 _Line('· ${e.key}', '${e.value}', cs: cs),
             ],
             const SizedBox(height: 18),
@@ -132,11 +147,7 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
                   : 'обычный',
               cs: cs,
             ),
-            _Line(
-              'Декор',
-              'ровный шаг ~60 fps',
-              cs: cs,
-            ),
+            _Line('Декор', 'ровный шаг ~60 fps', cs: cs),
             const SizedBox(height: 20),
             Row(
               children: [
@@ -158,9 +169,7 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
                     child: FilledButton.icon(
                       onPressed: _copy,
                       icon: Icon(
-                        _copied
-                            ? Icons.check_rounded
-                            : Icons.copy_rounded,
+                        _copied ? Icons.check_rounded : Icons.copy_rounded,
                         size: 18,
                       ),
                       label: Text(_copied ? 'Скопировано' : 'Скопировать'),

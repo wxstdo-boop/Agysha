@@ -19,6 +19,29 @@ import 'package:flutter/widgets.dart' show WidgetsBinding;
 ///  * «Оптимизация» держит 60 Гц принудительно;
 ///  * «разрешить высокую частоту» (уголок разработчика) отдаёт экран системе.
 /// На не-Android и при любой ошибке платформы — тихий no-op.
+/// Что платформа говорит про частоту окна прямо сейчас.
+class DisplayStats {
+  const DisplayStats({
+    required this.modeRate,
+    required this.maxRate,
+    required this.legacyRate,
+    required this.capped,
+  });
+
+  /// Частота текущего режима панели (`Display.getMode()`).
+  final double modeRate;
+
+  /// Максимальная частота панели (номинал «120 Гц» в настройках экрана).
+  final double maxRate;
+
+  /// Что отдаёт устаревший `Display.getRefreshRate()`: на адаптивных экранах
+  /// это номинал, поэтому бюджет кадра по нему считать нельзя.
+  final double legacyRate;
+
+  /// Применён ли запрошенный 60-герцовый режим.
+  final bool capped;
+}
+
 abstract final class DisplayMode {
   DisplayMode._();
 
@@ -55,6 +78,9 @@ abstract final class DisplayMode {
   /// первого кадра это закрывает и больше ничего не стоит.
   static Future<void> _applyCap(bool cap) async {
     final applied = await setRefreshCap(cap);
+    // Логируем фактические числа сразу: если прошивка предпочтение
+    // проигнорировала, в кадре останется 120 — и это видно в панели.
+    unawaited(readState());
     if (applied || _retried) return;
     _retried = true;
     try {
@@ -79,6 +105,54 @@ abstract final class DisplayMode {
   ///
   /// Возвращает true, если платформа применила предпочтение. Не бросает:
   /// прошивка может проигнорировать режим, это не повод ронять вызывающего.
+  /// Фактическая частота режима окна (Гц), как её видит платформа.
+  ///
+  /// `Displays.refreshRate` из Dart на адаптивных панелях отдаёт НОМИНАЛ
+  /// (120), даже когда окно ограничено 60 — по нему нельзя считать бюджет
+  /// кадра. Здесь живёт значение из `Display.getMode()`, обновляемое при
+  /// каждом опросе и после каждого запроса режима.
+  static double windowRate = 0;
+
+  /// Максимальная частота панели (номинал) — для строки «экран: 120 Гц».
+  static double maxRate = 0;
+
+  /// Применён ли сейчас 60-герцовый режим (по мнению платформы).
+  static bool capped = false;
+
+  /// Перечитывает фактическую частоту окна. Возвращает свежие числа или
+  /// `null`, если платформа их не отдала (не Android, ошибка канала).
+  static Future<DisplayStats?> readState() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      final raw = await _channel.invokeMapMethod<String, Object?>(
+        'displayState',
+      );
+      if (raw == null) return null;
+      final mode = _asDouble(raw['modeRate']);
+      final max = _asDouble(raw['maxRate']);
+      if (mode > 1) windowRate = mode;
+      if (max > 1) maxRate = max;
+      capped = raw['capped'] == true;
+      return DisplayStats(
+        modeRate: mode,
+        maxRate: max,
+        legacyRate: _asDouble(raw['legacyRate']),
+        capped: capped,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static double _asDouble(Object? v) => v is num ? v.toDouble() : 0;
+
+  /// Повторяет текущее решение без смены входа: систему могла вернуть панель
+  /// на 120 Гц после сворачивания приложения, и просить режим надо заново.
+  static void reapply() {
+    if (!_applied) return;
+    unawaited(_applyCap(_optimize || !_allowHighRefresh));
+  }
+
   static Future<bool> setRefreshCap(bool cap) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return false;
     try {

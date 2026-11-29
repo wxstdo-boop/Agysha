@@ -204,27 +204,79 @@ class MainActivity : AudioServiceActivity() {
      * предпочтение игнорирует — это не ошибка: приложение работает как обычно,
      * поэтому любые сбои только логируем.
      */
+    /** Режим, выбранный под 60 Гц (0 — не выбран). */
+    private var cappedModeId = 0
+
     @Suppress("DEPRECATION")
     private fun applyRefreshCap(cap: Boolean): Boolean {
         return try {
             val attrs = window.attributes
             if (!cap) {
+                cappedModeId = 0
                 attrs.preferredDisplayModeId = 0
+                attrs.preferredRefreshRate = 0f
                 window.attributes = attrs
                 return true
             }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
             val modes = windowManager.defaultDisplay.supportedModes
             if (modes.isEmpty()) return false
-            val target = modes.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }
-                ?: return false
+            val target = pickSixty(modes)
+            cappedModeId = target.modeId
             attrs.preferredDisplayModeId = target.modeId
+            // Подсказка прошивкам, которые на modeId не смотрят (Realme UI
+            // держит свою «умную» частоту и слушает только этот хинт).
+            attrs.preferredRefreshRate = target.refreshRate
             window.attributes = attrs
+            Log.i("MainActivity", "refresh cap: mode=${target.modeId} ${target.refreshRate} Hz")
             true
         } catch (t: Throwable) {
             Log.w("MainActivity", "setRefreshCap($cap) failed", t)
             false
         }
+    }
+
+    /**
+     * Режим «60 Гц и не ниже».
+     *
+     * `minByOrNull { abs(rate - 60) }` на панели с режимами 120/90/48 выбирал
+     * 48 Гц: кадр 20.8 мс вместо 16.6 — экран читался хуже, чем рваные 90 на
+     * 120 (ровно та жалоба, с которой сюда пришли). Поэтому сначала точные
+     * 60, затем ближайший СТАРШИЙ режим, и только если выше ничего нет —
+     * самый быстрый из имеющихся.
+     */
+    @Suppress("DEPRECATION")
+    private fun pickSixty(modes: Array<android.view.Display.Mode>): android.view.Display.Mode {
+        val exact = modes.filter { kotlin.math.abs(it.refreshRate - 60f) <= 0.6f }
+        if (exact.isNotEmpty()) return exact.minByOrNull { it.modeId }!!
+        val above = modes.filter { it.refreshRate > 60f }
+        if (above.isNotEmpty()) return above.minByOrNull { it.refreshRate }!!
+        return modes.maxByOrNull { it.refreshRate }!!
+    }
+
+    /**
+     * Фактическое состояние частоты окна.
+     *
+     * `Display.getMode()` — режим, в котором панель реально работает;
+     * `Display.getRefreshRate()` на адаптивных экранах возвращает номинал
+     * (120), даже когда окно ограничено 60. Без этих чисел панель «Плавность»
+     * показывала 120 и считала бюджет кадра по 8.3 мс — то есть объявляла
+     * тормозами нормальные кадры 60-герцового режима.
+     */
+    @Suppress("DEPRECATION")
+    private fun displayState(): Map<String, Any> = try {
+        val d = windowManager.defaultDisplay
+        val modeRate = d.mode?.refreshRate ?: d.refreshRate
+        val maxRate = d.supportedModes.maxOfOrNull { it.refreshRate } ?: modeRate
+        mapOf(
+            "modeRate" to modeRate.toDouble(),
+            "maxRate" to maxRate.toDouble(),
+            "legacyRate" to d.refreshRate.toDouble(),
+            "capped" to (cappedModeId != 0),
+        )
+    } catch (t: Throwable) {
+        Log.w("MainActivity", "displayState failed", t)
+        emptyMap<String, Any>()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -267,6 +319,7 @@ class MainActivity : AudioServiceActivity() {
                         val cap = call.argument<Boolean>("cap") ?: false
                         result.success(applyRefreshCap(cap))
                     }
+                    "displayState" -> result.success(displayState())
                     else -> result.notImplemented()
                 }
             }

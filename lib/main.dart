@@ -1077,6 +1077,9 @@ Future<_StartupState> _loadStartupState() async {
   DisplayMode.configure(
     allowHighRefresh: SettingsService.readAllowHighRefresh(),
   );
+  // Фактический режим окна — для панели «Плавность» и бюджета кадра: на
+  // адаптивных панелях Dart видит номинал (120) даже под ограничением 60.
+  unawaited(DisplayMode.readState());
 
   final migration = migrateFromPrefs();
   // ВЕЧНЫЙ БЕЛЫЙ ЭКРАН. Этот шаг — самый опасный из всего старта: внутри
@@ -2729,6 +2732,11 @@ class AgyshaAppState extends State<AgyshaApp>
       // разрешения, канал был заблокирован), повторяем сразу — без сети и
       // без ожидания суточной проверки.
       UpdateNotice.instance.notifyShadeFromCache();
+      // Система могла вернуть панель на номинал, пока приложение было в
+      // фоне (переключение задач, звонок). Режим просим заново и заодно
+      // перечитываем фактическую частоту окна.
+      DisplayMode.reapply();
+      unawaited(DisplayMode.readState());
       // Системный UI (файл-пикер и т.п.) закрылся — флаг сбрасываем.
       systemUiActive = false;
       // Возврат асинхронный: сперва выясняем, не пережил ли движок смахивание

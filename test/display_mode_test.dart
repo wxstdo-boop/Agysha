@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agysha/services/display_mode.dart';
+import 'package:agysha/utils/jank_probe.dart';
 
 /// Частота окна под «Оптимизацию»: канал обязан передавать флаг как есть,
 /// не падать на ошибке платформы и позволять собрать APK на Skia для A/B.
@@ -60,7 +61,7 @@ void main() {
     MethodCall? seen;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
-          seen = call;
+          if (call.method == 'setRefreshCap') seen = call;
           return true;
         });
 
@@ -80,7 +81,7 @@ void main() {
       MethodCall? seen;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-            seen = call;
+            if (call.method == 'setRefreshCap') seen = call;
             return true;
           });
 
@@ -93,6 +94,39 @@ void main() {
       expect(seen?.arguments, <String, Object?>{'cap': true});
     },
   );
+
+  test('фактический режим окна важнее номинала Dart', () async {
+    // `Displays.refreshRate` на адаптивных панелях отдаёт 120, даже когда
+    // окно ограничено 60 — по нему бюджет кадра 8.3 мс и «45 % тормозов» на
+    // ровном экране. Бюджет обязан считаться от режима ОКНА.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'displayState') {
+            return <String, Object?>{
+              'modeRate': 60.0,
+              'maxRate': 120.0,
+              'legacyRate': 120.0,
+              'capped': true,
+            };
+          }
+          return true;
+        });
+
+    final stats = await DisplayMode.readState();
+    expect(stats?.modeRate, 60.0);
+    expect(stats?.maxRate, 120.0);
+    expect(DisplayMode.capped, isTrue);
+    expect(DisplayMode.windowRate, 60.0);
+    expect(JankProbe.summary.refreshRate, 60.0);
+    expect(JankProbe.budgetMs, closeTo(16.67, 0.01));
+  });
+
+  test('без данных платформы бюджет откатывается на Dart', () async {
+    DisplayMode.windowRate = 0;
+    final hz = JankProbe.summary.refreshRate;
+    expect(hz, greaterThan(1));
+    expect(JankProbe.budgetMs, closeTo(1000 / hz, 0.01));
+  });
 
   test('манифест берёт Impeller из плейсхолдера, а не из константы', () {
     // A/B на Mali-G57: `-PenableImpeller=false` должен собирать Skia-APK.
