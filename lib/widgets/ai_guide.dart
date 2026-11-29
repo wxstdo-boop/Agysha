@@ -35,6 +35,7 @@ import 'agysha_confirm_dialog.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import '../widgets/smooth_caret.dart';
+import '../widgets/ada_tap_ripple.dart';
 import '../widgets/hot_streak_pill.dart';
 import '../widgets/inline_keyboard.dart';
 import '../utils/app_sheet_style.dart';
@@ -673,27 +674,40 @@ class _AiChatSheetState extends State<_AiChatSheet>
                         ),
                         borderRadius: BorderRadius.circular(32),
                       ),
-                      child: MediaQuery.removeViewInsets(
-                        context: context,
-                        removeBottom: true,
-                        child: ValueListenableBuilder<bool>(
-                          valueListenable: aiCollapsing,
-                          builder: (context, collapsing, child) => AnimatedScale(
-                            // Уходим в пузырь тем же движением, каким он появляется:
-                            // сжатие к правому нижнему углу + затухание.
-                            scale: collapsing ? 0.86 : 1.0,
-                            alignment: Alignment.bottomRight,
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeInCubic,
-                            child: AnimatedOpacity(
-                              opacity: collapsing ? 0.0 : 1.0,
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeInCubic,
-                              child: child,
+                      // Отклик на касание: из-под пальца расходится
+                      // полупрозрачная красная капля — «как в теме IT-шника,
+                      // но по-другому»: только круги, без пикселей и скобок.
+                      // Слой лежит ПОВЕРХ содержимого, но касание не
+                      // перехватывает, и обрезается закруглением окна.
+                      child: Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          MediaQuery.removeViewInsets(
+                            context: context,
+                            removeBottom: true,
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: aiCollapsing,
+                              builder: (context, collapsing, child) => AnimatedScale(
+                                // Уходим в пузырь тем же движением, каким он появляется:
+                                // сжатие к правому нижнему углу + затухание.
+                                scale: collapsing ? 0.86 : 1.0,
+                                alignment: Alignment.bottomRight,
+                                duration: const Duration(milliseconds: 260),
+                                curve: Curves.easeInCubic,
+                                child: AnimatedOpacity(
+                                  opacity: collapsing ? 0.0 : 1.0,
+                                  duration: const Duration(milliseconds: 200),
+                                  curve: Curves.easeInCubic,
+                                  child: child,
+                                ),
+                              ),
+                              child: _AiChatBody(key: _bodyKey),
                             ),
                           ),
-                          child: _AiChatBody(key: _bodyKey),
-                        ),
+                          // Свой слой Ады: чужие темы (IT-шник, кибер,
+                          // резидент, Новый год) в неё не попадают.
+                          const Positioned.fill(child: AdaTapRipple()),
+                        ],
                       ),
                     ),
                   ),
@@ -2898,7 +2912,10 @@ class _AiChatBodyState extends State<_AiChatBody>
           onChar: _insertChar,
           onBackspace: _backspace,
           onSpace: _space,
-          keyHeight: 56,
+          // Клавиши выше прежних 56: палец должен попадать по шляпке
+          // наверняка, а буква внутри — читаться крупно (владелец:
+          // «скукожил клавиши и уменьшил»).
+          keyHeight: 60,
         ),
       ],
     );

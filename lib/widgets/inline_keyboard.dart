@@ -1001,7 +1001,7 @@ class _KeyState extends State<_Key> {
                       child: Icon(
                         widget.icon,
                         key: ValueKey(widget.icon),
-                        size: 20,
+                        size: 22,
                         color: widget.active
                             ? Colors.white
                             : cs.onSurfaceVariant,
@@ -1021,7 +1021,7 @@ class _KeyState extends State<_Key> {
                         widget.label!,
                         key: ValueKey<String>(widget.label!),
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: widget.small ? 17 : null,
+                          fontSize: widget.small ? 19 : null,
                           fontWeight: Weights.semibold,
                           color: widget.emphasized
                               ? Colors.white
@@ -1144,9 +1144,10 @@ class _CaseGlyph extends StatelessWidget {
   Widget _glyph(String ch) => Text(
     ch,
     style: theme.textTheme.titleMedium?.copyWith(
-      // Крупнее системного titleMedium: на 46-пиксельных клавишах буква
-      // должна читаться с ходу, а не выглядеть мелкой нашлёпкой.
-      fontSize: 22,
+      // Крупнее системного titleMedium: буква занимает половину шляпки и
+      // читается с ходу. Было 22 — владелец сказал, что клавиши «скукожились
+      // и уменьшились»: вернули крупный размер, на котором он работал раньше.
+      fontSize: 28,
       // Тот же вес, что у «пробела» и «стереть»: буквы больше не выглядят
       // тоньше служебных клавиш.
       fontWeight: Weights.semibold,

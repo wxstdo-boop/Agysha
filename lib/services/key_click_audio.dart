@@ -3,65 +3,76 @@ import 'dart:typed_data';
 
 /// Синтез звука нажатия клавиши Ады (16-бит PCM моно, WAV).
 ///
-/// Свой звук вместо системного «клика»: короткий сочный «ток» — щелчок
-/// шляпки плюс мягкий деревянный призвук, без писка и без «песка».
+/// Свой звук вместо системного «клика»: мягкий тёплый «пок» — как палец
+/// по деревянной шляпке, без песка и без писка. Тёмный и ласковый, а не
+/// звонкий щелчок: высоких призвуков почти нет, низ тянется дольше.
 /// Генерируется на устройстве при первом нажатии: ассета в APK нет, вес
 /// сборки не растёт, и звук наш собственный, а не чужой системный.
 ///
-/// Три слоя:
-///  * транзиент — 3 мс шума через верхний срез: сама «шляпка» клика;
-///  * тело — две быстро гаснущие синусоиды (1180 и 2360 Гц): щелчок
-///    читается как клавиша, а не как капля;
-///  * низ — 620 Гц с более длинным хвостом: тепло и «вес» нажатия.
+/// Четыре слоя:
+///  * транзиент — 4 мс шума через НИЗКИЙ срез: глухой «тук» шляпки,
+///    а не искра на высоких;
+///  * тело — две синусоиды 392 и 588 Гц (мягкая квинта, без резкой
+///    второй гармоники): «милый» деревянный призвук;
+///  * низ — 196 Гц с длинным хвостом: тепло и вес нажатия;
+///  * подложка — 98 Гц на самой грани слышимости: глубина, которую
+///    замечаешь скорее телом, чем ухом.
 ///
-/// Атака 1,5 мс и короткий спад в конце убирают щелчок-артефакт на старте
-/// и обрыв на последней выборке.
+/// Атака 4 мс (мягкая, без «чпок» на старте) и спад последних 6 мс
+/// (без ступеньки и второго, уже железного щелчка на конце).
 Uint8List renderKeyClickWav({
   int sampleRate = 44100,
-  double seconds = 0.065,
+  double seconds = 0.095,
   double gain = 0.92,
 }) {
   final count = math.max(1, (seconds * sampleRate).round());
   final samples = Float64List(count);
   final rand = math.Random(0x4B455953);
 
-  final attack = math.max(1, (0.0015 * sampleRate).round());
-  final f1 = 2 * math.pi * 1180 / sampleRate;
-  final f2 = 2 * math.pi * 2360 / sampleRate;
-  final f3 = 2 * math.pi * 620 / sampleRate;
+  final attack = math.max(1, (0.004 * sampleRate).round());
+  final f1 = 2 * math.pi * 392 / sampleRate;
+  final f2 = 2 * math.pi * 588 / sampleRate;
+  final f3 = 2 * math.pi * 196 / sampleRate;
+  final f4 = 2 * math.pi * 98 / sampleRate;
 
-  // Срез для шумового транзиента: one-pole высоких частот.
-  final aLow = 1 - math.exp(-2 * math.pi * 2600 / sampleRate);
+  // Срез для шумового транзиента: one-pole низких частот — шум глухой,
+  // без «песка» на верхних частотах.
+  final aLow = 1 - math.exp(-2 * math.pi * 900 / sampleRate);
   double low = 0;
 
   for (var i = 0; i < count; i++) {
     final t = i / sampleRate;
-    // Огибающие: транзиент ~3 мс, тело ~16 мс, низ ~26 мс.
-    final transient = math.exp(-t / 0.003);
-    final body = math.exp(-t / 0.016);
-    final tail = math.exp(-t / 0.026);
+    // Огибающие: транзиент ~5 мс, тело ~22 мс, низ ~38 мс, подложка ~55 мс.
+    final transient = math.exp(-t / 0.005);
+    final body = math.exp(-t / 0.022);
+    final tail = math.exp(-t / 0.038);
+    final sub = math.exp(-t / 0.055);
 
     final white = rand.nextDouble() * 2 - 1;
     low += (white - low) * aLow;
-    final tick = (white - low) * transient * 0.55;
+    final tick = low * transient * 0.30;
 
     final tone =
-        math.sin(f1 * i) * body * 0.45 + math.sin(f2 * i) * body * 0.20;
-    final warm = math.sin(f3 * i) * tail * 0.30;
+        math.sin(f1 * i) * body * 0.40 + math.sin(f2 * i) * body * 0.16;
+    final warm = math.sin(f3 * i) * tail * 0.28;
+    final deep = math.sin(f4 * i) * sub * 0.12;
 
-    var s = tick + tone + warm;
-    if (i < attack) s *= i / attack;
+    var s = tick + tone + warm + deep;
+    if (i < attack) {
+      // Мягкий вход по половине косинуса: атака без щелчка.
+      s *= 0.5 - 0.5 * math.cos(math.pi * i / attack);
+    }
     samples[i] = s;
   }
 
-  // Нормировка и мягкий спад последних 3 мс: без него WAV заканчивается
+  // Нормировка и мягкий спад последних 6 мс: без него WAV заканчивается
   // ступенькой и на телефоне слышен второй, уже железный щелчок.
   var peak = 0.0001;
   for (final s in samples) {
     final a = s.abs();
     if (a > peak) peak = a;
   }
-  final fade = math.max(1, (0.003 * sampleRate).round());
+  final fade = math.max(1, (0.006 * sampleRate).round());
   for (var i = 0; i < count; i++) {
     var s = samples[i] / peak * gain;
     final left = count - 1 - i;
