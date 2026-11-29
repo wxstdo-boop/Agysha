@@ -119,6 +119,10 @@ abstract final class DisplayMode {
   /// Применён ли сейчас 60-герцовый режим (по мнению платформы).
   static bool capped = false;
 
+  /// Движок отрисовки этого APK: true — Impeller, false — Skia.
+  /// Берётся из манифеста (`EnableImpeller`), а не из константы сборки.
+  static bool impeller = true;
+
   /// Перечитывает фактическую частоту окна. Возвращает свежие числа или
   /// `null`, если платформа их не отдала (не Android, ошибка канала).
   static Future<DisplayStats?> readState() async {
@@ -133,6 +137,7 @@ abstract final class DisplayMode {
       if (mode > 1) windowRate = mode;
       if (max > 1) maxRate = max;
       capped = raw['capped'] == true;
+      if (raw['impeller'] is bool) impeller = raw['impeller'] == true;
       return DisplayStats(
         modeRate: mode,
         maxRate: max,

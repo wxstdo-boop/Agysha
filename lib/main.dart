@@ -2243,6 +2243,7 @@ class AgyshaAppState extends State<AgyshaApp>
     // кнопка не должна вернуть недоступную тему.
     if (key == NewYearThemeKeys.theme && !newYearThemeAvailable) return;
     setState(() => _themeKey = key);
+    SettingsService.activeTheme = key;
     SettingsService.saveThemeMode(key);
     // Тема перетекает сама — MaterialApp анимирует ThemeData (AnimatedTheme),
     // без своих затемнений и вспышек.
@@ -2528,6 +2529,7 @@ class AgyshaAppState extends State<AgyshaApp>
   void initState() {
     super.initState();
     _themeKey = widget.initialTheme;
+    SettingsService.activeTheme = widget.initialTheme;
     _languageCode = widget.initialLanguageCode;
     _fontFamily = widget.initialFontFamily == 'caveat' ? 'caveat' : 'ordinary';
     _itshnikVariant = ItshnikVariant.fromKey(widget.initialItshnikVariant);

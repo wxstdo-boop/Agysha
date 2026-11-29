@@ -32,15 +32,22 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         // A/B движка отрисовки без правки исходников:
-        //   flutter build apk --release -PenableImpeller=false
-        // (или AGYSHA_IMPELLER=false в окружении). По умолчанию Impeller.
-        // На Mali-G57 Impeller может проигрывать Skia — этот флаг нужен,
-        // чтобы сравнить оба движка на одном и том же APK-е и снять
-        // показания панели «Плавность».
+        //   flutter build apk --release -PenableImpeller=true
+        // (или AGYSHA_IMPELLER=true в окружении). По умолчанию — Skia.
+        //
+        // Почему Skia по умолчанию: замер на Mali-G57 дал 11–13 мс растровки
+        // на кадр там, где сборка занимает 2 мс — в том числе на экране из
+        // одних подписей. Impeller рисует кадр через offscreen-проход с MSAA
+        // (4 сэмпла на пиксель), и на бюджетном Mali это дороже, чем весь
+        // интерфейс: приложение упирается в ~58 fps даже в покое. Skia тот же
+        // кадр заливает без мультисэмплинга. Цена — компиляция нового шейдера
+        // в первом кадре экрана (разовый «толчок» вместо постоянных 13 мс).
+        // Флаг оставлен, чтобы вернуть Impeller одной строкой, если на другой
+        // GPU расклад обратный.
         manifestPlaceholders["enableImpeller"] =
             (findProperty("enableImpeller") as String?)
                 ?: System.getenv("AGYSHA_IMPELLER")
-                ?: "true"
+                ?: "false"
     }
 
     signingConfigs {

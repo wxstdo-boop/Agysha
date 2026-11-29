@@ -10,6 +10,13 @@ import 'style_options.dart';
 import '../theme/new_year_keys.dart';
 
 class SettingsService {
+  /// Тема, под которой сейчас живёт приложение (ключ из настроек).
+  ///
+  /// Нужна панели «Плавность»: разбор «11 мс растровки на пустом экране»
+  /// упирается в один вопрос — включён ли анимированный фон темы. Гадать по
+  /// снимкам экрана не надо, если панель называет тему сама.
+  static String activeTheme = '';
+
   static const _keyTheme = 'setting_theme';
   static const _keyLocale = 'setting_locale';
   static const _keyPeachDark = 'setting_peach_dark';

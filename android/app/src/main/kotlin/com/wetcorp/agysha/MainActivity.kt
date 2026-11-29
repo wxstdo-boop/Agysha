@@ -273,10 +273,24 @@ class MainActivity : AudioServiceActivity() {
             "maxRate" to maxRate.toDouble(),
             "legacyRate" to d.refreshRate.toDouble(),
             "capped" to (cappedModeId != 0),
+            "impeller" to impellerEnabled(),
         )
     } catch (t: Throwable) {
         Log.w("MainActivity", "displayState failed", t)
         emptyMap<String, Any>()
+    }
+
+    /// Движок отрисовки — из манифеста, а не из константы: A/B-сборка
+    /// отличается только плейсхолдером `enableImpeller`, и панель должна
+    /// называть тот движок, который реально в этом APK.
+    private fun impellerEnabled(): Boolean = try {
+        val info = packageManager.getApplicationInfo(
+            packageName,
+            PackageManager.GET_META_DATA,
+        )
+        info.metaData?.getBoolean("io.flutter.embedding.android.EnableImpeller", true) ?: true
+    } catch (t: Throwable) {
+        true
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

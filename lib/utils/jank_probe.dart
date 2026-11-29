@@ -17,6 +17,7 @@ import '../services/display_mode.dart';
 class JankSummary {
   const JankSummary({
     required this.frames,
+    required this.totalFrames,
     required this.janky,
     required this.buildAvg,
     required this.buildP90,
@@ -30,7 +31,13 @@ class JankSummary {
     required this.refreshRate,
   });
 
+  /// Кадров в окне замера (проценты считаются по нему, а не за весь сеанс).
   final int frames;
+
+  /// Всего кадров с момента сброса — для строки «кадров N».
+  final int totalFrames;
+
+  /// Кадры окна, не уложившиеся в бюджет.
   final int janky;
   final double buildAvg;
   final double buildP90;
@@ -105,9 +112,6 @@ class JankProbe {
   static const int _window = 900;
 
   static int _frames = 0;
-  static int _janky = 0;
-  static int _jankBuild = 0;
-  static int _jankRaster = 0;
 
   /// Последние тормознувшие кадры — построчно, для копирования в буфер.
   ///
@@ -123,6 +127,17 @@ class JankProbe {
   static double _rasterMax = 0;
   static final List<double> _buildWindow = <double>[];
   static final List<double> _rasterWindow = <double>[];
+
+  /// Признаки «не влез в бюджет» по кадрам ОКНА.
+  ///
+  /// Доля тормознувших считалась за весь сеанс: после моей правки бюджета
+  /// (раньше он был 8.3 мс по номиналу панели) в ней оставались все кадры до
+  /// неё, и панель показывала «64.9 %» рядом со средним растром 11 мс при
+  /// бюджете 16.7 — числа противоречили друг другу. Проценты теперь идут по
+  /// тому же окну, что и средние, а общее число кадров показывается отдельно.
+  static final List<bool> _lateWindow = <bool>[];
+  static final List<bool> _lateBuildWindow = <bool>[];
+  static final List<bool> _lateRasterWindow = <bool>[];
   static final Map<String, int> _jankByLabel = <String, int>{};
   static String _worstLabel = '';
   static double _worstRaster = 0;
@@ -211,9 +226,9 @@ class JankProbe {
 
   static void reset() {
     _frames = 0;
-    _janky = 0;
-    _jankBuild = 0;
-    _jankRaster = 0;
+    _lateWindow.clear();
+    _lateBuildWindow.clear();
+    _lateRasterWindow.clear();
     _recent.clear();
     _buildSum = 0;
     _rasterSum = 0;
@@ -253,6 +268,14 @@ class JankProbe {
   /// приложение, отдающее 50 fps, само себе поднимало планку до 20 мс и
   /// объявляло «всё в порядке». Темп теперь показывается отдельной строкой, а
   /// бюджет остаётся тем, чего требует экран.
+  static int _countLate(List<bool> window) {
+    var n = 0;
+    for (final v in window) {
+      if (v) n++;
+    }
+    return n;
+  }
+
   static double _computeBudget() {
     final hz = _refreshRate;
     if (hz <= 1) return _fallbackBudgetMs;
@@ -264,9 +287,15 @@ class JankProbe {
     final raster = List<double>.of(_rasterWindow)..sort();
     double p90(List<double> v) =>
         v.isEmpty ? 0 : v[(v.length * 0.9).floor().clamp(0, v.length - 1)];
+    final winLen = _lateWindow.length;
+    var winLate = 0;
+    for (final v in _lateWindow) {
+      if (v) winLate++;
+    }
     return JankSummary(
-      frames: _frames,
-      janky: _janky,
+      frames: winLen,
+      totalFrames: _frames,
+      janky: winLate,
       buildAvg: _frames == 0 ? 0 : _buildSum / _frames,
       buildP90: p90(build),
       buildMax: _buildMax,
@@ -289,7 +318,7 @@ class JankProbe {
     final lines = <String>[
       'Agysha · плавность',
       'экран: ${s.refreshRate.toStringAsFixed(0)} Гц, '
-          'кадров ${s.frames}, тормознуло ${s.janky} '
+          'кадров ${s.totalFrames} (окно ${s.frames}), тормознуло ${s.janky} '
           '(${s.jankPercent.toStringAsFixed(1)}%)',
       'сборка: ср ${s.buildAvg.toStringAsFixed(1)} · '
           'p90 ${s.buildP90.toStringAsFixed(1)} · '
@@ -301,7 +330,8 @@ class JankProbe {
       'темп: ${_intervalMs < 0.5 ? '—' : '${_intervalMs.toStringAsFixed(1)} мс '
                     '(≈${(1000 / _intervalMs).round()} fps)'} · '
           'бюджет ${budgetMs.toStringAsFixed(1)} мс',
-      'тормоз из-за: сборка $_jankBuild · растровка $_jankRaster',
+      'тормоз из-за: сборка ${_countLate(_lateBuildWindow)} · '
+          'растровка ${_countLate(_lateRasterWindow)}',
       if (s.worstLabel.isNotEmpty)
         'худший кадр: ${s.worstLabel} '
             '${s.worstRaster.toStringAsFixed(1)} мс',
@@ -343,13 +373,17 @@ class JankProbe {
       if (raster > _rasterMax) _rasterMax = raster;
       _push(_buildWindow, build);
       _push(_rasterWindow, raster);
-      if (build < budgetMs && raster < budgetMs) continue;
-      _janky++;
-      if (build >= budgetMs) {
-        _jankBuild++;
-      } else {
-        _jankRaster++;
+      final lateBuild = build >= budgetMs;
+      final lateRaster = !lateBuild && raster >= budgetMs;
+      _lateWindow.add(lateBuild || lateRaster);
+      _lateBuildWindow.add(lateBuild);
+      _lateRasterWindow.add(lateRaster);
+      if (_lateWindow.length > _window) {
+        _lateWindow.removeAt(0);
+        _lateBuildWindow.removeAt(0);
+        _lateRasterWindow.removeAt(0);
       }
+      if (!lateBuild && !lateRaster) continue;
       _recent.add(
         '$_label build=${build.toStringAsFixed(1)} '
         'raster=${raster.toStringAsFixed(1)}',

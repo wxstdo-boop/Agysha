@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../services/display_mode.dart';
+import '../services/settings_service.dart';
 import '../utils/jank_probe.dart';
 import '../utils/perf_prefs.dart';
 import '../widgets/press_scale.dart';
@@ -71,7 +72,7 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
               value: s.isEmpty ? '—' : '${s.jankPercent.toStringAsFixed(1)} %',
               hint: s.isEmpty
                   ? 'счётчик ещё не получал кадры'
-                  : '${s.janky} из ${s.frames} дольше '
+                  : '${s.janky} из ${s.frames} за последние кадры · дольше '
                         '${budget.toStringAsFixed(1)} мс (${hz.toStringAsFixed(0)} Гц)',
               accent: s.jankPercent == 0
                   ? cs.primary
@@ -112,6 +113,13 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
             ),
             const SizedBox(height: 8),
             _Line(
+              'Движок',
+              '${DisplayMode.impeller ? 'Impeller' : 'Skia'} · тема '
+                  '${SettingsService.activeTheme.isEmpty ? '—' : SettingsService.activeTheme}',
+              cs: cs,
+            ),
+            const SizedBox(height: 8),
+            _Line(
               'Вердикт',
               s.isEmpty
                   ? '—'
@@ -147,7 +155,7 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
                   : 'обычный',
               cs: cs,
             ),
-            _Line('Декор', 'ровный шаг ~60 fps', cs: cs),
+            _Line('Декор', 'ровный шаг ~30 fps', cs: cs),
             const SizedBox(height: 20),
             Row(
               children: [
