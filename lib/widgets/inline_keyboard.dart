@@ -45,14 +45,6 @@ class InlineKeyboard extends StatefulWidget {
   /// Если не задана, панель выглядит как раньше — без ручки.
   final VoidCallback? onCollapse;
 
-  /// Палец ведёт ручку: dy > 0 — вниз (свернуть), dy < 0 — вверх (раскрыть).
-  /// Высоту панели меняет полка ([InlineKeyboardShelf]) — одна общая кривая
-  /// на все случаи, поэтому панель не «натягивается» и не спорит сама с собой.
-  final ValueChanged<double>? onPull;
-
-  /// Ручку отпустили — полка решает, доехать вниз или вернуться.
-  final VoidCallback? onPullEnd;
-
   /// Высота одной клавиши.
   final double keyHeight;
 
@@ -65,9 +57,7 @@ class InlineKeyboard extends StatefulWidget {
     this.onAction,
     this.actionEmphasized = true,
     this.onCollapse,
-    this.onPull,
-    this.onPullEnd,
-    this.keyHeight = 56,
+    this.keyHeight = 46,
   });
 
   @override
@@ -89,13 +79,70 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     curve: Curves.easeInOutCubic,
   );
 
+  /// Сколько панель уехала вниз за ручку. Пока палец ведёт ручку, панель
+  /// идёт за ним кадр в кадр; отпустил — доезжает либо обратно, либо вниз.
+  double _drag = 0;
+
+  /// До этой величины тянем — панель возвращается; дальше — уезжает.
+  static const double _collapseThreshold = 34;
+
+  /// Куда панель уезжает при сворачивании: чуть ниже собственной высоты.
+  static const double _offscreen = 160;
+
+  bool _closing = false;
+  double _settleFrom = 0;
+  double _settleTarget = 0;
+  late final AnimationController _settleAnim =
+      AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 180),
+        )
+        ..addListener(() {
+          final t = Curves.easeOutCubic.transform(_settleAnim.value);
+          setState(
+            () => _drag = _settleFrom + (_settleTarget - _settleFrom) * t,
+          );
+        })
+        ..addStatusListener((status) {
+          if (status != AnimationStatus.completed || !_closing) return;
+          _closing = false;
+          widget.onCollapse?.call();
+        });
+
   @override
   void dispose() {
     _caseAnim.dispose();
+    _settleAnim.dispose();
     super.dispose();
   }
 
-  void _onHandleTap() => widget.onCollapse?.call();
+  /// Ручка под пальцем: панель идёт за ним, без рывков и «догоняний».
+  void _onHandleDrag(double dy) {
+    if (_settleAnim.isAnimating) _settleAnim.stop();
+    setState(() => _drag = (_drag + dy).clamp(0.0, _offscreen));
+  }
+
+  /// Отпустили ручку: короткий доезд — вниз и закрыть либо назад на место.
+  void _onHandleRelease() {
+    if (_drag > _collapseThreshold) {
+      _closing = true;
+      _settleTo(_offscreen);
+    } else {
+      _closing = false;
+      _settleTo(0);
+    }
+  }
+
+  void _onHandleTap() {
+    _closing = true;
+    _settleTo(_offscreen);
+  }
+
+  void _settleTo(double target) {
+    _settleFrom = _drag;
+    _settleTarget = target;
+    _settleAnim.forward(from: 0);
+  }
 
   void _setShift(bool on) {
     setState(() => _shift = on);
@@ -263,11 +310,11 @@ class _InlineKeyboardState extends State<InlineKeyboard>
             _CollapseHandle(
               theme: theme,
               onTap: _onHandleTap,
-              onDrag: widget.onPull ?? (_) {},
-              onRelease: widget.onPullEnd ?? () {},
+              onDrag: _onHandleDrag,
+              onRelease: _onHandleRelease,
             ),
           _row(theme, _digits, widget.keyHeight),
-          const SizedBox(height: 3),
+          const SizedBox(height: 6),
           // Смена раскладки — чистый кросс-фейд БЕЗ сдвига. Раньше новые
           // буквы въезжали снизу, а старые уезжали: полкадра на экране жили
           // два ряда со смещением, и набор читался как «буквы дёргаются и
@@ -280,7 +327,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
           // высота убирает сам источник смещения: переключение теперь
           // кросс-фейд на месте, панель не меняет размер ни на пиксель.
           SizedBox(
-            height: 3 * (widget.keyHeight + 2) + 10,
+            height: 3 * (widget.keyHeight + 2) + 16,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 210),
               switchInCurve: Curves.easeOutCubic,
@@ -310,7 +357,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
               ),
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
@@ -319,21 +366,21 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                   theme: theme,
                   label: _layout.badge,
                   height: widget.keyHeight,
-                  sidePad: 1.1,
                   onTap: _cycleLayout,
                 ),
               ),
+              const SizedBox(width: 2),
               Expanded(
                 flex: 1,
                 child: _Key(
                   theme: theme,
                   label: ',',
                   height: widget.keyHeight,
-                  sidePad: 1.1,
                   small: true,
                   onTap: () => widget.onChar(','),
                 ),
               ),
+              const SizedBox(width: 2),
               Expanded(
                 // Кнопка-действие отъедает часть строки у пробела: так она
                 // заметная, но не отдельная «полка» под клавиатурой.
@@ -342,28 +389,27 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                   theme: theme,
                   label: 'пробел',
                   height: widget.keyHeight,
-                  sidePad: 1.1,
                   onTap: widget.onSpace,
                 ),
               ),
+              const SizedBox(width: 2),
               Expanded(
                 flex: 1,
                 child: _Key(
                   theme: theme,
                   label: '.',
                   height: widget.keyHeight,
-                  sidePad: 1.1,
                   small: true,
                   onTap: () => widget.onChar('.'),
                 ),
               ),
+              const SizedBox(width: 2),
               Expanded(
                 flex: 2,
                 child: _Key(
                   theme: theme,
                   icon: Icons.backspace_outlined,
                   height: widget.keyHeight,
-                  sidePad: 1.1,
                   // Возврат повторяется при удержании — как у системной
                   // клавиатуры: стереть длинное имя одним тапом было нельзя.
                   repeat: true,
@@ -371,13 +417,13 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                 ),
               ),
               if (widget.actionLabel != null) ...[
+                const SizedBox(width: 2),
                 Expanded(
                   flex: 3,
                   child: _Key(
                     theme: theme,
                     label: widget.actionLabel,
                     height: widget.keyHeight,
-                    sidePad: 1.1,
                     emphasized: widget.actionEmphasized,
                     onTap: widget.onAction ?? () {},
                   ),
@@ -388,18 +434,18 @@ class _InlineKeyboardState extends State<InlineKeyboard>
         ],
       ),
     );
-    // Панель стоит на месте: при перетаскивании ручки её высоту ведёт полка
-    // (одна кривая на высоту и прозрачность). Раньше панель ещё и уезжала
-    // вниз своим Transform — два движения спорили, и клавиатура читалась
-    // как «натянутая резинка».
-    return panel;
+    final out = 1 - (_drag / (_offscreen * 1.25)).clamp(0.0, 1.0);
+    return Opacity(
+      opacity: out,
+      child: Transform.translate(offset: Offset(0, _drag), child: panel),
+    );
   }
 
   /// Три ряда букв текущей раскладки. Символы показываются на том же числе
   /// рядов, поэтому высота панели при переключении не прыгает.
   List<Widget> _layoutRows(ThemeData theme) {
     final height = widget.keyHeight;
-    const gap = SizedBox(height: 3);
+    const gap = SizedBox(height: 6);
     switch (_layout) {
       case _KeyboardLayout.ru:
         return [
@@ -602,7 +648,7 @@ class InlineKeyboardShelf extends StatefulWidget {
     required this.onChar,
     required this.onBackspace,
     required this.onSpace,
-    this.keyHeight = 56,
+    this.keyHeight = 46,
   });
 
   @override
@@ -636,127 +682,51 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
     super.dispose();
   }
 
-  /// Высота развёрнутой панели. Нужна, чтобы палец и панель шли ОДИН К В
-  /// ОДНОМУ: полный ход ручки = высота панели, иначе на 140 px пальца
-  /// клавиатура проезжала вдвое больше и читалась как «резинка».
-  double _panelH = 300;
-  final GlobalKey _panelKey = GlobalKey();
-
-  /// Полный ход ручки в пикселях пальца: ровно высота панели, чтобы
-  /// верхняя кромка шла за пальцем один к одному.
-  double get _pullSpan => _panelH.clamp(120, 480);
-
-  void _measurePanel() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final h = _panelKey.currentContext?.size?.height;
-      // Высота нужна и счёту перетаскивания, и высоте полки, поэтому
-      // перестраиваемся — но только когда размер реально изменился
-      // (один раз на раскладку), а не на каждом кадре.
-      if (h != null && h > 60 && (h - _panelH).abs() > 0.5) {
-        setState(() => _panelH = h);
-      }
-    });
-  }
-
-  /// Палец тянет ручку: кромка панели едет за ним один в один. Кривой здесь
-  /// нет — она отставала и читалась как «упругое натяжение».
-  void _pull(double dy) {
-    if (MotionPrefs.shouldReduceMotion) return;
-    final next = (_ctrl.value - dy / _pullSpan).clamp(0.0, 1.0);
-    if (next == _ctrl.value) return;
-    // Присвоение значения само останавливает идущую анимацию.
-    _ctrl.value = next;
-  }
-
-  /// Отпустили ручку: короткий доезд до ближайшего берега и синхронизация
-  /// флага открытия с владельцем (без неё следующее перестроение листа
-  /// дёрнуло бы панель обратно).
-  void _pullEnd() {
-    if (MotionPrefs.shouldReduceMotion) return;
-    if (_ctrl.value >= 0.5) {
-      if (!widget.open) widget.onExpand();
-      _ctrl.forward();
-    } else {
-      if (widget.open) widget.onCollapse();
-      _ctrl.reverse();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    _measurePanel();
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {
-        // Без кривой: геометрия линейна по пальцу (кривая на перетаскивании
-        // отставала — «упругое натяжение»). Плавность даёт длина хода.
-        final t = _ctrl.value;
-        final panelH = _panelH;
-        final shown = panelH * t;
-        // Полка не сжимается ниже полоски-ручки: на последних пикселях хода
-        // панель уходит в ноль, а ручка остаётся на её месте.
-        final height = shown < 26 ? 26.0 : shown;
-        return SizedBox(
-          height: height,
-          child: Stack(
-            alignment: Alignment.bottomCenter,
-            children: [
-              if (t > 0.001)
-                // Панель не обрезается кромкой, а РАСТЯГИВАЕТСЯ: она
-                // отрисована в полную высоту и сжата по вертикали к низу.
-                // Верхняя кромка едет за пальцем один к одному, ряды
-                // стягиваются плавно — без жёсткого среза и без «окна»,
-                // из которого выезжает вторая ручка.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: shown,
-                  child: OverflowBox(
-                    // Даём панели её собственную высоту: иначе она получает
-                    // сжатые ограничения и Column переполняется вниз.
-                    alignment: Alignment.bottomCenter,
-                    minHeight: 0,
-                    maxHeight: double.infinity,
-                    child: Transform.scale(
-                      scaleY: t,
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-                        child: InlineKeyboard(
-                          key: _panelKey,
-                          keyHeight: widget.keyHeight,
-                          onChar: widget.onChar,
-                          onBackspace: widget.onBackspace,
-                          onSpace: widget.onSpace,
-                          onCollapse: widget.onCollapse,
-                          onPull: _pull,
-                          onPullEnd: _pullEnd,
-                        ),
+        final t = Curves.easeInOutCubic.transform(_ctrl.value);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Панель уезжает вниз: высота сжимается, а низ клавиш остаётся
+            // видимым дольше верха — как у настоящей клавиатуры.
+            if (t > 0.001)
+              ClipRect(
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: t,
+                  child: Opacity(
+                    opacity: t,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
+                      child: InlineKeyboard(
+                        keyHeight: widget.keyHeight,
+                        onChar: widget.onChar,
+                        onBackspace: widget.onBackspace,
+                        onSpace: widget.onSpace,
+                        onCollapse: widget.onCollapse,
                       ),
                     ),
                   ),
                 ),
-              if (t < 0.12)
-                // Ручка проявляется там же, куда уехала панель (у нижнего
-                // края), поэтому подмены на глазах не видно.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 26,
+              ),
+            // Ручка растёт и проявляется навстречу панели — с той же кривой,
+            // поэтому сумма высот меняется плавно, без щелчка в конце.
+            if (t < 0.999)
+              ClipRect(
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  heightFactor: 1 - t,
                   child: Opacity(
-                    opacity: ((0.12 - t) / 0.12).clamp(0.0, 1.0),
-                    child: InlineKeyboardHandle(
-                      onExpand: widget.onExpand,
-                      onPull: _pull,
-                      onPullEnd: _pullEnd,
-                    ),
+                    opacity: 1 - t,
+                    child: InlineKeyboardHandle(onExpand: widget.onExpand),
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         );
       },
     );
@@ -765,60 +735,15 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
 
 /// Узкая полоска на месте свёрнутой клавиатуры: тап возвращает панель.
 /// Живёт по тому же адресу, где была клавиатура, поэтому лист не прыгает.
-class InlineKeyboardHandle extends StatefulWidget {
+class InlineKeyboardHandle extends StatelessWidget {
   final VoidCallback onExpand;
-
-  /// Тянем ручку вверх — панель раскрывается прямо под пальцем (см. полку).
-  final ValueChanged<double>? onPull;
-  final VoidCallback? onPullEnd;
-
   final String label;
 
   const InlineKeyboardHandle({
     super.key,
     required this.onExpand,
-    this.onPull,
-    this.onPullEnd,
     this.label = 'Клавиатура',
   });
-
-  @override
-  State<InlineKeyboardHandle> createState() => _InlineKeyboardHandleState();
-}
-
-class _InlineKeyboardHandleState extends State<InlineKeyboardHandle> {
-  double _lastY = 0;
-
-  /// Суммарный ход пальца: мелкая дрожь — это тап, а не перетаскивание.
-  double _travel = 0;
-  bool _dragged = false;
-
-  void _down(PointerDownEvent e) {
-    _lastY = e.position.dy;
-    _travel = 0;
-    _dragged = false;
-    Haptics.light();
-  }
-
-  void _move(PointerMoveEvent e) {
-    final dy = e.position.dy - _lastY;
-    _lastY = e.position.dy;
-    if (dy == 0) return;
-    _travel += dy.abs();
-    // Тянем вверх — раскрываем; вниз от свёрнутой ручки тянуть некуда.
-    if (dy < 0 && _travel > 4) _dragged = true;
-    if (_dragged) widget.onPull?.call(dy);
-  }
-
-  void _up() {
-    if (_dragged) {
-      widget.onPullEnd?.call();
-    } else {
-      widget.onExpand();
-    }
-    _dragged = false;
-    _travel = 0;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -835,10 +760,8 @@ class _InlineKeyboardHandleState extends State<InlineKeyboardHandle> {
       // и уменьшения нажатия»). Сырой Listener не участвует в арене
       // жестов, поэтому pointer-up доходит всегда, даже если панель в этот
       // момент ещё доигрывает схлопывание.
-      onPointerDown: _down,
-      onPointerMove: _move,
-      onPointerUp: (_) => _up(),
-      onPointerCancel: (_) => _up(),
+      onPointerDown: (_) => Haptics.light(),
+      onPointerUp: (_) => onExpand(),
       // Та же отдача, что у клавиш: свёрнутая панель — тоже кнопка.
       child: PressScale(
         pressedScale: 0.95,
@@ -871,7 +794,7 @@ class _InlineKeyboardHandleState extends State<InlineKeyboardHandle> {
               ),
               const SizedBox(width: 8),
               Text(
-                widget.label,
+                label,
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: theme.colorScheme.onSurface,
                   fontWeight: Weights.semibold,
@@ -909,10 +832,6 @@ class _Key extends StatefulWidget {
   /// чтобы не упиралась в края.
   final bool small;
 
-  /// Боковой зазор шляпки. У нижних клавиш он шире: там раньше стояли
-  /// SizedBox-разделители, и их место палец проскакивал без отклика.
-  final double sidePad;
-
   const _Key({
     required this.theme,
     required this.height,
@@ -923,7 +842,6 @@ class _Key extends StatefulWidget {
     this.emphasized = false,
     this.active = false,
     this.small = false,
-    this.sidePad = 0.25,
   });
 
   @override
@@ -976,59 +894,50 @@ class _KeyState extends State<_Key> {
             cs.onSurface.withValues(alpha: 0.06),
             cs.surfaceContainerHighest.withValues(alpha: 0.30),
           );
-    // Зазор между шляпками — padding ВНУТРИ области нажатия: раньше он был
-    // снаружи, и между клавишами оставалась мёртвая полоска, куда палец
-    // проваливался без отклика (владелец: «нажатие иногда не попадает»).
-    return PressScale(
-      // Отдача клавиши — заметно медленнее и мягче прежних 90/180 мс:
-      // на быстром наборе клавиша «щёлкала» кадром и не читалась как
-      // вдавливание (владелец: «отдачу плавнее и медленнее надо, а то
-      // быстро»). Вход мягче, возврат ещё длиннее — палец успевает
-      // почувствовать ход, а следующая клавиша нажимается поверх.
-      pressedScale: 0.90,
-      duration: const Duration(milliseconds: 150),
-      releaseDuration: const Duration(milliseconds: 260),
-      // Наклон клавиши ВЫКЛЮЧЕН: при быстром наборе каждая шляпка
-      // поворачивалась под пальцем, и буквы на панели «дёргались и
-      // смещались». Нажатие читается чистым вдавливанием.
-      enableTilt: false,
-      // «Мокрого» блика у клавиш больше нет. Он рисовал сверху шляпки
-      // светлую полосу на 45% высоты — на 33-пиксельной клавише она
-      // накрывала саму букву (владелец: «полоской покрывает символ»).
-      // Отдача осталась вдавливанием, а сама шляпка стала шире.
-      pressOverlay: null,
-      // Каждый тап клавиши обязан отозваться: общий «страж повтора»
-      // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
-      // казалась «залипшей». Заодно страховка: если отпускание потерялось,
-      // отдача снимается сама.
-      repeatGuard: Duration.zero,
-      maxPressDuration: const Duration(milliseconds: 400),
-      // Отдачу рисует сам PressScale: `Material`+`InkWell` на каждую клавишу
-      // — лишние слои и чернильные всплески. Держим только один «блик»
-      // нажатия через `Listener` внутри PressScale, а тап отдаёт GestureDetector.
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        // Символ уходит на КАСАНИИ, а не на отпускании: GestureDetector
-        // отменял тап, стоило пальцу проехать пару пикселей, и на быстром
-        // наборе часть нажатий пропадала (владелец: «нажатие по клавишам
-        // иногда не попадает»). На клавиатуре нет жестов-соседей, поэтому
-        // срабатывание по pointer-down ничего не ломает и читается мгновенно.
-        onPointerDown: (_) {
-          Haptics.select();
-          widget.onTap();
-          _startHold();
-        },
-        onPointerUp: (_) => _stopHold(),
-        onPointerCancel: (_) => _stopHold(),
-        // AnimatedContainer: включение регистра и смена раскладки
-        // перекрашивают клавишу плавно, а не кадром — вместе с перелётом
-        // букв это одно движение. Padding — уже внутри нажатия, поэтому
-        // касание засчитывается и на самом зазоре между шляпками.
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: widget.sidePad,
-            vertical: 1,
-          ),
+    return Padding(
+      // Четверть пикселя по бокам: зазор между шляпками остаётся (их
+      // разделяет ещё и рамка), но каждая клавиша получает максимум ширины,
+      // какой даёт ряд из 11 штук. Шире — только за счёт числа клавиш в ряду.
+      padding: const EdgeInsets.symmetric(horizontal: 0.25, vertical: 1),
+      child: PressScale(
+        // Отдача клавиши — заметно медленнее и мягче прежних 90/180 мс:
+        // на быстром наборе клавиша «щёлкала» кадром и не читалась как
+        // вдавливание (владелец: «отдачу плавнее и медленнее надо, а то
+        // быстро»). Вход мягче, возврат ещё длиннее — палец успевает
+        // почувствовать ход, а следующая клавиша нажимается поверх.
+        pressedScale: 0.90,
+        duration: const Duration(milliseconds: 150),
+        releaseDuration: const Duration(milliseconds: 260),
+        // Наклон клавиши ВЫКЛЮЧЕН: при быстром наборе каждая шляпка
+        // поворачивалась под пальцем, и буквы на панели «дёргались и
+        // смещались». Нажатие читается чистым вдавливанием.
+        enableTilt: false,
+        // «Мокрого» блика у клавиш больше нет. Он рисовал сверху шляпки
+        // светлую полосу на 45% высоты — на 33-пиксельной клавише она
+        // накрывала саму букву (владелец: «полоской покрывает символ»).
+        // Отдача осталась вдавливанием, а сама шляпка стала шире.
+        pressOverlay: null,
+        // Каждый тап клавиши обязан отозваться: общий «страж повтора»
+        // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
+        // казалась «залипшей». Заодно страховка: если отпускание потерялось,
+        // отдача снимается сама.
+        repeatGuard: Duration.zero,
+        maxPressDuration: const Duration(milliseconds: 400),
+        // Отдачу рисует сам PressScale: `Material`+`InkWell` на каждую клавишу
+        // — лишние слои и чернильные всплески. Держим только один «блик»
+        // нажатия через `Listener` внутри PressScale, а тап отдаёт GestureDetector.
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Haptics.select();
+            widget.onTap();
+          },
+          onTapDown: (_) => _startHold(),
+          onTapUp: (_) => _stopHold(),
+          onTapCancel: _stopHold,
+          // AnimatedContainer: включение регистра и смена раскладки
+          // перекрашивают клавишу плавно, а не кадром — вместе с перелётом
+          // букв это одно движение.
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
@@ -1072,7 +981,7 @@ class _KeyState extends State<_Key> {
                       child: Icon(
                         widget.icon,
                         key: ValueKey(widget.icon),
-                        size: 24,
+                        size: 20,
                         color: widget.active
                             ? Colors.white
                             : cs.onSurfaceVariant,
@@ -1092,10 +1001,7 @@ class _KeyState extends State<_Key> {
                         widget.label!,
                         key: ValueKey<String>(widget.label!),
                         style: theme.textTheme.titleMedium?.copyWith(
-                          // Служебные клавиши тоже крупнее: раньше подписи
-                          // наследовали titleMedium (~16) и на высоких
-                          // клавишах выглядели приписками.
-                          fontSize: widget.small ? 20 : 22,
+                          fontSize: widget.small ? 17 : null,
                           fontWeight: Weights.semibold,
                           color: widget.emphasized
                               ? Colors.white
@@ -1138,29 +1044,26 @@ class _CaseGlyph extends StatelessWidget {
     // Геометрия и отдача ровно как у служебных клавиш: раньше буквы были
     // на 2 px выше шляпок и «отдавали» сильнее, из-за чего ряд читался
     // съехавшим вниз, а наклон под пальцем двигал сами буквы.
-    return PressScale(
-      pressedScale: 0.90,
-      duration: const Duration(milliseconds: 150),
-      releaseDuration: const Duration(milliseconds: 260),
-      enableTilt: false,
-      pressOverlay: null,
-      // Каждый тап клавиши обязан отозваться: общий «страж повтора»
-      // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
-      // казалась «залипшей». Заодно страховка: если отпускание потерялось,
-      // отдача снимается сама.
-      repeatGuard: Duration.zero,
-      maxPressDuration: const Duration(milliseconds: 400),
-      // Символ уходит на касании — как и у служебных клавиш: GestureDetector
-      // отменял тап при малейшем сдвиге пальца, и буквы «терялись».
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) {
-          Haptics.select();
-          onTap();
-        },
-        // Зазор — внутри области нажатия, а не снаружи.
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 0.25, vertical: 1),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 0.25, vertical: 1),
+      child: PressScale(
+        pressedScale: 0.90,
+        duration: const Duration(milliseconds: 150),
+        releaseDuration: const Duration(milliseconds: 260),
+        enableTilt: false,
+        pressOverlay: null,
+        // Каждый тап клавиши обязан отозваться: общий «страж повтора»
+        // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
+        // казалась «залипшей». Заодно страховка: если отпускание потерялось,
+        // отдача снимается сама.
+        repeatGuard: Duration.zero,
+        maxPressDuration: const Duration(milliseconds: 400),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            Haptics.select();
+            onTap();
+          },
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: Color.alphaBlend(
@@ -1213,9 +1116,9 @@ class _CaseGlyph extends StatelessWidget {
   Widget _glyph(String ch) => Text(
     ch,
     style: theme.textTheme.titleMedium?.copyWith(
-      // Крупнее системного titleMedium: на 56-пиксельных клавишах буква
+      // Крупнее системного titleMedium: на 46-пиксельных клавишах буква
       // должна читаться с ходу, а не выглядеть мелкой нашлёпкой.
-      fontSize: 28,
+      fontSize: 22,
       // Тот же вес, что у «пробела» и «стереть»: буквы больше не выглядят
       // тоньше служебных клавиш.
       fontWeight: Weights.semibold,
