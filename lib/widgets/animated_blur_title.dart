@@ -47,6 +47,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   /// при частых тапах буквы просто идут обратно, и два слоя никогда не
   /// оказываются видимыми одновременно.
   late AnimationController _controller;
+  late final Animation<double> _eraseAnimation;
   bool _hidden = false;
 
   @override
@@ -57,6 +58,9 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       duration: _letterMotion,
       vsync: this,
       value: _hidden ? 1.0 : 0.0,
+    );
+    _eraseAnimation = _controller.drive(
+      CurveTween(curve: const _EraseFractionCurve()),
     );
   }
 
@@ -103,7 +107,11 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         behavior: HitTestBehavior.opaque,
         child: _ClassifiedReveal(
           reveal: _controller,
-          nameBuilder: (eraseProgress) => FittedBox(
+          // Имя строится ОДИН раз на смену текста, а не в каждом кадре
+          // стирания/набора. `TypingText` и кружок сами слушают `_controller`
+          // внутри, поэтому тяжёлое дерево заголовка не пересобирается 60 раз
+          // в секунду.
+          name: FittedBox(
             fit: BoxFit.scaleDown,
             child: AnimatedBuilder(
               // Имя юзера в шапке: как только профиль сохраняет короткое имя,
@@ -122,7 +130,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
                 return _TitleWithDot(
                   text: title,
                   style: style,
-                  eraseProgress: eraseProgress,
+                  erase: _eraseAnimation,
                   onDotTap: widget.onOnlineTap ?? () {},
                 );
               },
@@ -132,6 +140,18 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       ),
     );
   }
+}
+
+/// Доля стёртого имени: 0 — имя целое, 1 — стёрто. До 420/640 контроллер
+/// ещё не трогает имя — сначала уходит бейдж, поэтому при обратном движении
+/// имя не начинает набираться раньше времени.
+class _EraseFractionCurve extends Curve {
+  const _EraseFractionCurve();
+
+  static const double _eraseEnd = 420 / 640;
+
+  @override
+  double transformInternal(double t) => (t / _eraseEnd).clamp(0.0, 1.0);
 }
 
 /// Кривая возврата из CLASSIFIED: первые 420 мс уходят на стирание бейджа,
@@ -157,9 +177,9 @@ class _ReverseLetterCurve extends Curve {
 /// CLASSIFIED заголовок схлопывался бы и кружок онлайна прыгал.
 class _ClassifiedReveal extends StatelessWidget {
   final Animation<double> reveal;
-  final Widget Function(double eraseProgress) nameBuilder;
+  final Widget name;
 
-  const _ClassifiedReveal({required this.reveal, required this.nameBuilder});
+  const _ClassifiedReveal({required this.reveal, required this.name});
 
   /// Стирание 420 мс и набор 220 мс от общих 640 мс.
   static const double _eraseEnd = 420 / 640;
@@ -175,7 +195,7 @@ class _ClassifiedReveal extends StatelessWidget {
         return Stack(
           alignment: Alignment.centerLeft,
           children: [
-            ExcludeSemantics(excluding: erase > 0.5, child: nameBuilder(erase)),
+            ExcludeSemantics(excluding: erase > 0.5, child: name),
             ExcludeSemantics(
               excluding: type < 0.5,
               child: IgnorePointer(child: _ClassifiedBadge(typeProgress: type)),
@@ -272,13 +292,13 @@ class _ClassifiedBadge extends StatelessWidget {
 class _TitleWithDot extends StatefulWidget {
   final String text;
   final TextStyle style;
-  final double eraseProgress;
+  final Animation<double> erase;
   final VoidCallback onDotTap;
 
   const _TitleWithDot({
     required this.text,
     required this.style,
-    required this.eraseProgress,
+    required this.erase,
     required this.onDotTap,
   });
 
@@ -357,7 +377,6 @@ class _TitleWithDotState extends State<_TitleWithDot> {
   Widget build(BuildContext context) {
     final target = _metrics!;
     final previous = _previousMetrics ?? target;
-    final erase = widget.eraseProgress;
     return TweenAnimationBuilder<_TitleMetrics>(
       tween: _TitleMetricsTween(begin: previous, end: target),
       duration: _nameMotion,
@@ -402,12 +421,15 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                   child: KeyedSubtree(
                     key: ValueKey(widget.text),
                     child: RepaintBoundary(
-                      child: TypingText(
-                        key: const ValueKey('classified_name_typing'),
-                        text: widget.text,
-                        style: _effective!,
-                        progress: erase,
-                        erase: true,
+                      child: AnimatedBuilder(
+                        animation: widget.erase,
+                        builder: (context, _) => TypingText(
+                          key: const ValueKey('classified_name_typing'),
+                          text: widget.text,
+                          style: _effective!,
+                          progress: widget.erase.value.clamp(0.0, 1.0),
+                          erase: true,
+                        ),
                       ),
                     ),
                   ),
@@ -415,14 +437,17 @@ class _TitleWithDotState extends State<_TitleWithDot> {
               ),
               if (metrics.lastGlyph != null)
                 Positioned.fill(
-                  child: IgnorePointer(
-                    child: Opacity(
-                      opacity: (1 - erase).clamp(0.0, 1.0),
-                      child: CustomPaint(
-                        painter: _DotTailPainter(
-                          from: metrics.tailFrom.translate(0, metrics.padTop),
-                          to: metrics.tailTo.translate(0, metrics.padTop),
-                          color: Theme.of(context).colorScheme.onSurface,
+                  child: AnimatedBuilder(
+                    animation: widget.erase,
+                    builder: (context, _) => IgnorePointer(
+                      child: Opacity(
+                        opacity: (1 - widget.erase.value).clamp(0.0, 1.0),
+                        child: CustomPaint(
+                          painter: _DotTailPainter(
+                            from: metrics.tailFrom.translate(0, metrics.padTop),
+                            to: metrics.tailTo.translate(0, metrics.padTop),
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
                         ),
                       ),
                     ),
@@ -432,11 +457,14 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                 Positioned(
                   left: metrics.dotCx - metrics.tapHalf,
                   top: metrics.dotCy - metrics.tapHalf + metrics.padTop,
-                  child: IgnorePointer(
-                    ignoring: erase > 0.5,
-                    child: Opacity(
-                      opacity: (1 - erase).clamp(0.0, 1.0),
-                      child: OnlineDot(onTap: widget.onDotTap),
+                  child: AnimatedBuilder(
+                    animation: widget.erase,
+                    builder: (context, _) => IgnorePointer(
+                      ignoring: widget.erase.value > 0.5,
+                      child: Opacity(
+                        opacity: (1 - widget.erase.value).clamp(0.0, 1.0),
+                        child: OnlineDot(onTap: widget.onDotTap),
+                      ),
                     ),
                   ),
                 ),

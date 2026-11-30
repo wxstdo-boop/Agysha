@@ -897,7 +897,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
+                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -913,7 +913,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 520),
                         layoutBuilder: (currentChild, previousChildren) =>
@@ -940,7 +940,9 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           key: ValueKey(_availableSounds.join('|')),
                           items: _availableSounds,
                           selected: _soundName,
-                          height: 84,
+                          // 62 px: значок и подпись помещаются, а раздел
+                          // звука не читается «полосой во весь низ».
+                          height: 62,
                           // Карточки звуков были заметно уже карточки
                           // настроек и выглядели «скукоженными»: при 0.6
                           // в ячейку помещалось меньше половины полосы.
@@ -948,7 +950,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           // поэтому 0.86: таблетка почти во всю ширину
                           // карточки звуков, а соседи выглядывают ровной
                           // узкой кромкой.
-                          viewportFraction: 0.94,
+                          viewportFraction: 0.86,
                           onChanged: (s) => setState(() => _soundName = s),
                           itemBuilder: (context, s, selected) {
                             final isCustom = s == 'Custom';
@@ -989,7 +991,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                             return Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4.5,
-                                vertical: 4,
+                                vertical: 3,
                               ),
                               child: PressScale(
                                 // Таблетка звука: вдавливание, наклон под
@@ -1032,7 +1034,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                     // внутри он расширял слои отдачи.
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
-                                      vertical: 6,
+                                      vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
                                       // Почти прямоугольник: владелец просил,
@@ -1057,10 +1059,10 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                           isCustom
                                               ? Icons.folder_open
                                               : Icons.music_note_outlined,
-                                          size: 20,
+                                          size: 17,
                                           color: selIcon,
                                         ),
-                                        const SizedBox(height: 4),
+                                        const SizedBox(height: 2),
                                         // Вес ПОСТОЯННЫЙ (w600): метрики текста
                                         // не меняются — кнопка не «дёргается»
                                         // при выборе. Выбранность читается по
@@ -1071,7 +1073,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                           overflow: TextOverflow.ellipsis,
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
-                                            fontSize: 12.5,
+                                            fontSize: 12,
                                             fontWeight: FontWeight.w600,
                                             color: selFg,
                                           ),
