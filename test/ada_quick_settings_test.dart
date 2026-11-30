@@ -62,8 +62,13 @@ void main() {
           'заливки: SystemUI красит плитку в один цвет',
     );
 
+    // В шторке — чистая искра под перекраску SystemUI, у ярлыка — та же
+    // искра на белой подложке.
     final shortcuts = read('android/app/src/main/res/xml/shortcuts.xml');
-    expect(shortcuts.contains('android:icon="@drawable/ic_ada"'), isTrue);
+    expect(
+      shortcuts.contains('android:icon="@drawable/ic_ada_shortcut"'),
+      isTrue,
+    );
     expect(
       read('android/app/src/main/AndroidManifest.xml')
           .contains('android:icon="@drawable/ic_ada"'),

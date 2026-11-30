@@ -31,12 +31,12 @@ void main() {
       block.contains('android.service.quicksettings.action.QS_TILE'),
       isTrue,
     );
-    // Один значок на плитку и ярлык: в шторке и в меню долгого нажатия
-    // должна стоять одна и та же искра.
+    // Искра одна и та же, но у ярлыка она на белой подложке: плитку
+    // SystemUI перекрашивает в монохром, поэтому там только вектор.
     expect(block.contains('android:icon="@drawable/ic_ada"'), isTrue);
     expect(
       read('android/app/src/main/res/xml/shortcuts.xml'),
-      contains('android:icon="@drawable/ic_ada"'),
+      contains('android:icon="@drawable/ic_ada_shortcut"'),
     );
     expect(File('android/app/src/main/res/drawable/ic_shortcut_ada.xml').existsSync(), isFalse);
     expect(File('android/app/src/main/res/drawable/ic_tile_ada.xml').existsSync(), isFalse);
@@ -90,5 +90,29 @@ void main() {
       'android/app/src/main/kotlin/com/wetcorp/agysha/AdaTileService.kt',
     ).readAsStringSync();
     expect(service.contains('R.drawable.ic_ada'), isTrue);
+  });
+
+  test('значок ярлыка — искра на белой подложке во всех плотностях', () {
+    // Подложка растровая: ей нужны мягкая тень и глянец, чего вектор без
+    // фильтров не умеет. Пять плотностей — чтобы на любом экране не мыло.
+    for (final d in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
+      final f = File(
+        'android/app/src/main/res/drawable-$d/ic_ada_shortcut.png',
+      );
+      expect(f.existsSync(), isTrue, reason: 'нет значка для $d');
+      final bytes = f.readAsBytesSync();
+      expect(
+        bytes.sublist(0, 8),
+        [137, 80, 78, 71, 13, 10, 26, 10],
+        reason: 'ic_ada_shortcut.png должен быть настоящим PNG',
+      );
+      expect(bytes.length, greaterThan(2000), reason: 'слишком пустой $d');
+    }
+
+    // Плитка остаётся чистым вектором: SystemUI красит её в один цвет.
+    final vector =
+        read('android/app/src/main/res/drawable/ic_ada.xml');
+    expect(vector.contains('ic_ada_shortcut'), isFalse);
+    expect(vector.contains('fillColor="#FFFFFF"'), isFalse);
   });
 }
