@@ -110,7 +110,9 @@ Future<String> _morningReportTextImpl(String languageCode) async {
   if (languageCode == 'system') {
     languageCode = await SettingsService.resolveLanguageCode();
   }
-  final cacheKey = 'ada_report_morning_$localDayKey()';
+  // v2: отчёты до правки писались без кавычек и с чужим регистром в
+  // названиях — сегодняшний кэш пересобираем, а не показываем старый.
+  final cacheKey = 'ada_report_morning_v2_$localDayKey()';
   final cached = globalPrefs.getString(cacheKey);
   if (cached != null && cached.trim().isNotEmpty) return cached;
   final text = await _morningReportBody(languageCode);
@@ -130,62 +132,123 @@ Future<String> _morningReportBody(String languageCode) async {
   final habits = HabitService().habits;
   final alarms = AlarmService().alarms;
   final ru = languageCode == 'ru';
-  // Живой текст от ИИ.
+  final taskNames = tasks.map((t) => t.title).toList();
+  final habitNames = habits.map((h) => h.name).toList();
+  final alarmTimes = alarms
+      .where((a) => a.enabled)
+      .map((a) => formatHmValues(a.time.hour, a.time.minute))
+      .toList();
+  final disabledAlarmTimes = alarms
+      .where((a) => !a.enabled)
+      .map((a) => formatHmValues(a.time.hour, a.time.minute))
+      .toList();
+  // Список дел подставляем САМИ: модель переписывала названия по-своему
+  // («Уборка И Стрижка», «30 объектов Для Тестов», «Гуляй С BIBINT»), и
+  // человек читал искажённые названия своих же задач и привычек.
+  final plan = adaMorningPlan(
+    ru: ru,
+    tasks: taskNames,
+    habits: habitNames,
+    alarmTimes: alarmTimes,
+    disabledAlarmTimes: disabledAlarmTimes,
+  );
+  final names = [...taskNames, ...habitNames];
   try {
-    final ctx = StringBuffer();
-    if (tasks.isNotEmpty) {
-      ctx.write('Задачи: ${tasks.take(5).map((t) => t.title).join(', ')}. ');
-    }
-    if (habits.isNotEmpty) {
-      ctx.write('Привычки: ${habits.take(5).map((h) => h.name).join(', ')}. ');
-    }
-    if (alarms.isNotEmpty) {
-      final a = alarms.first;
-      ctx.write('Будильник: ${formatHmValues(a.time.hour, a.time.minute)}. ');
-    }
     final raw = await AiGuideService.send(
       userText:
-          'Ты — Ада, тёплый женский проводник приложения Agysha. Напиши '
-          'короткое утреннее сообщение (2–3 предложения): что сегодня по '
-          'плану. Данные: ${ctx.toString().trim()}'
-          '${ctx.isEmpty ? 'Ничего не запланировано — мягко предложи добавить одну задачу или привычку.' : ''}'
-          ' Пиши по-русски грамотно: с заглавной буквы, целыми '
-          'предложениями, без обрывов слов. Без markdown, без звёздочек, '
-          'без списков, без заголовков, без кавычек вокруг всего текста. '
-          'Не больше одного эмодзи. Обращайся тепло, по-дружески, на «ты», '
-          'без канцелярита.',
+          'Ты — Ада, тёплый женский проводник приложения Agysha. Напиши 1–2 '
+          'живые фразы на утро: настроение дня и один маленький шаг. Списки '
+          'задач, привычек и будильников подставит само приложение, поэтому '
+          'НЕ перечисляй их и не называй — просто поддержи. Пиши по-русски '
+          'грамотно: с заглавной буквы, целыми предложениями, КАЖДОЕ СЛОВО '
+          'отдельно (никаких склеенных слов вроде «сегодняснова»). Без '
+          'markdown, без звёздочек, без списков, без заголовков, без кавычек '
+          'вокруг всего текста. Не больше одного эмодзи. Обращайся тепло, '
+          'по-дружески, на «ты», без канцелярита и без архаизмов.',
       history: const [],
       languageCode: languageCode,
     );
-    final t = polishAdaText(raw);
-    if (t.isNotEmpty) return t;
+    var warm = polishAdaText(raw);
+    warm = lowerStrayCapitals(quoteKnownNames(warm, names));
+    if (warm.isNotEmpty) {
+      final mentioned = names
+          .where(
+            (n) =>
+                n.trim().isNotEmpty &&
+                warm.toLowerCase().contains(n.trim().toLowerCase()),
+          )
+          .length;
+      // Модель всё-таки перечислила дела — они уже в кавычках, второй
+      // список не нужен.
+      if (mentioned >= 2 || plan.isEmpty) return warm;
+      return '$warm\n\n$plan';
+    }
   } catch (_) {
-    // ИИ недоступен — ниже шаблон.
+    // ИИ недоступен — ниже оффлайн-шаблон.
   }
-  // Оффлайн-шаблон.
-  final firstAlarm = alarms.isEmpty
-      ? null
-      : formatHmValues(alarms.first.time.hour, alarms.first.time.minute);
-  final parts = <String>[
-    if (tasks.isNotEmpty)
-      ru
-          ? '${tasks.length} ${pluralRu(tasks.length, 'задача', 'задачи', 'задач')}'
-          : '${tasks.length} tasks',
-    if (habits.isNotEmpty)
-      ru
-          ? '${habits.length} ${pluralRu(habits.length, 'привычка', 'привычки', 'привычек')}'
-          : '${habits.length} habits',
-    if (firstAlarm != null)
-      ru ? 'будильник на $firstAlarm' : 'alarm at $firstAlarm',
-  ];
-  if (parts.isEmpty) {
+  if (plan.isEmpty) {
     return ru
         ? 'Доброе утро! ☀️ Пока ничего не запланировано — добавь первую задачу или привычку!'
         : 'Good morning! ☀️ Nothing planned yet — add your first task or habit!';
   }
-  return ru
-      ? 'Доброе утро! ☀️ Сегодня: ${parts.join(', ')}. Давай сделаем этот день!'
-      : 'Good morning! ☀️ Today: ${parts.join(', ')}. Let us make this day count!';
+  return ru ? 'Доброе утро! ☀️\n\n$plan' : 'Good morning! ☀️\n\n$plan';
+}
+
+/// План на сегодня для утреннего отчёта. Названия — ДОСЛОВНО и в кавычках,
+/// по три штуки: у человека бывает и тридцать задач, и весь список в
+/// сообщении читать невозможно.
+String adaMorningPlan({
+  required bool ru,
+  required List<String> tasks,
+  required List<String> habits,
+  required List<String> alarmTimes,
+  List<String> disabledAlarmTimes = const [],
+  int limit = 3,
+}) {
+  final and = ru ? 'и' : 'and';
+  final lines = <String>[];
+  if (tasks.isNotEmpty) {
+    lines.add(
+      ru
+          ? 'Задачи: ${quotedList(tasks, limit: limit)}.'
+          : 'Tasks: ${quotedList(tasks, limit: limit, conjunction: and)}.',
+    );
+  }
+  if (habits.isNotEmpty) {
+    lines.add(
+      ru
+          ? 'Привычки: ${quotedList(habits, limit: limit)}.'
+          : 'Habits: ${quotedList(habits, limit: limit, conjunction: and)}.',
+    );
+  }
+  if (alarmTimes.isEmpty && disabledAlarmTimes.isNotEmpty) {
+    // Выключенные будильники — тоже часть плана: человек видит, что они
+    // есть и что сейчас молчат.
+    final shown = disabledAlarmTimes.take(3).join(', ');
+    final rest = disabledAlarmTimes.length - 3;
+    lines.add(
+      ru
+          ? 'Будильники выключены: $shown${rest > 0 ? ' $and ещё $rest' : ''}.'
+          : 'Alarms off: $shown${rest > 0 ? ' $and $rest more' : ''}.',
+    );
+  } else if (alarmTimes.isNotEmpty) {
+    if (alarmTimes.length == 1) {
+      lines.add(
+        ru
+            ? 'Будильник на ${alarmTimes.first}.'
+            : 'Alarm at ${alarmTimes.first}.',
+      );
+    } else {
+      final shown = alarmTimes.take(3).join(', ');
+      final rest = alarmTimes.length - 3;
+      lines.add(
+        ru
+            ? 'Будильники: $shown${rest > 0 ? ' $and ещё $rest' : ''}.'
+            : 'Alarms: $shown${rest > 0 ? ' $and $rest more' : ''}.',
+      );
+    }
+  }
+  return lines.join('\n');
 }
 
 /// Текст вечернего разбора: сначала живой текст от встроенного ИИ
@@ -194,7 +257,7 @@ Future<String> _eveningReportTextImpl(String languageCode) async {
   if (languageCode == 'system') {
     languageCode = await SettingsService.resolveLanguageCode();
   }
-  final cacheKey = 'ada_report_evening_$localDayKey()';
+  final cacheKey = 'ada_report_evening_v2_$localDayKey()';
   final cached = globalPrefs.getString(cacheKey);
   if (cached != null && cached.trim().isNotEmpty) return cached;
   final text = await _eveningReportBody(languageCode);
@@ -233,7 +296,12 @@ Future<String> _eveningReportBody(String languageCode) async {
       history: const [],
       languageCode: languageCode,
     );
-    final t = polishAdaText(raw);
+    final t = lowerStrayCapitals(
+      quoteKnownNames(polishAdaText(raw), [
+        ...habits.map((h) => h.name),
+        ...tasks.map((t) => t.title),
+      ]),
+    );
     if (t.isNotEmpty) return t;
   } catch (_) {
     // ИИ недоступен — ниже шаблон.

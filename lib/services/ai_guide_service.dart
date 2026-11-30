@@ -1170,7 +1170,7 @@ class AiGuideService {
     // Архаизмы и канцелярит («ибо», «дабы», «весьма») — в живые слова, затем
     // регистр: без дефисных «что-То» и «из-За».
     return fixSentenceCase(
-      modernizeRussian(_tidyLists(_closeDanglingWord(s))),
+      modernizeRussian(splitGluedWords(_tidyLists(_closeDanglingWord(s)))),
     );
   }
 

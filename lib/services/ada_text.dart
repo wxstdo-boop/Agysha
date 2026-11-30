@@ -22,7 +22,7 @@ String pluralRu(int n, String one, String few, String many) {
 /// всего текста, ставит заглавную букву, закрывает обрубленную фразу и
 /// выбрасывает повисший в конце союз/предлог («…и», «…с»).
 String polishAdaText(String raw) {
-  var s = raw.trim();
+  var s = splitGluedWords(raw.trim());
   if (s.isEmpty) return s;
   // Готовые заголовки, жирный/курсив, код — в чате это выглядит мусором.
   s = s.replaceAll(RegExp(r'^\s*#{1,6}\s*', multiLine: true), '');
@@ -275,3 +275,256 @@ String modernizeRussian(String text) {
   }
   return out;
 }
+
+/// Перечисление для живого текста: «Уборка», «Стрижка» и «30 объектов».
+///
+/// Названия задач и привычек подставляем САМИ и в кавычках: модель любит
+/// переписывать их по-своему («30 объектов Для Тестов», «Гуляй С BIBINT»),
+/// и человек читает искажённые названия своих же дел.
+String quotedList(
+  List<String> items, {
+  String conjunction = 'и',
+  int limit = 3,
+  String Function(int rest)? more,
+}) {
+  final clean = items
+      .map((e) => e.trim())
+      .where((e) => e.isNotEmpty)
+      .toList();
+  if (clean.isEmpty) return '';
+  final shown = clean.take(limit).map((e) => '«$e»').toList();
+  final rest = clean.length - shown.length;
+  if (rest > 0) {
+    final tail = more == null ? 'ещё $rest' : more(rest);
+    return '${shown.join(', ')} $conjunction $tail';
+  }
+  if (shown.length == 1) return shown.first;
+  return '${shown.sublist(0, shown.length - 1).join(', ')} '
+      '$conjunction ${shown.last}';
+}
+
+/// Служебные слова, которые модель любит писать с заглавной внутри фразы
+/// («Уборка И Стрижка», «Гуляй С BIBINT»).
+const Set<String> adaFunctionWords = {
+  'и',
+  'с',
+  'со',
+  'в',
+  'во',
+  'на',
+  'по',
+  'за',
+  'из',
+  'от',
+  'до',
+  'к',
+  'ко',
+  'о',
+  'об',
+  'при',
+  'для',
+  'а',
+  'но',
+  'или',
+  'что',
+  'как',
+  'же',
+  'ли',
+  'не',
+  'у',
+  'без',
+  'про',
+  'над',
+  'под',
+  'между',
+  'также',
+  'чем',
+};
+
+/// Возвращает строчную букву коротким служебным словам ВНУТРИ фразы.
+/// Начало предложения (после точки, двоеточия, тире или перевода строки)
+/// не трогаем: там заглавная законна.
+String lowerStrayCapitals(String text) {
+  if (text.isEmpty) return text;
+  final wordRe = RegExp(r'[\p{L}]+', unicode: true);
+  return text.replaceAllMapped(wordRe, (m) {
+    final word = m[0]!;
+    final lower = word.toLowerCase();
+    if (!adaFunctionWords.contains(lower)) return word;
+    if (word == lower) return word;
+    var i = m.start - 1;
+    while (i >= 0 && (text[i] == ' ' || text[i] == '\u00A0')) {
+      i--;
+    }
+    if (i < 0) return word;
+    const sentenceStart = {'.', '!', '?', '…', '\n', ':', '—', '–', '"', '«'};
+    if (sentenceStart.contains(text[i])) return word;
+    return lower;
+  });
+}
+
+/// Оборачивает упоминания известных названий в «кавычки» и возвращает их
+/// ДОСЛОВНОЕ написание — так, как человек их записал.
+String quoteKnownNames(String text, List<String> names) {
+  if (text.isEmpty) return text;
+  final sorted =
+      names.map((n) => n.trim()).where((n) => n.isNotEmpty).toList()
+        ..sort((a, b) => b.length.compareTo(a.length));
+  var out = text;
+  for (final name in sorted) {
+    final pattern = RegExp(
+      '(^|[^\\p{L}\\p{N}«])(${RegExp.escape(name)})'
+      '(?=\$|[^\\p{L}\\p{N}»])',
+      caseSensitive: false,
+      unicode: true,
+    );
+    out = out.replaceAllMapped(pattern, (m) => '${m[1]}«$name»');
+  }
+  return out;
+}
+
+/// Склеенные слова из ответов мелких моделей: «сегодняснова», «всёравно».
+///
+/// Разделяем ТОЛЬКО когда обе половины — известные слова из коротких
+/// списков ниже. Гадать по длине нельзя: «колибри» тоже длинное.
+String splitGluedWords(String text) {
+  if (text.isEmpty) return text;
+  var out = text;
+  for (final entry in adaGluedPairs.entries) {
+    out = out.replaceAllMapped(
+      RegExp('(^|[^\\p{L}])(${RegExp.escape(entry.key)})(?=\$|[^\\p{L}])',
+          caseSensitive: false, unicode: true),
+      (m) => '${m[1]}${entry.value}',
+    );
+  }
+  final wordRe = RegExp(r'[\p{L}]{8,}', unicode: true);
+  return out.replaceAllMapped(wordRe, (m) {
+    final word = m[0]!;
+    final lower = word.toLowerCase();
+    for (final left in adaGluedLeft) {
+      if (!lower.startsWith(left)) continue;
+      final right = lower.substring(left.length);
+      if (right.length < 3 || !adaGluedRight.contains(right)) continue;
+      return '${word.substring(0, left.length)} ${word.substring(left.length)}';
+    }
+    return word;
+  });
+}
+
+/// Пары, которые встречаются чаще всего, — заменяем целиком, а не по
+/// половинам: «потомучто» → «потому что».
+const Map<String, String> adaGluedPairs = {
+  'потомучто': 'потому что',
+  'потому-что': 'потому что',
+  'всёравно': 'всё равно',
+  'всеравно': 'всё равно',
+  'всётаки': 'всё-таки',
+  'всетаки': 'всё-таки',
+  'итакже': 'и также',
+  'темболее': 'тем более',
+  'всёже': 'всё же',
+  'всеже': 'всё же',
+  'коекак': 'кое-как',
+  'чутьчуть': 'чуть-чуть',
+  'давнымдавно': 'давным-давно',
+  'волейневолей': 'волей-неволей',
+};
+
+/// Левая половина склеенного слова — наречия и частицы, которые в русском
+/// всегда стоят отдельным словом.
+const Set<String> adaGluedLeft = {
+  'сегодня',
+  'завтра',
+  'вчера',
+  'потом',
+  'теперь',
+  'сейчас',
+  'всегда',
+  'снова',
+  'опять',
+  'просто',
+  'очень',
+  'может',
+  'надо',
+  'нужно',
+  'можно',
+  'нельзя',
+  'короче',
+  'вообще',
+  'конечно',
+  'наверное',
+  'кажется',
+  'кстати',
+  'главное',
+  'давай',
+  'давайте',
+  'погнали',
+};
+
+/// Правая половина: слова, с которых такая склейка реально случается.
+const Set<String> adaGluedRight = {
+  'снова',
+  'опять',
+  'равно',
+  'таки',
+  'что',
+  'как',
+  'кто',
+  'где',
+  'когда',
+  'почему',
+  'потому',
+  'поэтому',
+  'надо',
+  'можно',
+  'нужно',
+  'нельзя',
+  'будет',
+  'есть',
+  'было',
+  'была',
+  'были',
+  'день',
+  'утро',
+  'вечер',
+  'ночь',
+  'время',
+  'дело',
+  'дела',
+  'пора',
+  'хватит',
+  'давай',
+  'погнали',
+  'нормально',
+  'хорошо',
+  'плохо',
+  'лучше',
+  'хуже',
+  'больше',
+  'меньше',
+  'значит',
+  'видимо',
+  'быть',
+  'так',
+  'там',
+  'тут',
+  'здесь',
+  'ещё',
+  'уже',
+  'тоже',
+  'это',
+  'всё',
+  'себя',
+  'меня',
+  'тебя',
+  'кажется',
+  'короче',
+  'вообще',
+  'конечно',
+  'сегодня',
+  'завтра',
+  'вчера',
+  'теперь',
+  'сейчас',
+  'всегда',
+};
