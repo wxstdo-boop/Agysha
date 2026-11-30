@@ -82,6 +82,32 @@ void main() {
     return res.stdout as String;
   }
 
+  /// Полный путь заметки: `notes_from_log.py` → `release_notes.sh --sections`.
+  ///
+  /// На вход — записи git в формате `%s%x1f%b%x1e`: заголовок, \x1f, тело,
+  /// \x1e. Так проверяется не только чистка, но и то, что автор видит в
+  /// релизе ровно свой блок `Notes:`.
+  String filterLog(String input) {
+    final tmp = File(
+      '${Directory.systemTemp.path}/release_notes_log_'
+      '${DateTime.now().microsecondsSinceEpoch}_${pid}_${tmpCounter++}.txt',
+    )..writeAsStringSync(input);
+    final log = File('tool/notes_from_log.py');
+    final notes = File('tool/release_notes.sh');
+    final res = Process.runSync('bash', [
+      '-c',
+      'python3 ${posix(log.path)} < ${posix(tmp.path)} '
+          '| bash ${posix(notes.path)} --sections',
+    ], stdoutEncoding: utf8);
+    tmp.deleteSync();
+    expect(
+      res.exitCode,
+      0,
+      reason: 'цепочка заметок обязана завершаться успешно',
+    );
+    return res.stdout as String;
+  }
+
   test('технический префикс не попадает в «Что нового», даже с «!»', () {
     // Живой случай: коммит `fix(strike)!: тонкая змейка…` прошёл фильтр
     // целиком, и в релизе v1.6.296 пользователь увидел строку
@@ -193,6 +219,43 @@ void main() {
     expect(out.substring(newAt, polishAt), contains('Экспорт привычек'));
     expect(out.substring(polishAt, fixAt), contains('Полировка профиля'));
     expect(out.substring(fixAt), contains('кнопка заедала'));
+  }, skip: skipWithoutBash);
+
+  test('блок Notes: даёт готовую фразу вместо заголовка коммита', () {
+    // Живой случай: заголовок полезен разработчику («плитка берёт единый
+    // R.drawable»), но в «Что нового» он выглядит как обрывок. Поэтому
+    // авторская фраза из тела коммита важнее заголовка и не чистится.
+    const input = 'fix(ada): плитка берёт единый R.drawable'
+        '\x1fNotes:\n- Плитка «Ада» в шторке показывает новый значок\n\n'
+        'Текст проблемы для ревью.\x1e'
+        'fix(ui): кнопка заедала после сна\x1f\x1e';
+    final out = filterLog(input);
+    expect(out, contains('Плитка «Ада» в шторке показывает новый значок.'));
+    expect(
+      out,
+      isNot(contains('drawable')),
+      reason: 'заголовок с жаргоном не попадает в заметку',
+    );
+    expect(out, contains('Кнопка заедала после сна'));
+  }, skip: (_bashAvailable() && _pythonAvailable()) ? null : 'нужен bash и python3');
+
+  test('готовая строка из Notes: не переписывается чисткой', () {
+    // Фраза автора — уже текст для человека: скрипт не режет её по правилам
+    // заголовков (не выбрасывает кавычки, не рвёт по «;»), только ставит
+    // точку в конце, если её забыли.
+    const input = '= Чат Ады открывается поверх блокировки — разблокировать не нужно\n'
+        '= У ярлыка новый значок; искра на белой подложке\n';
+    final out = filter(input);
+    expect(out, isNot(contains('drawable')));
+    expect(
+      out,
+      contains('Чат Ады открывается поверх блокировки — разблокировать не нужно.'),
+    );
+    expect(
+      out,
+      contains('У ярлыка новый значок; искра на белой подложке.'),
+      reason: 'готовый пункт не делится по «;»',
+    );
   }, skip: skipWithoutBash);
 
   test('заголовок с перечислением через «;» даёт отдельные пункты', () {
@@ -327,12 +390,24 @@ void main() {
         .toList();
     expect(files, isNotEmpty, reason: 'не нашли ни одного changelog');
 
+    // Служебный пункт — не «любая строка, которую съел фильтр»: фильтр
+    // намеренно выбрасывает и технический жаргон, и обрубки, а в старых
+    // changelog они остались с тех пор, как заметки собирали из заголовков.
+    // Здесь ловим именно служебное: тип коммита, инструменты, бота, пустое
+    // «Обновление».
+    final service = RegExp(
+      r'^-\s*(F-Droid|fdroid|ship|release|Документация|Переименование|'
+      r'docs|chore|ci|style|test|build|refactor|deps|repo|tool|readme|'
+      r'fastlane|Обновление|Автообновление|Bump|dependabot)'
+      r'(\([^)]*\))?(:|\s|$)',
+      caseSensitive: false,
+    );
     final dirty = <String>[];
     for (final f in files) {
       final body = f.readAsStringSync();
       for (final line in body.split('\n')) {
         if (line.trim().isEmpty) continue;
-        if (filter('$line\n').trim().isEmpty) {
+        if (service.hasMatch(line.trim()) && filter('$line\n').trim().isEmpty) {
           dirty.add('${f.path}: $line');
         }
       }
@@ -505,6 +580,18 @@ void main() {
       'отметили выполненной с опозданием\n',
     );
     expect(ok, 0);
+  }, skip: skipWithoutPython);
+
+  test('заметки: оставшееся слово из кода не проходит проверку', () {
+    // Обратная сторона фильтра: если жаргон всё-таки просочился в тело
+    // релиза (правили руками, старый текст), проверка перед публикацией его
+    // ловит — «Плитка берёт единый R.drawable» в v1.6.466…v1.6.472.
+    final bad = runNotesCheck(
+      '**✨ Новое**\n'
+      '- ✨ Плитка берёт единый R.drawable\n'
+      '- ✨ Чат Ады открывается поверх блокировки.\n',
+    );
+    expect(bad, 1);
   }, skip: skipWithoutPython);
 
   test('заметки: шаблон, номер правки и подпись git не проходят', () {

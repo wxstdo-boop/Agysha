@@ -50,6 +50,14 @@ SECTION_EMOJI = {
     "🛠️": "🛠️",
 }
 
+# Латиница и названия инструментов, которые в заметке читаются как обрывок
+# чужой переписки: «Плитка берёт единый R. drawable», «прогон линта», «allowlist
+# в скане». Пользователю они не объясняют ничего, поэтому такие пункты не
+# должны выходить в релиз.
+TECH_WORDS = ("drawable", "манифест", "kotlin", "flutter", "dart", "gradle",
+              "pubspec", "workflow", "воркфлоу", "allowlist", "линт", "lint",
+              "юнит", "скрипт", "ветк", "репозитор", "тикет")
+
 MIN_BULLET = 25
 MAX_BULLET = 200
 MAX_BULLETS = 6
@@ -90,6 +98,16 @@ def strip_emoji(text: str) -> str:
     return text.lstrip("✨🫧🛠️ ").strip()
 
 
+def jargon_leak(text: str) -> str:
+    """Слово из кода или инструментов сборки, оставшееся в тексте."""
+    low = text.lower()
+    for word in TECH_WORDS:
+        # Только начало слова: иначе «ветк» находилось внутри «подсветка».
+        if re.search(r"(?<![а-яa-z])" + word, low):
+            return word
+    return ""
+
+
 def check(body: str, history, name="заметки"):
     problems = []
     low = body.lower()
@@ -115,6 +133,9 @@ def check(body: str, history, name="заметки"):
             problems.append(f"вступление длиннее {MAX_LEAD} символов")
         if not lead.endswith((".", "!", "?", "…")):
             problems.append("вступление не закончено точкой")
+        leak = jargon_leak(lead)
+        if leak:
+            problems.append(f"во вступлении слово из кода «{leak}»: «{lead}»")
         if history:
             for other in history:
                 other_lead, _ = split_body(other)
@@ -134,6 +155,9 @@ def check(body: str, history, name="заметки"):
             problems.append(f"пункт начинается не с заглавной: «{text}»")
         if text.endswith((",", ":", ";", "-", "—")):
             problems.append(f"пункт обрывается знаком: «{text}»")
+        leak = jargon_leak(text)
+        if leak:
+            problems.append(f"в пункте осталось слово из кода «{leak}»: «{text}»")
         key = norm(text)
         if key in seen:
             problems.append(f"пункт повторяется внутри релиза: «{text}»")

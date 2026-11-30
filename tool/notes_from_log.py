@@ -1,24 +1,74 @@
 #!/usr/bin/env python3
 """Turn `git log --pretty=format:'%s%x1f%b%x1e'` output into note lines.
 
-One record per commit: subject becomes a bullet, prose of the body becomes
-its detail. A body that is a bullet list is dropped: its items are a review
-of the change, not a caption for the subject, and gluing them to the last
-bullet put unrelated words under the wrong line. Markdown noise (headings, tables, fences, rules) and
-empty lines are dropped — tool/release_notes.sh does the rest of the
-humanising. Kept as a file rather than an inline heredoc so ship.yml stays
-valid YAML.
+Один commit — один пункт. Главный путь — блок `Notes:` в теле коммита: автор
+сам пишет фразу для человека, и заметка не превращается в пересказ заголовка
+для разработчика. Строки такого блока печатаются с `= ` — release_notes.sh
+берёт их как готовый текст и не чистит по правилам заголовков.
+
+Если блока нет, пунктом становится заголовок коммита, а проза первого абзаца
+тела — подробностью. Тело-список отбрасывается: это разбор правки, а не
+подпись к заголовку. Markdown-шум (заголовки, таблицы, блоки кода, линии)
+и пустые строки тоже не нужны.
+
+Файл, а не heredoc внутри ship.yml: так проще тестировать и YAML остаётся
+валидным.
 """
 
+import re
 import sys
 
 TRAILERS = ("co-authored-by:", "signed-off-by:", "reviewed-by:", "change-id:",
             "cherry picked from", "on behalf of")
 
+# Блок готовых фраз для «Что нового». Пишется в теле коммита:
+#
+#     Notes:
+#     - У ярлыка Ады новый значок: искра на белой подложке.
+#     - Чат Ады открывается поверх блокировки экрана.
+#
+# Английское имя оставлено основным (так пишут коммиты в репозитории), русские
+# варианты — чтобы правило не приходилось держать в голове.
+NOTES_MARKERS = ("notes:", "note:", "заметка:", "заметки:", "что нового:")
+
 # Служебные правки: инструменты сборки, заметки о релизах, проверки на сервере.
 # Пользователь их не видит, а в «Что нового» они превращаются в пункт ни о чём.
 SERVICE_WORDS = ("патчноут", "заметк", "changelog", "release note", "workflow",
-                 "ship.yml", "ci:")
+                   "ship.yml", "ci:")
+
+
+def notes_of(body):
+    """Готовые фразы из блока `Notes:` в теле коммита.
+
+    Возвращает список строк: и то, что стоит на строке с пометкой, и пункты
+    под ней — до первой пустой строки. Обрывки, трейлеры и пустые маркеры
+    отбрасываются.
+    """
+    lines = body.splitlines()
+    out = []
+    started = False
+    for line in lines:
+        stripped = line.strip()
+        low = stripped.lower()
+        if not started:
+            marker = next((m for m in NOTES_MARKERS if low.startswith(m)), "")
+            if not marker:
+                continue
+            started = True
+            tail = stripped[len(marker):].strip()
+            if tail:
+                out.append(tail)
+            continue
+        if not stripped:
+            if out:
+                break
+            continue
+        if low.startswith(NOTES_MARKERS) or low.startswith(TRAILERS):
+            continue
+        item = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", stripped).strip()
+        if item:
+            out.append(item)
+    return out
 
 
 def main() -> int:
@@ -35,6 +85,16 @@ def main() -> int:
         # заголовки рабочей ветки, читателю они ничего не говорят.
         low = subject.lower()
         if not subject or low.startswith(("checkpoint", "release:", "wip", "revert \"")):
+            continue
+        # Готовые фразы автора важнее заголовка: заголовок живёт для
+        # разработчика («fix(ada): плитка берёт единый R.drawable»), а в
+        # заметке нужна фраза для человека. Блок Notes: пишет сам автор,
+        # и такой пункт уже не чистят по правилам заголовков.
+        notes = notes_of(body)
+        if notes:
+            printed += 1
+            for note in notes:
+                print("= " + note)
             continue
         if any(word in low for word in SERVICE_WORDS):
             # Служебный заголовок пропускаем, но помним: если других не

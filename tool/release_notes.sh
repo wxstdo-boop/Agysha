@@ -121,7 +121,32 @@ META_LINES = re.compile(
 # форматов. Всё остальное латинское — след кода.
 OK_LATIN = {"agysha", "ada", "android", "ios", "fdroid", "f-droid", "apk",
             "nft", "gps", "ui", "ai", "fps", "sha", "mit", "material", "you",
-            "realme", "whatsapp", "telegram", "obtainium"}
+            "realme", "whatsapp", "telegram", "obtainium", "csv", "pdf",
+            "json", "html", "url", "http", "https"}
+
+# Остатки техножаргона: «плитка берёт единый R. drawable», «прогон линта»,
+# «allowlist в скане». Такие слова пользователю ничего не объясняют, а пункт
+# с ними читается как обрывок чужой переписки — лучше не печатать его вовсе,
+# чем выпускать заметку с неграмотной строкой.
+TECH_WORDS = ("drawable", "манифест", "kotlin", "flutter", "dart", "gradle",
+              "pubspec", "workflow", "воркфлоу", "allowlist", "линт", "lint",
+              "юнит", "скрипт", "ветк", "репозитор", "тикет")
+
+
+def jargon_leak(text):
+    """Слово из кода или инструментов сборки, если оно осталось в пункте."""
+    # Английская заметка (fastlane en-US) целиком из латиницы — это норма, а
+    # не остаток кода: правило про жаргон нужно только русскому тексту.
+    cyr = len(re.findall(r"[А-Яа-яЁё]", text))
+    lat = len(re.findall(r"[A-Za-z]", text))
+    if lat > cyr:
+        return ""
+    low = text.lower()
+    for word in TECH_WORDS:
+        # Только начало слова: иначе «ветк» находилось внутри «подсветка».
+        if re.search(r"(?<![а-яa-z])" + word, low):
+            return word
+    return ""
 
 DANGLING = ("в", "во", "на", "из", "с", "со", "к", "ко", "по", "для", "от",
             "до", "за", "под", "над", "при", "и", "а", "но", "или", "что",
@@ -326,7 +351,7 @@ def parts_of(text):
     return [p for p in pieces if p]
 
 
-def add_item(raw_text):
+def add_item(raw_text, curated=False):
     text = raw_text.strip()
     if not text:
         return
@@ -343,6 +368,8 @@ def add_item(raw_text):
         # запятая выдаёт обрубок, лучше честное многоточие.
         text = text[:-1].rstrip() + "…"
     text = text[0].upper() + text[1:]
+    if curated and text[-1] not in ".!?":
+        text += "."
     low = text.lower()
     section = section_of(low)
     # Значок сначала по теме, а если темы не узнали — по разделу, чтобы пункт
@@ -356,9 +383,25 @@ def add_item(raw_text):
     key = norm(text)
     if key in seen or len(key) < 6:
         return
+    # Готовая фраза из Notes: — уже текст для человека. Чистка заголовков
+    # (кавычки, «;», точка в конце) её только испортит: правки — только
+    # лишние пробелы.
+    human = text if curated else humanize(text)
+    if curated:
+        human = re.sub(r"\s{2,}", " ", human).strip()
+    # Заголовок коммита — речь для разработчика: в нём живут имена файлов,
+    # классы и названия инструментов. В заметке такая строка читается как
+    # опечатка, поэтому пункт с остатком жаргона не печатаем, а в лог CI
+    # пишем предупреждение — автор увидит, что забыл блок Notes:. Проверяем
+    # ПОСЛЕ чистки: имена файлов и версий к этому моменту уже вырезаны, и
+    # «alarms_screen больше не дёргают фон» остаётся годным пунктом.
+    leak = jargon_leak(human)
+    if leak:
+        print("::warning::Пункт заметки пропущен (жаргон «" + leak + "»): "
+              + human, file=sys.stderr)
+        return
     seen.add(key)
     order.append((emoji, text))
-    human = humanize(text)
     # После вырезания имён от пункта иногда остаётся два слова («Тест»,
     # «Экран:»): такое в заметке читается хуже, чем отсутствие строки.
     if len(human.split()) < 3:
@@ -370,6 +413,12 @@ def add_item(raw_text):
 
 for raw in sys.stdin:
     line = raw.rstrip("\n")
+    # «= …» — готовая фраза из блока Notes: в теле коммита (её печатает
+    # tool/notes_from_log.py). Автор уже написал её для человека: не режем
+    # префиксы и не переставляем слова, только проверяем на жаргон.
+    if line.startswith("= "):
+        add_item(line[2:], curated=True)
+        continue
     # Строка с отступом — подробности предыдущего пункта: то, что автор
     # коммита написал в теле («было так, стало так»). Приклеиваем к пункту,
     # а не печатаем отдельной строкой и не выбрасываем.
