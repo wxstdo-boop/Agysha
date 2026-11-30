@@ -19,6 +19,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: SplashScreen(onDone: () => done++)),
     );
+    // Первый кадр сплэша: контроллер стартует после него (иначе на холодном
+    // старте анимация успевала пролететь до первого видимого кадра).
+    await tester.pump();
 
     // Кадров пришло мало: прошло 1900 мс, анимация ещё не доиграна (1950 мс).
     await tester.pump(const Duration(milliseconds: 1900));
@@ -50,6 +53,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(home: SplashScreen(onDone: () => done++)),
     );
+    await tester.pump();
     // Настенное время сплэша вышло, а анимация прошла только половину:
     // старый Timer уводил экран именно здесь.
     await tester.pump(const Duration(milliseconds: 1950));

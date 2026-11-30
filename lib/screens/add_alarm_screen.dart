@@ -887,11 +887,12 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
               const SizedBox(height: 16),
               Card(
                 clipBehavior: Clip.antiAlias,
-                // Бока карточки звука поджаты: владелец просил «в самом низу
-                // карточки звука бока уменьшить сильно» — карточка уже
-                // остальных и сидит с заметным отступом от краёв. Высота и
-                // внутренние поля прежние: ужимать надо бока, а не низ.
-                margin: const EdgeInsets.symmetric(horizontal: 26, vertical: 4),
+                // Бока карточки звука поджаты сильно: владелец просил
+                // «в самом низу карточки звука бока уменьшить сильно» —
+                // карточка заметно уже остальных и сидит с большим отступом
+                // от краёв. Высота и внутренние поля прежние: ужимать надо
+                // бока, а не низ.
+                margin: const EdgeInsets.symmetric(horizontal: 44, vertical: 4),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
                 ),

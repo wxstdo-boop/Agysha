@@ -2778,7 +2778,7 @@ class AgyshaAppState extends State<AgyshaApp>
     // раньше человек навсегда оставался на заставке. Здесь выходим на Home
     // принудительно. PIN и звонок будильника не перебиваем — они и есть
     // правильный экран.
-    _bootWatchdog = Timer(const Duration(seconds: 6), () {
+    _bootWatchdog = Timer(const Duration(seconds: 12), () {
       if (!mounted || _homePushed || _wakeScreenShowing || _locked) return;
       final nav = navigatorKey.currentState;
       if (nav == null) return;

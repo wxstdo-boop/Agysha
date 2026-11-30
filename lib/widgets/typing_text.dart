@@ -129,7 +129,7 @@ class _TypingLayout {
     required this.size,
   });
 
-  static const double _pad = 1.0;
+  static const double _pad = 4.0;
 
   factory _TypingLayout.build({
     required String text,
@@ -221,6 +221,7 @@ class _TypingTextPainter extends CustomPainter {
 
   static const double _stagger = 0.008;
   static const double _maxDrift = 16.0;
+  static final Paint _atlasPaint = Paint()..filterQuality = FilterQuality.none;
 
   const _TypingTextPainter({
     required this.layout,
@@ -306,7 +307,7 @@ class _TypingTextPainter extends CustomPainter {
       colors,
       BlendMode.modulate,
       null,
-      Paint()..filterQuality = FilterQuality.none,
+      _atlasPaint,
     );
   }
 
