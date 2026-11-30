@@ -129,7 +129,7 @@ class _TypingLayout {
     required this.size,
   });
 
-  static const double _pad = 4.0;
+  static const double _pad = 8.0;
 
   factory _TypingLayout.build({
     required String text,
