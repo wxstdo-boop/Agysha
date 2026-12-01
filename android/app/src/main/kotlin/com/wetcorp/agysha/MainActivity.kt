@@ -414,18 +414,6 @@ class MainActivity : AudioServiceActivity() {
                         result.success(applyRefreshCap(cap))
                     }
                     "displayState" -> result.success(displayState())
-                    // «Не беспокоить»: звук клавиш и клики в этом режиме
-                    // не играют (см. lib/services/dnd.dart).
-                    "isDndEnabled" -> {
-                        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-                        val dnd = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                            nm.currentInterruptionFilter !=
-                                NotificationManager.INTERRUPTION_FILTER_ALL
-                        } else {
-                            false
-                        }
-                        result.success(dnd)
-                    }
                     else -> result.notImplemented()
                 }
             }
@@ -563,12 +551,14 @@ class MainActivity : AudioServiceActivity() {
         // читает ScreenReaderService (Специальные возможности). Канал только
         // отвечает на вопросы «есть разрешение?» и «дай свежий снимок».
         registerScreenReaderChannel(flutterEngine.dartExecutor.binaryMessenger)
+        registerDndChannel(flutterEngine.dartExecutor.binaryMessenger)
         // Мини-окно Ады живёт в ОТДЕЛЬНОМ Flutter-движке: каналы, объявленные
         // здесь, ему не видны (MissingPluginException → «Ада не видит экран»).
-        // Плагин оверлея сообщает о создании движка — вешаем тот же канал и там.
+        // Плагин оверлея сообщает о создании движка — вешаем те же каналы и там.
         FlutterOverlayWindowPlugin.engineReadyListener =
             FlutterOverlayWindowPlugin.EngineReadyListener { engine ->
                 registerScreenReaderChannel(engine.dartExecutor.binaryMessenger)
+                registerDndChannel(engine.dartExecutor.binaryMessenger)
             }
 
         // Системные экраны, которым нужна нативная цепочка: на realme/ColorOS
@@ -676,6 +666,29 @@ class MainActivity : AudioServiceActivity() {
         // одноразовые setAlarmClock — просим Dart перепланировать будильники
         // и проверки реальности. Задержка: Dart ещё регистрирует обработчик.
         maybeNotifyBootReschedule()
+    }
+
+    /**
+     * Режим «Не беспокоить» для звука клавиш. Канал вешается и на главный
+     * движок, и на мини-окно Ады: у оверлея свой FlutterEngine, и без этого
+     * клавиатура в мини-окне играла бы клики при включённом DND.
+     */
+    private fun registerDndChannel(messenger: BinaryMessenger) {
+        MethodChannel(messenger, "com.wetcorp.agysha/dnd").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isDndEnabled" -> {
+                    val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                    val dnd = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        nm.currentInterruptionFilter !=
+                            NotificationManager.INTERRUPTION_FILTER_ALL
+                    } else {
+                        false
+                    }
+                    result.success(dnd)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     /**

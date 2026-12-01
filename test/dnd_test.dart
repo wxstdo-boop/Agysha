@@ -11,7 +11,7 @@ void main() {
     debugDefaultTargetPlatformOverride = null;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('com.wetcorp.agysha/display'),
+          const MethodChannel('com.wetcorp.agysha/dnd'),
           null,
         );
     Dnd.resetForTesting();
@@ -22,7 +22,7 @@ void main() {
     var calls = 0;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('com.wetcorp.agysha/display'),
+          const MethodChannel('com.wetcorp.agysha/dnd'),
           (call) async {
             calls++;
             expect(call.method, 'isDndEnabled');
@@ -41,7 +41,7 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-          const MethodChannel('com.wetcorp.agysha/display'),
+          const MethodChannel('com.wetcorp.agysha/dnd'),
           (call) async => throw PlatformException(code: 'NO_CHANNEL'),
         );
     Dnd.resetForTesting();

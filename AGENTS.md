@@ -2053,7 +2053,7 @@ AGENTS.md читается в начале каждой беседы, поэто
 ## DND, автозапуск после ребута, профиль и опечатки Ады (2026-11)
 
 - **«Не беспокоить» гасит звук клавиш.** `Dnd.isEnabled` читает нативный
-  `isDndEnabled` (канал `com.wetcorp.agysha/display`, `currentInterruptionFilter
+  `isDndEnabled` (канал `com.wetcorp.agysha/dnd`, `currentInterruptionFilter
   != ALL`) с кэшем 350 мс; `KeySound.tap` не играет при DND. Вибрацию не
   трогаем. В `Sounds` асинхронную проверку не добавлять: тест таблетки
   раздела ждёт синхронный `SystemSound.play`, иначе клик «теряется».

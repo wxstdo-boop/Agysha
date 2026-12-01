@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 class Dnd {
   Dnd._();
 
-  static const _channel = MethodChannel('com.wetcorp.agysha/display');
+  static const _channel = MethodChannel('com.wetcorp.agysha/dnd');
   static const _cache = Duration(milliseconds: 350);
 
   static bool _last = false;
