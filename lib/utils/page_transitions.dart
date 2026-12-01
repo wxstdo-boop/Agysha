@@ -152,34 +152,28 @@ Route<T> fadeRoute<T>(Widget page) {
   );
 }
 
-/// Вход/выход профиля — мягкая проявка с едва заметным сдвигом.
+/// Вход и выход профиля — симметричная мягкая проявка, без движения слоя.
 ///
-/// Профиль — тяжёлый экран (аватарка, талисманы, музыка, рейтинг), и
-/// полноэкранный слайд старого [slideSideRoute] на слабом GPU читался
-/// рывком: каждый кадр двигался большой слой. Здесь двигается только
-/// 3.5 % ширины, а основную плавность даёт fade — без затемнения и blur.
+/// Профиль тяжёлый (аватарка, талисманы, музыка, рейтинг), и любой
+/// полноэкранный слайд — даже на 3.5 % — на слабом GPU читался рывком на
+/// выходе. Здесь не двигается ничего: только прозрачность, одна и та же
+/// кривая в обе стороны. Выход не «выскакивает» и не догоняется отдельной
+/// анимацией.
 Route<T> profileRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
-    transitionDuration: _routeDuration(const Duration(milliseconds: 320)),
+    transitionDuration: _routeDuration(const Duration(milliseconds: 300)),
     reverseTransitionDuration: _routeDuration(
-      const Duration(milliseconds: 260),
+      const Duration(milliseconds: 240),
     ),
     pageBuilder: (context, animation, secondaryAnimation) => page,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeInOutCubic,
-      );
       return FadeTransition(
-        opacity: curved,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(0.035, 0),
-            end: Offset.zero,
-          ).animate(curved),
-          child: RepaintBoundary(child: child),
+        opacity: CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeInOutCubic,
         ),
+        child: RepaintBoundary(child: child),
       );
     },
   );

@@ -8,6 +8,7 @@ void main() {
     final routes = File('lib/utils/page_transitions.dart').readAsStringSync();
     expect(home, contains('profileRoute(const ProfileScreen())'));
     expect(routes, contains('Route<T> profileRoute<T>(Widget page)'));
-    expect(routes, contains('begin: const Offset(0.035, 0)'));
+    expect(routes, contains('FadeTransition('));
+    expect(routes, contains('reverseTransitionDuration'));
   });
 }
