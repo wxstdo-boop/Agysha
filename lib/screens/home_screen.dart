@@ -509,7 +509,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// Открывает профиль «Agysha-юзера» (тап по кружку онлайна в шапке).
   void _openProfile() {
     if (!mounted) return;
-    Navigator.of(context).push(slideSideRoute(const ProfileScreen()));
+    Navigator.of(context).push(profileRoute(const ProfileScreen()));
   }
 
   void _onPageScroll() {

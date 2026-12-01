@@ -23,6 +23,10 @@ import java.util.Calendar
  * на MIUI/HyperOS (Redmi Note 12) запуск Activity из фона после boot часто
  * блокируется, поэтому прежняя цепочка «BootReceiver → Dart-перепланировка»
  * молча не срабатывала — будильник на утро просто исчезал.
+ *
+ * Приложение после перезагрузки НЕ открываем: будильники восстанавливаются
+ * здесь же, нативно, а самовольный запуск Agysha поверх рабочего стола
+ * выглядел как баг.
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
@@ -38,7 +42,6 @@ class BootReceiver : BroadcastReceiver() {
                 // тот случай «выключил телефон ночью, утром будильник молчал».
                 val isUpdate = intent.action == ACTION_MY_PACKAGE_REPLACED
                 rescheduleFromManifest(context, recoverMissed = !isUpdate)
-                launchApp(context)
             }
         }
     }
@@ -262,33 +265,6 @@ class BootReceiver : BroadcastReceiver() {
         Calendar.SATURDAY -> 6
         Calendar.SUNDAY -> 7
         else -> 0
-    }
-
-    private fun launchApp(context: Context) {
-        val launch = Intent(context, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra("boot_completed", true)
-        }
-
-        // Используем PendingIntent — надёжнее работает на Android 10+,
-        // где startActivity() из фона может быть заблокирован.
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        else
-            PendingIntent.FLAG_UPDATE_CURRENT
-
-        val pi = PendingIntent.getActivity(context, 9999, launch, flags)
-        try {
-            pi.send()
-            Log.d(TAG, "PendingIntent sent — app should start and reschedule alarms")
-        } catch (e: Exception) {
-            Log.e(TAG, "PendingIntent.send failed, trying startActivity", e)
-            try {
-                context.startActivity(launch)
-            } catch (e2: Exception) {
-                Log.e(TAG, "startActivity also failed", e2)
-            }
-        }
     }
 
     companion object {

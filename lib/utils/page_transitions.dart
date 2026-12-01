@@ -152,6 +152,39 @@ Route<T> fadeRoute<T>(Widget page) {
   );
 }
 
+/// Вход/выход профиля — мягкая проявка с едва заметным сдвигом.
+///
+/// Профиль — тяжёлый экран (аватарка, талисманы, музыка, рейтинг), и
+/// полноэкранный слайд старого [slideSideRoute] на слабом GPU читался
+/// рывком: каждый кадр двигался большой слой. Здесь двигается только
+/// 3.5 % ширины, а основную плавность даёт fade — без затемнения и blur.
+Route<T> profileRoute<T>(Widget page) {
+  return PageRouteBuilder<T>(
+    settings: RouteSettings(name: page.runtimeType.toString()),
+    transitionDuration: _routeDuration(const Duration(milliseconds: 320)),
+    reverseTransitionDuration: _routeDuration(
+      const Duration(milliseconds: 260),
+    ),
+    pageBuilder: (context, animation, secondaryAnimation) => page,
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeInOutCubic,
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.035, 0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: RepaintBoundary(child: child),
+        ),
+      );
+    },
+  );
+}
+
 /// Плавный боковой переход (справа налево для входа, слева направо для выхода)
 /// с лёгким затемнением фонового экрана.
 ///

@@ -6,6 +6,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
+import 'dnd.dart';
 import 'key_click_audio.dart';
 import 'prefs.dart';
 
@@ -128,6 +129,10 @@ class KeySound {
   /// Короткий «ток». Вызывается на каждое нажатие клавиши.
   static Future<void> tap() async {
     if (kIsWeb || !enabled) return;
+    // «Не беспокоить» гасит именно звук клавиш: вибрацию оставляем, она
+    // не мешает окружающим. Проверка с коротким кэшем, чтобы не дёргать
+    // платформенный канал на каждую букву.
+    if (await Dnd.isEnabled) return;
     if (!_ready) {
       await _prepare();
       if (!_ready || _path == null) return;

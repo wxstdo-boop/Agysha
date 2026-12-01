@@ -64,6 +64,23 @@ void main() {
     expect(cleaned, contains('Будильник на 7 утра поставлен.'));
   });
 
+  test('опечатки Ады исправляются до показа', () {
+    final cleaned = AiGuideService.cleanAnswerText(
+      'Милый, я сидю дома и жду тебя. Прийду через десять минут.',
+    );
+    expect(cleaned, contains('сижу'));
+    expect(cleaned, isNot(contains('сидю')));
+    expect(cleaned.toLowerCase(), contains('приду'));
+    expect(cleaned, isNot(contains('прийду')));
+  });
+
+  test('в промпте есть словарь частых ошибок', () {
+    final prompt = AiGuideService.systemPrompt('ru');
+    expect(prompt, contains('сидю'));
+    expect(prompt, contains('сижу'));
+    expect(prompt, contains('ОРФОГРАФИЯ'));
+  });
+
   test('жёсткое требование русского языка сохранено', () {
     final prompt = AiGuideService.systemPrompt('ru');
     expect(prompt, contains('ТОЛЬКО НА РУССКОМ'));
@@ -150,8 +167,9 @@ void main() {
   });
 
   test('Cloudflare работает через WebSocket плейграунда, без ключа', () {
-    final src = File('lib/services/ai_guide_service_providers.dart')
-        .readAsStringSync();
+    final src = File(
+      'lib/services/ai_guide_service_providers.dart',
+    ).readAsStringSync();
     // Канал неофициальный: если Cloudflare прикроет песочницу, провайдер
     // просто упадёт в кулдаун — но URL и протокол должны быть на месте.
     expect(
@@ -165,12 +183,16 @@ void main() {
   });
 
   test('BlockRun перебирает бесплатные модели NVIDIA и чтит подмену', () {
-    final src =
-        File('lib/services/ai_guide_service_providers.dart').readAsStringSync();
+    final src = File(
+      'lib/services/ai_guide_service_providers.dart',
+    ).readAsStringSync();
     expect(src, contains('https://blockrun.ai/api/v1/chat/completions'));
     expect(src, contains("'nvidia/nemotron-3.5-bolt'"));
     // Шлюз отвечает моделью, которая реально обслужила запрос.
-    expect(src, contains("AiGuideService._noteModelWith('BlockRun', answer.model)"));
+    expect(
+      src,
+      contains("AiGuideService._noteModelWith('BlockRun', answer.model)"),
+    );
     // Список моделей — из каталога, а не зашит: ёмкость у них снимают.
     expect(src, contains('AiModelCatalog.blockRun'));
   });

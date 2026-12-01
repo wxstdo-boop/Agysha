@@ -414,6 +414,18 @@ class MainActivity : AudioServiceActivity() {
                         result.success(applyRefreshCap(cap))
                     }
                     "displayState" -> result.success(displayState())
+                    // «Не беспокоить»: звук клавиш и клики в этом режиме
+                    // не играют (см. lib/services/dnd.dart).
+                    "isDndEnabled" -> {
+                        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+                        val dnd = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                            nm.currentInterruptionFilter !=
+                                NotificationManager.INTERRUPTION_FILTER_ALL
+                        } else {
+                            false
+                        }
+                        result.success(dnd)
+                    }
                     else -> result.notImplemented()
                 }
             }

@@ -22,7 +22,7 @@ String pluralRu(int n, String one, String few, String many) {
 /// всего текста, ставит заглавную букву, закрывает обрубленную фразу и
 /// выбрасывает повисший в конце союз/предлог («…и», «…с»).
 String polishAdaText(String raw) {
-  var s = splitGluedWords(raw.trim());
+  var s = fixAdaTypos(splitGluedWords(raw.trim()));
   if (s.isEmpty) return s;
   // Готовые заголовки, жирный/курсив, код — в чате это выглядит мусором.
   s = s.replaceAll(RegExp(r'^\s*#{1,6}\s*', multiLine: true), '');
@@ -248,15 +248,61 @@ const Map<String, String> adaArchaisms = {
   'нижеследующий': 'следующий',
 };
 
-/// Заменяет архаизмы и канцелярские слова на живые современные синонимы.
-/// Регистр первой буквы сохраняется, слова внутри других слов не трогаются
-/// («колибри» остаётся «колибри»).
-String modernizeRussian(String text) {
+/// Частые опечатки, на которых спотыкаются маленькие бесплатные модели.
+/// Это не «литературная правка»: меняем только явные искажения, чтобы не
+/// переписывать живую речь Ады. Ключ — как модель пишет, значение — как надо.
+const Map<String, String> adaTypos = {
+  'сидю': 'сижу',
+  'сидиш': 'сидишь',
+  'прийду': 'приду',
+  'прийдёшь': 'придёшь',
+  'прийдет': 'придёт',
+  'прийдёт': 'придёт',
+  'прийдти': 'прийти',
+  'хочю': 'хочу',
+  'будующий': 'будущий',
+  'будующее': 'будущее',
+  'сдесь': 'здесь',
+  'сюды': 'сюда',
+  'тута': 'тут',
+  'здеся': 'здесь',
+  'вообщем': 'в общем',
+  'вобщем': 'в общем',
+  'вобще': 'вообще',
+  'вообше': 'вообще',
+  'кароче': 'короче',
+  'короч': 'короче',
+  'щас': 'сейчас',
+  'зделать': 'сделать',
+  'зделал': 'сделал',
+  'зделаю': 'сделаю',
+  'зделаешь': 'сделаешь',
+  'извени': 'извини',
+  'извеняюсь': 'извиняюсь',
+  'пожалуста': 'пожалуйста',
+  'пожалуйсто': 'пожалуйста',
+  'спосибо': 'спасибо',
+  'спасиба': 'спасибо',
+  'всмысле': 'в смысле',
+  'покачто': 'пока что',
+  'ихний': 'их',
+  'ихняя': 'их',
+  'ихнее': 'их',
+  'ихние': 'их',
+  'ложу': 'кладу',
+  'ложишь': 'кладёшь',
+  'ложит': 'кладёт',
+  'ложат': 'кладут',
+  'ложить': 'класть',
+};
+
+/// Меняет слова по карте, сохраняя регистр первой буквы. Границы слова
+/// считаем сами: `\b` в Dart-RegExp понимает только латиницу, и «\bибо\b»
+/// по-русски не находилось вовсе.
+String _replaceWholeWords(String text, Map<String, String> map) {
   if (text.isEmpty) return text;
   var out = text;
-  for (final entry in adaArchaisms.entries) {
-    // Границы слова считаем сами: `\b` в RegExp понимает только латиницу,
-    // и «\bибо\b» по-русски не находилось вовсе.
+  for (final entry in map.entries) {
     final pattern = RegExp(
       '(^|[^\\p{L}\\p{N}])(${RegExp.escape(entry.key)})'
       '(?=\$|[^\\p{L}\\p{N}])',
@@ -276,6 +322,14 @@ String modernizeRussian(String text) {
   return out;
 }
 
+/// Исправляет частые опечатки Ады («сидю» → «сижу», «прийду» → «приду»).
+String fixAdaTypos(String text) => _replaceWholeWords(text, adaTypos);
+
+/// Заменяет архаизмы и канцелярские слова на живые современные синонимы.
+/// Регистр первой буквы сохраняется, слова внутри других слов не трогаются
+/// («колибри» остаётся «колибри»).
+String modernizeRussian(String text) => _replaceWholeWords(text, adaArchaisms);
+
 /// Перечисление для живого текста: «Уборка», «Стрижка» и «30 объектов».
 ///
 /// Названия задач и привычек подставляем САМИ и в кавычках: модель любит
@@ -287,10 +341,7 @@ String quotedList(
   int limit = 3,
   String Function(int rest)? more,
 }) {
-  final clean = items
-      .map((e) => e.trim())
-      .where((e) => e.isNotEmpty)
-      .toList();
+  final clean = items.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
   if (clean.isEmpty) return '';
   final shown = clean.take(limit).map((e) => '«$e»').toList();
   final rest = clean.length - shown.length;
@@ -367,9 +418,8 @@ String lowerStrayCapitals(String text) {
 /// ДОСЛОВНОЕ написание — так, как человек их записал.
 String quoteKnownNames(String text, List<String> names) {
   if (text.isEmpty) return text;
-  final sorted =
-      names.map((n) => n.trim()).where((n) => n.isNotEmpty).toList()
-        ..sort((a, b) => b.length.compareTo(a.length));
+  final sorted = names.map((n) => n.trim()).where((n) => n.isNotEmpty).toList()
+    ..sort((a, b) => b.length.compareTo(a.length));
   var out = text;
   for (final name in sorted) {
     final pattern = RegExp(
@@ -392,8 +442,11 @@ String splitGluedWords(String text) {
   var out = text;
   for (final entry in adaGluedPairs.entries) {
     out = out.replaceAllMapped(
-      RegExp('(^|[^\\p{L}])(${RegExp.escape(entry.key)})(?=\$|[^\\p{L}])',
-          caseSensitive: false, unicode: true),
+      RegExp(
+        '(^|[^\\p{L}])(${RegExp.escape(entry.key)})(?=\$|[^\\p{L}])',
+        caseSensitive: false,
+        unicode: true,
+      ),
       (m) => '${m[1]}${entry.value}',
     );
   }
