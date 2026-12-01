@@ -9,11 +9,15 @@
 test/accessibility_capability_test.dart | контракт: манифест и screen_reader_config.xml, виджет-тест их не монтирует
 test/ada_bubble_life_test.dart | оверлей Ады и MainActivity: отдельный engine, виджет-тест не монтирует
 test/ada_free_card_test.dart | легаси UI-скан: тексты и вёрстка карточки «бесплатно, без ключа»
+test/ada_over_lock_test.dart | контракт: флаги окна над ключгейрдом в MainActivity.kt и _goLock в main.dart — виджет-тест натив не монтирует
+test/ada_quick_settings_test.dart | контракт: объявление TileService и намерение запуска в AdaTileService.kt — виджет-тест натив не монтирует
+test/ada_quick_settings_tile_test.dart | контракт: объявление TileService в манифесте, иконка и строки — виджет-тест их не монтирует
 test/ai_prompt_quality_test.dart | протокол провайдеров и порядок цепочки: HTTP/WebSocket-клиент не подменяется
 test/alarm_reorder_and_reliability_test.dart | легаси UI-скан: карточки будильников и PressScale
 test/app_shortcuts_test.dart | контракт: манифест, res/xml/shortcuts.xml и MainActivity — ярлык «Ада» живёт в нативной части, виджет-тест её не монтирует; Dart-сторона покрыта ada_launch_intent_test
 test/app_version_test.dart | контракт: pubspec.yaml против константы версии
 test/autosave_services_persistence_test.dart | порядок регистрации автосохранения в main.dart
+test/boot_autostart_test.dart | контракт: BootReceiver.kt не запускает Activity после ребута — натив не монтируется в widget-тесте
 test/boot_backdrop_colors_test.dart | контракт: XML-цвета сплэша против констант Dart
 test/chat_clear_and_web_test.dart | легаси UI-скан: очистка чата и web-ветка сервиса
 test/chat_impeller_smooth_test.dart | легаси UI-скан: анимации чата Ады
@@ -37,14 +41,12 @@ test/polish_round_twenty_test.dart | легаси UI-скан регресса �
 test/polish_round_twenty_three_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
 test/polish_round_twenty_two_test.dart | легаси UI-скан регресса круга: кандидат на поведенческий тест
 test/profile_music_window_test.dart | легаси UI-скан: окно подборки музыки
+test/profile_route_test.dart | контракт: profileRoute использует fade без слайда — навигация проверяется исходником
 test/release_notes_test.dart | контракт: shell/python-скрипты заметок запускаются как есть
+test/smooth_keyboard_reveal_test.dart | доводка поля заказывает кадр (scheduleFrame): в тесте кадр планируется всегда, на устройстве — нет
 test/source_scope.dart | хелпер: собирает библиотеку с part-файлами для остальных тестов
 test/splash_and_corner_tile_test.dart | легаси UI-скан: сплэш и плитка уголка разработчика
 test/strike_line_pixels_test.dart | легаси UI-скан: цвета зачёркивания задаются только StrikeStyle
 test/trusted_update_test.dart | контракт: манифест и Kotlin, отсутствие сессии PackageInstaller
 test/typing_handoff_and_mini_window_test.dart | легаси UI-скан: передача набора в чат и мини-окно
 test/update_notification_action_test.dart | нативные action'ы уведомления и main.dart
-test/smooth_keyboard_reveal_test.dart | доводка поля заказывает кадр (scheduleFrame): в тесте кадр планируется всегда, на устройстве — нет
-test/ada_quick_settings_tile_test.dart | контракт: объявление TileService в манифесте, иконка и строки — виджет-тест их не монтирует
-test/ada_quick_settings_test.dart | контракт: объявление TileService и намерение запуска в AdaTileService.kt — виджет-тест натив не монтирует
-test/ada_over_lock_test.dart | контракт: флаги окна над ключгейрдом в MainActivity.kt и _goLock в main.dart — виджет-тест натив не монтирует
