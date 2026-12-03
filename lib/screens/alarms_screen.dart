@@ -786,7 +786,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                 // поверх карточки и «накрывал» значки полупрозрачной плёнкой).
                 child: PressTintBehind(
                   radius: BorderRadius.circular(20),
-                  strength: 0.10,
+                  // 0.06, как у карточек привычек и задач: тон читается
+                  // под пальцем, но не красит содержимое плёнкой.
+                  strength: 0.06,
                   child: Row(
                     children: [
                       // Drag handle слева: перетаскивание по ЗАЖАТИЮ, как в

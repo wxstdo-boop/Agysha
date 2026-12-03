@@ -247,11 +247,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     _ctrl = AnimationController(vsync: this, duration: widget.duration);
     _tintCtrl = AnimationController(
       vsync: this,
-      // Вход 300 мс, выход 560 мс: фон появляется мягко и растворяется
-      // заметно медленнее, чем карточка возвращается в размер — так
-      // нажатие читается «теплом», а не вспышкой.
-      duration: const Duration(milliseconds: 300),
-      reverseDuration: const Duration(milliseconds: 560),
+      // Вход 420 мс, выход 760 мс: фон набегает ещё медленнее и дольше
+      // растворяется. 300/560 всё ещё читались как «вспышка под пальцем»,
+      // особенно на длинном зажатии карточки.
+      duration: const Duration(milliseconds: 420),
+      reverseDuration: const Duration(milliseconds: 760),
     );
     _tintAnim = CurvedAnimation(
       parent: _tintCtrl,
@@ -591,6 +591,12 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         // сборки дерева.
         // Наклон не обнуляем кадром — его гасит кривая.
         _tiltFade.reverse();
+        // Рампу тона ЗАМОРАЖИВАЕМ на текущем значении: иначе она ещё
+        // ~300 мс продолжала набираться под свайпом, и произведение
+        // «рампа × гашение» сначала росло — владелец видел, что фон под
+        // пальцем не гаснет, а вспыхивает сильнее. `stop()` не уведомляет
+        // слушателей, поэтому в build он безопасен.
+        if (_tintCtrl.isAnimating) _tintCtrl.stop();
         _swipeCtrl.reverse();
       } else {
         // Свайп закончился. Если палец уже не на карточке, отдача не
@@ -604,6 +610,20 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           _tintCtrl.value = 0;
         } else if (_ctrl.value > 0) {
           _tiltFade.forward();
+          // Свайп отменили, палец всё ещё на карточке — рампа тона
+          // продолжается с того значения, на котором её заморозили.
+          // Стартуем после кадра: `forward()` синхронно оповещает
+          // слушателей статуса, а мы внутри build.
+          if (_pointerDown && _tintCtrl.value < 1) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || !_pointerDown || _swiping) return;
+              if (_tintCtrl.status == AnimationStatus.dismissed ||
+                  _tintCtrl.isAnimating) {
+                return;
+              }
+              _tintCtrl.forward();
+            });
+          }
         }
         _swipeCtrl.forward();
       }
@@ -920,11 +940,10 @@ class PressTintBehind extends StatelessWidget {
                 ? scope.progress
                 : Listenable.merge([scope.progress, fade]),
             builder: (context, _) {
-              // Нажатие ведёт кривая, свайп — свой множитель: подложка тает
-              // вместе с карточкой, а не пропадает кадром.
-              final pressed = Curves.easeInOutCubic.transform(
-                scope.progress.value.clamp(0.0, 1.0),
-              );
+              // Кривая уже внутри `scope.progress` (easeInOutSine, 420/760):
+              // повторно её не применяем, иначе тон набирается вдвойне
+              // медленно. Здесь только гашение при свайпе-удалении.
+              final pressed = scope.progress.value.clamp(0.0, 1.0);
               final smooth = pressed * (fade?.value ?? 1.0);
               // Скругление — свойством заливки, а не маской: `ClipRRect`
               // вокруг тона добавлял ещё один offscreen на каждую нажимаемую

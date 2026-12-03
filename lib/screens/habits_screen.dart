@@ -261,6 +261,10 @@ class _HabitsScreenState extends State<HabitsScreen>
   // таблетки разделов (см. _syncPillOffset в AlarmsScreen).
   final ScrollController _pillCtrl = ScrollController();
 
+  /// Идёт ли сейчас прокрутка списка привычек. Нужен, чтобы приостановить
+  /// декор (полноэкранную стаю птиц) — см. _PerfBirdFlock(active: ...).
+  final ValueNotifier<bool> _listScrolling = ValueNotifier<bool>(false);
+
   @override
   void initState() {
     super.initState();
@@ -496,6 +500,10 @@ class _HabitsScreenState extends State<HabitsScreen>
     reportSectionPillOffset(widget.pillIndex, v < 0 ? 0.0 : v);
   }
 
+  void _setListScrolling(bool v) {
+    if (_listScrolling.value != v) _listScrolling.value = v;
+  }
+
   @override
   void dispose() {
     _dayTimer?.cancel();
@@ -503,6 +511,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     sectionCurrentIndex.removeListener(_onCurrentSectionChanged);
     _pillCtrl.removeListener(_syncPillOffset);
     _pillCtrl.dispose();
+    _listScrolling.dispose();
     _fabVisible.dispose();
     _pinFade.dispose();
     SettingsService.perfectionismEnabled.removeListener(
@@ -961,6 +970,22 @@ class _HabitsScreenState extends State<HabitsScreen>
       ],
     );
 
+    // Прокрутка самого списка (depth 0) — сигнал для декора: пока листают,
+    // полноэкранная стая птиц стоит. Вложенные горизонтальные ряды внутри
+    // карточек (depth > 0) сюда не относятся.
+    final withScrollSignal = NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        if (n.depth != 0) return false;
+        if (n is ScrollStartNotification) {
+          _setListScrolling(true);
+        } else if (n is ScrollEndNotification) {
+          _setListScrolling(false);
+        }
+        return false;
+      },
+      child: scroll,
+    );
+
     // Плавная смена раскладки при закрепе/открепе: список мягко гаснет
     // (фейд + лёгкий «подъезд») и так же мягко проявляется уже в новом
     // порядке. Обёртка вокруг скролла, а не вокруг списка карточек: со
@@ -977,7 +1002,7 @@ class _HabitsScreenState extends State<HabitsScreen>
           ),
         );
       },
-      child: scroll,
+      child: withScrollSignal,
     );
   }
 
@@ -1250,7 +1275,7 @@ class _HabitsScreenState extends State<HabitsScreen>
           // поверх карточки и «накрывал» значки полупрозрачной плёнкой).
           child: PressTintBehind(
             radius: BorderRadius.circular(20),
-            strength: 0.10,
+            strength: 0.06,
             child: Row(
               children: [
                 // Bigger hit-target (padding 6+8, icon 26) matches what works
@@ -1865,9 +1890,17 @@ class _HabitsScreenState extends State<HabitsScreen>
                 // живой, и вечный repeat() жег кадры впустую.
                 child: ValueListenableBuilder<int>(
                   valueListenable: sectionCurrentIndex,
-                  builder: (context, idx, _) => _PerfBirdFlock(
-                    key: const ValueKey('perf_birds'),
-                    active: idx == 1,
+                  builder: (context, idx, _) => ValueListenableBuilder<bool>(
+                    valueListenable: _listScrolling,
+                    // Стая встаёт на время прокрутки списка: это полноэкранный
+                    // CustomPaint (репейт ~60 раз в секунду), и вместе со
+                    // скроллом он забирал кадровый бюджет — отсюда «стопорится
+                    // при листании». Остановка не видна глазу (декор за
+                    // карточками), а кадры освобождаются.
+                    builder: (context, scrolling, _) => _PerfBirdFlock(
+                      key: const ValueKey('perf_birds'),
+                      active: idx == 1 && !scrolling,
+                    ),
                   ),
                 ),
               ),

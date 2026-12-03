@@ -43,9 +43,9 @@ void main() {
     );
     await tester.pump();
     final atStart = alphaOf(tester);
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 210));
     final atHalf = alphaOf(tester);
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 210));
     final atPeak = alphaOf(tester);
 
     expect(atStart, lessThan(0.004), reason: 'первый кадр не вспыхивает');
@@ -107,7 +107,9 @@ void main() {
 
     await gesture.up();
     final falling = <double>[];
-    for (var i = 0; i < 45; i++) {
+    // 60 кадров (≈960 мс): гашение длится 760 мс, поэтому 45 кадров
+    // (720 мс) его уже не накрывали и тест ловил ещё видимый след.
+    for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       falling.add(alphaOf(tester));
     }

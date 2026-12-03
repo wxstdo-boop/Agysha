@@ -4,7 +4,7 @@ import '../utils/icon_map.dart';
 import '../utils/design_tokens.dart';
 import '../utils/app_sheet_style.dart';
 
-class IconPickerSheet extends StatelessWidget {
+class IconPickerSheet extends StatefulWidget {
   final int selectedCodePoint;
   const IconPickerSheet({super.key, required this.selectedCodePoint});
 
@@ -32,8 +32,71 @@ class IconPickerSheet extends StatelessWidget {
   }
 
   @override
+  State<IconPickerSheet> createState() => _IconPickerSheetState();
+}
+
+class _IconPickerSheetState extends State<IconPickerSheet>
+    with SingleTickerProviderStateMixin {
+  /// ОДИН канал нажатия на всю сетку: масштабируется только та плитка, по
+  /// которой палец. Раньше каждая построенная плитка несла свой
+  /// `AnimatedScale` (неявный контроллер + тикер), а сетка ленивая: при
+  /// прокрутке плитки непрерывно создаются и уничтожаются, и контроллеры
+  /// едут вместе с ними — отсюда «жутко стопорится» при листании значков.
+  /// С общим контроллером в живых остаётся максимум один тикер, и во время
+  /// анимации ни одна плитка не перестраивается — двигается только
+  /// RenderTransform.
+  late final AnimationController _pressCtrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 130),
+  );
+  late final Animation<double> _pressScale =
+      Tween<double>(begin: 1.0, end: 0.92).animate(
+        CurvedAnimation(
+          parent: _pressCtrl,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeOutCubic,
+        ),
+      );
+
+  /// Индекс плитки, к которой сейчас применён канал нажатия. Индекс, а не
+  /// сама иконка: порядок `HabitTaskIconList.picker` за время жизни шторки
+  /// не меняется.
+  int? _pressIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _pressCtrl.addStatusListener((status) {
+      // Палец отпущен, сжатие доиграло до нуля — снимаем канал с плитки.
+      if (status == AnimationStatus.dismissed && _pressIndex != null) {
+        setState(() => _pressIndex = null);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _pressCtrl.dispose();
+    super.dispose();
+  }
+
+  void _startPress(int index) {
+    if (_pressIndex != index) setState(() => _pressIndex = index);
+    // from: 0 — повторное касание той же плитки во время отскока снова
+    // начинает сжатие, а не игнорируется.
+    _pressCtrl.forward(from: 0);
+  }
+
+  void _endPress() {
+    if (_pressCtrl.value > 0 || _pressCtrl.isAnimating) {
+      _pressCtrl.reverse();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final icons = HabitTaskIconList.picker;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -73,12 +136,17 @@ class IconPickerSheet extends StatelessWidget {
                 crossAxisSpacing: 6,
                 childAspectRatio: 1.05,
               ),
-              itemCount: HabitTaskIconList.picker.length,
+              itemCount: icons.length,
               itemBuilder: (context, i) {
-                final icon = HabitTaskIconList.picker[i];
+                final icon = icons[i];
                 return _IconTile(
                   icon: icon,
-                  selected: icon.codePoint == selectedCodePoint,
+                  selected: icon.codePoint == widget.selectedCodePoint,
+                  // Канал нажатия отдаём только плитке под пальцем:
+                  // остальные не держат ни анимации, ни лишнего слоя.
+                  press: i == _pressIndex ? _pressScale : null,
+                  onPressStart: () => _startPress(i),
+                  onPressEnd: _endPress,
                   onTap: () => Navigator.pop(context, icon.codePoint),
                 );
               },
@@ -92,61 +160,56 @@ class IconPickerSheet extends StatelessWidget {
 }
 
 /// Плитка иконки: при зажатии — только плавное сжатие самой кнопки
-/// (AnimatedScale), фон не мигает. Выделение показывается только у
-/// выбранной иконки (заливка + рамка).
-class _IconTile extends StatefulWidget {
+/// (общая анимация шторки, [press]), фон не мигает. Выделение показывается
+/// только у выбранной иконки (заливка + рамка).
+class _IconTile extends StatelessWidget {
   final IconData icon;
   final bool selected;
+  final Animation<double>? press;
+  final VoidCallback onPressStart;
+  final VoidCallback onPressEnd;
   final VoidCallback onTap;
   const _IconTile({
     required this.icon,
     required this.selected,
+    required this.press,
+    required this.onPressStart,
+    required this.onPressEnd,
     required this.onTap,
   });
 
   @override
-  State<_IconTile> createState() => _IconTileState();
-}
-
-class _IconTileState extends State<_IconTile> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Обычный Container, а не AnimatedContainer: заливка/рамка тут не
+    // анимируются (выделение видно только до закрытия шторки), а сотни
+    // неявных анимаций на открытом пикере — лишние контроллеры и
+    // перестройки на каждом кадре прокрутки.
+    final box = Container(
+      decoration: BoxDecoration(
+        color: selected
+            ? theme.colorScheme.primary.withValues(alpha: 0.2)
+            : theme.colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(10),
+        border: selected
+            ? Border.all(color: theme.colorScheme.primary, width: 2)
+            : null,
+      ),
+      child: Icon(
+        icon,
+        size: 18,
+        color: selected
+            ? theme.colorScheme.primary
+            : theme.colorScheme.onSurface,
+      ),
+    );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: widget.onTap,
-      child: AnimatedScale(
-        scale: _pressed ? 0.92 : 1.0,
-        duration: const Duration(milliseconds: 130),
-        curve: Curves.easeOutCubic,
-        // Обычный Container, а не AnimatedContainer: заливка/рамка тут не
-        // анимируются (выделение видно только до закрытия шторки), а 488
-        // неявных анимаций на открытом пикере — лишние контроллеры и
-        // перестройки на каждом кадре прокрутки.
-        child: Container(
-          decoration: BoxDecoration(
-            color: widget.selected
-                ? theme.colorScheme.primary.withValues(alpha: 0.2)
-                : theme.colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(10),
-            border: widget.selected
-                ? Border.all(color: theme.colorScheme.primary, width: 2)
-                : null,
-          ),
-          child: Icon(
-            widget.icon,
-            size: 18,
-            color: widget.selected
-                ? theme.colorScheme.primary
-                : theme.colorScheme.onSurface,
-          ),
-        ),
-      ),
+      onTapDown: (_) => onPressStart(),
+      onTapUp: (_) => onPressEnd(),
+      onTapCancel: onPressEnd,
+      onTap: onTap,
+      child: press == null ? box : ScaleTransition(scale: press!, child: box),
     );
   }
 }
