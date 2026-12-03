@@ -8,7 +8,13 @@ import '../utils/design_tokens.dart';
 class SplashScreen extends StatefulWidget {
   final VoidCallback? onDone;
 
-  const SplashScreen({super.key, this.onDone});
+  /// Данные для первого Home-кадра. Пока этот Future не завершён, сплэш
+  /// держит логотип на экране и не запускает финальное растворение: иначе
+  /// картинка успевала погаснуть, а Home ещё ждал загрузку — человек видел
+  /// пустой фон (особенно после ввода PIN на слабом железе).
+  final Future<void>? ready;
+
+  const SplashScreen({super.key, this.onDone, this.ready});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -17,6 +23,13 @@ class SplashScreen extends StatefulWidget {
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
   late AnimationController _controller;
+
+  /// Финальное растворение логотипа. Отдельный контроллер, а не окно
+  /// мастер-контроллера: пока данные не готовы, логотип остаётся видимым.
+  /// Раньше растворение входило в общий ход и успевало погасить экран до
+  /// того, как Home получал данные.
+  late AnimationController _exitCtrl;
+
   late Animation<double> _fadeAnimation;
 
   /// Ход блика по стеклу. ВЕДЁТСЯ ОТ ТОГО ЖЕ мастер-контроллера, что и
@@ -31,9 +44,9 @@ class _SplashScreenState extends State<SplashScreen>
   /// один плавный подъём-спуск без отдельного тикера и без repeat().
   late final Animation<double> _float;
 
-  /// Финальное растворение человечка: в последние 20 % хода мастер-контроллера
-  /// (0.80→1.0) его альфа идёт 1→0 — иконка исчезает ровно в момент, когда
-  /// сплеш уходит на контент, а не в начале.
+  /// Финальное растворение человечка: альфа идёт 1→0, когда вступление
+  /// доиграно И данные готовы. Держится на отдельном [_exitCtrl], поэтому
+  /// пауза на ожидании данных не гасит логотип.
   late final CurvedAnimation _badgeExit;
 
   /// Страховочный таймер: срабатывает, только если кадры так и не пошли
@@ -42,6 +55,27 @@ class _SplashScreenState extends State<SplashScreen>
 
   /// Уже ушли со сплэша: статус и страховка могут сработать в одном кадре.
   bool _left = false;
+
+  /// Вступление доиграно, но растворение ждёт [SplashScreen.ready].
+  bool _holdingForReady = false;
+
+  /// [SplashScreen.ready] уже завершился (или его не было).
+  bool _readyDone = false;
+
+  /// Растворение уже запущено.
+  bool _exitStarted = false;
+
+  /// Доля хода, на которой должно начаться растворение. Раньше это окно
+  /// (0.80→1.0) жило внутри мастер-контроллера; теперь растворение ведёт
+  /// [_exitCtrl], а [_kExitAt] задаёт момент его запуска.
+  static const double _kExitAt = 0.80;
+
+  /// Длительность растворения — те же последние 20 % от [_kVisibleMs].
+  static const int _kExitMs = 390;
+
+  /// Потолок ожидания данных: дольше держать сплэш нельзя, лучше показать
+  /// Home с тем, что успело загрузиться (сервисы догрузятся и уведомят).
+  static const Duration _kReadyBudget = Duration(milliseconds: 2500);
 
   /// Радиус скругления «стекла» — тот же, что у карточки-сквайркла.
   static const double _kRadius = 26;
@@ -60,6 +94,10 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     _controller = AnimationController(
       duration: const Duration(milliseconds: _kVisibleMs),
+      vsync: this,
+    );
+    _exitCtrl = AnimationController(
+      duration: const Duration(milliseconds: _kExitMs),
       vsync: this,
     );
     // Блик — окно внутри общего хода (0.34..0.88 = 663→1716 мс). Логотип
@@ -116,13 +154,11 @@ class _SplashScreenState extends State<SplashScreen>
     // (alpha = _fade * (1 - _badgeExit) ≈ 0), поэтому старт левитации на
     // 340-м мс не виден глазом, а тяжёлый loop крутится уже когда
     // страница встала на место.
-    // Человечек доигрывает левитацию и затем мягко растворяется: за
-    // последние ~400 мс (t 0.80→1.0) альфа 1→0. Таким образом он живёт
-    // весь сплэш и исчезает в КОНЦЕ, когда экран уже уходит.
-    _badgeExit = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.80, 1.0, curve: Curves.easeIn),
-    );
+    // Человечек доигрывает левитацию и затем мягко растворяется. Раньше
+    // растворение было окном 0.80→1.0 мастер-контроллера; теперь его ведёт
+    // отдельный [_exitCtrl], который стартует только когда данные готовы.
+    // Так пауза на загрузке не оставляет человека перед пустым фоном.
+    _badgeExit = CurvedAnimation(parent: _exitCtrl, curve: Curves.easeIn);
     // Заранее прогреваем кэш логотипа — но ТОЛЬКО если декод в main() не
     // удался: `preDecodedLogo` уже готов к первому кадру, а повторный
     // `precacheImage` декодировал бы картинку ЕЩЁ РАЗ прямо во время
@@ -143,9 +179,35 @@ class _SplashScreenState extends State<SplashScreen>
     // пути — «сплеш заканчивается раньше времени». Теперь сигнал даёт
     // AnimationStatus.completed, то есть проигран ВЕСЬ ход, сколько бы
     // кадров ни потерялось.
+    // Растворение ведёт отдельный ход. Мастер-контроллер лишь сообщает, что
+    // вступление доиграно; если данные ещё не готовы, растворение ждёт,
+    // а логотип остаётся на экране.
+    _controller.addListener(_onIntroProgress);
     _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _startExit();
+    });
+    _exitCtrl.addStatusListener((status) {
       if (status == AnimationStatus.completed) _leave();
     });
+    final ready = widget.ready;
+    if (ready == null) {
+      _readyDone = true;
+    } else {
+      // Ждём данные не дольше [_kReadyBudget]: лучше показать Home с тем,
+      // что успело загрузиться, чем держать сплэш вечно.
+      ready
+          .timeout(_kReadyBudget, onTimeout: () {})
+          .then(
+            (_) {
+              _readyDone = true;
+              if (_holdingForReady) _resumeAfterReady();
+            },
+            onError: (Object _, StackTrace _) {
+              _readyDone = true;
+              if (_holdingForReady) _resumeAfterReady();
+            },
+          );
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _left) return;
       _controller.forward();
@@ -176,6 +238,58 @@ class _SplashScreenState extends State<SplashScreen>
     //  — включённые уведомления без ведома пользователя
   }
 
+  /// Вступление дошло до порога растворения.
+  ///
+  /// Данные готовы — сразу запускаем растворение. Не готовы — вступление
+  /// доигрывает до конца, но логотип остаётся видимым: экран не превращается
+  /// в пустой фон на время ожидания.
+  void _onIntroProgress() {
+    if (_left || _exitStarted || _holdingForReady) return;
+    if (_controller.value < _kExitAt) return;
+    if (!_readyDone) {
+      // Вступление доигрывает до конца (блик и левитация не замирают
+      // посреди хода), но растворение не начинается: логотип остаётся.
+      _holdingForReady = true;
+      return;
+    }
+    _startExit(from: _exitProgress);
+  }
+
+  /// Насколько растворение уже «должно было» пройти к текущему кадру.
+  ///
+  /// Кадры могут прийти редко (холодный старт, тяжёлый кадр): мастер-
+  /// контроллер прыгает сразу к 0.97, и отдельный ход обязан догнать его,
+  /// а не начинать растворение с нуля — иначе экран меняется позже, чем
+  /// задумано, и тест на длительность сплэша краснеет.
+  double get _exitProgress =>
+      ((_controller.value - _kExitAt) / (1 - _kExitAt)).clamp(0.0, 1.0);
+
+  /// Данные дошли (или бюджет ожидания истёк): растворяем логотип и уходим.
+  ///
+  /// Растворение начинается с нуля: логотип всё это время был полностью
+  /// видим, и человек заслуживает увидеть штатное затухание, а не скачок.
+  void _resumeAfterReady() {
+    if (!mounted || _left) return;
+    _holdingForReady = false;
+    _startExit(from: 0);
+  }
+
+  /// Запускает финальное растворение ровно один раз.
+  ///
+  /// [from] — доля растворения, уже набежавшая по времени вступления:
+  /// редкие кадры не должны «откатывать» уход назад.
+  void _startExit({double from = 0}) {
+    if (_exitStarted || _left || _holdingForReady) return;
+    _exitStarted = true;
+    if (from >= 1.0) {
+      _exitCtrl.value = 1.0;
+      _leave();
+      return;
+    }
+    _exitCtrl.value = from;
+    _exitCtrl.forward();
+  }
+
   /// Уход на главную. Ровно один раз, чем бы он ни был вызван: концом
   /// анимации или страховочным таймером.
   void _leave() {
@@ -192,6 +306,7 @@ class _SplashScreenState extends State<SplashScreen>
     _shine.dispose();
     (_float as CurvedAnimation).dispose();
     _badgeExit.dispose();
+    _exitCtrl.dispose();
     _controller.dispose();
     super.dispose();
   }

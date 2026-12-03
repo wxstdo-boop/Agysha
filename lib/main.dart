@@ -2541,7 +2541,10 @@ class AgyshaAppState extends State<AgyshaApp>
     }
   }
 
-  void _goHome() {
+  /// [dataReady] — сплэш уже дождался данных сам (см. `SplashScreen.ready`)
+  /// и держал логотип на экране. Второй раз ждать нельзя: иначе после
+  /// погасшего сплэша человек снова видел бы пустой фон.
+  void _goHome({bool dataReady = false}) {
     // Экран будильника живёт поверх — перестраивать навигацию под ним
     // нельзя: pushAndRemoveUntil стёр бы его вместе со всем стеком.
     if (_wakeScreenShowing) return;
@@ -2556,7 +2559,7 @@ class AgyshaAppState extends State<AgyshaApp>
       if (_homeRetries < 20) {
         _homeRetries++;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _goHome();
+          if (mounted) _goHome(dataReady: dataReady);
         });
       }
       return;
@@ -2566,7 +2569,7 @@ class AgyshaAppState extends State<AgyshaApp>
     // на слабом железе сплэш заканчивался раньше загрузки, и разделы
     // мелькали пустым состоянием до прихода данных (те самые «флики»).
     // Сплэш уже погасил тяжёлую левитацию, так что ожидание почти незаметно.
-    final ready = _dataReady;
+    final ready = dataReady ? null : _dataReady;
     if (ready == null) {
       _homeToken++;
       _pushHome(nav);
@@ -2639,7 +2642,12 @@ class AgyshaAppState extends State<AgyshaApp>
       // с другой длительностью, и «обратно» выглядело иначе, чем «в блок» —
       // переход читался как два разных жеста.
       nav.pushAndRemoveUntil(
-        lockRoute(SplashScreen(onDone: _goHome)),
+        lockRoute(
+          SplashScreen(
+            onDone: () => _goHome(dataReady: true),
+            ready: _dataReady,
+          ),
+        ),
         (route) => false,
       );
     }
@@ -3489,7 +3497,10 @@ class AgyshaAppState extends State<AgyshaApp>
                 )
               : _locked
               ? LockScreen(onUnlock: () => unlock())
-              : SplashScreen(onDone: _goHome),
+              : SplashScreen(
+                  onDone: () => _goHome(dataReady: true),
+                  ready: _dataReady,
+                ),
           builder: (context, child) {
             // Глобальный множитель шрифта убран: TextScaler.linear(1.35)
             // НЕ применялся к виджетам, оборачивающим текст в собственный
