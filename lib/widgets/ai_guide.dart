@@ -2846,8 +2846,10 @@ class _AiChatBodyState extends State<_AiChatBody>
                                         SpellCheckConfiguration.disabled(),
                                     enableSuggestions: false,
                                     autocorrect: false,
+                                    // Своё меню: в readOnly-поле
+                                    // системное не показывает «Вставить».
                                     contextMenuBuilder:
-                                        minimalContextMenuBuilder,
+                                        adaInputContextMenuBuilder,
                                     scrollPadding: EdgeInsets.zero,
                                     cursorOpacityAnimates: true,
                                     decoration: InputDecoration(

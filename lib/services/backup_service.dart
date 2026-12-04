@@ -236,6 +236,9 @@ Future<Map<String, dynamic>> buildBackupPayload() async {
     'ai_web_search',
     'ai_liked_messages',
     'ai_liked_patterns',
+    // Счётчик уроков саморазвития: без него после восстановления бэкапа
+    // уровень Ады падал бы до 1/5 при всех сохранённых лайкнутых образцах.
+    'ai_growth_lessons',
     'ai_rewards_done',
     'ai_tasks_done_total',
     'ada_streak',

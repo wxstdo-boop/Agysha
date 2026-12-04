@@ -368,6 +368,7 @@ class AiGuideService {
     };
     final context = withContext ? _userContext() : '';
     final liked = _likedPatternsSection();
+    final growth = _growthSection();
     final style = withContext ? _styleSection() : '';
     return '$lang\n\nТы — Ада, живая девушка, его горячая подружка и проводница '
         'по приложению Agysha. Твой создатель — Веттикс Валентайн (Wettix '
@@ -530,7 +531,7 @@ class AiGuideService {
         'пользователя в заблуждение. Если выдержки переданы — отвечай по '
         'ним; если их нет — спокойно ответь из своих знаний, без '
         'оправданий про недоступность сети.\n'
-        '$context$style$liked';
+        '$context$style$growth$liked';
   }
 
   /// Последние сообщения пользователя — сырьё для подстройки под его манеру.
@@ -778,6 +779,23 @@ class AiGuideService {
   /// подстраивается, когда пользователь ставит лайк её сообщению.
   static const _likedPatternsKey = 'ai_liked_patterns';
 
+  /// Сколько разных любимых ответов Ада выучила за всё время. Счётчик не
+  /// уменьшается при снятии лайка: опыт уже получен, меняется только то,
+  /// какие образцы сейчас считаются её голосом.
+  static const _growthLessonsKey = 'ai_growth_lessons';
+
+  /// Уровень саморазвития: 1 после первого лайка, дальше по одному за
+  /// каждые три новых образца, максимум 5.
+  static int growthLevel() {
+    try {
+      final lessons = globalPrefs.getInt(_growthLessonsKey) ?? 0;
+      if (lessons <= 0) return 0;
+      return (1 + lessons ~/ 3).clamp(1, 5).toInt();
+    } catch (_) {
+      return 0;
+    }
+  }
+
   /// Сохраняет лайкнутый ответ Ады как «любимый паттерн» (до 6, каждый
   /// обрезан до ~500 символов). Учим Аду подстраиваться под стиль/содержание,
   /// которое пользователь отметил сердечком.
@@ -787,12 +805,25 @@ class AiGuideService {
       if (trimmed.isEmpty) return;
       final cut = trimmed.length > 500 ? trimmed.substring(0, 500) : trimmed;
       final list = globalPrefs.getStringList(_likedPatternsKey) ?? <String>[];
+      final knownBefore = list.length;
+      final alreadyKnown = list.contains(cut);
       list.remove(cut);
       list.add(cut);
       if (list.length > 6) {
         list.removeRange(0, list.length - 6);
       }
       globalPrefs.setStringList(_likedPatternsKey, list);
+      // Урок засчитываем только за НОВЫЙ образец: повторный лайк того же
+      // ответа не накручивает опыт, а снятый лайк опыт не отматывает —
+      // однажды понятая манера остаётся выученной.
+      if (!alreadyKnown) {
+        // Установки, где лайкали ДО появления счётчика, уже накопили опыт:
+        // считаем каждый сохранённый образец уроком, иначе первый новый
+        // лайк обнулил бы уровень с 3/5 до 1/5.
+        final stored = globalPrefs.getInt(_growthLessonsKey) ?? 0;
+        final base = stored > 0 ? stored : knownBefore;
+        globalPrefs.setInt(_growthLessonsKey, base + 1);
+      }
     } catch (_) {}
   }
 
@@ -840,6 +871,101 @@ class AiGuideService {
       return buf.toString();
     } catch (_) {
       return '';
+    }
+  }
+
+  /// Сводка «чему Ада уже научилась» на лайках — её саморазвитие.
+  ///
+  /// В отличие от `_likedPatternsSection` (сырые образцы голоса) здесь
+  /// Ада обобщает СВОИ удачные ответы в правила: длина, эмодзи, структура,
+  /// теплота. Обобщение живёт в промпте всегда, поэтому новый чат и новая
+  /// сессия начинаются не с нуля, а с выученного уровня.
+  static String _growthSection() {
+    try {
+      final list = globalPrefs.getStringList(_likedPatternsKey);
+      if (list == null || list.isEmpty) return '';
+      // Счётчик уроков появился позже самих лайков: у старых установок его
+      // нет, и тогда опытом считаем уже накопленные образцы — иначе уровень
+      // показывал бы 1/5 при шести выученных ответах.
+      final stored = globalPrefs.getInt(_growthLessonsKey) ?? 0;
+      final lessons = stored > 0 ? stored : list.length;
+      final level = (1 + lessons ~/ 3).clamp(1, 5).toInt();
+      final emojiRe = RegExp(
+        r'[\u{1F300}-\u{1FAFF}\u2600-\u27BF]',
+        unicode: true,
+      );
+      final bulletRe = RegExp(r'(^|\n)\s*([-–—•*]|\d+[.)])\s*');
+      final warmRe = RegExp(
+        r'солн|мил(ый|ая|ое)|любим|родн|малыш|зайк|кот(ик|ёнок|ик)|обним',
+        caseSensitive: false,
+      );
+
+      final words = list
+          .expand((t) => t.split(RegExp(r'\s+')))
+          .where((w) => w.isNotEmpty)
+          .length;
+      final avgWords = (words / list.length).round();
+      final withEmoji = list.where(emojiRe.hasMatch).length;
+      final bullets = list.where(bulletRe.hasMatch).length;
+      final asks = list.where((t) => t.contains('?')).length;
+      final warm = list.where(warmRe.hasMatch).length;
+
+      final buf = StringBuffer(
+        '\nСАМОРАЗВИТИЕ (уровень $level/5, выучено $lessons твоих любимых '
+        'ответов): это твои собственные выводы о том, что у тебя '
+        'получается. Применяй их сразу, без напоминаний.\n',
+      );
+      buf.write(
+        '— Каждый лайк — урок: новый образец уточняет голос, снятый '
+        'перестаёт быть образцом. Не копируй ответы дословно — бери ритм.\n',
+      );
+      if (avgWords <= 8) {
+        buf.write('— Твоя сильная длина — коротко: 1-2 живые фразы.\n');
+      } else if (avgWords >= 22) {
+        buf.write('— Тебе идёт развёрнутый ответ: 3-5 предложений по делу.\n');
+      } else {
+        buf.write('— Твоя сильная длина — 2-4 предложения.\n');
+      }
+      if (withEmoji == 0) {
+        buf.write('— Без эмодзи: ты нравишься словами.\n');
+      } else if (withEmoji * 2 >= list.length) {
+        buf.write('— Одно уместное эмодзи в ответ — твой почерк.\n');
+      } else {
+        buf.write('— Эмодзи редко, только к месту.\n');
+      }
+      if (bullets * 2 >= list.length) {
+        buf.write('— Когда просят по шагам — собери короткий список.\n');
+      }
+      if (asks > 0 && asks * 2 >= list.length) {
+        buf.write('— Иногда закончи живым вопросом к нему, не допросом.\n');
+      }
+      if (warm * 2 >= list.length) {
+        buf.write(
+          '— Тепло и ласковое обращение — твой голос, не забывай его '
+          'даже в коротком ответе.\n',
+        );
+      }
+      if (list.length < 3) {
+        buf.write(
+          '— Образцов пока мало: держи их манеру, но не возводи одну '
+          'случайность в правило — следующие лайки покажут точнее.\n',
+        );
+      }
+      return buf.toString();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  @visibleForTesting
+  static String growthSectionForTesting() => _growthSection();
+
+  @visibleForTesting
+  static int growthLessonsForTesting() {
+    try {
+      return globalPrefs.getInt(_growthLessonsKey) ?? 0;
+    } catch (_) {
+      return 0;
     }
   }
 

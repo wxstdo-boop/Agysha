@@ -65,6 +65,11 @@ class InlineKeyboard extends StatefulWidget {
   State<InlineKeyboard> createState() => _InlineKeyboardState();
 }
 
+/// Сила подсветки нажатия клавиши. Прежние 0.16 заливали шляпку
+/// почти непрозрачным тоном; 0.10 заметно мягче, но всё ещё видно
+/// пальцем, какая клавиша нажата.
+const double _kPressTintStrength = 0.10;
+
 class _InlineKeyboardState extends State<InlineKeyboard>
     with TickerProviderStateMixin {
   /// Регистр включён: следующая буква уйдёт ЗАГЛАВНОЙ, после чего гаснет.
@@ -937,15 +942,17 @@ class _KeyState extends State<_Key> {
         // светлую полосу на 45% высоты — на 33-пиксельной клавише она
         // накрывала саму букву (владелец: «полоской покрывает символ»).
         // Отдача осталась вдавливанием, а сама шляпка стала шире.
-        // Подсветка нажатия: фон клавиши плавно набегает под пальцем и так
-        // же плавно уходит. Живёт ПОВЕРХ шляпки (у неё своя заливка), поэтому
+        // Подсветка нажатия: фон клавиши мягко набегает под пальцем и так
+        // же уходит. Живёт ПОВЕРХ шляпки (у неё своя заливка), поэтому
         // видно, какая именно клавиша нажата, даже на быстром наборе.
+        // Альфа полупрозрачнее прежних 0.16: отклик читается, но не
+        // заливает шляпку и не спорит с буквой (владелец: «менее заметно»).
         pressOverlay: pressTintOverlay(
           BorderRadius.circular(Radii.md),
           color: widget.emphasized || widget.active
               ? Colors.white
               : cs.onSurface,
-          strength: 0.16,
+          strength: _kPressTintStrength,
         ),
         // Каждый тап клавиши обязан отозваться: общий «страж повтора»
         // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
@@ -1094,7 +1101,7 @@ class _CaseGlyph extends StatelessWidget {
         pressOverlay: pressTintOverlay(
           BorderRadius.circular(Radii.md),
           color: theme.colorScheme.onSurface,
-          strength: 0.16,
+          strength: _kPressTintStrength,
         ),
         // Каждый тап клавиши обязан отозваться: общий «страж повтора»
         // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка

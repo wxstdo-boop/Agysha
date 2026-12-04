@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -40,8 +41,7 @@ void _toggleItalic(EditableTextState editableTextState) {
     );
   } else {
     controller.value = TextEditingValue(
-      text:
-          '${text.substring(0, start)}*$selected*${text.substring(end)}',
+      text: '${text.substring(0, start)}*$selected*${text.substring(end)}',
       selection: TextSelection(baseOffset: start, extentOffset: end + 2),
     );
   }
@@ -74,6 +74,128 @@ Widget copyOnlyContextMenuBuilder(
   return AdaptiveTextSelectionToolbar.buttonItems(
     anchors: editableTextState.contextMenuAnchors,
     buttonItems: items,
+  );
+}
+
+/// Вставляет текст из буфера в [editableTextState] вместо выделения.
+///
+/// Поле ввода Ады `readOnly` (системный IME не поднимается, ввод идёт своей
+/// панелью), а Flutter для `readOnly` отключает и «Вставить»: `pasteEnabled`
+/// возвращает false и `pasteText` не сработает. Поэтому вставляем сами —
+/// прямо в контроллер, который слушает и отрисовка поля.
+Future<void> _pasteInto(EditableTextState editableTextState) async {
+  final data = await Clipboard.getData(Clipboard.kTextPlain);
+  final insert = data?.text;
+  if (insert == null || insert.isEmpty) {
+    editableTextState.hideToolbar();
+    return;
+  }
+  final value = editableTextState.textEditingValue;
+  final sel = value.selection;
+  final text = value.text;
+  final start = sel.isValid
+      ? sel.start.clamp(0, text.length).toInt()
+      : text.length;
+  final end = sel.isValid
+      ? sel.end.clamp(start, text.length).toInt()
+      : text.length;
+  final next = text.substring(0, start) + insert + text.substring(end);
+  editableTextState.userUpdateTextEditingValue(
+    TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + insert.length),
+    ),
+    SelectionChangedCause.toolbar,
+  );
+  editableTextState.hideToolbar();
+}
+
+/// Копирует выделение, а если его нет — весь текст поля: в чате Ады
+/// пользователь часто хочет забрать свой черновик целиком.
+Future<void> _copyFrom(EditableTextState editableTextState) async {
+  final value = editableTextState.textEditingValue;
+  final sel = value.selection;
+  final text = value.text;
+  if (text.isEmpty) return;
+  final hasSelection = sel.isValid && !sel.isCollapsed;
+  final start = hasSelection ? sel.start.clamp(0, text.length).toInt() : 0;
+  final end = hasSelection
+      ? sel.end.clamp(start, text.length).toInt()
+      : text.length;
+  await Clipboard.setData(ClipboardData(text: text.substring(start, end)));
+  editableTextState.hideToolbar();
+}
+
+/// Копирует выделение и убирает его из поля (readOnly-полю «Вырезать»
+/// системное меню тоже не показывает).
+Future<void> _cutFrom(EditableTextState editableTextState) async {
+  final value = editableTextState.textEditingValue;
+  final sel = value.selection;
+  final text = value.text;
+  if (!sel.isValid || sel.isCollapsed) return;
+  final start = sel.start.clamp(0, text.length).toInt();
+  final end = sel.end.clamp(start, text.length).toInt();
+  if (end <= start) return;
+  final cut = text.substring(start, end);
+  await Clipboard.setData(ClipboardData(text: cut));
+  editableTextState.userUpdateTextEditingValue(
+    TextEditingValue(
+      text: text.substring(0, start) + text.substring(end),
+      selection: TextSelection.collapsed(offset: start),
+    ),
+    SelectionChangedCause.toolbar,
+  );
+  editableTextState.hideToolbar();
+}
+
+/// Меню поля ввода Ады: «Копировать», «Вставить», «Вырезать», «Курсив».
+///
+/// От [minimalContextMenuBuilder] отличается тем, что «Вставить» доступно
+/// всегда, даже в `readOnly`-поле: системная панель там его не показывает,
+/// и владелец видел поле без copy/paste вовсе.
+Widget adaInputContextMenuBuilder(
+  BuildContext context,
+  EditableTextState editableTextState,
+) {
+  final buttonItems = <ContextMenuButtonItem>[];
+  final sel = editableTextState.textEditingValue.selection;
+  final hasSelection = sel.isValid && !sel.isCollapsed;
+
+  if (editableTextState.textEditingValue.text.isNotEmpty) {
+    buttonItems.add(
+      ContextMenuButtonItem(
+        onPressed: () => _copyFrom(editableTextState),
+        type: ContextMenuButtonType.copy,
+      ),
+    );
+  }
+  buttonItems.add(
+    ContextMenuButtonItem(
+      onPressed: () => _pasteInto(editableTextState),
+      type: ContextMenuButtonType.paste,
+    ),
+  );
+  if (hasSelection) {
+    buttonItems.add(
+      ContextMenuButtonItem(
+        onPressed: () => _cutFrom(editableTextState),
+        type: ContextMenuButtonType.cut,
+      ),
+    );
+    buttonItems.add(
+      ContextMenuButtonItem(
+        label: Translations.t('italic', context, 'Курсив'),
+        onPressed: () {
+          _toggleItalic(editableTextState);
+          editableTextState.hideToolbar();
+        },
+      ),
+    );
+  }
+
+  return AdaptiveTextSelectionToolbar.buttonItems(
+    anchors: editableTextState.contextMenuAnchors,
+    buttonItems: buttonItems,
   );
 }
 

@@ -87,16 +87,20 @@ ThemeData buildAgyshaTheme(
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
-    // Круглый фон зажатия и сочный отклик у всех кнопок и InkWell:
+    // Круглый фон зажатия и мягкий отклик у всех кнопок и InkWell:
     // в Flutter M3 highlightColor по умолчанию прозрачен, из-за чего
-    // при удержании кнопки не подсвечивались.
-    highlightColor: scheme.primary.withValues(alpha: isDark ? 0.18 : 0.12),
-    splashColor: scheme.primary.withValues(alpha: isDark ? 0.24 : 0.16),
+    // при удержании кнопки не подсвечивались вовсе.
+    // Владелец: отклик на нажатие «полупрозрачнее и менее заметнее, но
+    // заметно». Было 0.18/0.12 и 0.24/0.16 — плеск и зажатие перекрывали
+    // содержимое кнопки; теперь подсветка — лёгкая дымка, которую видно,
+    // но которая не закрашивает текст и иконку.
+    highlightColor: scheme.primary.withValues(alpha: isDark ? 0.11 : 0.08),
+    splashColor: scheme.primary.withValues(alpha: isDark ? 0.14 : 0.10),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
         overlayColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.pressed)) {
-            return scheme.primary.withValues(alpha: isDark ? 0.20 : 0.14);
+            return scheme.primary.withValues(alpha: isDark ? 0.12 : 0.09);
           }
           if (states.contains(WidgetState.hovered) ||
               states.contains(WidgetState.focused)) {

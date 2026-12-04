@@ -281,11 +281,19 @@ class _SectionPillState extends State<SectionPill>
     if (mounted) setState(() {});
   }
 
-  /// Внутренняя ширина капсулы: 304 минус набивка 4 слева и справа. Ровно
-  /// столько же занимает жест-дорожка: она лежит в `Stack(StackFit.expand)`.
-  /// По этой ширине палец переводится в долю карусели — камень едет ровно
-  /// под пальцем.
-  static const double _trackWidth = 304 - 4 * 2;
+  /// Фактическая ширина жест-дорожки — обновляется в `LayoutBuilder` из
+  /// реальной геометрии капсулы. Раньше здесь стояла константа 304−8 = 296
+  /// (ширина старой капсулы): на современном экране дорожка шире (~370), и
+  /// палец переводился в долю карусели по чужой шкале — тяга требовала
+  /// почти вдвое большего хода, а тап с дрожанием пальца возвращал на
+  /// прежний раздел (владелец: «на задачах кидает на привычки»).
+  double _trackWidth = 304 - 4 * 2;
+
+  /// Ячейка под пальцем в момент касания. Нужна, чтобы отпустить «почти
+  /// тап» на ТОЙ ЖЕ ячейке, куда ткнули: от дрожания пальца страница не
+  /// успевает дойти до соседней, и прежний код оставлял раздел прежним —
+  /// «на задачах кидает на привычки».
+  int _dragDownIndex = 0;
 
   /// Идёт ли тяга пальцем по таблетке.
   bool _dragging = false;
@@ -438,6 +446,12 @@ class _SectionPillState extends State<SectionPill>
     // Стартовая точка дедзоны — фактический палец (с учётом захвата).
     _dragFingerX = details.localPosition.dx + _dragGrabOffset;
     _dragNearest = _dragPage.round();
+    _dragDownIndex = _trackWidth <= 0
+        ? _dragPage.round().clamp(0, count - 1).toInt()
+        : (details.localPosition.dx / _trackWidth * count)
+              .floor()
+              .clamp(0, count - 1)
+              .toInt();
     _dragTravel = 0;
     _dragEngaged = false;
     sectionDragPage.value = _dragPage;
@@ -533,9 +547,13 @@ class _SectionPillState extends State<SectionPill>
     if (!_dragging) return;
     _dragging = false;
     if (!_dragEngaged) {
-      // Жест так и не стал тягой: экран не двигали, раздел остаётся тем же.
+      // Горизонтальный распознаватель забрал касание, но порог тяги не
+      // пройден — это тап с дрожанием пальца: открываем ячейку, по которой
+      // коснулись, а не оставляем прежний раздел (отсюда и был уход
+      // «с задачи на привычки»).
       if (mounted) setState(() {});
       _startEdgeSettle();
+      sectionCurrentIndex.value = _dragDownIndex.clamp(0, count - 1).toInt();
       sectionDragPage.value = null;
       return;
     }
@@ -544,7 +562,9 @@ class _SectionPillState extends State<SectionPill>
     // поэтому при отпускании камень продолжает форму плавно, без рывка в
     // растянутое положение. Гасим только захваченную тягу за край.
     _startEdgeSettle();
-    final target = _dragNearest.clamp(0, count - 1);
+    // Настоящая тяга (даже вернувшаяся к исходному разделу) отпускается
+    // по ближайшему разделу под пальцем.
+    final target = _dragNearest.clamp(0, count - 1).toInt();
     // Сначала фиксируем целевой раздел, чтобы подписчики sectionDragPage.value = null
     // мягко довели карусель пружиной Home.
     sectionCurrentIndex.value = target;
@@ -642,7 +662,11 @@ class _SectionPillState extends State<SectionPill>
     // снаружи список остался бы прежним.
     final icons = sectionIconsFor(context);
     final labels = sectionLabels(context);
-    final count = sectionCount.value.clamp(1, icons.length);
+    // Ячеек не больше, чем реально есть подписей и значков: застрявший на
+    // «4» счётчик при выключенных «Проверках» больше не отжимает три
+    // раздела влево, будто под четыре (владелец: «скукоживаются влево»).
+    final natural = labels.length < icons.length ? labels.length : icons.length;
+    final count = sectionCount.value.clamp(1, natural < 1 ? 1 : natural);
     final rowLabels = labels.length > count ? labels.sublist(0, count) : labels;
     // Выбранный раздел — тот, куда переключились. Дробную позицию карусели
     // строка больше не читает: она приходила каждый кадр листания и гнала
@@ -672,6 +696,9 @@ class _SectionPillState extends State<SectionPill>
           onHorizontalDragCancel: _dragCancel,
           child: LayoutBuilder(
             builder: (context, box) {
+              // Жест-дорожка = реальная ширина строки: по ней палец
+              // переводится в долю карусели (см. [_trackWidth]).
+              if (box.maxWidth > 0) _trackWidth = box.maxWidth;
               // Кегль ОДИН на все разделы и подобран под самый длинный
               // текст: при четырёх разделах («Будильники», «Привычки»,
               // «Задачи», «Проверки») прежние 12.5 не влезали в ячейку,
@@ -687,8 +714,7 @@ class _SectionPillState extends State<SectionPill>
                 children: List.generate(count, (i) {
                   final label = i < rowLabels.length ? rowLabels[i] : '';
                   final isSelected = selectedIndex == i;
-                  final fading =
-                      rcFading && i == sectionIconBuilders.length - 1;
+                  final fading = rcFading && i == count - 1;
                   // Обычный текст — заметно полупрозрачный, чтобы читался как
                   // тихий фон, а не как конкурирующие с контентом подписи.
                   // Выделение — мягкий красный той же «тихой» насыщенности:
