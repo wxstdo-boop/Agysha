@@ -70,7 +70,14 @@ const Duration lockRouteReverseDuration = Duration(milliseconds: 340);
 /// Здесь одна и та же мягкая проявка в обе стороны (время вперёд = время
 /// назад) плюс едва заметный масштаб: экран будто наплывает на место, без
 /// движения вверх-вниз. Без blur/saveLayer — дёшево для слабого GPU.
-Route<T> lockRoute<T>(Widget page) {
+///
+/// [coverContent] — для блокировки ПОВЕРХ уже открытого приложения: под
+/// проявкой лежит приватный контент, и обычный `FadeTransition` показывает
+/// его все 340 мс (Flutter снимает `opaque` у маршрута на время перехода).
+/// Непрозрачная подложка цвета поверхности закрывает содержимое с первого
+/// кадра, а сам PIN проявляется поверх неё. При разблокировке флаг не нужен:
+/// под замком нет приватных данных.
+Route<T> lockRoute<T>(Widget page, {bool coverContent = false}) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
     transitionDuration: _routeDuration(lockRouteReverseDuration),
@@ -85,7 +92,13 @@ Route<T> lockRoute<T>(Widget page) {
       // (медальон с бесконечным циклом + стеклянный витраж) заставлял GPU
       // каждый кадр перефильтровывать большой слой, и разблокировка
       // («после ввода пинкода») читалась лагом. Чистая проявка дешёвая.
-      return FadeTransition(opacity: curved, child: child);
+      final fade = FadeTransition(opacity: curved, child: child);
+      if (!coverContent) return fade;
+      return ColoredBox(
+        key: const ValueKey('lock_cover'),
+        color: Theme.of(context).colorScheme.surface,
+        child: fade,
+      );
     },
   );
 }

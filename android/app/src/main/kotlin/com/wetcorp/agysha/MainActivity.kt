@@ -40,6 +40,7 @@ class MainActivity : AudioServiceActivity() {
     private val HAPTICS_CHANNEL = "com.wetcorp.agysha/haptics"
     private val LAUNCH_CHANNEL = "com.wetcorp.agysha/launch"
     private val DISPLAY_CHANNEL = "com.wetcorp.agysha/display"
+    private val DYNAMIC_COLOR_CHANNEL = "com.wetcorp.agysha/dynamic_color"
     private val LIFECYCLE_PREFS = "agysha_lifecycle"
     private val TASK_CLOSED_KEY = "task_closed"
 
@@ -418,6 +419,20 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
 
+        // Кэш системной палитры обоев. `Resources` держит `ColorStateList`
+        // процесса, поэтому после смены обоев `dynamic_color` отдаёт цвет
+        // ПРОШЛЫХ обоев, даже если приложение перезапустили без смерти
+        // процесса. Сбрасываем кэш перед повторным чтением палитры.
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            DYNAMIC_COLOR_CHANNEL,
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "invalidate" -> result.success(invalidateResourcesCache())
+                else -> result.notImplemented()
+            }
+        }
+
         // Уведомления НЕ отменяем — fullScreenIntent только что показал
         // alarm-нотификацию с играющим звуком. cancelAlarmNotifications()
         // здесь убьёт и звук, и WakeTaskScreen. Отмена происходит только
@@ -666,6 +681,33 @@ class MainActivity : AudioServiceActivity() {
         // одноразовые setAlarmClock — просим Dart перепланировать будильники
         // и проверки реальности. Задержка: Dart ещё регистрирует обработчик.
         maybeNotifyBootReschedule()
+    }
+
+    /**
+     * Сбрасывает кэш цветов `Resources`.
+     *
+     * Android кэширует `ColorStateList` в `ResourcesImpl`. После смены обоев
+     * системная палитра в ресурсах уже новая, но `getColor` может вернуть
+     * значение из кэша — `dynamic_color` показывал цвет ПРОШЛЫХ обоев, даже
+     * когда приложение перезапускали. `updateConfiguration` с текущей же
+     * конфигурацией — документированный способ очистить этот кэш; макет от
+     * него не меняется.
+     */
+    @Suppress("DEPRECATION")
+    private fun invalidateResourcesCache(): Boolean {
+        return try {
+            val config = resources.configuration
+            val metrics = resources.displayMetrics
+            resources.updateConfiguration(config, metrics)
+            applicationContext.resources.updateConfiguration(
+                config,
+                applicationContext.resources.displayMetrics,
+            )
+            true
+        } catch (t: Throwable) {
+            Log.w("AgyshaDynamicColor", "invalidate resources cache failed", t)
+            false
+        }
     }
 
     /**

@@ -274,65 +274,38 @@ void main() {
     expect(short, contains('Коротко у него'));
   });
 
-  test('чистое оскорбление получает злой ответ, просьба — нет', () {
-    for (final text in <String>[
-      'ты уёбище',
-      'Ты тупая',
-      'заткнись',
-      'идиотка',
-      'stupid',
-    ]) {
-      expect(
-        AiGuideService.snapBackForTesting(text),
-        isNotNull,
-        reason: 'оскорбление «$text» должно получить ответ',
-      );
-    }
-    // В сообщении есть дело: грубостью его обрывать нельзя.
-    for (final text in <String>[
-      'создай задачу, дурак',
-      'поставь будильник на 7, тупая',
-      'как дела, идиотка?',
-      'запиши приём пищи, дура',
-    ]) {
-      expect(
-        AiGuideService.snapBackForTesting(text),
-        isNull,
-        reason: 'в «$text» есть задача, её нельзя терять',
-      );
-    }
-  });
+  test('тон берётся из последнего сообщения, а не из старой обиды', () {
+    // Друг мог ругаться пять реплик назад и уже перешёл на тёплый тон.
+    // Раньше Ада продолжала грубить, потому что видела мат во всей истории.
+    AiGuideService.rememberUserStyle(<String>[
+      'ты дурак',
+      'как дела, солнышко?',
+    ]);
+    final friendly = AiGuideService.styleSectionForTesting();
+    expect(friendly, contains('в ПОСЛЕДНЕМ сообщении грубости нет'));
+    expect(friendly, isNot(contains('ОН(А) ТОЛЬКО ЧТО ГРУБИТ')));
 
-  test('ответ на грубость выбирает тон и не повторяется', () {
-    // «Заткнись» получает ответ про «помолчи», а не дежурное «иди ты».
-    // Семь вызовов подряд обходят весь пул: заодно видно, что каждая
-    // реплика с матом и ни одна не повторяется сразу.
-    final lines = <String>[];
-    for (var i = 0; i < 7; i++) {
-      final line = AiGuideService.snapBackForTesting('заткнись, достала');
-      expect(line, isNotNull);
-      lines.add(line!);
-    }
-    for (var i = 0; i < lines.length; i++) {
-      expect(
-        lines[i],
-        matches(RegExp(r'(бля|хули|хуй|ёб|охуе|нахуй|пошёл|пшёл|мразь)')),
-        reason: 'реплика без мата: ${lines[i]}',
-      );
-      if (i > 0) expect(lines[i], isNot(lines[i - 1]));
-    }
-    // Длинная тирада с оскорблением без задачи тоже получает ответ.
-    expect(
-      AiGuideService.snapBackForTesting(
-        'ты дегенерат ебучий, хули ты это сделать не можешь?',
-      ),
-      isNotNull,
-    );
-    // Отрицание — не оскорбление.
-    expect(
-      AiGuideService.snapBackForTesting('ты не дурак, всё нормально'),
-      isNull,
-    );
+    // Ласковое сообщение с шутливым «бесишь» — не повод огрызаться.
+    AiGuideService.rememberUserStyle(<String>['ты бесишь, но я тебя люблю']);
+    final playful = AiGuideService.styleSectionForTesting();
+    expect(playful, contains('в ПОСЛЕДНЕМ сообщении грубости нет'));
+    expect(playful, isNot(contains('ОН(А) ТОЛЬКО ЧТО ГРУБИТ')));
+
+    // Отрицание — тоже не оскорбление.
+    AiGuideService.rememberUserStyle(<String>['ты не дурак, всё нормально']);
+    final denied = AiGuideService.styleSectionForTesting();
+    expect(denied, contains('в ПОСЛЕДНЕМ сообщении грубости нет'));
+
+    AiGuideService.rememberUserStyle(<String>[
+      'как дела, солнышко?',
+      'ты дурак',
+    ]);
+    final angry = AiGuideService.styleSectionForTesting();
+    expect(angry, contains('ОН(А) ТОЛЬКО ЧТО ГРУБИТ'));
+    expect(angry, isNot(contains('в ПОСЛЕДНЕМ сообщении грубости нет')));
+    // Заготовленных реплик в промпте больше нет — только указание
+    // сформулировать ответ самому.
+    expect(angry, isNot(contains('КРЕПКИЕ ОБОРОТЫ')));
   });
 
   test('списки в ответе выравниваются в аккуратные строки', () {

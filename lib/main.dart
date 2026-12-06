@@ -35,6 +35,7 @@ import 'services/style_options.dart';
 import 'l10n/locale_provider.dart';
 import 'l10n/translations.dart';
 import 'services/pin_service.dart';
+import 'services/dynamic_color_service.dart';
 import 'services/display_mode.dart';
 import 'services/settings_service.dart';
 import 'services/notification_service.dart';
@@ -46,6 +47,7 @@ import 'services/sounds.dart';
 import 'theme/app_theme.dart';
 import 'utils/ambient_loop.dart';
 import 'utils/decor_prefs.dart';
+import 'utils/design_tokens.dart' show BrandColors;
 import 'utils/motion_prefs.dart';
 import 'utils/perf_prefs.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
@@ -1139,24 +1141,20 @@ Future<void> _predecodeSplashLogo() async {
 /// но если инициализация не успела, оно бросит. Ждём его коротко: лучше
 /// задержать старт на доли секунды, чем показать содержимое до блокировки.
 Future<bool> _resolveStartupHasPin() async {
-  // Не смогли прочитать — считаем, что PIN ЕСТЬ: показать лишний замок
-  // безопаснее, чем содержимое без блокировки.
-  bool sync() {
-    try {
-      return PinService.hasPinSync();
-    } catch (_) {
-      return true;
-    }
-  }
-
-  if (sync()) return true;
+  // Уже читали — отдаём как есть.
+  final known = PinService.hasPinKnown;
+  if (known != null) return known;
+  // Не знаем: пробуем прочитать. Не смогли (prefs ещё не готовы, канал
+  // молчит) — считаем, что PIN ЕСТЬ. Показать лишний замок безопаснее,
+  // чем содержимое без блокировки; LockScreen сам разблокируется, если
+  // PIN на самом деле не задан.
   try {
     return await PinService.hasPin().timeout(
-      const Duration(milliseconds: 600),
-      onTimeout: sync,
+      const Duration(milliseconds: 1500),
+      onTimeout: () => true,
     );
   } catch (_) {
-    return sync();
+    return true;
   }
 }
 
@@ -1510,7 +1508,7 @@ void main() async {
     if (!_startupReachedApp) {
       var hasPin = true;
       try {
-        hasPin = PinService.hasPinSync();
+        hasPin = PinService.hasPinKnown ?? true;
       } catch (_) {}
       _startupReachedApp = true;
       runApp(AgyshaApp(initialLocked: hasPin));
@@ -1710,9 +1708,10 @@ void _armStartupWatchdog() {
     if (_startupReachedApp) return;
     _startupReachedApp = true;
     _startupWatchdogFired = true;
-    var hasPin = false;
+    var hasPin = true;
     try {
-      hasPin = PinService.hasPinSync();
+      // «Ещё не читали» — это не «PIN нет»: запираем.
+      hasPin = PinService.hasPinKnown ?? true;
     } catch (_) {
       hasPin = true; // Не смогли прочитать — считаем, что PIN есть.
     }
@@ -1792,9 +1791,45 @@ class _BootBackdrop extends StatelessWidget {
     // отсутствует. Раньше здесь был #FFF0F5 при белом окне — три разных
     // цвета подряд и читались как мигание.
     final brightness = View.of(context).platformDispatcher.platformBrightness;
+    final dark = brightness == Brightness.dark;
     return ColoredBox(
-      color: brightness == Brightness.dark ? _dark : _light,
-      child: const SizedBox.expand(),
+      color: dark ? _dark : _light,
+      // Не «пустой экран»: пока инициализация читает настройки, человек
+      // видит тот же логотип, что и на сплэше. Раньше здесь был только
+      // цвет — на медленном старте это читалось как «зависло на пустом
+      // экране». Логотип статичный: никаких анимаций до первого кадра.
+      child: Center(
+        child: Container(
+          width: 88,
+          height: 88,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            border: Border.all(
+              color: BrandColors.blood.withValues(alpha: 0.85),
+              width: 2.4,
+            ),
+          ),
+          child: Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              color: Colors.white.withValues(alpha: dark ? 0.10 : 0.92),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(19),
+              child: Image.asset(
+                'assets/agysha.png',
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+                gaplessPlayback: true,
+                cacheWidth: 256,
+                cacheHeight: 256,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -2375,6 +2410,8 @@ class AgyshaAppState extends State<AgyshaApp>
   /// параметры реально изменились (смена темы/языка), а не на каждый
   /// ребилд дерева.
   String? _lastSysUiSig;
+  final GlobalKey<DynamicColorBuilderState> _dynamicColorKey =
+      GlobalKey<DynamicColorBuilderState>();
   ColorScheme? _lightDynamic;
   ColorScheme? _darkDynamic;
   Timer? _overlayCheckTimer;
@@ -2478,6 +2515,20 @@ class AgyshaAppState extends State<AgyshaApp>
 
   bool get locked => _locked;
 
+  /// Перечитывает палитру обоев. `DynamicColorBuilder` делает это только в
+  /// `initState`, а при переиспользовании движка (смахивание задачи, возврат
+  /// из фона) дерево не пересоздаётся — цвет оставался от прошлых обоев.
+  /// Нативный сброс кэша нужен потому, что `Resources` держит `ColorStateList`
+  /// процесса, и без него даже повторное чтение отдаёт старую палитру.
+  Future<void> _refreshDynamicColor() async {
+    if (kIsWeb) return;
+    if (_themeKey != 'system' && _themeKey != 'systemLight') return;
+    await DynamicColorService.invalidateCache();
+    final state = _dynamicColorKey.currentState;
+    if (state == null) return;
+    await state.initPlatformState();
+  }
+
   void setThemeMode(String key) {
     // Барабан на каждой доводке зовёт onCommit, даже если тема та же.
     // Без этого guard'а лишний setState перезапускал AnimatedTheme, и при
@@ -2489,6 +2540,11 @@ class AgyshaAppState extends State<AgyshaApp>
     setState(() => _themeKey = key);
     SettingsService.activeTheme = key;
     SettingsService.saveThemeMode(key);
+    // Переключились на системную — палитра могла устареть, пока стояла
+    // фиксированная тема. Перечитываем сразу, не дожидаясь возврата из фона.
+    if (key == 'system' || key == 'systemLight') {
+      unawaited(_refreshDynamicColor());
+    }
     // Тема перетекает сама — MaterialApp анимирует ThemeData (AnimatedTheme),
     // без своих затемнений и вспышек.
   }
@@ -2624,7 +2680,7 @@ class AgyshaAppState extends State<AgyshaApp>
   void _afterAlarmSolved() {
     _wakeScreenShowing = false;
     _alarmBootPayload = null;
-    if (PinService.hasPinSync()) {
+    if (PinService.hasPinKnown ?? true) {
       _goLock();
     } else {
       _goHome();
@@ -2792,7 +2848,10 @@ class AgyshaAppState extends State<AgyshaApp>
       // Плавная симметричная проявка (см. [lockRoute]) вместо выезда снизу:
       // «в блок» и «из блока» — одно движение, без рывка на разблокировке.
       nav.pushAndRemoveUntil(
-        lockRoute(LockScreen(onUnlock: () => unlock())),
+        lockRoute(
+          LockScreen(onUnlock: () => unlock()),
+          coverContent: true,
+        ),
         (route) => false,
       );
     }
@@ -2807,11 +2866,19 @@ class AgyshaAppState extends State<AgyshaApp>
   }
 
   Future<void> refreshApp() async {
+    // Если PIN точно есть, пересобираем дерево СРАЗУ в локскрине. Иначе
+    // новый `MaterialApp` успевает показать сплэш, пока идёт `hasPin()`, —
+    // на медленном старте это читается как «мигнуло до PIN».
+    final known = PinService.hasPinKnown;
     setState(() {
+      if (known == true) _locked = true;
       _appKey = UniqueKey();
     });
+    // Дерево пересобирается — палитра обоев должна быть свежей, иначе
+    // «системная» тема после смахивания задачи остаётся старой.
+    unawaited(_refreshDynamicColor());
     rescheduleAllNotifications();
-    final hasPin = await PinService.hasPin();
+    final hasPin = known ?? await PinService.hasPin();
     if (hasPin) {
       _goLock();
     } else {
@@ -3102,6 +3169,10 @@ class AgyshaAppState extends State<AgyshaApp>
     // человек видел содержимое приложения до ввода PIN. Теперь PIN встаёт
     // сразу, а остальная работа идёт уже под ним.
     _relockIfNeeded();
+    // Обои могли смениться, пока приложение было в фоне. `DynamicColorBuilder`
+    // сам это не заметит: его `initState` уже прошёл. Перечитываем палитру
+    // под уже поднятым PIN — цвет догонит до разблокировки.
+    unawaited(_refreshDynamicColor());
     // Первый `resumed` этого движка — это ещё свежий запуск: дерево только
     // что построено, пересобирать его нельзя. Метку всё равно ЗАБИРАЕМ,
     // иначе она дождётся второго возврата и вызовет refreshApp тогда.
@@ -3234,6 +3305,7 @@ class AgyshaAppState extends State<AgyshaApp>
 
   Widget _buildApp(BuildContext context) {
     return DynamicColorBuilder(
+      key: _dynamicColorKey,
       builder: (lightDynamic, darkDynamic) {
         _lightDynamic = _adaptDynamicScheme(lightDynamic);
         _darkDynamic = _adaptDynamicScheme(darkDynamic);

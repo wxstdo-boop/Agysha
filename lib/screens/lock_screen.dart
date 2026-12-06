@@ -115,16 +115,34 @@ class _LockScreenState extends State<LockScreen>
       ),
     );
     if (!widget.isSetting) {
-      PinService.hasPin().then((has) {
-        if (!has && widget.onUnlock != null) {
-          widget.onUnlock!();
-        } else {
-          if (mounted) setState(() => _initializing = false);
-        }
-      });
+      _resolvePinPresence();
     } else {
       _initializing = false;
     }
+  }
+
+  /// Проверяет, задан ли PIN, и либо показывает ввод, либо сразу
+  /// разблокирует (PIN не задан).
+  ///
+  /// `PinService.hasPin()` читает prefs и может бросить, если старт ещё не
+  /// успел их поднять. Тогда повторяем, а не остаёмся навсегда на пустом
+  /// замке: при неизвестном состоянии экран блокировки — безопасный выбор,
+  /// но он обязан сам разрешиться, когда prefs поднимутся.
+  void _resolvePinPresence() {
+    PinService.hasPin().then((has) {
+      if (!mounted) return;
+      if (!has && widget.onUnlock != null) {
+        widget.onUnlock!();
+      } else {
+        setState(() => _initializing = false);
+      }
+    }).catchError((Object _) {
+      if (!mounted) return;
+      Future<void>.delayed(
+        const Duration(milliseconds: 250),
+        _resolvePinPresence,
+      );
+    });
   }
 
   @override
@@ -135,7 +153,7 @@ class _LockScreenState extends State<LockScreen>
   }
 
   void _onDigit(int d) {
-    if (_resolving || _pin.length >= _pinLength) return;
+    if (_resolving || _initializing || _pin.length >= _pinLength) return;
     setState(() {
       _pin.add(d);
       _error = null;

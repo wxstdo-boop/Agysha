@@ -247,39 +247,55 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton> {
   }
 }
 
-/// Тап по сердечке/значке Ай: случайный другой вариант. Вызывается из
-/// шапки, пузырей и плавающего окошка; живёт в [adaAvatarVariant] и
-/// синхронизируется с мини-окошком по каналу сообщений.
 /// Поколение чата: растёт при очистке. Отправленные в фоне ответы Ады
 /// сверяют своё поколение и НЕ вставляются, если чат успели очистить
 /// (иначе после удаления истории «проскальзывал» старый ответ).
 int adaChatGeneration = 0;
 
-void cycleAdaAvatar() {
-  // Смена ТОЛЬКО на вариант с другим значком И заметно другим оттенком:
-  // иначе аватарки с похожими градиентами «дублируются» подряд.
-  final cur = adaVariants[adaAvatarVariant.value];
-  var best = -1;
-  var bestScore = -1.0;
-  for (var i = 0; i < 48; i++) {
-    final idx = math.Random().nextInt(adaVariants.length);
-    if (idx == adaAvatarVariant.value) continue;
-    final v = adaVariants[idx];
-    if (v.icon == cur.icon) continue;
-    var dh = (v.hue - cur.hue).abs() % 360;
-    if (dh > 180) dh = 360 - dh;
-    // Максимальная «удалённость» по оттенку + лёгкий рандомный разброс,
-    // чтобы цикл не шёл по одной и той же последовательности.
-    final score = dh + math.Random().nextDouble() * 14;
-    if (score > bestScore) {
-      bestScore = score;
-      best = idx;
+/// Выбор следующей аватарки без повторов.
+///
+/// Раньше индекс выбирался «самым далёким по оттенку» из случайных 48
+/// попыток. У оттенков шаг 47°, поэтому от варианта A самым далёким почти
+/// всегда оказывался один и тот же B, а от B — снова A: аватарки прыгали
+/// «через раз» по одной паре. Теперь это перетасованная колода: каждый
+/// вариант выпадает ровно один раз за круг, а соседние не повторяют ни
+/// значок, ни (для цветного режима) эмодзи.
+class AdaAvatarCycler {
+  final math.Random _rng;
+  final List<int> _deck = <int>[];
+
+  AdaAvatarCycler([math.Random? rng]) : _rng = rng ?? math.Random();
+
+  int next(int current) {
+    if (_deck.isEmpty) {
+      _deck.addAll(
+        List<int>.generate(adaVariants.length, (i) => i)..shuffle(_rng),
+      );
     }
+    final curIcon = adaVariants[current].icon;
+    int? chosen;
+    final skipped = <int>[];
+    while (_deck.isNotEmpty) {
+      final idx = _deck.removeLast();
+      if (idx == current || adaVariants[idx].icon == curIcon) {
+        skipped.add(idx);
+        continue;
+      }
+      chosen = idx;
+      break;
+    }
+    // Пропущенные (в том числе текущий) возвращаем в колоду, чтобы они
+    // выпали в этом же круге, а не потерялись.
+    _deck.insertAll(0, skipped);
+    return chosen ?? (current + 1) % adaVariants.length;
   }
-  // Вырожденный случай — соседний индекс.
-  if (best < 0) {
-    best = (adaAvatarVariant.value + 1) % adaVariants.length;
-  }
+}
+
+final AdaAvatarCycler adaAvatarCycler = AdaAvatarCycler();
+
+/// Тап по сердечку/значку Ады: следующий вариант из колоды.
+void cycleAdaAvatar() {
+  final best = adaAvatarCycler.next(adaAvatarVariant.value);
   setAdaAvatarVariant(best);
   Haptics.select();
   // Живая синхронизация с мини-окошком (отдельный движок): аватарка
@@ -1798,14 +1814,22 @@ class _AiChatBodyState extends State<_AiChatBody>
     // ответ не попадёт в пустой чат.
     final gen = adaChatGeneration;
     Haptics.light();
-    // Фокус НЕ снимаем: с системной клавиатурой она остаётся открытой,
-    // и следующее сообщение можно писать сразу. Поле чистим — IME просто
-    // покажет пустую строку.
+    // Поле чистим, снимаем фокус и СВОРАЧИВАЕМ клавиатуру: после отправки
+    // она больше не нужна и закрывала половину ответа. При повторной отправке
+    // из плашки ошибки клавиатуру не трогаем — там человек её не открывал.
     _inputCtrl.clear();
+    if (!keepUserBubble) {
+      _inputFocus.unfocus();
+      _collapseKeyboard();
+    }
     // Горячий стрик: первое сообщение нового дня растит счётчик. Строку
     // вставляем сами тем же кадром, что и сообщение, — без перечитывания
-    // истории из файла и без лишних перестроек ленты.
-    final hotLine = await AiGuideService.bumpAdaStreak();
+    // истории из файла и без лишних перестроек ленты. Таймаут — страховка
+    // от зависших prefs: без него «Сочиняю…» могло остаться навсегда.
+    final hotLine = await AiGuideService.bumpAdaStreak().timeout(
+      const Duration(seconds: 2),
+      onTimeout: () => null,
+    );
     if (!mounted) return;
     setState(() {
       // Лимит чата: 1000 сообщений, дальше — стереть и начать новый диалог.
@@ -1825,19 +1849,26 @@ class _AiChatBodyState extends State<_AiChatBody>
     _guardDots();
     // Сохраняем ДО сетевого запроса: если окно закроют, фоновый ответ
     // допишется в уже сохранённую историю и не потеряет сообщение.
-    await _saveHistory();
+    // Таймаут — чтобы зависшая запись не держала «Сочиняю…» вечно.
+    await _saveHistory().timeout(const Duration(seconds: 3), onTimeout: () {});
     // На повторе с плашки ленту НЕ трогаем: прыжок к низу дёргал окно
     // вверх под пальцем. Ответ сам мягко доедет, когда придёт.
     if (!keepUserBubble) _scrollToBottom();
     try {
+      // Снимок экрана — тоже с таймаутом: служба доступности может не
+      // ответить, а без него запрос к Аде не начинался бы вовсе.
+      final screenCtx = _screenAware
+          ? await ScreenReaderService.snapshot().timeout(
+              const Duration(seconds: 2),
+              onTimeout: () => '',
+            )
+          : null;
       final answer = await AiGuideService.send(
         userText: message,
         history: _messages.take(_messages.length - 1).toList(),
         languageCode: _lang,
         useWebSearch: _webSearch,
-        screenContext: _screenAware
-            ? await ScreenReaderService.snapshot()
-            : null,
+        screenContext: screenCtx,
         screenAware: _screenAware,
       );
       // Окно закрыли, пока Ада думала: дописываем ответ в историю, чтобы

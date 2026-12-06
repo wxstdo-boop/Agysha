@@ -50,6 +50,13 @@ class PinService {
 
   static bool hasPinSync() => _hasPinCache ?? false;
 
+  /// Наличие PIN уже прочитано: `true`/`false`; `null` — ещё не знаем.
+  ///
+  /// `hasPinSync()` не различает «PIN нет» и «ещё не читали» (оба дают
+  /// `false`), а на старте это разные вещи: показать содержимое до PIN
+  /// нельзя, поэтому «не знаю» обязано трактоваться как «заблокировано».
+  static bool? get hasPinKnown => _hasPinCache;
+
   @visibleForTesting
   static void resetCacheForTesting() {
     _hasPinCache = null;
