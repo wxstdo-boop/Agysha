@@ -117,8 +117,7 @@ void main() {
       reason: 'вечного косинусного цикла больше нет',
     );
     expect(
-      RegExp(r'initState\(\)[\s\S]{0,220}?_enter\.forward\(\)')
-          .hasMatch(src),
+      RegExp(r'initState\(\)[\s\S]{0,220}?_enter\.forward\(\)').hasMatch(src),
       isTrue,
       reason: 'вход запускается один раз в initState',
     );
@@ -129,41 +128,36 @@ void main() {
     );
   });
 
-  test('пятна на «+» — крупные и кровавые, а не мелкие веснушки', () {
+  test('на «+» нет кровавых пятен — плитка чистая, как таблетка', () {
     final src = read('lib/widgets/press_splat.dart');
     expect(
-      src.contains('BrandColors.red'),
-      isTrue,
-      reason: 'пятна берут брендовый алый, а не тон поверхности',
+      src.contains('BloodSpeck'),
+      isFalse,
+      reason: 'пятна с плитки убраны: кнопка должна читаться чистой',
     );
     expect(
-      RegExp(r'const count = 7').hasMatch(src),
+      src.contains('class OrganicFab extends StatelessWidget'),
       isTrue,
-      reason: 'пятен стало больше — отпечаток размашистее',
+      reason: 'без пятен у кнопки не остаётся собственного контроллера',
     );
     expect(
-      RegExp(r'rr = 3\.4 \+ 1\.8').hasMatch(src),
+      src.contains('GlassFabTile'),
       isTrue,
-      reason: 'радиус пятна заметно крупнее прежних 1.5–2.9 px',
-    );
-    expect(
-      RegExp(r'smeary: 0\.85').hasMatch(src),
-      isTrue,
-      reason: 'край рваный, как у жирного оттиска',
+      reason: 'плюс и Ада по-прежнему на одной рецептуре материала',
     );
   });
 
-  test('пятна «кровью» есть и на Аде, как на плюсе', () {
+  test('на Аде тоже нет пятен', () {
     final src = read('lib/widgets/ai_guide.dart');
     expect(
       src.contains('BloodSpecks'),
-      isTrue,
-      reason: 'кнопка Ады несёт ту же рецептуру пятен, что и «+»',
+      isFalse,
+      reason: 'кнопка Ады должна быть такой же чистой, как «+»',
     );
     expect(
-      src.contains('_specksDown') && src.contains('onPointerDown'),
-      isTrue,
-      reason: 'пятна проявляются под пальцем',
+      src.contains('_specksDown') || src.contains('_specks'),
+      isFalse,
+      reason: 'контроллер пятен удалён вместе с ними',
     );
   });
 
@@ -249,7 +243,8 @@ void main() {
         expect(
           chroma(c[0], c[1]),
           lessThan(10),
-          reason: 'угол (${c[0]},${c[1]}) окрашен — свечение обрезано квадратом',
+          reason:
+              'угол (${c[0]},${c[1]}) окрашен — свечение обрезано квадратом',
         );
       }
       // А по кромке кольца цвет ЕСТЬ: свечение рисуется, просто круглое.
@@ -277,7 +272,8 @@ void main() {
     expect(
       src.contains('Future<void> _pressThen('),
       isFalse,
-      reason: 'искусственная пауза только добавляла лаг между пальцем и откликом',
+      reason:
+          'искусственная пауза только добавляла лаг между пальцем и откликом',
     );
     final sheet = src.indexOf('class _FriendSheetState');
     expect(sheet, greaterThan(0));
@@ -312,7 +308,7 @@ void main() {
     );
   });
 
-  test('сплэш: разбитое стекло убрано, кровавые пятна остались', () {
+  test('сплэш: разбитое стекло и «β» с пятнами убраны', () {
     final src = read('lib/screens/splash_screen.dart');
     expect(
       src.contains('_ShatteredGlassPainter'),
@@ -320,9 +316,9 @@ void main() {
       reason: 'трещины поверх плиты читались наклейкой и «грязнили» логотип',
     );
     expect(
-      src.contains('_PaintSplatPainter'),
-      isTrue,
-      reason: 'кровавые пятна должны остаться',
+      src.contains('_PaintSplatPainter') || src.contains('_BetaSplatPainter'),
+      isFalse,
+      reason: 'буква «β» и капли убраны — аватарка должна быть чистой',
     );
   });
 

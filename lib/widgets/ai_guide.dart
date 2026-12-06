@@ -9,7 +9,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'agysha_bunny.dart';
 import 'press_scale.dart';
-import 'press_splat.dart' show GlassFabTile, BloodSpecks;
+import 'press_splat.dart' show GlassFabTile;
 import 'glass_sheen.dart';
 import 'section_pill.dart';
 import 'stagger_in.dart';
@@ -169,42 +169,13 @@ class AiGuideFloatingButton extends StatefulWidget {
   State<AiGuideFloatingButton> createState() => _AiGuideFloatingButtonState();
 }
 
-class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton>
-    with SingleTickerProviderStateMixin {
-  /// «Кровавые» пятна под пальцем: та же рецептура, что у кнопки-плюса.
-  /// Проявляются мягко (420 мс) и гаснут после отпускания с задержкой — как
-  /// отпечаток, а не вспышка.
-  late final AnimationController _specks = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 420),
-  );
-  Timer? _specksRelease;
-
-  void _specksDown() {
-    _specksRelease?.cancel();
-    _specks.forward();
-  }
-
-  void _specksUp() {
-    _specksRelease?.cancel();
-    _specksRelease = Timer(const Duration(milliseconds: 150), () {
-      if (mounted) _specks.reverse();
-    });
-  }
-
+class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton> {
   @override
   void initState() {
     super.initState();
     // Подтягиваем текущее значение в notifier (на случай, если settings
     // ещё не грузились) — и виджет сам подхватит его через слушатель.
     SettingsService.loadAiGuide();
-  }
-
-  @override
-  void dispose() {
-    _specksRelease?.cancel();
-    _specks.dispose();
-    super.dispose();
   }
 
   @override
@@ -252,31 +223,21 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton>
         enableTilt: false,
         duration: const Duration(milliseconds: 220),
         releaseDuration: const Duration(milliseconds: 320),
-        child: Listener(
-          onPointerDown: (_) => _specksDown(),
-          onPointerUp: (_) => _specksUp(),
-          onPointerCancel: (_) => _specksUp(),
-          child: GlassFabTile(
-            size: 44,
-            extraLayer: AnimatedBuilder(
-              animation: _specks,
-              builder: (context, _) =>
-                  BloodSpecks(v: _specks.value, seed: 11.4, intensity: 0.6),
+        child: GlassFabTile(
+          size: 44,
+          child: Material(
+            color: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(44 * 0.40),
             ),
-            child: Material(
-              color: Colors.transparent,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(44 * 0.40),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(44 * 0.40),
-                splashColor: cs.primary.withValues(alpha: 0.22),
-                highlightColor: cs.primary.withValues(alpha: 0.16),
-                onTap: () => showAiGuideChat(context),
-                child: const Center(
-                  child: LiveAdaAvatar(size: 26, monochrome: true),
-                ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(44 * 0.40),
+              splashColor: cs.primary.withValues(alpha: 0.22),
+              highlightColor: cs.primary.withValues(alpha: 0.16),
+              onTap: () => showAiGuideChat(context),
+              child: const Center(
+                child: LiveAdaAvatar(size: 26, monochrome: true),
               ),
             ),
           ),

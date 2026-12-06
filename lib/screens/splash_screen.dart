@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show PathMetric;
 import 'package:material_ui/material_ui.dart';
 import '../main.dart' show preDecodedLogo;
 import '../utils/design_tokens.dart';
@@ -52,6 +51,10 @@ class _SplashScreenState extends State<SplashScreen>
   /// Страховочный таймер: срабатывает, только если кадры так и не пошли
   /// (обычный уход ведёт статус самой анимации, см. [_leave]).
   Timer? _splashTimer;
+
+  /// Второй берег запуска вступления: если post-frame колбэк потерян
+  /// (кадры ещё не пошли), через короткую паузу стартуем контроллер сами.
+  Timer? _startTimer;
 
   /// Уже ушли со сплэша: статус и страховка могут сработать в одном кадре.
   bool _left = false;
@@ -208,27 +211,21 @@ class _SplashScreenState extends State<SplashScreen>
             },
           );
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    // Страховка на случай, если тикер молчит вовсе (кадры не запрошены или
+    // post-frame колбэк потерян): висящий вечно сплэш хуже, чем уход без
+    // анимации. Таймер ставится СРАЗУ в initState, а не внутри post-frame:
+    // если кадр не придёт, колбэк не выполнится, и сплэш останется пустым
+    // градиентом навсегда (логотип проявляется только контроллером).
+    _splashTimer = Timer(const Duration(milliseconds: _kVisibleMs + 3000), () {
       if (!mounted || _left) return;
-      _controller.forward();
-      // Страховка на случай, если тикер молчит вовсе (кадры не запрошены):
-      // висящий вечно сплэш хуже, чем уход без анимации. Отсчёт — от
-      // реального старта, а не от initState.
-      _splashTimer = Timer(
-        const Duration(milliseconds: _kVisibleMs + 2000),
-        () {
-          if (!mounted) return;
-          // ВЫХОД: в момент onHome стартует homeEntryRoute (280 мс, наезд
-          // дома: 4 keepAlive-экрана + таблетка). Если в это же время сплеш
-          // крутит бесконечную левитацию, оба экрана перечитывают кады
-          // одновременно — GPU проседает, и переход читается как
-          // «подлагивание на выходе». Останавливаем loop: левитация (лёгкое
-          // покачивание на ±2.8 px) замирает почти незаметно, растворение
-          // человечка (_badgeExit) продолжается — его ведёт ещё живой
-          // _controller, а блик к этому моменту уже отработал.
-          _leave();
-        },
-      );
+      _leave();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startTicker());
+    // Второй берег: post-frame мог не выполниться (кадры ещё не пошли).
+    // Через короткую паузу запускаем ход сами — `forward()` запросит кадр,
+    // и сплэш оживёт, как только движок снова начнёт рисовать.
+    _startTimer = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) _startTicker();
     });
     // Разрешения больше не запрашиваем автоматически.
     // Пользователь сам включает их в настройках приложения.
@@ -236,6 +233,16 @@ class _SplashScreenState extends State<SplashScreen>
     //  — вылет в системные настройки точных будильников при первом запуске
     //  — "двойной запуск" при возврате из системных настроек
     //  — включённые уведомления без ведома пользователя
+  }
+
+  /// Запускает ход вступления ровно один раз.
+  ///
+  /// Вызывается из post-frame и из страховочного таймера: если один путь
+  /// потерян, второй всё равно оживит сплэш.
+  void _startTicker() {
+    if (!mounted || _left) return;
+    if (_controller.isAnimating || _controller.value > 0) return;
+    _controller.forward();
   }
 
   /// Вступление дошло до порога растворения.
@@ -301,6 +308,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     _splashTimer?.cancel();
+    _startTimer?.cancel();
     // CurvedAnimation снимает свой слушатель с мастер-контроллера, поэтому
     // его dispose() идёт ДО dispose родителя.
     _shine.dispose();
@@ -469,37 +477,6 @@ class _SplashScreenState extends State<SplashScreen>
                                 ),
                               ),
                             ),
-                            // Кровавая «β» (вычерчивается по ходу сплеша) и
-                            // бегущий блик — одним пейнтером. Слой «разбитого
-                            // стекла» отсюда убран: трещины поверх чистой
-                            // плиты читались наклейкой.
-                            Positioned.fill(
-                              child: IgnorePointer(
-                                // Блик лежит ОДНИМ слоем под RepaintBoundary
-                                // и клипается ВНУТРИ пейнтера
-                                // (canvas.clipRRect): виджетный ClipRRect
-                                // делает saveLayer на каждый кадр блика, а
-                                // блик перерисовывается каждый кадр — на
-                                // слабом GPU это лишний полноэкранный слой.
-                                // Клип на канвасе
-                                // saveLayer не создаёт.
-                                child: RepaintBoundary(
-                                  child: AnimatedBuilder(
-                                    animation: _shine,
-                                    builder: (context, _) => CustomPaint(
-                                      painter: _BetaSplatPainter(
-                                        t: _shine.value,
-                                        radius: _kRadius,
-                                        // На светлой теме кровавые пятна по
-                                        // белому читаются слабо — поэтому
-                                        // яркость задаётся темой.
-                                        strength: isDark ? 0.78 : 1.10,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ],
@@ -592,8 +569,8 @@ class _SplashScreenState extends State<SplashScreen>
 /// Два слоя: базовая строка плюс ОНА ЖЕ строка, залитая «кровью» и обрезанная
 /// по бегущему градиенту (`ShaderMask` + `srcIn`, где маска работает по
 /// альфе глифов). Одной маской нельзя — вне полосы подпись стала бы дырой.
-/// Огибающая яркости и кривая хода взяты один-в-один из [_PaintSplatPainter],
-/// поэтому блик подписи и брызги на аве живут в одном такте.
+/// Огибающая яркости и кривая хода общие с бликом на аве, поэтому полоса
+/// подписи и подсветка плиты живут в одном такте.
 class _ShineText extends StatelessWidget {
   final String text;
   final TextStyle style;
@@ -723,184 +700,6 @@ class _ShineTextPainter extends CustomPainter {
       old.base != base || old.shine != shine;
 }
 
-/// Кровавая «β» на стекле карточки логотипа.
-///
-/// [t] — ход 0 → 1: буква ВЫЧЕРЧИВАЕТСЯ кровью (толстая обводка с круглыми
-/// стыками идёт по осевым линиям), а капли вокруг проявляются по мере
-/// прохода. Геометрия фиксирована, поэтому между кадрами буква стоит на
-/// месте и не «кипит».
-///
-/// Раньше здесь были 6 клякс и 4 капли — они читались как случайные пятна
-/// поверх логотипа. Теперь это один знак: «B» = beta, канал сборки.
-class _BetaSplatPainter extends CustomPainter {
-  final double t;
-
-  /// Радиус скругления плиты: буква клипается по нему ПРЯМО на канвасе
-  /// (`canvas.clipRRect`), чтобы не платить за виджетный `ClipRRect`
-  /// (он создаёт saveLayer на каждый кадр).
-  final double radius;
-
-  /// Глубина тона: на тёмном стекле кровь читается сильнее, поэтому темой
-  /// задаётся разная плотность.
-  final double strength;
-
-  /// Капли-брызги вокруг буквы: (доля x, доля y, доля радиуса,
-  /// порог появления 0..1). Появляются не все сразу — след удара кистью.
-  static const List<(double, double, double, double)> _drops = [
-    (0.20, 0.24, 0.030, 0.18),
-    (0.86, 0.34, 0.022, 0.42),
-    (0.14, 0.70, 0.024, 0.55),
-    (0.88, 0.72, 0.017, 0.72),
-  ];
-
-  const _BetaSplatPainter({
-    required this.t,
-    required this.strength,
-    required this.radius,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (t <= 0) return;
-    final progress = Curves.easeInOutSine.transform(t.clamp(0.0, 1.0));
-    if (progress <= 0.001) return;
-    final w = size.width;
-    final h = size.height;
-    final env = strength.clamp(0.0, 1.4);
-
-    canvas.save();
-    canvas.clipRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, 0, w, h),
-        Radius.circular(radius),
-      ),
-    );
-    // «β» чуть меньше самой плиты: буква уходит от кромки и не спорит
-    // с логотипом, оставаясь тем же знаком сборки.
-    canvas.translate(w / 2, h / 2);
-    canvas.scale(0.88);
-    canvas.translate(-w / 2, -h / 2);
-
-    // Геометрия и её метрики кэшируются по размеру плиты: раньше
-    // computeMetrics() и extractPath() гонялись на КАЖДОМ кадре β — это и
-    // было главной причиной дёрганья сплэша (РЛ с человечком в том числе:
-    // кадр не успевал). Пат и метрики стабильны между кадрами.
-    final geo = _geometry(size);
-
-    // Волна прорисовки: сначала стойка, затем чаши — как рука с кистью.
-    final spineDraw = (progress / 0.34).clamp(0.0, 1.0);
-    final bowlDraw = ((progress - 0.24) / 0.76).clamp(0.0, 1.0);
-
-    final strokeWidth = size.shortestSide * 0.105;
-    Paint stroke(double alpha) => Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = BrandColors.blood.withValues(alpha: 0.92 * alpha * env);
-
-    final drawn = Path()
-      ..addPath(
-        _trimCached(geo.spineMetrics, geo.spineLength, spineDraw),
-        Offset.zero,
-      )
-      ..addPath(
-        _trimCached(geo.bowlMetrics, geo.bowlLength, bowlDraw),
-        Offset.zero,
-      );
-
-    // Мягкий ореол — кровь «мокрая», а не наклейка. Вместо MaskFilter.blur
-    // (пересчитывался каждый кадр вычерчивания β и подтормаживал сплэш) —
-    // широкий полупрозрачный штрих тем же путём.
-    canvas.drawPath(
-      drawn,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth * 4.2
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..color = BrandColors.blood.withValues(alpha: 0.10 * env),
-    );
-    canvas.drawPath(drawn, stroke(1.0));
-
-    // Капли: каждая появляется по своему порогу и мягко набухает.
-    for (final d in _drops) {
-      final k = ((progress - d.$4) / 0.28).clamp(0.0, 1.0);
-      if (k <= 0) continue;
-      final grow = Curves.easeOutCubic.transform(k);
-      canvas.drawCircle(
-        Offset(d.$1 * w, d.$2 * h),
-        size.shortestSide * d.$3 * grow,
-        Paint()..color = BrandColors.blood.withValues(alpha: 0.85 * env),
-      );
-    }
-
-    canvas.restore();
-  }
-
-  /// Кэш геометрии β по размеру плиты.
-  static final Map<String, _BetaGeometry> _geometryCache =
-      <String, _BetaGeometry>{};
-
-  static _BetaGeometry _geometry(Size size) {
-    final key =
-        '${size.width.toStringAsFixed(1)}x'
-        '${size.height.toStringAsFixed(1)}';
-    final hit = _geometryCache[key];
-    if (hit != null) return hit;
-    final w = size.width;
-    final h = size.height;
-    final spine = Path()
-      ..moveTo(w * 0.34, h * 0.17)
-      ..lineTo(w * 0.34, h * 0.83);
-    final bowls = Path()
-      ..moveTo(w * 0.34, h * 0.21)
-      ..cubicTo(w * 0.57, h * 0.15, w * 0.73, h * 0.24, w * 0.73, h * 0.37)
-      ..cubicTo(w * 0.73, h * 0.48, w * 0.58, h * 0.52, w * 0.34, h * 0.52)
-      ..moveTo(w * 0.34, h * 0.52)
-      ..cubicTo(w * 0.63, h * 0.50, w * 0.81, h * 0.58, w * 0.81, h * 0.68)
-      ..cubicTo(w * 0.81, h * 0.79, w * 0.64, h * 0.86, w * 0.34, h * 0.83);
-    final spineMetrics = spine.computeMetrics().toList(growable: false);
-    final bowlMetrics = bowls.computeMetrics().toList(growable: false);
-    final geo = _BetaGeometry(
-      spineMetrics: spineMetrics,
-      bowlMetrics: bowlMetrics,
-      spineLength: spineMetrics.fold<double>(0, (a, m) => a + m.length),
-      bowlLength: bowlMetrics.fold<double>(0, (a, m) => a + m.length),
-    );
-    // Плита одна, кэш не растёт: ограничение на всякий случай.
-    if (_geometryCache.length > 4) _geometryCache.clear();
-    _geometryCache[key] = geo;
-    return geo;
-  }
-
-  /// Отрезает от пути его первые [progress] длины по ГОТОВЫМ метрикам:
-  /// буква «дорисовывается» по ходу анимации, а computeMetrics не
-  /// пересчитывается на каждом кадре.
-  Path _trimCached(
-    List<PathMetric> metrics,
-    double totalLength,
-    double progress,
-  ) {
-    if (progress <= 0) return Path();
-    var left = totalLength * progress;
-    final out = Path();
-    for (final m in metrics) {
-      if (left <= 0) break;
-      final take = math.min(left, m.length);
-      out.addPath(m.extractPath(0, take), Offset.zero);
-      left -= take;
-    }
-    return out;
-  }
-
-  @override
-  bool shouldRepaint(_BetaSplatPainter oldDelegate) =>
-      oldDelegate.t != t ||
-      oldDelegate.strength != strength ||
-      oldDelegate.radius != radius;
-}
-
 /// Левитирующий стикман рядом с подписью «Wetcorp.»
 ///
 /// Всё движение считается из одного хода 0→1 по синусоиде, поэтому цикл
@@ -940,20 +739,6 @@ class _LevitationBadge extends StatelessWidget {
       ),
     );
   }
-}
-
-class _BetaGeometry {
-  final List<PathMetric> spineMetrics;
-  final List<PathMetric> bowlMetrics;
-  final double spineLength;
-  final double bowlLength;
-
-  const _BetaGeometry({
-    required this.spineMetrics,
-    required this.bowlMetrics,
-    required this.spineLength,
-    required this.bowlLength,
-  });
 }
 
 class _LevitationPainter extends CustomPainter {

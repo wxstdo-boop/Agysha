@@ -1082,6 +1082,29 @@ class _StartupState {
   /// (`update` — «Обновить»). null — обычный тап.
   final String? notificationActionId;
 
+  /// Копия с уточнённым признаком PIN. Бюджет старта мог истечь раньше, чем
+  /// `PinService.hasPin()` успел ответить, и [fallback] по умолчанию считает,
+  /// что PIN нет. Если к моменту решения он уже известен, берём настоящее
+  /// значение — иначе контент успевает мелькнуть до экрана блокировки.
+  _StartupState withHasPin(bool hasPin) => _StartupState(
+    hasPin: hasPin,
+    theme: theme,
+    lang: lang,
+    fontFamily: fontFamily,
+    launchedByNotification: launchedByNotification,
+    notificationPayload: notificationPayload,
+    notificationActionId: notificationActionId,
+    itshnikVariant: itshnikVariant,
+    itshnikFont: itshnikFont,
+    itshnikWallpaper: itshnikWallpaper,
+    itshnikWallpaperIsVideo: itshnikWallpaperIsVideo,
+    residentVariant: residentVariant,
+    cyberVariant: cyberVariant,
+    residentWallpaper: residentWallpaper,
+    cyberWallpaper: cyberWallpaper,
+    newYearUnlocked: newYearUnlocked,
+  );
+
   /// Значения, с которыми стартуем, если чтение настроек не успело за бюджет.
   /// Пустой `lang` означает «как решит система»: `LocaleProvider` уже умеет
   /// подставлять язык устройства, а тема берётся из настроек системы.
@@ -1107,6 +1130,33 @@ Future<void> _predecodeSplashLogo() async {
   } catch (error, stack) {
     // Если декод не удался — сплэш просто покажет Image.asset как раньше.
     swallow('splash logo predecode', error, stack);
+  }
+}
+
+/// Уточняет наличие PIN, когда бюджет чтения настроек истёк.
+///
+/// `PinService.hasPin()` — обычное чтение из уже инициализированных prefs,
+/// но если инициализация не успела, оно бросит. Ждём его коротко: лучше
+/// задержать старт на доли секунды, чем показать содержимое до блокировки.
+Future<bool> _resolveStartupHasPin() async {
+  // Не смогли прочитать — считаем, что PIN ЕСТЬ: показать лишний замок
+  // безопаснее, чем содержимое без блокировки.
+  bool sync() {
+    try {
+      return PinService.hasPinSync();
+    } catch (_) {
+      return true;
+    }
+  }
+
+  if (sync()) return true;
+  try {
+    return await PinService.hasPin().timeout(
+      const Duration(milliseconds: 600),
+      onTimeout: sync,
+    );
+  } catch (_) {
+    return sync();
   }
 }
 
@@ -1450,7 +1500,22 @@ void main() async {
   // Диспетчер фоновых задач регистрируем до первого кадра: если Android
   // поднял процесс ради проверки обновления, WorkManager ждёт именно его.
   unawaited(initializeBackgroundUpdates());
-  await _startApp(bootClock);
+  try {
+    await _startApp(bootClock);
+  } catch (error, stack) {
+    // Последний берег: любой синхронный сбой старта раньше `runApp` оставил
+    // бы человека на фоне заставки навсегда. Поднимаем приложение с
+    // умолчаниями — данные догрузятся сами.
+    ErrorLog.record(error, stack, context: 'запуск приложения', critical: true);
+    if (!_startupReachedApp) {
+      var hasPin = true;
+      try {
+        hasPin = PinService.hasPinSync();
+      } catch (_) {}
+      _startupReachedApp = true;
+      runApp(AgyshaApp(initialLocked: hasPin));
+    }
+  }
   unawaited(_wireBubbleLaunch());
 }
 
@@ -1671,6 +1736,14 @@ Future<void> _startApp([Stopwatch? bootClock]) async {
   if (kIsWeb) {
     await _runStartup(bootClock);
   } else {
+    // Свежий запуск Dart — это НОВЫЙ движок и новое дерево. Метка
+    // `task_closed`, оставшаяся от прошлого «смахивания из недавних»,
+    // относится к пути переиспользования движка (`_onResumed`): на свежем
+    // старте она ложно превращает первый `resumed` в «задачу снесли» и
+    // пересобирает дерево (`refreshApp`) прямо во время сплэша — отсюда
+    // мигание и пустой экран. Гасим её заранее; ждём уже перед `runApp`,
+    // чтобы не задерживать первый кадр.
+    final clearTaskClosed = consumeTaskClosed();
     runApp(const _BootBackdrop());
     _armStartupWatchdog();
     // Даём движку нарисовать первый кадр, чтобы окно Android гарантированно
@@ -1683,6 +1756,12 @@ Future<void> _startApp([Stopwatch? bootClock]) async {
     await WidgetsBinding.instance.endOfFrame.timeout(
       const Duration(milliseconds: 500),
       onTimeout: () {},
+    );
+    // Метка должна быть погашена ДО первого `resumed` (он приходит уже
+    // после `runApp(AgyshaApp)`). К этому моменту канал обычно ответил.
+    await clearTaskClosed.timeout(
+      const Duration(milliseconds: 300),
+      onTimeout: () => false,
     );
     await _runStartup(bootClock);
   }
@@ -1865,7 +1944,11 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
   // с разумными значениями по умолчанию: приложение обязано открыться, а
   // настройки догрузятся в фоне (сервисы читают их сами и уведомляют).
   // Иначе обращение к неприсвоенному `late` полю уронило бы запуск.
-  final ready = loaded ?? _StartupState.fallback;
+  // Признак PIN уточняем отдельно: `fallback` по умолчанию считает, что его
+  // нет, а показывать контент до блокировки нельзя.
+  final ready =
+      loaded ??
+      _StartupState.fallback.withHasPin(await _resolveStartupHasPin());
 
   // Payload будильника читаем до первого кадра: от него зависит, что
   // станет домашним экраном (см. [_AlarmBootHost]). Это один вызов
@@ -2191,8 +2274,10 @@ class AgyshaAppState extends State<AgyshaApp>
   /// надо ли досрочно выводить человека с заставки.
   bool _homePushed = false;
 
-  /// Сколько раз [_goHome] повторяли поиск навигатора в следующих кадрах.
-  int _homeRetries = 0;
+  /// Таймер повторного перехода на Home, пока навигатор не поднимется.
+  /// Не зависит от кадров (в отличие от post-frame): окно может быть ещё
+  /// не показано, а Home обязан встать, как только навигатор появится.
+  Timer? _homeRetryTimer;
 
   /// Последняя страховка старта: если через 6 секунд Home так и не встал,
   /// а PIN не запрашивается и будильник не звонит — показываем Home.
@@ -2205,6 +2290,11 @@ class AgyshaAppState extends State<AgyshaApp>
   /// будильник специально обходит блокировку, а возврат из настроек не должен
   /// запирать приложение.
   bool _relockPending = false;
+
+  /// Был ли уже хотя бы один `resumed` у этого движка. Первый — свежий
+  /// запуск: дерево только построено, и метка `task_closed` (если осталась)
+  /// не повод пересобирать его через `refreshApp`.
+  bool _resumedOnce = false;
 
   /// Момент ухода в фон. Пока с него прошло меньше [kRelockGrace], возврат
   /// в приложение НЕ требует PIN: короткий взгляд в уведомления/на часы не
@@ -2550,21 +2640,19 @@ class AgyshaAppState extends State<AgyshaApp>
     if (_wakeScreenShowing) return;
     aiLockScreenVisible.value = false;
     final nav = navigatorKey.currentState;
-    if (nav == null) {
-      // Навигатор мог ещё не подняться, если сплэш позвал onDone в первом
-      // же кадре. Раньше здесь стоял тихий `return` — и приложение
-      // оставалось на заставке навсегда (читается как «вечный белый экран»).
-      // Повторяем в следующем кадре, но не бесконечно: страховку на совсем
-      // потерянный навигатор держит таймер в initState.
-      if (_homeRetries < 20) {
-        _homeRetries++;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _goHome(dataReady: dataReady);
-        });
-      }
+    // Навигатор мог ещё не подняться (сплэш позвал onDone в первом же кадре)
+    // или быть заменён пересборкой MaterialApp с новым ключом. Раньше здесь
+    // было 20 попыток в следующих кадрах и тихий выход — если навигатор не
+    // успевал появиться, человек навсегда оставался на пустом фоне. Теперь
+    // повторяем, пока он не появится: Home обязан встать.
+    if (nav == null || !nav.mounted) {
+      _scheduleHomeRetry(dataReady);
       return;
     }
-    _homeRetries = 0;
+    // Уже на Home (повторный вызов из устаревшего сплэша) — второй раз не
+    // пушим, иначе главный экран пересоздаётся на глазах у человека.
+    if (_homePushed && identical(nav, navigatorKey.currentState)) return;
+    _homeRetryTimer?.cancel();
     // Ждём готовности данных, чтобы Home смонтировался сразу со списками:
     // на слабом железе сплэш заканчивался раньше загрузки, и разделы
     // мелькали пустым состоянием до прихода данных (те самые «флики»).
@@ -2572,7 +2660,7 @@ class AgyshaAppState extends State<AgyshaApp>
     final ready = dataReady ? null : _dataReady;
     if (ready == null) {
       _homeToken++;
-      _pushHome(nav);
+      _pushHome(nav, dataReady: dataReady);
       return;
     }
     // Ожидание асинхронное: повторный вызов (сплэш + решение будильника)
@@ -2597,12 +2685,35 @@ class AgyshaAppState extends State<AgyshaApp>
             if (token != _homeToken) return;
             _homeScheduled = false;
             if (!mounted) return;
-            _pushHome(nav);
+            final current = navigatorKey.currentState;
+            if (current == null || !current.mounted) {
+              _scheduleHomeRetry(dataReady);
+              return;
+            }
+            _pushHome(current, dataReady: dataReady);
           }),
     );
   }
 
-  void _pushHome(NavigatorState nav) {
+  /// Повторяет переход на Home, пока навигатор не поднимется.
+  ///
+  /// Не привязан к кадрам: если движок не рисует (окно ещё не показано,
+  /// экран погас), `addPostFrameCallback` не выполнится, а таймер — да.
+  void _scheduleHomeRetry(bool dataReady) {
+    if (!mounted) return;
+    _homeRetryTimer?.cancel();
+    _homeRetryTimer = Timer(const Duration(milliseconds: 80), () {
+      if (mounted) _goHome(dataReady: dataReady);
+    });
+  }
+
+  void _pushHome(NavigatorState nav, {bool dataReady = false}) {
+    // Навигатор заменён пересборкой, пока мы ждали данные: пушим в
+    // актуальный, а не в осиротевший.
+    if (!nav.mounted || !identical(nav, navigatorKey.currentState)) {
+      _scheduleHomeRetry(dataReady);
+      return;
+    }
     _homePushed = true;
     _homeReady = true;
     _bootWatchdog?.cancel();
@@ -2635,6 +2746,10 @@ class AgyshaAppState extends State<AgyshaApp>
     // Home сейчас будет заменён сплэшем; просьба открыть Аду должна
     // дождаться нового Home, а не открыть лист поверх заставки.
     _homeReady = false;
+    // Новый сплэш снова должен уметь вывести Home: снимаем отметку «Home уже
+    // стоит» и гасим возможный повтор перехода.
+    _homePushed = false;
+    _homeRetryTimer?.cancel();
     final nav = navigatorKey.currentState;
     if (nav != null) {
       // Тот же [lockRoute], что и у ПИН-экрана: блокировка и разблокировка —
@@ -2658,6 +2773,8 @@ class AgyshaAppState extends State<AgyshaApp>
     // в обход блокировки), а в «недавних» Android покажет красиво размытый
     // снимок приложения вместо приватных данных.
     aiLockScreenVisible.value = true;
+    _homePushed = false;
+    _homeRetryTimer?.cancel();
     setSecureWindow(true);
     ActionLog.record('приложение', 'экран заблокирован PIN');
     // Держим флаг в актуальном состоянии: по нему решается, нужен ли
@@ -2788,11 +2905,11 @@ class AgyshaAppState extends State<AgyshaApp>
     // правильный экран.
     _bootWatchdog = Timer(const Duration(seconds: 12), () {
       if (!mounted || _homePushed || _wakeScreenShowing || _locked) return;
-      final nav = navigatorKey.currentState;
-      if (nav == null) return;
+      // `dataReady: true` — ждать `_dataReady` уже нельзя: именно он мог
+      // зависнуть. Переход сам повторяется, пока навигатор не поднимется.
       _homeToken++;
       _homeScheduled = false;
-      _pushHome(nav);
+      _goHome(dataReady: true);
     });
   }
 
@@ -2890,6 +3007,7 @@ class AgyshaAppState extends State<AgyshaApp>
     _cancelIdleTasks();
     _newYearDeadlineTimer?.cancel();
     _bootWatchdog?.cancel();
+    _homeRetryTimer?.cancel();
     _stopOverlayCheck();
     _adaTrackTimer?.cancel();
     aiFloating.removeListener(_onAiFloatingChanged);
@@ -2961,9 +3079,35 @@ class AgyshaAppState extends State<AgyshaApp>
     }
   }
 
+  /// Показывает PIN при возврате из фона, если человек отсутствовал дольше
+  /// [kRelockGrace]. Синхронно: вызывается до любых `await` в [_onResumed].
+  void _relockIfNeeded() {
+    if (!_relockPending) return;
+    _relockPending = false;
+    // Грейс-период: если вернулись раньше [kRelockGrace], PIN не
+    // спрашиваем — просто продолжаем с того же места. Флаг всё равно
+    // снимаем, иначе следующий уход посчитает время от старой метки.
+    final away = _backgroundedAt;
+    _backgroundedAt = null;
+    final awayMs = away == null
+        ? kRelockGrace.inMilliseconds
+        : DateTime.now().difference(away).inMilliseconds;
+    if (awayMs >= kRelockGrace.inMilliseconds) _goLock();
+  }
+
   /// Возврат на передний план из фона.
   Future<void> _onResumed() async {
-    if (!kIsWeb && await consumeTaskClosed()) {
+    // Блокировку показываем ПЕРВОЙ и ДО любых `await`: `consumeTaskClosed`
+    // и прочие platform-вызовы идут десятки миллисекунд, а всё это время
+    // человек видел содержимое приложения до ввода PIN. Теперь PIN встаёт
+    // сразу, а остальная работа идёт уже под ним.
+    _relockIfNeeded();
+    // Первый `resumed` этого движка — это ещё свежий запуск: дерево только
+    // что построено, пересобирать его нельзя. Метку всё равно ЗАБИРАЕМ,
+    // иначе она дождётся второго возврата и вызовет refreshApp тогда.
+    final firstResume = !_resumedOnce;
+    _resumedOnce = true;
+    if (!kIsWeb && await consumeTaskClosed() && !firstResume) {
       if (!mounted) return;
       // Задачу снесли, но движок `audio_service` остался жив: показывать
       // тот же старый экран нельзя — человек ждёт обычный запуск. PIN, если
@@ -2978,21 +3122,6 @@ class AgyshaAppState extends State<AgyshaApp>
     // Приложение могло не запускаться неделями, а срок новогодней темы
     // истёк именно в фоне: сверяем системную дату при каждом возврате.
     _checkNewYearExpiry();
-    // Возврат из фона с включённым PIN: показываем блокировку ДО того,
-    // как человек увидит содержимое. Будильник сюда не попадает
-    // (_wakeScreenShowing), системные экраны — тоже (флаг выше).
-    if (_relockPending) {
-      _relockPending = false;
-      // Грейс-период: если вернулись раньше [kRelockGrace], PIN не
-      // спрашиваем — просто продолжаем с того же места. Флаг всё равно
-      // снимаем, иначе следующий уход посчитает время от старой метки.
-      final away = _backgroundedAt;
-      _backgroundedAt = null;
-      final awayMs = away == null
-          ? kRelockGrace.inMilliseconds
-          : DateTime.now().difference(away).inMilliseconds;
-      if (awayMs >= kRelockGrace.inMilliseconds) _goLock();
-    }
     HabitService().normalizeIfDayChanged();
     // Вернулись в приложение, а «в окне» уже выключено — закрываем
     // системное окно Ады, если оно пережило уход в фон. Иначе оно висит
@@ -3748,9 +3877,14 @@ class _AlarmBootHostState extends State<_AlarmBootHost> {
     super.initState();
     _wakeScreenShowing = true;
     final id = widget.payload.substring('alarm:'.length);
-    _alarmFuture = AlarmService().load().then(
-      (_) => AlarmService().getById(id),
-    );
+    // Экран задачи обязан появиться даже если чтение будильников зависло
+    // (битый Keystore/диск занят): иначе «домашний» экран остаётся пустым
+    // `Scaffold` навсегда, а звонок при этом идёт. По таймауту показываем
+    // задачу по умолчанию — выключить будильник человек сможет всегда.
+    _alarmFuture = AlarmService()
+        .load()
+        .then((_) => AlarmService().getById(id))
+        .timeout(const Duration(seconds: 5), onTimeout: () => null);
   }
 
   @override
