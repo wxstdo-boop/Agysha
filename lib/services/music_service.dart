@@ -227,10 +227,9 @@ class MusicService extends ChangeNotifier {
   bool _canMutateQueue(List<String> paths, Map<String, String> titles) {
     final current = _path;
     if (current == null || !paths.contains(current)) return false;
-    final source = _player.audioSource;
-    // ignore: deprecated_member_use
-    if (source is! ConcatenatingAudioSource) return false;
-    for (final child in source.children) {
+    final children = _player.audioSources;
+    if (children.isEmpty) return false;
+    for (final child in children) {
       final tag = child is IndexedAudioSource ? child.tag : null;
       if (tag is! MediaItem) return false;
       final p = tag.id;
@@ -252,15 +251,14 @@ class MusicService extends ChangeNotifier {
     List<String> nextPaths,
     Map<String, String> nextTitles,
   ) async {
-    final source = _player.audioSource;
-    // ignore: deprecated_member_use
-    if (source is! ConcatenatingAudioSource) return;
+    final children = _player.audioSources;
+    if (children.isEmpty) return;
     _reloading = true;
     try {
       final art = await notificationArtUri();
       // С конца, иначе индексы съезжают под руками.
-      for (var i = source.children.length - 1; i >= 0; i--) {
-        final p = _sourcePath(source.children[i]);
+      for (var i = children.length - 1; i >= 0; i--) {
+        final p = _sourcePath(children[i]);
         if (p != null && !nextPaths.contains(p)) {
           await _player.removeAudioSourceAt(i);
         }
@@ -272,7 +270,7 @@ class MusicService extends ChangeNotifier {
       // очередь на следующем запуске или после паузы.
       if (_playing) return;
       final present = <String>{
-        for (final child in source.children) ?_sourcePath(child),
+        for (final child in children) ?_sourcePath(child),
       };
       for (var i = 0; i < nextPaths.length; i++) {
         final p = nextPaths[i];

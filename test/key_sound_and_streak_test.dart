@@ -429,7 +429,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 120));
     final after = await shot();
 
-    // ignore: avoid_print
     // Капля именно КРАСНАЯ: красного прибавилось заметно больше, чем
     // зелёного и синего, — на фоне появляется алый полупрозрачный круг.
     var redPixels = 0;

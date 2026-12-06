@@ -29,11 +29,10 @@ jobs:
           cache: true
 
       - run: flutter pub get --enforce-lockfile
-      # --no-fatal-infos: Flutter 3.50 объявил `package:flutter/material.dart`
-      # устаревшим в пользу пакета `material_ui`, и на каждый из ~190 файлов
-      # приходится info-подсказка. Ошибки и предупреждения по-прежнему валят
-      # сборку; переезд на material_ui — отдельная задача.
-      - run: flutter analyze --no-fatal-infos
+      # Анализ строгий: info и warning тоже валят сборку. Код переведён на
+      # пакет `material_ui`, поэтому устаревший `package:flutter/material.dart`
+      # больше не даёт info-подсказок — держим ноль замечаний.
+      - run: flutter analyze
       - run: flutter test --concurrency=1
 
   lint-workflows:

@@ -244,22 +244,12 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
   }
 
   Widget _buildSoundRow(BuildContext context, String s) {
-    // RadioListTile's `groupValue`/`onChanged` were deprecated in newer Flutter
-    // in favor of `RadioGroup<T>`. We stick with the legacy form because the
-    // project's flutter SDK may not yet ship RadioGroup; the deprecation is
-    // silenced inline.
-    // ignore: deprecated_member_use
+    // Выбор ведёт один `RadioGroup` над всем списком звуков (см. ниже):
+    // `groupValue`/`onChanged` у самой строки устарели.
     final tile = RadioListTile<String>(
       contentPadding: EdgeInsets.zero,
       title: Text(s),
       value: s,
-      // ignore: deprecated_member_use
-      groupValue: _soundName,
-      // ignore: deprecated_member_use
-      onChanged: (v) {
-        if (v == null) return;
-        setState(() => _soundName = v);
-      },
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     );
     // Строка звука отзывается нажатием и наклоном, как остальные карточки:
@@ -448,25 +438,32 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                     horizontal: 16,
                     vertical: 8,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          left: 4,
-                          top: 4,
-                          bottom: 4,
-                        ),
-                        child: Text(
-                          Translations.soundOf(context),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: theme.colorScheme.primary,
+                  child: RadioGroup<String>(
+                    groupValue: _soundName,
+                    onChanged: (v) {
+                      if (v == null) return;
+                      setState(() => _soundName = v);
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            left: 4,
+                            top: 4,
+                            bottom: 4,
+                          ),
+                          child: Text(
+                            Translations.soundOf(context),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: theme.colorScheme.primary,
+                            ),
                           ),
                         ),
-                      ),
-                      for (final s in _availableSounds)
-                        _buildSoundRow(context, s),
-                    ],
+                        for (final s in _availableSounds)
+                          _buildSoundRow(context, s),
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -120,14 +120,11 @@ from `test/section_pill_transition_test.dart`.
   плагины (`file_picker` и т.п.). AGP под 37: **9.1.1** (9.0.1 не тянет),
   ему нужен **Gradle ≥ 9.3.1**. CI на JDK 17 запускает их без правок.
 - `dynamic_color` держим на **1.9.x**: 2.x ушёл на пакет `material_ui`
-  (второй `ColorScheme`) и несовместим с приложением, пока оно на
-  `package:flutter/material.dart`.
+  (второй `ColorScheme`), обновление — отдельная проверка совместимости.
 - Flutter **3.50.1** (Dart 3.14) объявил `package:flutter/material.dart`
-  устаревшим в пользу пакета `material_ui` — на каждый файл приходится
-  info-подсказка. Поэтому CI гоняет `flutter analyze --no-fatal-infos`
-  (ошибки и предупреждения по-прежнему валят сборку). Переезд на
-  `material_ui` — отдельная задача, вместе с ним можно поднять и
-  `dynamic_color` до 2.x.
+  устаревшим в пользу пакета `material_ui`. Проект уже на `material_ui`,
+  поэтому `flutter analyze` строгий: info и warning тоже валят сборку
+  (`--no-fatal-infos` из CI убран). Держим ноль замечаний.
 - `flutter_secure_storage` 11 поднял minSdk до 23 и мигрирует алгоритм
   шифрования сам; ключ в Keystore не теряем (`resetOnError=false`).
 - Локальная проверка сборки: JDK 17 (не 21) + Android SDK в `/workspace`,

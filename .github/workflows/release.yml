@@ -143,8 +143,8 @@ jobs:
         run: flutter pub get --enforce-lockfile
 
       - name: Анализ
-        # --no-fatal-infos: см. комментарий в ci.yml про переезд на material_ui.
-        run: flutter analyze --no-fatal-infos
+        # Строгий: info и warning тоже валят сборку (см. ci.yml).
+        run: flutter analyze
 
       - name: Тесты
         run: flutter test --concurrency=1
