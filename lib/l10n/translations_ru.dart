@@ -543,6 +543,7 @@ const Map<String, String> _ru = {
   'adaEmptyChat': 'Ада проложит путь ―\nлибо туда, либо туда',
   'readReceipt': 'Прочитано',
   'readReceiptAt': 'Прочитано в',
+  'sentReceipt': 'Отправлено',
   'aiGuideHint': 'Спроси меня',
   'aiComposing': 'Сочиняю',
   'aiEmptyAnswer': 'Хм, я не смогла собрать ответ. Попробуй ещё раз!',

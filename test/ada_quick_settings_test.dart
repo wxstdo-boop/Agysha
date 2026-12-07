@@ -118,17 +118,17 @@ void main() {
     }
   });
 
-  test('вход по ярлыку/плитке ждёт Home, а не открывается поверх PIN или сплэша', () {
+  test('вход по ярлыку/плитке открывает Аду поверх PIN, но не поверх сплэша', () {
     final main = read('lib/main.dart');
     expect(main.contains('bool _pendingAdaOpen'), isTrue);
     expect(main.contains('bool _homeReady'), isTrue);
     expect(
-      main.contains('if (aiLockScreenVisible.value)'),
+      main.contains('final overLock = aiLockScreenVisible.value;'),
       isTrue,
-      reason: 'PIN — не время открывать чат: просьба ждёт разблокировки',
+      reason: 'PIN — явная просьба, чат открывается поверх',
     );
     expect(
-      main.contains('if (!force && !_homeReady)'),
+      main.contains('if (!force && !overLock && !_homeReady)'),
       isTrue,
       reason: 'сплэш и первый кадр Home по-прежнему ждут',
     );

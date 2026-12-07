@@ -26,6 +26,7 @@ import '../services/settings_service.dart';
 import '../overlay/overlay_bridge.dart';
 import 'ada_avatars.dart';
 import 'ada_call_overlay.dart';
+import 'ada_message_meta.dart';
 import '../services/ada_voice_service.dart';
 import '../utils/snackbar.dart';
 import '../utils/context_menu.dart';
@@ -2623,6 +2624,22 @@ class _AiChatBodyState extends State<_AiChatBody>
                       model: _modelLabel,
                           style:
                               theme.textTheme.labelSmall ?? const TextStyle(),
+                    ),
+                    // Свой ключ Agnes — золотая VIP-таблетка под моделью.
+                    // Показываем только когда в статусе действительно Agnes:
+                    // бесплатный пул VIP не получает.
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topLeft,
+                      child: _modelLabel.trim().toLowerCase().startsWith(
+                        'agnes',
+                      )
+                          ? const Padding(
+                              padding: EdgeInsets.only(top: 4),
+                              child: AdaVipBadge(),
+                            )
+                          : const SizedBox.shrink(),
                     ),
                   ],
                 ),

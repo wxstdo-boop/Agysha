@@ -1631,16 +1631,14 @@ void _openAdaFromBubble({bool force = false}) {
   // ярлык/плитка поднимают приложение, но чат успевал открыться ПОД
   // заставкой и бесследно исчезал. Запоминаем просьбу и выполним её, когда
   // Home действительно на экране.
-  // PIN — не время для листа Ады. Ярлык/плитка поднимают окно приложения
-  // над ключгейрдом, но чат обязан дождаться PIN: раньше он открывался
-  // поверх блокировки, и при обычном запуске это выглядело как «Ада сама
-  // вылезла на пинкод». Просьба ждёт в [_pendingAdaOpen], а [_flushPendingAda]
-  // выполнит её после Home.
-  if (aiLockScreenVisible.value) {
-    _pendingAdaOpen = true;
-    return;
-  }
-  if (!force && !_homeReady) {
+  // PIN — не повод ждать: ярлык, плитка и пузырь — это ЯВНАЯ просьба
+  // открыть Аду. Окно приложения для этого уже висит над ключгейрдом
+  // (см. applyAdaWindowFlags в MainActivity), а PIN рисуется либо `home`,
+  // либо маршрутом поверх Home — лист чата ложится сверху в обоих случаях.
+  // Обычный запуск сюда не попадает: метка одноразовая и гасится в
+  // `shouldOpenAdaChatOnLaunch`, поэтому «Ада сама на пинкоде» не вернётся.
+  final overLock = aiLockScreenVisible.value;
+  if (!force && !overLock && !_homeReady) {
     _pendingAdaOpen = true;
     return;
   }
@@ -2884,24 +2882,34 @@ class AgyshaAppState extends State<AgyshaApp>
     // Держим флаг в актуальном состоянии: по нему решается, нужен ли
     // повторный запрос PIN при следующем возврате из фона.
     if (!_locked) setState(() => _locked = true);
-    // Ада не открывается поверх PIN. Если лист был открыт (или просьба
-    // ярлыка уже ждала), запоминаем её: [_goSplash] и [_pushHome] заменяют
-    // стек, а [_flushPendingAda] вернёт чат уже после разблокировки.
-    _pendingAdaOpen = aiGuideChatOpen || _pendingAdaOpen;
+    // Ада, открытая ярлыком/плиткой/пузырём, живёт ПОВЕРХ PIN. Если лист
+    // был открыт или просьба уже ждала — вернём его после того, как замок
+    // встанет (или сразу, если замок уже на экране).
+    final reopenAda = aiGuideChatOpen || _pendingAdaOpen;
+    _pendingAdaOpen = false;
     // Замок уже на экране (холодный старт `home` или ранее запущенный
     // маршрут) — второй раз не пушим, иначе LockScreen пересоздаётся.
-    if (_locked && _lockPushed) return;
-    _pushBootRoute(() {
-      final nav = navigatorKey.currentState;
-      if (nav == null || !nav.mounted) return;
-      // Плавная симметричная проявка (см. [lockRoute]) вместо выезда снизу:
-      // «в блок» и «из блока» — одно движение, без рывка на разблокировке.
-      nav.pushAndRemoveUntil(
-        lockRoute(LockScreen(onUnlock: () => unlock()), coverContent: true),
-        (route) => false,
-      );
-      _lockPushed = true;
-    });
+    if (!(_locked && _lockPushed)) {
+      _pushBootRoute(() {
+        final nav = navigatorKey.currentState;
+        if (nav == null || !nav.mounted) return;
+        // Плавная симметричная проявка (см. [lockRoute]) вместо выезда снизу:
+        // «в блок» и «из блока» — одно движение, без рывка на разблокировке.
+        nav.pushAndRemoveUntil(
+          lockRoute(LockScreen(onUnlock: () => unlock()), coverContent: true),
+          (route) => false,
+        );
+        _lockPushed = true;
+      });
+    }
+    if (reopenAda && !aiGuideChatOpen) {
+      // Даём замку/закрытию снесённого листа осесть (кулдаун 300 мс в
+      // [showAiGuideChat]); если лист всё-таки выжил — второй не открываем.
+      Future<void>.delayed(const Duration(milliseconds: 450), () {
+        if (!mounted || aiGuideChatOpen) return;
+        _openAdaFromBubble(force: true);
+      });
+    }
   }
 
   Future<void> refreshApp() async {
@@ -2973,10 +2981,16 @@ class AgyshaAppState extends State<AgyshaApp>
     aiLockScreenVisible.value = _locked;
     // При холодном старте `home` — сам LockScreen, отдельного маршрута нет.
     _lockPushed = _locked;
-    // Холодный старт сразу на PIN: просьба ярлыка/плитки (если она была)
-    // остаётся в [_pendingAdaOpen] и НЕ открывает чат поверх PIN. После
-    // разблокировки [_goSplash] → [_pushHome] → [_flushPendingAda] откроет
-    // его на Home.
+    // Ярлык/плитка могли попросить Аду ещё до первого кадра, когда признака
+    // блокировки ещё не было. Это явная просьба: чат открывается ПОВЕРХ PIN,
+    // как и из живого приложения.
+    if (_locked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_pendingAdaOpen || aiGuideChatOpen) return;
+        _pendingAdaOpen = false;
+        _openAdaFromBubble(force: true);
+      });
+    }
     WidgetsBinding.instance.addObserver(this);
     // Слушаем payload'и будильника, пока приложение живо (тап по уведомлению
     // при работающем приложении → onNewIntent → onNewAlarmPayload).

@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Ада по ярлыку и плитке поднимает ОКНО приложения над ключгейрдом
-/// телефона, но НЕ открывает чат поверх PIN-экрана самого Agysha.
+/// Ада по ярлыку, плитке и пузырю поднимает ОКНО приложения над ключгейрдом
+/// телефона и открывает чат ПОВЕРХ PIN-экрана самого Agysha.
 ///
-/// Раньше здесь было наоборот: чат открывался поверх PIN. На практике это
-/// выглядело как «Ада сама вылезла на пинкод при запуске». Теперь просьба
-/// ждёт в `_pendingAdaOpen` и выполняется только после разблокировки.
+/// Это именно явная просьба: обычный запуск метку не ставит
+/// (`shouldOpenAdaChatOnLaunch` гасит остаточную), поэтому «Ада сама вылезла
+/// на пинкод» не возвращается.
 void main() {
   String read(String path) => File(path).readAsStringSync();
 
@@ -44,37 +44,36 @@ void main() {
     expect(activity.contains('adaOverLock = false'), isTrue);
   });
 
-  test('PIN не открывает чат Ады поверх себя', () {
+  test('PIN — явная просьба открывает чат Ады поверх себя', () {
     final lockStart = main.indexOf('void _goLock()');
     expect(lockStart, isNot(-1));
     final lock = main.substring(
       lockStart,
       main.indexOf('Future<void> refreshApp'),
     );
-    // Просьбу запоминаем, но лист над PIN не поднимаем.
+    // Просьбу запоминаем и возвращаем лист уже над замком.
     expect(
-      lock.contains('_pendingAdaOpen = aiGuideChatOpen || _pendingAdaOpen;'),
+      lock.contains('final reopenAda = aiGuideChatOpen || _pendingAdaOpen;'),
       isTrue,
     );
     expect(
       lock.contains('_openAdaFromBubble('),
-      isFalse,
-      reason: 'чат обязан ждать разблокировки, а не висеть над PIN',
+      isTrue,
+      reason: 'чат обязан вернуться поверх PIN',
     );
-    // Точка входа тоже не обходит PIN.
-    expect(main.contains('if (aiLockScreenVisible.value) {'), isTrue);
+    // Точка входа тоже открывает поверх PIN.
+    expect(main.contains('final overLock = aiLockScreenVisible.value;'), isTrue);
     expect(
       main.contains('if (!force && !overLock && !_homeReady) {'),
-      isFalse,
-      reason: 'обход блокировки через overLock удалён',
+      isTrue,
+      reason: 'явная просьба обходит блокировку',
     );
-    expect(main.contains('if (!force && !_homeReady) {'), isTrue);
-    // Холодный старт больше не открывает чат «сразу поверх PIN».
+    // Холодный старт тоже открывает чат поверх PIN.
     expect(
       RegExp(
         r'if \(_locked\) \{\s*WidgetsBinding\.instance\.addPostFrameCallback',
       ).hasMatch(main),
-      isFalse,
+      isTrue,
     );
   });
 

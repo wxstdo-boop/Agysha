@@ -238,7 +238,7 @@ class _MessageBubble extends StatelessWidget {
                 // шапке чата (аватар + статус), и подпись только дублировала
                 // её под каждым пузырём.
                 // Действия под сообщением Ады: сердечко, скопировать, булавка.
-                if (!isUser)
+                if (!isUser) ...[
                   _BubbleActions(
                     liked: liked,
                     pinned: pinned,
@@ -246,6 +246,12 @@ class _MessageBubble extends StatelessWidget {
                     onCopy: onCopy,
                     onTogglePin: onTogglePin,
                   ),
+                  if (message.ts != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2, left: 4),
+                      child: AdaSentStamp(sentAt: message.ts!),
+                    ),
+                ],
                 // Чек «Прочитано» под моим сообщением: плавно появляется,
                 // когда Ада ответила (обработала) сообщение. У старых
                 // сообщений — уже на месте, без анимации.

@@ -546,6 +546,7 @@ const Map<String, String> _fr = {
   'adaEmptyChat': 'Ada ouvrira la voie ―\npar ici, ou par là',
   'readReceipt': 'Lu',
   'readReceiptAt': 'Lu à',
+  'sentReceipt': 'Envoyé',
   'aiGuideHint': 'Demande-moi',
   'aiComposing': 'J’écris',
   'aiEmptyAnswer': 'Hmm, je n’ai pas pu formuler de réponse. Réessaie !',

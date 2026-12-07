@@ -536,6 +536,7 @@ const Map<String, String> _en = {
   'adaEmptyChat': 'Ada will pave the way ―\neither there, or there',
   'readReceipt': 'Read',
   'readReceiptAt': 'Read at',
+  'sentReceipt': 'Sent',
   'aiGuideHint': 'Ask me',
   'aiComposing': 'Composing',
   'aiEmptyAnswer': 'Hmm, I could not craft an answer. Try again!',
