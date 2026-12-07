@@ -50,51 +50,34 @@ class AdaSentStamp extends StatelessWidget {
   }
 }
 
-/// Золотая «VIP»-таблетка рядом со строкой «Agnes • модель». Полупрозрачная
-/// заливка, тонкий кант и мягкое свечение: знак того, что отвечает свой
-/// ключ, а не бесплатный пул.
+/// Зелёная «VIP»-таблетка рядом со строкой «Agnes • модель». Полупрозрачная
+/// заливка и тонкий кант: знак того, что отвечает свой ключ, без лишнего
+/// золотого акцента, который перетягивал взгляд с модели.
 class AdaVipBadge extends StatelessWidget {
   const AdaVipBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final gold = isDark ? const Color(0xFFFFD98A) : const Color(0xFFA9760B);
-    final fill = isDark ? const Color(0xFFFFC94D) : const Color(0xFFD4A017);
+    final green = isDark ? const Color(0xFF8BE28B) : const Color(0xFF2E7D32);
+    final fill = isDark ? const Color(0xFF3DDC84) : const Color(0xFF2E7D32);
     return Semantics(
       label: 'VIP',
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+        padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              fill.withValues(alpha: isDark ? 0.26 : 0.18),
-              gold.withValues(alpha: isDark ? 0.12 : 0.08),
-            ],
-          ),
-          border: Border.all(color: gold.withValues(alpha: 0.62), width: 0.9),
-          boxShadow: [
-            BoxShadow(
-              color: gold.withValues(alpha: isDark ? 0.20 : 0.12),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          color: fill.withValues(alpha: isDark ? 0.16 : 0.09),
+          border: Border.all(color: green.withValues(alpha: 0.42), width: 0.8),
         ),
         child: Text(
           'VIP',
           style: TextStyle(
-            fontSize: 8.5,
+            fontSize: 7.5,
             height: 1.0,
             fontWeight: FontWeight.w800,
-            letterSpacing: 1.4,
-            color: gold,
-            shadows: [
-              Shadow(color: gold.withValues(alpha: 0.35), blurRadius: 4),
-            ],
+            letterSpacing: 1.0,
+            color: green.withValues(alpha: 0.92),
           ),
         ),
       ),
