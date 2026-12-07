@@ -71,12 +71,13 @@ const Duration lockRouteReverseDuration = Duration(milliseconds: 340);
 /// назад) плюс едва заметный масштаб: экран будто наплывает на место, без
 /// движения вверх-вниз. Без blur/saveLayer — дёшево для слабого GPU.
 ///
-/// [coverContent] — для блокировки ПОВЕРХ уже открытого приложения: под
-/// проявкой лежит приватный контент, и обычный `FadeTransition` показывает
-/// его все 340 мс (Flutter снимает `opaque` у маршрута на время перехода).
-/// Непрозрачная подложка цвета поверхности закрывает содержимое с первого
-/// кадра, а сам PIN проявляется поверх неё. При разблокировке флаг не нужен:
-/// под замком нет приватных данных.
+/// [coverContent] — непрозрачная подложка под проявкой. Нужна в ОБЕ
+/// стороны: при блокировке поверх открытого приложения (иначе приватный
+/// контент просвечивает все 340 мс), а при разблокировке — потому что
+/// `pushAndRemoveUntil` уже снёс PIN-маршрут, и чистая проявка нового
+/// экрана показывает пустой навигатор, пока прозрачность не дойдёт до 1.
+/// Подложка стоит НЕ под `FadeTransition`, а вокруг него: фон непрозрачен
+/// с первого кадра, а проявляется только содержимое.
 Route<T> lockRoute<T>(Widget page, {bool coverContent = false}) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
@@ -135,7 +136,16 @@ Route<T> homeEntryRoute<T>(Widget page) {
         parent: animation,
         curve: Curves.easeInOutCubic,
       );
-      return FadeTransition(opacity: curved, child: child);
+      // Непрозрачная подложка с первого кадра: сплэш уже погасил логотип,
+      // а `pushAndRemoveUntil` снёс его маршрут. Чистый `FadeTransition`
+      // показывал пустой навигатор 340 мс — после PIN это читалось как
+      // «вместо Home пустой экран». Цвет — поверхность темы; Home проявляется
+      // поверх него, поэтому фон не мигает.
+      return ColoredBox(
+        key: const ValueKey('home_cover'),
+        color: Theme.of(context).colorScheme.surface,
+        child: FadeTransition(opacity: curved, child: child),
+      );
     },
   );
 }

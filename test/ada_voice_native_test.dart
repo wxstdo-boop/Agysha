@@ -1,0 +1,40 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// Контракт нативной части голосового звонка: разрешение, каналы и
+/// системные SpeechRecognizer/TextToSpeech. Виджет-тест Android не монтирует,
+/// поэтому проверяем манифест и MainActivity строками.
+void main() {
+  String read(String path) => File(path).readAsStringSync();
+
+  test('манифест разрешает запись звука для звонка', () {
+    final manifest = read('android/app/src/main/AndroidManifest.xml');
+    expect(manifest.contains('android.permission.RECORD_AUDIO'), isTrue);
+  });
+
+  test('MainActivity поднимает каналы речи и TTS', () {
+    final activity = read(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
+    );
+    expect(
+      activity.contains('com.wetcorp.agysha/speech'),
+      isTrue,
+      reason: 'Dart-сервис ждёт именно этот канал',
+    );
+    expect(activity.contains('com.wetcorp.agysha/tts'), isTrue);
+    expect(
+      activity.contains('SpeechRecognizer.createSpeechRecognizer'),
+      isTrue,
+    );
+    expect(activity.contains('TextToSpeech(this)'), isTrue);
+    expect(activity.contains('onRequestPermissionsResult'), isTrue);
+    expect(activity.contains('UtteranceProgressListener'), isTrue);
+  });
+
+  test('Dart-сервис использует те же имена каналов', () {
+    final service = read('lib/services/ada_voice_service.dart');
+    expect(service.contains("'com.wetcorp.agysha/speech'"), isTrue);
+    expect(service.contains("'com.wetcorp.agysha/tts'"), isTrue);
+  });
+}

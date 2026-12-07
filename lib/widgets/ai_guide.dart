@@ -25,6 +25,8 @@ import '../services/screen_reader_service.dart';
 import '../services/settings_service.dart';
 import '../overlay/overlay_bridge.dart';
 import 'ada_avatars.dart';
+import 'ada_call_overlay.dart';
+import '../services/ada_voice_service.dart';
 import '../utils/snackbar.dart';
 import '../utils/context_menu.dart';
 import '../utils/markdown_text.dart';
@@ -757,6 +759,20 @@ class _AiChatBodyState extends State<_AiChatBody>
   // переживают очистку и перезапуск приложения.
   final Set<String> _liked = {};
   bool _busy = false;
+  // ── Голосовой звонок Аде ──────────────────────────────────────────────
+  // Состояние звонка живёт в ValueNotifier: частичные результаты речи
+  // приходят несколько раз в секунду, и setState всего чата на каждый
+  // символ дёргал бы ленту сообщений. Перерисовывается только оверлей.
+  final ValueNotifier<AdaCallUiState> _callUi = ValueNotifier<AdaCallUiState>(
+    const AdaCallUiState(),
+  );
+  bool _callActive = false;
+  bool _callMuted = false;
+  String? _callPendingText;
+  Timer? _callRestartTimer;
+  Timer? _callTtsGuard;
+  int _callErrorStreak = 0;
+  StreamSubscription<AdaSpeechEvent>? _voiceSub;
   // Своя клавиатура в чате: её можно свернуть ручкой и вернуть тапом по
   // полоске. По умолчанию открыта — как обычная системная при входе в чат.
   bool _keyboardOpen = true;
@@ -931,6 +947,8 @@ class _AiChatBodyState extends State<_AiChatBody>
     // При фокусе сохраняем текущую позицию чтения: прокрутка одновременно
     // с движением клавиатуры давала заметный скачок ленты.
     _inputFocus.addListener(_onInputFocus);
+    // Голосовой звонок: нативные события распознавания и TTS.
+    _voiceSub = AdaVoiceService.instance.events.listen(_onSpeechEvent);
     // Модель могла смениться в мини-окошке (отдельный движок) — тик
     // приходит по мосту, перечитываем лейбл.
     AiGuideService.modelLabelTick.addListener(_onModelLabelTick);
@@ -1041,6 +1059,9 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Ушли из приложения — звонок не должен держать микрофон в фоне.
+    // `inactive` не трогаем: его присылают и системные диалоги разрешений.
+    if (state == AppLifecycleState.paused) _endCall();
     // Вернулись из системных настроек «Спец. возможности» — обновляем
     // состояние значка по фактическому разрешению.
     if (state == AppLifecycleState.resumed) _refreshScreenPerm();
@@ -1222,6 +1243,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     AiGuideService.modelLabelTick.removeListener(_onModelLabelTick);
     _chatRouteAnimation?.removeStatusListener(_onChatRouteStatus);
     _syncTimer?.cancel();
+    _voiceSub?.cancel();
+    _endCall(notify: false);
+    _callUi.dispose();
     _clearCtrl.dispose();
     _dotsWatch?.cancel();
     _dotsCtrl.dispose();
@@ -1807,7 +1831,11 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   /// [keepUserBubble] — true при повторной отправке с плашки «ИИ на курорте»:
   /// сообщение уже на экране, дубликат не добавляем.
-  Future<void> _send({String? text, bool keepUserBubble = false}) async {
+  Future<void> _send({
+    String? text,
+    bool keepUserBubble = false,
+    bool fromCall = false,
+  }) async {
     final message = (text ?? _inputCtrl.text).trim();
     if (message.isEmpty || _busy) return;
     // Поколение на момент отправки: если чат очистят, пока Ада думает,
@@ -1892,7 +1920,6 @@ class _AiChatBodyState extends State<_AiChatBody>
       // верхним (i == 0) и гасит высоту, а пузырь растёт снизу из нулевой
       // высоты. Лента не прыгает на высоту индикатора — переход
       // «Сочиняю…» → полный ответ идёт одним движением.
-      setState(() {
         // Пустой ответ («три точки») никогда не показываем — вместо него
         // запасная фраза, чтобы не выглядело, будто Ада «промолчала».
         final finalText = answer.trim().isEmpty
@@ -1902,6 +1929,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                 'Хм, я не смогла собрать ответ. Попробуй ещё раз!',
               )
             : answer;
+      setState(() {
         _pushMessage(AiMessage(isUser: false, text: finalText, ts: _nextTs()));
         if (_messages.length > 1000) {
           _messages.removeRange(0, _messages.length - 1000);
@@ -1909,6 +1937,9 @@ class _AiChatBodyState extends State<_AiChatBody>
         _error = false;
         _retrying = false;
       });
+      // Звонок: ответ озвучиваем сразу, не дожидаясь 240-мс эстафеты
+      // «печатает… → ответ». Микрофон в это время уже выключен.
+      if (fromCall && _callActive) _handleCallAnswer(finalText);
       _scrollToBottom();
       await Future.delayed(const Duration(milliseconds: 240));
       if (!mounted || gen != adaChatGeneration) return;
@@ -1940,6 +1971,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         _errorMsg = _friendlyAiError(e);
         _typingFade = false;
       });
+      if (fromCall && _callActive) _setCallError(_errorMsg);
       _scrollToBottom();
       // Плашка «ИИ на курорте» остаётся видимой, пока пользователь не
       // нажмёт «обновить» или не отправит новое сообщение: иначе при
@@ -1947,6 +1979,292 @@ class _AiChatBodyState extends State<_AiChatBody>
       // «просто не ответила на сообщение».
       // (Скрывается в начале _send при новом сообщении: _error = false.)
     }
+  }
+
+  // ── Голосовой звонок Аде ──────────────────────────────────────────────
+
+  void _startCall() {
+    if (_callActive) return;
+    if (_busy) {
+      showBeautifulSnackBar(
+        context,
+        message: Translations.t(
+          'adaCallWait',
+          context,
+          'Ада ещё отвечает — позвони через секунду.',
+        ),
+        icon: Icons.hourglass_top_rounded,
+        duration: const Duration(seconds: 2),
+        groupKey: 'ada-call-wait',
+      );
+      return;
+    }
+    Haptics.light();
+    _inputFocus.unfocus();
+    _collapseKeyboard();
+    _callActive = true;
+    _callMuted = false;
+    _callPendingText = null;
+    _callErrorStreak = 0;
+    _callUi.value = AdaCallUiState(
+      active: true,
+      status: AdaCallStatus.connecting,
+      startedAt: DateTime.now(),
+    );
+    setState(() {});
+    // TTS прогреваем заранее: первый ответ не должен терять первые слова.
+    unawaited(AdaVoiceService.instance.prepareTts(languageCode: _lang));
+    unawaited(_startListening());
+  }
+
+  void _endCall({bool notify = true}) {
+    if (!_callActive) return;
+    _callActive = false;
+    _callMuted = false;
+    _callPendingText = null;
+    _callErrorStreak = 0;
+    _callRestartTimer?.cancel();
+    _callRestartTimer = null;
+    _callTtsGuard?.cancel();
+    _callTtsGuard = null;
+    unawaited(AdaVoiceService.instance.cancel());
+    unawaited(AdaVoiceService.instance.stopSpeaking());
+    AdaVoiceService.instance.level.value = 0;
+    _callUi.value = const AdaCallUiState();
+    if (notify && mounted) setState(() {});
+  }
+
+  void _toggleMute() {
+    if (!_callActive) return;
+    Haptics.light();
+    _callMuted = !_callMuted;
+    if (_callMuted) {
+      _callRestartTimer?.cancel();
+      unawaited(AdaVoiceService.instance.cancel());
+      _callUi.value = _callUi.value.copyWith(
+        muted: true,
+        status: AdaCallStatus.muted,
+        partial: '',
+        error: '',
+      );
+    } else {
+      _callUi.value = _callUi.value.copyWith(
+        muted: false,
+        status: AdaCallStatus.listening,
+        error: '',
+      );
+      unawaited(_startListening());
+    }
+  }
+
+  void _switchCallToText() {
+    _endCall();
+    _inputFocus.requestFocus();
+    _expandKeyboard();
+  }
+
+  Future<void> _startListening() async {
+    if (!_callActive || _callMuted) return;
+    _callRestartTimer?.cancel();
+    _setCallStatus(AdaCallStatus.listening);
+    final ok = await AdaVoiceService.instance.start(languageCode: _lang);
+    if (!mounted || !_callActive || _callMuted) return;
+    if (!ok) {
+      _setCallError(
+        Translations.t(
+          'adaCallUnavailable',
+          context,
+          'Распознавание речи недоступно на этом устройстве.',
+        ),
+      );
+    }
+  }
+
+  void _restartListeningSoon() {
+    _callRestartTimer?.cancel();
+    if (!_callActive || _callMuted) return;
+    _callRestartTimer = Timer(const Duration(milliseconds: 450), () {
+      if (!_callActive || _callMuted) return;
+      // Ответ ещё дописывается — вернёмся к микрофону, когда _busy спадёт.
+      if (_busy) {
+        _restartListeningSoon();
+        return;
+      }
+      unawaited(_startListening());
+    });
+  }
+
+  void _onSpeechEvent(AdaSpeechEvent event) {
+    if (!_callActive) return;
+    switch (event.type) {
+      case AdaSpeechEventType.ready:
+      case AdaSpeechEventType.speaking:
+        _callErrorStreak = 0;
+        if (!_callMuted) _setCallStatus(AdaCallStatus.listening);
+      case AdaSpeechEventType.partial:
+        _callErrorStreak = 0;
+        if (_callMuted) return;
+        _callUi.value = _callUi.value.copyWith(
+          status: AdaCallStatus.listening,
+          partial: event.text,
+          error: '',
+        );
+      case AdaSpeechEventType.finalResult:
+        _callErrorStreak = 0;
+        _onCallFinal(event.text);
+      case AdaSpeechEventType.end:
+        break;
+      case AdaSpeechEventType.error:
+        _onSpeechError(event.code);
+      case AdaSpeechEventType.ttsDone:
+        _callTtsGuard?.cancel();
+        _callTtsGuard = null;
+        _restartListeningSoon();
+      case AdaSpeechEventType.ttsError:
+        _callTtsGuard?.cancel();
+        _callTtsGuard = null;
+        _restartListeningSoon();
+    }
+  }
+
+  void _onCallFinal(String raw) {
+    if (!_callActive || _callMuted) return;
+    final text = raw.trim();
+    if (text.isEmpty) {
+      _restartListeningSoon();
+      return;
+    }
+    _callUi.value = _callUi.value.copyWith(
+      status: AdaCallStatus.thinking,
+      partial: '',
+      lastUser: text,
+      error: '',
+    );
+    unawaited(_sendFromCall(text));
+  }
+
+  void _onSpeechError(int code) {
+    if (!_callActive || _callMuted) return;
+    // 6 — таймаут тишины, 7 — не расслышала, 5 — клиент, 8 — занято:
+    // это не повод показывать ошибку, просто слушаем снова.
+    if (code == 5 || code == 6 || code == 7 || code == 8) {
+      _callErrorStreak++;
+      if (_callErrorStreak >= 3) {
+        _setCallError(
+          Translations.t(
+            'adaCallError',
+            context,
+            'Не расслышала. Попробуй ещё раз.',
+          ),
+        );
+      } else {
+        _restartListeningSoon();
+      }
+      return;
+    }
+    if (code == 9 || code == -2) {
+      _setCallError(
+        Translations.t(
+          'adaCallPermission',
+          context,
+          'Разреши доступ к микрофону, чтобы позвонить Аде.',
+        ),
+      );
+      return;
+    }
+    _setCallError(
+      code == -1
+          ? Translations.t(
+              'adaCallUnavailable',
+              context,
+              'Распознавание речи недоступно на этом устройстве.',
+            )
+          : Translations.t(
+              'adaCallError',
+              context,
+              'Не расслышала. Попробуй ещё раз.',
+            ),
+    );
+  }
+
+  Future<void> _sendFromCall(String text) async {
+    if (!_callActive) return;
+    if (_busy) {
+      _callPendingText = text;
+      return;
+    }
+    _callUi.value = _callUi.value.copyWith(
+      status: AdaCallStatus.thinking,
+      partial: '',
+      lastUser: text,
+      error: '',
+    );
+    await _send(text: text, fromCall: true);
+    if (!_callActive) return;
+    final next = _callPendingText;
+    _callPendingText = null;
+    if (next != null) await _sendFromCall(next);
+  }
+
+  void _handleCallAnswer(String answer) {
+    if (!_callActive) return;
+    _callUi.value = _callUi.value.copyWith(
+      status: AdaCallStatus.speaking,
+      partial: '',
+      lastAnswer: answer,
+      error: '',
+    );
+    unawaited(_speakCallAnswer(answer));
+  }
+
+  Future<void> _speakCallAnswer(String text) async {
+    _callTtsGuard?.cancel();
+    final ok = await AdaVoiceService.instance.speak(text, languageCode: _lang);
+    if (!_callActive) return;
+    if (!ok) {
+      // Синтез недоступен — не заставляем человека ждать тишину.
+      _restartListeningSoon();
+      return;
+    }
+    // Страховка: если движок не пришлёт onDone/onError, микрофон всё равно
+    // вернётся. Длительность зависит от длины ответа.
+    final ms = (text.length * 90 + 6000).clamp(8000, 180000).toInt();
+    _callTtsGuard = Timer(Duration(milliseconds: ms), () {
+      if (_callActive && _callUi.value.status == AdaCallStatus.speaking) {
+        _restartListeningSoon();
+      }
+    });
+  }
+
+  void _retryCall() {
+    if (!_callActive || _busy) return;
+    final last = _callUi.value.lastUser;
+    if (last.isNotEmpty) {
+      _callUi.value = _callUi.value.copyWith(
+        status: AdaCallStatus.thinking,
+        error: '',
+      );
+      unawaited(_send(text: last, fromCall: true, keepUserBubble: true));
+      return;
+    }
+    _callUi.value = _callUi.value.copyWith(
+      status: AdaCallStatus.listening,
+      error: '',
+    );
+    unawaited(_startListening());
+  }
+
+  void _setCallStatus(AdaCallStatus status) {
+    if (!_callActive) return;
+    _callUi.value = _callUi.value.copyWith(status: status, error: '');
+  }
+
+  void _setCallError(String message) {
+    if (!_callActive) return;
+    _callUi.value = _callUi.value.copyWith(
+      status: AdaCallStatus.error,
+      error: message,
+    );
   }
 
   /// Кнопка «Повторить» на плашке: переотправляет ПОСЛЕДНЕЕ сообщение
@@ -2200,7 +2518,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     // пересобирается по собственным setState, а не при каждом кадре
     // анимации клавиатуры. Лента дополнительно изолирована
     // (RepaintBoundary + removeViewInsets в _buildMessages).
-    return Column(
+    return Stack(
+      children: [
+        Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         // Ручка — та же, что у выбора иконки привычки (пикер иконок):
@@ -2252,8 +2572,11 @@ class _AiChatBodyState extends State<_AiChatBody>
                                   curve: Curves.easeInOut,
                                 ),
                                 child: ScaleTransition(
-                                  scale: Tween<double>(begin: 0.98, end: 1.0)
-                                      .animate(
+                                      scale:
+                                          Tween<double>(
+                                            begin: 0.98,
+                                            end: 1.0,
+                                          ).animate(
                                         CurvedAnimation(
                                           parent: animation,
                                           curve: Curves.easeInOut,
@@ -2298,14 +2621,19 @@ class _AiChatBodyState extends State<_AiChatBody>
                     _AdaStatusLine(
                       busy: _busy,
                       model: _modelLabel,
-                      style: theme.textTheme.labelSmall ?? const TextStyle(),
+                          style:
+                              theme.textTheme.labelSmall ?? const TextStyle(),
                     ),
                   ],
                 ),
               ),
               _buildHeaderButton(
                 icon: Icons.delete_sweep_outlined,
-                tooltip: Translations.t('clearChat', context, 'Очистить чат'),
+                    tooltip: Translations.t(
+                      'clearChat',
+                      context,
+                      'Очистить чат',
+                    ),
                 onTap: _clearChat,
                 cs: cs,
                 isDark: isDark,
@@ -2478,7 +2806,10 @@ class _AiChatBodyState extends State<_AiChatBody>
                                   child: Align(
                                     alignment: Alignment.bottomCenter,
                                     heightFactor: fade,
-                                    child: Opacity(opacity: fade, child: child),
+                                        child: Opacity(
+                                          opacity: fade,
+                                          child: child,
+                                        ),
                                   ),
                                 ),
                                 // Вход мягкий и длинный: раньше индикатор
@@ -2488,7 +2819,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 // снизу за 440 мс.
                                 child: TweenAnimationBuilder<double>(
                                   tween: Tween(begin: 0, end: 1),
-                                  duration: const Duration(milliseconds: 440),
+                                      duration: const Duration(
+                                        milliseconds: 440,
+                                      ),
                                   curve: Curves.easeOutQuart,
                                   // Высота растёт ВМЕСТЕ с прозрачностью
                                   // (heightFactor): раньше пузырёк «Сочиняю…»
@@ -2511,7 +2844,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                                       ),
                                     ),
                                   ),
-                                  child: _TypingIndicator(animation: _dotsCtrl),
+                                      child: _TypingIndicator(
+                                        animation: _dotsCtrl,
+                                      ),
                                 ),
                               );
                             }
@@ -2539,7 +2874,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 m.isUser &&
                                 mi + 1 < _messages.length &&
                                 !_messages[mi + 1].isUser;
-                            final readAt = read ? _messages[mi + 1].ts : null;
+                                final readAt = read
+                                    ? _messages[mi + 1].ts
+                                    : null;
                             // Ключ по самому сообщению: индексы сдвигаются при
                             // каждой вставке, и раньше все пузыри
                             // пересоздавались — вход нового читался рывком.
@@ -2556,7 +2893,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 key: bubbleKey,
                                 message: m,
                                 firstInGroup:
-                                    above == null || above.isUser != m.isUser,
+                                        above == null ||
+                                        above.isUser != m.isUser,
                                 animate: animate,
                                 read: read,
                                 readAt: readAt,
@@ -2579,14 +2917,17 @@ class _AiChatBodyState extends State<_AiChatBody>
                       // Подсказка пустого чата: плавно появляется, когда
                       // сообщений нет, и гаснет при первом сообщении.
                       AnimatedOpacity(
-                        opacity: _historyLoaded && _messages.isEmpty && !_busy
+                            opacity:
+                                _historyLoaded && _messages.isEmpty && !_busy
                             ? 1.0
                             : 0.0,
                         duration: const Duration(milliseconds: 320),
                         curve: Curves.easeOutCubic,
                         child: IgnorePointer(
                           ignoring:
-                              !(_historyLoaded && _messages.isEmpty && !_busy),
+                                  !(_historyLoaded &&
+                                      _messages.isEmpty &&
+                                      !_busy),
                           // TickerMode: пока подсказка скрыта, её «дыхание»
                           // (GentleFloat) не крутится. Раньше невидимый
                           // виджет всё равно будил движок каждый кадр, и в
@@ -2594,7 +2935,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                           // время у прокрутки и анимаций под Impeller.
                           child: TickerMode(
                             enabled:
-                                _historyLoaded && _messages.isEmpty && !_busy,
+                                    _historyLoaded &&
+                                    _messages.isEmpty &&
+                                    !_busy,
                             child: const _EmptyChatPlaceholder(),
                           ),
                         ),
@@ -2772,7 +3115,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(
-                                    alpha: theme.brightness == Brightness.dark
+                                        alpha:
+                                            theme.brightness == Brightness.dark
                                         ? 0.16
                                         : 0.05,
                                   ),
@@ -2860,14 +3204,23 @@ class _AiChatBodyState extends State<_AiChatBody>
                               // начинаешь вводить, и мягко возвращается, когда
                               // поле пустое — вместо резкого щелчка.
                               IgnorePointer(
-                                child: ValueListenableBuilder<TextEditingValue>(
+                                    child:
+                                        ValueListenableBuilder<
+                                          TextEditingValue
+                                        >(
                                   valueListenable: _inputCtrl,
-                                  builder: (context, v, _) => AnimatedOpacity(
-                                    opacity: v.text.isEmpty ? 1.0 : 0.0,
-                                    duration: const Duration(milliseconds: 240),
+                                          builder: (context, v, _) =>
+                                              AnimatedOpacity(
+                                                opacity: v.text.isEmpty
+                                                    ? 1.0
+                                                    : 0.0,
+                                                duration: const Duration(
+                                                  milliseconds: 240,
+                                                ),
                                     curve: Curves.easeOutCubic,
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
                                         horizontal: 18,
                                         vertical: 12,
                                       ),
@@ -2880,7 +3233,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                                         style: TextStyle(
                                           fontSize: 18,
                                           height: 1.4,
-                                          color: cs.onSurfaceVariant.withValues(
+                                                      color: cs.onSurfaceVariant
+                                                          .withValues(
                                             alpha: 0.8,
                                           ),
                                         ),
@@ -2895,6 +3249,12 @@ class _AiChatBodyState extends State<_AiChatBody>
                       ),
                     ),
                     const SizedBox(width: 8),
+                        AdaCallButton(
+                          active: _callActive,
+                          enabled: !_busy,
+                          onTap: _startCall,
+                        ),
+                        const SizedBox(width: 8),
                     _SendButton(busy: _busy, onTap: () => _send()),
                   ],
                 ),
@@ -2918,6 +3278,31 @@ class _AiChatBodyState extends State<_AiChatBody>
           // наверняка, а буква внутри — читаться крупно (владелец:
           // «скукожил клавиши и уменьшил»).
           keyHeight: 60,
+        ),
+      ],
+        ),
+        // Голосовой звонок — поверх тела чата. Лента и поле ввода остаются
+        // под ним; частичные результаты речи перерисовывают только оверлей.
+        Positioned.fill(
+          child: ValueListenableBuilder<AdaCallUiState>(
+            valueListenable: _callUi,
+            builder: (context, call, _) => AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: call.active
+                  ? AdaCallOverlay(
+                      key: const ValueKey('ada_call_overlay'),
+                      state: _callUi,
+                      level: AdaVoiceService.instance.level,
+                      onMute: _toggleMute,
+                      onEnd: () => _endCall(),
+                      onRetry: _retryCall,
+                      onSwitchToText: _switchCallToText,
+                    )
+                  : const SizedBox.shrink(key: ValueKey('ada_call_off')),
+            ),
+          ),
         ),
       ],
     );

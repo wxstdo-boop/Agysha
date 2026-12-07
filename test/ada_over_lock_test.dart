@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// Ада по ярлыку и плитке обязана открываться ПОВЕРХ PIN-экрана телефона:
-/// и окно Android не должно ждать разблокировки, и экран PIN приложения не
-/// должен сносить открытый лист чата.
+/// Ада по ярлыку и плитке поднимает ОКНО приложения над ключгейрдом
+/// телефона, но НЕ открывает чат поверх PIN-экрана самого Agysha.
+///
+/// Раньше здесь было наоборот: чат открывался поверх PIN. На практике это
+/// выглядело как «Ада сама вылезла на пинкод при запуске». Теперь просьба
+/// ждёт в `_pendingAdaOpen` и выполняется только после разблокировки.
 void main() {
   String read(String path) => File(path).readAsStringSync();
 
@@ -37,32 +40,52 @@ void main() {
   });
 
   test('флаг поверх блокировки не остаётся навсегда', () {
-    // Ушли в фон — окно возвращается за ключгейрд, иначе приложение так и
-    // висело бы над PIN до следующего запуска.
     expect(activity.contains('override fun onStop()'), isTrue);
     expect(activity.contains('adaOverLock = false'), isTrue);
   });
 
-  test('экран PIN не теряет открытый чат Ады', () {
+  test('PIN не открывает чат Ады поверх себя', () {
     final lockStart = main.indexOf('void _goLock()');
     expect(lockStart, isNot(-1));
-    final lock = main.substring(lockStart, main.indexOf('Future<void> refreshApp'));
+    final lock = main.substring(
+      lockStart,
+      main.indexOf('Future<void> refreshApp'),
+    );
+    // Просьбу запоминаем, но лист над PIN не поднимаем.
     expect(
-      lock.contains('final reopenAda = aiGuideChatOpen || _pendingAdaOpen;'),
+      lock.contains('_pendingAdaOpen = aiGuideChatOpen || _pendingAdaOpen;'),
       isTrue,
     );
-    expect(lock.contains('_openAdaFromBubble(force: true)'), isTrue);
-    // Разблокировка не должна съедать уже открытый чат: Home заменяет стек.
-    expect(main.contains('if (aiGuideChatOpen) _pendingAdaOpen = true;'), isTrue);
-    // Холодный старт сразу на PIN: просьбу ярлыка исполняем поверх PIN.
-    expect(main.contains('if (_locked) {'), isTrue);
-    // На PIN не ждём «Home на экране» — иначе чат откроется только после
-    // разблокировки, а это и есть жалоба «не открывает поверх PIN».
+    expect(
+      lock.contains('_openAdaFromBubble('),
+      isFalse,
+      reason: 'чат обязан ждать разблокировки, а не висеть над PIN',
+    );
+    // Точка входа тоже не обходит PIN.
+    expect(main.contains('if (aiLockScreenVisible.value) {'), isTrue);
     expect(
       main.contains('if (!force && !overLock && !_homeReady) {'),
+      isFalse,
+      reason: 'обход блокировки через overLock удалён',
+    );
+    expect(main.contains('if (!force && !_homeReady) {'), isTrue);
+    // Холодный старт больше не открывает чат «сразу поверх PIN».
+    expect(
+      RegExp(
+        r'if \(_locked\) \{\s*WidgetsBinding\.instance\.addPostFrameCallback',
+      ).hasMatch(main),
+      isFalse,
+    );
+  });
+
+  test('после разблокировки чат не теряется', () {
+    expect(
+      main.contains('if (aiGuideChatOpen) _pendingAdaOpen = true;'),
       isTrue,
     );
-    expect(main.contains('void _openAdaFromBubble({bool force = false})'), isTrue);
+    expect(main.contains('void _flushPendingAda()'), isTrue);
+    expect(main.contains('if (aiLockScreenVisible.value) return;'), isTrue);
+    expect(main.contains('_openAdaFromBubble(force: true);'), isTrue);
     expect(
       read('lib/widgets/ai_guide.dart').contains('bool get aiGuideChatOpen'),
       isTrue,

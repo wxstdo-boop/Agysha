@@ -1631,12 +1631,16 @@ void _openAdaFromBubble({bool force = false}) {
   // ярлык/плитка поднимают приложение, но чат успевал открыться ПОД
   // заставкой и бесследно исчезал. Запоминаем просьбу и выполним её, когда
   // Home действительно на экране.
-  // PIN — не повод ждать: ярлык и плитка обязаны открыть Аду ПОВЕРХ
-  // блокировки (окно приложения для этого уже висит над ключгейрдом, см.
-  // applyAdaWindowFlags в MainActivity). Экран PIN рисуется либо виджетом,
-  // либо маршрутом поверх Home — в обоих случаях лист чата ложится сверху.
-  final overLock = aiLockScreenVisible.value;
-  if (!force && !overLock && !_homeReady) {
+  // PIN — не время для листа Ады. Ярлык/плитка поднимают окно приложения
+  // над ключгейрдом, но чат обязан дождаться PIN: раньше он открывался
+  // поверх блокировки, и при обычном запуске это выглядело как «Ада сама
+  // вылезла на пинкод». Просьба ждёт в [_pendingAdaOpen], а [_flushPendingAda]
+  // выполнит её после Home.
+  if (aiLockScreenVisible.value) {
+    _pendingAdaOpen = true;
+    return;
+  }
+  if (!force && !_homeReady) {
     _pendingAdaOpen = true;
     return;
   }
@@ -1645,8 +1649,8 @@ void _openAdaFromBubble({bool force = false}) {
   // они открывали чат по очереди — лист чата пересоздавался, и со стороны
   // это читалось как мигание при каждом тапе. 1.2 с — заведомо больше
   // самой долгой доставки, но меньше паузы между двумя осознанными тапами.
-  // [force] нужен одному случаю: экран PIN снёс открытый лист, и чат
-  // возвращают тем же тапом — это не второй тап, а восстановление.
+  // [force] нужен отложенному входу после Home: просьба уже «согласована»
+  // (ярлык/плитка/пузырь), и кулдаун 1.2 с не должен её съесть.
   final now = DateTime.now();
   if (!force &&
       _lastBubbleOpenAt != null &&
@@ -2314,6 +2318,17 @@ class AgyshaAppState extends State<AgyshaApp>
   /// не показано, а Home обязан встать, как только навигатор появится.
   Timer? _homeRetryTimer;
 
+  /// Повтор стартового маршрута (PIN/сплэш), пока навигатор не поднимется.
+  /// Без него `_goSplash`/`_goLock`, вызванные в момент пересборки
+  /// `MaterialApp` (смена ключа в `refreshApp`), молча ничего не пушили:
+  /// новый навигатор оставался пустым, и человек видел пустой экран.
+  Timer? _bootRouteRetry;
+
+  /// Маршрут PIN уже стоит на экране (или им является `home` при холодном
+  /// старте). По нему сторож старта понимает, что «заперто» — это не
+  /// «пусто»: повторно пушить замок не нужно.
+  bool _lockPushed = false;
+
   /// Последняя страховка старта: если через 6 секунд Home так и не встал,
   /// а PIN не запрашивается и будильник не звонит — показываем Home.
   /// Без неё любой потерянный сигнал от сплэша оставлял заставку навсегда.
@@ -2694,6 +2709,10 @@ class AgyshaAppState extends State<AgyshaApp>
     // Экран будильника живёт поверх — перестраивать навигацию под ним
     // нельзя: pushAndRemoveUntil стёр бы его вместе со всем стеком.
     if (_wakeScreenShowing) return;
+    _bootRouteRetry?.cancel();
+    _bootRouteRetry = null;
+    _locked = false;
+    _lockPushed = false;
     aiLockScreenVisible.value = false;
     final nav = navigatorKey.currentState;
     // Навигатор мог ещё не подняться (сплэш позвал onDone в первом же кадре)
@@ -2763,6 +2782,26 @@ class AgyshaAppState extends State<AgyshaApp>
     });
   }
 
+  /// Пушит стартовый маршрут (PIN/сплэш) в ЖИВОЙ навигатор.
+  ///
+  /// `refreshApp` меняет ключ `MaterialApp`, поэтому `navigatorKey.currentState`
+  /// на мгновение указывает на снятый навигатор. Прежний код в этом случае
+  /// просто ничего не делал — новый навигатор оставался пустым, и человек
+  /// видел пустой экран до перезахода. Теперь ждём навигатор таймером.
+  void _pushBootRoute(VoidCallback push) {
+    final nav = navigatorKey.currentState;
+    if (nav != null && nav.mounted) {
+      _bootRouteRetry?.cancel();
+      _bootRouteRetry = null;
+      push();
+      return;
+    }
+    _bootRouteRetry?.cancel();
+    _bootRouteRetry = Timer(const Duration(milliseconds: 60), () {
+      if (mounted) _pushBootRoute(push);
+    });
+  }
+
   void _pushHome(NavigatorState nav, {bool dataReady = false}) {
     // Навигатор заменён пересборкой, пока мы ждали данные: пушим в
     // актуальный, а не в осиротевший.
@@ -2770,8 +2809,11 @@ class AgyshaAppState extends State<AgyshaApp>
       _scheduleHomeRetry(dataReady);
       return;
     }
+    _bootRouteRetry?.cancel();
+    _bootRouteRetry = null;
     _homePushed = true;
     _homeReady = true;
+    _lockPushed = false;
     _bootWatchdog?.cancel();
     // Лёгкий кросс-фейд (без slide+scale на весь 4-экранный дом):
     // тяжёлый [slideUpRoute] на большом PageView давал «подтормоз» на
@@ -2805,9 +2847,11 @@ class AgyshaAppState extends State<AgyshaApp>
     // Новый сплэш снова должен уметь вывести Home: снимаем отметку «Home уже
     // стоит» и гасим возможный повтор перехода.
     _homePushed = false;
+    _lockPushed = false;
     _homeRetryTimer?.cancel();
-    final nav = navigatorKey.currentState;
-    if (nav != null) {
+    _pushBootRoute(() {
+      final nav = navigatorKey.currentState;
+      if (nav == null || !nav.mounted) return;
       // Тот же [lockRoute], что и у ПИН-экрана: блокировка и разблокировка —
       // одна и та же мягкая проявка в обе стороны. Раньше сюда шёл fadeRoute
       // с другой длительностью, и «обратно» выглядело иначе, чем «в блок» —
@@ -2818,10 +2862,14 @@ class AgyshaAppState extends State<AgyshaApp>
             onDone: () => _goHome(dataReady: true),
             ready: _dataReady,
           ),
+          // Подложка нужна и при разблокировке: `pushAndRemoveUntil` уже
+          // снёс PIN-маршрут, и чистая проявка сплэша показывала пустой
+          // навигатор, пока его прозрачность не дойдёт до 1.
+          coverContent: true,
         ),
         (route) => false,
       );
-    }
+    });
   }
 
   void _goLock() {
@@ -2836,33 +2884,24 @@ class AgyshaAppState extends State<AgyshaApp>
     // Держим флаг в актуальном состоянии: по нему решается, нужен ли
     // повторный запрос PIN при следующем возврате из фона.
     if (!_locked) setState(() => _locked = true);
-    // Ада открыта поверх PIN (ярлык, плитка, пузырь): лист чата — маршрут,
-    // а экран PIN поднимается через pushAndRemoveUntil и сносит его. Тап по
-    // ярлыку на заблокированном телефоне иначе «открывал» чат на мгновение
-    // и оставлял человека с PIN. Вернём чат уже над PIN — и когда лист уже
-    // был открыт, и когда просьба ждала в [_pendingAdaOpen].
-    final reopenAda = aiGuideChatOpen || _pendingAdaOpen;
-    _pendingAdaOpen = false;
-    final nav = navigatorKey.currentState;
-    if (nav != null) {
+    // Ада не открывается поверх PIN. Если лист был открыт (или просьба
+    // ярлыка уже ждала), запоминаем её: [_goSplash] и [_pushHome] заменяют
+    // стек, а [_flushPendingAda] вернёт чат уже после разблокировки.
+    _pendingAdaOpen = aiGuideChatOpen || _pendingAdaOpen;
+    // Замок уже на экране (холодный старт `home` или ранее запущенный
+    // маршрут) — второй раз не пушим, иначе LockScreen пересоздаётся.
+    if (_locked && _lockPushed) return;
+    _pushBootRoute(() {
+      final nav = navigatorKey.currentState;
+      if (nav == null || !nav.mounted) return;
       // Плавная симметричная проявка (см. [lockRoute]) вместо выезда снизу:
       // «в блок» и «из блока» — одно движение, без рывка на разблокировке.
       nav.pushAndRemoveUntil(
-        lockRoute(
-          LockScreen(onUnlock: () => unlock()),
-          coverContent: true,
-        ),
+        lockRoute(LockScreen(onUnlock: () => unlock()), coverContent: true),
         (route) => false,
       );
-    }
-    if (reopenAda) {
-      // Даём закрытию снесённого листа осесть (кулдаун 300 мс в
-      // [showAiGuideChat]); если лист всё-таки выжил — второй не открываем.
-      Future<void>.delayed(const Duration(milliseconds: 450), () {
-        if (!mounted || aiGuideChatOpen) return;
-        _openAdaFromBubble(force: true);
-      });
-    }
+      _lockPushed = true;
+    });
   }
 
   Future<void> refreshApp() async {
@@ -2874,6 +2913,9 @@ class AgyshaAppState extends State<AgyshaApp>
       if (known == true) _locked = true;
       _appKey = UniqueKey();
     });
+    // Новый `home` уже мог стать LockScreen (при known == true) — отдельный
+    // маршрут в этом случае не нужен, иначе замок пересоздастся.
+    _lockPushed = _locked;
     // Дерево пересобирается — палитра обоев должна быть свежей, иначе
     // «системная» тема после смахивания задачи остаётся старой.
     unawaited(_refreshDynamicColor());
@@ -2891,7 +2933,7 @@ class AgyshaAppState extends State<AgyshaApp>
   }
 
   void unlock() {
-    // Чат, открытый поверх PIN, не должен исчезнуть вместе с блокировкой:
+    // Чат, открытый до блокировки, не должен исчезнуть вместе с PIN:
     // [_goSplash] и [_pushHome] заменяют весь стек и сносят его лист.
     // Вернём чат, когда Home окажется на экране (см. [_flushPendingAda]).
     if (aiGuideChatOpen) _pendingAdaOpen = true;
@@ -2929,17 +2971,12 @@ class AgyshaAppState extends State<AgyshaApp>
     _armNewYearDeadline();
     _locked = widget.initialLocked;
     aiLockScreenVisible.value = _locked;
-    // Холодный старт сразу на PIN: ярлык/плитка могли попросить Аду ещё до
-    // первого кадра (см. `_wireBubbleLaunch`), когда признака блокировки
-    // ещё не было и просьба легла в [_pendingAdaOpen]. Ждать разблокировки
-    // не нужно — чат обязан открыться поверх PIN.
-    if (_locked) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_pendingAdaOpen || aiGuideChatOpen) return;
-        _pendingAdaOpen = false;
-        _openAdaFromBubble(force: true);
-      });
-    }
+    // При холодном старте `home` — сам LockScreen, отдельного маршрута нет.
+    _lockPushed = _locked;
+    // Холодный старт сразу на PIN: просьба ярлыка/плитки (если она была)
+    // остаётся в [_pendingAdaOpen] и НЕ открывает чат поверх PIN. После
+    // разблокировки [_goSplash] → [_pushHome] → [_flushPendingAda] откроет
+    // его на Home.
     WidgetsBinding.instance.addObserver(this);
     // Слушаем payload'и будильника, пока приложение живо (тап по уведомлению
     // при работающем приложении → onNewIntent → onNewAlarmPayload).
@@ -2971,7 +3008,13 @@ class AgyshaAppState extends State<AgyshaApp>
     // принудительно. PIN и звонок будильника не перебиваем — они и есть
     // правильный экран.
     _bootWatchdog = Timer(const Duration(seconds: 12), () {
-      if (!mounted || _homePushed || _wakeScreenShowing || _locked) return;
+      if (!mounted || _homePushed || _wakeScreenShowing) return;
+      // Заперто, но маршрут замка не встал (например, навигатор сменился
+      // в `refreshApp`) — повторяем замок, а не оставляем пустой экран.
+      if (_locked) {
+        if (!_lockPushed) _goLock();
+        return;
+      }
       // `dataReady: true` — ждать `_dataReady` уже нельзя: именно он мог
       // зависнуть. Переход сам повторяется, пока навигатор не поднимется.
       _homeToken++;
@@ -3075,6 +3118,7 @@ class AgyshaAppState extends State<AgyshaApp>
     _newYearDeadlineTimer?.cancel();
     _bootWatchdog?.cancel();
     _homeRetryTimer?.cancel();
+    _bootRouteRetry?.cancel();
     _stopOverlayCheck();
     _adaTrackTimer?.cancel();
     aiFloating.removeListener(_onAiFloatingChanged);

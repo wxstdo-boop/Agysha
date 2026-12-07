@@ -316,6 +316,13 @@ jobs:
           echo "Сгенерирован ${FILE}:"
           cat "$FILE"
 
+      - name: Документация под новую версию
+        # `docs_sync.py --check` — жёсткий гейт CI, а бамп версии меняет
+        # pubspec.yaml. Без этого шага релизный коммит расходился с
+        # README/AGENTS/рецептом F-Droid, и CI на нём краснел.
+        if: ${{ inputs.dry_run != 'true' && steps.notes.outputs.skip != 'true' }}
+        run: python3 tool/docs_sync.py --write
+
       - name: Коммит версии
         if: ${{ inputs.dry_run != 'true' && steps.notes.outputs.skip != 'true' }}
         run: |
@@ -327,6 +334,9 @@ jobs:
           # changelog кладём в тот же коммит: fdroiddata читает его именно
           # из коммита рецепта, иначе «Что нового» пустое.
           git add pubspec.yaml pubspec.lock lib/services/app_version.dart \
+            README.md AGENTS.md docs/ARCHITECTURE.md docs/TESTS.md \
+            docs/BUILD.md docs/RELEASE.md docs/publishing-fdroid.md \
+            fdroid/metadata/com.wetcorp.agysha.yml \
             "fastlane/metadata/android/en-US/changelogs/${{ steps.ver.outputs.code }}.txt"
           git commit -m "release: ${{ steps.ver.outputs.tag }}"
           # Только main: бамп не задевает forge и другие ветки.

@@ -58,4 +58,31 @@ void main() {
       reason: 'под PIN обязана быть непрозрачная подложка уже на первом кадре',
     );
   });
+
+  testWidgets('вход на Home не показывает пустой кадр после PIN', (
+    tester,
+  ) async {
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: nav,
+        home: const ColoredBox(color: Color(0xFF00FF00)),
+      ),
+    );
+
+    nav.currentState!.pushAndRemoveUntil(
+      homeEntryRoute(const Scaffold(body: Text('HOME'))),
+      (route) => false,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+
+    expect(
+      find.byKey(const ValueKey('home_cover')),
+      findsOneWidget,
+      reason:
+          'под проявляющимся Home обязана быть непрозрачная подложка, '
+          'иначе после PIN виден пустой навигатор',
+    );
+  });
 }

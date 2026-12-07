@@ -287,7 +287,7 @@ void main() {
     );
   });
 
-  testWidgets('значки Ады по умолчанию эмодзи, монохром — только явно', (
+  testWidgets('фон аватарок под тему, значки — эмодзи; монохром только явно', (
     tester,
   ) async {
     late ColorScheme cs;
@@ -343,16 +343,26 @@ void main() {
       findsWidgets,
     );
 
-    // В цветном режиме градиент фирменный, а значок — горячий эмодзи.
+    // В обычном режиме фон — нейтральные роли темы (с лёгкой примесью
+    // primary), а не фирменный градиент варианта; значок остаётся эмодзи.
     final colorGrad = decoOf(color).gradient! as LinearGradient;
     expect(colorGrad.colors.toSet().length, greaterThan(1));
+    expect(
+      colorGrad.colors.contains(cs.surfaceContainerLow),
+      isTrue,
+      reason: 'фон медальона — ступени поверхности текущей темы',
+    );
+    expect(
+      colorGrad.colors,
+      isNot(adaVariants[0].colors),
+      reason: 'фирменный градиент варианта больше не заливает фон',
+    );
     expect(
       find.descendant(of: color, matching: find.text('🍑')),
       findsOneWidget,
     );
 
-    // У монохрома блик погашен: медальон плюс мягкое свечение под глифом.
-    // У цветного — медальон плюс стеклянный блик. Ни там, ни там нет
-    // лишних слоёв-«наклеек».
+    // У монохрома и тематического медальона блик погашен: объём дают
+    // мягкий купол, тень и внутреннее кольцо, а не стеклянная наклейка.
   });
 }

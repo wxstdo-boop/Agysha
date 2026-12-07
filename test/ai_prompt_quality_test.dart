@@ -74,6 +74,27 @@ void main() {
     expect(cleaned, isNot(contains('прийду')));
   });
 
+  test('суржик и «радая» исправляются до показа', () {
+    final cleaned = AiGuideService.cleanAnswerText(
+      'Я радая тебе, дуже скучала. Привіт, як справи?',
+    );
+    expect(cleaned, contains('рада тебе'));
+    expect(cleaned, isNot(contains('радая')));
+    expect(cleaned, contains('очень'));
+    expect(cleaned, isNot(contains('дуже')));
+    expect(cleaned, contains('Привет'));
+    expect(cleaned, isNot(contains('Привіт')));
+  });
+
+  test('женский род Ады: «я рад» превращается в «я рада»', () {
+    final cleaned = AiGuideService.cleanAnswerText(
+      'Я рад тебе помочь, очень рад тебя видеть.',
+    );
+    expect(cleaned, contains('Я рада тебе помочь'));
+    expect(cleaned, contains('очень рада тебя видеть'));
+    expect(cleaned, isNot(contains('рад тебе')));
+  });
+
   test('в промпте есть словарь частых ошибок', () {
     final prompt = AiGuideService.systemPrompt('ru');
     expect(prompt, contains('сидю'));

@@ -3,6 +3,7 @@ package com.wetcorp.agysha
 import android.app.DownloadManager
 import android.app.NotificationManager
 import android.app.StatusBarManager
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.ContentResolver
@@ -10,10 +11,12 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.os.Handler
 import android.os.Looper
@@ -21,7 +24,13 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.LinkedHashSet
+import java.util.Locale
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
@@ -41,6 +50,13 @@ class MainActivity : AudioServiceActivity() {
     private val LAUNCH_CHANNEL = "com.wetcorp.agysha/launch"
     private val DISPLAY_CHANNEL = "com.wetcorp.agysha/display"
     private val DYNAMIC_COLOR_CHANNEL = "com.wetcorp.agysha/dynamic_color"
+    private val SPEECH_CHANNEL = "com.wetcorp.agysha/speech"
+    private val TTS_CHANNEL = "com.wetcorp.agysha/tts"
+    private val SPEECH_PERMISSION_REQUEST = 0x51A7
+    // Свои коды ошибок для событий, которых нет у SpeechRecognizer.
+    private val ERROR_UNAVAILABLE = -1
+    private val ERROR_PERMISSION = -2
+    private val ERROR_CLIENT = 5
     private val LIFECYCLE_PREFS = "agysha_lifecycle"
     private val TASK_CLOSED_KEY = "task_closed"
 
@@ -49,6 +65,21 @@ class MainActivity : AudioServiceActivity() {
 
     private var methodChannel: MethodChannel? = null
     private var launchChannel: MethodChannel? = null
+    private var speechChannel: MethodChannel? = null
+    private var ttsChannel: MethodChannel? = null
+
+    // Голосовой звонок Аде: системный распознаватель речи и TTS.
+    private var speechRecognizer: SpeechRecognizer? = null
+    private var speechLanguage = "ru-RU"
+    private var speechLastLevelAt = 0L
+    private var pendingSpeechStart: (() -> Unit)? = null
+    private var pendingSpeechDenied: (() -> Unit)? = null
+
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var ttsFailed = false
+    private var pendingTtsText: String? = null
+    private var pendingTtsLanguage = "ru"
 
     // Тап по пузырю Ады поднимает Agysha с меткой в intent'е. Метка живёт
     // до первого запроса из Dart: на холодном старте движок ещё не готов
@@ -433,6 +464,67 @@ class MainActivity : AudioServiceActivity() {
             }
         }
 
+        // Голосовой звонок Аде: системный SpeechRecognizer. Разрешение
+        // RECORD_AUDIO спрашиваем в момент старта, а не на входе в
+        // приложение: человек может никогда не позвонить, и лишний запрос
+        // на старте только пугает.
+        val speech = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SPEECH_CHANNEL,
+        )
+        speech.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "available" -> result.success(
+                    SpeechRecognizer.isRecognitionAvailable(this),
+                )
+                "start" -> startSpeech(
+                    call.argument<String>("language") ?: "ru",
+                    result,
+                )
+                "stop" -> {
+                    speechRecognizer?.stopListening()
+                    result.success(null)
+                }
+                "cancel" -> {
+                    speechRecognizer?.cancel()
+                    result.success(null)
+                }
+                "destroy" -> {
+                    destroySpeech()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        speechChannel = speech
+
+        // Озвучка ответа Ады. TTS прогревается при старте звонка, чтобы
+        // первый ответ не терял первые слова на инициализации движка.
+        val ttsChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            TTS_CHANNEL,
+        )
+        ttsChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "prepare" -> {
+                    prepareTts(call.argument<String>("language") ?: "ru")
+                    result.success(null)
+                }
+                "speak" -> result.success(
+                    speakTts(
+                        call.argument<String>("text") ?: "",
+                        call.argument<String>("language") ?: "ru",
+                    ),
+                )
+                "stopSpeaking" -> {
+                    tts?.stop()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        this.ttsChannel = ttsChannel
+
         // Уведомления НЕ отменяем — fullScreenIntent только что показал
         // alarm-нотификацию с играющим звуком. cancelAlarmNotifications()
         // здесь убьёт и звук, и WakeTaskScreen. Отмена происходит только
@@ -681,6 +773,269 @@ class MainActivity : AudioServiceActivity() {
         // одноразовые setAlarmClock — просим Dart перепланировать будильники
         // и проверки реальности. Задержка: Dart ещё регистрирует обработчик.
         maybeNotifyBootReschedule()
+    }
+
+    // ── Голосовой звонок Аде ────────────────────────────────────────────
+
+    private fun normalizeSpeechLanguage(language: String): String {
+        return when (language.lowercase(Locale.ROOT).take(2)) {
+            "ru" -> "ru-RU"
+            "fr" -> "fr-FR"
+            else -> "en-US"
+        }
+    }
+
+    private fun startSpeech(language: String, result: MethodChannel.Result) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            result.success(false)
+            sendSpeech("error", code = ERROR_UNAVAILABLE)
+            return
+        }
+        speechLanguage = normalizeSpeechLanguage(language)
+        val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            result.success(startSpeechInternal())
+            return
+        }
+        pendingSpeechStart = { startSpeechInternal() }
+        pendingSpeechDenied = {
+            sendSpeech("error", code = ERROR_PERMISSION)
+        }
+        // Разрешение спрашиваем; итог придёт событием, а не ответом канала.
+        result.success(true)
+        requestPermissions(
+            arrayOf(Manifest.permission.RECORD_AUDIO),
+            SPEECH_PERMISSION_REQUEST,
+        )
+    }
+
+    private fun startSpeechInternal(): Boolean {
+        return try {
+            val recognizer = ensureSpeechRecognizer()
+            // Не зовём cancel() перед startListening: на части прошивок он
+            // присылает асинхронный ERROR_CLIENT уже новой сессии, и звонок
+            // зацикливается на «перезапуск → ошибка». После onResults/
+            // onError распознаватель уже свободен; если всё же занят —
+            // придёт ERROR_RECOGNIZER_BUSY, и Dart повторит попытку.
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLanguage)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(
+                    RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                    1200L,
+                )
+                putExtra(
+                    RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                    1200L,
+                )
+            }
+            recognizer.startListening(intent)
+            true
+        } catch (t: Throwable) {
+            Log.w("AgyshaSpeech", "start failed", t)
+            sendSpeech("error", code = ERROR_CLIENT)
+            false
+        }
+    }
+
+    private fun ensureSpeechRecognizer(): SpeechRecognizer {
+        speechRecognizer?.let { return it }
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        recognizer.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                sendSpeech("ready")
+            }
+
+            override fun onBeginningOfSpeech() {
+                sendSpeech("speaking")
+            }
+
+            override fun onRmsChanged(rmsdB: Float) {
+                val now = SystemClock.elapsedRealtime()
+                if (now - speechLastLevelAt < 80) return
+                speechLastLevelAt = now
+                val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                sendSpeech("level", level = level)
+            }
+
+            override fun onBufferReceived(buffer: ByteArray?) {}
+
+            override fun onEndOfSpeech() {
+                sendSpeech("end")
+            }
+
+            override fun onError(error: Int) {
+                sendSpeech("error", code = error)
+            }
+
+            override fun onResults(results: Bundle?) {
+                val text = results
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                sendSpeech("final", text = text)
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                val text = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    .orEmpty()
+                if (text.isNotEmpty()) sendSpeech("partial", text = text)
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        speechRecognizer = recognizer
+        return recognizer
+    }
+
+    private fun sendSpeech(
+        type: String,
+        text: String = "",
+        code: Int = 0,
+        level: Float = -1f,
+    ) {
+        val args = HashMap<String, Any?>()
+        args["type"] = type
+        if (text.isNotEmpty()) args["text"] = text
+        if (code != 0) args["code"] = code
+        if (level >= 0f) args["level"] = level
+        // События распознавателя приходят на главном потоке, но подстрахуемся:
+        // MethodChannel.invokeMethod обязан идти с него.
+        runOnUiThread { speechChannel?.invokeMethod("onSpeech", args) }
+    }
+
+    private fun destroySpeech() {
+        try {
+            speechRecognizer?.destroy()
+        } catch (_: Throwable) {}
+        speechRecognizer = null
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != SPEECH_PERMISSION_REQUEST) return
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        val onGranted = pendingSpeechStart
+        val onDenied = pendingSpeechDenied
+        pendingSpeechStart = null
+        pendingSpeechDenied = null
+        if (granted) onGranted?.invoke() else onDenied?.invoke()
+    }
+
+    private fun prepareTts(language: String) {
+        ensureTts(language)
+    }
+
+    private fun ensureTts(language: String) {
+        pendingTtsLanguage = language
+        if (tts != null) return
+        tts = TextToSpeech(this) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ttsReady = true
+                ttsFailed = false
+                try {
+                    tts?.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build(),
+                    )
+                    tts?.setPitch(1.04f)
+                    tts?.setSpeechRate(0.98f)
+                } catch (_: Throwable) {}
+                tts?.setOnUtteranceProgressListener(
+                    object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+
+                        override fun onDone(utteranceId: String?) {
+                            runOnUiThread {
+                                ttsChannel?.invokeMethod("onTtsDone", null)
+                            }
+                        }
+
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            runOnUiThread {
+                                ttsChannel?.invokeMethod("onTtsError", null)
+                            }
+                        }
+
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            runOnUiThread {
+                                ttsChannel?.invokeMethod("onTtsError", errorCode)
+                            }
+                        }
+                    },
+                )
+                applyTtsLanguage(pendingTtsLanguage)
+                pendingTtsText?.let { text ->
+                    pendingTtsText = null
+                    doTtsSpeak(text)
+                }
+            } else {
+                ttsReady = false
+                ttsFailed = true
+                pendingTtsText = null
+                runOnUiThread {
+                    ttsChannel?.invokeMethod("onTtsError", null)
+                }
+            }
+        }
+    }
+
+    private fun speakTts(text: String, language: String): Boolean {
+        if (text.isBlank()) return false
+        ensureTts(language)
+        if (ttsFailed) return false
+        if (!ttsReady) {
+            // Движок ещё инициализируется: запоминаем первый ответ, он
+            // прозвучит сразу после готовности.
+            pendingTtsText = text
+            pendingTtsLanguage = language
+            return true
+        }
+        applyTtsLanguage(language)
+        return doTtsSpeak(text)
+    }
+
+    private fun doTtsSpeak(text: String): Boolean {
+        return try {
+            tts?.speak(
+                text,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "ada_${System.currentTimeMillis()}",
+            )
+            true
+        } catch (t: Throwable) {
+            Log.w("AgyshaTts", "speak failed", t)
+            false
+        }
+    }
+
+    private fun applyTtsLanguage(language: String) {
+        val locale = when (language.lowercase(Locale.ROOT).take(2)) {
+            "ru" -> Locale("ru", "RU")
+            "fr" -> Locale.FRENCH
+            else -> Locale.ENGLISH
+        }
+        try {
+            tts?.language = locale
+        } catch (_: Throwable) {}
     }
 
     /**
@@ -1730,6 +2085,15 @@ class MainActivity : AudioServiceActivity() {
             getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(TASK_CLOSED_KEY, true).apply()
         }
+        destroySpeech()
+        try {
+            tts?.stop()
+            tts?.shutdown()
+        } catch (_: Throwable) {}
+        tts = null
+        ttsReady = false
+        ttsFailed = false
+        pendingTtsText = null
         super.onDestroy()
     }
 
