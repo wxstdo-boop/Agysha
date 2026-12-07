@@ -128,12 +128,10 @@ class AdaCallButton extends StatelessWidget {
                 children: [
                   Opacity(
                     opacity: enabled ? 1.0 : 0.45,
-                    child: CustomPaint(
-                      size: const Size(27, 27),
-                      painter: _AdaCallGlyphPainter(
-                        color: cs.primary,
-                        accent: Color.lerp(cs.primary, cs.tertiary, 0.55)!,
-                      ),
+                    child: Icon(
+                      Icons.phone_in_talk_rounded,
+                      size: 24,
+                      color: cs.primary,
                     ),
                   ),
                   if (active)
@@ -768,68 +766,4 @@ class _VoiceHaloPainter extends CustomPainter {
       old.color != color ||
       old.active != active ||
       old.muted != muted;
-}
-
-/// Собственный глиф звонка: трубка-«гантель» под наклоном и три волны.
-/// Не зависит от системных иконок, поэтому одинаково читается на всех
-/// прошивках и в обеих темах.
-class _AdaCallGlyphPainter extends CustomPainter {
-  final Color color;
-  final Color accent;
-
-  const _AdaCallGlyphPainter({required this.color, required this.accent});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.shortestSide / 27.0;
-    canvas.save();
-    canvas.scale(scale);
-
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final fill = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    // Трубка: наклонная скруглённая перекладина с двумя «наушниками».
-    canvas.save();
-    canvas.translate(12.0, 14.5);
-    canvas.rotate(-0.72);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(center: Offset.zero, width: 13.5, height: 5.2),
-        const Radius.circular(2.6),
-      ),
-      stroke,
-    );
-    canvas.drawCircle(const Offset(-6.8, 0), 2.1, fill);
-    canvas.drawCircle(const Offset(6.8, 0), 2.1, fill);
-    canvas.restore();
-
-    // Волны: три дуги справа-сверху, как звук из трубки.
-    final wave = Paint()
-      ..color = accent
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.7
-      ..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 3; i++) {
-      final r = 3.2 + i * 2.7;
-      canvas.drawArc(
-        Rect.fromCircle(center: const Offset(18.0, 7.0), radius: r),
-        -math.pi / 2,
-        math.pi / 2,
-        false,
-        wave,
-      );
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _AdaCallGlyphPainter old) =>
-      old.color != color || old.accent != accent;
 }

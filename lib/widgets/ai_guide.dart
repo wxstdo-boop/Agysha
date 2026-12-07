@@ -398,6 +398,12 @@ class _AiChatSheetState extends State<_AiChatSheet>
   /// Закрытие уже запущено (системный жест или крестик): второй вызов
   /// ничего не перезапускает, иначе лист «дёргался».
   bool _closing = false;
+
+  /// Открыта ли собственная клавиатура Ады. Нужна PopScope: пока она
+  /// открыта, «назад» убирает только панель; когда закрыта — роут
+  /// закрывается сам. `canPop: false` в обоих случаях на части прошивок
+  /// доводил системный жест до Activity, и приложение закрывалось.
+  final ValueNotifier<bool> _keyboardOpen = ValueNotifier<bool>(true);
   late final AnimationController _foldAnim = AnimationController(vsync: this)
     ..addListener(_onFoldTick);
 
@@ -559,6 +565,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
   void dispose() {
     _dragTicker.dispose();
     _foldAnim.dispose();
+    _keyboardOpen.dispose();
     super.dispose();
   }
 
@@ -591,132 +598,141 @@ class _AiChatSheetState extends State<_AiChatSheet>
         : (_fold / sheetHeight).clamp(0.0, 1.0);
     if (!_folding && _fold <= 0.5) _sheetH = sheetHeight;
 
-    return PopScope(
-      // Роут не закрывается сам: системный «назад»/свайп сначала просит
-      // [_requestClose], лист плавно складывается — и только потом pop.
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        // Сначала клавиатура Ады, потом само окно: «назад» на открытой
-        // клавиатуре не должен смахивать весь чат с перепиской.
-        if (body?.hideKeyboardForBack() ?? false) return;
-        _requestClose();
-      },
-      child: RepaintBoundary(
-        // Отступ следует за IME покадрово (MediaQuery.viewInsets сам
-        // анимирован системой). AnimatedPadding добавлял свою 220 мс
-        // задержку поверх системной — лист догонял клавиатуру и на каждом
-        // кадре отставал: вход в чат с клавиатурой «дёргался».
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + keyboard),
-          child: Stack(
-            alignment: Alignment.bottomCenter,
-            children: [
-              Opacity(
-                // Ближе к концу складки лист тает: срез не «обрезает» текст.
-                opacity: (1 - foldProgress * 0.9).clamp(0.0, 1.0),
-                child: Transform.scale(
-                  scale: 1 - foldProgress * 0.04,
-                  alignment: Alignment.bottomCenter,
-                  child: ClipRRect(
-                    // Закругление со всех 4 сторон (и снизу тоже, чтобы при опускании срезов не было видно)
-                    borderRadius: BorderRadius.circular(32),
-                    // БЕЗ BackdropFilter: размытие фона пересчитывалось на КАЖДОМ
-                    // кадре выезда/ухода листа и было главной причиной «лаг при входе
-                    // и выходе». Почти непрозрачная заливка с тонкой светлой кромкой
-                    // читается тем же «стеклом», но кадр стоит как обычный контейнер.
-                    child: AnimatedContainer(
-                      // Пока палец ведёт маркер, высоту задаём покадрово сами.
-                      duration: _folding || _fold > 0
-                          ? Duration.zero
-                          : const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      height: foldedHeight,
-                      decoration: BoxDecoration(
-                        // Заметно прозрачнее: сквозь окно видно разметку экрана.
-                        // Без BackdropFilter — кадр стоит как обычный контейнер.
-                        color: theme.scaffoldBackgroundColor.withValues(
-                          alpha: isDark ? 0.80 : 0.88,
-                        ),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            theme.scaffoldBackgroundColor.withValues(
-                              alpha: isDark ? 0.82 : 0.90,
-                            ),
-                            theme.colorScheme.surfaceContainerLow.withValues(
-                              alpha: isDark ? 0.76 : 0.88,
-                            ),
-                          ],
-                        ),
-                        border: Border.all(
-                          color: Colors.white.withValues(
-                            alpha: isDark ? 0.12 : 0.35,
+    return ValueListenableBuilder<bool>(
+      valueListenable: _keyboardOpen,
+      builder: (context, keyboardOpen, _) => PopScope(
+        // Пока клавиатура Ады открыта, «назад» убирает только её. Когда
+        // клавиатура закрыта, роут закрывается штатно: `canPop:false` в
+        // обоих состояниях на части прошивок доводил системный жест до
+        // Activity — приложение закрывалось вместо чата.
+        canPop: !keyboardOpen,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          // Сначала клавиатура Ады, потом само окно: «назад» на открытой
+          // клавиатуре не должен смахивать весь чат с перепиской.
+          if (body?.hideKeyboardForBack() ?? false) return;
+          _requestClose();
+        },
+        child: RepaintBoundary(
+          // Отступ следует за IME покадрово (MediaQuery.viewInsets сам
+          // анимирован системой). AnimatedPadding добавлял свою 220 мс
+          // задержку поверх системной — лист догонял клавиатуру и на каждом
+          // кадре отставал: вход в чат с клавиатурой «дёргался».
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + keyboard),
+            child: Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                Opacity(
+                  // Ближе к концу складки лист тает: срез не «обрезает» текст.
+                  opacity: (1 - foldProgress * 0.9).clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    scale: 1 - foldProgress * 0.04,
+                    alignment: Alignment.bottomCenter,
+                    child: ClipRRect(
+                      // Закругление со всех 4 сторон (и снизу тоже, чтобы при опускании срезов не было видно)
+                      borderRadius: BorderRadius.circular(32),
+                      // БЕЗ BackdropFilter: размытие фона пересчитывалось на КАЖДОМ
+                      // кадре выезда/ухода листа и было главной причиной «лаг при входе
+                      // и выходе». Почти непрозрачная заливка с тонкой светлой кромкой
+                      // читается тем же «стеклом», но кадр стоит как обычный контейнер.
+                      child: AnimatedContainer(
+                        // Пока палец ведёт маркер, высоту задаём покадрово сами.
+                        duration: _folding || _fold > 0
+                            ? Duration.zero
+                            : const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        height: foldedHeight,
+                        decoration: BoxDecoration(
+                          // Заметно прозрачнее: сквозь окно видно разметку экрана.
+                          // Без BackdropFilter — кадр стоит как обычный контейнер.
+                          color: theme.scaffoldBackgroundColor.withValues(
+                            alpha: isDark ? 0.80 : 0.88,
                           ),
-                          width: 1.0,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              theme.scaffoldBackgroundColor.withValues(
+                                alpha: isDark ? 0.82 : 0.90,
+                              ),
+                              theme.colorScheme.surfaceContainerLow.withValues(
+                                alpha: isDark ? 0.76 : 0.88,
+                              ),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: Colors.white.withValues(
+                              alpha: isDark ? 0.12 : 0.35,
+                            ),
+                            width: 1.0,
+                          ),
+                          borderRadius: BorderRadius.circular(32),
                         ),
-                        borderRadius: BorderRadius.circular(32),
-                      ),
-                      // Отклик на касание: из-под пальца расходится
-                      // полупрозрачная красная капля — «как в теме IT-шника,
-                      // но по-другому»: только круги, без пикселей и скобок.
-                      // Слой лежит ПОВЕРХ содержимого, но касание не
-                      // перехватывает, и обрезается закруглением окна.
-                      child: Stack(
-                        fit: StackFit.passthrough,
-                        children: [
-                          MediaQuery.removeViewInsets(
-                            context: context,
-                            removeBottom: true,
-                            child: ValueListenableBuilder<bool>(
-                              valueListenable: aiCollapsing,
-                              builder: (context, collapsing, child) => AnimatedScale(
-                                // Уходим в пузырь тем же движением, каким он появляется:
-                                // сжатие к правому нижнему углу + затухание.
-                                scale: collapsing ? 0.86 : 1.0,
-                                alignment: Alignment.bottomRight,
-                                duration: const Duration(milliseconds: 260),
-                                curve: Curves.easeInCubic,
-                                child: AnimatedOpacity(
-                                  opacity: collapsing ? 0.0 : 1.0,
-                                  duration: const Duration(milliseconds: 200),
+                        // Отклик на касание: из-под пальца расходится
+                        // полупрозрачная красная капля — «как в теме IT-шника,
+                        // но по-другому»: только круги, без пикселей и скобок.
+                        // Слой лежит ПОВЕРХ содержимого, но касание не
+                        // перехватывает, и обрезается закруглением окна.
+                        child: Stack(
+                          fit: StackFit.passthrough,
+                          children: [
+                            MediaQuery.removeViewInsets(
+                              context: context,
+                              removeBottom: true,
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: aiCollapsing,
+                                builder: (context, collapsing, child) => AnimatedScale(
+                                  // Уходим в пузырь тем же движением, каким он появляется:
+                                  // сжатие к правому нижнему углу + затухание.
+                                  scale: collapsing ? 0.86 : 1.0,
+                                  alignment: Alignment.bottomRight,
+                                  duration: const Duration(milliseconds: 260),
                                   curve: Curves.easeInCubic,
-                                  child: child,
+                                  child: AnimatedOpacity(
+                                    opacity: collapsing ? 0.0 : 1.0,
+                                    duration: const Duration(milliseconds: 200),
+                                    curve: Curves.easeInCubic,
+                                    child: child,
+                                  ),
+                                ),
+                                child: _AiChatBody(
+                                  key: _bodyKey,
+                                  onKeyboardChanged: (open) =>
+                                      _keyboardOpen.value = open,
                                 ),
                               ),
-                              child: _AiChatBody(key: _bodyKey),
                             ),
-                          ),
-                          // Свой слой Ады: чужие темы (IT-шник, кибер,
-                          // резидент, Новый год) в неё не попадают.
-                          const Positioned.fill(child: AdaTapRipple()),
-                        ],
+                            // Свой слой Ады: чужие темы (IT-шник, кибер,
+                            // резидент, Новый год) в неё не попадают.
+                            const Positioned.fill(child: AdaTapRipple()),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-              // Зона маркера: тащим вниз — лист складывается; отпустили
-              // выше порога — доезжает до низа и закрывается.
-              if (foldedHeight > 8)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: Align(
-                    alignment: Alignment.topCenter,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.translucent,
-                      onVerticalDragStart: _onFoldStart,
-                      onVerticalDragUpdate: (d) =>
-                          _onFoldUpdate(d, sheetHeight),
-                      onVerticalDragEnd: (d) => _onFoldEnd(d, sheetHeight),
-                      child: const SizedBox(width: 190, height: 30),
+                // Зона маркера: тащим вниз — лист складывается; отпустили
+                // выше порога — доезжает до низа и закрывается.
+                if (foldedHeight > 8)
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onVerticalDragStart: _onFoldStart,
+                        onVerticalDragUpdate: (d) =>
+                            _onFoldUpdate(d, sheetHeight),
+                        onVerticalDragEnd: (d) => _onFoldEnd(d, sheetHeight),
+                        child: const SizedBox(width: 190, height: 30),
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -725,7 +741,11 @@ class _AiChatSheetState extends State<_AiChatSheet>
 }
 
 class _AiChatBody extends StatefulWidget {
-  const _AiChatBody({super.key});
+  /// Сообщает листу, открыта ли собственная клавиатура: от этого зависит
+  /// обработка системного «назад» (см. PopScope в _AiChatSheet).
+  final ValueChanged<bool>? onKeyboardChanged;
+
+  const _AiChatBody({super.key, this.onKeyboardChanged});
 
   @override
   State<_AiChatBody> createState() => _AiChatBodyState();
@@ -1159,11 +1179,15 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!_keyboardOpen) return;
     Haptics.light();
     setState(() => _keyboardOpen = false);
+    widget.onKeyboardChanged?.call(false);
   }
 
   void _expandKeyboard() {
     Haptics.light();
-    if (!_keyboardOpen) setState(() => _keyboardOpen = true);
+    if (!_keyboardOpen) {
+      setState(() => _keyboardOpen = true);
+      widget.onKeyboardChanged?.call(true);
+    }
     _focusInputSoon();
   }
 
@@ -1843,14 +1867,10 @@ class _AiChatBodyState extends State<_AiChatBody>
     // ответ не попадёт в пустой чат.
     final gen = adaChatGeneration;
     Haptics.light();
-    // Поле чистим, снимаем фокус и СВОРАЧИВАЕМ клавиатуру: после отправки
-    // она больше не нужна и закрывала половину ответа. При повторной отправке
-    // из плашки ошибки клавиатуру не трогаем — там человек её не открывал.
+    // Поле чистим, но клавиатуру и фокус НЕ трогаем: кнопка отправки —
+    // не ввод, она не должна поднимать или опускать панель. Клавиатуру
+    // убирает только само поле или ручка.
     _inputCtrl.clear();
-    if (!keepUserBubble) {
-      _inputFocus.unfocus();
-      _collapseKeyboard();
-    }
     // Горячий стрик: первое сообщение нового дня растит счётчик. Строку
     // вставляем сами тем же кадром, что и сообщение, — без перечитывания
     // истории из файла и без лишних перестроек ленты. Таймаут — страховка
@@ -1921,15 +1941,15 @@ class _AiChatBodyState extends State<_AiChatBody>
       // верхним (i == 0) и гасит высоту, а пузырь растёт снизу из нулевой
       // высоты. Лента не прыгает на высоту индикатора — переход
       // «Сочиняю…» → полный ответ идёт одним движением.
-        // Пустой ответ («три точки») никогда не показываем — вместо него
-        // запасная фраза, чтобы не выглядело, будто Ада «промолчала».
-        final finalText = answer.trim().isEmpty
-            ? Translations.t(
-                'aiEmptyAnswer',
-                context,
-                'Хм, я не смогла собрать ответ. Попробуй ещё раз!',
-              )
-            : answer;
+      // Пустой ответ («три точки») никогда не показываем — вместо него
+      // запасная фраза, чтобы не выглядело, будто Ада «промолчала».
+      final finalText = answer.trim().isEmpty
+          ? Translations.t(
+              'aiEmptyAnswer',
+              context,
+              'Хм, я не смогла собрать ответ. Попробуй ещё раз!',
+            )
+          : answer;
       setState(() {
         _pushMessage(AiMessage(isUser: false, text: finalText, ts: _nextTs()));
         if (_messages.length > 1000) {
@@ -2001,8 +2021,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     Haptics.light();
-    _inputFocus.unfocus();
-    _collapseKeyboard();
+    // Кнопка звонка не управляет клавиатурой: панель остаётся как была.
     _callActive = true;
     _callMuted = false;
     _callPendingText = null;
@@ -2522,710 +2541,694 @@ class _AiChatBodyState extends State<_AiChatBody>
     return Stack(
       children: [
         Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // Ручка — та же, что у выбора иконки привычки (пикер иконок):
-        // полупрозрачная красная полоска той же ширины, а не серая полоска
-        // темы. Один «язык» у всех выезжающих листов.
-        Container(
-          margin: const EdgeInsets.only(top: 10),
-          width: 40,
-          height: 4,
-          decoration: BoxDecoration(
-            color: BrandColors.blood.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        // Шапка — Ада. Тап по имени/аватарке меняет её значок.
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
-          child: Row(
-            children: [
-              PressScale(
-                pressedScale: 0.90,
-                enableTilt: false,
-                duration: const Duration(milliseconds: 180),
-                child: Material(
-                  color: Colors.transparent,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    splashColor: cs.primary.withValues(alpha: 0.25),
-                    highlightColor: cs.primary.withValues(alpha: 0.15),
-                    onTap: _cycleAvatar,
-                    child: Padding(
-                      padding: const EdgeInsets.all(2),
-                      child: ValueListenableBuilder<int>(
-                        valueListenable: adaAvatarVariant,
-                        builder: (context, idx, _) => AnimatedSwitcher(
-                          // Смена аватарки в шапке — ровно как у выбора
-                          // аватара в «Сообществе»: 340 мс, мягкое
-                          // растворение с лёгким оседанием 1.0 → 0.98,
-                          // без пружины.
-                          duration: const Duration(milliseconds: 340),
-                          switchInCurve: Curves.easeInOut,
-                          switchOutCurve: Curves.easeInOut,
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(
-                                opacity: CurvedAnimation(
-                                  parent: animation,
-                                  curve: Curves.easeInOut,
-                                ),
-                                child: ScaleTransition(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Ручка — та же, что у выбора иконки привычки (пикер иконок):
+            // полупрозрачная красная полоска той же ширины, а не серая полоска
+            // темы. Один «язык» у всех выезжающих листов.
+            Container(
+              margin: const EdgeInsets.only(top: 10),
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: BrandColors.blood.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            // Шапка — Ада. Тап по имени/аватарке меняет её значок.
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
+              child: Row(
+                children: [
+                  PressScale(
+                    pressedScale: 0.90,
+                    enableTilt: false,
+                    duration: const Duration(milliseconds: 180),
+                    child: Material(
+                      color: Colors.transparent,
+                      shape: const CircleBorder(),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        splashColor: cs.primary.withValues(alpha: 0.25),
+                        highlightColor: cs.primary.withValues(alpha: 0.15),
+                        onTap: _cycleAvatar,
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: ValueListenableBuilder<int>(
+                            valueListenable: adaAvatarVariant,
+                            builder: (context, idx, _) => AnimatedSwitcher(
+                              // Смена аватарки в шапке — ровно как у выбора
+                              // аватара в «Сообществе»: 340 мс, мягкое
+                              // растворение с лёгким оседанием 1.0 → 0.98,
+                              // без пружины.
+                              duration: const Duration(milliseconds: 340),
+                              switchInCurve: Curves.easeInOut,
+                              switchOutCurve: Curves.easeInOut,
+                              transitionBuilder: (child, animation) =>
+                                  FadeTransition(
+                                    opacity: CurvedAnimation(
+                                      parent: animation,
+                                      curve: Curves.easeInOut,
+                                    ),
+                                    child: ScaleTransition(
                                       scale:
                                           Tween<double>(
                                             begin: 0.98,
                                             end: 1.0,
                                           ).animate(
-                                        CurvedAnimation(
-                                          parent: animation,
-                                          curve: Curves.easeInOut,
-                                        ),
-                                      ),
-                                  child: child,
-                                ),
+                                            CurvedAnimation(
+                                              parent: animation,
+                                              curve: Curves.easeInOut,
+                                            ),
+                                          ),
+                                      child: child,
+                                    ),
+                                  ),
+                              child: AdaAvatar(
+                                variantIndex: idx,
+                                key: ValueKey('ada_avatar_$idx'),
                               ),
-                          child: AdaAvatar(
-                            variantIndex: idx,
-                            key: ValueKey('ada_avatar_$idx'),
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                // Имя — БЕЗ тапа: раньше значок Ады менялся и по нажатию на
-                // подпись, что владелец считал багом. Теперь меняются только
-                // аватарки: здесь и слева от сообщений.
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Заголовок: «Ада Край (Cry 0.212)»
-                    Text(
-                      Translations.t(
-                        'adaCryTitle',
-                        context,
-                        'Ада Край (Cry 0.212)',
-                      ),
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    // Строка статуса: «Ада отвечает…» — только пока идёт
-                    // ответ, и «провайдер · модель» — когда она молчит.
-                    // Меняется мягким кросс-фейдом, без скачков высоты.
-                    _AdaStatusLine(
-                      busy: _busy,
-                      model: _modelLabel,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    // Имя — БЕЗ тапа: раньше значок Ады менялся и по нажатию на
+                    // подпись, что владелец считал багом. Теперь меняются только
+                    // аватарки: здесь и слева от сообщений.
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Заголовок: «Ада Край (Cry 0.212)»
+                        Text(
+                          Translations.t(
+                            'adaCryTitle',
+                            context,
+                            'Ада Край (Cry 0.212)',
+                          ),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        // Строка статуса: «Ада отвечает…» — только пока идёт
+                        // ответ, и «провайдер · модель» — когда она молчит.
+                        // Меняется мягким кросс-фейдом, без скачков высоты.
+                        _AdaStatusLine(
+                          busy: _busy,
+                          model: _modelLabel,
+                          vip: _modelLabel.trim().toLowerCase().startsWith(
+                            'agnes',
+                          ),
                           style:
                               theme.textTheme.labelSmall ?? const TextStyle(),
+                        ),
+                      ],
                     ),
-                    // Свой ключ Agnes — золотая VIP-таблетка под моделью.
-                    // Показываем только когда в статусе действительно Agnes:
-                    // бесплатный пул VIP не получает.
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topLeft,
-                      child: _modelLabel.trim().toLowerCase().startsWith(
-                        'agnes',
-                      )
-                          ? const Padding(
-                              padding: EdgeInsets.only(top: 4),
-                              child: AdaVipBadge(),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
-                ),
-              ),
-              _buildHeaderButton(
-                icon: Icons.delete_sweep_outlined,
+                  ),
+                  _buildHeaderButton(
+                    icon: Icons.delete_sweep_outlined,
                     tooltip: Translations.t(
                       'clearChat',
                       context,
                       'Очистить чат',
                     ),
-                onTap: _clearChat,
-                cs: cs,
-                isDark: isDark,
-              ),
-              const SizedBox(width: 4),
-              // Свернуть чат в плавающее окошко (режим «в окне»)
-              ValueListenableBuilder<bool>(
-                valueListenable: aiFloating,
-                builder: (context, floating, _) => _buildHeaderButton(
-                  icon: floating
-                      ? Icons.picture_in_picture_alt
-                      : Icons.picture_in_picture_alt_outlined,
-                  tooltip: Translations.t(
-                    'aiFloatingMode',
-                    context,
-                    'Режим в окне',
+                    onTap: _clearChat,
+                    cs: cs,
+                    isDark: isDark,
                   ),
-                  onTap: _toggleFloating,
-                  cs: cs,
-                  isDark: isDark,
-                ),
-              ),
-              const SizedBox(width: 4),
-              // Крестика закрытия здесь нет: чат Ады закрывается системным
-              // «назад» или сворачиванием в плавающее окошко. Раньше справа
-              // висел третий крестик подряд — он читался как часть истории,
-              // а не как выход.
-            ],
-          ),
-        ),
-        const Divider(height: 1),
-        // Закреплённые сообщения Ады — живут над чатом, не стираются
-        // очисткой. Открепляются тапом на крестик.
-        AnimatedSize(
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 320),
-            switchInCurve: Curves.easeOutBack,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, -0.35),
-                  end: Offset.zero,
-                ).animate(anim),
-                child: child,
+                  const SizedBox(width: 4),
+                  // Свернуть чат в плавающее окошко (режим «в окне»)
+                  ValueListenableBuilder<bool>(
+                    valueListenable: aiFloating,
+                    builder: (context, floating, _) => _buildHeaderButton(
+                      icon: floating
+                          ? Icons.picture_in_picture_alt
+                          : Icons.picture_in_picture_alt_outlined,
+                      tooltip: Translations.t(
+                        'aiFloatingMode',
+                        context,
+                        'Режим в окне',
+                      ),
+                      onTap: _toggleFloating,
+                      cs: cs,
+                      isDark: isDark,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  // Крестика закрытия здесь нет: чат Ады закрывается системным
+                  // «назад» или сворачиванием в плавающее окошко. Раньше справа
+                  // висел третий крестик подряд — он читался как часть истории,
+                  // а не как выход.
+                ],
               ),
             ),
-            child: _pinned.isEmpty
-                ? const SizedBox(
-                    key: ValueKey('pins_none'),
-                    width: double.infinity,
-                  )
-                : _PinnedBar(
-                    key: const ValueKey('pins_bar'),
-                    pinned: _pinned,
-                    onUnpin: _unpin,
+            const Divider(height: 1),
+            // Закреплённые сообщения Ады — живут над чатом, не стираются
+            // очисткой. Открепляются тапом на крестик.
+            AnimatedSize(
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 320),
+                switchInCurve: Curves.easeOutBack,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, -0.35),
+                      end: Offset.zero,
+                    ).animate(anim),
+                    child: child,
                   ),
-          ),
-        ),
-        // Сообщения (гаснут при очистке).
-        //
-        // Лента изолирована от изменений MediaQuery (RepaintBoundary +
-        // MediaQuery.removeViewInsets): при поднятии/опускании клавиатуры
-        // viewInsets меняются покадрово, и БЕЗ изоляции тяжёлая лента
-        // (сотни сообщений) пересобиралась на каждом кадре — отсюда
-        // «дёрганое тормозное» поднятие клавиатуры в чате. Теперь
-        // двигается только лёгкая оболочка (Padding + Container), а лента
-        // остаётся готовой текстурой.
-        Expanded(
-          child: MediaQuery.removeViewInsets(
-            context: context,
-            removeBottom: true,
-            child: RepaintBoundary(
-              child: AnimatedBuilder(
-                animation: _clearCtrl,
-                builder: (context, child) =>
-                    Opacity(opacity: 1.0 - _clearCtrl.value, child: child),
-                // Stack: лента ВСЕГДА на месте, подсказка поверх с
-                // AnimatedOpacity. БЕЗ AnimatedSwitcher — при стирании чата
-                // и при первом сообщении не мигает (не было двойного fade
-                // «лента гаснет + подсказка вспыхивает»).
-                child: AnimatedOpacity(
-                  // История читается из файла уже после выезда листа. Без
-                  // фейда сообщения «выскакивали» одним кадром поверх пустой
-                  // ленты — вход читался дёрганым.
-                  opacity: _historyLoaded ? 1.0 : 0.0,
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOut,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Тап по пустому месту над клавиатурой сворачивает её:
-                      // так же, как ручка на панели. Жесты пузырей (копия,
-                      // закрепление) остаются у них.
-                      GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: _collapseKeyboard,
-                        child: ListView.builder(
-                          controller: _scrollCtrl,
-                          // reverse:true — индекс 0 это НИЗ чата: открытие сразу
-                          // показывает последние сообщения, никаких прыжков.
-                          reverse: true,
-                          // bottom: 112 — статичный запас под полем ввода:
-                          // последнее сообщение не ложится вровень с полем.
-                          // Паддинг не зависит от клавиатуры — лента не
-                          // пересчитывается при её анимации.
-                          padding: const EdgeInsets.only(
-                            left: 14,
-                            right: 14,
-                            top: 12,
-                            bottom: 116,
-                          ),
-                          itemCount: _messages.length + (_busy ? 1 : 0),
-                          // Ключ пузыря — метка времени, а не индекс. В
-                          // reverse-ленте новая реплика вставляется в 0 и
-                          // сдвигает все индексы: без этого колбэка лента
-                          // пересоздавала пузыри и мигала при отправке,
-                          // появлении ответа и повторе.
-                          findChildIndexCallback: (key) {
-                            if (key is! ValueKey<String>) return null;
-                            final m = RegExp(
-                              r'^msg_(\d+)_(true|false)$',
-                            ).firstMatch(key.value);
-                            if (m == null) return null;
-                            final ts = int.tryParse(m.group(1)!);
-                            if (ts == null) return null;
-                            final isUser = m.group(2) == 'true';
-                            final mi = _messages.indexWhere(
-                              (msg) => msg.ts == ts && msg.isUser == isUser,
-                            );
-                            if (mi < 0) return null;
-                            return _busy
-                                ? _messages.length - mi
-                                : _messages.length - 1 - mi;
-                          },
-                          // Элементы уже обёрнуты в RepaintBoundary ниже;
-                          // не добавляем вторую границу для каждого пузыря.
-                          addRepaintBoundaries: false,
-                          itemBuilder: (context, i) {
-                            if (_busy && i == 0) {
-                              // «Печатает…» — самый нижний элемент, прямо у поля.
-                              // При ответе слот не пропадает кадром: он гасит
-                              // ПРОЗРАЧНОСТЬ и ВЫСОТУ (heightFactor). Раньше
-                              // индикатор исчезал мгновенно вместе с появлением
-                              // пузыря, и лента прыгала вверх на его высоту —
-                              // переход «Сочиняю…» → полный ответ читался рывком.
-                              return TweenAnimationBuilder<double>(
-                                // Ключ ПОСТОЯННЫЙ: при смене ключа элемент
-                                // пересоздавался и индикатор на миг вспыхивал
-                                // во весь рост заново — это и читалось как
-                                // мигание чата при ответе.
-                                key: const ValueKey('typing_slot'),
-                                tween: Tween(
-                                  begin: 1.0,
-                                  end: _typingFade ? 0.0 : 1.0,
-                                ),
-                                // Ровно та же длительность и кривая, что у
-                                // входа ответа (360 мс, easeOutCubic): слот
-                                // «Сочиняю…» сворачивается ВМЕСТЕ с тем, как
-                                // встаёт пузырь ответа, — одно движение вместо
-                                // двух одновременных (читалось как «сообщение
-                                // появляется дёргано»).
-                                duration: const Duration(milliseconds: 360),
-                                curve: Curves.easeOutCubic,
-                                builder: (context, fade, child) => ClipRect(
-                                  child: Align(
-                                    alignment: Alignment.bottomCenter,
-                                    heightFactor: fade,
+                ),
+                child: _pinned.isEmpty
+                    ? const SizedBox(
+                        key: ValueKey('pins_none'),
+                        width: double.infinity,
+                      )
+                    : _PinnedBar(
+                        key: const ValueKey('pins_bar'),
+                        pinned: _pinned,
+                        onUnpin: _unpin,
+                      ),
+              ),
+            ),
+            // Сообщения (гаснут при очистке).
+            //
+            // Лента изолирована от изменений MediaQuery (RepaintBoundary +
+            // MediaQuery.removeViewInsets): при поднятии/опускании клавиатуры
+            // viewInsets меняются покадрово, и БЕЗ изоляции тяжёлая лента
+            // (сотни сообщений) пересобиралась на каждом кадре — отсюда
+            // «дёрганое тормозное» поднятие клавиатуры в чате. Теперь
+            // двигается только лёгкая оболочка (Padding + Container), а лента
+            // остаётся готовой текстурой.
+            Expanded(
+              child: MediaQuery.removeViewInsets(
+                context: context,
+                removeBottom: true,
+                child: RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: _clearCtrl,
+                    builder: (context, child) =>
+                        Opacity(opacity: 1.0 - _clearCtrl.value, child: child),
+                    // Stack: лента ВСЕГДА на месте, подсказка поверх с
+                    // AnimatedOpacity. БЕЗ AnimatedSwitcher — при стирании чата
+                    // и при первом сообщении не мигает (не было двойного fade
+                    // «лента гаснет + подсказка вспыхивает»).
+                    child: AnimatedOpacity(
+                      // История читается из файла уже после выезда листа. Без
+                      // фейда сообщения «выскакивали» одним кадром поверх пустой
+                      // ленты — вход читался дёрганым.
+                      opacity: _historyLoaded ? 1.0 : 0.0,
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOut,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          // Тап по пустому месту над клавиатурой сворачивает её:
+                          // так же, как ручка на панели. Жесты пузырей (копия,
+                          // закрепление) остаются у них.
+                          GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTap: _collapseKeyboard,
+                            child: ListView.builder(
+                              controller: _scrollCtrl,
+                              // reverse:true — индекс 0 это НИЗ чата: открытие сразу
+                              // показывает последние сообщения, никаких прыжков.
+                              reverse: true,
+                              // bottom: 112 — статичный запас под полем ввода:
+                              // последнее сообщение не ложится вровень с полем.
+                              // Паддинг не зависит от клавиатуры — лента не
+                              // пересчитывается при её анимации.
+                              padding: const EdgeInsets.only(
+                                left: 14,
+                                right: 14,
+                                top: 12,
+                                bottom: 116,
+                              ),
+                              itemCount: _messages.length + (_busy ? 1 : 0),
+                              // Ключ пузыря — метка времени, а не индекс. В
+                              // reverse-ленте новая реплика вставляется в 0 и
+                              // сдвигает все индексы: без этого колбэка лента
+                              // пересоздавала пузыри и мигала при отправке,
+                              // появлении ответа и повторе.
+                              findChildIndexCallback: (key) {
+                                if (key is! ValueKey<String>) return null;
+                                final m = RegExp(
+                                  r'^msg_(\d+)_(true|false)$',
+                                ).firstMatch(key.value);
+                                if (m == null) return null;
+                                final ts = int.tryParse(m.group(1)!);
+                                if (ts == null) return null;
+                                final isUser = m.group(2) == 'true';
+                                final mi = _messages.indexWhere(
+                                  (msg) => msg.ts == ts && msg.isUser == isUser,
+                                );
+                                if (mi < 0) return null;
+                                return _busy
+                                    ? _messages.length - mi
+                                    : _messages.length - 1 - mi;
+                              },
+                              // Элементы уже обёрнуты в RepaintBoundary ниже;
+                              // не добавляем вторую границу для каждого пузыря.
+                              addRepaintBoundaries: false,
+                              itemBuilder: (context, i) {
+                                if (_busy && i == 0) {
+                                  // «Печатает…» — самый нижний элемент, прямо у поля.
+                                  // При ответе слот не пропадает кадром: он гасит
+                                  // ПРОЗРАЧНОСТЬ и ВЫСОТУ (heightFactor). Раньше
+                                  // индикатор исчезал мгновенно вместе с появлением
+                                  // пузыря, и лента прыгала вверх на его высоту —
+                                  // переход «Сочиняю…» → полный ответ читался рывком.
+                                  return TweenAnimationBuilder<double>(
+                                    // Ключ ПОСТОЯННЫЙ: при смене ключа элемент
+                                    // пересоздавался и индикатор на миг вспыхивал
+                                    // во весь рост заново — это и читалось как
+                                    // мигание чата при ответе.
+                                    key: const ValueKey('typing_slot'),
+                                    tween: Tween(
+                                      begin: 1.0,
+                                      end: _typingFade ? 0.0 : 1.0,
+                                    ),
+                                    // Ровно та же длительность и кривая, что у
+                                    // входа ответа (360 мс, easeOutCubic): слот
+                                    // «Сочиняю…» сворачивается ВМЕСТЕ с тем, как
+                                    // встаёт пузырь ответа, — одно движение вместо
+                                    // двух одновременных (читалось как «сообщение
+                                    // появляется дёргано»).
+                                    duration: const Duration(milliseconds: 360),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (context, fade, child) => ClipRect(
+                                      child: Align(
+                                        alignment: Alignment.bottomCenter,
+                                        heightFactor: fade,
                                         child: Opacity(
                                           opacity: fade,
                                           child: child,
                                         ),
-                                  ),
-                                ),
-                                // Вход мягкий и длинный: раньше индикатор
-                                // «щёлкал» из 70% с ростом за 280 мс — при
-                                // ответе на полное сообщение это читалось как
-                                // рывок. Теперь почти без масштаба, с подъёмом
-                                // снизу за 440 мс.
-                                child: TweenAnimationBuilder<double>(
-                                  tween: Tween(begin: 0, end: 1),
+                                      ),
+                                    ),
+                                    // Вход мягкий и длинный: раньше индикатор
+                                    // «щёлкал» из 70% с ростом за 280 мс — при
+                                    // ответе на полное сообщение это читалось как
+                                    // рывок. Теперь почти без масштаба, с подъёмом
+                                    // снизу за 440 мс.
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween(begin: 0, end: 1),
                                       duration: const Duration(
                                         milliseconds: 440,
                                       ),
-                                  curve: Curves.easeOutQuart,
-                                  // Высота растёт ВМЕСТЕ с прозрачностью
-                                  // (heightFactor): раньше пузырёк «Сочиняю…»
-                                  // возникал сразу во весь рост и одним кадром
-                                  // сдвигал ленту вверх — на длинном сообщении
-                                  // это и читалось как рывок.
-                                  builder: (context, t, child) => ClipRect(
-                                    child: Align(
-                                      alignment: Alignment.bottomCenter,
-                                      heightFactor: t,
-                                      child: Opacity(
-                                        opacity: t,
-                                        child: Transform.translate(
-                                          offset: Offset(0, 14 * (1 - t)),
-                                          child: Transform.scale(
-                                            scale: 0.94 + 0.06 * t,
-                                            child: child,
+                                      curve: Curves.easeOutQuart,
+                                      // Высота растёт ВМЕСТЕ с прозрачностью
+                                      // (heightFactor): раньше пузырёк «Сочиняю…»
+                                      // возникал сразу во весь рост и одним кадром
+                                      // сдвигал ленту вверх — на длинном сообщении
+                                      // это и читалось как рывок.
+                                      builder: (context, t, child) => ClipRect(
+                                        child: Align(
+                                          alignment: Alignment.bottomCenter,
+                                          heightFactor: t,
+                                          child: Opacity(
+                                            opacity: t,
+                                            child: Transform.translate(
+                                              offset: Offset(0, 14 * (1 - t)),
+                                              child: Transform.scale(
+                                                scale: 0.94 + 0.06 * t,
+                                                child: child,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  ),
                                       child: _TypingIndicator(
                                         animation: _dotsCtrl,
                                       ),
-                                ),
-                              );
-                            }
-                            // Индекс в исходном массиве (0 = последнее сообщение).
-                            final mi = _busy
-                                ? _messages.length - i
-                                : _messages.length - 1 - i;
-                            final m = _messages[mi];
-                            // Сосед ВЫШЕ в ленте (следующий по истории).
-                            final above = mi + 1 < _messages.length
-                                ? _messages[mi + 1]
-                                : null;
-                            // Анимация входа — ТОЛЬКО у сообщений, добавленных
-                            // ПОСЛЕ открытия чата (последние 3 из них). Сообщения
-                            // истории при открытии НЕ анимируются: лист уже выезжает,
-                            // и пузыри не «прыгают» поверх. Также не анимируются
-                            // старые пузыри при скролле большого чата.
-                            final msgTs = m.ts;
-                            final animate =
-                                msgTs != null && _freshTs.contains(msgTs);
-                            // Моё сообщение «прочитано», когда сразу за ним в
-                            // истории идёт ответ Ады (она обработала сообщение).
-                            // Время прочтения — метка ответа Ады.
-                            final read =
-                                m.isUser &&
-                                mi + 1 < _messages.length &&
-                                !_messages[mi + 1].isUser;
+                                    ),
+                                  );
+                                }
+                                // Индекс в исходном массиве (0 = последнее сообщение).
+                                final mi = _busy
+                                    ? _messages.length - i
+                                    : _messages.length - 1 - i;
+                                final m = _messages[mi];
+                                // Сосед ВЫШЕ в ленте (следующий по истории).
+                                final above = mi + 1 < _messages.length
+                                    ? _messages[mi + 1]
+                                    : null;
+                                // Анимация входа — ТОЛЬКО у сообщений, добавленных
+                                // ПОСЛЕ открытия чата (последние 3 из них). Сообщения
+                                // истории при открытии НЕ анимируются: лист уже выезжает,
+                                // и пузыри не «прыгают» поверх. Также не анимируются
+                                // старые пузыри при скролле большого чата.
+                                final msgTs = m.ts;
+                                final animate =
+                                    msgTs != null && _freshTs.contains(msgTs);
+                                // Моё сообщение «прочитано», когда сразу за ним в
+                                // истории идёт ответ Ады (она обработала сообщение).
+                                // Время прочтения — метка ответа Ады.
+                                final read =
+                                    m.isUser &&
+                                    mi + 1 < _messages.length &&
+                                    !_messages[mi + 1].isUser;
                                 final readAt = read
                                     ? _messages[mi + 1].ts
                                     : null;
-                            // Ключ по самому сообщению: индексы сдвигаются при
-                            // каждой вставке, и раньше все пузыри
-                            // пересоздавались — вход нового читался рывком.
-                            // Ключ — только по метке и автору: текст сообщения
-                            // при потоковой дорисовке меняется, и хеш текста в
-                            // ключе пересоздавал пузырь на каждом куске ответа —
-                            // сообщение «приходило грубо», рывками.
-                            final bubbleKey = ValueKey(
-                              'msg_${m.ts}_${m.isUser}',
-                            );
-                            return RepaintBoundary(
-                              key: bubbleKey,
-                              child: _MessageBubble(
-                                key: bubbleKey,
-                                message: m,
-                                firstInGroup:
+                                // Ключ по самому сообщению: индексы сдвигаются при
+                                // каждой вставке, и раньше все пузыри
+                                // пересоздавались — вход нового читался рывком.
+                                // Ключ — только по метке и автору: текст сообщения
+                                // при потоковой дорисовке меняется, и хеш текста в
+                                // ключе пересоздавал пузырь на каждом куске ответа —
+                                // сообщение «приходило грубо», рывками.
+                                final bubbleKey = ValueKey(
+                                  'msg_${m.ts}_${m.isUser}',
+                                );
+                                return RepaintBoundary(
+                                  key: bubbleKey,
+                                  child: _MessageBubble(
+                                    key: bubbleKey,
+                                    message: m,
+                                    firstInGroup:
                                         above == null ||
                                         above.isUser != m.isUser,
-                                animate: animate,
-                                read: read,
-                                readAt: readAt,
-                                liked: _liked.contains(_msgKey(m)),
-                                pinned: _isPinned(m),
-                                onToggleLike: () => _toggleLike(m),
-                                onCopy: () => _copyMessage(m),
-                                // Зажать аватарку Ады — закрепить/открепить (до 10).
-                                onLongPress: m.isUser
-                                    ? null
-                                    : () => _togglePin(m),
-                                onTogglePin: m.isUser
-                                    ? null
-                                    : () => _togglePin(m),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                      // Подсказка пустого чата: плавно появляется, когда
-                      // сообщений нет, и гаснет при первом сообщении.
-                      AnimatedOpacity(
+                                    animate: animate,
+                                    read: read,
+                                    readAt: readAt,
+                                    liked: _liked.contains(_msgKey(m)),
+                                    pinned: _isPinned(m),
+                                    onToggleLike: () => _toggleLike(m),
+                                    onCopy: () => _copyMessage(m),
+                                    // Зажать аватарку Ады — закрепить/открепить (до 10).
+                                    onLongPress: m.isUser
+                                        ? null
+                                        : () => _togglePin(m),
+                                    onTogglePin: m.isUser
+                                        ? null
+                                        : () => _togglePin(m),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                          // Подсказка пустого чата: плавно появляется, когда
+                          // сообщений нет, и гаснет при первом сообщении.
+                          AnimatedOpacity(
                             opacity:
                                 _historyLoaded && _messages.isEmpty && !_busy
-                            ? 1.0
-                            : 0.0,
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
-                        child: IgnorePointer(
-                          ignoring:
+                                ? 1.0
+                                : 0.0,
+                            duration: const Duration(milliseconds: 320),
+                            curve: Curves.easeOutCubic,
+                            child: IgnorePointer(
+                              ignoring:
                                   !(_historyLoaded &&
                                       _messages.isEmpty &&
                                       !_busy),
-                          // TickerMode: пока подсказка скрыта, её «дыхание»
-                          // (GentleFloat) не крутится. Раньше невидимый
-                          // виджет всё равно будил движок каждый кадр, и в
-                          // чате с сотней сообщений это отнимало кадровое
-                          // время у прокрутки и анимаций под Impeller.
-                          child: TickerMode(
-                            enabled:
+                              // TickerMode: пока подсказка скрыта, её «дыхание»
+                              // (GentleFloat) не крутится. Раньше невидимый
+                              // виджет всё равно будил движок каждый кадр, и в
+                              // чате с сотней сообщений это отнимало кадровое
+                              // время у прокрутки и анимаций под Impeller.
+                              child: TickerMode(
+                                enabled:
                                     _historyLoaded &&
                                     _messages.isEmpty &&
                                     !_busy,
-                            child: const _EmptyChatPlaceholder(),
+                                child: const _EmptyChatPlaceholder(),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ),
-        // Плашка «ИИ на курорте» (с кодом ошибки для диагностики).
-        _AnimatedErrorPlaque(
-          visible: _error,
-          retrying: _retrying,
-          errorMsg: _errorMsg,
-          onRetry: _retryLast,
-        ),
-        // Быстрые действия: чип заполняет поле ввода шаблоном — дальше
-        // локальный парсер выполнит команду мгновенно, без сети.
-        _QuickChips(
-          // Значки веб-поиска и контекста экрана — первые элементы
-          // списка, листаются вместе с таблетками (не приклеены
-          // столбом слева).
-          leading: [
-            _buildWebSearchToggle(context, theme),
-            _buildScreenToggle(context, theme),
-          ],
-          onTap: (template) {
-            _inputCtrl.text = template;
-            _inputCtrl.selection = TextSelection.collapsed(
-              offset: _inputCtrl.text.length,
-            );
-            _inputFocus.requestFocus();
-          },
-        ),
-        // Подсказка про лимит Ады.
-        if (_quotaLeft > 0 && _quotaLeft <= 5)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.auto_awesome,
-                  size: 12,
-                  color: Color(0xFFB06AB3),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: ClipRect(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        final t = Curves.easeOutCubic.transform(
-                          animation.value,
-                        );
-                        return FadeTransition(
-                          opacity: animation,
-                          child: Transform.translate(
-                            offset: Offset(0, 10 * (1 - t)),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: Text(
-                        Translations.t(
-                          'adaQuota',
-                          context,
-                          'Ada: N free left today',
-                        ).replaceFirst('N', '$_quotaLeft'),
-                        key: ValueKey('quota_$_quotaLeft'),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            // Плашка «ИИ на курорте» (с кодом ошибки для диагностики).
+            _AnimatedErrorPlaque(
+              visible: _error,
+              retrying: _retrying,
+              errorMsg: _errorMsg,
+              onRetry: _retryLast,
+            ),
+            // Быстрые действия: чип заполняет поле ввода шаблоном — дальше
+            // локальный парсер выполнит команду мгновенно, без сети.
+            _QuickChips(
+              // Значки веб-поиска и контекста экрана — первые элементы
+              // списка, листаются вместе с таблетками (не приклеены
+              // столбом слева).
+              leading: [
+                _buildWebSearchToggle(context, theme),
+                _buildScreenToggle(context, theme),
               ],
-            ),
-          ),
-        // «Отменить последнее действие» — появляется/исчезает плавно
-        // после того, как Ада что-то создала или удалила.
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SizeTransition(
-              sizeFactor: animation,
-              alignment: AlignmentDirectional.topCenter,
-              child: child,
-            ),
-          ),
-          child: (AiGuideService.lastAction == null || _busy)
-              ? const SizedBox.shrink(key: ValueKey('undo_none'))
-              : Padding(
-                  key: const ValueKey('undo_chip'),
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ActionChip(
-                      avatar: const Icon(Icons.undo, size: 16),
-                      label: Text(
-                        '${Translations.t('aiUndo', context, 'Undo')}: '
-                        '${AiGuideService.lastAction!.label}',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      onPressed: _busy ? null : _undoLast,
-                      visualDensity: VisualDensity.compact,
-                      side: BorderSide(
-                        color: cs.primary.withValues(alpha: 0.35),
-                      ),
-                    ),
-                  ),
-                ),
-        ),
-        // Поле ввода.
-        SafeArea(
-          top: false,
-          // Клавиатура уже отступает лист на свою высоту: нижний системный
-          // отступ в этот момент дал бы двойную щель под полем.
-          bottom: MediaQuery.viewInsetsOf(context).bottom == 0,
-          child: RepaintBoundary(
-            // Поле имеет постоянный размер при движении IME. Отдельный
-            // слой позволяет сдвигать его вместе с листом без полной
-            // перерисовки поля на каждом кадре клавиатуры.
-            // Listener, а не только TextField.onTap: после сворачивания
-            // панели первое касание поля иногда не доходило до onTap
-            // (жест забирал родитель/анимация), и клавиатура открывалась
-            // лишь со второго тапа. Сырой pointer-down срабатывает всегда и
-            // идемпотентен, а обёрнут он вокруг ВСЕЙ полосы ввода с её
-            // отступами — иначе касание рядом с полем (по паддингу) уходило
-            // в пустоту и тоже требовало второго тапа.
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (_) {
-                if (!_keyboardOpen) _expandKeyboard();
+              onTap: (template) {
+                _inputCtrl.text = template;
+                _inputCtrl.selection = TextSelection.collapsed(
+                  offset: _inputCtrl.text.length,
+                );
+                _inputFocus.requestFocus();
               },
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+            ),
+            // Подсказка про лимит Ады.
+            if (_quotaLeft > 0 && _quotaLeft <= 5)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
                 child: Row(
                   children: [
+                    const Icon(
+                      Icons.auto_awesome,
+                      size: 12,
+                      color: Color(0xFFB06AB3),
+                    ),
+                    const SizedBox(width: 4),
                     Expanded(
-                      // Обводка поля плавно «разгорается» при фокусе и гаснет
-                      // при снятии (короткая 220мс анимация, чтобы не тормозить
-                      // клавиатуру, но и не «щёлкать» цветом).
-                      child: AnimatedBuilder(
-                        animation: _focusAnim,
-                        builder: (context, child) {
-                          final t = Curves.easeOutCubic.transform(
-                            _focusAnim.value,
-                          );
-                          return Container(
-                            decoration: BoxDecoration(
-                              color: cs.surfaceContainerHigh.withValues(
-                                alpha: theme.brightness == Brightness.dark
-                                    ? 0.70
-                                    : 0.85,
+                      child: ClipRect(
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 300),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) {
+                            final t = Curves.easeOutCubic.transform(
+                              animation.value,
+                            );
+                            return FadeTransition(
+                              opacity: animation,
+                              child: Transform.translate(
+                                offset: Offset(0, 10 * (1 - t)),
+                                child: child,
                               ),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: Color.lerp(
-                                  cs.outlineVariant.withValues(alpha: 0.45),
-                                  cs.primary.withValues(alpha: 0.75),
-                                  t,
-                                )!,
-                                width: 1.5 + t * 0.4,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
+                            );
+                          },
+                          child: Text(
+                            Translations.t(
+                              'adaQuota',
+                              context,
+                              'Ada: N free left today',
+                            ).replaceFirst('N', '$_quotaLeft'),
+                            key: ValueKey('quota_$_quotaLeft'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            // «Отменить последнее действие» — появляется/исчезает плавно
+            // после того, как Ада что-то создала или удалила.
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: SizeTransition(
+                  sizeFactor: animation,
+                  alignment: AlignmentDirectional.topCenter,
+                  child: child,
+                ),
+              ),
+              child: (AiGuideService.lastAction == null || _busy)
+                  ? const SizedBox.shrink(key: ValueKey('undo_none'))
+                  : Padding(
+                      key: const ValueKey('undo_chip'),
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ActionChip(
+                          avatar: const Icon(Icons.undo, size: 16),
+                          label: Text(
+                            '${Translations.t('aiUndo', context, 'Undo')}: '
+                            '${AiGuideService.lastAction!.label}',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          onPressed: _busy ? null : _undoLast,
+                          visualDensity: VisualDensity.compact,
+                          side: BorderSide(
+                            color: cs.primary.withValues(alpha: 0.35),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+            // Поле ввода.
+            SafeArea(
+              top: false,
+              // Клавиатура уже отступает лист на свою высоту: нижний системный
+              // отступ в этот момент дал бы двойную щель под полем.
+              bottom: MediaQuery.viewInsetsOf(context).bottom == 0,
+              child: RepaintBoundary(
+                // Поле имеет постоянный размер при движении IME. Отдельный
+                // слой позволяет сдвигать его вместе с листом без полной
+                // перерисовки поля на каждом кадре клавиатуры.
+                // Listener стоит только на САМОМ ПОЛЕ: кнопки звонка и отправки
+                // не должны раскрывать/сворачивать клавиатуру — они не ввод.
+                // Сырой pointer-down нужен потому, что после сворачивания панели
+                // первое касание поля иногда не доходило до TextField.onTap.
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Listener(
+                          behavior: HitTestBehavior.translucent,
+                          onPointerDown: (_) {
+                            if (!_keyboardOpen) _expandKeyboard();
+                          },
+                          // Обводка поля плавно «разгорается» при фокусе и гаснет
+                          // при снятии (короткая 220мс анимация, чтобы не тормозить
+                          // клавиатуру, но и не «щёлкать» цветом).
+                          child: AnimatedBuilder(
+                            animation: _focusAnim,
+                            builder: (context, child) {
+                              final t = Curves.easeOutCubic.transform(
+                                _focusAnim.value,
+                              );
+                              return Container(
+                                decoration: BoxDecoration(
+                                  color: cs.surfaceContainerHigh.withValues(
+                                    alpha: theme.brightness == Brightness.dark
+                                        ? 0.70
+                                        : 0.85,
+                                  ),
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(
+                                    color: Color.lerp(
+                                      cs.outlineVariant.withValues(alpha: 0.45),
+                                      cs.primary.withValues(alpha: 0.75),
+                                      t,
+                                    )!,
+                                    width: 1.5 + t * 0.4,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(
                                         alpha:
                                             theme.brightness == Brightness.dark
-                                        ? 0.16
-                                        : 0.05,
-                                  ),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
+                                            ? 0.16
+                                            : 0.05,
+                                      ),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: child,
-                          );
-                        },
-                        // Поле растёт и сжимается по строке за раз. Без
-                        // AnimatedSize высота TextField менялась кадром —
-                        // на переносе строки поле «прыгало». Нижний край
-                        // плашки стоит на месте, поэтому растёт вверх.
-                        child: AnimatedSize(
-                          // Дольше и мягче прежних 280 мс: на переносе
-                          // строки поле должно «дышать», а не подпрыгивать.
-                          // Низ плашки стоит на месте (bottomCenter), поэтому
-                          // новая строка поднимает верх, а не толкает
-                          // клавиатуру вниз.
-                          duration: const Duration(milliseconds: 340),
-                          curve: Curves.easeOutQuint,
-                          alignment: Alignment.bottomCenter,
-                          // Строка, которая ещё не помещается в растущую
-                          // высоту, обрезается, а не вылезает за плашку.
-                          clipBehavior: Clip.hardEdge,
-                          child: Stack(
-                            children: [
-                              // Каждую букву рисует SmoothTyping: она проявляется
-                              // из пустоты и плавно гаснет при стирании. Само поле
-                              // ниже — обычный редактор системной клавиатуры: оно
-                              // отвечает за каретку, выделение и ввод.
-                              SmoothTyping(
-                                controller: _inputCtrl,
-                                cursorColor: cs.primary,
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  height: 1.4,
-                                  color: cs.onSurface,
-                                ),
-                                builder: (style) => SmoothCaret(
-                                  builder: (context, caret) => TextField(
-                                    scrollController: caret,
-                                    style: style,
-                                    magnifierConfiguration:
-                                        TextMagnifierConfiguration.disabled,
+                                child: child,
+                              );
+                            },
+                            // Поле растёт и сжимается по строке за раз. Без
+                            // AnimatedSize высота TextField менялась кадром —
+                            // на переносе строки поле «прыгало». Нижний край
+                            // плашки стоит на месте, поэтому растёт вверх.
+                            child: AnimatedSize(
+                              // Дольше и мягче прежних 280 мс: на переносе
+                              // строки поле должно «дышать», а не подпрыгивать.
+                              // Низ плашки стоит на месте (bottomCenter), поэтому
+                              // новая строка поднимает верх, а не толкает
+                              // клавиатуру вниз.
+                              duration: const Duration(milliseconds: 340),
+                              curve: Curves.easeOutQuint,
+                              alignment: Alignment.bottomCenter,
+                              // Строка, которая ещё не помещается в растущую
+                              // высоту, обрезается, а не вылезает за плашку.
+                              clipBehavior: Clip.hardEdge,
+                              child: Stack(
+                                children: [
+                                  // Каждую букву рисует SmoothTyping: она проявляется
+                                  // из пустоты и плавно гаснет при стирании. Само поле
+                                  // ниже — обычный редактор системной клавиатуры: оно
+                                  // отвечает за каретку, выделение и ввод.
+                                  SmoothTyping(
                                     controller: _inputCtrl,
-                                    focusNode: _inputFocus,
-                                    // Ввод идёт своей панелью, поэтому системный
-                                    // IME не поднимается: поле остаётся только
-                                    // кареткой и выделением.
-                                    readOnly: true,
-                                    showCursor: true,
-                                    onTap: _expandKeyboard,
-                                    textInputAction: TextInputAction.send,
-                                    onSubmitted: (_) => _send(),
-                                    minLines: 1,
-                                    maxLines: 4,
-                                    maxLength: 13000,
-                                    inputFormatters: [WideDashFormatter()],
-                                    spellCheckConfiguration:
-                                        SpellCheckConfiguration.disabled(),
-                                    enableSuggestions: false,
-                                    autocorrect: false,
-                                    // Своё меню: в readOnly-поле
-                                    // системное не показывает «Вставить».
-                                    contextMenuBuilder:
-                                        adaInputContextMenuBuilder,
-                                    scrollPadding: EdgeInsets.zero,
-                                    cursorOpacityAnimates: true,
-                                    decoration: InputDecoration(
-                                      counterText: '',
-                                      border: InputBorder.none,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 18,
-                                            vertical: 12,
-                                          ),
+                                    cursorColor: cs.primary,
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      height: 1.4,
+                                      color: cs.onSurface,
+                                    ),
+                                    builder: (style) => SmoothCaret(
+                                      builder: (context, caret) => TextField(
+                                        scrollController: caret,
+                                        style: style,
+                                        magnifierConfiguration:
+                                            TextMagnifierConfiguration.disabled,
+                                        controller: _inputCtrl,
+                                        focusNode: _inputFocus,
+                                        // Ввод идёт своей панелью, поэтому системный
+                                        // IME не поднимается: поле остаётся только
+                                        // кареткой и выделением.
+                                        readOnly: true,
+                                        showCursor: true,
+                                        onTap: _expandKeyboard,
+                                        textInputAction: TextInputAction.send,
+                                        onSubmitted: (_) => _send(),
+                                        minLines: 1,
+                                        maxLines: 4,
+                                        maxLength: 13000,
+                                        inputFormatters: [WideDashFormatter()],
+                                        spellCheckConfiguration:
+                                            SpellCheckConfiguration.disabled(),
+                                        enableSuggestions: false,
+                                        autocorrect: false,
+                                        // Своё меню: в readOnly-поле
+                                        // системное не показывает «Вставить».
+                                        contextMenuBuilder:
+                                            adaInputContextMenuBuilder,
+                                        scrollPadding: EdgeInsets.zero,
+                                        cursorOpacityAnimates: true,
+                                        decoration: InputDecoration(
+                                          counterText: '',
+                                          border: InputBorder.none,
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 18,
+                                                vertical: 12,
+                                              ),
+                                        ),
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ),
-                              // Плавная подсказка «Спроси меня»: гаснет, когда
-                              // начинаешь вводить, и мягко возвращается, когда
-                              // поле пустое — вместо резкого щелчка.
-                              IgnorePointer(
+                                  // Плавная подсказка «Спроси меня»: гаснет, когда
+                                  // начинаешь вводить, и мягко возвращается, когда
+                                  // поле пустое — вместо резкого щелчка.
+                                  IgnorePointer(
                                     child:
                                         ValueListenableBuilder<
                                           TextEditingValue
                                         >(
-                                  valueListenable: _inputCtrl,
+                                          valueListenable: _inputCtrl,
                                           builder: (context, v, _) =>
                                               AnimatedOpacity(
                                                 opacity: v.text.isEmpty
@@ -3234,69 +3237,69 @@ class _AiChatBodyState extends State<_AiChatBody>
                                                 duration: const Duration(
                                                   milliseconds: 240,
                                                 ),
-                                    curve: Curves.easeOutCubic,
-                                    child: Padding(
+                                                curve: Curves.easeOutCubic,
+                                                child: Padding(
                                                   padding:
                                                       const EdgeInsets.symmetric(
-                                        horizontal: 18,
-                                        vertical: 12,
-                                      ),
-                                      child: Text(
-                                        Translations.t(
-                                          'aiGuideHint',
-                                          context,
-                                          'Ask me…',
-                                        ),
-                                        style: TextStyle(
-                                          fontSize: 18,
-                                          height: 1.4,
+                                                        horizontal: 18,
+                                                        vertical: 12,
+                                                      ),
+                                                  child: Text(
+                                                    Translations.t(
+                                                      'aiGuideHint',
+                                                      context,
+                                                      'Ask me…',
+                                                    ),
+                                                    style: TextStyle(
+                                                      fontSize: 18,
+                                                      height: 1.4,
                                                       color: cs.onSurfaceVariant
                                                           .withValues(
-                                            alpha: 0.8,
-                                          ),
+                                                            alpha: 0.8,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
                                         ),
-                                      ),
-                                    ),
                                   ),
-                                ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                        AdaCallButton(
-                          active: _callActive,
-                          enabled: !_busy,
-                          onTap: _startCall,
-                        ),
-                        const SizedBox(width: 8),
-                    _SendButton(busy: _busy, onTap: () => _send()),
-                  ],
+                      const SizedBox(width: 8),
+                      AdaCallButton(
+                        active: _callActive,
+                        enabled: !_busy,
+                        onTap: _startCall,
+                      ),
+                      const SizedBox(width: 8),
+                      _SendButton(busy: _busy, onTap: () => _send()),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-        // Своя клавиатура: свёрнутая — узкая полоска, развёрнутая — панель
-        // с ручкой. Раскрытие ведёт общая полка `InlineKeyboardShelf`:
-        // высоту анимирует один `AnimatedSize`, содержимое меняется
-        // кросс-фейдом. После сворачивания панель снова раскрывается
-        // до полного размера — раньше «не поднималась».
-        InlineKeyboardShelf(
-          open: _keyboardOpen,
-          onExpand: _expandKeyboard,
-          onCollapse: _collapseKeyboard,
-          onChar: _insertChar,
-          onBackspace: _backspace,
-          onSpace: _space,
-          // Клавиши выше прежних 56: палец должен попадать по шляпке
-          // наверняка, а буква внутри — читаться крупно (владелец:
-          // «скукожил клавиши и уменьшил»).
-          keyHeight: 60,
-        ),
-      ],
+            // Своя клавиатура: свёрнутая — узкая полоска, развёрнутая — панель
+            // с ручкой. Раскрытие ведёт общая полка `InlineKeyboardShelf`:
+            // высоту анимирует один `AnimatedSize`, содержимое меняется
+            // кросс-фейдом. После сворачивания панель снова раскрывается
+            // до полного размера — раньше «не поднималась».
+            InlineKeyboardShelf(
+              open: _keyboardOpen,
+              onExpand: _expandKeyboard,
+              onCollapse: _collapseKeyboard,
+              onChar: _insertChar,
+              onBackspace: _backspace,
+              onSpace: _space,
+              // Клавиши выше прежних 56: палец должен попадать по шляпке
+              // наверняка, а буква внутри — читаться крупно (владелец:
+              // «скукожил клавиши и уменьшил»).
+              keyHeight: 60,
+            ),
+          ],
         ),
         // Голосовой звонок — поверх тела чата. Лента и поле ввода остаются
         // под ним; частичные результаты речи перерисовывают только оверлей.
@@ -3341,10 +3344,14 @@ class _AdaStatusLine extends StatelessWidget {
   final String model;
   final TextStyle style;
 
+  /// Свой ключ Agnes: VIP-таблетка стоит в одной строке с моделью.
+  final bool vip;
+
   const _AdaStatusLine({
     required this.busy,
     required this.model,
     required this.style,
+    this.vip = false,
   });
 
   @override
@@ -3355,40 +3362,48 @@ class _AdaStatusLine extends StatelessWidget {
         : model;
     return SizedBox(
       height: 16,
-      child: ClipRect(
-        child: AnimatedSwitcher(
-          // Дольше и симметрично: две метки не «перещёлкиваются» в одном
-          // кадре, а мягко растворяются одна в другую. Плюс лёгкий подъём
-          // текста — смена читается как одна строка, а не как подмена.
-          duration: const Duration(milliseconds: 340),
-          switchInCurve: Curves.easeInOutCubic,
-          switchOutCurve: Curves.easeInOutCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.35),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          ),
-          child: text.isEmpty
-              ? const SizedBox.shrink(key: ValueKey('ada_status_empty'))
-              : Align(
-                  key: ValueKey('$busy|$text'),
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: style.copyWith(
-                      fontSize: 11,
-                      color: cs.onSurfaceVariant.withValues(alpha: 0.72),
-                    ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: ClipRect(
+              child: AnimatedSwitcher(
+                // Дольше и симметрично: две метки не «перещёлкиваются» в
+                // одном кадре, а мягко растворяются одна в другую. Плюс
+                // лёгкий подъём текста — смена читается как одна строка.
+                duration: const Duration(milliseconds: 340),
+                switchInCurve: Curves.easeInOutCubic,
+                switchOutCurve: Curves.easeInOutCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.35),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
                   ),
                 ),
-        ),
+                child: text.isEmpty
+                    ? const SizedBox.shrink(key: ValueKey('ada_status_empty'))
+                    : Align(
+                        key: ValueKey('$busy|$text'),
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: style.copyWith(
+                            fontSize: 11,
+                            color: cs.onSurfaceVariant.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ),
+              ),
+            ),
+          ),
+          if (vip && !busy) ...[const SizedBox(width: 6), const AdaVipBadge()],
+        ],
       ),
     );
   }

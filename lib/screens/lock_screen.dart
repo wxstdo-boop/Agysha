@@ -74,6 +74,7 @@ class _LockScreenState extends State<LockScreen>
   String? _error;
   String? _confirmPin;
   bool _initializing = true;
+  bool _checkingPinPresence = false;
 
   static const _pinLength = 4;
 
@@ -129,20 +130,45 @@ class _LockScreenState extends State<LockScreen>
   /// замке: при неизвестном состоянии экран блокировки — безопасный выбор,
   /// но он обязан сам разрешиться, когда prefs поднимутся.
   void _resolvePinPresence() {
-    PinService.hasPin().then((has) {
-      if (!mounted) return;
-      if (!has && widget.onUnlock != null) {
-        widget.onUnlock!();
-      } else {
-        setState(() => _initializing = false);
-      }
-    }).catchError((Object _) {
-      if (!mounted) return;
-      Future<void>.delayed(
-        const Duration(milliseconds: 250),
-        _resolvePinPresence,
-      );
-    });
+    if (_checkingPinPresence) return;
+    final known = PinService.hasPinKnown;
+    if (known != null) {
+      _applyPinPresence(known);
+      return;
+    }
+    _checkingPinPresence = true;
+    PinService.hasPin()
+        .timeout(const Duration(milliseconds: 1500))
+        .then((has) {
+          _checkingPinPresence = false;
+          if (!mounted) return;
+          _applyPinPresence(has);
+        })
+        .catchError((Object _) {
+          _checkingPinPresence = false;
+          if (!mounted) return;
+          // prefs/Keystore ещё не поднялись. Показываем ввод и НЕ держим
+          // его заблокированным навсегда: иначе экран выглядел зависшим,
+          // а цифры молча игнорировали нажатия. Проверку повторим, когда
+          // хранилище ответит; если PIN на самом деле нет — разблокируем.
+          if (_initializing) setState(() => _initializing = false);
+          Future<void>.delayed(
+            const Duration(milliseconds: 500),
+            _resolvePinPresence,
+          );
+        });
+  }
+
+  void _applyPinPresence(bool has) {
+    if (!has && widget.onUnlock != null) {
+      // Не дёргаем родителя прямо из initState/build: переход на Home
+      // планируем после кадра.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onUnlock!();
+      });
+    } else if (_initializing) {
+      setState(() => _initializing = false);
+    }
   }
 
   @override

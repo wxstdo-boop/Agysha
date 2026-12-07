@@ -169,12 +169,25 @@ class _SplatterPainter extends CustomPainter {
     if (spots == null || spots.isEmpty) return;
     final shaders = cache.forSize(size, spots);
     final paint = Paint()..isAntiAlias = true;
+    // Фирменные FAB («+» и Ада) стоят в правом нижнем углу поверх этого
+    // слоя. Пятна не должны ложиться на их чистую поверхность: оставляем
+    // под кнопками ровную зону. Иначе владелец видел «кровавые» разводы
+    // прямо на плите кнопки.
+    final fabZone = Rect.fromLTRB(
+      size.width - 200,
+      size.height - 130,
+      size.width,
+      size.height,
+    );
     for (var i = 0; i < spots.length; i++) {
       final s = spots[i];
       final bob = sin(t * pi * 2 + s.seed) * 4.0;
-      final cy = s.dy * size.height + bob;
+      final center = Offset(s.dx * size.width, s.dy * size.height + bob);
+      if (fabZone.overlaps(Rect.fromCircle(center: center, radius: s.r))) {
+        continue;
+      }
       paint.shader = shaders[i];
-      canvas.drawCircle(Offset(s.dx * size.width, cy), s.r, paint);
+      canvas.drawCircle(center, s.r, paint);
     }
   }
 

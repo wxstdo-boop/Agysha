@@ -382,7 +382,17 @@ class UpdateService {
   static Future<Map<String, dynamic>?> _releaseJson({required bool beta}) {
     final active = _releaseInFlight[beta];
     if (active != null) return active;
-    return _releaseInFlight[beta] = _fetchReleaseJson(beta: beta);
+    late final Future<Map<String, dynamic>?> future;
+    future = _fetchReleaseJson(beta: beta).whenComplete(() {
+      // Завершённый (в том числе неудачный) ответ НЕ должен оставаться в
+      // кэше навсегда: иначе одна сетевая ошибка делала «Проверить
+      // обновления» мёртвой до перезапуска приложения.
+      if (identical(_releaseInFlight[beta], future)) {
+        _releaseInFlight.remove(beta);
+      }
+    });
+    _releaseInFlight[beta] = future;
+    return future;
   }
 
   static Future<Map<String, dynamic>?> _fetchReleaseJson({

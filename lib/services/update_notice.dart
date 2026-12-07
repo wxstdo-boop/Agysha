@@ -207,18 +207,29 @@ class UpdateNotice {
     if (!kSelfUpdateEnabled) return;
     // Нажатие может прийти двумя путями сразу (ответ плагина и отложенный
     // флаг натива на прошивках, где действие теряется). Вторая установка
-    // поверх первой означала бы две загрузки одного APK.
-    if (_installing) return;
+    // поверх первой означала бы две загрузки одного APK. Но зависшая
+    // загрузка не должна блокировать кнопку навсегда: через 12 минут
+    // (дедлайн скачивания — 10) разрешаем новую попытку.
+    if (_installing) {
+      final at = _installingAt;
+      if (at == null ||
+          DateTime.now().difference(at) < const Duration(minutes: 12)) {
+        return;
+      }
+    }
     _installing = true;
+    _installingAt = DateTime.now();
     pendingUpdate.value = info;
     try {
       await _install(info);
     } finally {
       _installing = false;
+      _installingAt = null;
     }
   }
 
   bool _installing = false;
+  DateTime? _installingAt;
 
   /// Возвращает баннер в шторку, если установка сорвалась.
   ///

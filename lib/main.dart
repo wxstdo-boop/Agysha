@@ -2977,7 +2977,7 @@ class AgyshaAppState extends State<AgyshaApp>
     _cyberWallpaper = widget.initialCyberWallpaper;
     _newYearUnlocked = widget.initialNewYearUnlocked;
     _armNewYearDeadline();
-    _locked = widget.initialLocked;
+    _locked = widget.initialLocked || (PinService.hasPinKnown ?? false);
     aiLockScreenVisible.value = _locked;
     // При холодном старте `home` — сам LockScreen, отдельного маршрута нет.
     _lockPushed = _locked;

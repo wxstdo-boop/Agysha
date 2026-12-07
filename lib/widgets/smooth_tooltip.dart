@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import '../l10n/translations.dart';
 import 'press_scale.dart';
-import 'stained_glass.dart';
 
 /// Стиль текста тултипа — один и тот же для замера и для отрисовки,
 /// иначе пузырь не совпадёт с реальным текстом.
@@ -598,12 +597,7 @@ class _Bubble extends StatelessWidget {
     return SizedBox(
       width: width,
       child: CustomPaint(
-        painter: _BubblePainter(
-          color: bg,
-          above: above,
-          dark: dark,
-          accent: cs.primary,
-        ),
+        painter: _BubblePainter(color: bg, above: above, dark: dark),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             _kPadX,
@@ -644,14 +638,10 @@ class _BubblePainter extends CustomPainter {
   final bool above;
   final bool dark;
 
-  /// Цвет капель — фирменный акцент темы, тем же мазком, что на таблетке.
-  final Color accent;
-
   const _BubblePainter({
     required this.color,
     required this.above,
     required this.dark,
-    required this.accent,
   });
 
   @override
@@ -688,27 +678,11 @@ class _BubblePainter extends CustomPainter {
         ..color = color
         ..isAntiAlias = true,
     );
-
-    // Стеклянный мотив пузыря: те же следы капель, что на капсуле разделов,
-    // но «чуть-чуть» — редкая мелочь и низкая плотность. Иначе тултип
-    // перетягивал бы внимание с текста.
-    canvas
-      ..save()
-      ..clipPath(path);
-    StainedGlassPainter(
-      color: accent,
-      alpha: dark ? 0.13 : 0.10,
-      specks: 9,
-    ).paint(canvas, size);
-    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _BubblePainter old) =>
-      old.color != color ||
-      old.above != above ||
-      old.dark != dark ||
-      old.accent != accent;
+      old.color != color || old.above != above || old.dark != dark;
 }
 
 /// Стандартная кнопка «Назад» со стрелкой + тултипом со стрелкой-указателем
