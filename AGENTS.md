@@ -1377,12 +1377,16 @@ MediaStore-канал `saveToDownloads` на канале `alarm_payload`), ли
 - Долгое нажатие на иконке (`res/xml/shortcuts.xml`) и плитка `AdaTileService`
   поднимают `MainActivity` с `agysha_open_ada_chat=true`; дальше нативная
   метка идёт тем же путём, что пузырь Ады.
-- **Вход откладывается до Home.** `_openAdaFromBubble` при
-  `aiLockScreenVisible` или `!_homeReady` только ставит `_pendingAdaOpen`;
-  `_pushHome` зовёт `_flushPendingAda`. Иначе ярлык на PIN-экране открывал
-  чат ПОД LockScreen, а `_goSplash`/`pushAndRemoveUntil` стирал его — снаружи
-  выглядело как «ярлык открывает только пинкод». `_goSplash` обязан снова
+- **Явная просьба открывает чат ПОВЕРХ PIN.** `_openAdaFromBubble` при
+  `aiLockScreenVisible` открывает сразу (`overLock`), а при `!_homeReady`
+  (сплэш/первый кадр) ждёт в `_pendingAdaOpen`; `_pushHome` зовёт
+  `_flushPendingAda`. `_goLock` возвращает открытый чат над замком. Обычный
+  запуск сюда не попадает: метка одноразовая (`shouldOpenAdaChatOnLaunch`),
+  поэтому «Ада сама на пинкоде» не возвращается. `_goSplash` обязан снова
   сбрасывать `_homeReady`.
+- Под ответами Ады — «Отправлено 06.12» (`AdaSentStamp`), дата только
+  числами; под «Agnes • модель» — золотая `AdaVipBadge`, когда отвечает
+  свой ключ.
 - Плитка рисуется монохромным `ic_tile_ada` (глаза/улыбка — прозрачные окна
   через `fillType="evenOdd"`, иконка только API 24+), ярлык — цветной
   `ic_shortcut_ada`. Плитка добавляется из настроек Ады
