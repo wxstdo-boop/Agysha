@@ -8,7 +8,7 @@
 //
 // Запуск (нужен Flutter SDK и настоящие шрифты — см. AGENTS.md):
 //   flutter test tool/screenshots/render_screenshots.dart
-// PNG кладутся в fastlane/metadata/android/en-US/images/phoneScreenshots/
+// PNG кладутся в fastlane/metadata/android/<локаль>/images/phoneScreenshots/
 // (F-Droid/IzzyOnDroid).
 //
 // Файл лежит вне test/, поэтому обычный `flutter test` его не подхватывает.
@@ -36,9 +36,23 @@ import 'package:agysha/services/habit_service.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/task_service.dart';
+import 'package:agysha/services/timer_service.dart';
 import 'package:agysha/theme/app_theme.dart';
 
-/// Демо-набор: осмысленные русские данные, без личных записей.
+const _storeLocale = String.fromEnvironment(
+  'AGYSHA_SCREENSHOT_LOCALE',
+  defaultValue: 'ru',
+);
+
+const _storeLanguage = _storeLocale == 'en-US' ? 'en' : _storeLocale;
+
+String _demo(String ru, String en, String fr) => switch (_storeLanguage) {
+  'en' => en,
+  'fr' => fr,
+  _ => ru,
+};
+
+/// Демо-набор: осмысленные данные, без личных записей.
 Future<void> _seed() async {
   final alarms = AlarmService();
   for (final a in alarms.alarms.toList()) {
@@ -48,7 +62,7 @@ Future<void> _seed() async {
     Alarm(
       id: 'demo1',
       time: const TimeOfDay(hour: 6, minute: 30),
-      label: 'Утренний подъём',
+      label: _demo('Утренний подъём', 'Wake up', 'Réveil'),
       repeatDays: const [1, 2, 3, 4, 5],
       taskType: WakeUpTask.math,
     ),
@@ -57,7 +71,7 @@ Future<void> _seed() async {
     Alarm(
       id: 'demo2',
       time: const TimeOfDay(hour: 7, minute: 0),
-      label: 'Суббота — пробежка',
+      label: _demo('Суббота — пробежка', 'Saturday run', 'Course du samedi'),
       repeatDays: const [6],
       enabled: false,
     ),
@@ -66,7 +80,7 @@ Future<void> _seed() async {
     Alarm(
       id: 'demo3',
       time: const TimeOfDay(hour: 22, minute: 45),
-      label: 'Отбой',
+      label: _demo('Отбой', 'Bedtime', 'Coucher'),
       repeatDays: const [0, 1, 2, 3, 4, 5, 6],
     ),
   );
@@ -104,7 +118,7 @@ Future<void> _seed() async {
   await tasks.add(
     Task(
       id: 'demo-t1',
-      title: 'Оплатить интернет',
+      title: _demo('Оплатить интернет', 'Pay internet bill', 'Payer Internet'),
       priority: 2,
       dueAt: DateTime.now(),
       iconCodePoint: 58830,
@@ -113,16 +127,24 @@ Future<void> _seed() async {
   await tasks.add(
     Task(
       id: 'demo-t2',
-      title: 'Купить продукты на неделю',
+      title: _demo(
+        'Купить продукты на неделю',
+        'Buy groceries for the week',
+        'Courses de la semaine',
+      ),
       priority: 1,
-      category: 'Дом',
+      category: _demo('Дом', 'Home', 'Maison'),
       iconCodePoint: 57413,
     ),
   );
   await tasks.add(
     Task(
       id: 'demo-t3',
-      title: 'Позвонить в сервис',
+      title: _demo(
+        'Позвонить в сервис',
+        'Call the repair shop',
+        'Appeler l’atelier',
+      ),
       done: true,
       priority: 0,
       iconCodePoint: 57536,
@@ -131,7 +153,11 @@ Future<void> _seed() async {
   await tasks.add(
     Task(
       id: 'demo-t4',
-      title: 'Забрать посылку',
+      title: _demo(
+        'Забрать посылку',
+        'Pick up the parcel',
+        'Récupérer le colis',
+      ),
       priority: 0,
       estimateMinutes: 30,
       iconCodePoint: 57889,
@@ -143,7 +169,8 @@ Future<void> _seed() async {
 /// внутри devtools-расширения. Путь берём из PUB_CACHE/HOME, а не хардкодом,
 /// иначе скрипт работает только на машине автора.
 String? _findRobotoInPubCache() {
-  final pubCache = Platform.environment['PUB_CACHE'] ??
+  final pubCache =
+      Platform.environment['PUB_CACHE'] ??
       (Platform.environment['HOME'] == null
           ? null
           : '${Platform.environment['HOME']}/.pub-cache');
@@ -182,9 +209,23 @@ Future<void> _loadFonts() async {
       ..addFont(File(bold).readAsBytes().then((b) => ByteData.view(b.buffer)));
     await loader.load();
   }
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot != null) {
+    final materialPath =
+        '$flutterRoot/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
+    final material = File(materialPath);
+    if (material.existsSync()) {
+      await (FontLoader(
+        'MaterialIcons',
+      )..addFont(material.readAsBytes().then(ByteData.sublistView))).load();
+    }
+  }
 }
 
 void main() {
+  if (!const {'ru', 'en-US', 'fr'}.contains(_storeLocale)) {
+    throw ArgumentError('Unsupported store locale: $_storeLocale');
+  }
   late Directory tmpDir;
 
   setUp(() async {
@@ -209,6 +250,7 @@ void main() {
           },
         );
     await AlarmService().load();
+    await TimerService().load();
     await HabitService().load();
     await TaskService().load();
     await CompletionLogService().load();
@@ -241,14 +283,10 @@ void main() {
       outlineVariant: Color(0xFFCAC4D0),
       surfaceContainerHighest: Color(0xFFE7E0EC),
     );
-    final theme = buildAgyshaTheme(
-      scheme,
-      isDark: false,
-      isGrokStyle: false,
-    );
+    final theme = buildAgyshaTheme(scheme, isDark: false, isGrokStyle: false);
     await tester.pumpWidget(
       LocaleProvider(
-        locale: const Locale('ru'),
+        locale: const Locale(_storeLanguage),
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: theme,
@@ -261,6 +299,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 600));
+    // Let real file reads finish before freezing the listing to a PNG.
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    });
+    await tester.pump(const Duration(milliseconds: 400));
+    if (name == 'alarms') {
+      expect(
+        find.text(_demo('Утренний подъём', 'Wake up', 'Réveil')),
+        findsOneWidget,
+      );
+    }
 
     late final ui.Image image;
     await tester.runAsync(() async {
@@ -273,7 +322,7 @@ void main() {
       return data!.buffer.asUint8List();
     });
     final fastlane = Directory(
-      'fastlane/metadata/android/en-US/images/phoneScreenshots',
+      'fastlane/metadata/android/$_storeLocale/images/phoneScreenshots',
     );
     if (fastlane.existsSync()) {
       File('${fastlane.path}/$name.png').writeAsBytesSync(bytes!);

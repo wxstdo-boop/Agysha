@@ -1,45 +1,32 @@
 """Render Agysha's original master mark into committed platform assets.
 
-Requires Pillow and ffmpeg with the librsvg decoder. Run from any directory.
+Requires Pillow. Run from any directory.
 """
-from io import BytesIO
 from pathlib import Path
-import subprocess
-from tempfile import TemporaryDirectory
-import xml.etree.ElementTree as ET
 
 from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).absolute().parent.parent
-SVG = ROOT / "design/brand/agysha-mark.svg"
+SOURCE = ROOT / "design/brand/agysha-clay.png"
 RES = ROOT / "android/app/src/main/res"
 SIZE = 1024
 BACKGROUND = (0, 0, 0, 255)
-S = "{http://www.w3.org/2000/svg}"
-ET.register_namespace("", S[1:-1])
-ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
 
-def raster(monochrome=False, full=False):
-    source = ET.parse(SVG).getroot()
-    source.set("width", str(SIZE))
-    source.set("height", str(SIZE))
-    for layer in list(source.findall(f"{S}g")):
-        name = layer.get("id")
-        keep = name == "mono" if monochrome else name == "mark" or (full and name == "background")
-        if not keep:
-            source.remove(layer)
-        elif name == "mono":
-            layer.attrib.pop("display", None)
-    with TemporaryDirectory() as directory:
-        input_svg = Path(directory) / "mark.svg"
-        ET.ElementTree(source).write(input_svg, encoding="utf-8")
-        result = subprocess.run(
-            ["ffmpeg", "-v", "error", "-i", str(input_svg), "-frames:v", "1",
-             "-f", "image2pipe", "-vcodec", "png", "-"],
-            stdout=subprocess.PIPE, check=True,
-        )
-    return Image.open(BytesIO(result.stdout)).convert("RGBA")
+def raster_layers():
+    with Image.open(SOURCE) as image:
+        full = image.convert("RGBA").resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+    # The white object is separated by luma from its dark ground. Keep an
+    # anti-aliased edge so the Android mask and themed icon are not jagged.
+    def white_clay_alpha(luma):
+        return min(255, max(0, round((luma - 53) * 255 / 45)))
+
+    alpha = full.convert("L").point(white_clay_alpha)
+    mark = full.copy()
+    mark.putalpha(alpha)
+    mono = Image.new("RGBA", full.size, "#ffffff")
+    mono.putalpha(alpha)
+    return mark, mono, full
 
 
 def tile(mark, shape="square"):
@@ -57,7 +44,7 @@ def tile(mark, shape="square"):
 
 
 def adaptive(mark):
-    # Keep the entire glass mark inside small circular launcher masks.
+    # Keep the entire clay mark inside small circular launcher masks.
     scaled_size = round(SIZE * 0.88)
     canvas = Image.new("RGBA", (SIZE, SIZE))
     origin = (SIZE - scaled_size) // 2
@@ -77,9 +64,7 @@ def save(image, target, dim=SIZE, *, opaque=False):
 
 
 def main():
-    mark = raster()
-    mono = raster(monochrome=True)
-    full = raster(full=True)
+    mark, mono, full = raster_layers()
     square, rounded, circle = (tile(full, x) for x in ("square", "rounded", "round"))
     save(rounded, ROOT / "assets/agysha.png")
     save(square, ROOT / "assets/agysha_art.png", opaque=True)
