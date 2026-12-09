@@ -761,8 +761,8 @@ extension _ProfileCards on _ProfileScreenState {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        cacheWidth: (size * dpr).round(),
-        filterQuality: FilterQuality.medium,
+        cacheWidth: (size * dpr * 2).round(),
+        filterQuality: FilterQuality.high,
         errorBuilder: (_, _, _) => Icon(
           Icons.music_note_outlined,
           size: 18,

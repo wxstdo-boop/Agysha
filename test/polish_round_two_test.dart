@@ -219,7 +219,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
     final dot = tester.getCenter(find.byType(OnlineDot));
     final title = tester.getRect(
-      find.byWidgetPredicate((w) => w is TypingText && w.text == 'Agysha'),
+      find.byWidgetPredicate((w) => w is TypingText && w.text == 'Агуша'),
     );
     expect(
       dot.dx,

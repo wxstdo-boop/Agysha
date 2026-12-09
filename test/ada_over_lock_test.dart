@@ -45,7 +45,7 @@ void main() {
   });
 
   test('PIN — явная просьба открывает чат Ады поверх себя', () {
-    final lockStart = main.indexOf('void _goLock()');
+    final lockStart = main.indexOf('void _goLock(');
     expect(lockStart, isNot(-1));
     final lock = main.substring(
       lockStart,

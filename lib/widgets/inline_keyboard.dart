@@ -72,7 +72,7 @@ class InlineKeyboard extends StatefulWidget {
 /// Сила подсветки нажатия клавиши. Прежние 0.16 заливали шляпку
 /// почти непрозрачным тоном; 0.10 заметно мягче, но всё ещё видно
 /// пальцем, какая клавиша нажата.
-const double _kPressTintStrength = 0.10;
+const double _kPressTintStrength = 0.07;
 
 class _InlineKeyboardState extends State<InlineKeyboard>
     with TickerProviderStateMixin {
@@ -91,11 +91,11 @@ class _InlineKeyboardState extends State<InlineKeyboard>
 
   late final AnimationController _layoutAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 150),
+    duration: const Duration(milliseconds: 240),
     value: 1,
   );
   late final Animation<double> _layoutInk = Tween<double>(
-    begin: 0.76,
+    begin: 0.38,
     end: 1,
   ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(_layoutAnim);
 
@@ -1216,7 +1216,15 @@ class _CaseGlyph extends StatelessWidget {
 
   Widget _fadeInk(Widget child) {
     final fade = ink;
-    return fade == null ? child : FadeTransition(opacity: fade, child: child);
+    return fade == null
+        ? child
+        : FadeTransition(
+            opacity: fade,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.86, end: 1).animate(fade),
+              child: child,
+            ),
+          );
   }
 
   Widget _glyph(String ch) => Text(

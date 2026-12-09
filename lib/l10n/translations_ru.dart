@@ -1252,7 +1252,7 @@ const Map<String, String> _ru = {
   'debugSystemSubtitle': 'Устройство, версии, память и живой FPS',
   'debugChecksSubtitle': 'Хранилище, данные, уведомления, переводы, часы',
   'adaCall': 'Позвонить Аде',
-  'adaCallTitle': 'Звонок с Адой',
+  'adaCallTitle': 'Пограничье с Адой',
   'adaCallConnecting': 'Соединяюсь…',
   'adaCallListening': 'Слушаю…',
   'adaCallThinking': 'Ада думает…',

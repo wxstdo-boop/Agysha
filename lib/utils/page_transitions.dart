@@ -104,6 +104,74 @@ Route<T> lockRoute<T>(Widget page, {bool coverContent = false}) {
   );
 }
 
+/// Общий фон заставки и PIN: при проявке цвет не меняется.
+BoxDecoration bootScreenDecoration(BuildContext context) {
+  final theme = Theme.of(context);
+  final cs = theme.colorScheme;
+  return BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: theme.brightness == Brightness.dark
+          ? [
+              cs.surface,
+              cs.surfaceContainerLow,
+              Color.lerp(cs.surface, cs.primaryContainer, 0.28)!,
+            ]
+          : [
+              cs.surfaceContainerLowest,
+              cs.surface,
+              Color.lerp(cs.surface, cs.primaryContainer, 0.35)!,
+            ],
+    ),
+  );
+}
+
+/// Обновление через один переход с непрозрачной подложкой между экранами.
+/// С PIN подложка закрывает прежний экран сразу, до появления цифр.
+Route<T> refreshEntryRoute<T>(Widget page, {required bool protected}) {
+  return PageRouteBuilder<T>(
+    settings: RouteSettings(name: page.runtimeType.toString()),
+    transitionDuration: _routeDuration(const Duration(milliseconds: 420)),
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (context, animation, secondaryAnimation) =>
+        PopScope(canPop: false, child: page),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final cover = protected
+          ? const AlwaysStoppedAnimation<double>(1)
+          : animation.drive(
+              CurveTween(
+                curve: const Interval(0, 0.48, curve: Curves.easeInOutCubic),
+              ),
+            );
+      final reveal = animation.drive(
+        CurveTween(
+          curve: Interval(
+            protected ? 0 : 0.48,
+            1,
+            curve: Curves.easeInOutCubic,
+          ),
+        ),
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          FadeTransition(
+            key: const ValueKey('refresh_cover'),
+            opacity: cover,
+            child: DecoratedBox(decoration: bootScreenDecoration(context)),
+          ),
+          FadeTransition(
+            key: const ValueKey('refresh_reveal'),
+            opacity: reveal,
+            child: child,
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// Лёгкий вход на ДОМАШНИЙ экран после сплэша/PIN.
 ///
 /// В отличие от [slideUpRoute] — НИКАКОГО движения: только мягкий

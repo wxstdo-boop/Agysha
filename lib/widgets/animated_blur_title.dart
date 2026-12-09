@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/locale_provider.dart';
 import '../services/haptics.dart';
 import '../utils/motion_prefs.dart';
 import '../services/prefs.dart';
@@ -121,7 +122,10 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
                 // Своё имя вместо «Agysha»: пустое поле оставляем брендом,
                 // чтобы шапка не оставалась пустой у нового пользователя.
                 final name = ProfileService().displayName;
-                final title = name.isNotEmpty ? name : 'Agysha';
+                final brand = LocaleProvider.of(context).languageCode == 'ru'
+                    ? 'Агуша'
+                    : 'Agysha';
+                final title = name.isNotEmpty ? name : brand;
                 // Смену имени ведёт сам заголовок: кросс-фейд только
                 // текста, а кружок и хвостик остаются ОДНИМ слоем. Внешний
                 // `AnimatedSwitcher` держал два `_TitleWithDot` сразу, и в

@@ -54,7 +54,7 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 16));
     final before = layoutAlpha('!#');
-    expect(before, inExclusiveRange(0.76, 1));
+    expect(before, inExclusiveRange(0.38, 1));
     await tester.tapAt(layout);
     await tester.pump();
     expect(layoutAlpha('RU'), closeTo(before, 0.001));

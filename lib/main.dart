@@ -1753,7 +1753,7 @@ class AgyshaAppState extends State<AgyshaApp>
     });
   }
 
-  void _goSplash() {
+  void _goSplash({bool fromRefresh = false}) {
     // Home сейчас будет заменён сплэшем; просьба открыть Аду должна
     // дождаться нового Home, а не открыть лист поверх заставки.
     _homeReady = false;
@@ -1769,23 +1769,20 @@ class AgyshaAppState extends State<AgyshaApp>
       // одна и та же мягкая проявка в обе стороны. Раньше сюда шёл fadeRoute
       // с другой длительностью, и «обратно» выглядело иначе, чем «в блок» —
       // переход читался как два разных жеста.
+      final splash = SplashScreen(
+        onDone: () => _goHome(dataReady: true),
+        ready: _dataReady,
+      );
       nav.pushAndRemoveUntil(
-        lockRoute(
-          SplashScreen(
-            onDone: () => _goHome(dataReady: true),
-            ready: _dataReady,
-          ),
-          // Подложка нужна и при разблокировке: `pushAndRemoveUntil` уже
-          // снёс PIN-маршрут, и чистая проявка сплэша показывала пустой
-          // навигатор, пока его прозрачность не дойдёт до 1.
-          coverContent: true,
-        ),
+        fromRefresh
+            ? refreshEntryRoute(splash, protected: false)
+            : lockRoute(splash, coverContent: true),
         (route) => false,
       );
     });
   }
 
-  void _goLock() {
+  void _goLock({bool fromRefresh = false}) {
     // PIN-локскрин: плавающее окошко Ады скрываем (нельзя открыть чат
     // в обход блокировки), а в «недавних» Android покажет красиво размытый
     // снимок приложения вместо приватных данных.
@@ -1810,8 +1807,11 @@ class AgyshaAppState extends State<AgyshaApp>
         if (nav == null || !nav.mounted) return;
         // Плавная симметричная проявка (см. [lockRoute]) вместо выезда снизу:
         // «в блок» и «из блока» — одно движение, без рывка на разблокировке.
+        final lock = LockScreen(onUnlock: () => unlock());
         nav.pushAndRemoveUntil(
-          lockRoute(LockScreen(onUnlock: () => unlock()), coverContent: true),
+          fromRefresh
+              ? refreshEntryRoute(lock, protected: true)
+              : lockRoute(lock, coverContent: true),
           (route) => false,
         );
         _lockPushed = true;
@@ -1910,11 +1910,11 @@ class AgyshaAppState extends State<AgyshaApp>
     // Заменяем стек через действующий навигатор. Смена ключа MaterialApp
     // одновременно с push теряла маршрут PIN или сплэша при пересборке.
     if (hasPin) {
-      _goLock();
+      _goLock(fromRefresh: true);
     } else {
       if (_locked) setState(() => _locked = false);
       aiLockScreenVisible.value = false;
-      _goSplash();
+      _goSplash(fromRefresh: true);
     }
     unawaited(_refreshDynamicColor());
     unawaited(rescheduleAllNotifications());

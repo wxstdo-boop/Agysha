@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../main.dart' show preDecodedLogo;
 import '../utils/design_tokens.dart';
+import '../utils/page_transitions.dart';
 
 class SplashScreen extends StatefulWidget {
   final VoidCallback? onDone;
@@ -316,32 +317,12 @@ class _SplashScreenState extends State<SplashScreen>
     final isDark = theme.brightness == Brightness.dark;
     // Цвет обводки логотипа — primary выбранной темы (rose/peach/grok/...).
     final accent = theme.colorScheme.primary;
-    final cs = theme.colorScheme;
 
     return Scaffold(
       body: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: BoxDecoration(
-          // Фон сплеша под темы — как у экрана PIN-кода: градиент от
-          // поверхности к лёгкому фирменному оттенку primaryContainer,
-          // а не жёсткий серый/чёрный. Светлый/тёмный по текущей теме.
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: isDark
-                ? [
-                    cs.surface,
-                    cs.surfaceContainerLow,
-                    Color.lerp(cs.surface, cs.primaryContainer, 0.28)!,
-                  ]
-                : [
-                    cs.surfaceContainerLowest,
-                    cs.surface,
-                    Color.lerp(cs.surface, cs.primaryContainer, 0.35)!,
-                  ],
-          ),
-        ),
+        decoration: bootScreenDecoration(context),
         child: SafeArea(
           child: Column(
             children: [
