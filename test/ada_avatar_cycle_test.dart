@@ -1,7 +1,9 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ada_avatars.dart';
 import 'package:agysha/widgets/ai_guide.dart';
 
@@ -10,6 +12,17 @@ import 'package:agysha/widgets/ai_guide.dart';
 /// повторяется». Теперь это колода — каждый вариант выпадает один раз за
 /// круг, а соседние не повторяют даже значок (он важен в монохроме).
 void main() {
+  test(
+    'после инициализации prefs аватарка не откатывается на первый вариант',
+    () async {
+      SharedPreferences.setMockInitialValues({'ada_avatar_variant': 17});
+      await initPrefs();
+      adaAvatarVariant.value = 0;
+      reloadAdaAvatarVariant();
+      expect(adaAvatarVariant.value, 17);
+    },
+  );
+
   test('аватарки Ады не повторяются целый круг', () {
     final cycler = AdaAvatarCycler(Random(7));
     var current = 0;

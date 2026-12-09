@@ -338,6 +338,17 @@ final ValueNotifier<int> adaAvatarVariant = ValueNotifier<int>(
   savedAdaAvatarIndex(),
 );
 
+/// Перечитывает сохранённый вариант после инициализации prefs.
+///
+/// Notifier создаётся при первом обращении, а оно может случиться раньше,
+/// чем `initPrefs()`: тогда индекс читается как 0 и все аватарки Ады
+/// «меняются» на первый вариант. Вызывается из старта, когда prefs уже готов.
+void reloadAdaAvatarVariant() {
+  try {
+    adaAvatarVariant.value = savedAdaAvatarIndex();
+  } catch (_) {}
+}
+
 /// Сохраняет выбранный индекс (общий для движков) и уведомляет аватарки.
 void setAdaAvatarVariant(int index) {
   final v = index.clamp(0, adaVariants.length - 1);

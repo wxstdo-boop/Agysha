@@ -264,8 +264,23 @@ class UpdateNotice {
     // прежний `return` на пустом контексте бросал нажатие «Обновить» молча:
     // ни загрузки, ни ошибки. Плашки — украшение, загрузка — работа.
     final context = navigatorKey.currentContext;
-    if (!UpdateService.hasValidSha256(info.sha256)) {
-      _restoreShade(info);
+    // Кэш мог сохраниться от старой проверки без digest (или с пустым URL).
+    // Раньше такой выпуск сразу отменялся, и кнопка «Обновить» молчала,
+    // хотя свежий ответ API уже содержит SHA-256. Перечитываем выпуск один
+    // раз, прежде чем показывать ошибку.
+    var target = info;
+    if (!UpdateService.hasValidSha256(target.sha256) ||
+        target.downloadUrl.isEmpty) {
+      try {
+        await UpdateService.instance.silentDailyCheck(force: true);
+      } catch (_) {}
+      final fresh = pendingUpdate.value ?? knownUpdate();
+      if (fresh != null && UpdateService.hasValidSha256(fresh.sha256)) {
+        target = fresh;
+      }
+    }
+    if (!UpdateService.hasValidSha256(target.sha256)) {
+      _restoreShade(target);
       if (context != null && context.mounted) {
         _toast(
           context,
@@ -312,7 +327,7 @@ class UpdateNotice {
     unawaited(NotificationService().showUpdateDownloadProgress(progress.value));
     UpdateOutcome outcome;
     try {
-      outcome = await UpdateService.instance.downloadAndInstall(info);
+      outcome = await UpdateService.instance.downloadAndInstall(target);
     } catch (_) {
       outcome = UpdateOutcome.downloadFailed;
     } finally {
@@ -326,7 +341,7 @@ class UpdateNotice {
         // Итог установки уже озвучивает общий слушатель в main.dart.
         break;
       case UpdateOutcome.downloadFailed:
-        _restoreShade(info);
+        _restoreShade(target);
         _toast(
           after,
           Translations.t(
@@ -338,7 +353,7 @@ class UpdateNotice {
           iconColor: Colors.redAccent,
         );
       case UpdateOutcome.permissionNeeded:
-        _restoreShade(info);
+        _restoreShade(target);
         _toast(
           after,
           Translations.t(
@@ -349,7 +364,7 @@ class UpdateNotice {
           icon: Icons.info_outline,
         );
       case UpdateOutcome.installFailed:
-        _restoreShade(info);
+        _restoreShade(target);
         _toast(
           after,
           Translations.t(

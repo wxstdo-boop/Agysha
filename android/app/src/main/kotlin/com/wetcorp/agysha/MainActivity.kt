@@ -95,6 +95,18 @@ class MainActivity : AudioServiceActivity() {
     /** Задачу убрали из недавних — Dart должен подняться заново (см. onDestroy). */
     private var taskClosedAfterDestroy = false
 
+    /**
+     * Была ли активность уже создана в этом процессе.
+     *
+     * По ней отличаем первый холодный старт от повторного подъёма активности,
+     * когда движок `audio_service` пережил смахивание из недавних. Во втором
+     * случае `onCreate` обязан выставить метку «задачу закрыли», иначе новый
+     * запуск показывал бы старый экран вместо сплэша.
+     */
+    private companion object {
+        private var activityCreatedOnce = false
+    }
+
     private fun captureOpenAdaChat(intent: Intent?) {
         if (intent == null) return
         if (!intent.getBooleanExtra(EXTRA_OPEN_ADA_CHAT, false)) return
@@ -175,6 +187,17 @@ class MainActivity : AudioServiceActivity() {
         // приложение ещё раз на первом resume.
         taskClosedAfterDestroy = getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
             .getBoolean(TASK_CLOSED_KEY, false)
+        // Активность создаётся повторно в уже живом процессе — это запуск
+        // после смахивания задачи (или пересоздание окна). Dart-дерево при
+        // этом осталось прежним, поэтому помечаем запуск как новый: первый
+        // resume пересоберёт приложение и покажет сплэш, а не старый экран.
+        val reusedProcess = activityCreatedOnce
+        activityCreatedOnce = true
+        if (savedInstanceState == null && reusedProcess) {
+            taskClosedAfterDestroy = true
+            getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(TASK_CLOSED_KEY, true).apply()
+        }
         // Edge-to-edge: контент рисуется ПОД системным статус-баром, чтобы
         // глобальное скругление углов (ClipRRect в Dart) доходило и до
         // верхних углов экрана. На MIUI/HyperOS сам по себе не включает

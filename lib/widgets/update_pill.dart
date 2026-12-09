@@ -69,14 +69,27 @@ class _UpdatePillState extends State<UpdatePill>
         return;
       }
       final abi = await Installer.supportedAbi();
-      final update = await UpdateService.instance.check(
+      var update = await UpdateService.instance.check(
         abi: abi,
         currentVersionCode: info.versionCode,
         currentVersionName: info.versionName,
         includePrereleases: false,
       );
+      // Сеть могла не ответить (403/общий IP), но выпуск уже лежит в кэше
+      // прошлой проверки. Кнопка «Обновить» обязана работать и в этом
+      // случае, иначе она выглядит сломанной.
+      update ??= UpdateService.cachedPendingUpdate();
+      if (update != null &&
+          UpdateService.compareVersionNames(
+                update.versionName,
+                info.versionName,
+              ) <=
+              0) {
+        update = null;
+      }
       if (!mounted) return;
-      if (update == null) {
+      final ready = update;
+      if (ready == null) {
         pendingUpdate.value = null;
         final latestMsg = Translations.t(
           'updateLatest',
@@ -86,8 +99,8 @@ class _UpdatePillState extends State<UpdatePill>
         _toast('$latestMsg · v${info.versionName}');
         return;
       }
-      pendingUpdate.value = update;
-      if (!UpdateService.hasValidSha256(update.sha256)) {
+      pendingUpdate.value = ready;
+      if (!UpdateService.hasValidSha256(ready.sha256)) {
         _toast(
           Translations.t(
             'updateHashMissing',
@@ -122,7 +135,7 @@ class _UpdatePillState extends State<UpdatePill>
         // кадром — на слабом телефоне это и давало рывок при закрытии.
         pageBuilder: (ctx, _, _) => RepaintBoundary(
           child: _UpdateConfirmDialog(
-            version: update.versionName,
+            version: ready.versionName,
             onConfirm: () => Navigator.pop(ctx, true),
             onCancel: () => Navigator.pop(ctx, false),
           ),
@@ -164,7 +177,7 @@ class _UpdatePillState extends State<UpdatePill>
       // Качаем и ставим ОДНИМ вызовом сервиса: работа живёт вне экрана.
       // Ушёл из настроек/свернул приложение — загрузка не обрывается, а
       // установка запускается сама, как только APK готов.
-      final outcome = await UpdateService.instance.downloadAndInstall(update);
+      final outcome = await UpdateService.instance.downloadAndInstall(ready);
       if (!mounted) return;
       switch (outcome) {
         case UpdateOutcome.downloadFailed:
@@ -301,11 +314,7 @@ class _UpdatePillState extends State<UpdatePill>
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        Translations.t(
-                          'updateBadge',
-                          context,
-                          'Обновление',
-                        ),
+                        Translations.t('updateBadge', context, 'Обновление'),
                         maxLines: 1,
                         softWrap: false,
                         style: badgeTextStyle.copyWith(

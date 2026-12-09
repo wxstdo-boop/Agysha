@@ -967,10 +967,18 @@ class UpdateService {
       // Натив не ответил (старая сборка канала) — обычный путь.
       return download(info, onProgress: (v) => downloadProgress.value = v);
     }
-    if (status == 'failed') return null;
+    if (status == 'failed') {
+      // DownloadManager отказал (MIUI/HyperOS иногда запрещают фоновые
+      // загрузки). Не оставляем кнопку «Обновить» мёртвой — качаем тем же
+      // путём, что и на остальных платформах.
+      return download(info, onProgress: (v) => downloadProgress.value = v);
+    }
     // Менеджер качает; приложение может уйти в фон — опрос продолжится,
     // когда система снова даст изоляту процессор.
-    return _waitForNativeDownload();
+    final nativePath = await _waitForNativeDownload();
+    if (nativePath != null) return nativePath;
+    // Статус потерялся или загрузка не поднялась — второй шанс внутри Dart.
+    return download(info, onProgress: (v) => downloadProgress.value = v);
   }
 
   /// Ждёт готовности APK у системного менеджера загрузок.
@@ -979,7 +987,7 @@ class UpdateService {
     // Запас с большим избытком: 27 МБ на медленной сети. Если и это
     // истекло — загрузка всё равно осталась у менеджера и подхватится
     // при следующем запуске (см. [adoptBackgroundDownload]).
-    const overall = Duration(minutes: 30);
+    const overall = Duration(minutes: 10);
     while (DateTime.now().difference(startedAt) < overall) {
       final st = await Installer.nativeDownloadStatus();
       final status = st?['status'] as String?;
