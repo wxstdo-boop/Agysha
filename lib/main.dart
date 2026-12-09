@@ -2430,7 +2430,6 @@ class AgyshaAppState extends State<AgyshaApp>
   String? _lightThemeCacheKey;
   String? _darkThemeCacheKey;
 
-  static const List<String> _supported = ['en', 'ru', 'fr'];
 
   ThemeMode get themeMode {
     switch (_themeKey) {
@@ -2499,27 +2498,7 @@ class AgyshaAppState extends State<AgyshaApp>
   /// It is saved via SettingsService.saveLanguageCode().
   String get languageCode => _languageCode;
 
-  Locale _resolveLocale() {
-    // Настройки могли не догрузиться (зависший канал, первый запуск):
-    // неизвестный код — это «системный», а не `Locale('')` (та падает
-    // ассертом и оставляет белый экран).
-    if (_languageCode != 'system' && _supported.contains(_languageCode)) {
-      return Locale(_languageCode);
-    }
-    // Use PlatformDispatcher for web compatibility (Platform.localeName crashes on web)
-    final dispatcher = WidgetsBinding.instance.platformDispatcher;
-    final candidates = [dispatcher.locale, ...dispatcher.locales];
-    for (final l in candidates) {
-      final langCode = l.languageCode;
-      if (langCode.startsWith('ru')) return const Locale('ru');
-      if (langCode.startsWith('fr')) return const Locale('fr');
-      if (_supported.contains(langCode)) return Locale(langCode);
-    }
-    // Если ничего не подошло — дефолт русский
-    return const Locale('ru');
-  }
-
-  Locale get locale => _resolveLocale();
+  Locale get locale => LocaleProvider.resolve(_languageCode);
 
   bool get locked => _locked;
 
@@ -3449,7 +3428,7 @@ class AgyshaAppState extends State<AgyshaApp>
         final isDarkGrok = _themeKey == 'darkGrok';
         // Grok-стиль (светлый или тёмный): острые 12px-углы вместо скруглённых 24px.
         final isGrokStyle = isGrok || isDarkGrok;
-        final resolved = _resolveLocale();
+        final resolved = LocaleProvider.resolve(_languageCode);
 
         final ColorScheme lightScheme = (useDynamic && _lightDynamic != null)
             ? _lightDynamic!
