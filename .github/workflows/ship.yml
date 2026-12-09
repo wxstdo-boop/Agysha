@@ -339,6 +339,9 @@ jobs:
             fdroid/metadata/com.wetcorp.agysha.yml \
             "fastlane/metadata/android/en-US/changelogs/${{ steps.ver.outputs.code }}.txt"
           git commit -m "release: ${{ steps.ver.outputs.tag }}"
+          # Рецепт F-Droid обязан указывать на ЭТОТ коммит: в нём уже лежат
+          # новая версия и changelog. Хеш до коммита неизвестен, поэтому
+          # подставляем его и дописываем коммит через amend.
           # Только main: бамп не задевает forge и другие ветки.
           # Пуш в main не перезапустит воркфлоу: коммит "release: v…" отсекается
           # условием job (сообщение начинается с "release:"), даже если он
@@ -349,6 +352,12 @@ jobs:
           # non-fast-forward, и релиз молча не выходит. Поэтому подтягиваем
           # свежий main ребейзом и пробуем ещё раз.
           for attempt in 1 2 3; do
+            # Хеш коммита известен только после commit, а после rebase он
+            # меняется — поэтому привязываем рецепт в начале каждой попытки.
+            SHA="$(git rev-parse HEAD)"
+            python3 tool/set_fdroid_commit.py "$SHA"
+            git add fdroid/metadata/com.wetcorp.agysha.yml
+            git commit --amend --no-edit
             if git push origin "HEAD:${GITHUB_REF_NAME}"; then
               exit 0
             fi
