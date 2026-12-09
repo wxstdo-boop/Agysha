@@ -163,10 +163,14 @@ void main() {
     await swipePage(tester, left: true);
     expect(sectionCurrentIndex.value, 1);
 
-    final alarmsLabel = Translations.alarmsOf(
-      tester.element(find.byType(SectionPill).first),
+    final pill = find.byType(SectionPill).first;
+    final alarmsLabel = Translations.alarmsOf(tester.element(pill));
+    await tester.tap(
+      find.descendant(
+        of: pill,
+        matching: find.widgetWithText(InkWell, alarmsLabel),
+      ),
     );
-    await tester.tap(find.text(alarmsLabel).first);
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pump(const Duration(milliseconds: 700));
 

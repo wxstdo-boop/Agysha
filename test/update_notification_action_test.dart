@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'source_scope.dart';
+
 /// Баннер обновления в шторке: «Обновить» обязан СКАЧИВАТЬ APK, а не
 /// открывать список изменений, «Позже» — только закрывать баннер.
 /// Проверяем по исходникам: сама загрузка живёт в Android-сервисе и в
@@ -18,7 +20,7 @@ void main() {
   }
 
   test('«Обновить» из шторки стартует загрузку, а не экран изменений', () {
-    final main = read('lib/main.dart');
+    final main = readLibrary('lib/main.dart');
     expect(
       main.contains(
         '_handleNotificationTap(String? payload, [String? actionId])',
@@ -112,7 +114,7 @@ void main() {
       isTrue,
       reason: 'кнопка «Обновить» терялась, если payload не доехал',
     );
-    final main = read('lib/main.dart');
+    final main = readLibrary('lib/main.dart');
     expect(main.contains('_lastShadeUpdateAt'), isTrue);
     expect(
       main.contains('if (pendingAction == \'update\')'),
@@ -131,7 +133,7 @@ void main() {
     expect(notice.contains('Future<void> notifyShadeFromCache()'), isTrue);
     expect(notice.contains('await globalPrefs.reload()'), isTrue);
     expect(
-      read('lib/main.dart').contains('await globalPrefs.reload()'),
+      readLibrary('lib/main.dart').contains('await globalPrefs.reload()'),
       isTrue,
       reason: 'проверка обновлений тоже должна видеть запись фонового изолята',
     );
@@ -190,7 +192,7 @@ void main() {
   });
 
   test('музыка гаснет только при удалении трека и полном закрытии', () {
-    final main = read('lib/main.dart');
+    final main = readLibrary('lib/main.dart');
     final pausedAt = main.indexOf('AppLifecycleState.paused ||');
     final detachedAt = main.indexOf('if (state == AppLifecycleState.detached)');
     final resumedAt = main.indexOf('if (state == AppLifecycleState.resumed)');
