@@ -187,8 +187,20 @@ void _widgetBackTests() {
       reason: 'первый «назад» убирает клавиатуру',
     );
 
+    final window = find.byKey(const ValueKey('ada_chat_fold_sheet'));
+    double offset() =>
+        tester.widget<Transform>(window).transform.getTranslation().y;
+    expect(offset(), 0);
     await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 210));
+    expect(find.byType(InlineKeyboardShelf), findsOneWidget);
+    expect(offset(), greaterThan(0));
+    expect(tester.takeException(), isNull);
+    // Повторный «назад» во время складывания не запускает его заново.
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pump(const Duration(milliseconds: 160));
     expect(
       find.byType(InlineKeyboardShelf),
       findsNothing,

@@ -119,6 +119,60 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('текст и ошибка не сдвигают кнопки на компактном экране', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 420);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = ValueNotifier(
+      const AdaCallUiState(active: true, status: AdaCallStatus.listening),
+    );
+    final level = ValueNotifier(0.0);
+    addTearDown(state.dispose);
+    addTearDown(level.dispose);
+    var ended = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdaCallOverlay(
+            state: state,
+            level: level,
+            onMute: () {},
+            onEnd: () => ended++,
+            onRetry: () {},
+            onSwitchToText: () {},
+          ),
+        ),
+      ),
+    );
+
+    final endCall = find.byIcon(Icons.call_end_rounded);
+    final original = tester.getCenter(endCall);
+    final longText = List.filled(50, 'длинная реплика').join(' ');
+    for (final status in [
+      AdaCallStatus.thinking,
+      AdaCallStatus.speaking,
+      AdaCallStatus.error,
+    ]) {
+      state.value = state.value.copyWith(
+        status: status,
+        lastUser: longText,
+        lastAnswer: longText,
+        error: longText,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(tester.getCenter(endCall), original);
+    }
+    await tester.tap(endCall);
+    expect(ended, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('ошибка показывает причину и кнопку повтора', (tester) async {
     final state = ValueNotifier<AdaCallUiState>(
       const AdaCallUiState(

@@ -510,6 +510,8 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
                 "cancel" -> {
+                    pendingSpeechStart = null
+                    pendingSpeechDenied = null
                     speechRecognizer?.cancel()
                     result.success(null)
                 }
@@ -541,6 +543,7 @@ class MainActivity : AudioServiceActivity() {
                     ),
                 )
                 "stopSpeaking" -> {
+                    pendingTtsText = null
                     tts?.stop()
                     result.success(null)
                 }
@@ -1008,7 +1011,9 @@ class MainActivity : AudioServiceActivity() {
                 applyTtsLanguage(pendingTtsLanguage)
                 pendingTtsText?.let { text ->
                     pendingTtsText = null
-                    doTtsSpeak(text)
+                    if (!doTtsSpeak(text)) {
+                        runOnUiThread { ttsChannel?.invokeMethod("onTtsError", null) }
+                    }
                 }
             } else {
                 ttsReady = false
@@ -1037,14 +1042,14 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun doTtsSpeak(text: String): Boolean {
+        val engine = tts ?: return false
         return try {
-            tts?.speak(
+            engine.speak(
                 text,
                 TextToSpeech.QUEUE_FLUSH,
                 null,
                 "ada_${System.currentTimeMillis()}",
-            )
-            true
+            ) == TextToSpeech.SUCCESS
         } catch (t: Throwable) {
             Log.w("AgyshaTts", "speak failed", t)
             false

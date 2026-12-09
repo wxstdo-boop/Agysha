@@ -343,9 +343,8 @@ Future<void> showAiGuideChat(BuildContext context) {
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    // Чат закрывается ТОЛЬКО крестиком в шапке: ни повторный тап по значку
-    // Ады, ни свайп вниз, ни системная «назад» его не сбрасывают (см.
-    // PopScope ниже) — случайные жесты больше не выкидывают из чата.
+    // Случайные тапы по фону не закрывают чат. Назад и свайп за
+    // маркер обрабатывает сам лист, с одной и той же анимацией.
     isDismissible: false,
     enableDrag: false,
     // Затемнение под чатом почти незаметное. Раньше здесь стоял дефолтный
@@ -399,11 +398,6 @@ class _AiChatSheetState extends State<_AiChatSheet>
   /// ничего не перезапускает, иначе лист «дёргался».
   bool _closing = false;
 
-  /// Открыта ли собственная клавиатура Ады. Нужна PopScope: пока она
-  /// открыта, «назад» убирает только панель; когда закрыта — роут
-  /// закрывается сам. `canPop: false` в обоих случаях на части прошивок
-  /// доводил системный жест до Activity, и приложение закрывалось.
-  final ValueNotifier<bool> _keyboardOpen = ValueNotifier<bool>(true);
   late final AnimationController _foldAnim = AnimationController(vsync: this)
     ..addListener(_onFoldTick);
 
@@ -475,6 +469,12 @@ class _AiChatSheetState extends State<_AiChatSheet>
     required Curve curve,
     VoidCallback? onDone,
   }) {
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _fold = target);
+      onDone?.call();
+      return;
+    }
     _foldFrom = _fold;
     _foldTo = target;
     _foldCurve = curve;
@@ -486,6 +486,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
   }
 
   void _onFoldStart(DragStartDetails _) {
+    if (_closing) return;
     _foldAnim.stop();
     _foldDone = null;
     _foldTarget = _fold;
@@ -495,33 +496,20 @@ class _AiChatSheetState extends State<_AiChatSheet>
   }
 
   void _onFoldUpdate(DragUpdateDetails details, double sheetHeight) {
+    if (_closing || !_folding) return;
     // Только цель: видимое значение ведёт пружина в [_onDragTick].
     _foldTarget = (_foldTarget + details.delta.dy).clamp(0.0, sheetHeight);
     _startDragTicker();
   }
 
   void _onFoldEnd(DragEndDetails details, double sheetHeight) {
+    if (_closing || !_folding) return;
     final velocity = details.velocity.pixelsPerSecond.dy;
     _stopDragTicker();
-    // Догоняем палец ровно на отпускании: остаток в пару пикселей пружина
-    // бы отдавала уже во время анимации закрытия и давала ступеньку.
-    setState(() {
-      _fold = _foldTarget;
-      _folding = false;
-    });
-    if (velocity > 620 || _fold > sheetHeight * 0.26) {
-      // Закрытие уже началось: тап по крестику в этот момент не должен
-      // перезапускать складку (она сбросила бы ожидающий pop, и лист
-      // оставался висеть пустым — «задний фон» после закрытия).
-      _closing = true;
-      // Доводим до конца «в стол» и только потом снимаем лист: без
-      // двойного движения (своего и reverse-анимации роута) не видно.
-      _animateFold(
-        sheetHeight,
-        duration: const Duration(milliseconds: 190),
-        curve: Curves.easeInCubic,
-        onDone: _popNow,
-      );
+    // Продолжаем с видимого кадра, а не прыгаем сразу к положению пальца.
+    setState(() => _folding = false);
+    if (velocity > 620 || _foldTarget > sheetHeight * 0.26) {
+      _requestClose(fromDrag: true);
     } else {
       _animateFold(
         0,
@@ -529,6 +517,17 @@ class _AiChatSheetState extends State<_AiChatSheet>
         curve: Curves.easeOutCubic,
       );
     }
+  }
+
+  void _onFoldCancel() {
+    if (_closing || !_folding) return;
+    _stopDragTicker();
+    setState(() => _folding = false);
+    _animateFold(
+      0,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   /// Роут снимаем РОВНО раз. Двойной pop уносил не только лист, но и
@@ -546,17 +545,18 @@ class _AiChatSheetState extends State<_AiChatSheet>
   /// только потом закрывается роут. Так системная кнопка «назад» и
   /// edge-swipe на телефоне дают тот же мягкий уход, что и свайп за маркер,
   /// а не мгновенное исчезновение окна.
-  void _requestClose() {
+  void _requestClose({bool fromDrag = false}) {
     if (_closing || !mounted) return;
     final h = _sheetH > 0 ? _sheetH : 460.0;
     _closing = true;
-    setState(() => _folding = true);
+    _stopDragTicker();
+    setState(() => _folding = false);
     _animateFold(
       h,
-      // Чуть длиннее прежних 190 мс: системный жест читается как намеренный,
-      // и резкое «в стол» на нём выглядело рывком.
-      duration: const Duration(milliseconds: 240),
-      curve: Curves.easeInCubic,
+      duration: fromDrag
+          ? const Duration(milliseconds: 290)
+          : const Duration(milliseconds: 420),
+      curve: fromDrag ? Curves.easeOutCubic : Curves.easeInOutCubic,
       onDone: _popNow,
     );
   }
@@ -565,7 +565,6 @@ class _AiChatSheetState extends State<_AiChatSheet>
   void dispose() {
     _dragTicker.dispose();
     _foldAnim.dispose();
-    _keyboardOpen.dispose();
     super.dispose();
   }
 
@@ -598,115 +597,111 @@ class _AiChatSheetState extends State<_AiChatSheet>
         : (_fold / sheetHeight).clamp(0.0, 1.0);
     if (!_folding && _fold <= 0.5) _sheetH = sheetHeight;
 
-    return ValueListenableBuilder<bool>(
-      valueListenable: _keyboardOpen,
-      builder: (context, keyboardOpen, _) => PopScope(
-        // Пока клавиатура Ады открыта, «назад» убирает только её. Когда
-        // клавиатура закрыта, роут закрывается штатно: `canPop:false` в
-        // обоих состояниях на части прошивок доводил системный жест до
-        // Activity — приложение закрывалось вместо чата.
-        canPop: !keyboardOpen,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          // Сначала клавиатура Ады, потом само окно: «назад» на открытой
-          // клавиатуре не должен смахивать весь чат с перепиской.
-          if (body?.hideKeyboardForBack() ?? false) return;
-          _requestClose();
-        },
-        child: RepaintBoundary(
-          // Отступ следует за IME покадрово (MediaQuery.viewInsets сам
-          // анимирован системой). AnimatedPadding добавлял свою 220 мс
-          // задержку поверх системной — лист догонял клавиатуру и на каждом
-          // кадре отставал: вход в чат с клавиатурой «дёргался».
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + keyboard),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        // На первом «назад» убираем только клавиатуру.
+        if (body?.hideKeyboardForBack() ?? false) return;
+        _requestClose();
+      },
+      child: RepaintBoundary(
+        // Отступ следует за IME покадрово (MediaQuery.viewInsets сам
+        // анимирован системой). AnimatedPadding добавлял свою 220 мс
+        // задержку поверх системной — лист догонял клавиатуру и на каждом
+        // кадре отставал: вход в чат с клавиатурой «дёргался».
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + keyboard),
+          child: ClipRect(
             child: Stack(
               alignment: Alignment.bottomCenter,
               children: [
-                Opacity(
-                  // Ближе к концу складки лист тает: срез не «обрезает» текст.
-                  opacity: (1 - foldProgress * 0.9).clamp(0.0, 1.0),
-                  child: Transform.scale(
-                    scale: 1 - foldProgress * 0.04,
-                    alignment: Alignment.bottomCenter,
-                    child: ClipRRect(
-                      // Закругление со всех 4 сторон (и снизу тоже, чтобы при опускании срезов не было видно)
-                      borderRadius: BorderRadius.circular(32),
-                      // БЕЗ BackdropFilter: размытие фона пересчитывалось на КАЖДОМ
-                      // кадре выезда/ухода листа и было главной причиной «лаг при входе
-                      // и выходе». Почти непрозрачная заливка с тонкой светлой кромкой
-                      // читается тем же «стеклом», но кадр стоит как обычный контейнер.
-                      child: AnimatedContainer(
-                        // Пока палец ведёт маркер, высоту задаём покадрово сами.
-                        duration: _folding || _fold > 0
-                            ? Duration.zero
-                            : const Duration(milliseconds: 260),
-                        curve: Curves.easeOutCubic,
-                        height: foldedHeight,
-                        decoration: BoxDecoration(
-                          // Заметно прозрачнее: сквозь окно видно разметку экрана.
-                          // Без BackdropFilter — кадр стоит как обычный контейнер.
-                          color: theme.scaffoldBackgroundColor.withValues(
-                            alpha: isDark ? 0.80 : 0.88,
+                Transform.translate(
+                  key: const ValueKey('ada_chat_fold_sheet'),
+                  offset: Offset(0, _fold),
+                  child: Opacity(
+                    // Ближе к концу складки лист тает: срез не «обрезает» текст.
+                    opacity: (1 - foldProgress * 0.9).clamp(0.0, 1.0),
+                    child: Transform.scale(
+                      scale: 1 - foldProgress * 0.04,
+                      alignment: Alignment.bottomCenter,
+                      child: ClipRRect(
+                        // Закругление со всех 4 сторон (и снизу тоже, чтобы при опускании срезов не было видно)
+                        borderRadius: BorderRadius.circular(32),
+                        // БЕЗ BackdropFilter: размытие фона пересчитывалось на КАЖДОМ
+                        // кадре выезда/ухода листа и было главной причиной «лаг при входе
+                        // и выходе». Почти непрозрачная заливка с тонкой светлой кромкой
+                        // читается тем же «стеклом», но кадр стоит как обычный контейнер.
+                        child: AnimatedContainer(
+                          // Пока палец ведёт маркер, высоту задаём покадрово сами.
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          height: sheetHeight,
+                          decoration: BoxDecoration(
+                            // Заметно прозрачнее: сквозь окно видно разметку экрана.
+                            // Без BackdropFilter — кадр стоит как обычный контейнер.
+                            color: theme.scaffoldBackgroundColor.withValues(
+                              alpha: isDark ? 0.80 : 0.88,
+                            ),
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                theme.scaffoldBackgroundColor.withValues(
+                                  alpha: isDark ? 0.82 : 0.90,
+                                ),
+                                theme.colorScheme.surfaceContainerLow
+                                    .withValues(alpha: isDark ? 0.76 : 0.88),
+                              ],
+                            ),
+                            border: Border.all(
+                              color: Colors.white.withValues(
+                                alpha: isDark ? 0.12 : 0.35,
+                              ),
+                              width: 1.0,
+                            ),
+                            borderRadius: BorderRadius.circular(32),
                           ),
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              theme.scaffoldBackgroundColor.withValues(
-                                alpha: isDark ? 0.82 : 0.90,
+                          // Отклик на касание: из-под пальца расходится
+                          // полупрозрачная красная капля — «как в теме IT-шника,
+                          // но по-другому»: только круги, без пикселей и скобок.
+                          // Слой лежит ПОВЕРХ содержимого, но касание не
+                          // перехватывает, и обрезается закруглением окна.
+                          child: Stack(
+                            fit: StackFit.passthrough,
+                            children: [
+                              MediaQuery.removeViewInsets(
+                                context: context,
+                                removeBottom: true,
+                                child: ValueListenableBuilder<bool>(
+                                  valueListenable: aiCollapsing,
+                                  builder: (context, collapsing, child) =>
+                                      AnimatedScale(
+                                        // Уходим в пузырь тем же движением, каким он появляется:
+                                        // сжатие к правому нижнему углу + затухание.
+                                        scale: collapsing ? 0.86 : 1.0,
+                                        alignment: Alignment.bottomRight,
+                                        duration: const Duration(
+                                          milliseconds: 260,
+                                        ),
+                                        curve: Curves.easeInCubic,
+                                        child: AnimatedOpacity(
+                                          opacity: collapsing ? 0.0 : 1.0,
+                                          duration: const Duration(
+                                            milliseconds: 200,
+                                          ),
+                                          curve: Curves.easeInCubic,
+                                          child: child,
+                                        ),
+                                      ),
+                                  child: _AiChatBody(key: _bodyKey),
+                                ),
                               ),
-                              theme.colorScheme.surfaceContainerLow.withValues(
-                                alpha: isDark ? 0.76 : 0.88,
-                              ),
+                              // Свой слой Ады: чужие темы (IT-шник, кибер,
+                              // резидент, Новый год) в неё не попадают.
+                              const Positioned.fill(child: AdaTapRipple()),
                             ],
                           ),
-                          border: Border.all(
-                            color: Colors.white.withValues(
-                              alpha: isDark ? 0.12 : 0.35,
-                            ),
-                            width: 1.0,
-                          ),
-                          borderRadius: BorderRadius.circular(32),
-                        ),
-                        // Отклик на касание: из-под пальца расходится
-                        // полупрозрачная красная капля — «как в теме IT-шника,
-                        // но по-другому»: только круги, без пикселей и скобок.
-                        // Слой лежит ПОВЕРХ содержимого, но касание не
-                        // перехватывает, и обрезается закруглением окна.
-                        child: Stack(
-                          fit: StackFit.passthrough,
-                          children: [
-                            MediaQuery.removeViewInsets(
-                              context: context,
-                              removeBottom: true,
-                              child: ValueListenableBuilder<bool>(
-                                valueListenable: aiCollapsing,
-                                builder: (context, collapsing, child) => AnimatedScale(
-                                  // Уходим в пузырь тем же движением, каким он появляется:
-                                  // сжатие к правому нижнему углу + затухание.
-                                  scale: collapsing ? 0.86 : 1.0,
-                                  alignment: Alignment.bottomRight,
-                                  duration: const Duration(milliseconds: 260),
-                                  curve: Curves.easeInCubic,
-                                  child: AnimatedOpacity(
-                                    opacity: collapsing ? 0.0 : 1.0,
-                                    duration: const Duration(milliseconds: 200),
-                                    curve: Curves.easeInCubic,
-                                    child: child,
-                                  ),
-                                ),
-                                child: _AiChatBody(
-                                  key: _bodyKey,
-                                  onKeyboardChanged: (open) =>
-                                      _keyboardOpen.value = open,
-                                ),
-                              ),
-                            ),
-                            // Свой слой Ады: чужие темы (IT-шник, кибер,
-                            // резидент, Новый год) в неё не попадают.
-                            const Positioned.fill(child: AdaTapRipple()),
-                          ],
                         ),
                       ),
                     ),
@@ -714,9 +709,9 @@ class _AiChatSheetState extends State<_AiChatSheet>
                 ),
                 // Зона маркера: тащим вниз — лист складывается; отпустили
                 // выше порога — доезжает до низа и закрывается.
-                if (foldedHeight > 8)
+                if (!_closing && foldedHeight > 8)
                   Positioned(
-                    top: 0,
+                    top: _fold,
                     left: 0,
                     right: 0,
                     child: Align(
@@ -727,6 +722,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
                         onVerticalDragUpdate: (d) =>
                             _onFoldUpdate(d, sheetHeight),
                         onVerticalDragEnd: (d) => _onFoldEnd(d, sheetHeight),
+                        onVerticalDragCancel: _onFoldCancel,
                         child: const SizedBox(width: 190, height: 30),
                       ),
                     ),
@@ -741,11 +737,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
 }
 
 class _AiChatBody extends StatefulWidget {
-  /// Сообщает листу, открыта ли собственная клавиатура: от этого зависит
-  /// обработка системного «назад» (см. PopScope в _AiChatSheet).
-  final ValueChanged<bool>? onKeyboardChanged;
-
-  const _AiChatBody({super.key, this.onKeyboardChanged});
+  const _AiChatBody({super.key});
 
   @override
   State<_AiChatBody> createState() => _AiChatBodyState();
@@ -789,7 +781,10 @@ class _AiChatBodyState extends State<_AiChatBody>
   );
   bool _callActive = false;
   bool _callMuted = false;
-  String? _callPendingText;
+  int _callSession = 0;
+  int _callListenAttempt = 0;
+  bool _callAwaitingTts = false;
+  String? _callRetryText;
   Timer? _callRestartTimer;
   Timer? _callTtsGuard;
   int _callErrorStreak = 0;
@@ -1179,14 +1174,12 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!_keyboardOpen) return;
     Haptics.light();
     setState(() => _keyboardOpen = false);
-    widget.onKeyboardChanged?.call(false);
   }
 
   void _expandKeyboard() {
     Haptics.light();
     if (!_keyboardOpen) {
       setState(() => _keyboardOpen = true);
-      widget.onKeyboardChanged?.call(true);
     }
     _focusInputSoon();
   }
@@ -1859,7 +1852,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   Future<void> _send({
     String? text,
     bool keepUserBubble = false,
-    bool fromCall = false,
+    int? callSession,
   }) async {
     final message = (text ?? _inputCtrl.text).trim();
     if (message.isEmpty || _busy) return;
@@ -1870,7 +1863,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     // Поле чистим, но клавиатуру и фокус НЕ трогаем: кнопка отправки —
     // не ввод, она не должна поднимать или опускать панель. Клавиатуру
     // убирает только само поле или ручка.
-    _inputCtrl.clear();
+    if (callSession == null) _inputCtrl.clear();
     // Горячий стрик: первое сообщение нового дня растит счётчик. Строку
     // вставляем сами тем же кадром, что и сообщение, — без перечитывания
     // истории из файла и без лишних перестроек ленты. Таймаут — страховка
@@ -1935,8 +1928,10 @@ class _AiChatBodyState extends State<_AiChatBody>
       // потом ответ всплывает (его собственная анимация входа).
       _dotsCtrl.stop();
       setState(() => _typingFade = true);
-      await Future.delayed(const Duration(milliseconds: 230));
-      if (!mounted || gen != adaChatGeneration) return;
+      if (callSession == null) {
+        await Future.delayed(const Duration(milliseconds: 230));
+        if (!mounted || gen != adaChatGeneration) return;
+      }
       // Ответ вставляем, ПОКА индикатор ещё сворачивается: он остаётся
       // верхним (i == 0) и гасит высоту, а пузырь растёт снизу из нулевой
       // высоты. Лента не прыгает на высоту индикатора — переход
@@ -1960,7 +1955,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       });
       // Звонок: ответ озвучиваем сразу, не дожидаясь 240-мс эстафеты
       // «печатает… → ответ». Микрофон в это время уже выключен.
-      if (fromCall && _callActive) _handleCallAnswer(finalText);
+      if (_callActive && callSession == _callSession) {
+        _handleCallAnswer(finalText);
+      }
       _scrollToBottom();
       await Future.delayed(const Duration(milliseconds: 240));
       if (!mounted || gen != adaChatGeneration) return;
@@ -1992,7 +1989,10 @@ class _AiChatBodyState extends State<_AiChatBody>
         _errorMsg = _friendlyAiError(e);
         _typingFade = false;
       });
-      if (fromCall && _callActive) _setCallError(_errorMsg);
+      if (_callActive && callSession == _callSession) {
+        _callRetryText = message;
+        _setCallError(_errorMsg);
+      }
       _scrollToBottom();
       // Плашка «ИИ на курорте» остаётся видимой, пока пользователь не
       // нажмёт «обновить» или не отправит новое сообщение: иначе при
@@ -2023,8 +2023,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     Haptics.light();
     // Кнопка звонка не управляет клавиатурой: панель остаётся как была.
     _callActive = true;
+    _callSession++;
     _callMuted = false;
-    _callPendingText = null;
+    _callRetryText = null;
     _callErrorStreak = 0;
     _callUi.value = AdaCallUiState(
       active: true,
@@ -2040,8 +2041,11 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _endCall({bool notify = true}) {
     if (!_callActive) return;
     _callActive = false;
+    _callSession++;
+    _callListenAttempt++;
+    _callAwaitingTts = false;
     _callMuted = false;
-    _callPendingText = null;
+    _callRetryText = null;
     _callErrorStreak = 0;
     _callRestartTimer?.cancel();
     _callRestartTimer = null;
@@ -2058,24 +2062,30 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!_callActive) return;
     Haptics.light();
     _callMuted = !_callMuted;
+    final status = _callUi.value.status;
+    final inTurn =
+        status == AdaCallStatus.thinking || status == AdaCallStatus.speaking;
     if (_callMuted) {
-      _callRestartTimer?.cancel();
-      unawaited(AdaVoiceService.instance.cancel());
-      _callUi.value = _callUi.value.copyWith(
-        muted: true,
-        status: AdaCallStatus.muted,
-        partial: '',
-        error: '',
-      );
-    } else {
-      _callUi.value = _callUi.value.copyWith(
-        muted: false,
-        status: AdaCallStatus.listening,
-        error: '',
-      );
-      unawaited(_startListening());
+      _callListenAttempt++;
+      if (_acceptsSpeech(status)) {
+        unawaited(AdaVoiceService.instance.cancel());
+      }
+      AdaVoiceService.instance.level.value = 0;
+    }
+    _callUi.value = _callUi.value.copyWith(
+      muted: _callMuted,
+      status: inTurn || status == AdaCallStatus.error
+          ? status
+          : (_callMuted ? AdaCallStatus.muted : AdaCallStatus.connecting),
+      partial: '',
+    );
+    if (!_callMuted && !inTurn && status != AdaCallStatus.error) {
+      _restartListeningSoon();
     }
   }
+
+  bool _acceptsSpeech(AdaCallStatus status) =>
+      status == AdaCallStatus.connecting || status == AdaCallStatus.listening;
 
   void _switchCallToText() {
     _endCall();
@@ -2084,11 +2094,18 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   Future<void> _startListening() async {
-    if (!_callActive || _callMuted) return;
+    if (!_callActive || _callMuted || _callAwaitingTts) return;
     _callRestartTimer?.cancel();
-    _setCallStatus(AdaCallStatus.listening);
+    final attempt = ++_callListenAttempt;
+    AdaVoiceService.instance.level.value = 0;
     final ok = await AdaVoiceService.instance.start(languageCode: _lang);
-    if (!mounted || !_callActive || _callMuted) return;
+    if (!mounted ||
+        !_callActive ||
+        _callMuted ||
+        attempt != _callListenAttempt ||
+        !_acceptsSpeech(_callUi.value.status)) {
+      return;
+    }
     if (!ok) {
       _setCallError(
         Translations.t(
@@ -2102,13 +2119,15 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _restartListeningSoon() {
     _callRestartTimer?.cancel();
-    if (!_callActive || _callMuted) return;
-    _callRestartTimer = Timer(const Duration(milliseconds: 450), () {
-      if (!_callActive || _callMuted) return;
-      // Ответ ещё дописывается — вернёмся к микрофону, когда _busy спадёт.
+    if (!_callActive || _callMuted || _callAwaitingTts) return;
+    _callRestartTimer = Timer(const Duration(milliseconds: 260), () {
+      if (!_callActive || _callMuted || _callAwaitingTts) return;
       if (_busy) {
         _restartListeningSoon();
         return;
+      }
+      if (!_acceptsSpeech(_callUi.value.status)) {
+        _setCallStatus(AdaCallStatus.connecting);
       }
       unawaited(_startListening());
     });
@@ -2116,14 +2135,26 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _onSpeechEvent(AdaSpeechEvent event) {
     if (!_callActive) return;
+    if (event.type == AdaSpeechEventType.ttsDone ||
+        event.type == AdaSpeechEventType.ttsError) {
+      _finishCallSpeech();
+      return;
+    }
+    // Запоздалые события распознавателя не должны перебить ответ Ады
+    // или повторно отправить ту же фразу.
+    if (_callMuted || !_acceptsSpeech(_callUi.value.status)) return;
     switch (event.type) {
       case AdaSpeechEventType.ready:
+        _setCallStatus(AdaCallStatus.listening);
       case AdaSpeechEventType.speaking:
         _callErrorStreak = 0;
-        if (!_callMuted) _setCallStatus(AdaCallStatus.listening);
+        _setCallStatus(AdaCallStatus.listening);
       case AdaSpeechEventType.partial:
         _callErrorStreak = 0;
-        if (_callMuted) return;
+        if (_callUi.value.partial == event.text &&
+            _callUi.value.status == AdaCallStatus.listening) {
+          return;
+        }
         _callUi.value = _callUi.value.copyWith(
           status: AdaCallStatus.listening,
           partial: event.text,
@@ -2133,17 +2164,12 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callErrorStreak = 0;
         _onCallFinal(event.text);
       case AdaSpeechEventType.end:
-        break;
+        AdaVoiceService.instance.level.value = 0;
       case AdaSpeechEventType.error:
         _onSpeechError(event.code);
       case AdaSpeechEventType.ttsDone:
-        _callTtsGuard?.cancel();
-        _callTtsGuard = null;
-        _restartListeningSoon();
       case AdaSpeechEventType.ttsError:
-        _callTtsGuard?.cancel();
-        _callTtsGuard = null;
-        _restartListeningSoon();
+        break;
     }
   }
 
@@ -2154,13 +2180,15 @@ class _AiChatBodyState extends State<_AiChatBody>
       _restartListeningSoon();
       return;
     }
+    _callRestartTimer?.cancel();
+    _callRetryText = null;
     _callUi.value = _callUi.value.copyWith(
       status: AdaCallStatus.thinking,
       partial: '',
       lastUser: text,
       error: '',
     );
-    unawaited(_sendFromCall(text));
+    unawaited(_send(text: text, callSession: _callSession));
   }
 
   void _onSpeechError(int code) {
@@ -2207,75 +2235,65 @@ class _AiChatBodyState extends State<_AiChatBody>
     );
   }
 
-  Future<void> _sendFromCall(String text) async {
-    if (!_callActive) return;
-    if (_busy) {
-      _callPendingText = text;
-      return;
-    }
-    _callUi.value = _callUi.value.copyWith(
-      status: AdaCallStatus.thinking,
-      partial: '',
-      lastUser: text,
-      error: '',
-    );
-    await _send(text: text, fromCall: true);
-    if (!_callActive) return;
-    final next = _callPendingText;
-    _callPendingText = null;
-    if (next != null) await _sendFromCall(next);
-  }
-
   void _handleCallAnswer(String answer) {
     if (!_callActive) return;
+    _callAwaitingTts = true;
     _callUi.value = _callUi.value.copyWith(
       status: AdaCallStatus.speaking,
       partial: '',
       lastAnswer: answer,
       error: '',
     );
-    unawaited(_speakCallAnswer(answer));
+    unawaited(_speakCallAnswer(answer, _callSession));
   }
 
-  Future<void> _speakCallAnswer(String text) async {
+  Future<void> _speakCallAnswer(String text, int session) async {
     _callTtsGuard?.cancel();
-    final ok = await AdaVoiceService.instance.speak(text, languageCode: _lang);
-    if (!_callActive) return;
-    if (!ok) {
-      // Синтез недоступен — не заставляем человека ждать тишину.
-      _restartListeningSoon();
-      return;
-    }
-    // Страховка: если движок не пришлёт onDone/onError, микрофон всё равно
-    // вернётся. Длительность зависит от длины ответа.
     final ms = (text.length * 90 + 6000).clamp(8000, 180000).toInt();
-    _callTtsGuard = Timer(Duration(milliseconds: ms), () {
-      if (_callActive && _callUi.value.status == AdaCallStatus.speaking) {
-        _restartListeningSoon();
-      }
+    _callTtsGuard = Timer(Duration(milliseconds: ms), () async {
+      if (session != _callSession || !_callAwaitingTts) return;
+      await AdaVoiceService.instance.stopSpeaking().timeout(
+        const Duration(seconds: 1),
+        onTimeout: () {},
+      );
+      if (session == _callSession) _finishCallSpeech();
     });
+    final ok = await AdaVoiceService.instance.speak(text, languageCode: _lang);
+    if (_callActive && session == _callSession && !ok) _finishCallSpeech();
+  }
+
+  void _finishCallSpeech() {
+    if (!_callActive || !_callAwaitingTts) return;
+    _callAwaitingTts = false;
+    _callTtsGuard?.cancel();
+    _callTtsGuard = null;
+    if (_callMuted) {
+      _setCallStatus(AdaCallStatus.muted);
+    } else {
+      _setCallStatus(AdaCallStatus.connecting);
+      _restartListeningSoon();
+    }
   }
 
   void _retryCall() {
     if (!_callActive || _busy) return;
-    final last = _callUi.value.lastUser;
-    if (last.isNotEmpty) {
-      _callUi.value = _callUi.value.copyWith(
-        status: AdaCallStatus.thinking,
-        error: '',
+    final last = _callRetryText;
+    _callRetryText = null;
+    if (last != null) {
+      _setCallStatus(AdaCallStatus.thinking);
+      unawaited(
+        _send(text: last, callSession: _callSession, keepUserBubble: true),
       );
-      unawaited(_send(text: last, fromCall: true, keepUserBubble: true));
       return;
     }
-    _callUi.value = _callUi.value.copyWith(
-      status: AdaCallStatus.listening,
-      error: '',
-    );
-    unawaited(_startListening());
+    _callErrorStreak = 0;
+    _setCallStatus(_callMuted ? AdaCallStatus.muted : AdaCallStatus.connecting);
+    if (!_callMuted) unawaited(_startListening());
   }
 
   void _setCallStatus(AdaCallStatus status) {
     if (!_callActive) return;
+    if (_callUi.value.status == status && _callUi.value.error.isEmpty) return;
     _callUi.value = _callUi.value.copyWith(status: status, error: '');
   }
 
@@ -2638,7 +2656,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                         // Строка статуса: «Ада отвечает…» — только пока идёт
                         // ответ, и «провайдер · модель» — когда она молчит.
                         // Меняется мягким кросс-фейдом, без скачков высоты.
-                        _AdaStatusLine(
+                        AdaStatusLine(
                           busy: _busy,
                           model: _modelLabel,
                           vip: _modelLabel.trim().toLowerCase().startsWith(
@@ -3307,7 +3325,9 @@ class _AiChatBodyState extends State<_AiChatBody>
           child: ValueListenableBuilder<AdaCallUiState>(
             valueListenable: _callUi,
             builder: (context, call, _) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
+              duration: MotionPrefs.shouldReduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 280),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: call.active
@@ -3339,7 +3359,7 @@ class _AiChatBodyState extends State<_AiChatBody>
 /// модель». Высота фиксирована, поэтому шапка не прыгает при смене строки,
 /// а сама смена идёт кросс-фейдом: без «скачущего статуса», на который
 /// владелец жаловался в прошлых сборках.
-class _AdaStatusLine extends StatelessWidget {
+class AdaStatusLine extends StatelessWidget {
   final bool busy;
   final String model;
   final TextStyle style;
@@ -3347,7 +3367,8 @@ class _AdaStatusLine extends StatelessWidget {
   /// Свой ключ Agnes: VIP-таблетка стоит в одной строке с моделью.
   final bool vip;
 
-  const _AdaStatusLine({
+  const AdaStatusLine({
+    super.key,
     required this.busy,
     required this.model,
     required this.style,
@@ -3389,6 +3410,7 @@ class _AdaStatusLine extends StatelessWidget {
                     : Align(
                         key: ValueKey('$busy|$text'),
                         alignment: Alignment.centerLeft,
+                        widthFactor: 1,
                         child: Text(
                           text,
                           maxLines: 1,
@@ -3402,7 +3424,7 @@ class _AdaStatusLine extends StatelessWidget {
               ),
             ),
           ),
-          if (vip && !busy) ...[const SizedBox(width: 6), const AdaVipBadge()],
+          if (vip && !busy) ...[const SizedBox(width: 4), const AdaVipBadge()],
         ],
       ),
     );

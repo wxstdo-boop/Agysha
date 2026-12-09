@@ -74,12 +74,24 @@ void main() {
 
   test('закрытие жестом не перезапускает складку', () {
     final fold = chat.indexOf('void _onFoldEnd(');
-    expect(fold, greaterThan(-1));
-    final tail = chat.substring(fold, fold + 1400);
+    final cancel = chat.indexOf('void _onFoldCancel(', fold);
+    expect(fold, greaterThanOrEqualTo(0));
+    expect(cancel, greaterThan(fold));
     expect(
-      tail.contains('_closing = true;'),
-      isTrue,
-      reason: 'второй тап по крестику сбрасывал ожидающий pop',
+      chat.substring(fold, cancel),
+      contains('_requestClose(fromDrag: true);'),
     );
+
+    final close = chat.indexOf('void _requestClose(');
+    final dispose = chat.indexOf('void dispose(', close);
+    expect(close, greaterThanOrEqualTo(0));
+    expect(dispose, greaterThan(close));
+    final body = chat.substring(close, dispose);
+    final guard = body.indexOf('if (_closing || !mounted) return;');
+    final mark = body.indexOf('_closing = true;');
+    final animate = body.indexOf('_animateFold(');
+    expect(guard, greaterThanOrEqualTo(0));
+    expect(mark, greaterThan(guard));
+    expect(animate, greaterThan(mark));
   });
 }
