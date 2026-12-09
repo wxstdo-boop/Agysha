@@ -752,10 +752,23 @@ extension _ProfileCards on _ProfileScreenState {
   /// Логотип Agysha в размере глифа: заголовки карточек остаются одной
   /// высоты, а карточка музыки получает своё лицо.
   Widget _agyshaBadge(ThemeData theme) {
-    return AgyshaBunny(
-      size: 20,
-      color: BrandColors.blood,
-      innerColor: BrandColors.blood.withValues(alpha: 0.20),
+    const size = 20.0;
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.asset(
+        'assets/agysha.png',
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        cacheWidth: (size * dpr).round(),
+        filterQuality: FilterQuality.medium,
+        errorBuilder: (_, _, _) => Icon(
+          Icons.music_note_outlined,
+          size: 18,
+          color: theme.colorScheme.primary,
+        ),
+      ),
     );
   }
 

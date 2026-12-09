@@ -90,6 +90,7 @@ const Map<String, String> _ru = {
   'updateNoticeAction': 'Обновить',
   'updateDownloading': 'Скачиваю обновление…',
   'updateAvailableBody': 'Указанная версия: v{v}',
+  'updateUpToDate': 'Обновлений нет — у вас свежая версия.',
   'updateAvailableHint': 'Изменения можно посмотреть в списке изменений.',
   'install': 'Установить',
   'updateInstallBlocked':

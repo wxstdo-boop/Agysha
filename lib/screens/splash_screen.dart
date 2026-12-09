@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import '../widgets/agysha_bunny.dart';
+import '../main.dart' show preDecodedLogo;
 import '../utils/design_tokens.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -442,17 +442,24 @@ class _SplashScreenState extends State<SplashScreen>
                                   ),
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(22),
-                                    // Чистый векторный зайчик вместо
-                                    // растрового логотипа с пятнами: на
-                                    // тёмном и светлом фоне он читается
-                                    // одинаково и не требует декода PNG.
-                                    child: AgyshaBunny(
-                                      size: 74,
-                                      color: BrandColors.blood,
-                                      innerColor: BrandColors.blood.withValues(
-                                        alpha: 0.20,
-                                      ),
-                                    ),
+                                    child: preDecodedLogo != null
+                                        ? RawImage(
+                                            image: preDecodedLogo,
+                                            width: 74,
+                                            height: 74,
+                                            fit: BoxFit.contain,
+                                            filterQuality: FilterQuality.high,
+                                          )
+                                        : Image.asset(
+                                            'assets/agysha.png',
+                                            width: 74,
+                                            height: 74,
+                                            cacheWidth: 512,
+                                            cacheHeight: 512,
+                                            filterQuality: FilterQuality.high,
+                                            isAntiAlias: true,
+                                            fit: BoxFit.contain,
+                                          ),
                                   ),
                                 ),
                               ),

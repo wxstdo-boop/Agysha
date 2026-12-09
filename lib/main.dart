@@ -88,7 +88,6 @@ import 'overlay/launch_intent.dart'
         consumeTaskClosed,
         shouldOpenAdaChatOnLaunch;
 import 'widgets/ada_avatars.dart';
-import 'widgets/agysha_bunny.dart';
 import 'widgets/ai_guide.dart';
 import 'utils/page_transitions.dart';
 import 'utils/snackbar.dart';
@@ -1008,6 +1007,25 @@ void overlayMain() {
   runApp(const AdaOverlayApp());
 }
 
+/// Заранее декодированный логотип сплэша — первый кадр рисуется с ним
+/// мгновенно, без «мигания» и подгрузки картинки в рантайме.
+ui.Image? preDecodedLogo;
+
+/// Декодируем логотип ДО первого кадра: на слабых телефонах Image.asset
+/// не успевает прогрузиться к началу сплэша и картинка мигает.
+Future<void> _predecodeSplashLogo() async {
+  try {
+    final data = await rootBundle.load('assets/agysha.png');
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final frame = await codec.getNextFrame();
+    preDecodedLogo = frame.image;
+    codec.dispose();
+  } catch (error, stack) {
+    // Если декод не удался — сплэш просто покажет Image.asset как раньше.
+    swallow('splash logo predecode', error, stack);
+  }
+}
+
 /// Всё, что обязано быть прочитано до `runApp`.
 class _StartupState {
   const _StartupState({
@@ -1791,10 +1809,13 @@ class _BootBackdrop extends StatelessWidget {
               borderRadius: BorderRadius.circular(22),
               color: Colors.white.withValues(alpha: dark ? 0.10 : 0.92),
             ),
-            child: AgyshaBunny(
-              size: 76,
-              color: BrandColors.blood,
-              innerColor: BrandColors.blood.withValues(alpha: 0.20),
+            child: Image.asset(
+              'assets/agysha.png',
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+              gaplessPlayback: true,
+              cacheWidth: 256,
+              cacheHeight: 256,
             ),
           ),
         ),
@@ -1918,7 +1939,7 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
       }, onError: (Object _, StackTrace _) {}),
     );
     await withinBudgetVoid(
-      startupFuture,
+      Future.wait(<Future<void>>[_predecodeSplashLogo(), startupFuture]),
       const Duration(seconds: 4),
       label: 'startup init',
     );

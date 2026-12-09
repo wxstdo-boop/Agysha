@@ -89,6 +89,7 @@ const Map<String, String> _en = {
   'updateNoticeAction': 'Update',
   'updateDownloading': 'Downloading update…',
   'updateAvailableBody': 'Available version: v{v}',
+  'updateUpToDate': 'You are up to date.',
   'updateAvailableHint': 'You can see the changes in the changelog.',
   'install': 'Install',
   'updateInstallBlocked':

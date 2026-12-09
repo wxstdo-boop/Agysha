@@ -94,6 +94,7 @@ const Map<String, String> _fr = {
   'updateNoticeAction': 'Mettre à jour',
   'updateDownloading': 'Téléchargement de la mise à jour…',
   'updateAvailableBody': 'Version indiquée : v{v}',
+  'updateUpToDate': 'Vous êtes à jour.',
   'updateAvailableHint':
       'Les changements sont visibles dans le journal des modifications.',
   'install': 'Installer',

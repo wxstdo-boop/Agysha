@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Process
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.os.Handler
@@ -2107,6 +2108,17 @@ class MainActivity : AudioServiceActivity() {
             taskClosedAfterDestroy = true
             getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(TASK_CLOSED_KEY, true).apply()
+            // `AudioServiceActivity` держит Flutter-движок в кэше ради музыки
+            // в фоне. После смахивания задачи активность уничтожается, а
+            // движок (и плеер) продолжают жить — приложение выглядело так,
+            // будто его не закрыли. Гасим медиасервис и процесс; будильники
+            // AlarmManager и служба звонка живут отдельно и не страдают.
+            try {
+                stopService(Intent(this, com.ryanheise.audioservice.AudioService::class.java))
+            } catch (_: Throwable) {}
+            Handler(Looper.getMainLooper()).postDelayed({
+                Process.killProcess(Process.myPid())
+            }, 400)
         }
         destroySpeech()
         try {
