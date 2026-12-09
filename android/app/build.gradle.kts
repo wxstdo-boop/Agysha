@@ -8,7 +8,7 @@ plugins {
 
 val keystoreProperties = Properties().apply {
     val f = rootProject.file("key.properties")
-    if (f.exists()) load(f.inputStream())
+    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 android {
@@ -23,17 +23,14 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.wetcorp.agysha"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         // A/B движка отрисовки без правки исходников:
-        //   flutter build apk --release -PenableImpeller=false
-        // (или AGYSHA_IMPELLER=false в окружении). По умолчанию — Impeller.
+        //   AGYSHA_IMPELLER=false flutter build apk --release
+        // По умолчанию включён Impeller.
         //
         // Skia пробовали как обход: на Mali-G57 она оказалась ХУЖЕ (владелец
         // сравнил два APK на одном коде). Значит 11 мс растровки — не цена
@@ -49,16 +46,16 @@ android {
         create("release") {
             keyAlias = keystoreProperties.getProperty("keyAlias", "")
             keyPassword = keystoreProperties.getProperty("keyPassword", "")
-            storeFile = file(keystoreProperties.getProperty("storeFile", ""))
+            storeFile = keystoreProperties.getProperty("storeFile")
+                ?.takeIf { it.isNotBlank() }
+                ?.let { file(it) }
             storePassword = keystoreProperties.getProperty("storePassword", "")
         }
     }
 
     buildTypes {
         release {
-            // Self-signed release keystore generated via keytool.
-            // Replace with a real production keystore before publishing to
-            // Play Store; for FOSS sideload distribution this is fine.
+            // Обновление установленного APK требует той же подписи.
             signingConfig = signingConfigs.getByName("release")
             // R8 минификация: включаем сами (свойство shrink=false в
             // gradle.properties отключает сломанную автоматику Flutter-

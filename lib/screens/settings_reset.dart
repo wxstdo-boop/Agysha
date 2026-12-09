@@ -114,7 +114,7 @@ extension _SettingsReset on _SettingsScreenState {
       return;
     }
     if (!mounted) return;
-    // refreshApp пересоздаёт дерево и уходит на сплэш: контекст настроек
+    // refreshApp заменяет стек на стартовый экран: контекст настроек
     // после этого мёртв, поэтому снекбар показываем через корневой контекст.
     await AgyshaApp.of(context).refreshApp();
     final rootCtx = navigatorKey.currentContext;

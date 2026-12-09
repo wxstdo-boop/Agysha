@@ -83,16 +83,21 @@ void main() {
     return tester.widget<PageView>(pv.first).controller?.page;
   }
 
+  Future<void> tapTasks(WidgetTester tester) {
+    final pill = find.byType(SectionPill).first;
+    final tasks = Translations.tasksOf(tester.element(pill));
+    return tester.tap(
+      find.descendant(of: pill, matching: find.widgetWithText(InkWell, tasks)),
+    );
+  }
+
   testWidgets('тап по «Задачам» пишется в prefs сразу при сворачивании', (
     tester,
   ) async {
     await boot(tester);
     expect(globalPrefs.getInt('last_home_tab'), 1);
 
-    final tasks = Translations.tasksOf(
-      tester.element(find.byType(SectionPill).first),
-    );
-    await tester.tap(find.text(tasks).first);
+    await tapTasks(tester);
     // Один кадр: карусель ещё в пути, пружина не остановилась.
     await tester.pump(const Duration(milliseconds: 32));
     expect(
@@ -116,10 +121,7 @@ void main() {
     tester,
   ) async {
     await boot(tester);
-    final tasks = Translations.tasksOf(
-      tester.element(find.byType(SectionPill).first),
-    );
-    await tester.tap(find.text(tasks).first);
+    await tapTasks(tester);
     await tester.pump(const Duration(milliseconds: 32));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();

@@ -141,6 +141,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// Сколько сейчас разделов (нужно пружине, чтобы не уехать за край).
   int _pagesCount = 4;
+  late bool _rcEnabled;
   // Раздел, на котором PageView УСТАНОВИЛСЯ (после анимации/свайпа).
   // Сброс таблетки в видимое состояние делается только при смене этого
   // значения — не при каждом пересечении границы (иначе «скачки»).
@@ -167,7 +168,8 @@ class _HomeScreenState extends State<HomeScreen>
     // разделе давала PageController(initialPage: 3) на три страницы, и
     // страховка уводила карусель на «Задачи» первым же кадром («кидает на
     // второй раздел»).
-    final maxTab = RealityCheckService().enabled ? 3 : 2;
+    _rcEnabled = RealityCheckService().enabled;
+    final maxTab = _rcEnabled ? 3 : 2;
     final savedTab = (globalPrefs.getInt('last_home_tab') ?? 0).clamp(
       0,
       maxTab,
@@ -248,33 +250,24 @@ class _HomeScreenState extends State<HomeScreen>
   /// помечает соседнюю таблетку грязной и роняет кадр. Состав меняется только
   /// здесь — на старте, при включении и при снятии флага «уезжает».
   void _publishSectionCount() {
-    final count = RealityCheckService().enabled || sectionRcLeaving.value
-        ? 4
-        : 3;
+    final count = _rcEnabled || sectionRcLeaving.value ? 4 : 3;
     if (sectionCount.value != count) sectionCount.value = count;
   }
 
   void _onRcChanged() {
     if (!mounted) return;
     final on = RealityCheckService().enabled;
+    // Сервис сообщает и об изменениях списка. Отъезд вкладки нужен
+    // только при выключении раздела, иначе из «Задач» уедем на соседнюю.
+    if (on == _rcEnabled) return;
+    _rcEnabled = on;
+    _rcLeaveTimer?.cancel();
     if (on) {
       // Включили: раздел появляется в этом же кадре, как остальные
       // вкладки; флаг «уезжает» снимаем на случай гонки.
       if (sectionRcLeaving.value) sectionRcLeaving.value = false;
       _publishSectionCount();
       setState(() {});
-      return;
-    }
-    if (sectionRcLeaving.value) {
-      // Флаг уже поднят: сервис уведомил повторно (загрузка настроек,
-      // повторный тумблер). Раньше здесь стоял `return` — таймер не
-      // перевзводился, и «Проверки» оставались в карусели и в таблетке
-      // навсегда, отжимая подписи влево. Теперь просто перевзводим страховку.
-      _rcLeaveTimer?.cancel();
-      _rcLeaveTimer = Timer(
-        const Duration(milliseconds: 240),
-        _finishRcLeaving,
-      );
       return;
     }
     // Выключили РП, а раздел ещё в карусели. Раньше setState выдёргивал его
@@ -286,17 +279,16 @@ class _HomeScreenState extends State<HomeScreen>
     sectionRcLeaving.value = true;
     _publishSectionCount();
     setState(() {});
-    _rcLeaveTimer?.cancel();
-    // «Проверки» — последняя страница карусели; живая цель после них — «Задачи».
-    final lastAlive = _pagesCount - 2;
+    // «Задачи» остаются последними, даже если состав поменялся до кадра.
+    const tasksIndex = 2;
     final page = _pageController.hasClients
         ? (_pageController.page ?? _currentIndex.value.toDouble())
         : _currentIndex.value.toDouble();
-    final wasOnRc = page > (_pagesCount - 1.5);
-    if (wasOnRc && lastAlive > 0) {
+    final wasOnRc = page > tasksIndex + 0.5 || _currentIndex.value > tasksIndex;
+    if (wasOnRc) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _onTabTap(lastAlive);
+        if (mounted && !_rcEnabled && sectionRcLeaving.value) {
+          _onTabTap(tasksIndex);
         }
       });
     }
@@ -312,7 +304,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// Раздел проверок погас и карусель доехала — убираем его по-настоящему.
   void _finishRcLeaving() {
     if (!mounted) return;
-    if (RealityCheckService().enabled) return;
+    if (_rcEnabled) return;
     if (sectionRcLeaving.value) sectionRcLeaving.value = false;
     _publishSectionCount();
     setState(() {});
@@ -348,6 +340,8 @@ class _HomeScreenState extends State<HomeScreen>
     }
     _pageSpring.stop();
     _tapTarget = null;
+    _tapWatchdog?.cancel();
+    _clearPillJump();
     _dragHold ??= _pageController.position.hold(() {});
     _dragSpring.to(page, maxPage: (_pagesCount - 1).toDouble());
   }
@@ -366,9 +360,7 @@ class _HomeScreenState extends State<HomeScreen>
     sectionDragPage.removeListener(_onSectionDragPage);
     _pageController.removeListener(_onPageScroll);
     _flushTab();
-    _jumpFrom = null;
-    _jumpTo = null;
-    sectionPillJump.value = null;
+    _clearPillJump();
     _pageSpring.dispose();
     _dragSpring.dispose();
     _pageController.dispose();
@@ -528,9 +520,7 @@ class _HomeScreenState extends State<HomeScreen>
     if (jumpTo != null && jumpFrom != null) {
       final span = jumpTo - jumpFrom;
       if (span.abs() < 0.01 || (page - jumpTo).abs() <= 0.002) {
-        _jumpTo = null;
-        _jumpFrom = null;
-        sectionPillJump.value = null;
+        _clearPillJump();
       } else {
         sectionPillJump.value = (
           from: jumpFrom.round(),
@@ -597,6 +587,7 @@ class _HomeScreenState extends State<HomeScreen>
   void _onSpringSettled() {
     _tapTarget = null;
     _tapWatchdog?.cancel();
+    _clearPillJump();
     if (!mounted || !_pageController.hasClients) return;
     final page = _pageController.page;
     if (page == null || !page.isFinite) return;
@@ -612,6 +603,12 @@ class _HomeScreenState extends State<HomeScreen>
       _writeRailOffset(settled);
     });
     _saveTabSoon(settled);
+  }
+
+  void _clearPillJump() {
+    _jumpFrom = null;
+    _jumpTo = null;
+    sectionPillJump.value = null;
   }
 
   /// Высота таблетки на остановившемся разделе. Пишем ТОЛЬКО при реальном
@@ -742,6 +739,7 @@ class _HomeScreenState extends State<HomeScreen>
       _pageSpring.to(index.toDouble(), maxPage: (_pagesCount - 1).toDouble());
       return;
     }
+    _clearPillJump();
     if (distance < 0.01) {
       // При отпускании таблетки у самого края округлённая цель иногда
       // отличалась от PageView на доли страницы. Ранний return оставлял
@@ -863,7 +861,6 @@ class _HomeScreenState extends State<HomeScreen>
       required IconData icon,
       required String tooltip,
       required VoidCallback onTap,
-      VoidCallback? onLongPress,
     }) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
@@ -906,7 +903,6 @@ class _HomeScreenState extends State<HomeScreen>
                   splashColor: cs.primary.withValues(alpha: 0.22),
                   highlightColor: cs.primary.withValues(alpha: 0.16),
                   onTap: onTap,
-                  onLongPress: onLongPress,
                   child: Center(
                     child: Icon(icon, size: 20, color: cs.onSurfaceVariant),
                   ),
@@ -1028,11 +1024,17 @@ class _HomeScreenState extends State<HomeScreen>
                     // четырёх заранее созданных экранов.
                     child: NotificationListener<ScrollNotification>(
                       onNotification: (notification) {
+                        if (notification.depth != 0 ||
+                            notification.metrics.axis != Axis.horizontal) {
+                          return false;
+                        }
                         // Палец повёл разделы — пружина уступает жесту.
                         if (notification is ScrollStartNotification &&
                             notification.dragDetails != null) {
                           _pageSpring.stop();
                           _tapTarget = null;
+                          _tapWatchdog?.cancel();
+                          _clearPillJump();
                         }
                         if (notification is ScrollEndNotification) {
                           return _onPageScrollEnd(notification);

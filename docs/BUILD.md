@@ -6,7 +6,7 @@
 |---|---|
 | Flutter | 3.50.1 (эта версия закреплена в CI) |
 | Dart | 3.12+ (тянется из Flutter) |
-| JDK | 17 или 21 |
+| JDK | 17 (версия CI) |
 | Android SDK | compileSdk **37** |
 | Android device | API 26+ (Android 8.0) |
 
@@ -20,7 +20,7 @@ flutter --version
 ## Зависимости
 
 ```bash
-flutter pub get
+flutter pub get --enforce-lockfile
 ```
 
 Два плагина берутся не из pub, а из локальных форков в `third_party/`:
@@ -94,15 +94,20 @@ keyAlias=...
 storeFile=keystore.jks
 ```
 
-Сам `keystore.jks` тоже в `.gitignore`. Локально он лежит в `android/`.
+При `storeFile=keystore.jks` Gradle читает ключ из
+`android/app/keystore.jks`. Путь к ключу разрешается относительно
+`android/app/`.
 
 ## Проверка качества
 
 ```bash
-flutter analyze    # должно быть "No issues found!"
-flutter test
-flutter_lints 6.0.0 включён через analysis_options.yaml
+flutter analyze
+flutter test --concurrency=1
+python3 tool/docs_sync.py --check
+python3 tool/check_test_sources.py
 ```
+
+Настройки `flutter_lints` подключены в `analysis_options.yaml`.
 
 ## Структура репозитория
 
@@ -117,8 +122,8 @@ tool/          служебные скрипты: скриншоты для ка
 third_party/   локальные форки плагинов
 ```
 
-Мусор в корень не кладём: логи, разовые скрипты, собранные APK и скриншоты
-игнорируются правилами в конце `.gitignore`.
+Для разовых скриптов, логов и снимков используй игнорируемый каталог
+`scratch/` в корне проекта.
 
 ## Если что-то сломалось
 
@@ -126,10 +131,9 @@ third_party/   локальные форки плагинов
 Сбросить кэш Gradle:
 
 ```bash
-cd android
-./gradlew --stop
-rm -rf .gradle ../.dart_tool ../build   # Windows: удалить вручную
-flutter pub get
+(cd android && ./gradlew --stop)
+tool/clean_disk.sh --apply
+flutter pub get --enforce-lockfile
 flutter run
 ```
 

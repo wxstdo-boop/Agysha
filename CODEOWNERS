@@ -1,13 +1,4 @@
 # CODEOWNERS
 
-# По умолчанию — maintainer репозитория.
+# Ревью всех путей закреплено за владельцем репозитория.
 * @wxstdo-boop
-
-# Android-специфичные файлы.
-android/ @wxstdo-boop
-
-# GitHub Actions — maintainer.
-.github/ @wxstdo-boop
-
-# Документация — maintainer.
-docs/ @wxstdo-boop

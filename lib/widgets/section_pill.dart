@@ -294,6 +294,7 @@ class _SectionPillState extends State<SectionPill>
   /// успевает дойти до соседней, и прежний код оставлял раздел прежним —
   /// «на задачах кидает на привычки».
   int _dragDownIndex = 0;
+  double _dragDownX = 0;
 
   /// Идёт ли тяга пальцем по таблетке.
   bool _dragging = false;
@@ -448,7 +449,7 @@ class _SectionPillState extends State<SectionPill>
     _dragNearest = _dragPage.round();
     _dragDownIndex = _trackWidth <= 0
         ? _dragPage.round().clamp(0, count - 1).toInt()
-        : (details.localPosition.dx / _trackWidth * count)
+        : (_dragDownX / _trackWidth * count)
               .floor()
               .clamp(0, count - 1)
               .toInt();
@@ -690,6 +691,7 @@ class _SectionPillState extends State<SectionPill>
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           dragStartBehavior: DragStartBehavior.start,
+          onHorizontalDragDown: (d) => _dragDownX = d.localPosition.dx,
           onHorizontalDragStart: (d) => _dragStart(d, count),
           onHorizontalDragUpdate: (d) => _dragUpdate(d, count),
           onHorizontalDragEnd: (_) => _dragEnd(count),
@@ -1019,6 +1021,7 @@ class _PillLabelState extends State<_PillLabel>
     super.initState();
     sectionRailPage.addListener(_syncGlow);
     sectionDragPage.addListener(_syncGlow);
+    sectionPillJump.addListener(_syncGlow);
   }
 
   @override
@@ -1057,6 +1060,7 @@ class _PillLabelState extends State<_PillLabel>
   void dispose() {
     sectionRailPage.removeListener(_syncGlow);
     sectionDragPage.removeListener(_syncGlow);
+    sectionPillJump.removeListener(_syncGlow);
     _ctrl.dispose();
     super.dispose();
   }

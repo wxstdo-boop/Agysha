@@ -39,6 +39,8 @@ void main() {
   });
 
   test('push: onInstallResult из натива доходит до потока', () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (_) async => null);
     Installer.listen();
     final received = <InstallOutcome>[];
     final sub = Installer.outcomes.listen(received.add);
