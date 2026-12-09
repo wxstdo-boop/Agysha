@@ -197,7 +197,10 @@ void _widgetBackTests() {
     expect(find.byType(InlineKeyboardShelf), findsOneWidget);
     expect(offset(), greaterThan(0));
     expect(tester.takeException(), isNull);
-    await tester.pumpAndSettle();
+    // Повторный «назад» во время складывания не запускает его заново.
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pump(const Duration(milliseconds: 160));
     expect(
       find.byType(InlineKeyboardShelf),
       findsNothing,
