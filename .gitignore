@@ -33,13 +33,13 @@ android/app/*.jks
 # Agysha local build artifacts
 build_logs/
 
-# Служебные каталоги внешних инструментов на машине разработчика.
-# К приложению отношения не имеют — в репозиторий не едут.
+# Локальные данные инструментов разработки.
 .freebuff/
 .workbuddy-ai/
 .agnes/
+/.openhands/
 
-# Локальные worktree'ы и обучающая выборка Ады (см. tools/build_ada_dataset.py)
+# Локальные worktree и данные Ады.
 worktrees/
 data/
 
@@ -52,27 +52,17 @@ android/.kotlin/
 # Служебные файлы Flutter CLI
 .flutter_tool_state
 
-# Agysha локальные черновики: одноразовые скрипты правок, логи прогонов,
-# дампы adb и собранные APK. Лежат в корне и к коду приложения не относятся —
-# в репозиторий не едут. (tools/ и lib/ с живым кодом — НЕ здесь.)
+# Локальные черновики и собранные файлы.
+/scratch/
 /*.apk
-/*.py
-/*.ps1
-/*.txt
-/*.dart
 /*.pid
-/*.jpeg
-/*.jpg
-/.*.ps1
-/.*.txt
 /.tmp_*
 /actionlint
 /actionlint.exe
 
-# Отладочные скриншоты в корне (не для репозитория; уже отслеживаемые файлы не затрагивает).
+# Отладочные скриншоты в корне.
 /agysha_shot*.png
 /screen_*.png
-tools/_*/
 
 # Python-кэш инструментов (tool/measure_strike.py)
 __pycache__/

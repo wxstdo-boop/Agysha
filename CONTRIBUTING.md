@@ -14,23 +14,21 @@
 ## Окружение
 
 ```bash
-flutter pub get
-flutter analyze --no-fatal-infos   # ошибки и предупреждения — да, info нет
+flutter pub get --enforce-lockfile
+flutter analyze
 flutter test --concurrency=1
 flutter run
 ```
 
-`--no-fatal-infos` нужен из-за Flutter 3.50: он объявил
-`package:flutter/material.dart` устаревшим в пользу пакета `material_ui`, и на
-каждый файл приходится info-подсказка. Ошибки и предупреждения по-прежнему
-валят проверку.
+В CI сообщения уровня `info`, предупреждения и ошибки приводят к сбою
+проверки.
 
 Подробности — в [docs/BUILD.md](docs/BUILD.md).
 
 ## Стиль кода
 
-- `flutter_lints ^6.0.0` включён. `flutter analyze` не должен ругаться ни на
-  одну строку (кроме известных info про `material.dart`).
+- `flutter_lints ^6.0.0` включён. `flutter analyze` должен завершаться без
+  замечаний.
 - Комментарии, doc-комментарии и тексты в UI — **по-русски**. В коде уже так,
   не выбивайся.
 - Имена переменных, классов и файлов — по-английски.
@@ -84,7 +82,7 @@ flutter run
 
 ## Проверка перед PR
 
-- [ ] `flutter analyze --no-fatal-infos` — `No issues found!`
+- [ ] `flutter analyze` — `No issues found!`
 - [ ] `flutter test --concurrency=1` — всё зелёное
 - [ ] `python3 tool/docs_sync.py --check` — числа и версии в доках совпадают
 - [ ] `python3 tool/check_test_sources.py` — новых сканов исходника нет

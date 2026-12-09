@@ -26,14 +26,14 @@ ROOT = Path(__file__).resolve().parent.parent
 def read(path: str) -> str:
     # newline="" сохраняет исходные переводы строк; в памяти работаем с \n,
     # иначе `\r` попадёт в конец строки и сломает `$` в шаблонах.
-    return (ROOT / path).read_text(encoding="utf-8", newline="").replace(
-        "\r\n", "\n"
-    )
+    with (ROOT / path).open(encoding="utf-8", newline="") as source:
+        return source.read().replace("\r\n", "\n")
 
 
 def write(path: str, text: str) -> None:
     target = ROOT / path
-    raw = target.read_text(encoding="utf-8", newline="")
+    with target.open(encoding="utf-8", newline="") as source:
+        raw = source.read()
     newline = "\r\n" if "\r\n" in raw else "\n"
     target.write_text(
         text.replace("\n", newline), encoding="utf-8", newline=""
