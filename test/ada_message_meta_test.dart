@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/ada_message_meta.dart';
+import 'package:agysha/widgets/ai_guide.dart';
 
 /// Подписи под ответами Ады: дата отправки только числами и зелёная
 /// VIP-таблетка для своего ключа Agnes.
@@ -16,20 +17,14 @@ void main() {
     );
   }
 
-  test('дата отправки — только числа, год только у старых сообщений', () {
+  test('дата отправки — только числа, полный год всегда', () {
     expect(
-      adaSentDateLabel(
-        DateTime(2026, 12, 6, 16, 12).millisecondsSinceEpoch,
-        now: DateTime(2026, 12, 6),
-      ),
-      '06.12',
+      adaSentDateLabel(DateTime(2026, 12, 6, 16, 12).millisecondsSinceEpoch),
+      '06.12.2026',
     );
     expect(
-      adaSentDateLabel(
-        DateTime(2025, 1, 9).millisecondsSinceEpoch,
-        now: DateTime(2026, 12, 6),
-      ),
-      '09.01.25',
+      adaSentDateLabel(DateTime(2025, 1, 9).millisecondsSinceEpoch),
+      '09.01.2025',
     );
   });
 
@@ -38,12 +33,61 @@ void main() {
       host(
         AdaSentStamp(
           sentAt: DateTime(2026, 12, 6, 16, 12).millisecondsSinceEpoch,
-          now: DateTime(2026, 12, 6),
         ),
       ),
     );
-    expect(find.text('Отправлено 06.12'), findsOneWidget);
+    expect(find.text('Отправлено 06.12.2026'), findsOneWidget);
     expect(find.byIcon(Icons.done_rounded), findsOneWidget);
+  });
+
+  testWidgets('отметка раскрывает высоту без скачка', (tester) async {
+    const receipt = ValueKey('receipt');
+    Widget build(bool visible) => host(
+      AdaReceiptReveal(
+        key: receipt,
+        visible: visible,
+        child: const SizedBox(width: 100, height: 24),
+      ),
+    );
+    final finder = find.byKey(receipt);
+    await tester.pumpWidget(build(false));
+    expect(tester.getSize(finder).height, 0);
+    await tester.pumpWidget(build(true));
+    expect(tester.getSize(finder).height, 0);
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(tester.getSize(finder).height, inExclusiveRange(0, 24));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(finder).height, 24);
+    await tester.pumpWidget(build(false));
+    expect(tester.getSize(finder).height, 24);
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(tester.getSize(finder).height, inExclusiveRange(0, 24));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(finder).height, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('VIP стоит вплотную к модели даже в широкой строке', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        const SizedBox(
+          width: 400,
+          child: AdaStatusLine(
+            busy: false,
+            model: 'Agnes • flash',
+            vip: true,
+            style: TextStyle(),
+          ),
+        ),
+      ),
+    );
+    final gap =
+        tester.getTopLeft(find.byType(AdaVipBadge)).dx -
+        tester.getTopRight(find.text('Agnes • flash')).dx;
+    expect(gap, closeTo(4, 0.5));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('VIP-таблетка зелёная и полупрозрачная', (tester) async {

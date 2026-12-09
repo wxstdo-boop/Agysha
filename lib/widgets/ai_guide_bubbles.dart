@@ -267,7 +267,11 @@ class _MessageBubble extends StatelessWidget {
         ],
       ),
     );
-    if (!animate) return bubble;
+    if (!animate ||
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return bubble;
+    }
     // У обоих отправителей одна спокойная анимация: пузырь проявляется,
     // мягко выезжает снизу и одновременно РАСКРЫВАЕТ ВЫСОТУ. Без последнего
     // лента сдвигалась на высоту новой реплики одним кадром — старые
@@ -283,7 +287,7 @@ class _MessageBubble extends StatelessWidget {
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
       builder: (context, t, child) {
-        final e = Curves.easeOutCubic.transform(t);
+        final e = t;
         // ClipRect + Align(heightFactor) — раскрытие без пересчёта самого
         // пузыря: содержимое уже отрисовано, меняется только окно показа.
         // Лента пересобирается лишь на время входа ОДНОГО нового пузыря
@@ -433,7 +437,7 @@ class _ActionIcon extends StatelessWidget {
 /// Чек «Прочитано» под моим сообщением: плавно появляется, когда Ада
 /// ответила (обработала) сообщение, и показывает время ответа (HH:MM).
 /// У старых сообщений — уже на месте, у новых — мягко всплывает
-/// с лёгкой пружинкой.
+/// с плавным раскрытием высоты.
 class _ReadReceipt extends StatelessWidget {
   final bool read;
 
@@ -482,26 +486,7 @@ class _ReadReceipt extends StatelessWidget {
         ),
       ],
     );
-    // AnimatedSwitcher: на первом построении появляется без анимации
-    // (история), при смене read → плавный fade + scale с пружинкой.
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 380),
-      switchInCurve: Curves.easeOutBack,
-      switchOutCurve: Curves.easeInCubic,
-      transitionBuilder: (child, anim) => FadeTransition(
-        opacity: anim,
-        child: ScaleTransition(
-          scale: Tween<double>(
-            begin: 0.7,
-            end: 1.0,
-          ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutBack)),
-          child: child,
-        ),
-      ),
-      child: read
-          ? KeyedSubtree(key: const ValueKey('receipt_read'), child: receipt)
-          : const SizedBox(key: ValueKey('receipt_none')),
-    );
+    return AdaReceiptReveal(visible: read, child: receipt);
   }
 }
 

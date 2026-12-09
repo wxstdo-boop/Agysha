@@ -1,28 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
+import '../utils/motion_prefs.dart';
 
-/// Дата отправки ответа Ады — только числа, без «сегодня» и названий
-/// месяцев. Текущий год не подписываем: «06.12» читается сразу, а
-/// «06.12.26» остаётся однозначным для старых сообщений.
-String adaSentDateLabel(int ms, {DateTime? now}) {
+/// День, месяц и полный год отправки по локальному времени.
+String adaSentDateLabel(int ms) {
   final sent = DateTime.fromMillisecondsSinceEpoch(ms);
-  final today = now ?? DateTime.now();
   final day = sent.day.toString().padLeft(2, '0');
   final month = sent.month.toString().padLeft(2, '0');
-  if (sent.year == today.year) return '$day.$month';
-  return '$day.$month.${sent.year.toString().substring(2)}';
+  final year = sent.year.toString().padLeft(4, '0');
+  return '$day.$month.$year';
 }
 
-/// Подпись «Отправлено 06.12» над действиями ответа Ады. Тот же тихий
+/// Подпись «Отправлено 06.12.2026» над действиями ответа Ады. Тот же тихий
 /// голос, что у чека «Прочитано» под моим сообщением, только со своей
 /// стороны. Одна галочка — «отправлено», две у «Прочитано» — статус
 /// читается без слов.
 class AdaSentStamp extends StatelessWidget {
   final int sentAt;
-  final DateTime? now;
 
-  const AdaSentStamp({super.key, required this.sentAt, this.now});
+  const AdaSentStamp({super.key, required this.sentAt});
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +33,7 @@ class AdaSentStamp extends StatelessWidget {
         const SizedBox(width: 3),
         Text(
           '${Translations.t('sentReceipt', context, 'Отправлено')} '
-          '${adaSentDateLabel(sentAt, now: now)}',
+          '${adaSentDateLabel(sentAt)}',
           style: TextStyle(
             fontSize: 10.5,
             color: muted,
@@ -46,6 +43,44 @@ class AdaSentStamp extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Меняет прозрачность и высоту вместе, чтобы отметка не толкала ленту
+/// одним кадром. Уже прочитанная история рисуется сразу.
+class AdaReceiptReveal extends StatelessWidget {
+  final bool visible;
+  final Widget child;
+
+  const AdaReceiptReveal({
+    super.key,
+    required this.visible,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return visible ? child : const SizedBox.shrink();
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: visible ? 1.0 : 0.0),
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeInOutCubic,
+      child: child,
+      builder: (context, progress, child) => ClipRect(
+        child: Align(
+          alignment: AlignmentDirectional.topEnd,
+          widthFactor: 1,
+          heightFactor: progress,
+          child: ExcludeSemantics(
+            excluding: !visible || progress == 0,
+            child: Opacity(opacity: progress, child: child),
+          ),
+        ),
+      ),
     );
   }
 }

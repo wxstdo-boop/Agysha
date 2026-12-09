@@ -25,6 +25,22 @@ void main() {
     expect(prompt, contains('обрыв на полуслове'));
   });
 
+  test('Ада не обрезает слова и завершает простые фразы', () {
+    expect(AiGuideService.cleanAnswerText('Приве!'), 'Привет!');
+    expect(AiGuideService.cleanAnswerText('слышу'), 'Слышу.');
+    expect(
+      AiGuideService.cleanAnswerText('Привет, как дела?'),
+      'Привет, как дела?',
+    );
+    final intro = List.filled(8, 'Я остаюсь рядом.').join(' ');
+    final text = '$intro Сегодня будет хороший вечер';
+    expect(AiGuideService.cleanAnswerText(text), '$text.');
+    expect(
+      AiGuideService.cleanAnswerText('Команда: `приве`'),
+      'Команда: `приве`',
+    );
+  });
+
   test('характер уровня Grok: своё мнение, без морализаторства', () {
     final prompt = AiGuideService.systemPrompt('ru');
     expect(prompt, contains('ХАРАКТЕР'));

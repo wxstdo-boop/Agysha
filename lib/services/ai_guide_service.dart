@@ -450,6 +450,8 @@ class AiGuideService {
         'Не смешивай русский с украинским: «очень», а не «дуже»; «привет», '
         'а не «привіт»; «спасибо», а не «дякую». '
         'Не коверкай окончания и не вставляй лишние буквы. '
+        'Не пропускай последние буквы: «Привет!», не «Приве». '
+        'Завершай каждую фразу подходящим знаком: «Слышу.» или «Как дела?». '
         'РЕГИСТР: заглавная буква только в начале фразы и у имён. Внутри '
         'слова и после дефиса — всегда строчная: «что-то», «из-за», '
         '«по-моему», «кто-нибудь», «как-то». Не пиши «Что-То» и «Из-За», не '
@@ -1214,11 +1216,10 @@ class AiGuideService {
     }
     // Архаизмы и канцелярит («ибо», «дабы», «весьма») — в живые слова, затем
     // регистр: без дефисных «что-То» и «из-За».
-    return fixAdaTypos(
-      fixSentenceCase(
-        modernizeRussian(splitGluedWords(_tidyLists(_closeDanglingWord(s)))),
-      ),
+    final cleaned = fixAdaTypos(
+      fixSentenceCase(modernizeRussian(splitGluedWords(_tidyLists(s)))),
     );
+    return _finishPlainRussianReply(cleaned);
   }
 
   /// Приводит списки к одному аккуратному виду: «-», «*», «•» и «1)»
@@ -1275,26 +1276,26 @@ class AiGuideService {
     return out.join('\n').trim();
   }
 
-  /// Провайдер может оборвать ответ по лимиту токенов. Раньше здесь
-  /// отрезались «хвосты»: последнее слово или всё после последней точки,
-  /// если она стояла во второй половине текста. Владелец читал это как
-  /// «пишет не до конца» — половина ответа пропадала. Теперь текст НЕ
-  /// режется: максимум добавляем многоточие, если он оборван.
-  static String _closeDanglingWord(String input) {
-    var s = input.trimRight();
-    if (s.length < 120) return s;
-    if (RegExp(r'[.!?…:;»)"\]]$').hasMatch(s)) return s;
-    // Оборванное на полуслове окончание («…ключевой моме») выглядело как
-    // «ИИ режет слова». Срезаем последний недописанный токен и ставим
-    // многоточие: лучше короткий чистый хвост, чем половина слова.
-    final tail = RegExp(r'(\s+)(\S+)$').firstMatch(s);
-    if (tail != null) {
-      final last = tail.group(2)!;
-      if (RegExp(r'[\p{L}\p{N}]$', unicode: true).hasMatch(last)) {
-        s = s.substring(0, tail.start).trimRight();
-      }
+  /// Сохраняем полное последнее слово, даже если провайдер не поставил
+  /// точку. Правим только обычную русскую прозу без разметки.
+  static String _finishPlainRussianReply(String text) {
+    if (!RegExp(r'^[А-ЯЁа-яё][А-ЯЁа-яё ,.!?…—–-]*$').hasMatch(text) ||
+        text.contains('\n')) {
+      return text;
     }
-    return '$s…';
+    final reply = text.replaceFirst(
+      RegExp(r'^Приве(?=$|[ ,.!?…—–-])'),
+      'Привет',
+    );
+    if (!RegExp(r'[А-ЯЁа-яё]$').hasMatch(reply)) return reply;
+    final lastSentence = reply.split(RegExp(r'[.!?…] +')).last;
+    if (RegExp(
+      r'^(?:как|что|где|когда|почему|зачем|кто|сколько|какой|какая|какие)(?: |$)',
+      caseSensitive: false,
+    ).hasMatch(lastSentence)) {
+      return reply;
+    }
+    return '$reply.';
   }
 
   /// Ответ почти целиком на латинице (английский) — мелкие модели
