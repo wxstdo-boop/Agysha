@@ -4,24 +4,24 @@ Requires Pillow. Run from any directory.
 """
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageOps
 
 ROOT = Path(__file__).absolute().parent.parent
 SOURCE = ROOT / "design/brand/agysha-clay.png"
 RES = ROOT / "android/app/src/main/res"
-SIZE = 1024
+SIZE = 1254
 BACKGROUND = (0, 0, 0, 255)
 
 
 def raster_layers():
     with Image.open(SOURCE) as image:
-        full = image.convert("RGBA").resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+        full = ImageOps.grayscale(image).resize((SIZE, SIZE), Image.Resampling.LANCZOS).convert("RGBA")
     # The white object is separated by luma from its dark ground. Keep an
     # anti-aliased edge so the Android mask and themed icon are not jagged.
     def white_clay_alpha(luma):
         return min(255, max(0, round((luma - 53) * 255 / 45)))
 
-    alpha = full.convert("L").point(white_clay_alpha)
+    alpha = full.convert("L").point(white_clay_alpha).filter(ImageFilter.GaussianBlur(0.42))
     mark = full.copy()
     mark.putalpha(alpha)
     mono = Image.new("RGBA", full.size, "#ffffff")
@@ -33,12 +33,18 @@ def tile(mark, shape="square"):
     image = Image.new("RGBA", (SIZE, SIZE), BACKGROUND)
     image.alpha_composite(mark)
     if shape != "square":
-        alpha = Image.new("L", image.size)
-        draw = ImageDraw.Draw(alpha)
+        # Supersample the coverage of the rounded edge; resample the art
+        # independently so the pressed shapes in the dark backdrop stay crisp.
+        scale = 4
+        side = SIZE * scale
+        high_res_alpha = Image.new("L", (side, side))
+        draw = ImageDraw.Draw(high_res_alpha)
+        box = (0, 0, side - 1, side - 1)
         if shape == "round":
-            draw.ellipse((0, 0, SIZE - 1, SIZE - 1), fill=255)
+            draw.ellipse(box, fill=255)
         else:
-            draw.rounded_rectangle((0, 0, SIZE - 1, SIZE - 1), radius=220, fill=255)
+            draw.rounded_rectangle(box, radius=round(side * 0.215), fill=255)
+        alpha = high_res_alpha.resize(image.size, Image.Resampling.LANCZOS)
         image.putalpha(ImageChops.multiply(alpha, image.getchannel("A")))
     return image
 

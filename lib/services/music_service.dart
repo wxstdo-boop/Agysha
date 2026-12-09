@@ -614,7 +614,7 @@ class MusicService extends ChangeNotifier {
     if (cached != null) return cached;
     try {
       final dir = await getApplicationSupportDirectory();
-      final file = File('${dir.path}/notification_art_v9.png');
+      final file = File('${dir.path}/notification_art_v10.png');
       if (!await file.exists() || await file.length() == 0) {
         final data = await rootBundle.load('assets/agysha_art.png');
         await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
