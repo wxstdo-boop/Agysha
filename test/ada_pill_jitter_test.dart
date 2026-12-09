@@ -118,15 +118,20 @@ void main() {
     await tester.tapAt(tester.getCenter(pillLabel(labels[1])));
     await pumpFrames(tester, 60);
 
+    final tasks = find.descendant(
+      of: find.byType(SectionPill),
+      matching: find.widgetWithText(InkWell, labels[2]),
+    );
+    final cell = tester.getRect(tasks);
     final gesture = await tester.startGesture(
-      tester.getCenter(pillLabel(labels[2])),
+      Offset(cell.left + 4, cell.center.dy),
     );
     await tester.pump(const Duration(milliseconds: 16));
     // Больше touch-slop (горизонтальный распознаватель забирает жест), но
     // меньше порога тяги (20 px): экран двигать не начали.
-    await gesture.moveBy(const Offset(22, 0));
+    await gesture.moveBy(const Offset(-22, 0));
     await tester.pump(const Duration(milliseconds: 16));
-    await gesture.moveBy(const Offset(5, 1));
+    await gesture.moveBy(const Offset(-5, 1));
     await tester.pump(const Duration(milliseconds: 16));
     await gesture.up();
     await pumpFrames(tester, 80);

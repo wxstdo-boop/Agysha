@@ -59,58 +59,26 @@ Keramika format` в `test/json_file_test.dart`.
 - `_AlarmBootHost` читает будильник с таймаутом 5 с: пустой `Scaffold` —
   это и есть «пустой экран вместо сплэша» при старте по будильнику.
 
-## Linux dev sandbox (agent environment)
+## Работа в облачной среде Linux
 
-No Flutter and no Android SDK are preinstalled, and the sandbox can be wiped
-mid-session. Recipe that works here (pin the version — the project needs
-Dart >= 3.12, so 3.35.x is too old). Install the SDK under `/workspace`, NOT
-under the home directory: a mid-session sandbox wipe clears `/home` and `/tmp`
-but keeps `/workspace`, so a `/workspace` SDK survives and only needs
-`export PATH` again:
+Версия Flutter закреплена в `.github/workflows/ci.yml`. SDK и общие кэши
+держи в `/workspace`, чтобы они переживали перезапуск окружения. Команды
+проверки собраны в [docs/BUILD.md](docs/BUILD.md). Для APK нужны Android SDK
+и JDK, а для подписанного релиза — ключ владельца.
 
-```
-mkdir -p /workspace/sdk_tmp && cd /workspace/sdk_tmp
-curl -sL -o f.tar.xz https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.1-stable.tar.xz
-tar xf f.tar.xz && rm f.tar.xz
-export PATH="/workspace/sdk_tmp/flutter/bin:$PATH"
-git config --global --add safe.directory /workspace/sdk_tmp/flutter
-```
-
-Then `flutter pub get && flutter analyze && flutter test`. Android SDK/Java are
-absent, so `flutter build apk` cannot run here — releases come from CI only.
-
-Note: a mid-session wipe can clear `/tmp` while the shell keeps running, so a
-`/tmp` file written by one command may be gone by the next. Keep scratch files
-under `/workspace` (e.g. `/workspace/project/.tmp_x`) and delete them when done.
-Also: a single shell command that is too long can get silently truncated — for
-long lists (icons, seed data) write a small script file and run it instead.
-
-Visual checks without a device: render widgets to PNG in a widget test via
-`RenderRepaintBoundary.toImage` + `ImageByteFormat.png`, write to `/tmp`, then
-inspect with Pillow (a plain `flutter test` works; screenshots are not needed).
-Note `flutter test` needs a mocked `path_provider` channel and
-`SharedPreferences.setMockInitialValues` before `initPrefs()` — copy the setup
-from `test/section_pill_transition_test.dart`.
-
-Грабля визуальных проверок: `testWidgets` крутит тело теста в fake-async зоне,
-поэтому РЕАЛЬНЫЙ I/O там виснет — `Directory.systemTemp.createTemp()` и любой
-`await` по файловой системе не завершаются, тест уходит в `flutter test`
-таймаут. Для рендера подставь в мок `path_provider` готовый путь (`/tmp`),
-а PNG пиши синхронным `File(...).writeAsBytesSync`. Полноэкранные сплэш-тесты
-с `pumpAndSettle()` тоже виснут — анимации там бесконечные (`repeat()`),
-крути время дискретными `pump(Duration)`.
+В `testWidgets` реальный файловый I/O запускай через `tester.runAsync` или
+готовь данные в `setUp`. Пример моков `path_provider` и настроек есть в
+`test/section_pill_transition_test.dart`. Для рендера в PNG используй
+`RenderRepaintBoundary.toImage`, как в `tool/screenshots/render_screenshots.dart`.
+В сплэш-тестах продвигай время вызовами `pump(Duration)`, поскольку
+`pumpAndSettle()` ждёт окончания и бесконечных анимаций.
 
 ## Диск рабочего окружения
 
-Облачный диск — 10 ГБ на всё, и `flutter build`/`flutter test` оставляют в
-каждом worktree по 200–700 МБ. За несколько дней работы диск заполняется под
-ноль, и следующая сборка падает уже не на коде, а на нехватке места. Поэтому
-`tool/clean_disk.sh` показывает, сколько занимают `build/`, `.dart_tool/`,
-`.gradle/` и `/tmp/flutter_tools.*` (около 2,4 ГБ на типичном дне), а
-`tool/clean_disk.sh --apply` их удаляет: всё это восстанавливается само.
-Не трогаем `.git`, исходники, `../backups` и `~/.pub-cache`. Перед тем как
-оставить worktree «на потом», прогоняем `--apply` — иначе завтра не хватит
-места на сборку.
+`flutter build` и `flutter test` могут оставлять сотни мегабайт в каждой
+рабочей копии. `tool/clean_disk.sh` показывает объём её кэшей Flutter и
+Gradle. Перед тем как отложить рабочую копию, запусти скрипт с `--apply`
+из неё. Общий кэш пакетов позволяет восстановить зависимости.
 
 ## Версии пакетов и build-system
 
@@ -611,7 +579,7 @@ MediaStore-канал `saveToDownloads` на канале `alarm_payload`), ли
   `python3 tool/docs_sync.py --write`. Расходились уже трижды
   (199→234→245→424 тестов, 33→39→42→75 файла, 49→56→65 компонентов), поэтому
   проверка машинная, а не «не забыть».
-  Цифры: тестов объявлено 1186, файлов тестов 225, файлов в lib/screens 55, в lib/services 60, в lib/widgets 89.
+  Цифры: тестов объявлено 1188, файлов тестов 226, файлов в lib/screens 55, в lib/services 60, в lib/widgets 89.
 
 - **Два списка изменений, один экран.** `ChangelogScreen(detailed:)`:
   `false` (настройки, «Что нового» для обычного человека) прогоняет релизы
@@ -2062,8 +2030,7 @@ AGENTS.md читается в начале каждой беседы, поэто
 Рабочая папка живёт на 10 ГБ. Скрипт убирает мусор, не трогая сборку:
 - `tool/disk_guard.sh` — разовая уборка при занятости ≥ 85% (`DISK_GUARD_PERCENT`);
 - `--force` — убрать сразу; `--watch` — тихая проверка раз в 10 минут.
-- Чистит `build/test_cache`, `build/unit_test_assets`, `/tmp/flutter_tools.*`,
-  старые `/tmp/agysha_*.log` и профили chromium; лог — `/tmp/agysha_disk_guard.log`.
+- Чистит `build/test_cache` и `build/unit_test_assets` текущей рабочей копии.
 - Пока идёт `flutter test/build` или Gradle, уборка откладывается.
 - `.gradle`, `.pub-cache` и SDK скрипт НЕ удаляет: они нужны локальным сборкам.
 

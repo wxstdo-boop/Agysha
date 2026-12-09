@@ -265,18 +265,13 @@ extension _SettingsTransfer on _SettingsScreenState {
       } else {
         stopAutoExport();
       }
-      // refreshApp() пересоздаёт всё дерево (новый UniqueKey) и уходит на
-      // сплэш — контекст настроек после этого мёртв, а OverlayEntry снекбара
-      // был бы уничтожен вместе со старым деревом ДО появления. Поэтому
-      // снекбар «Настройки импортированы» показываем через корневой
-      // navigatorKey уже ПОСЛЕ пересоздания — он плавно выезжает и плавно
-      // уходит на новом дереве.
+      // refreshApp заменяет стек на PIN или сплэш. Сообщение показываем
+      // через корневой navigatorKey, поскольку маршрут настроек закрывается.
       if (!mounted) return;
       await AgyshaApp.of(context).refreshApp();
       final rootCtx = navigatorKey.currentContext;
       if (rootCtx != null && rootCtx.mounted) {
-        // Небольшая пауза: новый Overlay успевает построиться после
-        // пересоздания дерева, и снекбар появляется на нём плавно.
+        // Даём стартовому маршруту появиться до сообщения.
         await Future<void>.delayed(const Duration(milliseconds: 250));
         if (rootCtx.mounted) {
           showBeautifulSnackBar(

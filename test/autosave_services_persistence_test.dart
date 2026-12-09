@@ -12,6 +12,8 @@ import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/nutrition_service.dart';
 import 'package:agysha/services/task_service.dart';
 
+import 'source_scope.dart';
+
 /// Автосохранение пишет все разделы, а не только привычки: правка задачи и
 /// будильника обязана дойти до диска без кнопки «Сохранить» и пережить
 /// перечитывание. Второй тест — регресс на потерю правки, когда файл успел
@@ -139,9 +141,13 @@ void main() {
   });
 
   test('питание читается до старта автосохранения', () async {
-    final source = File('lib/main.dart').readAsStringSync();
-    final load = source.indexOf('NutritionService().load()');
-    final start = source.indexOf('startAutoSave()');
+    final source = readLibrary('lib/main.dart');
+    final startup = source.substring(
+      source.indexOf('Future<void> _loadStartupData()'),
+      source.indexOf('Future<String?> _readAlarmBootPayload()'),
+    );
+    final load = startup.indexOf('NutritionService().load()');
+    final start = startup.indexOf('startAutoSave()');
     expect(load, greaterThan(0), reason: 'старт должен читать питание');
     expect(
       load,

@@ -1,60 +1,58 @@
 #!/usr/bin/env bash
-# Чистка рабочих каталогов вокруг репозитория.
-#
-# Зачем: облачный диск маленький (10 ГБ на всё), а `flutter build` и
-# `flutter test` оставляют в каждом worktree по 200–700 МБ. За неделю работы
-# диск забивается под ноль, и следующие сборки падают на нехватке места.
-#
-# Что удаляется (всё восстанавливается само):
-#   build/, .dart_tool/, .gradle/ в каталоге репозитория и в соседних worktree;
-#   /tmp/flutter_tools.* — временные каталоги тулчейна.
-#
-# Что НЕ удаляется никогда:
-#   .git, исходники, бэкапы (../backups), ~/.pub-cache, /tmp/lemon_* —
-#   это либо данные, либо кеш, который дешевле оставить, чем качать заново.
-#
-# Использование:
-#   tool/clean_disk.sh           показать, что занимает место
-#   tool/clean_disk.sh --apply   удалить перечисленное выше
+# По умолчанию показывает размер воспроизводимых кэшей этого checkout.
+# --apply удаляет их, --test-cache ограничивает уборку кэшем тестов.
 set -euo pipefail
 
 apply=0
-[ "${1:-}" = "--apply" ] && apply=1
+test_cache_only=0
+for arg in "$@"; do
+  case "$arg" in
+    --apply) apply=1 ;;
+    --test-cache) test_cache_only=1 ;;
+    *)
+      printf 'Использование: %s [--apply] [--test-cache]\n' "$0" >&2
+      exit 2
+      ;;
+  esac
+done
 
-root="$(cd "$(dirname "$0")/.." && pwd)"
-parent="$(dirname "$root")"
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+if [[ $test_cache_only -eq 1 ]]; then
+  cache_paths=(build/test_cache build/unit_test_assets)
+else
+  cache_paths=(build .dart_tool .gradle android/.gradle android/.kotlin)
+fi
 
 targets=()
-for dir in "$root" "$parent"/*/; do
-  for name in build .dart_tool .gradle; do
-    [ -d "$dir/$name" ] && targets+=("$dir/$name")
-  done
-done
-for dir in /tmp/flutter_tools.*; do
-  [ -d "$dir" ] && targets+=("$dir")
-done
-
-if [ ${#targets[@]} -eq 0 ]; then
-  echo "Чистить нечего."
-  exit 0
-fi
-
 total=0
-for t in "${targets[@]}"; do
-  size=$(du -sm "$t" 2>/dev/null | cut -f1)
-  total=$((total + size))
-  printf '%6s МБ  %s\n' "$size" "$t"
+for path in "${cache_paths[@]}"; do
+  target="$root/$path"
+  # Кэш может быть перенесён на другой диск через симлинк.
+  if [[ -d "$target" && ! -L "$target" && ! -L "$(dirname "$target")" ]]; then
+    size=$(du -sm -- "$target" | cut -f1)
+    targets+=("$target")
+    total=$((total + size))
+    printf '%6s МБ  %s\n' "$size" "$target"
+  fi
 done
-echo "----"
-echo "Всего: ${total} МБ"
 
-if [ "$apply" -eq 0 ]; then
-  echo "Это только отчёт. Удалить: tool/clean_disk.sh --apply"
+if [[ ${#targets[@]} -eq 0 ]]; then
+  echo "Кэшей для уборки нет."
   exit 0
 fi
 
-for t in "${targets[@]}"; do
-  rm -rf "$t"
-done
-echo "Удалено ${total} МБ. Свободно:"
+printf 'Всего: %s МБ\n' "$total"
+if [[ $apply -eq 0 ]]; then
+  echo "Это только отчёт. Для уборки передайте --apply."
+  exit 0
+fi
+
+# Flutter под Linux запускается как dartvm flutter_tools.snapshot.
+if pgrep -f 'flutter_tools\.snapshot (test|build|run)([[:space:]]|$)|flutter_tester|GradleWrapperMain' >/dev/null; then
+  echo "Уборка пропущена: выполняется тест, сборка или запуск приложения."
+  exit 0
+fi
+
+rm -rf -- "${targets[@]}"
+printf 'Удалено кэшей на %s МБ. Свободное место:\n' "$total"
 df -h "$root" | tail -1

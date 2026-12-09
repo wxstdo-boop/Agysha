@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'source_scope.dart';
+
 /// Регресс-тест на самообновление и на профиль возможностей установки APK.
 ///
 /// История вердиктов Play Protect:
@@ -160,7 +162,7 @@ void main() {
           'notImplemented, и битый APK залипал навсегда',
     );
 
-    final main = File('lib/main.dart').readAsStringSync();
+    final main = readLibrary('lib/main.dart');
     // dart format переносит вызов по строкам, поэтому сверяем имена, а не
     // одну длинную строку.
     expect(

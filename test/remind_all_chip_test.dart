@@ -35,18 +35,15 @@ void main() {
               ? tmpDir.path
               : null,
         );
-    final svc = HabitService();
-    await svc.debugClear();
-    await svc.load();
-    await svc.add(
-      Habit(
-        id: 'h1',
-        name: 'Пить воду',
-        iconCodePoint: 57690,
-        activeDays: const [1, 2, 3, 4, 5, 6, 7],
-        reminderTime: reminder,
-      ),
+    final habit = Habit(
+      id: 'h1',
+      name: 'Пить воду',
+      iconCodePoint: 57690,
+      activeDays: const [1, 2, 3, 4, 5, 6, 7],
+      reminderTime: reminder,
     );
+    await JsonFile.write('habits', habitsToJson([habit]));
+    await HabitService().load();
   }
 
   Future<void> shutdown() async {
