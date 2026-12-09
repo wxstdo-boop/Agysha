@@ -3,6 +3,79 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('быстрая смена RU, EN и символов не оставляет старые ряды', (
+    tester,
+  ) async {
+    final typed = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              child: InlineKeyboard(
+                onChar: typed.add,
+                onBackspace: () {},
+                onSpace: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final panel = find.byType(InlineKeyboard);
+    final bounds = tester.getRect(panel);
+    final layout = tester.getCenter(find.text('EN'));
+    double layoutAlpha(String badge) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.text(badge),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+
+    await tester.tapAt(layout);
+    await tester.pump();
+    expect(find.text('й'), findsNothing);
+    expect(find.text('q'), findsOneWidget);
+    final shift = find.byIcon(Icons.keyboard_capslock_outlined);
+    expect(shift, findsOneWidget);
+    expect(tester.getCenter(shift).dy, tester.getCenter(find.text('z')).dy);
+    final q = tester.getCenter(find.text('q'));
+    await tester.tap(shift);
+    await tester.pump();
+    await tester.tapAt(q);
+    await tester.tapAt(q);
+    expect(typed, ['Q', 'q']);
+
+    await tester.pump(const Duration(milliseconds: 16));
+    final before = layoutAlpha('!#');
+    expect(before, inExclusiveRange(0.76, 1));
+    await tester.tapAt(layout);
+    await tester.pump();
+    expect(layoutAlpha('RU'), closeTo(before, 0.001));
+    expect(find.text('q'), findsNothing);
+    expect(find.text('№'), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_capslock), findsNothing);
+    expect(shift, findsNothing);
+    expect(tester.getRect(panel), bounds);
+    await tester.tap(find.text('№'));
+    expect(typed, ['Q', 'q', '№']);
+
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.tapAt(layout);
+    await tester.pump();
+    expect(find.text('№'), findsNothing);
+    expect(find.text('й'), findsOneWidget);
+    expect(shift, findsOneWidget);
+    expect(tester.getRect(panel), bounds);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('клавиатура восстанавливает фон при быстром повторном открытии', (
     tester,
   ) async {

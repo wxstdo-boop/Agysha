@@ -89,6 +89,16 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     curve: Curves.easeInOutSine,
   );
 
+  late final AnimationController _layoutAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 150),
+    value: 1,
+  );
+  late final Animation<double> _layoutInk = Tween<double>(
+    begin: 0.76,
+    end: 1,
+  ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(_layoutAnim);
+
   /// Сколько панель уехала вниз за ручку. Пока палец ведёт ручку, панель
   /// идёт за ним кадр в кадр; отпустил — доезжает либо обратно, либо вниз.
   double _drag = 0;
@@ -146,6 +156,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   @override
   void dispose() {
     _caseAnim.dispose();
+    _layoutAnim.dispose();
     _settleAnim.dispose();
     super.dispose();
   }
@@ -363,41 +374,12 @@ class _InlineKeyboardState extends State<InlineKeyboard>
               ),
             _row(theme, _digits, widget.keyHeight),
             const SizedBox(height: 6),
-            // Смена раскладки — чистый кросс-фейд БЕЗ сдвига. Раньше новые
-            // буквы въезжали снизу, а старые уезжали: полкадра на экране жили
-            // два ряда со смещением, и набор читался как «буквы дёргаются и
-            // смещаются». Теперь буквы меняются на месте: положение каждой
-            // клавиши одинаково в обеих раскладках, двигаться нечему.
-            // Высота полки раскладок ЗАФИКСИРОВАНА. Ряды у букв и у символов
-            // чуть разной высоты, и панель при переключении подрастала и
-            // поджималась — вместе с ней подъезжало и всё окно листа
-            // (владелец: «на знаках клавиатуру окно смещает»). Фиксированная
-            // высота убирает сам источник смещения: переключение теперь
-            // кросс-фейд на месте, панель не меняет размер ни на пиксель.
+            // Держим один набор клавиш и фиксированную высоту. Если
+            // кросс-фейдить целые ряды, их полупрозрачные фоны наслаиваются
+            // при быстрой смене; проявляем только надписи новых клавиш.
             SizedBox(
               height: 3 * (widget.keyHeight + 2) + 16,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 210),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.center,
-                  children: [...previous, ?current],
-                ),
-                // Кросс-фейд с еле заметным «дыханием» масштаба: буквы
-                // проявляются на месте, но не выглядят плоской подменой кадра.
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.985, end: 1).animate(
-                      CurvedAnimation(
-                        parent: animation,
-                        curve: Curves.easeOutCubic,
-                      ),
-                    ),
-                    child: child,
-                  ),
-                ),
+              child: Center(
                 child: Column(
                   key: ValueKey(_layout),
                   mainAxisSize: MainAxisSize.min,
@@ -413,6 +395,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                   child: _Key(
                     theme: theme,
                     label: _layout.badge,
+                    labelInk: _layoutInk,
                     height: widget.keyHeight,
                     onTap: _cycleLayout,
                   ),
@@ -494,24 +477,25 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   /// рядов, поэтому высота панели при переключении не прыгает.
   List<Widget> _layoutRows(ThemeData theme) {
     final height = widget.keyHeight;
+    final ink = _layoutInk;
     const gap = SizedBox(height: 6);
     switch (_layout) {
       case _KeyboardLayout.ru:
         return [
-          _row(theme, _row1, height),
+          _row(theme, _row1, height, ink: ink),
           gap,
-          _row(theme, _row2, height),
+          _row(theme, _row2, height, ink: ink),
           gap,
           // В нижнем ряду букв — РЕГИСТР. «Стереть» на панели ОДИН (в нижней
           // строке): второй возврат рядом с буквами читался ошибкой раскладки,
           // а заглавную букву набрать было нельзя вообще.
-          _row(theme, _row3, height, leadingShift: true),
+          _row(theme, _row3, height, leadingShift: true, ink: ink),
         ];
       case _KeyboardLayout.en:
         return [
-          _row(theme, _en1, height),
+          _row(theme, _en1, height, ink: ink),
           gap,
-          _row(theme, _en2, height, leadingShift: true),
+          _row(theme, _en2, height, ink: ink),
           gap,
           _row(
             theme,
@@ -519,15 +503,16 @@ class _InlineKeyboardState extends State<InlineKeyboard>
             height,
             leadingShift: true,
             trailingBackspace: true,
+            ink: ink,
           ),
         ];
       case _KeyboardLayout.symbols:
         return [
-          _row(theme, _sym1, height),
+          _row(theme, _sym1, height, ink: ink),
           gap,
-          _row(theme, _sym2, height),
+          _row(theme, _sym2, height, ink: ink),
           gap,
-          _row(theme, _sym3, height),
+          _row(theme, _sym3, height, ink: ink),
         ];
     }
   }
@@ -543,8 +528,20 @@ class _InlineKeyboardState extends State<InlineKeyboard>
         _KeyboardLayout.symbols => _KeyboardLayout.ru,
       };
       _shift = false;
-      _caseAnim.reverse();
     });
+    final reduceMotion =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    // У старого набора больше нет видимых клавиш; в новом регистр сразу
+    // соответствует тому, какой символ отдаст тап.
+    _caseAnim.value = 0;
+    if (reduceMotion) {
+      _layoutAnim.value = 1;
+    } else {
+      // Не начинаем новое затухание, если предыдущее ещё не закончилось.
+      // Повторные тапы меняют набор сразу и не сбрасывают яркость букв.
+      if (!_layoutAnim.isAnimating) _layoutAnim.forward(from: 0);
+    }
   }
 
   /// Отдать букву наружу. Регистр ОДНОРАЗОВЫЙ: заглавная уходит, и «⇧» сам
@@ -561,6 +558,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     double height, {
     bool leadingShift = false,
     bool trailingBackspace = false,
+    Animation<double>? ink,
   }) {
     return Row(
       children: [
@@ -587,6 +585,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
               lower: c,
               upper: c.toUpperCase(),
               animation: _caseCurve,
+              ink: ink,
               height: height,
               theme: theme,
               onTap: () => _tap(c),
@@ -870,6 +869,7 @@ class InlineKeyboardHandle extends StatelessWidget {
 class _Key extends StatefulWidget {
   final ThemeData theme;
   final String? label;
+  final Animation<double>? labelInk;
   final IconData? icon;
   final double height;
   final VoidCallback onTap;
@@ -894,6 +894,7 @@ class _Key extends StatefulWidget {
     required this.height,
     required this.onTap,
     this.label,
+    this.labelInk,
     this.icon,
     this.repeat = false,
     this.emphasized = false,
@@ -1062,32 +1063,35 @@ class _KeyState extends State<_Key> {
                             : cs.onSurfaceVariant,
                       ),
                     )
-                  // Подпись меняется кросс-фейдом: у переключателя раскладки
-                  // надпись «АБВ → ABC → #+=», у пробела и действия она может
-                  // смениться вместе с раскладкой. Раньше текст подменялся
-                  // кадром — на панели это читалось щелчком.
-                  : AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 170),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) =>
-                          FadeTransition(opacity: animation, child: child),
-                      child: Text(
-                        widget.label!,
-                        key: ValueKey<String>(widget.label!),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: widget.small ? 19 : null,
-                          fontWeight: Weights.semibold,
-                          color: widget.emphasized
-                              ? Colors.white
-                              : cs.onSurface,
-                        ),
-                      ),
-                    ),
+                  : _buildLabel(theme),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildLabel(ThemeData theme) {
+    final label = Text(
+      widget.label!,
+      key: ValueKey<String>(widget.label!),
+      style: theme.textTheme.titleMedium?.copyWith(
+        fontSize: widget.small ? 19 : null,
+        fontWeight: Weights.semibold,
+        color: widget.emphasized ? Colors.white : theme.colorScheme.onSurface,
+      ),
+    );
+    // У переключателя одна актуальная подпись, иначе серия тапов снова
+    // наслоит старые названия. Состояние отдачи самой кнопки не сбрасываем.
+    final ink = widget.labelInk;
+    if (ink != null) return FadeTransition(opacity: ink, child: label);
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 170),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
+      child: label,
     );
   }
 }
@@ -1101,6 +1105,7 @@ class _CaseGlyph extends StatelessWidget {
   final String lower;
   final String upper;
   final Animation<double> animation;
+  final Animation<double>? ink;
   final double height;
   final ThemeData theme;
   final VoidCallback onTap;
@@ -1109,6 +1114,7 @@ class _CaseGlyph extends StatelessWidget {
     required this.lower,
     required this.upper,
     required this.animation,
+    this.ink,
     required this.height,
     required this.theme,
     required this.onTap,
@@ -1170,40 +1176,47 @@ class _CaseGlyph extends StatelessWidget {
             child: SizedBox(
               height: height,
               width: double.infinity,
-              child: lower == upper
-                  ? Center(child: _glyph(lower))
-                  : ClipRect(
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          FadeTransition(
-                            opacity: ReverseAnimation(animation),
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: Offset.zero,
-                                end: const Offset(0, -0.30),
-                              ).animate(animation),
-                              child: _glyph(lower),
+              child: _fadeInk(
+                lower == upper
+                    ? Center(child: _glyph(lower))
+                    : ClipRect(
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            FadeTransition(
+                              opacity: ReverseAnimation(animation),
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: Offset.zero,
+                                  end: const Offset(0, -0.30),
+                                ).animate(animation),
+                                child: _glyph(lower),
+                              ),
                             ),
-                          ),
-                          FadeTransition(
-                            opacity: animation,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: const Offset(0, 0.30),
-                                end: Offset.zero,
-                              ).animate(animation),
-                              child: _glyph(upper),
+                            FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: const Offset(0, 0.30),
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: _glyph(upper),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _fadeInk(Widget child) {
+    final fade = ink;
+    return fade == null ? child : FadeTransition(opacity: fade, child: child);
   }
 
   Widget _glyph(String ch) => Text(

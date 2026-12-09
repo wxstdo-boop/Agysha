@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:agysha/l10n/translations.dart';
@@ -193,7 +194,8 @@ void _widgetBackTests() {
     final finger = await tester.startGesture(tester.getCenter(handle));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
-    expect(tester.getRect(window).width, lessThan(opened.width));
+    expect(tester.getRect(window).width, lessThan(opened.width - 8));
+    expect(tester.getRect(window).top, greaterThan(opened.top + 4));
     await finger.moveBy(const Offset(0, 50));
     await tester.pump(const Duration(milliseconds: 16));
     await finger.moveBy(const Offset(0, 100));
@@ -207,11 +209,48 @@ void _widgetBackTests() {
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(window).dy, closeTo(opened.top, 1));
 
+    Future<Object?> edge(String method, [double? progress]) async {
+      const codec = StandardMethodCodec();
+      Object? result;
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            SystemChannels.backGesture.name,
+            codec.encodeMethodCall(
+              MethodCall(
+                method,
+                progress == null
+                    ? null
+                    : {
+                        'progress': progress,
+                        'swipeEdge': 0,
+                        'touchOffset': [1.0, 360.0],
+                      },
+              ),
+            ),
+            (data) {
+              if (data != null) result = codec.decodeEnvelope(data);
+            },
+          );
+      return result;
+    }
+
+    expect(await edge('startBackGesture', 0), isTrue);
+    await edge('updateBackGestureProgress', 0.55);
+    await tester.pump();
+    final edgeFrame = tester.getRect(window);
+    expect(edgeFrame.top, greaterThan(opened.top + 20));
+    expect(edgeFrame.width, lessThan(opened.width - 10));
+    await edge('cancelBackGesture');
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(window).dy, closeTo(opened.top, 1));
+    expect(tester.getRect(window).width, closeTo(opened.width, 1));
+
     await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 210));
     expect(find.byType(InlineKeyboardShelf), findsOneWidget);
     expect(tester.getTopLeft(window).dy, greaterThan(opened.top));
+    expect(tester.getRect(window).width, lessThan(opened.width - 12));
     expect(tester.takeException(), isNull);
     // Повторный «назад» во время складывания не запускает его заново.
     await tester.binding.handlePopRoute();

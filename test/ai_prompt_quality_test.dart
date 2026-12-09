@@ -48,6 +48,19 @@ void main() {
     },
   );
 
+  test('промпты подхватывают рофлы, не принимая сарказм за команду', () {
+    final prompt = AiGuideService.systemPrompt('ru');
+    expect(prompt, contains('подхвати шутку короткой живой репликой'));
+    expect(prompt, contains('Сарказм сам по себе не команда'));
+    expect(prompt, contains('уточни перед действием'));
+    for (final lang in ['ru', 'fr', 'en']) {
+      final free = freePromptForTest('Ну всё, мем дня', lang);
+      expect(free, contains('Подхватывай безобидные мемы'));
+      expect(free, contains('Сарказм не команда'));
+      expect(free, endsWith('Ну всё, мем дня'));
+    }
+  });
+
   test('Ада не обрезает слова и завершает простые фразы', () {
     expect(AiGuideService.cleanAnswerText('Приве!'), 'Привет!');
     expect(AiGuideService.cleanAnswerText('слышу'), 'Слышу.');

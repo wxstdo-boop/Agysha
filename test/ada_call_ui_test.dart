@@ -37,21 +37,50 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('выключенная кнопка звонка не срабатывает', (tester) async {
+  testWidgets('кнопка звонка тускнеет и блокируется до конца ответа', (
+    tester,
+  ) async {
     var taps = 0;
+    final busy = ValueNotifier(false);
+    addTearDown(busy.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: AdaCallButton(enabled: false, onTap: () => taps++),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: busy,
+              builder: (context, busy, _) =>
+                  AdaCallButton(enabled: !busy, onTap: () => taps++),
+            ),
           ),
         ),
       ),
     );
-
-    await tester.tap(find.byType(AdaCallButton));
-    await tester.pump(const Duration(milliseconds: 200));
+    final button = find.byType(AdaCallButton);
+    final glyph = find.byKey(const ValueKey('ada_call_button_glyph'));
+    final control = find
+        .descendant(
+          of: button,
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.enabled != null,
+          ),
+        )
+        .first;
+    expect(tester.widget<AnimatedOpacity>(glyph).opacity, 1);
+    busy.value = true;
+    await tester.pump();
+    expect(tester.widget<AnimatedOpacity>(glyph).opacity, lessThan(0.5));
+    expect(tester.widget<Semantics>(control).properties.enabled, isFalse);
+    await tester.tap(button);
     expect(taps, 0);
+
+    busy.value = false;
+    await tester.pump();
+    expect(tester.widget<AnimatedOpacity>(glyph).opacity, 1);
+    expect(tester.widget<Semantics>(control).properties.enabled, isTrue);
+    await tester.tap(button);
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(taps, 1);
   });
 
   testWidgets('оверлей показывает статус, транскрипт и ответ', (tester) async {
@@ -64,13 +93,10 @@ void main() {
       ),
     );
     addTearDown(state.dispose);
-    final level = ValueNotifier<double>(0.4);
-    addTearDown(level.dispose);
 
     var muted = 0;
     var ended = 0;
     var retried = 0;
-    var switched = 0;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -79,11 +105,9 @@ void main() {
           child: Scaffold(
             body: AdaCallOverlay(
               state: state,
-              level: level,
               onMute: () => muted++,
               onEnd: () => ended++,
               onRetry: () => retried++,
-              onSwitchToText: () => switched++,
             ),
           ),
         ),
@@ -95,6 +119,8 @@ void main() {
     expect(find.text('привет, Ада'), findsOneWidget);
     expect(find.byIcon(Icons.call_end_rounded), findsOneWidget);
     expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.keyboard_alt_outlined), findsNothing);
+    expect(find.byKey(const ValueKey('ada_call_elapsed')), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.call_end_rounded));
     await tester.pump(const Duration(milliseconds: 100));
@@ -130,20 +156,16 @@ void main() {
     final state = ValueNotifier(
       const AdaCallUiState(active: true, status: AdaCallStatus.listening),
     );
-    final level = ValueNotifier(0.0);
     addTearDown(state.dispose);
-    addTearDown(level.dispose);
     var ended = 0;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: AdaCallOverlay(
             state: state,
-            level: level,
             onMute: () {},
             onEnd: () => ended++,
             onRetry: () {},
-            onSwitchToText: () {},
           ),
         ),
       ),
@@ -173,6 +195,92 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('статус и таймер мягко меняются без пульса аватарки', (
+    tester,
+  ) async {
+    final state = ValueNotifier(
+      const AdaCallUiState(active: true, status: AdaCallStatus.connecting),
+    );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocaleProvider(
+          locale: const Locale('ru'),
+          child: Scaffold(
+            body: AdaCallOverlay(
+              state: state,
+              onMute: () {},
+              onEnd: () {},
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final ring = find.byKey(const ValueKey('ada_call_avatar_ring'));
+    final elapsed = find.byKey(const ValueKey('ada_call_elapsed'));
+    final initialRing = tester.getRect(ring);
+    final timerWidth = tester.getSize(elapsed).width;
+    expect(find.text('Соединяюсь…'), findsOneWidget);
+    expect(find.text('00:00'), findsOneWidget);
+
+    state.value = state.value.copyWith(
+      status: AdaCallStatus.listening,
+      startedAt: DateTime.now().subtract(const Duration(seconds: 9)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(find.text('Соединяюсь…'), findsOneWidget);
+    final listeningFade = tester.widget<FadeTransition>(
+      find
+          .ancestor(
+            of: find.text('Слушаю…'),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    );
+    expect(listeningFade.opacity.value, inExclusiveRange(0, 1));
+    expect(find.text('00:00'), findsOneWidget);
+    expect(find.text('00:09'), findsOneWidget);
+    expect(tester.getSize(elapsed).width, closeTo(timerWidth, 0.01));
+
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Соединяюсь…'), findsNothing);
+    expect(find.text('00:00'), findsNothing);
+    expect(tester.getRect(ring), initialRing);
+
+    final backdrop = find.byKey(const ValueKey('ada_call_backdrop'));
+    BoxDecoration backdropDecoration() =>
+        tester
+                .widget<DecoratedBox>(
+                  find
+                      .descendant(
+                        of: backdrop,
+                        matching: find.byType(DecoratedBox),
+                      )
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
+    final previous = backdropDecoration();
+    state.value = state.value.copyWith(
+      status: AdaCallStatus.muted,
+      muted: true,
+    );
+    await tester.pump();
+    expect(backdropDecoration(), previous);
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(backdropDecoration(), isNot(previous));
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.mic_off_rounded), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byIcon(Icons.mic_rounded), findsNothing);
+    expect(tester.getRect(ring), initialRing);
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('после отбоя кадр плавно гаснет, кнопки уже не активны', (
     tester,
   ) async {
@@ -183,9 +291,7 @@ void main() {
         lastAnswer: 'Последний ответ Ады.',
       ),
     );
-    final level = ValueNotifier(0.0);
     addTearDown(state.dispose);
-    addTearDown(level.dispose);
     var ended = 0;
     await tester.pumpWidget(
       MaterialApp(
@@ -195,14 +301,12 @@ void main() {
             child: AdaCallOverlay(
               key: const ValueKey('ada_call_overlay'),
               state: state,
-              level: level,
               onMute: () {},
               onEnd: () {
                 ended++;
                 state.value = const AdaCallUiState();
               },
               onRetry: () {},
-              onSwitchToText: () {},
             ),
           ),
         ),
@@ -238,8 +342,6 @@ void main() {
       ),
     );
     addTearDown(state.dispose);
-    final level = ValueNotifier<double>(0);
-    addTearDown(level.dispose);
 
     var retried = 0;
     await tester.pumpWidget(
@@ -249,11 +351,9 @@ void main() {
           child: Scaffold(
             body: AdaCallOverlay(
               state: state,
-              level: level,
               onMute: () {},
               onEnd: () {},
               onRetry: () => retried++,
-              onSwitchToText: () {},
             ),
           ),
         ),

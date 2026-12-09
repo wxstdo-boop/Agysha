@@ -78,8 +78,12 @@ class AdaCallButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
+    final duration = MotionPrefs.shouldReduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
     return Semantics(
       button: true,
+      enabled: enabled,
       label: Translations.t('adaCall', context, 'Позвонить Аде'),
       child: PressScale(
         enableTilt: false,
@@ -100,7 +104,8 @@ class AdaCallButton extends StatelessWidget {
             splashColor: cs.primary.withValues(alpha: 0.22),
             highlightColor: cs.primary.withValues(alpha: 0.12),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
+              duration: duration,
+              curve: Curves.easeInOutCubic,
               width: 48,
               height: 48,
               decoration: BoxDecoration(
@@ -108,15 +113,21 @@ class AdaCallButton extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [cs.surfaceContainerHigh, cs.surfaceContainerHighest],
+                  colors: enabled
+                      ? [cs.surfaceContainerHigh, cs.surfaceContainerHighest]
+                      : [cs.surfaceContainer, cs.surfaceContainerLow],
                 ),
                 border: Border.all(
-                  color: cs.primary.withValues(alpha: active ? 0.85 : 0.40),
+                  color: enabled
+                      ? cs.primary.withValues(alpha: active ? 0.85 : 0.40)
+                      : cs.onSurface.withValues(alpha: 0.12),
                   width: 1.3,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: cs.primary.withValues(alpha: dark ? 0.16 : 0.12),
+                    color: cs.primary.withValues(
+                      alpha: enabled ? (dark ? 0.16 : 0.12) : 0,
+                    ),
                     blurRadius: 10,
                     offset: const Offset(0, 3),
                   ),
@@ -125,8 +136,10 @@ class AdaCallButton extends StatelessWidget {
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  Opacity(
-                    opacity: enabled ? 1.0 : 0.45,
+                  AnimatedOpacity(
+                    key: const ValueKey('ada_call_button_glyph'),
+                    duration: duration,
+                    opacity: enabled ? 1 : 0.38,
                     child: Icon(
                       Icons.phone_in_talk_rounded,
                       size: 24,
@@ -211,44 +224,31 @@ class AdaCallTransition extends StatelessWidget {
 /// трубкой, и разговор остаётся в истории.
 class AdaCallOverlay extends StatefulWidget {
   final ValueListenable<AdaCallUiState> state;
-  final ValueListenable<double> level;
   final VoidCallback onMute;
   final VoidCallback onEnd;
   final VoidCallback onRetry;
-  final VoidCallback onSwitchToText;
 
   const AdaCallOverlay({
     super.key,
     required this.state,
-    required this.level,
     required this.onMute,
     required this.onEnd,
     required this.onRetry,
-    required this.onSwitchToText,
   });
 
   @override
   State<AdaCallOverlay> createState() => _AdaCallOverlayState();
 }
 
-class _AdaCallOverlayState extends State<AdaCallOverlay>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: MotionPrefs.capped(this),
-    duration: const Duration(milliseconds: 1800),
-  );
-  Timer? _tick;
+class _AdaCallOverlayState extends State<AdaCallOverlay> {
   AdaCallUiState? _lastActiveFrame;
+  DateTime? _endedAt;
 
   @override
   void initState() {
     super.initState();
     widget.state.addListener(_onState);
     MotionPrefs.enabled.addListener(_onState);
-    _syncPulse();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
   }
 
   @override
@@ -258,47 +258,17 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
       oldWidget.state.removeListener(_onState);
       widget.state.addListener(_onState);
     }
-    _syncPulse();
   }
 
   @override
   void dispose() {
     widget.state.removeListener(_onState);
     MotionPrefs.enabled.removeListener(_onState);
-    _tick?.cancel();
-    _pulse.dispose();
     super.dispose();
   }
 
   void _onState() {
-    if (!mounted) return;
-    _syncPulse();
-    setState(() {});
-  }
-
-  void _syncPulse() {
-    final s = widget.state.value;
-    if (!s.active) {
-      // Не сбрасываем положение волн перед первым кадром затухания.
-      _pulse.stop();
-      return;
-    }
-    final alive =
-        s.status == AdaCallStatus.connecting ||
-        s.status == AdaCallStatus.listening ||
-        s.status == AdaCallStatus.thinking ||
-        s.status == AdaCallStatus.speaking;
-    if (MotionPrefs.shouldReduceMotion) {
-      _pulse.stop();
-      _pulse.value = 0.5;
-      return;
-    }
-    if (alive) {
-      if (!_pulse.isAnimating) _pulse.repeat();
-    } else {
-      _pulse.stop();
-      _pulse.value = 0.0;
-    }
+    if (mounted) setState(() {});
   }
 
   String _statusLabel(BuildContext context, AdaCallUiState s) {
@@ -318,21 +288,18 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
     }
   }
 
-  String _duration(DateTime? start) {
-    if (start == null) return '00:00';
-    final d = DateTime.now().difference(start);
-    final m = d.inMinutes.toString().padLeft(2, '0');
-    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return '$m:$s';
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final current = widget.state.value;
-    if (current.active) _lastActiveFrame = current;
+    if (current.active) {
+      _lastActiveFrame = current;
+      _endedAt = null;
+    } else {
+      _endedAt ??= DateTime.now();
+    }
     final s = _lastActiveFrame;
     // Состояние микрофона уже сброшено, но AnimatedSwitcher ещё гасит
     // предыдущий экран. Рисуем последний кадр вместо пустого контейнера.
@@ -341,15 +308,22 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {},
-      child: Container(
+      child: AnimatedContainer(
+        key: const ValueKey('ada_call_backdrop'),
+        duration: _transitionDuration,
+        curve: Curves.easeInOutCubic,
         decoration: BoxDecoration(
-          color: cs.surface,
+          color: cs.surfaceContainerLow,
           gradient: RadialGradient(
             center: const Alignment(0, -0.65),
             radius: 1.25,
             colors: [
-              Color.lerp(cs.surface, cs.primary, dark ? 0.16 : 0.08)!,
-              cs.surface,
+              Color.lerp(
+                cs.surfaceContainerHigh,
+                s.muted ? cs.onSurfaceVariant : cs.primary,
+                s.muted ? 0.06 : (dark ? 0.18 : 0.11),
+              )!,
+              cs.surfaceContainerLow,
             ],
           ),
         ),
@@ -369,7 +343,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Column(
                         children: [
-                          _avatarStage(context, s, avatarSize),
+                          _avatarStage(context, avatarSize),
                           const SizedBox(height: 8),
                           _status(context, s),
                           const SizedBox(height: 14),
@@ -412,83 +386,85 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
   );
 
   Widget _topBar(BuildContext context, AdaCallUiState s) {
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     return Row(
       children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: s.status == AdaCallStatus.error
-                ? BrandColors.red
-                : cs.primary,
-            boxShadow: [
-              BoxShadow(
-                color:
-                    (s.status == AdaCallStatus.error
-                            ? BrandColors.red
-                            : cs.primary)
-                        .withValues(alpha: 0.55),
-                blurRadius: 8,
+        Flexible(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: cs.surface.withValues(alpha: 0.38),
+              border: Border.all(color: cs.onSurface.withValues(alpha: 0.08)),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    width: 6,
+                    height: 6,
+                    duration: _transitionDuration,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color:
+                          (s.status == AdaCallStatus.error
+                                  ? cs.error
+                                  : cs.primary)
+                              .withValues(alpha: 0.75),
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      Translations.t('adaCallTitle', context, 'Звонок с Адой'),
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          Translations.t('adaCallTitle', context, 'Звонок с Адой'),
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            letterSpacing: 1.1,
-            fontWeight: FontWeight.w700,
-            color: cs.onSurfaceVariant,
+            ),
           ),
         ),
         const Spacer(),
-        Text(
-          _duration(s.startedAt),
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-            fontFeatures: const [FontFeature.tabularFigures()],
-            color: cs.onSurfaceVariant,
-          ),
+        _ElapsedBadge(
+          start: s.startedAt,
+          endedAt: _endedAt,
+          transitionDuration: _transitionDuration,
         ),
       ],
     );
   }
 
-  Widget _avatarStage(BuildContext context, AdaCallUiState s, double size) {
+  Widget _avatarStage(BuildContext context, double size) {
     final cs = Theme.of(context).colorScheme;
-    final listening = s.status == AdaCallStatus.listening && !s.muted;
-    final alive = listening || s.status == AdaCallStatus.speaking;
     return Center(
       child: SizedBox.square(
         dimension: size,
-        child: ValueListenableBuilder<double>(
-          valueListenable: widget.level,
-          child: Center(child: AdaAvatar(size: size * (128 / 216))),
-          builder: (context, level, avatar) => TweenAnimationBuilder<double>(
-            tween: Tween(
-              end: listening && !MotionPrefs.shouldReduceMotion ? level : 0.0,
-            ),
-            duration: MotionPrefs.shouldReduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 100),
-            curve: Curves.easeOut,
-            child: avatar,
-            builder: (context, level, avatar) => AnimatedBuilder(
-              animation: _pulse,
-              child: avatar,
-              builder: (context, avatar) => CustomPaint(
-                painter: _VoiceHaloPainter(
-                  level: level,
-                  t: _pulse.value,
-                  color: cs.primary,
-                  active: alive,
-                  muted: s.muted,
-                ),
-                child: avatar,
+        child: Center(
+          child: Container(
+            key: const ValueKey('ada_call_avatar_ring'),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                width: 1.2,
+                color: cs.primary.withValues(alpha: 0.34),
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: cs.primary.withValues(alpha: 0.09),
+                  blurRadius: 16,
+                  spreadRadius: 2,
+                ),
+              ],
             ),
+            child: AdaAvatar(size: size * (128 / 216)),
           ),
         ),
       ),
@@ -498,21 +474,22 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
   Widget _status(BuildContext context, AdaCallUiState s) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return AnimatedSwitcher(
-      duration: _transitionDuration,
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 34),
       child: Semantics(
-        key: ValueKey('ada_call_status_${s.status.name}'),
         liveRegion: true,
-        child: Text(
-          _statusLabel(context, s),
-          textAlign: TextAlign.center,
-          style: theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: s.status == AdaCallStatus.error
-                ? BrandColors.red
-                : cs.onSurface,
+        label: _statusLabel(context, s),
+        excludeSemantics: true,
+        child: _crossfade(
+          duration: _transitionDuration,
+          child: Text(
+            _statusLabel(context, s),
+            key: ValueKey('ada_call_status_${s.status.name}'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w600,
+              color: s.status == AdaCallStatus.error ? cs.error : cs.onSurface,
+            ),
           ),
         ),
       ),
@@ -537,8 +514,8 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
         color: cs.surfaceContainerHigh.withValues(alpha: 0.84),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: (live ? cs.primary : cs.outlineVariant).withValues(
-            alpha: live ? 0.55 : 0.45,
+          color: (live ? cs.primary : cs.onSurface).withValues(
+            alpha: live ? 0.34 : 0.08,
           ),
         ),
       ),
@@ -652,50 +629,188 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
   }
 
   Widget _controls(BuildContext context, AdaCallUiState s) {
+    final cs = Theme.of(context).colorScheme;
+    final micTint = s.muted ? cs.error : cs.primary;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _RoundControl(
+        _GlassControl(
           icon: s.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
           label: s.muted
               ? Translations.t('adaCallUnmute', context, 'Включить микрофон')
               : Translations.t('adaCallMute', context, 'Выключить микрофон'),
-          active: s.muted,
+          tint: micTint,
+          foreground: s.muted ? cs.error : cs.onSurface,
+          fill: [
+            Color.lerp(
+              cs.surfaceContainerHighest,
+              micTint,
+              0.13,
+            )!.withValues(alpha: 0.92),
+            Color.lerp(
+              cs.surfaceContainer,
+              micTint,
+              0.12,
+            )!.withValues(alpha: 0.76),
+          ],
+          diameter: 56,
+          duration: _transitionDuration,
           onTap: widget.onMute,
         ),
-        const SizedBox(width: 26),
-        _EndCallButton(onTap: widget.onEnd),
-        const SizedBox(width: 26),
-        _RoundControl(
-          icon: Icons.keyboard_alt_outlined,
-          label: Translations.t(
-            'adaCallSwitchToText',
-            context,
-            'Написать текстом',
-          ),
-          onTap: widget.onSwitchToText,
+        const SizedBox(width: 22),
+        _GlassControl(
+          icon: Icons.call_end_rounded,
+          label: Translations.t('adaCallEnd', context, 'Завершить звонок'),
+          tint: BrandColors.red,
+          foreground: Colors.white,
+          fill: [
+            Color.lerp(
+              BrandColors.red,
+              BrandColors.freshRed,
+              0.30,
+            )!.withValues(alpha: 0.92),
+            BrandColors.blood.withValues(alpha: 0.88),
+          ],
+          diameter: 70,
+          duration: _transitionDuration,
+          onTap: widget.onEnd,
+          prominent: true,
         ),
       ],
     );
   }
 }
 
-class _RoundControl extends StatelessWidget {
+Widget _crossfade({required Duration duration, required Widget child}) =>
+    AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: Curves.easeInOut,
+      switchOutCurve: Curves.easeInOut,
+      child: child,
+    );
+
+class _ElapsedBadge extends StatefulWidget {
+  final DateTime? start;
+  final DateTime? endedAt;
+  final Duration transitionDuration;
+
+  const _ElapsedBadge({
+    required this.start,
+    required this.endedAt,
+    required this.transitionDuration,
+  });
+
+  @override
+  State<_ElapsedBadge> createState() => _ElapsedBadgeState();
+}
+
+class _ElapsedBadgeState extends State<_ElapsedBadge> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleTick();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ElapsedBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.start != widget.start ||
+        oldWidget.endedAt != widget.endedAt) {
+      _scheduleTick();
+    }
+  }
+
+  void _scheduleTick() {
+    _timer?.cancel();
+    final start = widget.start;
+    if (start == null || widget.endedAt != null) return;
+    final ms = DateTime.now().difference(start).inMilliseconds;
+    _timer = Timer(
+      Duration(milliseconds: ms < 0 ? 1000 : 1000 - ms % 1000),
+      () {
+        setState(() {});
+        _scheduleTick();
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String _elapsed() {
+    final start = widget.start;
+    if (start == null) return '00:00';
+    final duration = (widget.endedAt ?? DateTime.now()).difference(start);
+    if (duration.isNegative) return '00:00';
+    final minutes = duration.inMinutes.toString().padLeft(2, '0');
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final label = _elapsed();
+    return DecoratedBox(
+      key: const ValueKey('ada_call_elapsed'),
+      decoration: BoxDecoration(
+        color: cs.surface.withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.onSurface.withValues(alpha: 0.09)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        child: Semantics(
+          label: label,
+          excludeSemantics: true,
+          child: _crossfade(
+            duration: widget.transitionDuration,
+            child: Text(
+              label,
+              key: ValueKey(label),
+              style: theme.textTheme.labelLarge?.copyWith(
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassControl extends StatelessWidget {
   final IconData icon;
   final String label;
-  final bool active;
+  final Color tint;
+  final Color foreground;
+  final List<Color> fill;
+  final double diameter;
+  final Duration duration;
   final VoidCallback onTap;
+  final bool prominent;
 
-  const _RoundControl({
+  const _GlassControl({
     required this.icon,
     required this.label,
+    required this.tint,
+    required this.foreground,
+    required this.fill,
+    required this.diameter,
+    required this.duration,
     required this.onTap,
-    this.active = false,
+    this.prominent = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       label: label,
@@ -703,143 +818,82 @@ class _RoundControl extends StatelessWidget {
         enableTilt: false,
         pressedScale: 0.92,
         duration: const Duration(milliseconds: 160),
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () {
-              Haptics.light();
-              onTap();
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: active
-                    ? BrandColors.red.withValues(alpha: 0.16)
-                    : cs.surfaceContainerHigh,
-                border: Border.all(
-                  color: active
-                      ? BrandColors.red.withValues(alpha: 0.55)
-                      : cs.outlineVariant.withValues(alpha: 0.60),
-                ),
-              ),
-              child: Icon(
-                icon,
-                color: active ? BrandColors.red : cs.onSurface,
-                size: 25,
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeInOutCubic,
+          width: diameter,
+          height: diameter,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: fill,
+            ),
+            border: Border.all(
+              color: (prominent ? Colors.white : tint).withValues(
+                alpha: prominent ? 0.37 : 0.28,
               ),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: tint.withValues(alpha: prominent ? 0.32 : 0.14),
+                blurRadius: prominent ? 18 : 12,
+                offset: const Offset(0, 5),
+              ),
+            ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _EndCallButton extends StatelessWidget {
-  final VoidCallback onTap;
-
-  const _EndCallButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: Translations.t('adaCallEnd', context, 'Завершить звонок'),
-      child: PressScale(
-        enableTilt: false,
-        pressedScale: 0.92,
-        duration: const Duration(milliseconds: 160),
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () {
-              Haptics.medium();
-              onTap();
-            },
-            child: Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [BrandColors.freshRed, BrandColors.blood],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: BrandColors.red.withValues(alpha: 0.38),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
+          child: Material(
+            color: Colors.transparent,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () {
+                if (prominent) {
+                  Haptics.medium();
+                } else {
+                  Haptics.light();
+                }
+                onTap();
+              },
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            center: const Alignment(-0.45, -0.75),
+                            radius: 0.9,
+                            colors: [
+                              Colors.white.withValues(
+                                alpha: prominent ? 0.32 : 0.19,
+                              ),
+                              Colors.white.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _crossfade(
+                    duration: duration,
+                    child: Icon(
+                      icon,
+                      key: ValueKey(icon),
+                      color: foreground,
+                      size: prominent ? 31 : 25,
+                    ),
                   ),
                 ],
               ),
-              child: const Icon(
-                Icons.call_end_rounded,
-                color: Colors.white,
-                size: 32,
-              ),
             ),
           ),
         ),
       ),
     );
   }
-}
-
-/// Кольца голоса: три расходящиеся волны, радиус которых дышит от уровня
-/// микрофона. Без MaskFilter и без saveLayer — только обводки.
-class _VoiceHaloPainter extends CustomPainter {
-  final double level;
-  final double t;
-  final Color color;
-  final bool active;
-  final bool muted;
-
-  const _VoiceHaloPainter({
-    required this.level,
-    required this.t,
-    required this.color,
-    required this.active,
-    required this.muted,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final base = size.shortestSide * 0.30;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    final tint = muted ? Colors.white : color;
-    for (var i = 0; i < 3; i++) {
-      final phase = (t + i / 3) % 1.0;
-      final radius = base + phase * size.shortestSide * 0.17 + level * 10;
-      paint
-        ..color = tint.withValues(alpha: (1 - phase) * (active ? 0.30 : 0.10))
-        ..strokeWidth = 2.4 - i * 0.4;
-      canvas.drawCircle(center, radius, paint);
-    }
-    paint
-      ..color = tint.withValues(alpha: active ? 0.22 : 0.10)
-      ..strokeWidth = 1.2;
-    canvas.drawCircle(center, base * 0.92, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _VoiceHaloPainter old) =>
-      old.level != level ||
-      old.t != t ||
-      old.color != color ||
-      old.active != active ||
-      old.muted != muted;
 }
