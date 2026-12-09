@@ -34,7 +34,7 @@ NOTES_MARKERS = ("notes:", "note:", "заметка:", "заметки:", "чт�
 # Служебные правки: инструменты сборки, заметки о релизах, проверки на сервере.
 # Пользователь их не видит, а в «Что нового» они превращаются в пункт ни о чём.
 SERVICE_WORDS = ("патчноут", "заметк", "changelog", "release note", "workflow",
-                   "ship.yml", "ci:")
+                   "ship.yml", "ci:", "fdroid", "[skip ship]", "[skip release]")
 
 
 def notes_of(body):

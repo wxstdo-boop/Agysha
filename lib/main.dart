@@ -1454,6 +1454,15 @@ bool _startupReachedApp = false;
 /// иначе дерево пересоздалось бы у человека под пальцами.
 bool _startupWatchdogFired = false;
 
+/// Живой корень приложения и признак «стартовали с умолчаниями».
+///
+/// Если prefs не успели за бюджет, приложение открывается с fallback-темой.
+/// Когда чтение всё-таки завершится, позднее состояние нужно ДОСЫЛАТЬ в уже
+/// собранное дерево: иначе человек видит чужие настройки до перезапуска —
+/// ровно «очнулось только с третьего захода».
+AgyshaAppState? _currentAppState;
+bool _lateStartupPending = false;
+
 void main() async {
   // Засекаем старт: если инициализация затянется, счёт пойдёт в сплэш
   // (см. [AgyshaApp.splashElapsedMs]) и двойного ожидания не будет.
@@ -1945,11 +1954,17 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
     //
     // Теперь через 4 с старт идёт дальше с настройками по умолчанию, а
     // инициализация продолжается в фоне и досылает значения в сервисы.
+    final startupFuture = _loadStartupState();
+    unawaited(
+      startupFuture.then((value) {
+        loaded = value;
+        // Бюджет мог истечь раньше: применяем настройки к уже открытому
+        // приложению, а не оставляем fallback до следующего запуска.
+        if (_startupReachedApp) _currentAppState?._applyLateStartup(value);
+      }, onError: (Object _, StackTrace _) {}),
+    );
     await withinBudgetVoid(
-      Future.wait(<Future<void>>[
-        _predecodeSplashLogo(),
-        _loadStartupState().then((value) => loaded = value),
-      ]),
+      Future.wait(<Future<void>>[_predecodeSplashLogo(), startupFuture]),
       const Duration(seconds: 4),
       label: 'startup init',
     );
@@ -1990,6 +2005,9 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
   final ready =
       loaded ??
       _StartupState.fallback.withHasPin(await _resolveStartupHasPin());
+  // Если настройки не успели, поздний ответ ещё придёт — применим его к
+  // живому дереву (см. [AgyshaAppState._applyLateStartup]).
+  _lateStartupPending = loaded == null;
 
   // Payload будильника читаем до первого кадра: от него зависит, что
   // станет домашним экраном (см. [_AlarmBootHost]). Это один вызов
@@ -2002,8 +2020,9 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
 
   if (_startupWatchdogFired) {
     // Сторож уже поднял приложение (см. [_armStartupWatchdog]). Повторный
-    // runApp пересоздал бы дерево на глазах у человека — молча выходим,
-    // сервисы дочитают настройки сами.
+    // runApp пересоздал бы дерево на глазах у человека — досылаем настройки
+    // в живое дерево и выходим.
+    _currentAppState?._applyLateStartup(ready);
     return;
   }
   _startupReachedApp = true;
@@ -2916,6 +2935,77 @@ class AgyshaAppState extends State<AgyshaApp>
     }
   }
 
+  /// Досылает настройки, прочитанные ПОСЛЕ бюджета старта, в живое дерево.
+  ///
+  /// Приложение уже открыто с fallback-значениями; менять всё подряд нельзя
+  /// (человек мог успеть переключить тему). Поэтому трогаем только поля,
+  /// которые всё ещё равны умолчаниям, и делаем это один раз.
+  void _applyLateStartup(_StartupState s) {
+    if (!mounted || !_lateStartupPending) return;
+    _lateStartupPending = false;
+    var changed = false;
+    final theme = s.theme.isEmpty ? 'system' : s.theme;
+    if (_themeKey == 'system' && theme != _themeKey) {
+      _themeKey = theme;
+      SettingsService.activeTheme = theme;
+      changed = true;
+    }
+    if (_languageCode.isEmpty && s.lang.isNotEmpty) {
+      _languageCode = s.lang;
+      changed = true;
+    }
+    if (_fontFamily == 'ordinary' && s.fontFamily == 'caveat') {
+      _fontFamily = 'caveat';
+      changed = true;
+    }
+    final itshnik = ItshnikVariant.fromKey(s.itshnikVariant);
+    if (_itshnikVariant == ItshnikVariant.phosphor &&
+        itshnik != _itshnikVariant) {
+      _itshnikVariant = itshnik;
+      changed = true;
+    }
+    final itshnikFont = ItshnikFont.fromKey(s.itshnikFont);
+    if (_itshnikFont == ItshnikFont.pixel && itshnikFont != _itshnikFont) {
+      _itshnikFont = itshnikFont;
+      changed = true;
+    }
+    if (_itshnikWallpaper == null && s.itshnikWallpaper != null) {
+      _itshnikWallpaper = s.itshnikWallpaper;
+      _itshnikWallpaperIsVideo = s.itshnikWallpaperIsVideo;
+      changed = true;
+    }
+    if (_residentVariant == 'standard' &&
+        s.residentVariant != _residentVariant) {
+      _residentVariant = s.residentVariant;
+      changed = true;
+    }
+    if (_cyberVariant == 'standard' && s.cyberVariant != _cyberVariant) {
+      _cyberVariant = s.cyberVariant;
+      changed = true;
+    }
+    if (_residentWallpaper == null && s.residentWallpaper != null) {
+      _residentWallpaper = s.residentWallpaper;
+      changed = true;
+    }
+    if (_cyberWallpaper == null && s.cyberWallpaper != null) {
+      _cyberWallpaper = s.cyberWallpaper;
+      changed = true;
+    }
+    if (s.newYearUnlocked && !_newYearUnlocked) {
+      _newYearUnlocked = true;
+      changed = true;
+    }
+    if (changed) setState(() {});
+    _armNewYearDeadline();
+    // Поздно узнали, что PIN всё-таки есть: показываем замок сразу, не
+    // дожидаясь, пока содержимое мелькнёт до следующего возврата.
+    if (s.hasPin && !_locked) {
+      setState(() => _locked = true);
+      _lockPushed = false;
+      _goLock();
+    }
+  }
+
   Future<void> refreshApp() async {
     // Пересборка не должна откатывать аватарку Ады на первый вариант, если
     // notifier успел прочитаться до готовности prefs.
@@ -2970,6 +3060,7 @@ class AgyshaAppState extends State<AgyshaApp>
   @override
   void initState() {
     super.initState();
+    _currentAppState = this;
     _themeKey = widget.initialTheme;
     SettingsService.activeTheme = widget.initialTheme;
     _languageCode = widget.initialLanguageCode;
@@ -3135,6 +3226,7 @@ class AgyshaAppState extends State<AgyshaApp>
 
   @override
   void dispose() {
+    if (identical(_currentAppState, this)) _currentAppState = null;
     _cancelIdleTasks();
     _newYearDeadlineTimer?.cancel();
     _bootWatchdog?.cancel();

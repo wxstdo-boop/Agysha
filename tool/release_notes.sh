@@ -31,6 +31,7 @@ set -uo pipefail
 # и «Bump x from a to b» — это не изменения приложения, и в заметках они
 # выглядели как мусор из чужого бота.
 grep -vE '^- (F-Droid|fdroid|ship|release|Документация|Переименование|docs|chore|ci|style|test|build|refactor|deps)(\([^)]*\))?(:|$)' \
+  | grep -vE '^- (fix|feat|perf|improve|polish)\((fdroid|ship|release|docs|ci|chore|style|test|build|refactor)\)!?:' \
   | grep -viE 'dependabot|^- bump[ (:]|^- bump$' \
   | python3 -c '
 import re, sys
@@ -417,7 +418,16 @@ for raw in sys.stdin:
     # tool/notes_from_log.py). Автор уже написал её для человека: не режем
     # префиксы и не переставляем слова, только проверяем на жаргон.
     if line.startswith("= "):
-        add_item(line[2:], curated=True)
+        note = line[2:].strip()
+        # Служебные пометки не должны попадать в текст для человека.
+        if re.search(r"\[skip (?:ship|release|ci)\]", note, re.I):
+            continue
+        # Автор мог уже поставить эмодзи; свой значок добавит add_item.
+        note = re.sub(
+            r"^[\U0001F000-\U0001FAFF\u2190-\u2BFF\uFE0F\u200D]+\s*",
+            "", note,
+        )
+        add_item(note, curated=True)
         continue
     # Строка с отступом — подробности предыдущего пункта: то, что автор
     # коммита написал в теле («было так, стало так»). Приклеиваем к пункту,
