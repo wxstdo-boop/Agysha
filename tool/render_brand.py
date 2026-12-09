@@ -14,18 +14,23 @@ ROOT = Path(__file__).absolute().parent.parent
 SVG = ROOT / "design/brand/agysha-mark.svg"
 RES = ROOT / "android/app/src/main/res"
 SIZE = 1024
-BACKGROUND = (16, 29, 34, 255)
+BACKGROUND = (19, 15, 33, 255)
 S = "{http://www.w3.org/2000/svg}"
 ET.register_namespace("", S[1:-1])
+ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
 
-def raster(monochrome=False):
+def raster(monochrome=False, full=False):
     source = ET.parse(SVG).getroot()
     source.set("width", str(SIZE))
     source.set("height", str(SIZE))
-    if monochrome:
-        for node in source.find(f"{S}g"):
-            node.set("fill", "#ffffff")
+    for layer in list(source.findall(f"{S}g")):
+        name = layer.get("id")
+        keep = name == "mono" if monochrome else name == "mark" or (full and name == "background")
+        if not keep:
+            source.remove(layer)
+        elif name == "mono":
+            layer.attrib.pop("display", None)
     with TemporaryDirectory() as directory:
         input_svg = Path(directory) / "mark.svg"
         ET.ElementTree(source).write(input_svg, encoding="utf-8")
@@ -61,7 +66,8 @@ def save(image, target, dim=SIZE, *, opaque=False):
 def main():
     mark = raster()
     mono = raster(monochrome=True)
-    square, rounded, circle = (tile(mark, x) for x in ("square", "rounded", "round"))
+    full = raster(full=True)
+    square, rounded, circle = (tile(full, x) for x in ("square", "rounded", "round"))
     save(rounded, ROOT / "assets/agysha.png")
     save(square, ROOT / "assets/agysha_art.png", opaque=True)
     save(rounded, RES / "drawable-nodpi/ic_notification_large.png", 216)
