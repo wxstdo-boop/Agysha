@@ -21,9 +21,6 @@ import 'alarms_screen.dart';
 import 'habits_screen.dart';
 import 'reality_checks_screen.dart';
 import '../services/reality_check_service.dart';
-import '../services/update_notice.dart';
-import '../services/update_service.dart';
-import '../utils/snackbar.dart';
 import 'tasks_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
@@ -509,31 +506,6 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  /// Кнопка «Обновить» в шапке: проверяет релизы и показывает плашку.
-  /// Раньше она пересобирала всё дерево — со стороны это выглядело как
-  /// «приложение перезапустилось», а не «проверило обновление».
-  Future<void> _checkForUpdates() async {
-    await UpdateService.instance.silentDailyCheck(force: true);
-    if (!mounted) return;
-    final info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
-    if (info != null) {
-      await UpdateNotice.instance.announce(info, context: context, force: true);
-      return;
-    }
-    if (!mounted) return;
-    showBeautifulSnackBar(
-      context,
-      message: Translations.t(
-        'updateUpToDate',
-        context,
-        'Обновлений нет — у вас свежая версия.',
-      ),
-      icon: Icons.verified_outlined,
-      groupKey: 'update',
-      duration: const Duration(seconds: 4),
-    );
-  }
-
   /// Открывает профиль «Agysha-юзера» (тап по кружку онлайна в шапке).
   void _openProfile() {
     if (!mounted) return;
@@ -966,9 +938,7 @@ class _HomeScreenState extends State<HomeScreen>
         leading: buildAppBarButton(
           icon: Icons.refresh_outlined,
           tooltip: Translations.refreshOf(context),
-          onTap: _checkForUpdates,
-          // Долгое нажатие — прежнее поведение: пересобрать приложение.
-          onLongPress: () => AgyshaApp.of(context).refreshApp(),
+          onTap: () => AgyshaApp.of(context).refreshApp(),
         ),
         // Тап по кружку онлайна под «K» открывает профиль.
         title: AnimatedBlurTitle(onOnlineTap: _openProfile),

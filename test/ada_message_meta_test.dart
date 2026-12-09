@@ -139,7 +139,12 @@ void main() {
 
   testWidgets('VIP-таблетка зелёная и полупрозрачная', (tester) async {
     await tester.pumpWidget(host(const AdaVipBadge()));
-    expect(find.text('VIP'), findsOneWidget);
+    final label = find.text('VIP');
+    expect(label, findsOneWidget);
+    expect(
+      tester.widget<Text>(label).style!.color!.a,
+      inExclusiveRange(0.65, 0.80),
+    );
     final decoration =
         tester
                 .widget<Container>(

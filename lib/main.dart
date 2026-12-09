@@ -2990,15 +2990,20 @@ class AgyshaAppState extends State<AgyshaApp>
       if (known == true) _locked = true;
       _appKey = UniqueKey();
     });
-    // Новый `home` уже мог стать LockScreen (при known == true) — отдельный
-    // маршрут в этом случае не нужен, иначе замок пересоздастся.
-    _lockPushed = _locked;
     // Дерево пересобирается — палитра обоев должна быть свежей, иначе
     // «системная» тема после смахивания задачи остаётся старой.
     unawaited(_refreshDynamicColor());
     rescheduleAllNotifications();
     final hasPin = known ?? await PinService.hasPin();
+    if (!mounted) return;
     if (hasPin) {
+      // Navigator с GlobalKey может сохранить старый маршрут Home:
+      // новый ключ MaterialApp сам по себе не доказывает, что замок видим.
+      // Также не даём отложенному старту Home закрыть экран PIN.
+      _homeToken++;
+      _homeScheduled = false;
+      _homeReady = false;
+      _lockPushed = false;
       _goLock();
     } else {
       _goSplash();

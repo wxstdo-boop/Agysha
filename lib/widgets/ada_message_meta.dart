@@ -94,7 +94,7 @@ class AdaVipBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final green = isDark ? const Color(0xFF8BE28B) : const Color(0xFF2E7D32);
+    final green = isDark ? const Color(0xFFA8EAB6) : const Color(0xFF12451D);
     final fill = isDark ? const Color(0xFF3DDC84) : const Color(0xFF2E7D32);
     return Semantics(
       label: 'VIP',
@@ -102,20 +102,22 @@ class AdaVipBadge extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          color: fill.withValues(alpha: isDark ? 0.025 : 0.015),
+          color: fill.withValues(alpha: isDark ? 0.012 : 0.009),
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              green.withValues(alpha: isDark ? 0.13 : 0.075),
-              fill.withValues(alpha: isDark ? 0.035 : 0.02),
+              green.withValues(alpha: isDark ? 0.11 : 0.065),
+              fill.withValues(alpha: isDark ? 0.038 : 0.025),
+              fill.withValues(alpha: isDark ? 0.018 : 0.012),
             ],
+            stops: const [0, 0.32, 1],
           ),
-          border: Border.all(color: green.withValues(alpha: 0.36), width: 0.8),
+          border: Border.all(color: green.withValues(alpha: 0.24), width: 0.7),
           boxShadow: [
             BoxShadow(
-              color: fill.withValues(alpha: isDark ? 0.11 : 0.08),
-              blurRadius: 3,
+              color: fill.withValues(alpha: isDark ? 0.10 : 0.06),
+              blurRadius: 4,
               offset: const Offset(0, 1.2),
             ),
           ],
@@ -123,11 +125,11 @@ class AdaVipBadge extends StatelessWidget {
         child: Text(
           'VIP',
           style: TextStyle(
-            fontSize: 7.5,
+            fontSize: 8,
             height: 1.0,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.0,
-            color: green.withValues(alpha: 0.92),
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.9,
+            color: green.withValues(alpha: isDark ? 0.70 : 0.76),
           ),
         ),
       ),
