@@ -41,11 +41,13 @@ void main() {
     await AlarmService().load();
     await HabitService().load();
     await TaskService().load();
-    RealityCheckService().setEnabled(true);
+    final service = RealityCheckService();
+    await service.load();
+    service.setEnabled(true);
+    await service.forceSave();
   });
 
   tearDown(() async {
-    RealityCheckService().setEnabled(true);
     sectionRcLeaving.value = false;
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -88,7 +90,8 @@ void main() {
     await pumpFrames(tester, 90);
     expect(sectionCurrentIndex.value, 3);
 
-    RealityCheckService().setEnabled(false);
+    final service = RealityCheckService();
+    service.setEnabled(false);
     await tester.pump();
 
     // Подпись «Проверки» ещё жива в кадре ухода — состав не сжался скачком.
@@ -117,5 +120,18 @@ void main() {
       reason: 'после доводки раздел проверок убран',
     );
     expect(sectionRcLeaving.value, isFalse);
+
+    // У экрана ещё может идти файловое чтение в fake-async зоне. Даём I/O
+    // завершиться и прокручиваем микрозадачи, прежде чем удалять каталог.
+    var saved = false;
+    final save = service.forceSave().whenComplete(() => saved = true);
+    for (var i = 0; i < 100 && !saved; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    expect(saved, isTrue, reason: 'запись должна завершиться до очистки');
+    await save;
   });
 }

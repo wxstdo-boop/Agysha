@@ -16,7 +16,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
-import android.os.Process
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.os.Handler
@@ -36,11 +35,14 @@ import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
+import com.ryanheise.audioservice.AudioService
 import com.ryanheise.audioservice.AudioServiceActivity
+import com.ryanheise.audioservice.AudioServicePlugin
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import flutter.overlay.window.flutter_overlay_window.FlutterOverlayWindowPlugin
+import flutter.overlay.window.flutter_overlay_window.OverlayService
 import java.security.MessageDigest
 import java.io.File
 import java.io.FileOutputStream
@@ -2103,27 +2105,15 @@ class MainActivity : AudioServiceActivity() {
     /**
      * Задачу убрали из недавних или приложение закрыли кнопкой «назад».
      *
-     * Активность уничтожается (`isFinishing`), но движок `audio_service`
-     * остаётся в кэше — вместе со всем состоянием Dart. Метка говорит
-     * следующему resume: собери приложение заново, как при обычном запуске.
-     * Смена конфигурации (поворот, тема) сюда не попадает: это не закрытие.
+     * Сохраняем метку закрытия и освобождаем музыкальный движок после
+     * отвязки Activity. Будильники остаются под управлением AlarmManager.
      */
     override fun onDestroy() {
-        if (isFinishing && !isChangingConfigurations) {
+        val closingTask = isFinishing && !isChangingConfigurations
+        if (closingTask) {
             taskClosedAfterDestroy = true
             getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(TASK_CLOSED_KEY, true).apply()
-            // `AudioServiceActivity` держит Flutter-движок в кэше ради музыки
-            // в фоне. После смахивания задачи активность уничтожается, а
-            // движок (и плеер) продолжают жить — приложение выглядело так,
-            // будто его не закрыли. Гасим медиасервис и процесс; будильники
-            // AlarmManager и служба звонка живут отдельно и не страдают.
-            try {
-                stopService(Intent(this, com.ryanheise.audioservice.AudioService::class.java))
-            } catch (_: Throwable) {}
-            Handler(Looper.getMainLooper()).postDelayed({
-                Process.killProcess(Process.myPid())
-            }, 400)
         }
         destroySpeech()
         try {
@@ -2135,6 +2125,12 @@ class MainActivity : AudioServiceActivity() {
         ttsFailed = false
         pendingTtsText = null
         super.onDestroy()
+        if (closingTask) {
+            stopService(Intent(applicationContext, AudioService::class.java))
+            stopService(Intent(applicationContext, OverlayService::class.java))
+            // Плагин проверяет, не привязалась ли к движку новая Activity.
+            AudioServicePlugin.disposeFlutterEngine()
+        }
     }
 
     /**

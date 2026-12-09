@@ -568,6 +568,7 @@ Future<void> _initBackgroundAudio() async {
       // Пауза из шторки не убирает уведомление: трек можно вернуть тем же
       // тапом, а кнопка «дальше» остаётся под рукой.
       androidStopForegroundOnPause: false,
+      androidResumeOnClick: false,
       androidNotificationOngoing: true,
       androidNotificationClickStartsActivity: true,
     );

@@ -1237,7 +1237,6 @@ class AgyshaAppState extends State<AgyshaApp>
   /// Одноразовый таймер на срок новогодней темы: приложение может быть
   /// открыто дольше, чем идёт 31 января, и тема обязана погаснуть сама.
   Timer? _newYearDeadlineTimer;
-  Key _appKey = UniqueKey();
   bool _locked = false;
 
   /// Переход на Home уже запланирован (ждём [_dataReady]): не пушим дважды,
@@ -1258,10 +1257,7 @@ class AgyshaAppState extends State<AgyshaApp>
   /// не показано, а Home обязан встать, как только навигатор появится.
   Timer? _homeRetryTimer;
 
-  /// Повтор стартового маршрута (PIN/сплэш), пока навигатор не поднимется.
-  /// Без него `_goSplash`/`_goLock`, вызванные в момент пересборки
-  /// `MaterialApp` (смена ключа в `refreshApp`), молча ничего не пушили:
-  /// новый навигатор оставался пустым, и человек видел пустой экран.
+  /// Повтор стартового маршрута, пока навигатор не поднимется.
   Timer? _bootRouteRetry;
 
   /// Маршрут PIN уже стоит на экране (или им является `home` при холодном
@@ -1724,10 +1720,8 @@ class AgyshaAppState extends State<AgyshaApp>
 
   /// Пушит стартовый маршрут (PIN/сплэш) в ЖИВОЙ навигатор.
   ///
-  /// `refreshApp` меняет ключ `MaterialApp`, поэтому `navigatorKey.currentState`
-  /// на мгновение указывает на снятый навигатор. Прежний код в этом случае
-  /// просто ничего не делал — новый навигатор оставался пустым, и человек
-  /// видел пустой экран до перезахода. Теперь ждём навигатор таймером.
+  /// При первом кадре навигатор может быть ещё недоступен. Повторяем
+  /// запрос таймером, чтобы переход состоялся после его монтирования.
   void _pushBootRoute(VoidCallback push) {
     final nav = navigatorKey.currentState;
     if (nav != null && nav.mounted) {
@@ -1926,35 +1920,25 @@ class AgyshaAppState extends State<AgyshaApp>
   }
 
   Future<void> refreshApp() async {
+    final hasPin = PinService.hasPinKnown ?? await _resolveStartupHasPin();
+    if (!mounted || _wakeScreenShowing) return;
     // Пересборка не должна откатывать аватарку Ады на первый вариант, если
     // notifier успел прочитаться до готовности prefs.
     reloadAdaAvatarVariant();
-    // Если PIN точно есть, пересобираем дерево СРАЗУ в локскрине. Иначе
-    // новый `MaterialApp` успевает показать сплэш, пока идёт `hasPin()`, —
-    // на медленном старте это читается как «мигнуло до PIN».
-    final known = PinService.hasPinKnown;
-    setState(() {
-      if (known == true) _locked = true;
-      _appKey = UniqueKey();
-    });
-    // Дерево пересобирается — палитра обоев должна быть свежей, иначе
-    // «системная» тема после смахивания задачи остаётся старой.
-    unawaited(_refreshDynamicColor());
-    rescheduleAllNotifications();
-    final hasPin = known ?? await PinService.hasPin();
-    if (!mounted) return;
+    _homeToken++;
+    _homeScheduled = false;
+    _homeReady = false;
+    // Заменяем стек через действующий навигатор. Смена ключа MaterialApp
+    // одновременно с push теряла маршрут PIN или сплэша при пересборке.
     if (hasPin) {
-      // Navigator с GlobalKey может сохранить старый маршрут Home:
-      // новый ключ MaterialApp сам по себе не доказывает, что замок видим.
-      // Также не даём отложенному старту Home закрыть экран PIN.
-      _homeToken++;
-      _homeScheduled = false;
-      _homeReady = false;
-      _lockPushed = false;
       _goLock();
     } else {
+      if (_locked) setState(() => _locked = false);
+      aiLockScreenVisible.value = false;
       _goSplash();
     }
+    unawaited(_refreshDynamicColor());
+    unawaited(rescheduleAllNotifications());
   }
 
   void lock() {
@@ -2741,7 +2725,6 @@ class AgyshaAppState extends State<AgyshaApp>
               })();
 
         return MaterialApp(
-          key: _appKey,
           title: 'Agysha',
           debugShowCheckedModeBanner: false,
           navigatorKey: navigatorKey,
