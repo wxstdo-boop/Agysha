@@ -789,7 +789,10 @@ class _AiChatBodyState extends State<_AiChatBody>
   );
   bool _callActive = false;
   bool _callMuted = false;
-  String? _callPendingText;
+  int _callSession = 0;
+  int _callListenAttempt = 0;
+  bool _callAwaitingTts = false;
+  String? _callRetryText;
   Timer? _callRestartTimer;
   Timer? _callTtsGuard;
   int _callErrorStreak = 0;
@@ -1859,7 +1862,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   Future<void> _send({
     String? text,
     bool keepUserBubble = false,
-    bool fromCall = false,
+    int? callSession,
   }) async {
     final message = (text ?? _inputCtrl.text).trim();
     if (message.isEmpty || _busy) return;
@@ -1870,7 +1873,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     // Поле чистим, но клавиатуру и фокус НЕ трогаем: кнопка отправки —
     // не ввод, она не должна поднимать или опускать панель. Клавиатуру
     // убирает только само поле или ручка.
-    _inputCtrl.clear();
+    if (callSession == null) _inputCtrl.clear();
     // Горячий стрик: первое сообщение нового дня растит счётчик. Строку
     // вставляем сами тем же кадром, что и сообщение, — без перечитывания
     // истории из файла и без лишних перестроек ленты. Таймаут — страховка
@@ -1935,8 +1938,10 @@ class _AiChatBodyState extends State<_AiChatBody>
       // потом ответ всплывает (его собственная анимация входа).
       _dotsCtrl.stop();
       setState(() => _typingFade = true);
-      await Future.delayed(const Duration(milliseconds: 230));
-      if (!mounted || gen != adaChatGeneration) return;
+      if (callSession == null) {
+        await Future.delayed(const Duration(milliseconds: 230));
+        if (!mounted || gen != adaChatGeneration) return;
+      }
       // Ответ вставляем, ПОКА индикатор ещё сворачивается: он остаётся
       // верхним (i == 0) и гасит высоту, а пузырь растёт снизу из нулевой
       // высоты. Лента не прыгает на высоту индикатора — переход
@@ -1960,7 +1965,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       });
       // Звонок: ответ озвучиваем сразу, не дожидаясь 240-мс эстафеты
       // «печатает… → ответ». Микрофон в это время уже выключен.
-      if (fromCall && _callActive) _handleCallAnswer(finalText);
+      if (_callActive && callSession == _callSession) {
+        _handleCallAnswer(finalText);
+      }
       _scrollToBottom();
       await Future.delayed(const Duration(milliseconds: 240));
       if (!mounted || gen != adaChatGeneration) return;
@@ -1992,7 +1999,10 @@ class _AiChatBodyState extends State<_AiChatBody>
         _errorMsg = _friendlyAiError(e);
         _typingFade = false;
       });
-      if (fromCall && _callActive) _setCallError(_errorMsg);
+      if (_callActive && callSession == _callSession) {
+        _callRetryText = message;
+        _setCallError(_errorMsg);
+      }
       _scrollToBottom();
       // Плашка «ИИ на курорте» остаётся видимой, пока пользователь не
       // нажмёт «обновить» или не отправит новое сообщение: иначе при
@@ -2023,8 +2033,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     Haptics.light();
     // Кнопка звонка не управляет клавиатурой: панель остаётся как была.
     _callActive = true;
+    _callSession++;
     _callMuted = false;
-    _callPendingText = null;
+    _callRetryText = null;
     _callErrorStreak = 0;
     _callUi.value = AdaCallUiState(
       active: true,
@@ -2040,8 +2051,11 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _endCall({bool notify = true}) {
     if (!_callActive) return;
     _callActive = false;
+    _callSession++;
+    _callListenAttempt++;
+    _callAwaitingTts = false;
     _callMuted = false;
-    _callPendingText = null;
+    _callRetryText = null;
     _callErrorStreak = 0;
     _callRestartTimer?.cancel();
     _callRestartTimer = null;
@@ -2058,24 +2072,30 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!_callActive) return;
     Haptics.light();
     _callMuted = !_callMuted;
+    final status = _callUi.value.status;
+    final inTurn =
+        status == AdaCallStatus.thinking || status == AdaCallStatus.speaking;
     if (_callMuted) {
-      _callRestartTimer?.cancel();
-      unawaited(AdaVoiceService.instance.cancel());
-      _callUi.value = _callUi.value.copyWith(
-        muted: true,
-        status: AdaCallStatus.muted,
-        partial: '',
-        error: '',
-      );
-    } else {
-      _callUi.value = _callUi.value.copyWith(
-        muted: false,
-        status: AdaCallStatus.listening,
-        error: '',
-      );
-      unawaited(_startListening());
+      _callListenAttempt++;
+      if (_acceptsSpeech(status)) {
+        unawaited(AdaVoiceService.instance.cancel());
+      }
+      AdaVoiceService.instance.level.value = 0;
+    }
+    _callUi.value = _callUi.value.copyWith(
+      muted: _callMuted,
+      status: inTurn || status == AdaCallStatus.error
+          ? status
+          : (_callMuted ? AdaCallStatus.muted : AdaCallStatus.connecting),
+      partial: '',
+    );
+    if (!_callMuted && !inTurn && status != AdaCallStatus.error) {
+      _restartListeningSoon();
     }
   }
+
+  bool _acceptsSpeech(AdaCallStatus status) =>
+      status == AdaCallStatus.connecting || status == AdaCallStatus.listening;
 
   void _switchCallToText() {
     _endCall();
@@ -2084,11 +2104,18 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   Future<void> _startListening() async {
-    if (!_callActive || _callMuted) return;
+    if (!_callActive || _callMuted || _callAwaitingTts) return;
     _callRestartTimer?.cancel();
-    _setCallStatus(AdaCallStatus.listening);
+    final attempt = ++_callListenAttempt;
+    AdaVoiceService.instance.level.value = 0;
     final ok = await AdaVoiceService.instance.start(languageCode: _lang);
-    if (!mounted || !_callActive || _callMuted) return;
+    if (!mounted ||
+        !_callActive ||
+        _callMuted ||
+        attempt != _callListenAttempt ||
+        !_acceptsSpeech(_callUi.value.status)) {
+      return;
+    }
     if (!ok) {
       _setCallError(
         Translations.t(
@@ -2102,13 +2129,15 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _restartListeningSoon() {
     _callRestartTimer?.cancel();
-    if (!_callActive || _callMuted) return;
-    _callRestartTimer = Timer(const Duration(milliseconds: 450), () {
-      if (!_callActive || _callMuted) return;
-      // Ответ ещё дописывается — вернёмся к микрофону, когда _busy спадёт.
+    if (!_callActive || _callMuted || _callAwaitingTts) return;
+    _callRestartTimer = Timer(const Duration(milliseconds: 260), () {
+      if (!_callActive || _callMuted || _callAwaitingTts) return;
       if (_busy) {
         _restartListeningSoon();
         return;
+      }
+      if (!_acceptsSpeech(_callUi.value.status)) {
+        _setCallStatus(AdaCallStatus.connecting);
       }
       unawaited(_startListening());
     });
@@ -2116,14 +2145,26 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _onSpeechEvent(AdaSpeechEvent event) {
     if (!_callActive) return;
+    if (event.type == AdaSpeechEventType.ttsDone ||
+        event.type == AdaSpeechEventType.ttsError) {
+      _finishCallSpeech();
+      return;
+    }
+    // Запоздалые события распознавателя не должны перебить ответ Ады
+    // или повторно отправить ту же фразу.
+    if (_callMuted || !_acceptsSpeech(_callUi.value.status)) return;
     switch (event.type) {
       case AdaSpeechEventType.ready:
+        _setCallStatus(AdaCallStatus.listening);
       case AdaSpeechEventType.speaking:
         _callErrorStreak = 0;
-        if (!_callMuted) _setCallStatus(AdaCallStatus.listening);
+        _setCallStatus(AdaCallStatus.listening);
       case AdaSpeechEventType.partial:
         _callErrorStreak = 0;
-        if (_callMuted) return;
+        if (_callUi.value.partial == event.text &&
+            _callUi.value.status == AdaCallStatus.listening) {
+          return;
+        }
         _callUi.value = _callUi.value.copyWith(
           status: AdaCallStatus.listening,
           partial: event.text,
@@ -2133,17 +2174,12 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callErrorStreak = 0;
         _onCallFinal(event.text);
       case AdaSpeechEventType.end:
-        break;
+        AdaVoiceService.instance.level.value = 0;
       case AdaSpeechEventType.error:
         _onSpeechError(event.code);
       case AdaSpeechEventType.ttsDone:
-        _callTtsGuard?.cancel();
-        _callTtsGuard = null;
-        _restartListeningSoon();
       case AdaSpeechEventType.ttsError:
-        _callTtsGuard?.cancel();
-        _callTtsGuard = null;
-        _restartListeningSoon();
+        break;
     }
   }
 
@@ -2154,13 +2190,15 @@ class _AiChatBodyState extends State<_AiChatBody>
       _restartListeningSoon();
       return;
     }
+    _callRestartTimer?.cancel();
+    _callRetryText = null;
     _callUi.value = _callUi.value.copyWith(
       status: AdaCallStatus.thinking,
       partial: '',
       lastUser: text,
       error: '',
     );
-    unawaited(_sendFromCall(text));
+    unawaited(_send(text: text, callSession: _callSession));
   }
 
   void _onSpeechError(int code) {
@@ -2207,75 +2245,65 @@ class _AiChatBodyState extends State<_AiChatBody>
     );
   }
 
-  Future<void> _sendFromCall(String text) async {
-    if (!_callActive) return;
-    if (_busy) {
-      _callPendingText = text;
-      return;
-    }
-    _callUi.value = _callUi.value.copyWith(
-      status: AdaCallStatus.thinking,
-      partial: '',
-      lastUser: text,
-      error: '',
-    );
-    await _send(text: text, fromCall: true);
-    if (!_callActive) return;
-    final next = _callPendingText;
-    _callPendingText = null;
-    if (next != null) await _sendFromCall(next);
-  }
-
   void _handleCallAnswer(String answer) {
     if (!_callActive) return;
+    _callAwaitingTts = true;
     _callUi.value = _callUi.value.copyWith(
       status: AdaCallStatus.speaking,
       partial: '',
       lastAnswer: answer,
       error: '',
     );
-    unawaited(_speakCallAnswer(answer));
+    unawaited(_speakCallAnswer(answer, _callSession));
   }
 
-  Future<void> _speakCallAnswer(String text) async {
+  Future<void> _speakCallAnswer(String text, int session) async {
     _callTtsGuard?.cancel();
-    final ok = await AdaVoiceService.instance.speak(text, languageCode: _lang);
-    if (!_callActive) return;
-    if (!ok) {
-      // Синтез недоступен — не заставляем человека ждать тишину.
-      _restartListeningSoon();
-      return;
-    }
-    // Страховка: если движок не пришлёт onDone/onError, микрофон всё равно
-    // вернётся. Длительность зависит от длины ответа.
     final ms = (text.length * 90 + 6000).clamp(8000, 180000).toInt();
-    _callTtsGuard = Timer(Duration(milliseconds: ms), () {
-      if (_callActive && _callUi.value.status == AdaCallStatus.speaking) {
-        _restartListeningSoon();
-      }
+    _callTtsGuard = Timer(Duration(milliseconds: ms), () async {
+      if (session != _callSession || !_callAwaitingTts) return;
+      await AdaVoiceService.instance.stopSpeaking().timeout(
+        const Duration(seconds: 1),
+        onTimeout: () {},
+      );
+      if (session == _callSession) _finishCallSpeech();
     });
+    final ok = await AdaVoiceService.instance.speak(text, languageCode: _lang);
+    if (_callActive && session == _callSession && !ok) _finishCallSpeech();
+  }
+
+  void _finishCallSpeech() {
+    if (!_callActive || !_callAwaitingTts) return;
+    _callAwaitingTts = false;
+    _callTtsGuard?.cancel();
+    _callTtsGuard = null;
+    if (_callMuted) {
+      _setCallStatus(AdaCallStatus.muted);
+    } else {
+      _setCallStatus(AdaCallStatus.connecting);
+      _restartListeningSoon();
+    }
   }
 
   void _retryCall() {
     if (!_callActive || _busy) return;
-    final last = _callUi.value.lastUser;
-    if (last.isNotEmpty) {
-      _callUi.value = _callUi.value.copyWith(
-        status: AdaCallStatus.thinking,
-        error: '',
+    final last = _callRetryText;
+    _callRetryText = null;
+    if (last != null) {
+      _setCallStatus(AdaCallStatus.thinking);
+      unawaited(
+        _send(text: last, callSession: _callSession, keepUserBubble: true),
       );
-      unawaited(_send(text: last, fromCall: true, keepUserBubble: true));
       return;
     }
-    _callUi.value = _callUi.value.copyWith(
-      status: AdaCallStatus.listening,
-      error: '',
-    );
-    unawaited(_startListening());
+    _callErrorStreak = 0;
+    _setCallStatus(_callMuted ? AdaCallStatus.muted : AdaCallStatus.connecting);
+    if (!_callMuted) unawaited(_startListening());
   }
 
   void _setCallStatus(AdaCallStatus status) {
     if (!_callActive) return;
+    if (_callUi.value.status == status && _callUi.value.error.isEmpty) return;
     _callUi.value = _callUi.value.copyWith(status: status, error: '');
   }
 
@@ -3307,7 +3335,9 @@ class _AiChatBodyState extends State<_AiChatBody>
           child: ValueListenableBuilder<AdaCallUiState>(
             valueListenable: _callUi,
             builder: (context, call, _) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
+              duration: MotionPrefs.shouldReduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 280),
               switchInCurve: Curves.easeOutCubic,
               switchOutCurve: Curves.easeInCubic,
               child: call.active
