@@ -102,8 +102,23 @@ class AdaVipBadge extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6.5, vertical: 1.5),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          color: fill.withValues(alpha: isDark ? 0.16 : 0.09),
-          border: Border.all(color: green.withValues(alpha: 0.42), width: 0.8),
+          color: fill.withValues(alpha: isDark ? 0.025 : 0.015),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              green.withValues(alpha: isDark ? 0.13 : 0.075),
+              fill.withValues(alpha: isDark ? 0.035 : 0.02),
+            ],
+          ),
+          border: Border.all(color: green.withValues(alpha: 0.36), width: 0.8),
+          boxShadow: [
+            BoxShadow(
+              color: fill.withValues(alpha: isDark ? 0.11 : 0.08),
+              blurRadius: 3,
+              offset: const Offset(0, 1.2),
+            ),
+          ],
         ),
         child: Text(
           'VIP',

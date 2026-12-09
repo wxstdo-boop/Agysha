@@ -272,43 +272,8 @@ class _MessageBubble extends StatelessWidget {
         MediaQuery.disableAnimationsOf(context)) {
       return bubble;
     }
-    // У обоих отправителей одна спокойная анимация: пузырь проявляется,
-    // мягко выезжает снизу и одновременно РАСКРЫВАЕТ ВЫСОТУ. Без последнего
-    // лента сдвигалась на высоту новой реплики одним кадром — старые
-    // сообщения «прыгали» вверх, и появление (сообщение Ады, награда,
-    // строка стрика) читалось резким, сколько бы ни длился fade.
-    return TweenAnimationBuilder<double>(
-      // Анимируется один раз при первом появлении пузыря; у старых
-      // сообщений анимация отключена (animate: false) — скролл большого
-      // чата не дёргается.
-      tween: Tween(begin: 0, end: 1),
-      // Одинаково спокойное появление у обоих: раньше «моё» сообщение
-      // вспыхивало быстрее ответа и читалось резче.
-      duration: const Duration(milliseconds: 400),
-      curve: Curves.easeOutCubic,
-      builder: (context, t, child) {
-        final e = t;
-        // ClipRect + Align(heightFactor) — раскрытие без пересчёта самого
-        // пузыря: содержимое уже отрисовано, меняется только окно показа.
-        // Лента пересобирается лишь на время входа ОДНОГО нового пузыря
-        // (в истории animate: false), а RepaintBoundary не даёт Impeller
-        // перерисовывать текст и тени на каждом кадре.
-        return ClipRect(
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            heightFactor: e,
-            child: Opacity(
-              opacity: e,
-              child: Transform.translate(
-                offset: Offset(0, 7.0 * (1.0 - e)),
-                child: RepaintBoundary(child: child),
-              ),
-            ),
-          ),
-        );
-      },
-      child: bubble,
-    );
+    // Готовый ответ растёт тем же движением, что сворачивает индикатор.
+    return AdaChatReveal(visible: true, child: bubble);
   }
 }
 

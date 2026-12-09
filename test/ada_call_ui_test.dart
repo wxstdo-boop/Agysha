@@ -173,6 +173,61 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('после отбоя кадр плавно гаснет, кнопки уже не активны', (
+    tester,
+  ) async {
+    final state = ValueNotifier(
+      const AdaCallUiState(
+        active: true,
+        status: AdaCallStatus.speaking,
+        lastAnswer: 'Последний ответ Ады.',
+      ),
+    );
+    final level = ValueNotifier(0.0);
+    addTearDown(state.dispose);
+    addTearDown(level.dispose);
+    var ended = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdaCallTransition(
+            state: state,
+            child: AdaCallOverlay(
+              key: const ValueKey('ada_call_overlay'),
+              state: state,
+              level: level,
+              onMute: () {},
+              onEnd: () {
+                ended++;
+                state.value = const AdaCallUiState();
+              },
+              onRetry: () {},
+              onSwitchToText: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.byIcon(Icons.call_end_rounded);
+    final point = tester.getCenter(button);
+    await tester.tapAt(point);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(find.text('Последний ответ Ады.'), findsOneWidget);
+    final fades = find.ancestor(
+      of: find.byType(AdaCallOverlay),
+      matching: find.byType(FadeTransition),
+    );
+    final fade = tester.widget<FadeTransition>(fades.first);
+    expect(fade.opacity.value, inExclusiveRange(0, 1));
+    expect(button.hitTestable(), findsNothing);
+    await tester.tapAt(point);
+    expect(ended, 1);
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.byType(AdaCallOverlay), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('ошибка показывает причину и кнопку повтора', (tester) async {
     final state = ValueNotifier<AdaCallUiState>(
       const AdaCallUiState(

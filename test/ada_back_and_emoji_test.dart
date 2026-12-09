@@ -188,14 +188,30 @@ void _widgetBackTests() {
     );
 
     final window = find.byKey(const ValueKey('ada_chat_fold_sheet'));
-    double offset() =>
-        tester.widget<Transform>(window).transform.getTranslation().y;
-    expect(offset(), 0);
+    final handle = find.byKey(const ValueKey('ada_chat_fold_handle'));
+    final opened = tester.getRect(window);
+    final finger = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.getRect(window).width, lessThan(opened.width));
+    await finger.moveBy(const Offset(0, 50));
+    await tester.pump(const Duration(milliseconds: 16));
+    await finger.moveBy(const Offset(0, 100));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final dragged = tester.getRect(window);
+    expect(dragged.top, greaterThan(opened.top + 10));
+    expect(dragged.height, lessThan(opened.height - 10));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(window).dy, closeTo(opened.top, 1));
+
     await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 210));
     expect(find.byType(InlineKeyboardShelf), findsOneWidget);
-    expect(offset(), greaterThan(0));
+    expect(tester.getTopLeft(window).dy, greaterThan(opened.top));
     expect(tester.takeException(), isNull);
     // Повторный «назад» во время складывания не запускает его заново.
     await tester.binding.handlePopRoute();
@@ -209,8 +225,8 @@ void _widgetBackTests() {
   });
 
   test('заголовок Ады показывает её версию', () {
-    expect(Translations.tFor('ru', 'adaCryTitle'), 'Ада Край (Cry 0.212)');
-    expect(Translations.tFor('en', 'adaCryTitle'), 'Ada Cry 0.212');
+    expect(Translations.tFor('ru', 'adaCryTitle'), 'Ада Край (Cry 0.313)');
+    expect(Translations.tFor('en', 'adaCryTitle'), 'Ada Cry 0.313');
   });
 
   group('клавиатура Ады: каждая клавиша ловит палец', () {

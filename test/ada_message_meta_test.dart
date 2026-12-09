@@ -90,6 +90,53 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('модель, VIP и статус не скачут при смене ширины', (
+    tester,
+  ) async {
+    final busy = ValueNotifier(false);
+    addTearDown(busy.dispose);
+    const model = 'Agnes • mini';
+    await tester.pumpWidget(
+      host(
+        SizedBox(
+          width: 230,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: busy,
+              builder: (context, active, _) => AdaStatusLine(
+                busy: active,
+                model: model,
+                vip: true,
+                style: const TextStyle(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final modelLabel = find.text(model);
+    final busyLabel = find.text('Ада отвечает…');
+    final badge = find.byType(AdaVipBadge);
+    final start = tester.getTopLeft(modelLabel).dx;
+    final badgeStart = tester.getTopLeft(badge).dx;
+
+    for (final active in [true, false]) {
+      busy.value = active;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 170));
+      expect(tester.getTopLeft(modelLabel).dx, closeTo(start, 0.1));
+      expect(tester.getTopLeft(busyLabel).dx, closeTo(start, 0.1));
+      expect(tester.getTopLeft(badge).dx, closeTo(badgeStart, 0.1));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(active ? busyLabel : modelLabel).dx,
+        closeTo(start, 0.1),
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('VIP-таблетка зелёная и полупрозрачная', (tester) async {
     await tester.pumpWidget(host(const AdaVipBadge()));
     expect(find.text('VIP'), findsOneWidget);
@@ -103,9 +150,11 @@ void main() {
                 )
                 .decoration!
             as BoxDecoration;
-    expect(decoration.gradient, isNull);
-    expect(decoration.color, isNotNull);
-    expect(decoration.color!.a, lessThan(0.3));
+    expect(decoration.gradient, isA<LinearGradient>());
+    expect(decoration.color!.a, lessThan(0.04));
+    final gradient = decoration.gradient! as LinearGradient;
+    expect(gradient.colors.first.a, greaterThan(gradient.colors.last.a));
+    expect(decoration.boxShadow, isNotEmpty);
     expect(decoration.border, isA<Border>());
   });
 }
