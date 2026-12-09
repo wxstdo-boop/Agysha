@@ -380,9 +380,24 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     duration: _transitionDuration,
     curve: Curves.easeOutCubic,
     alignment: Alignment.topCenter,
-    child: child == null
-        ? const SizedBox(width: double.infinity)
-        : Padding(padding: const EdgeInsets.only(top: 12), child: child),
+    child: AnimatedSwitcher(
+      duration: _transitionDuration,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [
+          for (final old in previous)
+            IgnorePointer(child: ExcludeSemantics(child: old)),
+          ?current,
+        ],
+      ),
+      child: child == null
+          ? const SizedBox(key: ValueKey(false), width: double.infinity)
+          : Padding(
+              key: const ValueKey(true),
+              padding: const EdgeInsets.only(top: 12),
+              child: child,
+            ),
+    ),
   );
 
   Widget _topBar(BuildContext context, AdaCallUiState s) {
@@ -418,7 +433,11 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                   const SizedBox(width: 7),
                   Flexible(
                     child: Text(
-                      Translations.t('adaCallTitle', context, 'Звонок с Адой'),
+                      Translations.t(
+                        'adaCallTitle',
+                        context,
+                        'Пограничье с Адой',
+                      ),
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelLarge?.copyWith(
                         fontWeight: FontWeight.w600,
@@ -447,24 +466,29 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
       child: SizedBox.square(
         dimension: size,
         child: Center(
-          child: Container(
-            key: const ValueKey('ada_call_avatar_ring'),
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                width: 1.2,
-                color: cs.primary.withValues(alpha: 0.34),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: cs.primary.withValues(alpha: 0.09),
-                  blurRadius: 16,
-                  spreadRadius: 2,
+          child: PressScale(
+            pressedScale: 0.95,
+            maxTiltAngle: 0.07,
+            duration: const Duration(milliseconds: 180),
+            child: Container(
+              key: const ValueKey('ada_call_avatar_ring'),
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  width: 1.2,
+                  color: cs.primary.withValues(alpha: 0.34),
                 ),
-              ],
+                boxShadow: [
+                  BoxShadow(
+                    color: cs.primary.withValues(alpha: 0.09),
+                    blurRadius: 16,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: AdaAvatar(size: size * (128 / 216)),
             ),
-            child: AdaAvatar(size: size * (128 / 216)),
           ),
         ),
       ),
@@ -511,7 +535,21 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
       constraints: const BoxConstraints(minHeight: 76, maxHeight: 100),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh.withValues(alpha: 0.84),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            cs.surfaceContainerHighest.withValues(alpha: 0.94),
+            cs.surfaceContainerHigh.withValues(alpha: 0.84),
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: cs.shadow.withValues(alpha: placeholder ? 0.13 : 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: (live ? cs.primary : cs.onSurface).withValues(
@@ -533,11 +571,15 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           const SizedBox(height: 3),
           Flexible(
             child: SingleChildScrollView(
-              child: Text(
-                text,
-                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                  color: placeholder ? cs.onSurfaceVariant : cs.onSurface,
-                  height: 1.25,
+              child: _crossfade(
+                duration: _transitionDuration,
+                child: Text(
+                  text,
+                  key: ValueKey(text),
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: placeholder ? cs.onSurfaceVariant : cs.onSurface,
+                    height: 1.25,
+                  ),
                 ),
               ),
             ),
@@ -619,9 +661,14 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
               context,
             ).textTheme.bodyMedium?.copyWith(color: cs.onSurface),
           ),
-          TextButton(
-            onPressed: widget.onRetry,
-            child: Text(Translations.t('adaCallRetry', context, 'Повторить')),
+          PressScale(
+            pressedScale: 0.94,
+            maxTiltAngle: 0.07,
+            duration: const Duration(milliseconds: 180),
+            child: TextButton(
+              onPressed: widget.onRetry,
+              child: Text(Translations.t('adaCallRetry', context, 'Повторить')),
+            ),
           ),
         ],
       ),
@@ -769,8 +816,17 @@ class _ElapsedBadgeState extends State<_ElapsedBadge> {
         child: Semantics(
           label: label,
           excludeSemantics: true,
-          child: _crossfade(
+          child: AnimatedSwitcher(
             duration: widget.transitionDuration,
+            switchInCurve: Curves.easeInOutSine,
+            switchOutCurve: Curves.easeInOutSine,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
+                child: child,
+              ),
+            ),
             child: Text(
               label,
               key: ValueKey(label),
