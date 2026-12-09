@@ -13,6 +13,7 @@ import 'press_splat.dart' show GlassFabTile;
 import 'glass_sheen.dart';
 import 'section_pill.dart';
 import 'stagger_in.dart';
+import '../l10n/locale_provider.dart';
 import '../l10n/translations.dart';
 import '../services/ai_guide_service.dart';
 import '../services/ai_chat_store.dart';
@@ -976,6 +977,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   /// открытие сразу рисует историю в первом кадре.
   static List<AiMessage>? _historyCache;
   String _lang = 'en';
+  String _callLanguage = 'ru';
   int _quotaLeft = 0;
   String _modelLabel = '';
 
@@ -2022,7 +2024,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       final answer = await AiGuideService.send(
         userText: message,
         history: _messages.take(_messages.length - 1).toList(),
-        languageCode: _lang,
+        languageCode: callSession == null ? _lang : _callLanguage,
         useWebSearch: _webSearch,
         screenContext: screenCtx,
         screenAware: _screenAware,
@@ -2142,8 +2144,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       startedAt: DateTime.now(),
     );
     setState(() {});
+    _callLanguage = LocaleProvider.of(context).languageCode;
     // TTS прогреваем заранее: первый ответ не должен терять первые слова.
-    unawaited(AdaVoiceService.instance.prepareTts(languageCode: _lang));
+    unawaited(AdaVoiceService.instance.prepareTts(languageCode: _callLanguage));
     unawaited(_startListening());
   }
 
@@ -2202,7 +2205,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callRestartTimer?.cancel();
     final attempt = ++_callListenAttempt;
     AdaVoiceService.instance.level.value = 0;
-    final ok = await AdaVoiceService.instance.start(languageCode: _lang);
+    final ok = await AdaVoiceService.instance.start(languageCode: _callLanguage);
     if (!mounted ||
         !_callActive ||
         _callMuted ||
@@ -2362,7 +2365,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       );
       if (session == _callSession) _finishCallSpeech();
     });
-    final ok = await AdaVoiceService.instance.speak(text, languageCode: _lang);
+    final ok = await AdaVoiceService.instance.speak(text, languageCode: _callLanguage);
     if (_callActive && session == _callSession && !ok) _finishCallSpeech();
   }
 

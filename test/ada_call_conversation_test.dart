@@ -1,0 +1,88 @@
+import 'package:agysha/l10n/locale_provider.dart';
+import 'package:agysha/services/ada_voice_service.dart';
+import 'package:agysha/services/prefs.dart';
+import 'package:agysha/widgets/ada_call_overlay.dart';
+import 'package:agysha/widgets/ai_guide.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets(
+    'звонок из чата распознаёт вопрос, озвучивает ответ и слушает снова',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await initPrefs();
+      tester.view.physicalSize = const Size(1290, 2796);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final calls = <MethodCall>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      for (final name in ['speech', 'tts']) {
+        final channel = MethodChannel('com.wetcorp.agysha/$name');
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return ['start', 'speak'].contains(call.method) ? true : null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      }
+      await tester.pumpWidget(
+        LocaleProvider(
+          locale: const Locale('ru'),
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) {
+                return Scaffold(
+                  body: TextButton(
+                    onPressed: () => showAiGuideChat(context),
+                    child: const Text('Ада'),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Ада'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(AdaCallButton));
+      await tester.pump();
+      expect(calls.where((c) => c.method == 'start'), hasLength(1));
+      expect(
+        calls.singleWhere((c) => c.method == 'start').arguments['language'],
+        'ru',
+      );
+      final voice = AdaVoiceService.instance;
+      const question = 'Ты видишь мой экран?';
+      await voice.debugHandleSpeechCall(
+        const MethodCall('onSpeech', {'type': 'partial', 'text': 'Ты видишь'}),
+      );
+      await tester.pump();
+      final overlay = tester.widget<AdaCallOverlay>(
+        find.byType(AdaCallOverlay),
+      );
+      expect(overlay.state.value.partial, 'Ты видишь');
+      await voice.debugHandleSpeechCall(
+        const MethodCall('onSpeech', {'type': 'final', 'text': question}),
+      );
+      for (var i = 0; i < 60 && !calls.any((c) => c.method == 'speak'); i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(overlay.state.value.lastUser, question);
+      final answer = overlay.state.value.lastAnswer;
+      expect(answer, isNotEmpty);
+      expect(
+        calls.singleWhere((c) => c.method == 'speak').arguments['text'],
+        answer,
+      );
+      await voice.debugHandleTtsCall(const MethodCall('onTtsDone'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(calls.where((c) => c.method == 'start'), hasLength(2));
+      overlay.onEnd();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 4));
+    },
+  );
+}
