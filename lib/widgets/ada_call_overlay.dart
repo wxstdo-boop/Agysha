@@ -591,15 +591,33 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
 
   Widget _answer(BuildContext context, AdaCallUiState s) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
+    return AnimatedContainer(
+      duration: _transitionDuration,
       width: double.infinity,
       constraints: const BoxConstraints(maxHeight: 150),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          cs.primary.withValues(alpha: 0.10),
-          cs.surfaceContainerHigh,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              cs.primary.withValues(alpha: 0.15),
+              cs.surfaceContainerHighest,
+            ),
+            Color.alphaBlend(
+              cs.primary.withValues(alpha: 0.05),
+              cs.surfaceContainerHigh,
+            ),
+          ],
         ),
+        boxShadow: [
+          BoxShadow(
+            color: cs.shadow.withValues(alpha: 0.12),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: cs.primary.withValues(alpha: 0.28)),
       ),
@@ -623,11 +641,15 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           const SizedBox(height: 5),
           Flexible(
             child: SingleChildScrollView(
-              child: Text(
-                s.lastAnswer,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(height: 1.32),
+              child: _crossfade(
+                duration: _transitionDuration,
+                child: Text(
+                  s.lastAnswer,
+                  key: ValueKey(s.lastAnswer),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(height: 1.32),
+                ),
               ),
             ),
           ),

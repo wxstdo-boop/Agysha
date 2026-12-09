@@ -33,6 +33,7 @@ import 'ada_avatars.dart';
 import 'ada_chat_reveal.dart';
 import 'ada_call_overlay.dart';
 import 'ada_message_meta.dart';
+import '../services/ada_transcript_format.dart';
 import '../services/ada_voice_service.dart';
 import '../utils/snackbar.dart';
 import '../utils/context_menu.dart';
@@ -2295,7 +2296,7 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _onCallFinal(String raw) {
     if (!_callActive || _callMuted) return;
-    final text = raw.trim();
+    final text = formatAdaCallTranscript(raw, _callLanguage);
     if (text.isEmpty) {
       _restartListeningSoon();
       return;
