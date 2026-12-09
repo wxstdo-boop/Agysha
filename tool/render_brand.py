@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import xml.etree.ElementTree as ET
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 ROOT = Path(__file__).absolute().parent.parent
 SVG = ROOT / "design/brand/agysha-mark.svg"
@@ -20,7 +20,7 @@ ET.register_namespace("", S[1:-1])
 ET.register_namespace("xlink", "http://www.w3.org/1999/xlink")
 
 
-def raster(monochrome=False, full=False):
+def raster(monochrome=False, full=False, translucent=False):
     source = ET.parse(SVG).getroot()
     source.set("width", str(SIZE))
     source.set("height", str(SIZE))
@@ -31,6 +31,10 @@ def raster(monochrome=False, full=False):
             source.remove(layer)
         elif name == "mono":
             layer.attrib.pop("display", None)
+        elif translucent and name == "background":
+            layer.set("opacity", ".59")
+        elif translucent and name == "mark":
+            layer.set("opacity", ".95")
     with TemporaryDirectory() as directory:
         input_svg = Path(directory) / "mark.svg"
         ET.ElementTree(source).write(input_svg, encoding="utf-8")
@@ -42,8 +46,8 @@ def raster(monochrome=False, full=False):
     return Image.open(BytesIO(result.stdout)).convert("RGBA")
 
 
-def tile(mark, shape="square"):
-    image = Image.new("RGBA", (SIZE, SIZE), BACKGROUND)
+def tile(mark, shape="square", translucent=False):
+    image = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0) if translucent else BACKGROUND)
     image.alpha_composite(mark)
     if shape != "square":
         alpha = Image.new("L", image.size)
@@ -52,7 +56,7 @@ def tile(mark, shape="square"):
             draw.ellipse((0, 0, SIZE - 1, SIZE - 1), fill=255)
         else:
             draw.rounded_rectangle((0, 0, SIZE - 1, SIZE - 1), radius=220, fill=255)
-        image.putalpha(alpha)
+        image.putalpha(ImageChops.multiply(alpha, image.getchannel("A")))
     return image
 
 
@@ -68,7 +72,7 @@ def main():
     mono = raster(monochrome=True)
     full = raster(full=True)
     square, rounded, circle = (tile(full, x) for x in ("square", "rounded", "round"))
-    save(rounded, ROOT / "assets/agysha.png")
+    save(tile(raster(full=True, translucent=True), "rounded", translucent=True), ROOT / "assets/agysha.png")
     save(square, ROOT / "assets/agysha_art.png", opaque=True)
     save(rounded, RES / "drawable-nodpi/ic_notification_large.png", 216)
     save(mark, RES / "drawable/ic_launcher_foreground.png", 432)
