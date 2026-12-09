@@ -23,6 +23,7 @@ import '../services/profile_service.dart';
 import '../services/score_service.dart';
 import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
+import '../widgets/agysha_bunny.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/snackbar.dart';
 import '../widgets/audio_spectrum_ring.dart';

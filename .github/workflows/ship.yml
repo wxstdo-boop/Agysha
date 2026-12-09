@@ -339,9 +339,13 @@ jobs:
             fdroid/metadata/com.wetcorp.agysha.yml \
             "fastlane/metadata/android/en-US/changelogs/${{ steps.ver.outputs.code }}.txt"
           git commit -m "release: ${{ steps.ver.outputs.tag }}"
-          # Рецепт F-Droid обязан указывать на ЭТОТ коммит: в нём уже лежат
-          # новая версия и changelog. Хеш до коммита неизвестен, поэтому
-          # подставляем его и дописываем коммит через amend.
+          # Рецепт F-Droid не может ссылаться на коммит, в котором он сам
+          # лежит: хеш появляется только после commit. Поэтому вторым
+          # коммитом привязываем рецепт к релизному коммиту (родителю) и
+          # пушим оба. Тег встанет на второй — версия в нём та же.
+          python3 tool/set_fdroid_commit.py "$(git rev-parse HEAD)"
+          git add fdroid/metadata/com.wetcorp.agysha.yml
+          git commit -m "fdroid: рецепт на ${{ steps.ver.outputs.tag }} [skip ship]"
           # Только main: бамп не задевает forge и другие ветки.
           # Пуш в main не перезапустит воркфлоу: коммит "release: v…" отсекается
           # условием job (сообщение начинается с "release:"), даже если он
@@ -352,10 +356,9 @@ jobs:
           # non-fast-forward, и релиз молча не выходит. Поэтому подтягиваем
           # свежий main ребейзом и пробуем ещё раз.
           for attempt in 1 2 3; do
-            # Хеш коммита известен только после commit, а после rebase он
-            # меняется — поэтому привязываем рецепт в начале каждой попытки.
-            SHA="$(git rev-parse HEAD)"
-            python3 tool/set_fdroid_commit.py "$SHA"
+            # После rebase релизный коммит получает новый хеш — обновляем
+            # ссылку в рецепте и дописываем ТОЛЬКО второй коммит.
+            python3 tool/set_fdroid_commit.py "$(git rev-parse HEAD^)"
             git add fdroid/metadata/com.wetcorp.agysha.yml
             git commit --amend --no-edit
             if git push origin "HEAD:${GITHUB_REF_NAME}"; then

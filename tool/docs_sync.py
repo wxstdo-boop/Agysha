@@ -143,8 +143,42 @@ def tag_sha() -> str | None:
         return None
 
 
-def check_recipe_commit() -> str | None:
+def recipe_sha() -> str | None:
+    """Коммит, на который должен ссылаться рецепт F-Droid.
+
+    Ship делает два коммита: релизный и служебный «fdroid: рецепт на …».
+    Тег встаёт на второй, а рецепт обязан указывать на первый — в нём
+    версия и changelog. Иначе рецепт ссылался бы на коммит, в котором его
+    самого ещё нет (самоссылка невозможна).
+    """
+    import subprocess
+
     sha = tag_sha()
+    if not sha:
+        return None
+    try:
+        subject = subprocess.run(
+            ["git", "show", "-s", "--format=%s", sha],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        if subject.startswith("fdroid:"):
+            return subprocess.run(
+                ["git", "rev-parse", f"{sha}^"],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return sha
+    return sha
+
+
+def check_recipe_commit() -> str | None:
+    sha = recipe_sha()
     if not sha:
         return None
     match = re.search(r"^\s+commit:\s*(\S+)$", read("fdroid/metadata/com.wetcorp.agysha.yml"), re.MULTILINE)
@@ -180,7 +214,7 @@ def main() -> int:
             if apply:
                 write(path, new_text)
 
-    sha = tag_sha()
+    sha = recipe_sha()
     if sha:
         path = "fdroid/metadata/com.wetcorp.agysha.yml"
         text = read(path)

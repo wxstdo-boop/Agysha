@@ -88,6 +88,7 @@ import 'overlay/launch_intent.dart'
         consumeTaskClosed,
         shouldOpenAdaChatOnLaunch;
 import 'widgets/ada_avatars.dart';
+import 'widgets/agysha_bunny.dart';
 import 'widgets/ai_guide.dart';
 import 'utils/page_transitions.dart';
 import 'utils/snackbar.dart';
@@ -952,28 +953,6 @@ Future<void> _removeLegacyDemoData() async {
   } catch (_) {}
 }
 
-/// Предзагружает логотип в кэш изображений ДО первого кадра,
-/// чтобы сплэш-экран показывал картинку сразу, а не после белой паузы.
-Future<void> _precacheLogo() async {
-  final provider = const AssetImage('assets/agysha.png');
-  final completer = Completer<void>();
-  final stream = provider.resolve(ImageConfiguration.empty);
-  late final ImageStreamListener listener;
-  listener = ImageStreamListener(
-    (_, _) {
-      stream.removeListener(listener);
-      if (!completer.isCompleted) completer.complete();
-    },
-    onError: (_, _) {
-      stream.removeListener(listener);
-      if (!completer.isCompleted) completer.complete();
-    },
-  );
-  stream.addListener(listener);
-  // Страховка: не блокируем запуск дольше 3 секунд.
-  await completer.future.timeout(const Duration(seconds: 3), onTimeout: () {});
-}
-
 /// Точка входа системного оверлея Ады — запускается плагином
 /// flutter_overlay_window в ОТДЕЛЬНОМ Flutter-движке поверх других
 /// приложений. Живёт, пока пользователь не закроет его кнопкой — даже
@@ -1028,10 +1007,6 @@ void overlayMain() {
   });
   runApp(const AdaOverlayApp());
 }
-
-/// Заранее декодированный логотип сплэша — первый кадр рисуется с ним
-/// МГНОВЕННО, без «мигания» и подгрузки картинки в рантайме.
-ui.Image? preDecodedLogo;
 
 /// Всё, что обязано быть прочитано до `runApp`.
 class _StartupState {
@@ -1118,21 +1093,6 @@ class _StartupState {
     launchedByNotification: false,
     notificationPayload: null,
   );
-}
-
-/// Декодируем логотип ДО первого кадра: на слабых телефонах Image.asset
-/// не успевает прогрузиться к началу сплэша и картинка мигает.
-Future<void> _predecodeSplashLogo() async {
-  try {
-    final data = await rootBundle.load('assets/agysha.png');
-    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
-    final frame = await codec.getNextFrame();
-    preDecodedLogo = frame.image;
-    codec.dispose();
-  } catch (error, stack) {
-    // Если декод не удался — сплэш просто покажет Image.asset как раньше.
-    swallow('splash logo predecode', error, stack);
-  }
 }
 
 /// Уточняет наличие PIN, когда бюджет чтения настроек истёк.
@@ -1831,16 +1791,10 @@ class _BootBackdrop extends StatelessWidget {
               borderRadius: BorderRadius.circular(22),
               color: Colors.white.withValues(alpha: dark ? 0.10 : 0.92),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(19),
-              child: Image.asset(
-                'assets/agysha.png',
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-                gaplessPlayback: true,
-                cacheWidth: 256,
-                cacheHeight: 256,
-              ),
+            child: AgyshaBunny(
+              size: 76,
+              color: BrandColors.blood,
+              innerColor: BrandColors.blood.withValues(alpha: 0.20),
             ),
           ),
         ),
@@ -1964,7 +1918,7 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
       }, onError: (Object _, StackTrace _) {}),
     );
     await withinBudgetVoid(
-      Future.wait(<Future<void>>[_predecodeSplashLogo(), startupFuture]),
+      startupFuture,
       const Duration(seconds: 4),
       label: 'startup init',
     );
@@ -2020,9 +1974,10 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
 
   if (_startupWatchdogFired) {
     // Сторож уже поднял приложение (см. [_armStartupWatchdog]). Повторный
-    // runApp пересоздал бы дерево на глазах у человека — досылаем настройки
-    // в живое дерево и выходим.
-    _currentAppState?._applyLateStartup(ready);
+    // runApp пересоздал бы дерево на глазах у человека. Если настройки уже
+    // прочитаны — досылаем их; если нет, поздний ответ применит [_applyLateStartup]
+    // через [startupFuture.then], поэтому pending не снимаем.
+    if (loaded != null) _currentAppState?._applyLateStartup(ready);
     return;
   }
   _startupReachedApp = true;
@@ -2085,10 +2040,6 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
       );
     });
   }
-  // Логотип прогреваем НЕ блокируя старт: сплэш анимируется 1.8с,
-  // картинка успеет загрузиться к первому кадру. Так окно Android
-  // (теперь фирменного цвета) не висит лишние секунды перед runApp.
-  _precacheLogo();
 
   // Обратная живая синхронизация: мини-окошко (отдельный движок) сообщает
   // о смене аватарки — применяем к общему notifier'у, все аватарки главного

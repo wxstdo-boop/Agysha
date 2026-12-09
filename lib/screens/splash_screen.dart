@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
-import '../main.dart' show preDecodedLogo;
+import '../widgets/agysha_bunny.dart';
 import '../utils/design_tokens.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -162,15 +162,6 @@ class _SplashScreenState extends State<SplashScreen>
     // отдельный [_exitCtrl], который стартует только когда данные готовы.
     // Так пауза на загрузке не оставляет человека перед пустым фоном.
     _badgeExit = CurvedAnimation(parent: _exitCtrl, curve: Curves.easeIn);
-    // Заранее прогреваем кэш логотипа — но ТОЛЬКО если декод в main() не
-    // удался: `preDecodedLogo` уже готов к первому кадру, а повторный
-    // `precacheImage` декодировал бы картинку ЕЩЁ РАЗ прямо во время
-    // въезда сплэша и давал бы спайк кадра (то самое «подлагивание»).
-    if (preDecodedLogo == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        precacheImage(const AssetImage('assets/agysha.png'), context);
-      });
-    }
     // Переходим на главную сразу после окончания анимации: 1950 мс, когда
     // кросс-фейд стартует, пока человечек ещё догасает — переход читается
     // одним движением, а не «пауза → смена кадра».
@@ -451,28 +442,17 @@ class _SplashScreenState extends State<SplashScreen>
                                   ),
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(22),
-                                    // Логотип уже декодирован в main() до
-                                    // первого кадра — RawImage рисует его
-                                    // мгновенно, без «мигания» на слабых
-                                    // телефонах.
-                                    child: preDecodedLogo != null
-                                        ? RawImage(
-                                            image: preDecodedLogo,
-                                            width: 74,
-                                            height: 74,
-                                            fit: BoxFit.contain,
-                                            filterQuality: FilterQuality.high,
-                                          )
-                                        : Image.asset(
-                                            'assets/agysha.png',
-                                            width: 74,
-                                            height: 74,
-                                            cacheWidth: 512,
-                                            cacheHeight: 512,
-                                            filterQuality: FilterQuality.high,
-                                            isAntiAlias: true,
-                                            fit: BoxFit.contain,
-                                          ),
+                                    // Чистый векторный зайчик вместо
+                                    // растрового логотипа с пятнами: на
+                                    // тёмном и светлом фоне он читается
+                                    // одинаково и не требует декода PNG.
+                                    child: AgyshaBunny(
+                                      size: 74,
+                                      color: BrandColors.blood,
+                                      innerColor: BrandColors.blood.withValues(
+                                        alpha: 0.20,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
