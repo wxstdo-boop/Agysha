@@ -12,6 +12,7 @@ import '../l10n/translations.dart';
 import '../utils/jank_probe.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/design_tokens.dart';
+import '../utils/page_transitions.dart';
 import '../widgets/brand_emblem.dart';
 import '../widgets/press_scale.dart';
 
@@ -310,23 +311,7 @@ class _LockScreenState extends State<LockScreen>
         child: Container(
           width: double.infinity,
           height: double.infinity,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark
-                  ? [
-                      cs.surface,
-                      cs.surfaceContainerLow,
-                      Color.lerp(cs.surface, cs.primaryContainer, 0.28)!,
-                    ]
-                  : [
-                      cs.surfaceContainerLowest,
-                      cs.surface,
-                      Color.lerp(cs.surface, cs.primaryContainer, 0.35)!,
-                    ],
-            ),
-          ),
+          decoration: bootScreenDecoration(context),
           child: SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(14),

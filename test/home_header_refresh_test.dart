@@ -61,6 +61,9 @@ void main() {
     expect(route, findsWidgets);
   }
 
+  double opacity(WidgetTester tester, String key) =>
+      tester.widget<FadeTransition>(find.byKey(ValueKey(key))).opacity.value;
+
   testWidgets('обычный тап обновляет приложение через заставку', (
     tester,
   ) async {
@@ -69,6 +72,12 @@ void main() {
     await tapRefresh(tester);
     await waitForRoute(tester, find.byType(SplashScreen));
     expect(find.byType(LockScreen), findsNothing);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(opacity(tester, 'refresh_cover'), inExclusiveRange(0, 1));
+    expect(opacity(tester, 'refresh_reveal'), 0);
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(opacity(tester, 'refresh_cover'), 1);
+    expect(opacity(tester, 'refresh_reveal'), inExclusiveRange(0, 1));
     await waitForHome(tester);
     expect(tester.element(find.byType(HomeScreen)), isNot(same(before)));
     await tester.pumpWidget(const SizedBox.shrink());
@@ -88,6 +97,12 @@ void main() {
     );
     expect(find.byType(LockScreen), findsOneWidget);
     expect(find.byType(SplashScreen), findsNothing);
+    expect(find.byType(HomeScreen).hitTestable(), findsNothing);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(opacity(tester, 'refresh_cover'), 1);
+    expect(opacity(tester, 'refresh_reveal'), inExclusiveRange(0, 1));
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 16));
     expect(find.byType(HomeScreen).hitTestable(), findsNothing);
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.byType(HomeScreen), findsNothing);
