@@ -273,7 +273,7 @@ class _MessageBubble extends StatelessWidget {
       return bubble;
     }
     // Готовый ответ растёт тем же движением, что сворачивает индикатор.
-    return AdaChatReveal(visible: true, child: RepaintBoundary(child: bubble));
+    return AdaChatReveal(visible: true, child: bubble);
   }
 }
 
