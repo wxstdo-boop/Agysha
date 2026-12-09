@@ -25,6 +25,7 @@ import '../services/screen_reader_service.dart';
 import '../services/settings_service.dart';
 import '../overlay/overlay_bridge.dart';
 import 'ada_avatars.dart';
+import 'ada_chat_reveal.dart';
 import 'ada_call_overlay.dart';
 import 'ada_message_meta.dart';
 import '../services/ada_voice_service.dart';
@@ -219,7 +220,7 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton> {
   Widget _buildFab(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return SmoothTooltip(
-      message: Translations.t('aiGuide', context, 'Ада Край (Cry 0.212)'),
+      message: Translations.t('aiGuide', context, 'Ада Край (Cry 0.313)'),
       preferredAbove: true,
       child: PressScale(
         pressedScale: 0.92,
@@ -384,6 +385,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
   /// доводится анимацией до 0 (вернулись) или до полной высоты (закрылись).
   double _fold = 0;
   bool _folding = false;
+  bool _foldHandleHeld = false;
   double _foldFrom = 0;
   double _foldTo = 0;
   Curve _foldCurve = Curves.easeOutCubic;
@@ -485,6 +487,11 @@ class _AiChatSheetState extends State<_AiChatSheet>
       ..forward(from: 0);
   }
 
+  void _setFoldHandleHeld(bool held) {
+    if (!mounted || _closing || _foldHandleHeld == held) return;
+    setState(() => _foldHandleHeld = held);
+  }
+
   void _onFoldStart(DragStartDetails _) {
     if (_closing) return;
     _foldAnim.stop();
@@ -550,7 +557,10 @@ class _AiChatSheetState extends State<_AiChatSheet>
     final h = _sheetH > 0 ? _sheetH : 460.0;
     _closing = true;
     _stopDragTicker();
-    setState(() => _folding = false);
+    setState(() {
+      _folding = false;
+      _foldHandleHeld = false;
+    });
     _animateFold(
       h,
       duration: fromDrag
@@ -616,91 +626,103 @@ class _AiChatSheetState extends State<_AiChatSheet>
             child: Stack(
               alignment: Alignment.bottomCenter,
               children: [
-                Transform.translate(
-                  key: const ValueKey('ada_chat_fold_sheet'),
-                  offset: Offset(0, _fold),
+                AnimatedScale(
+                  key: const ValueKey('ada_chat_fold_press'),
+                  scale: _foldHandleHeld ? 0.985 : 1,
+                  alignment: Alignment.bottomCenter,
+                  duration: MotionPrefs.shouldReduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 125),
+                  curve: Curves.easeOutCubic,
                   child: Opacity(
                     // Ближе к концу складки лист тает: срез не «обрезает» текст.
-                    opacity: (1 - foldProgress * 0.9).clamp(0.0, 1.0),
+                    opacity: (1 - math.pow(foldProgress, 2) * 0.9).clamp(
+                      0.0,
+                      1.0,
+                    ),
                     child: Transform.scale(
                       scale: 1 - foldProgress * 0.04,
                       alignment: Alignment.bottomCenter,
                       child: ClipRRect(
+                        key: const ValueKey('ada_chat_fold_sheet'),
                         // Закругление со всех 4 сторон (и снизу тоже, чтобы при опускании срезов не было видно)
                         borderRadius: BorderRadius.circular(32),
                         // БЕЗ BackdropFilter: размытие фона пересчитывалось на КАЖДОМ
                         // кадре выезда/ухода листа и было главной причиной «лаг при входе
                         // и выходе». Почти непрозрачная заливка с тонкой светлой кромкой
                         // читается тем же «стеклом», но кадр стоит как обычный контейнер.
-                        child: AnimatedContainer(
-                          // Пока палец ведёт маркер, высоту задаём покадрово сами.
-                          duration: const Duration(milliseconds: 260),
-                          curve: Curves.easeOutCubic,
-                          height: sheetHeight,
-                          decoration: BoxDecoration(
-                            // Заметно прозрачнее: сквозь окно видно разметку экрана.
-                            // Без BackdropFilter — кадр стоит как обычный контейнер.
-                            color: theme.scaffoldBackgroundColor.withValues(
-                              alpha: isDark ? 0.80 : 0.88,
-                            ),
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                theme.scaffoldBackgroundColor.withValues(
-                                  alpha: isDark ? 0.82 : 0.90,
-                                ),
-                                theme.colorScheme.surfaceContainerLow
-                                    .withValues(alpha: isDark ? 0.76 : 0.88),
-                              ],
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(
-                                alpha: isDark ? 0.12 : 0.35,
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          heightFactor: (1 - foldProgress).clamp(0.0, 1.0),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 260),
+                            curve: Curves.easeOutCubic,
+                            height: sheetHeight,
+                            decoration: BoxDecoration(
+                              // Заметно прозрачнее: сквозь окно видно разметку экрана.
+                              // Без BackdropFilter — кадр стоит как обычный контейнер.
+                              color: theme.scaffoldBackgroundColor.withValues(
+                                alpha: isDark ? 0.80 : 0.88,
                               ),
-                              width: 1.0,
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  theme.scaffoldBackgroundColor.withValues(
+                                    alpha: isDark ? 0.82 : 0.90,
+                                  ),
+                                  theme.colorScheme.surfaceContainerLow
+                                      .withValues(alpha: isDark ? 0.76 : 0.88),
+                                ],
+                              ),
+                              border: Border.all(
+                                color: Colors.white.withValues(
+                                  alpha: isDark ? 0.12 : 0.35,
+                                ),
+                                width: 1.0,
+                              ),
+                              borderRadius: BorderRadius.circular(32),
                             ),
-                            borderRadius: BorderRadius.circular(32),
-                          ),
-                          // Отклик на касание: из-под пальца расходится
-                          // полупрозрачная красная капля — «как в теме IT-шника,
-                          // но по-другому»: только круги, без пикселей и скобок.
-                          // Слой лежит ПОВЕРХ содержимого, но касание не
-                          // перехватывает, и обрезается закруглением окна.
-                          child: Stack(
-                            fit: StackFit.passthrough,
-                            children: [
-                              MediaQuery.removeViewInsets(
-                                context: context,
-                                removeBottom: true,
-                                child: ValueListenableBuilder<bool>(
-                                  valueListenable: aiCollapsing,
-                                  builder: (context, collapsing, child) =>
-                                      AnimatedScale(
-                                        // Уходим в пузырь тем же движением, каким он появляется:
-                                        // сжатие к правому нижнему углу + затухание.
-                                        scale: collapsing ? 0.86 : 1.0,
-                                        alignment: Alignment.bottomRight,
-                                        duration: const Duration(
-                                          milliseconds: 260,
-                                        ),
-                                        curve: Curves.easeInCubic,
-                                        child: AnimatedOpacity(
-                                          opacity: collapsing ? 0.0 : 1.0,
+                            // Отклик на касание: из-под пальца расходится
+                            // полупрозрачная красная капля — «как в теме IT-шника,
+                            // но по-другому»: только круги, без пикселей и скобок.
+                            // Слой лежит ПОВЕРХ содержимого, но касание не
+                            // перехватывает, и обрезается закруглением окна.
+                            child: Stack(
+                              fit: StackFit.passthrough,
+                              children: [
+                                MediaQuery.removeViewInsets(
+                                  context: context,
+                                  removeBottom: true,
+                                  child: ValueListenableBuilder<bool>(
+                                    valueListenable: aiCollapsing,
+                                    builder: (context, collapsing, child) =>
+                                        AnimatedScale(
+                                          // Уходим в пузырь тем же движением, каким он появляется:
+                                          // сжатие к правому нижнему углу + затухание.
+                                          scale: collapsing ? 0.86 : 1.0,
+                                          alignment: Alignment.bottomRight,
                                           duration: const Duration(
-                                            milliseconds: 200,
+                                            milliseconds: 260,
                                           ),
                                           curve: Curves.easeInCubic,
-                                          child: child,
+                                          child: AnimatedOpacity(
+                                            opacity: collapsing ? 0.0 : 1.0,
+                                            duration: const Duration(
+                                              milliseconds: 200,
+                                            ),
+                                            curve: Curves.easeInCubic,
+                                            child: child,
+                                          ),
                                         ),
-                                      ),
-                                  child: _AiChatBody(key: _bodyKey),
+                                    child: _AiChatBody(key: _bodyKey),
+                                  ),
                                 ),
-                              ),
-                              // Свой слой Ады: чужие темы (IT-шник, кибер,
-                              // резидент, Новый год) в неё не попадают.
-                              const Positioned.fill(child: AdaTapRipple()),
-                            ],
+                                // Свой слой Ады: чужие темы (IT-шник, кибер,
+                                // резидент, Новый год) в неё не попадают.
+                                const Positioned.fill(child: AdaTapRipple()),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -711,19 +733,26 @@ class _AiChatSheetState extends State<_AiChatSheet>
                 // выше порога — доезжает до низа и закрывается.
                 if (!_closing && foldedHeight > 8)
                   Positioned(
-                    top: _fold,
+                    top: 0,
                     left: 0,
                     right: 0,
                     child: Align(
                       alignment: Alignment.topCenter,
-                      child: GestureDetector(
+                      child: Listener(
+                        key: const ValueKey('ada_chat_fold_handle'),
                         behavior: HitTestBehavior.translucent,
-                        onVerticalDragStart: _onFoldStart,
-                        onVerticalDragUpdate: (d) =>
-                            _onFoldUpdate(d, sheetHeight),
-                        onVerticalDragEnd: (d) => _onFoldEnd(d, sheetHeight),
-                        onVerticalDragCancel: _onFoldCancel,
-                        child: const SizedBox(width: 190, height: 30),
+                        onPointerDown: (_) => _setFoldHandleHeld(true),
+                        onPointerUp: (_) => _setFoldHandleHeld(false),
+                        onPointerCancel: (_) => _setFoldHandleHeld(false),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onVerticalDragStart: _onFoldStart,
+                          onVerticalDragUpdate: (d) =>
+                              _onFoldUpdate(d, sheetHeight),
+                          onVerticalDragEnd: (d) => _onFoldEnd(d, sheetHeight),
+                          onVerticalDragCancel: _onFoldCancel,
+                          child: const SizedBox(width: 190, height: 30),
+                        ),
                       ),
                     ),
                   ),
@@ -1525,15 +1554,6 @@ class _AiChatBodyState extends State<_AiChatBody>
           // easeInOutCubic «раскачивался» и первые ~150 мс стоял на месте —
           // это читалось как «дёрнуло и только потом поехало». easeOutCubic
           // трогается сразу и мягко тормозит у низа.
-          // Далёкий прыжок (больше ~полутора экранов) не анимируем: 380 мс
-          // проезда через всю историю читались как «авто и неплавный
-          // скролл». На короткой дистанции — мягкий проезд 260 мс.
-          if (pos.pixels > 1400) {
-            // Чистый прыжок в низ через всю историю — рывок. Сначала
-            // подходим к цели на экран, оставшийся отрезок проезжаем
-            // мягко: конец ленты «догоняется», а не телепортируется.
-            _scrollCtrl.jumpTo(pos.pixels - 900);
-          }
           _scrollCtrl.animateTo(
             0,
             duration: const Duration(milliseconds: 300),
@@ -1887,15 +1907,14 @@ class _AiChatBodyState extends State<_AiChatBody>
       // ленту вверх и читалось как «рефреш дёргает окно».
       if (!keepUserBubble) _error = false;
     });
+    // Возвращаемся к концу только при явной отправке, не при приходе ответа.
+    if (!keepUserBubble) _scrollToBottom();
     _dotsCtrl.repeat();
     _guardDots();
     // Сохраняем ДО сетевого запроса: если окно закроют, фоновый ответ
     // допишется в уже сохранённую историю и не потеряет сообщение.
     // Таймаут — чтобы зависшая запись не держала «Сочиняю…» вечно.
     await _saveHistory().timeout(const Duration(seconds: 3), onTimeout: () {});
-    // На повторе с плашки ленту НЕ трогаем: прыжок к низу дёргал окно
-    // вверх под пальцем. Ответ сам мягко доедет, когда придёт.
-    if (!keepUserBubble) _scrollToBottom();
     try {
       // Снимок экрана — тоже с таймаутом: служба доступности может не
       // ответить, а без него запрос к Аде не начинался бы вовсе.
@@ -1924,18 +1943,8 @@ class _AiChatBodyState extends State<_AiChatBody>
         return;
       }
       if (gen != adaChatGeneration) return;
-      // Эстафета «печатает…» → ответ: индикатор плавно гаснет, и только
-      // потом ответ всплывает (его собственная анимация входа).
+      // Индикатор сворачивается с первого кадра роста ответа.
       _dotsCtrl.stop();
-      setState(() => _typingFade = true);
-      if (callSession == null) {
-        await Future.delayed(const Duration(milliseconds: 230));
-        if (!mounted || gen != adaChatGeneration) return;
-      }
-      // Ответ вставляем, ПОКА индикатор ещё сворачивается: он остаётся
-      // верхним (i == 0) и гасит высоту, а пузырь растёт снизу из нулевой
-      // высоты. Лента не прыгает на высоту индикатора — переход
-      // «Сочиняю…» → полный ответ идёт одним движением.
       // Пустой ответ («три точки») никогда не показываем — вместо него
       // запасная фраза, чтобы не выглядело, будто Ада «промолчала».
       final finalText = answer.trim().isEmpty
@@ -1946,6 +1955,7 @@ class _AiChatBodyState extends State<_AiChatBody>
             )
           : answer;
       setState(() {
+        _typingFade = true;
         _pushMessage(AiMessage(isUser: false, text: finalText, ts: _nextTs()));
         if (_messages.length > 1000) {
           _messages.removeRange(0, _messages.length - 1000);
@@ -1958,8 +1968,12 @@ class _AiChatBodyState extends State<_AiChatBody>
       if (_callActive && callSession == _callSession) {
         _handleCallAnswer(finalText);
       }
-      _scrollToBottom();
-      await Future.delayed(const Duration(milliseconds: 240));
+      // Звонок не ждёт визуального перехода под своим оверлеем.
+      await Future.delayed(
+        callSession == null && !MotionPrefs.shouldReduceMotion
+            ? adaChatTurnDuration
+            : const Duration(milliseconds: 240),
+      );
       if (!mounted || gen != adaChatGeneration) return;
       setState(() {
         _busy = false;
@@ -1975,12 +1989,13 @@ class _AiChatBodyState extends State<_AiChatBody>
       if (used.isNotEmpty) {
         writeAdaSyncState(model: used);
       }
-      _scrollToBottom();
     } catch (e) {
       if (!mounted || gen != adaChatGeneration) return;
       _dotsCtrl.stop();
       setState(() => _typingFade = true);
-      await Future.delayed(const Duration(milliseconds: 210));
+      await Future.delayed(
+        MotionPrefs.shouldReduceMotion ? Duration.zero : adaChatTurnDuration,
+      );
       if (!mounted || gen != adaChatGeneration) return;
       setState(() {
         _busy = false;
@@ -1993,7 +2008,6 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callRetryText = message;
         _setCallError(_errorMsg);
       }
-      _scrollToBottom();
       // Плашка «ИИ на курорте» остаётся видимой, пока пользователь не
       // нажмёт «обновить» или не отправит новое сообщение: иначе при
       // медленной/заблокированной сети создаётся впечатление, что Ада
@@ -2642,12 +2656,12 @@ class _AiChatBodyState extends State<_AiChatBody>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Заголовок: «Ада Край (Cry 0.212)»
+                        // Заголовок: «Ада Край (Cry 0.313)»
                         Text(
                           Translations.t(
                             'adaCryTitle',
                             context,
-                            'Ада Край (Cry 0.212)',
+                            'Ада Край (Cry 0.313)',
                           ),
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
@@ -2799,6 +2813,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                               // появлении ответа и повторе.
                               findChildIndexCallback: (key) {
                                 if (key is! ValueKey<String>) return null;
+                                if (key.value == 'typing_slot') {
+                                  return _busy ? 0 : null;
+                                }
                                 final m = RegExp(
                                   r'^msg_(\d+)_(true|false)$',
                                 ).firstMatch(key.value);
@@ -2819,76 +2836,22 @@ class _AiChatBodyState extends State<_AiChatBody>
                               addRepaintBoundaries: false,
                               itemBuilder: (context, i) {
                                 if (_busy && i == 0) {
-                                  // «Печатает…» — самый нижний элемент, прямо у поля.
-                                  // При ответе слот не пропадает кадром: он гасит
-                                  // ПРОЗРАЧНОСТЬ и ВЫСОТУ (heightFactor). Раньше
-                                  // индикатор исчезал мгновенно вместе с появлением
-                                  // пузыря, и лента прыгала вверх на его высоту —
-                                  // переход «Сочиняю…» → полный ответ читался рывком.
-                                  return TweenAnimationBuilder<double>(
-                                    // Ключ ПОСТОЯННЫЙ: при смене ключа элемент
-                                    // пересоздавался и индикатор на миг вспыхивал
-                                    // во весь рост заново — это и читалось как
-                                    // мигание чата при ответе.
+                                  final indicator = _TypingIndicator(
+                                    animation: _dotsCtrl,
+                                  );
+                                  if (MotionPrefs.shouldReduceMotion ||
+                                      MediaQuery.disableAnimationsOf(context)) {
+                                    return KeyedSubtree(
+                                      key: const ValueKey('typing_slot'),
+                                      child: _typingFade
+                                          ? const SizedBox.shrink()
+                                          : indicator,
+                                    );
+                                  }
+                                  return AdaChatReveal(
                                     key: const ValueKey('typing_slot'),
-                                    tween: Tween(
-                                      begin: 1.0,
-                                      end: _typingFade ? 0.0 : 1.0,
-                                    ),
-                                    // Ровно та же длительность и кривая, что у
-                                    // входа ответа (360 мс, easeOutCubic): слот
-                                    // «Сочиняю…» сворачивается ВМЕСТЕ с тем, как
-                                    // встаёт пузырь ответа, — одно движение вместо
-                                    // двух одновременных (читалось как «сообщение
-                                    // появляется дёргано»).
-                                    duration: const Duration(milliseconds: 360),
-                                    curve: Curves.easeOutCubic,
-                                    builder: (context, fade, child) => ClipRect(
-                                      child: Align(
-                                        alignment: Alignment.bottomCenter,
-                                        heightFactor: fade,
-                                        child: Opacity(
-                                          opacity: fade,
-                                          child: child,
-                                        ),
-                                      ),
-                                    ),
-                                    // Вход мягкий и длинный: раньше индикатор
-                                    // «щёлкал» из 70% с ростом за 280 мс — при
-                                    // ответе на полное сообщение это читалось как
-                                    // рывок. Теперь почти без масштаба, с подъёмом
-                                    // снизу за 440 мс.
-                                    child: TweenAnimationBuilder<double>(
-                                      tween: Tween(begin: 0, end: 1),
-                                      duration: const Duration(
-                                        milliseconds: 440,
-                                      ),
-                                      curve: Curves.easeOutQuart,
-                                      // Высота растёт ВМЕСТЕ с прозрачностью
-                                      // (heightFactor): раньше пузырёк «Сочиняю…»
-                                      // возникал сразу во весь рост и одним кадром
-                                      // сдвигал ленту вверх — на длинном сообщении
-                                      // это и читалось как рывок.
-                                      builder: (context, t, child) => ClipRect(
-                                        child: Align(
-                                          alignment: Alignment.bottomCenter,
-                                          heightFactor: t,
-                                          child: Opacity(
-                                            opacity: t,
-                                            child: Transform.translate(
-                                              offset: Offset(0, 14 * (1 - t)),
-                                              child: Transform.scale(
-                                                scale: 0.94 + 0.06 * t,
-                                                child: child,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      child: _TypingIndicator(
-                                        animation: _dotsCtrl,
-                                      ),
-                                    ),
+                                    visible: !_typingFade,
+                                    child: indicator,
                                   );
                                 }
                                 // Индекс в исходном массиве (0 = последнее сообщение).
@@ -3322,25 +3285,16 @@ class _AiChatBodyState extends State<_AiChatBody>
         // Голосовой звонок — поверх тела чата. Лента и поле ввода остаются
         // под ним; частичные результаты речи перерисовывают только оверлей.
         Positioned.fill(
-          child: ValueListenableBuilder<AdaCallUiState>(
-            valueListenable: _callUi,
-            builder: (context, call, _) => AnimatedSwitcher(
-              duration: MotionPrefs.shouldReduceMotion
-                  ? Duration.zero
-                  : const Duration(milliseconds: 280),
-              switchInCurve: Curves.easeOutCubic,
-              switchOutCurve: Curves.easeInCubic,
-              child: call.active
-                  ? AdaCallOverlay(
-                      key: const ValueKey('ada_call_overlay'),
-                      state: _callUi,
-                      level: AdaVoiceService.instance.level,
-                      onMute: _toggleMute,
-                      onEnd: () => _endCall(),
-                      onRetry: _retryCall,
-                      onSwitchToText: _switchCallToText,
-                    )
-                  : const SizedBox.shrink(key: ValueKey('ada_call_off')),
+          child: AdaCallTransition(
+            state: _callUi,
+            child: AdaCallOverlay(
+              key: const ValueKey('ada_call_overlay'),
+              state: _callUi,
+              level: AdaVoiceService.instance.level,
+              onMute: _toggleMute,
+              onEnd: () => _endCall(),
+              onRetry: _retryCall,
+              onSwitchToText: _switchCallToText,
             ),
           ),
         ),
@@ -3381,51 +3335,54 @@ class AdaStatusLine extends StatelessWidget {
     final text = busy
         ? Translations.t('adaReplying', context, 'Ада отвечает…')
         : model;
+    final showVip = vip && !busy && text.isNotEmpty;
     return SizedBox(
       height: 16,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Flexible(
-            child: ClipRect(
-              child: AnimatedSwitcher(
-                // Дольше и симметрично: две метки не «перещёлкиваются» в
-                // одном кадре, а мягко растворяются одна в другую. Плюс
-                // лёгкий подъём текста — смена читается как одна строка.
-                duration: const Duration(milliseconds: 340),
-                switchInCurve: Curves.easeInOutCubic,
-                switchOutCurve: Curves.easeInOutCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.35),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
-                  ),
-                ),
-                child: text.isEmpty
-                    ? const SizedBox.shrink(key: ValueKey('ada_status_empty'))
-                    : Align(
-                        key: ValueKey('$busy|$text'),
-                        alignment: Alignment.centerLeft,
-                        widthFactor: 1,
-                        child: Text(
-                          text,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: style.copyWith(
-                            fontSize: 11,
-                            color: cs.onSurfaceVariant.withValues(alpha: 0.72),
-                          ),
-                        ),
-                      ),
-              ),
+      child: ClipRect(
+        child: AnimatedSwitcher(
+          duration: MotionPrefs.shouldReduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 340),
+          switchInCurve: Curves.easeInOutCubic,
+          switchOutCurve: Curves.easeInOutCubic,
+          layoutBuilder: (current, previous) => Stack(
+            alignment: AlignmentDirectional.centerStart,
+            children: [...previous, ?current],
+          ),
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.35),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
             ),
           ),
-          if (vip && !busy) ...[const SizedBox(width: 4), const AdaVipBadge()],
-        ],
+          child: text.isEmpty
+              ? const SizedBox.shrink(key: ValueKey('ada_status_empty'))
+              : Row(
+                  key: ValueKey('$busy|$text|$showVip'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style.copyWith(
+                          fontSize: 11,
+                          color: cs.onSurfaceVariant.withValues(alpha: 0.72),
+                        ),
+                      ),
+                    ),
+                    if (showVip) ...[
+                      const SizedBox(width: 4),
+                      const AdaVipBadge(),
+                    ],
+                  ],
+                ),
+        ),
       ),
     );
   }

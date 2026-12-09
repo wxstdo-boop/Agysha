@@ -9,28 +9,22 @@ void main() {
   String read(String path) => File(path).readAsStringSync();
 
   test('«Сочиняю…» сворачивает высоту, а не пропадает кадром', () {
-    for (final path in [
-      'lib/widgets/ai_guide.dart',
-      'lib/widgets/ai_guide_floating.dart',
-    ]) {
-      final src = read(path);
-      expect(
-        src.contains('heightFactor: fade'),
-        isTrue,
-        reason: '$path: слот индикатора должен гасить высоту',
-      );
-      expect(
-        src.contains('_typingFade ? 0.0 : 1.0'),
-        isTrue,
-        reason: '$path: индикатор должен гаснуть по своей же анимации',
-      );
-    }
-    // Ответ вставляется, пока слот ещё сворачивается: _busy снимается
-    // отдельным шагом позже.
-    final src = read('lib/widgets/ai_guide.dart');
-    final add = src.indexOf('_messages.add(');
-    final laterBusy = src.indexOf('_busy = false;', add);
-    expect(laterBusy, greaterThan(add));
+    final reveal = read('lib/widgets/ada_chat_reveal.dart');
+    expect(reveal, contains('heightFactor: progress'));
+    final chat = read('lib/widgets/ai_guide.dart');
+    expect(chat, contains('visible: !_typingFade'));
+    final handoff = chat.indexOf('_typingFade = true;');
+    final reply = chat.indexOf('text: finalText', handoff);
+    final wait = chat.indexOf('adaChatTurnDuration', reply);
+    final remove = chat.indexOf('_busy = false;', wait);
+    expect(handoff, greaterThanOrEqualTo(0));
+    expect(reply, greaterThan(handoff));
+    expect(wait, greaterThan(reply));
+    expect(remove, greaterThan(wait));
+
+    final floating = read('lib/widgets/ai_guide_floating.dart');
+    expect(floating, contains('heightFactor: fade'));
+    expect(floating, contains('_typingFade ? 0.0 : 1.0'));
   });
 
   test('плашка ошибки не въезжает снизу, а растёт по высоте', () {

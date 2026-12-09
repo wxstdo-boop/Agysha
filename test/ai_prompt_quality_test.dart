@@ -25,6 +25,29 @@ void main() {
     expect(prompt, contains('обрыв на полуслове'));
   });
 
+  test(
+    'промпт отвечает на целую реплику и сохраняет контекст ролевой сцены',
+    () {
+      final prompt = AiGuideService.systemPrompt('ru');
+      expect(
+        prompt,
+        contains('ответь на все явно высказанные части сообщения'),
+      );
+      expect(prompt, contains('Привет, ты меня слышишь?'));
+      expect(prompt, contains('Привет! Я на связи.'));
+      expect(prompt, contains('если получила только текст'));
+      expect(prompt, contains('продолжай сюжет с учётом прошлых реплик'));
+      expect(prompt, contains('продолжи безопасную часть сцены'));
+      for (final lang in ['ru', 'fr', 'en']) {
+        final free = freePromptForTest('Привет, ты меня слышишь?', lang);
+        expect(free, contains('приветствие и проверку связи'));
+        expect(free, contains('с учётом прошлых реплик'));
+        expect(free, contains('продолжи безопасную часть'));
+        expect(free, endsWith('Привет, ты меня слышишь?'));
+      }
+    },
+  );
+
   test('Ада не обрезает слова и завершает простые фразы', () {
     expect(AiGuideService.cleanAnswerText('Приве!'), 'Привет!');
     expect(AiGuideService.cleanAnswerText('слышу'), 'Слышу.');

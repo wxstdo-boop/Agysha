@@ -162,6 +162,50 @@ class AdaCallButton extends StatelessWidget {
   }
 }
 
+/// Оставляет экран в дереве на время затухания, но убирает его из
+/// обработки касаний и чтения экраном сразу после завершения звонка.
+class AdaCallTransition extends StatelessWidget {
+  final ValueListenable<AdaCallUiState> state;
+  final Widget child;
+
+  const AdaCallTransition({
+    super.key,
+    required this.state,
+    required this.child,
+  });
+
+  // Одинаковая обёртка сохраняет виджет и его кадр при переводе из
+  // currentChild в previousChildren, меняется только доступность.
+  Widget _entry(Widget child, {required bool outgoing}) => IgnorePointer(
+    key: child.key,
+    ignoring: outgoing,
+    child: ExcludeSemantics(excluding: outgoing, child: child),
+  );
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<AdaCallUiState>(
+    valueListenable: state,
+    child: child,
+    builder: (context, call, overlay) => AnimatedSwitcher(
+      duration: MotionPrefs.shouldReduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 280),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.center,
+        children: [
+          for (final outgoing in previous) _entry(outgoing, outgoing: true),
+          if (current != null) _entry(current, outgoing: false),
+        ],
+      ),
+      child: call.active
+          ? overlay
+          : const SizedBox.shrink(key: ValueKey('ada_call_off')),
+    ),
+  );
+}
+
 /// Полноэкранный оверлей звонка. Лежит ПОВЕРХ тела чата, поэтому лента и
 /// поле ввода остаются под ним; звонок закрывается крестиком/красной
 /// трубкой, и разговор остаётся в истории.
@@ -194,6 +238,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
     duration: const Duration(milliseconds: 1800),
   );
   Timer? _tick;
+  AdaCallUiState? _lastActiveFrame;
 
   @override
   void initState() {
@@ -233,12 +278,16 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
 
   void _syncPulse() {
     final s = widget.state.value;
+    if (!s.active) {
+      // Не сбрасываем положение волн перед первым кадром затухания.
+      _pulse.stop();
+      return;
+    }
     final alive =
-        s.active &&
-        (s.status == AdaCallStatus.connecting ||
-            s.status == AdaCallStatus.listening ||
-            s.status == AdaCallStatus.thinking ||
-            s.status == AdaCallStatus.speaking);
+        s.status == AdaCallStatus.connecting ||
+        s.status == AdaCallStatus.listening ||
+        s.status == AdaCallStatus.thinking ||
+        s.status == AdaCallStatus.speaking;
     if (MotionPrefs.shouldReduceMotion) {
       _pulse.stop();
       _pulse.value = 0.5;
@@ -282,8 +331,12 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final s = widget.state.value;
-    if (!s.active) return const SizedBox.shrink();
+    final current = widget.state.value;
+    if (current.active) _lastActiveFrame = current;
+    final s = _lastActiveFrame;
+    // Состояние микрофона уже сброшено, но AnimatedSwitcher ещё гасит
+    // предыдущий экран. Рисуем последний кадр вместо пустого контейнера.
+    if (s == null) return const SizedBox.shrink();
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -553,8 +606,9 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
             child: SingleChildScrollView(
               child: Text(
                 s.lastAnswer,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(height: 1.32),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(height: 1.32),
               ),
             ),
           ),
@@ -584,8 +638,9 @@ class _AdaCallOverlayState extends State<AdaCallOverlay>
                   )
                 : s.error,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: cs.onSurface),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: cs.onSurface),
           ),
           TextButton(
             onPressed: widget.onRetry,

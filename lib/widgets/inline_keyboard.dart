@@ -46,6 +46,9 @@ class InlineKeyboard extends StatefulWidget {
   /// Если не задана, панель выглядит как раньше — без ручки.
   final VoidCallback? onCollapse;
 
+  /// Состояние внешней полки; null у самостоятельной клавиатуры.
+  final bool? shelfOpen;
+
   /// Высота одной клавиши.
   final double keyHeight;
 
@@ -58,6 +61,7 @@ class InlineKeyboard extends StatefulWidget {
     this.onAction,
     this.actionEmphasized = true,
     this.onCollapse,
+    this.shelfOpen,
     this.keyHeight = 46,
   });
 
@@ -78,11 +82,11 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   /// Прогресс переключения регистра 0..1: ведёт плавный подъём/опускание букв.
   late final AnimationController _caseAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 240),
+    duration: const Duration(milliseconds: 260),
   );
   late final Animation<double> _caseCurve = CurvedAnimation(
     parent: _caseAnim,
-    curve: Curves.easeInOutCubic,
+    curve: Curves.easeInOutSine,
   );
 
   /// Сколько панель уехала вниз за ручку. Пока палец ведёт ручку, панель
@@ -124,6 +128,22 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   }
 
   @override
+  void didUpdateWidget(covariant InlineKeyboard old) {
+    super.didUpdateWidget(old);
+    if (widget.shelfOpen != true || old.shelfOpen != false) return;
+    // Быстрое раскрытие может застать ту же панель на полпути наружу:
+    // не ждём её размонтирования, иначе смещение от старого свайпа залипнет.
+    _closing = false;
+    _settleAnim.stop();
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _drag = 0;
+    } else if (_drag > 0) {
+      _settleTo(0);
+    }
+  }
+
+  @override
   void dispose() {
     _caseAnim.dispose();
     _settleAnim.dispose();
@@ -160,7 +180,10 @@ class _InlineKeyboardState extends State<InlineKeyboard>
 
   void _setShift(bool on) {
     setState(() => _shift = on);
-    if (on) {
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _caseAnim.value = on ? 1 : 0;
+    } else if (on) {
       _caseAnim.forward();
     } else {
       _caseAnim.reverse();
@@ -693,7 +716,8 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
   void didUpdateWidget(covariant InlineKeyboardShelf old) {
     super.didUpdateWidget(old);
     if (old.open == widget.open) return;
-    if (MotionPrefs.shouldReduceMotion) {
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
       _ctrl.value = widget.open ? 1 : 0;
     } else if (widget.open) {
       _ctrl.forward();
@@ -728,12 +752,16 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
                     opacity: t,
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
-                      child: InlineKeyboard(
-                        keyHeight: widget.keyHeight,
-                        onChar: widget.onChar,
-                        onBackspace: widget.onBackspace,
-                        onSpace: widget.onSpace,
-                        onCollapse: widget.onCollapse,
+                      child: IgnorePointer(
+                        ignoring: !widget.open,
+                        child: InlineKeyboard(
+                          keyHeight: widget.keyHeight,
+                          shelfOpen: widget.open,
+                          onChar: widget.onChar,
+                          onBackspace: widget.onBackspace,
+                          onSpace: widget.onSpace,
+                          onCollapse: widget.onCollapse,
+                        ),
                       ),
                     ),
                   ),
@@ -748,7 +776,10 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
                   heightFactor: 1 - t,
                   child: Opacity(
                     opacity: 1 - t,
-                    child: InlineKeyboardHandle(onExpand: widget.onExpand),
+                    child: IgnorePointer(
+                      ignoring: widget.open,
+                      child: InlineKeyboardHandle(onExpand: widget.onExpand),
+                    ),
                   ),
                 ),
               ),
@@ -1063,9 +1094,9 @@ class _KeyState extends State<_Key> {
 
 /// Одна буква клавиши, у которой регистр меняется ПЛАВНО.
 ///
-/// Обе начертания («а» и «А») стоят стопкой в одном слоте: нижнее уезжает
-/// вниз и тает, верхнее поднимается из-под пальца и проявляется. Сдвиг —
-/// только `Transform`/`Opacity`, поэтому раскладка клавиши не пересобирается.
+/// Обе версии («а» и «А») живут в одном слоте. При включении регистра
+/// строчная уходит вверх, заглавная поднимается ей на смену. При отмене
+/// движение идёт обратно из текущего положения без пересборки глифов.
 class _CaseGlyph extends StatelessWidget {
   final String lower;
   final String upper;
@@ -1139,33 +1170,35 @@ class _CaseGlyph extends StatelessWidget {
             child: SizedBox(
               height: height,
               width: double.infinity,
-              child: AnimatedBuilder(
-                animation: animation,
-                builder: (context, _) {
-                  final t = animation.value;
-                  return Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      // Нижняя буква: уходит вниз и тает по мере включения.
-                      Opacity(
-                        opacity: (1 - t).clamp(0.0, 1.0),
-                        child: Transform.translate(
-                          offset: Offset(0, 5 * t),
-                          child: _glyph(lower),
-                        ),
+              child: lower == upper
+                  ? Center(child: _glyph(lower))
+                  : ClipRect(
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          FadeTransition(
+                            opacity: ReverseAnimation(animation),
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: Offset.zero,
+                                end: const Offset(0, -0.30),
+                              ).animate(animation),
+                              child: _glyph(lower),
+                            ),
+                          ),
+                          FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.30),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: _glyph(upper),
+                            ),
+                          ),
+                        ],
                       ),
-                      // Верхняя буква: поднимается снизу и проявляется.
-                      Opacity(
-                        opacity: t.clamp(0.0, 1.0),
-                        child: Transform.translate(
-                          offset: Offset(0, -5 * (1 - t)),
-                          child: _glyph(upper),
-                        ),
-                      ),
-                    ],
-                  );
-                },
-              ),
+                    ),
             ),
           ),
         ),

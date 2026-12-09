@@ -1154,7 +1154,7 @@ const Map<String, String> _fr = {
   'trackSaveFailed': 'Impossible d’enregistrer la piste',
   // Строки, которые раньше были зашиты в виджетах: подсказки Ады,  // уведомления и каналы, предупреждения о разрешениях.
 
-  'adaCryTitle': 'Ada Cry 0.212',
+  'adaCryTitle': 'Ada Cry 0.313',
   'adaReplying': 'Ada répond…',
   'aiErrorAllDown':
       'Tous les canaux gratuits sont indisponibles pour le moment. Vérifie ta connexion — ou colle ta clé Poolside dans les réglages et appuie sur « actualiser ».',
