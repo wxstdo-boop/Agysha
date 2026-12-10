@@ -860,6 +860,12 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                       final mi = _busy
                           ? _messages.length - i
                           : _messages.length - 1 - i;
+                      if (_messages[mi].isCallSummary) {
+                        return Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Text(Translations.t('adaCallRecord', context)),
+                        );
+                      }
                       return _MiniBubble(
                         message: _messages[mi],
                         colorScheme: cs,

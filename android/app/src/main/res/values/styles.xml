@@ -25,12 +25,10 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <!-- Фирменный персиковый фон вместо серого ?android:colorBackground:
-             на MIUI/Redmi во время холодного старта (до первого кадра
-             Flutter) окно показывало серый «квадрат». Теперь — цвет приложения.
-             НО: за клавиатурой при её анимации мелькал белый фон — фон окна
-             тёмный (window_background), чтобы никакого «белого зазора» не было. -->
-        <item name="android:windowBackground">@color/window_background</item>
+        <!-- Keep the Android launch screen and Flutter's first backdrop
+             the same color. MainActivity restores the dark underlay once
+             Flutter is displayed so the keyboard never reveals a light gap. -->
+        <item name="android:windowBackground">@color/brand_background</item>
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowDisablePreview">true</item>
         <!-- Edge-to-edge: прозрачный статус-бар, чтобы контент со скруглёнными

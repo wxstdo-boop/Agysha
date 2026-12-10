@@ -83,6 +83,9 @@ class MainActivity : AudioServiceActivity() {
     private var ttsFailed = false
     private var pendingTtsText: String? = null
     private var pendingTtsLanguage = "ru"
+    private var ttsRate = 0.98f
+    private var nextTtsId = 0L
+    private var activeTtsId: String? = null
 
     // Тап по пузырю Ады поднимает Agysha с меткой в intent'е. Метка живёт
     // до первого запроса из Dart: на холодном старте движок ещё не готов
@@ -180,6 +183,13 @@ class MainActivity : AudioServiceActivity() {
         val actionId = intent.getStringExtra("actionId") ?: return
         if (actionId != "update") return
         updatePrefs.edit().putString(PENDING_UPDATE_ACTION, actionId).apply()
+    }
+
+    override fun onFlutterUiDisplayed() {
+        super.onFlutterUiDisplayed()
+        // Flutter now covers the launch background. Keep the dark underlay
+        // used behind the soft keyboard, without a dark flash on light launch.
+        window.setBackgroundDrawableResource(R.color.window_background)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -542,10 +552,12 @@ class MainActivity : AudioServiceActivity() {
                     speakTts(
                         call.argument<String>("text") ?: "",
                         call.argument<String>("language") ?: "ru",
+                        call.argument<Number>("rate")?.toFloat() ?: 0.98f,
                     ),
                 )
                 "stopSpeaking" -> {
                     pendingTtsText = null
+                    activeTtsId = null
                     tts?.stop()
                     result.success(null)
                 }
@@ -991,22 +1003,16 @@ class MainActivity : AudioServiceActivity() {
                         override fun onStart(utteranceId: String?) {}
 
                         override fun onDone(utteranceId: String?) {
-                            runOnUiThread {
-                                ttsChannel?.invokeMethod("onTtsDone", null)
-                            }
+                            finishTts(utteranceId, "onTtsDone", null)
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            runOnUiThread {
-                                ttsChannel?.invokeMethod("onTtsError", null)
-                            }
+                            finishTts(utteranceId, "onTtsError", null)
                         }
 
                         override fun onError(utteranceId: String?, errorCode: Int) {
-                            runOnUiThread {
-                                ttsChannel?.invokeMethod("onTtsError", errorCode)
-                            }
+                            finishTts(utteranceId, "onTtsError", errorCode)
                         }
                     },
                 )
@@ -1028,8 +1034,9 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun speakTts(text: String, language: String): Boolean {
+    private fun speakTts(text: String, language: String, rate: Float): Boolean {
         if (text.isBlank()) return false
+        ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
         ensureTts(language)
         if (ttsFailed) return false
         if (!ttsReady) {
@@ -1043,19 +1050,35 @@ class MainActivity : AudioServiceActivity() {
         return doTtsSpeak(text)
     }
 
+    private fun finishTts(utteranceId: String?, method: String, payload: Int?) {
+        runOnUiThread {
+            // A stopped or queued-out answer cannot restart the microphone
+            // during an unrelated answer in this or the next call.
+            if (utteranceId != null && activeTtsId == utteranceId) {
+                activeTtsId = null
+                ttsChannel?.invokeMethod(method, payload)
+            }
+        }
+    }
+
     private fun doTtsSpeak(text: String): Boolean {
         val engine = tts ?: return false
-        return try {
+        val id = "ada_${++nextTtsId}"
+        activeTtsId = id
+        val accepted = try {
+            engine.setSpeechRate(ttsRate)
             engine.speak(
                 text,
                 TextToSpeech.QUEUE_FLUSH,
                 null,
-                "ada_${System.currentTimeMillis()}",
+                id,
             ) == TextToSpeech.SUCCESS
         } catch (t: Throwable) {
             Log.w("AgyshaTts", "speak failed", t)
             false
         }
+        if (!accepted && activeTtsId == id) activeTtsId = null
+        return accepted
     }
 
     private fun applyTtsLanguage(language: String) {
@@ -1064,9 +1087,47 @@ class MainActivity : AudioServiceActivity() {
             "fr" -> Locale.FRENCH
             else -> Locale.ENGLISH
         }
+        val engine = tts ?: return
         try {
-            tts?.language = locale
-        } catch (_: Throwable) {}
+            val current = engine.voice
+            if (current != null &&
+                current.locale.language == locale.language &&
+                (locale.country.isEmpty() || locale.country == current.locale.country) &&
+                !current.isNetworkConnectionRequired &&
+                current.quality >= android.speech.tts.Voice.QUALITY_HIGH &&
+                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in current.features.orEmpty()
+            ) {
+                return
+            }
+            // Prefer a better local voice already installed on the phone.
+            // Do not download voices or opt the user into a cloud TTS service.
+            if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) return
+            val defaultVoice = engine.voice
+            val bestLocal = engine.voices.orEmpty()
+                .filter {
+                    it.locale.language == locale.language &&
+                        !it.isNetworkConnectionRequired &&
+                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+                }
+                .maxWithOrNull(
+                    compareBy<android.speech.tts.Voice>(
+                        { locale.country.isNotEmpty() && it.locale.country == locale.country },
+                        { it.quality },
+                        { -it.latency },
+                    ),
+                )
+            if (bestLocal != null && (
+                    defaultVoice == null ||
+                        defaultVoice.isNetworkConnectionRequired ||
+                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in defaultVoice.features.orEmpty() ||
+                        bestLocal.quality > defaultVoice.quality
+                )
+            ) {
+                engine.setVoice(bestLocal)
+            }
+        } catch (_: Throwable) {
+            // OEM engines sometimes omit voice metadata; keep the engine's default.
+        }
     }
 
     /**
@@ -2117,6 +2178,7 @@ class MainActivity : AudioServiceActivity() {
         }
         destroySpeech()
         try {
+            activeTtsId = null
             tts?.stop()
             tts?.shutdown()
         } catch (_: Throwable) {}

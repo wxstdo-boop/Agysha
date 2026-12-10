@@ -1036,3 +1036,101 @@ class _PinnedBar extends StatelessWidget {
 /// живёт поверх всех экранов и не исчезает при выходе из приложения
 /// (режим хранится в prefs). Тап по кнопке «развернуть» плавно открывает
 /// полный чат. Скрывается на PIN-локскрине (приватность «недавних»).
+
+/// A call's permanent chat entry contains no transcript.
+class _AdaCallRecord extends StatefulWidget {
+  const _AdaCallRecord({super.key, required this.message});
+
+  final AiMessage message;
+  @override
+  State<_AdaCallRecord> createState() => _AdaCallRecordState();
+}
+
+class _AdaCallRecordState extends State<_AdaCallRecord> {
+  late int? _rating = AdaCallHistory.ratingFor(widget.message.ts);
+
+  Future<void> _rate(int rating) async {
+    if (_rating == rating) return;
+    setState(() => _rating = rating);
+    Haptics.select();
+    await AdaCallHistory.rate(widget.message.ts, rating);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final seconds = widget.message.callSeconds ?? 0;
+    final minutes = seconds ~/ 60;
+    final time = '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
+    return Align(
+      child: Card(
+        color: cs.surfaceContainerHigh,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                children: [
+                  Icon(
+                    Icons.call_rounded,
+                    size: 18,
+                    color: cs.onSurfaceVariant,
+                  ),
+                  Text(Translations.t('adaCallRecord', context)),
+                  Text(time),
+                ],
+              ),
+              Wrap(
+                alignment: WrapAlignment.center,
+                children: [
+                  _button(
+                    1,
+                    Icons.thumb_up_outlined,
+                    Icons.thumb_up_rounded,
+                    'adaCallRatingUp',
+                  ),
+                  _button(
+                    -1,
+                    Icons.thumb_down_outlined,
+                    Icons.thumb_down_rounded,
+                    'adaCallRatingDown',
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _button(
+    int rating,
+    IconData icon,
+    IconData selectedIcon,
+    String label,
+  ) {
+    return IconButton(
+      key: ValueKey('ada_call_feedback_$rating'),
+      tooltip: Translations.t(label, context),
+      onPressed: () => unawaited(_rate(rating)),
+      isSelected: _rating == rating,
+      icon: AnimatedSwitcher(
+        duration:
+            MediaQuery.disableAnimationsOf(context) ||
+                MotionPrefs.shouldReduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        child: Icon(
+          _rating == rating ? selectedIcon : icon,
+          key: ValueKey(_rating == rating),
+          size: 20,
+        ),
+      ),
+    );
+  }
+}

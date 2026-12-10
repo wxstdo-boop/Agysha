@@ -6,6 +6,7 @@ import '../services/sounds.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../widgets/card_title_actions.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 
 import '../models/habit.dart';
@@ -1424,140 +1425,104 @@ class _HabitsScreenState extends State<HabitsScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Title row: name takes remaining width; compact actions on the right.
-                          // Кнопки действий фиксированной ширины — не давят на
-                          // текст, имя привычки занимает всё оставшееся место.
-                          // ВАЖНО: выравнивание ПО ВЕРХУ (start), а не по центру:
-                          // центр вдоль двухстрочного названия уводил значки
-                          // (увед/раскрытие/карандаш) к середине строки и
-                          // оставлял пустые «карманы» справа на каждом ряду —
-                          // текст выглядел скукоженным. Сверху текст и значки
-                          // сажаются на одну линию, и текст дотягивается до
-                          // правого края.
-                          // Раньше здесь стоял IntrinsicHeight (чтобы колокольчик
-                          // встал по центру блока действий). На КАЖДУЮ карточку он
-                          // давал лишний intrinsic-проход по всему поддереву — при
-                          // скролле это и читалось как «экран адски стопорится».
-                          // Колокольчик и так центрируется сам (Row с center), а
-                          // кнопки справа идут колонкой фиксированной высоты, так
-                          // что intrinsic-проходы больше не нужны.
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                // Плавное зачёркивание: линия «рисуется» по
-                                // тексту при отметке и «стирается» при снятии
-                                // (см. AnimatedStrikeText).
-                                child: AnimatedStrikeText(
-                                  text: habit.name,
-                                  style: StrikeStyle.textStyle(
-                                    theme,
-                                    fontSize: 22.5,
-                                    height: 1.3,
-                                  ),
-                                  // Тот же масштаб шрифта, что рендерит текст:
-                                  // иначе линии зачёркивания при системном
-                                  // масштабе ≠ 1.0 не совпадают со строками.
-                                  textScaler: MediaQuery.textScalerOf(context),
-                                  struck: habit.doneToday,
-                                  // Текст в отмеченном состоянии — заметно
-                                  // полупрозрачный (а не просто другой оттенок):
-                                  // прозрачность едет вместе с линией.
-                                  struckColor: StrikeStyle.textColor(theme),
-                                  strikeColor: StrikeStyle.lineColor(theme),
-                                  // Полный текст без троеточия: имя привычки
-                                  // всегда видно целиком (как в задачах), а не
-                                  // «скукожено» до двух строк. Действия справа
-                                  // (колокольчик/раскрытие/карандаш) стоят в своей
-                                  // зоне, а текст расширяется на всю оставшуюся
-                                  // ширину через Expanded — и не налезает на них.
-                                  maxLines: null,
-                                ),
+                          // Длинному имени не резервируем пустую колонку справа.
+                          CardTitleActions(
+                            text: habit.name,
+                            style: StrikeStyle.textStyle(
+                              theme,
+                              fontSize: 22.5,
+                              height: 1.3,
+                            ),
+                            actionWidth: habit.reminderTime == null ? 28 : 60,
+                            title: AnimatedStrikeText(
+                              text: habit.name,
+                              style: StrikeStyle.textStyle(
+                                theme,
+                                fontSize: 22.5,
+                                height: 1.3,
                               ),
-                              const SizedBox(width: 6),
-                              // Значок закрепления справа убран: пин и так виден
-                              // слева (drag-handle превращается в пин у
-                              // закреплённой привычки) — дублировать не нужно.
-                              //
-                              // Действия идут ВЕРТИКАЛЬНО (раскрытие СВЕРХУ,
-                              // карандаш ПОД ним). Значок напоминания НЕ внутри
-                              // этой пары, а РЯДОМ, слева: колокольчик — слева
-                              // по центру высоты пары, стрелка — справа сверху,
-                              // карандаш — справа снизу. Втроём это «треугольник».
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Текст напоминания в списке НЕ показываем —
-                                  // только колокольчик. Кружок в тон соседних
-                                  // кнопок (карандаш/раскрытие): та же
-                                  // полупрозрачная подложка primaryContainer.
-                                  if (habit.reminderTime != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(right: 6),
-                                      child: Container(
-                                        key: const ValueKey('remind_all_chip'),
-                                        width: 26,
-                                        height: 26,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: theme
-                                              .colorScheme
-                                              .primaryContainer
-                                              .withValues(alpha: 0.18),
-                                        ),
-                                        child: Icon(
-                                          Icons.notifications_active_outlined,
-                                          size: 17,
-                                          color: theme.colorScheme.primary,
-                                        ),
+                              // Тот же масштаб шрифта, что рендерит текст:
+                              // иначе линии зачёркивания при системном
+                              // масштабе ≠ 1.0 не совпадают со строками.
+                              textScaler: MediaQuery.textScalerOf(context),
+                              struck: habit.doneToday,
+                              // Текст в отмеченном состоянии — заметно
+                              // полупрозрачный (а не просто другой оттенок):
+                              // прозрачность едет вместе с линией.
+                              struckColor: StrikeStyle.textColor(theme),
+                              strikeColor: StrikeStyle.lineColor(theme),
+                              maxLines: null,
+                            ),
+                            actions: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Текст напоминания в списке НЕ показываем —
+                                // только колокольчик. Кружок в тон соседних
+                                // кнопок (карандаш/раскрытие): та же
+                                // полупрозрачная подложка primaryContainer.
+                                if (habit.reminderTime != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: Container(
+                                      key: const ValueKey('remind_all_chip'),
+                                      width: 26,
+                                      height: 26,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: theme
+                                            .colorScheme
+                                            .primaryContainer
+                                            .withValues(alpha: 0.18),
+                                      ),
+                                      child: Icon(
+                                        Icons.notifications_active_outlined,
+                                        size: 17,
+                                        color: theme.colorScheme.primary,
                                       ),
                                     ),
-                                  Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      // Кнопка раскрытия есть только если
-                                      // реально есть что показывать: заметки
-                                      // — всегда; статус — только у полезной
-                                      // привычки (у вредной статус не
-                                      // отображается, поэтому и кнопки нет).
-                                      if (habit.notes.isNotEmpty ||
-                                          (habit.type == 'good' &&
-                                              habit.status.isNotEmpty))
-                                        _compactIconButton(
-                                          cornerRipple: true,
-                                          icon: Icons.keyboard_arrow_down,
-                                          rotation:
-                                              (_expandedNotes[habit.id] ??
-                                                  false)
-                                              ? 3.14159 // пи — стрелка вверх
-                                              : 0,
-                                          color:
-                                              (_expandedNotes[habit.id] ??
-                                                  false)
-                                              ? theme.colorScheme.primary
-                                              : theme
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                          onPressed: () => setState(
-                                            () => _expandedNotes[habit.id] =
-                                                !(_expandedNotes[habit.id] ??
-                                                    false),
-                                          ),
-                                        ),
-                                      const SizedBox(height: 2),
-                                      _compactIconButton(
-                                        icon: Icons.edit_outlined,
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                        onPressed: () => _editHabit(habit),
-                                      ),
-                                    ],
                                   ),
-                                ],
-                              ),
-                            ],
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    // Кнопка раскрытия есть только если
+                                    // реально есть что показывать: заметки
+                                    // — всегда; статус — только у полезной
+                                    // привычки (у вредной статус не
+                                    // отображается, поэтому и кнопки нет).
+                                    if (habit.notes.isNotEmpty ||
+                                        (habit.type == 'good' &&
+                                            habit.status.isNotEmpty))
+                                      _compactIconButton(
+                                        cornerRipple: true,
+                                        icon: Icons.keyboard_arrow_down,
+                                        rotation:
+                                            (_expandedNotes[habit.id] ?? false)
+                                            ? 3.14159 // пи — стрелка вверх
+                                            : 0,
+                                        color:
+                                            (_expandedNotes[habit.id] ?? false)
+                                            ? theme.colorScheme.primary
+                                            : theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                        onPressed: () => setState(
+                                          () => _expandedNotes[habit.id] =
+                                              !(_expandedNotes[habit.id] ??
+                                                  false),
+                                        ),
+                                      ),
+                                    const SizedBox(height: 2),
+                                    _compactIconButton(
+                                      icon: Icons.edit_outlined,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      onPressed: () => _editHabit(habit),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: 2),
                           // Полезная → 7 точек стрика. Вредная → бейдж

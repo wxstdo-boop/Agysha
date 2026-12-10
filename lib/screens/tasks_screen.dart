@@ -11,6 +11,7 @@ import '../services/settings_service.dart';
 import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
 import '../utils/markdown_text.dart' show sanitizeTextForWrap;
+import '../widgets/card_title_actions.dart';
 import '../widgets/drag_proxy.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../utils/page_transitions.dart';
@@ -1259,64 +1260,62 @@ class _TasksScreenState extends State<TasksScreen>
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           // Строка заголовка: текст задачи + компактная кнопка редактирования
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                // Плавное зачёркивание: линия «рисуется» по тексту
-                                // при отметке и «стирается» при снятии (см.
-                                // AnimatedStrikeText) — вместо мгновенного
-                                // TextDecoration.lineThrough.
-                                child: AnimatedStrikeText(
-                                  text: task.title,
-                                  style: StrikeStyle.textStyle(
-                                    theme,
-                                    fontSize: 22.5,
-                                    height: 1.25,
-                                  ),
-                                  // Тот же масштаб шрифта, что рендерит текст:
-                                  // иначе линии зачёркивания при системном
-                                  // масштабе ≠ 1.0 не совпадают со строками.
-                                  textScaler: MediaQuery.textScalerOf(context),
-                                  struck: task.done,
-                                  // Текст в отмеченном состоянии — заметно
-                                  // полупрозрачный (а не просто другой оттенок):
-                                  // прозрачность едет вместе с линией.
-                                  struckColor: StrikeStyle.textColor(theme),
-                                  strikeColor: StrikeStyle.lineColor(theme),
-                                  // Полный текст без троеточия: заголовок
-                                  // задачи всегда виден целиком, а не обрезан.
-                                  maxLines: null,
+                          CardTitleActions(
+                            text: task.title,
+                            style: StrikeStyle.textStyle(
+                              theme,
+                              fontSize: 22.5,
+                              height: 1.25,
+                            ),
+                            actionWidth: 32,
+                            title: AnimatedStrikeText(
+                              text: task.title,
+                              style: StrikeStyle.textStyle(
+                                theme,
+                                fontSize: 22.5,
+                                height: 1.25,
+                              ),
+                              // Тот же масштаб шрифта, что рендерит текст:
+                              // иначе линии зачёркивания при системном
+                              // масштабе ≠ 1.0 не совпадают со строками.
+                              textScaler: MediaQuery.textScalerOf(context),
+                              struck: task.done,
+                              // Текст в отмеченном состоянии — заметно
+                              // полупрозрачный (а не просто другой оттенок):
+                              // прозрачность едет вместе с линией.
+                              struckColor: StrikeStyle.textColor(theme),
+                              strikeColor: StrikeStyle.lineColor(theme),
+                              // Полный текст без троеточия: заголовок
+                              // задачи всегда виден целиком, а не обрезан.
+                              maxLines: null,
+                            ),
+                            actions: PressScale(
+                              pressedScale: 0.85,
+                              enableTilt: true,
+                              maxTiltAngle: 0.30,
+                              duration: const Duration(milliseconds: 160),
+                              releaseDuration: const Duration(
+                                milliseconds: 240,
+                              ),
+                              child: IconButton(
+                                onPressed: () => _editTask(task),
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  size: 20,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                 ),
                               ),
-                              PressScale(
-                                pressedScale: 0.85,
-                                enableTilt: true,
-                                maxTiltAngle: 0.30,
-                                duration: const Duration(milliseconds: 160),
-                                releaseDuration: const Duration(
-                                  milliseconds: 240,
-                                ),
-                                child: IconButton(
-                                  onPressed: () => _editTask(task),
-                                  icon: Icon(
-                                    Icons.edit_outlined,
-                                    size: 20,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 32,
-                                    minHeight: 32,
-                                  ),
-                                  style: IconButton.styleFrom(
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                           // Приоритет + срок (если задан) — одной строкой.
                           if (task.priority >= 0 || task.dueAt != null) ...[

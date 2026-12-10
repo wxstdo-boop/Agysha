@@ -10,6 +10,7 @@ Future<void>? _dataReady;
 ///
 /// Вынесено из [_startApp], чтобы переход на Home мог дождаться результата.
 Future<void> _loadStartupData() async {
+  if (!kIsWeb && Platform.isAndroid) AdaCallHistory.maintain();
   try {
     // Пять сервисов читают РАЗНЫЕ JsonFile-файлы (у каждого свой per-key lock),
     // поэтому их загрузка безопасна и быстрее когда идёт ПАРАЛЛЕЛЬНО: раньше

@@ -82,17 +82,93 @@ void main() {
           calls.singleWhere((c) => c.method == 'speak').arguments['text'],
           answer,
         );
+        await tester.pump(const Duration(milliseconds: 320));
         await voice.debugHandleTtsCall(const MethodCall('onTtsDone'));
         await tester.pump();
+        expect(overlay.state.value.resumingMic, isTrue);
+        expect(
+          find.byKey(const ValueKey('ada_call_status_speaking')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey('ada_call_status_connecting')),
+          findsNothing,
+        );
         await tester.pump(const Duration(milliseconds: 300));
         expect(calls.where((c) => c.method == 'start'), hasLength(2));
+        await voice.debugHandleSpeechCall(
+          const MethodCall('onSpeech', {'type': 'ready'}),
+        );
+        await tester.pump();
+        expect(overlay.state.value.resumingMic, isFalse);
+        expect(
+          find.byKey(const ValueKey('ada_call_status_listening')),
+          findsOneWidget,
+        );
         for (final call in calls.where(
           (call) => ['prepare', 'start', 'speak'].contains(call.method),
         )) {
           expect(call.arguments['language'], expected, reason: call.method);
         }
-        overlay.onEnd();
-        Navigator.of(tester.element(find.byType(AdaCallOverlay))).pop();
+        final navigator = Navigator.of(
+          tester.element(find.byType(AdaCallOverlay)),
+        );
+        if (mode == 'fr') {
+          await tester.pump(
+            adaCallMaximumDuration - const Duration(seconds: 10),
+          );
+          expect(overlay.state.value.active, isTrue);
+          await tester.pump(const Duration(seconds: 10));
+          expect(overlay.state.value.active, isFalse);
+        } else {
+          overlay.onEnd();
+        }
+        await tester.pumpAndSettle();
+        expect(find.text(question), findsNothing);
+        expect(find.text(answer), findsNothing);
+        expect(find.byKey(const ValueKey('ada_call_feedback_1')), findsWidgets);
+        final feedback = find.byKey(const ValueKey('ada_call_feedback_-1'));
+        expect(feedback, findsWidgets);
+        if (mode == 'system') {
+          await tester.ensureVisible(feedback.first);
+          await tester.tap(feedback.first);
+          await tester.pumpAndSettle();
+          expect(globalPrefs.getInt('ada_call_tone'), -1);
+          calls.clear();
+          await tester.tap(find.byType(AdaCallButton));
+          await tester.pump();
+          await voice.debugHandleSpeechCall(
+            const MethodCall('onSpeech', {'type': 'final', 'text': question}),
+          );
+          for (
+            var i = 0;
+            i < 60 && !calls.any((c) => c.method == 'speak');
+            i++
+          ) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          final spoken = calls.singleWhere((c) => c.method == 'speak');
+          expect(spoken.arguments['rate'], 0.91);
+          await tester.pump(const Duration(milliseconds: 320));
+          final interrupt = find.byKey(const ValueKey('ada_call_interrupt'));
+          expect(interrupt, findsOneWidget);
+          await tester.ensureVisible(interrupt);
+          await tester.tap(interrupt);
+          await tester.pump();
+          expect(calls.where((c) => c.method == 'stopSpeaking'), hasLength(1));
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(calls.where((c) => c.method == 'start'), hasLength(2));
+          await voice.debugHandleSpeechCall(
+            const MethodCall('onSpeech', {'type': 'ready'}),
+          );
+          // An old completion must not start a second listener.
+          await voice.debugHandleTtsCall(const MethodCall('onTtsDone'));
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(calls.where((c) => c.method == 'start'), hasLength(2));
+          tester.widget<AdaCallOverlay>(find.byType(AdaCallOverlay)).onEnd();
+          await tester.pumpAndSettle();
+        }
+        navigator.pop();
         await tester.pumpAndSettle();
         // showAiGuideChat uses wall time for its post-dismiss tap guard.
         await tester.runAsync(

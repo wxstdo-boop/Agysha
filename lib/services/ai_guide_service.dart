@@ -1439,7 +1439,7 @@ class AiGuideService {
   }) async {
     final raw = await _sendImpl(
       userText: userText,
-      history: history,
+      history: history.where((message) => !message.isCallSummary).toList(),
       languageCode: languageCode,
       useWebSearch: useWebSearch,
       screenContext: screenContext,

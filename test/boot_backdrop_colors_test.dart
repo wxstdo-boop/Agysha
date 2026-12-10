@@ -65,7 +65,11 @@ void main() {
     expect(splash.existsSync(), isTrue);
     final xml = splash.readAsStringSync();
     expect(xml.contains('<vector'), isTrue, reason: 'нужен vector, не shape');
-    expect(xml.contains('android:width='), isTrue, reason: 'нужен явный размер');
+    expect(
+      xml.contains('android:width='),
+      isTrue,
+      reason: 'нужен явный размер',
+    );
     expect(xml.contains('android:height='), isTrue);
     expect(
       RegExp('<path').hasMatch(xml),
@@ -123,5 +127,44 @@ void main() {
         );
       }
     }
+  });
+
+  test('светлое окно сохраняет фон запуска до первого кадра Flutter', () {
+    const base = 'android/app/src/main';
+    final light = File('$base/res/values/styles.xml').readAsStringSync();
+    final normal = light.split('<style name="NormalTheme"').last;
+    expect(normal, contains('windowBackground">@color/brand_background<'));
+
+    final activity = File(
+      '$base/kotlin/com/wetcorp/agysha/MainActivity.kt',
+    ).readAsStringSync();
+    final handoff = activity
+        .split('override fun onFlutterUiDisplayed()')
+        .last
+        .split('override fun onCreate')
+        .first;
+    expect(handoff, contains('super.onFlutterUiDisplayed()'));
+    expect(
+      handoff,
+      contains('setBackgroundDrawableResource(R.color.window_background)'),
+    );
+  });
+
+  test('Android launcher label uses Agysha in every locale', () {
+    const res = 'android/app/src/main/res';
+    final names = Directory(res)
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where(
+          (file) => file.path.contains('/values') && file.path.endsWith('.xml'),
+        )
+        .expand(
+          (file) => RegExp(
+            r'<string name="app_name">([^<]+)</string>',
+          ).allMatches(file.readAsStringSync()),
+        )
+        .map((match) => match[1]);
+    expect(names, isNotEmpty);
+    expect(names, everyElement('Agysha'));
   });
 }

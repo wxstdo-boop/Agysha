@@ -36,7 +36,10 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Отправлено 06.12.2026'), findsOneWidget);
+    expect(
+      find.text('Доставлено голубиной почтой 🕊️ 06.12.2026'),
+      findsOneWidget,
+    );
     expect(find.byIcon(Icons.done_rounded), findsOneWidget);
   });
 
