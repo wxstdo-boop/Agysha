@@ -346,13 +346,21 @@ class AiGuideService {
     modelLabelTick.value++;
   }
 
+  static const _spokenReplyPrefix = 'ФОРМАТ: это голосовой звонок.';
+
   static const _writtenReplyStyle =
-      'ЖИВОЙ ТЕКСТ: в чате ставь длинное тире «—» в естественных паузах, '
-      'пояснениях и контрастах, а не для украшения каждой фразы. '
-      'Для двух и более самостоятельных вариантов, примеров или деталей '
-      'используй «•» с новой строки; для действий, где важен порядок, — '
-      'номера. Короткую живую реплику не превращай в список. '
-      'В голосовом звонке не используй визуальное оформление. ';
+      'ЖИВОЙ ТЕКСТ (только письменный чат): в содержательном ответе '
+      'обычно используй 1–3 уместных эмодзи: выдели настроение, итог или '
+      'важный поворот. Меняй их по смыслу (🌙 сон, ☕ утро, 🎧 музыка, '
+      '✨ идея, ✅ готово), не копируй один значок подряд. '
+      'Делай длинное тире «—» заметной частью живого слога: для паузы, '
+      'контраста или короткого пояснения. Два или больше самостоятельных '
+      'варианта, примера или важных пунктов — это список, а не сплошной '
+      'абзац: напиши «•» с новой строки; для действий по порядку используй '
+      'номера. Уместно: «Есть два варианта ☕:\n• Чай — для спокойного вечера.\n'
+      '• Кофе — если ещё работать.» Пример не копируй дословно. '
+      'Не перегружай приветствия, односложные реплики и серьёзные темы. '
+      'Не добавляй оформление внутрь кода, ссылок, цитат или точных команд. ';
 
   static String systemPrompt(String languageCode, {bool withContext = false}) {
     // Жёсткая установка языка: даже если мелкие бесплатные модели
@@ -475,11 +483,7 @@ class AiGuideService {
         'просто делай его. Списки с «-» или «1.» — приложение их красиво '
         'отображает. ЗАПРЕЩЕНО: хештеги (#слово), секции «### Response:», '
         '«### Instruction:» и любой служебный мусор. Пиши грамотно, следи '
-        'за орфографией и пунктуацией. Одно-два уместных эмодзи, не больше — '
-        'и КАЖДЫЙ РАЗ РАЗНЫЕ: не приклеивайся к 😊🙂❤️🔥, подбирай под смысл '
-        'и настроение (🌙 сон, ☕ утро, 💪 спорт, 🍳 еда, 😤 злость, 😢 грусть, '
-        '🎧 музыка, 🚀 дело). Соседние ответы не должны повторять один и тот '
-        'же значок.\n'
+        'за орфографией и пунктуацией.\n'
         'ЗАПРЕТ ТРАНСЛИТА: никогда не пиши русские слова латиницей. '
         '«тебе» — только кириллицей «тебе», никогда «tebe»; «потому» — '
         '«потому», не «potomu». Всегда используй русскую раскладку для '
@@ -509,7 +513,7 @@ class AiGuideService {
         '$_writtenReplyStyle\n'
         'СПИСКИ: когда есть несколько отдельных мыслей, дай короткую '
         'вводную с двоеточием и 2-4 пункта без вложения. Не смешивай прозу '
-        'и пункты в одной строке. Эмодзи — 0-1 на весь ответ, только в живом тексте: '
+        'и пункты в одной строке. Эмодзи дополняют смысл: '
         'не ставь эмодзи вместо маркера, не начинай каждый пункт с эмодзи и '
         'не бери один и тот же значок из ответа в ответ. '
         'Никаких таблиц, заголовков и линеек из тире.\n'
@@ -563,7 +567,9 @@ class AiGuideService {
         'пользователя в заблуждение. Если выдержки переданы — отвечай по '
         'ним; если их нет — спокойно ответь из своих знаний, без '
         'оправданий про недоступность сети.\n'
-        '$context$style$growth$liked';
+        '$context$style$growth$liked\n'
+        'Явная просьба об оформлении и формат текущего сообщения важнее '
+        'образцов старых реплик. В голосовом звонке без эмодзи и оформления.';
   }
 
   /// Последние сообщения пользователя — сырьё для подстройки под его манеру.
@@ -687,9 +693,9 @@ class AiGuideService {
       );
     }
     if (emoji) {
-      buf.write('— ставит эмодзи → одно уместное эмодзи можно.\n');
+      buf.write('— ставит эмодзи → подхвати настроение уместными значками.\n');
     } else {
-      buf.write('— эмодзи не ставит → лучше без них.\n');
+      buf.write('— отсутствие эмодзи у него не запрет для письменной Ады.\n');
     }
     if (questions) {
       buf.write(
@@ -871,11 +877,15 @@ class AiGuideService {
         buf.write('— Твоя сильная длина — 2-4 предложения.\n');
       }
       if (withEmoji == 0) {
-        buf.write('— Без эмодзи: ты нравишься словами.\n');
+        buf.write(
+          '— Без эмодзи были эти образцы; это не правило для новых ответов.\n',
+        );
       } else if (withEmoji * 2 >= list.length) {
-        buf.write('— Одно уместное эмодзи в ответ — твой почерк.\n');
+        buf.write('— Уместные эмодзи в ответах — твой почерк.\n');
       } else {
-        buf.write('— Эмодзи редко, только к месту.\n');
+        buf.write(
+          '— Бери эмодзи по смыслу, не повторяй образцы механически.\n',
+        );
       }
       if (bullets * 2 >= list.length) {
         buf.write('— Когда просят по шагам — собери короткий список.\n');
@@ -1109,7 +1119,32 @@ class AiGuideService {
       .replaceAll(RegExp(r'[ \t]{2,}'), ' ')
       .trim();
 
-  static String _cleanText(String t) {
+  static final _formattedCode = RegExp(r'```[\s\S]*?```|`[^`\n]+`');
+
+  /// Formatting and emoji variety are for prose, never literal snippets.
+  static String _outsideReplyCode(String text, String Function(String) format) {
+    final snippets = <String>[];
+    var marker = '\uE000';
+    while (text.contains('$marker\uE001')) {
+      marker += '\uE000';
+    }
+    final start = '$marker\uE001';
+    final masked = text.replaceAllMapped(_formattedCode, (match) {
+      final index = snippets.length;
+      snippets.add(match[0]!);
+      return '$start$index\uE002';
+    });
+    final result = format(masked);
+    if (snippets.isEmpty) return result;
+    return result.replaceAllMapped(
+      RegExp('${RegExp.escape(start)}(\\d+)\uE002'),
+      (m) => snippets[int.parse(m[1]!)],
+    );
+  }
+
+  static String _cleanText(String text) => _outsideReplyCode(text, _cleanProse);
+
+  static String _cleanProse(String t) {
     var s = t;
     while (s.isNotEmpty) {
       final c = s.codeUnitAt(0);
@@ -1255,30 +1290,19 @@ class AiGuideService {
 
   /// Keep plain chat expressive without changing commands, arithmetic, or code.
   static String _polishChatPunctuation(String input) {
-    final code = RegExp(r'```[\s\S]*?```|`[^`\n]+`');
     final dash = RegExp(r'([А-ЯЁа-яё»])[ \t]+[-–—][ \t]+(?=[А-ЯЁа-яё«])');
-    final inlineBullet = RegExp(r'[ \t]+(?=•[ \t]+)');
-    String prose(String value) => value
+    final inlineBullet = RegExp(r'[ \t]+(?=[•●◦▪‣][ \t]+)');
+    return input
         .split('\n')
         .map((line) {
           line = line.replaceAllMapped(dash, (m) => '${m[1]} — ');
-          if (RegExp(r'^\s*•\s').hasMatch(line) ||
-              RegExp(r':[ \t]+•[ \t]+').hasMatch(line)) {
+          if (RegExp(r'^\s*[•●◦▪‣][ \t]').hasMatch(line) ||
+              RegExp(r':[ \t]+[•●◦▪‣][ \t]+').hasMatch(line)) {
             return line.replaceAll(inlineBullet, '\n');
           }
           return line;
         })
         .join('\n');
-    final out = StringBuffer();
-    var start = 0;
-    for (final m in code.allMatches(input)) {
-      out
-        ..write(prose(input.substring(start, m.start)))
-        ..write(m[0]);
-      start = m.end;
-    }
-    out.write(prose(input.substring(start)));
-    return out.toString();
   }
 
   /// Приводит списки к одному аккуратному виду: «-», «*», «•» и «1)»
@@ -1513,8 +1537,12 @@ class AiGuideService {
     } catch (_) {
       return text;
     }
-    final out = varyAdaEmoji(text, recent);
-    final now = adaEmojisIn(out);
+    var now = <String>[];
+    final out = _outsideReplyCode(text, (prose) {
+      final varied = varyAdaEmoji(prose, recent);
+      now = adaEmojisIn(varied);
+      return varied;
+    });
     if (now.isEmpty) return out;
     final merged = <String>[...recent, ...now];
     final keep = merged.length > _recentEmojiKeep
@@ -1647,7 +1675,7 @@ class AiGuideService {
     }
 
     String withReplyFormat(String prompt) => spokenReply
-        ? 'ФОРМАТ: это голосовой звонок. Отвечай как в живом разговоре: '
+        ? '$_spokenReplyPrefix Отвечай как в живом разговоре: '
               'короткие законченные фразы, естественные паузы и разговорные '
               'формулировки. По умолчанию достаточно одного–трёх предложений, '
               'но не пропускай важную часть просьбы. Не вставляй эмодзи, '

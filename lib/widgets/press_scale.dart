@@ -85,6 +85,10 @@ class PressScale extends StatefulWidget {
   /// экрана нужен ноль: каждый их тап обязан снова показать отдачу.
   final Duration repeatGuard;
 
+  /// On very fast taps, complete this fraction of the press before releasing.
+  /// Purely visual; actions still run when they receive the pointer.
+  final double minTapProgress;
+
   const PressScale({
     super.key,
     required this.child,
@@ -104,7 +108,8 @@ class PressScale extends StatefulWidget {
     this.pressOverlay,
     this.maxPressDuration,
     this.repeatGuard = const Duration(milliseconds: 150),
-  });
+    this.minTapProgress = 0,
+  }) : assert(minTapProgress >= 0 && minTapProgress <= 1);
 
   @override
   State<PressScale> createState() => _PressScaleState();
@@ -544,6 +549,14 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   }
 
   void _up(PointerUpEvent _) {
+    final completePulse =
+        mounted &&
+        widget.minTapProgress > 0 &&
+        _pointerDown &&
+        !_dragged &&
+        _ctrl.value < widget.minTapProgress &&
+        !MotionPrefs.shouldReduceMotion &&
+        !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     _stuckGuard?.cancel();
     _lastReleaseAt = DateTime.now();
     _downPos = null;
@@ -559,11 +572,22 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // вдавливания: раньше при отпускании до первого кадра анимации
     // (`_ctrl.value` ещё 0) наклон оставался висеть на карточке навсегда.
     _tiltFade.reverse();
-    // Раньше здесь стоял выход по `_ctrl.value <= 0`: быстрый тап (нажатие и
-    // отпускание в одном кадре) отпускание не заставало анимацию — она
-    // стартовала уже ПОСЛЕ него и доезжала до конца, оставляя клавишу
-    // вдавленной и залитой. Отпускание теперь всегда разворачивает канал.
-    _releaseFeedback();
+    // Give a same-frame key tap a small pulse instead of reversing at
+    // zero. The ticker future is cancelled by a newer press or cancellation.
+    if (completePulse) {
+      final progress = widget.minTapProgress;
+      final duration = Duration(
+        microseconds:
+            (widget.duration.inMicroseconds * (progress - _ctrl.value)).round(),
+      );
+      unawaited(
+        _ctrl.animateTo(progress, duration: duration).then((_) {
+          if (mounted && !_pointerDown) _releaseFeedback();
+        }),
+      );
+    } else {
+      _releaseFeedback();
+    }
   }
 
   void _cancel(PointerCancelEvent _) {

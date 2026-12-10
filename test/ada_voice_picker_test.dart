@@ -28,6 +28,9 @@ void main() {
         'listLocalVoices' => [
           {'id': 'voice-one', 'locale': 'ru-RU', 'female': true},
           {'id': 'voice-two', 'locale': 'ru-RU', 'female': false},
+          {'id': 'voice-three', 'locale': 'ru-RU', 'female': false},
+          {'id': 'voice-four', 'locale': 'ru-RU', 'female': false},
+          {'id': 'oem-private-id', 'locale': 'ru-RU', 'female': false},
         ],
         'speak' || 'previewVoice' => true,
         _ => null,
@@ -57,11 +60,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Голос Ады'), findsOneWidget);
     expect(find.text('Женский голос 1'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('ada_voice_preview_voice-one')));
+    final fifth = find.text('Голос 5');
+    final voicesScroll = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(fifth, 120, scrollable: voicesScroll);
+    await tester.tap(
+      find.byKey(const ValueKey('ada_voice_preview_oem-private-id')),
+    );
     await tester.pump();
     expect(calls.singleWhere((c) => c.method == 'previewVoice').arguments, {
       'language': 'ru',
-      'voiceId': 'voice-one',
+      'voiceId': 'oem-private-id',
     });
     expect(AdaVoiceService.instance.selectedVoice('ru'), isNull);
     final callEvents = <AdaSpeechEvent>[];
@@ -71,22 +82,24 @@ void main() {
       const MethodCall('onVoicePreviewError'),
     );
     await tester.pump();
-    expect(find.text('Не удалось воспроизвести пример.'), findsOneWidget);
+    final error = find.text('Не удалось воспроизвести пример.');
+    await tester.scrollUntilVisible(error, 80, scrollable: voicesScroll);
+    expect(error, findsOneWidget);
     expect(callEvents, isEmpty);
 
-    await tester.tap(find.text('Женский голос 1'));
+    await tester.tap(fifth);
     await tester.pump();
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
 
     final voice = AdaVoiceService.instance;
-    expect(voice.selectedVoice('ru-RU'), 'voice-one');
+    expect(voice.selectedVoice('ru-RU'), 'oem-private-id');
     expect(voice.selectedVoice('en'), isNull);
     expect(calls.where((c) => c.method == 'stopVoicePreview'), hasLength(1));
     expect(await voice.speak('Привет.', languageCode: 'ru'), isTrue);
     expect(
       calls.singleWhere((c) => c.method == 'speak').arguments['voiceId'],
-      'voice-one',
+      'oem-private-id',
     );
 
     await tester.tap(voiceAction);
@@ -94,6 +107,12 @@ void main() {
     await tester.tap(find.text('Автоматически'));
     await tester.pump();
     expect(voice.selectedVoice('ru'), isNull);
+    expect(await voice.speak('Привет.', languageCode: 'ru'), isTrue);
+    expect(
+      (calls.lastWhere((c) => c.method == 'speak').arguments as Map)
+          .containsKey('voiceId'),
+      isFalse,
+    );
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
   });

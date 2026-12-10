@@ -7,19 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 
-/// Отклик на касание внутри Ады: из-под пальца расходится мягкая
-/// полупрозрачная КРАСНАЯ капля — заливка с плавным разлётом и тонкое
-/// кольцо по её кромке.
-///
-/// Это не «HUD-эффект» темы IT-шника (пиксели, скобки, глитч): здесь нет
-/// ни одной прямой линии и ни одного квадрата — только круги, поэтому
-/// касание читается как капля под пальцем, а не как сбой экрана.
-///
-/// Слой ничего не перехватывает: [Listener] с translucent получает событие
-/// и пропускает его дальше по дереву, а весь рисунок лежит в
-/// [IgnorePointer]. Тикер крутится только пока на экране есть капли.
+/// Едва заметная подсветка непосредственно под пальцем. Это не блик
+/// клавиши: её PressScale и тактильный отклик работают отдельно.
 class AdaTapRipple extends StatefulWidget {
-  const AdaTapRipple({super.key});
+  const AdaTapRipple({super.key, required this.child});
+
+  final Widget child;
 
   @override
   State<AdaTapRipple> createState() => _AdaTapRippleState();
@@ -27,8 +20,8 @@ class AdaTapRipple extends StatefulWidget {
 
 class _AdaTapRippleState extends State<AdaTapRipple>
     with SingleTickerProviderStateMixin {
-  static const Duration _life = Duration(milliseconds: 760);
-  static const int _maxDrops = 10;
+  static const Duration _life = Duration(milliseconds: 300);
+  static const int _maxDrops = 3;
 
   final List<_Drop> _drops = <_Drop>[];
   final ValueNotifier<double> _now = ValueNotifier<double>(0);
@@ -43,15 +36,14 @@ class _AdaTapRippleState extends State<AdaTapRipple>
   @override
   void initState() {
     super.initState();
-    _reduceMotion = MotionPrefs.shouldReduceMotion;
     _ticker = createTicker(_tick);
   }
 
   void _tick(Duration elapsed) {
     _t = elapsed.inMicroseconds / 1000000.0;
-    _now.value = _t;
     final life = _life.inMilliseconds / 1000.0;
     _drops.removeWhere((d) => _t - d.born > life);
+    _now.value = _t;
     if (_drops.isEmpty && _ticker.isActive) _ticker.stop();
   }
 
@@ -64,6 +56,7 @@ class _AdaTapRippleState extends State<AdaTapRipple>
       _t = 0;
       _ticker.start();
     }
+    _drops.removeWhere((d) => (d.pos - event.localPosition).distance < 18);
     _drops.add(_Drop(pos: event.localPosition, born: _t));
     if (_drops.length > _maxDrops) _drops.removeAt(0);
   }
@@ -77,16 +70,26 @@ class _AdaTapRippleState extends State<AdaTapRipple>
 
   @override
   Widget build(BuildContext context) {
-    // SizedBox.expand обязателен: в Stack слой не Positioned, и CustomPaint
-    // без ребёнка получил бы нулевой размер — Listener слушал бы одну точку.
-    return SizedBox.expand(
-      child: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: _spawn,
-        child: IgnorePointer(
-          child: RepaintBoundary(
-            child: CustomPaint(painter: _AdaRipplePainter(_drops, _now)),
-          ),
+    _reduceMotion =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    // Listener — предок элементов управления, а не конкурирующий слой
+    // Stack. Касание доходит и до него, и до кнопки, в том числе в звонке.
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _spawn,
+      child: ClipRect(
+        child: Stack(
+          children: [
+            widget.child,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: RepaintBoundary(
+                  child: CustomPaint(painter: _AdaRipplePainter(_drops, _now)),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -106,7 +109,7 @@ class _AdaRipplePainter extends CustomPainter {
 
   _AdaRipplePainter(this.drops, this.now) : super(repaint: now);
 
-  static const double _life = 0.76;
+  static final double _life = _AdaTapRippleState._life.inMilliseconds / 1000.0;
   static const Color _red = BrandColors.blood;
 
   @override
@@ -117,7 +120,6 @@ class _AdaRipplePainter extends CustomPainter {
       if (age < 0 || age > _life) continue;
       final p = (age / _life).clamp(0.0, 1.0);
       _paintDrop(canvas, d.pos, p);
-      _paintRing(canvas, d.pos, p);
     }
   }
 
@@ -125,8 +127,8 @@ class _AdaRipplePainter extends CustomPainter {
   /// поэтому она читается как цветное пятно под пальцем, а не как кружок.
   void _paintDrop(Canvas canvas, Offset pos, double p) {
     final grow = Curves.easeOutCubic.transform(p);
-    final radius = 5 + 34 * grow;
-    final fade = math.pow(1 - p, 1.6).toDouble();
+    final radius = 4 + 14 * grow;
+    final fade = math.pow(1 - p, 1.4).toDouble();
     if (radius <= 1 || fade <= 0) return;
     final rect = Rect.fromCircle(center: pos, radius: radius);
     canvas.drawCircle(
@@ -135,28 +137,12 @@ class _AdaRipplePainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            _red.withValues(alpha: 0.14 * fade),
-            _red.withValues(alpha: 0.065 * fade),
+            _red.withValues(alpha: 0.045 * fade),
+            _red.withValues(alpha: 0.018 * fade),
             _red.withValues(alpha: 0),
           ],
           stops: const [0.0, 0.55, 1.0],
         ).createShader(rect),
-    );
-  }
-
-  /// Кольцо идёт следом за каплей и гаснет чуть раньше: получается
-  /// «двойная волна», но без жёсткой обводки — тонкая и полупрозрачная.
-  void _paintRing(Canvas canvas, Offset pos, double p) {
-    final grow = Curves.easeOut.transform(p);
-    final radius = 8 + 40 * grow;
-    final fade = (1 - p) * (1 - p);
-    canvas.drawCircle(
-      pos,
-      radius,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4 + 0.8 * (1 - p)
-        ..color = _red.withValues(alpha: 0.11 * fade),
     );
   }
 

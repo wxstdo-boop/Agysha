@@ -978,9 +978,10 @@ class _KeyState extends State<_Key> {
             cs.surfaceContainerHighest.withValues(alpha: 0.30),
           );
     return PressScale(
-      pressedScale: 0.962,
-      duration: const Duration(milliseconds: 115),
-      releaseDuration: const Duration(milliseconds: 190),
+      pressedScale: 0.975,
+      duration: const Duration(milliseconds: 96),
+      releaseDuration: const Duration(milliseconds: 210),
+      minTapProgress: 0.5,
       enableTilt: false,
       pressOverlay: _keyClick(
         widget.emphasized || widget.active ? Colors.white : cs.onSurface,
@@ -1115,9 +1116,10 @@ class _CaseGlyph extends StatelessWidget {
     // на 2 px выше шляпок и «отдавали» сильнее, из-за чего ряд читался
     // съехавшим вниз, а наклон под пальцем двигал сами буквы.
     return PressScale(
-      pressedScale: 0.962,
-      duration: const Duration(milliseconds: 115),
-      releaseDuration: const Duration(milliseconds: 190),
+      pressedScale: 0.975,
+      duration: const Duration(milliseconds: 96),
+      releaseDuration: const Duration(milliseconds: 210),
+      minTapProgress: 0.5,
       enableTilt: false,
       pressOverlay: _keyClick(theme.colorScheme.onSurface),
       // Каждый тап клавиши обязан отозваться: общий «страж повтора»

@@ -1,7 +1,10 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/widgets/smooth_tooltip.dart';
+import 'package:agysha/utils/motion_prefs.dart';
 
 Future<void> _showTooltip(
   WidgetTester tester,
@@ -85,6 +88,112 @@ FadeTransition _bubble(WidgetTester tester, String message) {
 }
 
 void main() {
+  testWidgets('стеклянная подсказка имеет неподвижную зернистую фактуру', (
+    tester,
+  ) async {
+    const message = 'Проверка фактуры';
+    await _showTooltip(tester, message);
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find
+          .ancestor(
+            of: find.text(message),
+            matching: find.byType(RepaintBoundary),
+          )
+          .first,
+    );
+    final colors = await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      final bytes = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      // This strip is inside the glass above the text. Neighboring pixels
+      // should include both the softly shaded base and the fine speckles.
+      final values = <int>{
+        for (var x = 20; x < image.width - 20; x++)
+          bytes.getUint8((8 * image.width + x) * 4),
+      };
+      image.dispose();
+      return values.length;
+    });
+    expect(colors, greaterThan(8));
+  });
+
+  testWidgets('подсказка плавно появляется и уходит после отпускания', (
+    tester,
+  ) async {
+    const message = 'Плавная подсказка';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SmoothTooltip(
+              message: message,
+              waitDuration: Duration.zero,
+              showDuration: Duration.zero,
+              child: Text('anchor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('anchor')),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final first = _bubble(tester, message).opacity.value;
+    expect(first, greaterThan(0));
+    expect(first, lessThan(0.35));
+    await tester.pump(const Duration(milliseconds: 140));
+    final later = _bubble(tester, message).opacity.value;
+    expect(later, greaterThan(first));
+    expect(later, lessThan(1));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(_bubble(tester, message).opacity.value, 1);
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(_bubble(tester, message).opacity.value, greaterThan(0));
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(find.text(message), findsNothing);
+  });
+
+  testWidgets('без движения: подсказка видна сразу и уходит без фейда', (
+    tester,
+  ) async {
+    MotionPrefs.enabled.value = true;
+    addTearDown(() => MotionPrefs.enabled.value = false);
+    const message = 'Подсказка без движения';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SmoothTooltip(
+              message: message,
+              waitDuration: Duration.zero,
+              showDuration: Duration.zero,
+              child: Text('anchor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('anchor')),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(_bubble(tester, message).opacity.value, 1);
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(find.text(message), findsNothing);
+  });
+
   testWidgets('текст тултипа не наследует fallback-стиль оверлея', (
     tester,
   ) async {
@@ -219,7 +328,7 @@ void main() {
       expect(_bubble(tester, message).opacity.value, lessThan(1.0));
 
       await gesture.up();
-      // Новый показ стартует только когда старый догорел (_kFade = 420 мс).
+      // Новый показ стартует только когда старый догорел (около 400 мс).
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.text(message), findsOneWidget);

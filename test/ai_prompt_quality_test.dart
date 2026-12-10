@@ -427,6 +427,43 @@ void main() {
     }
   });
 
+  test('выразительный чат сохраняет эмодзи и точный код', () {
+    const code =
+        '```sh\n# локальный комментарий\n'
+        'printf "начало - конец 💛\\n"\n  echo "• в строке"\n```';
+    final cleaned = AiGuideService.cleanAnswerText(
+      'Два варианта ☕: ▪ чай - чтобы согреться ◦ кофе - чтобы взбодриться ✨'
+      '\n\nКод: `приве - дом`\n$code',
+    );
+    expect(
+      cleaned,
+      startsWith(
+        'Два варианта ☕:\n\n• Чай — чтобы согреться\n'
+        '• Кофе — чтобы взбодриться ✨',
+      ),
+    );
+    expect(cleaned, contains('`приве - дом`'));
+    expect(cleaned, endsWith(code));
+    expect(AiGuideService.cleanAnswerText('Угу'), 'Угу.');
+  });
+
+  test('основная и запасная модели украшают чат, но не речь', () {
+    for (final prompt in [
+      AiGuideService.systemPrompt('ru'),
+      freePromptForTest('Дай варианты', 'ru'),
+    ]) {
+      expect(prompt, contains('1–3 уместных'));
+      expect(prompt, contains('эмодзи'));
+      expect(prompt, contains('номера'));
+    }
+    final call = freePromptForTest(
+      'ФОРМАТ: это голосовой звонок. Дай варианты',
+      'ru',
+    );
+    expect(call, contains('короткие фразы без эмодзи, списков'));
+    expect(call, isNot(contains('1–3 уместных')));
+  });
+
   test('промпт Ады учит поддержке и аккуратным спискам', () {
     final p = AiGuideService.systemPrompt('ru');
     expect(p, contains('ПОДДЕРЖКА В ТРУДНЫЙ МОМЕНТ'));
