@@ -9,6 +9,7 @@ import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import 'ada_avatars.dart';
 import 'press_scale.dart';
+import 'smooth_tooltip.dart';
 
 enum AdaCallStatus { connecting, listening, thinking, speaking, muted, error }
 
@@ -85,10 +86,11 @@ class AdaCallButton extends StatelessWidget {
     final duration = MotionPrefs.shouldReduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 220);
-    return Semantics(
+    final title = Translations.t('adaCall', context, 'Позвонить Аде');
+    final control = Semantics(
       button: true,
       enabled: enabled,
-      label: Translations.t('adaCall', context, 'Позвонить Аде'),
+      label: title,
       child: PressScale(
         enableTilt: false,
         pressedScale: 0.90,
@@ -105,8 +107,8 @@ class AdaCallButton extends StatelessWidget {
                     onTap();
                   }
                 : null,
-            splashColor: cs.primary.withValues(alpha: 0.22),
-            highlightColor: cs.primary.withValues(alpha: 0.12),
+            splashColor: cs.primary.withValues(alpha: 0.085),
+            highlightColor: cs.primary.withValues(alpha: 0.045),
             child: AnimatedContainer(
               duration: duration,
               curve: Curves.easeInOutCubic,
@@ -175,6 +177,11 @@ class AdaCallButton extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return SmoothTooltip(
+      message: enabled ? title : Translations.t('adaCallWait', context),
+      excludeFromSemantics: enabled,
+      child: control,
     );
   }
 }
@@ -640,9 +647,15 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             pressedScale: 0.94,
             maxTiltAngle: 0.07,
             duration: const Duration(milliseconds: 180),
-            child: TextButton(
-              onPressed: widget.onRetry,
-              child: Text(Translations.t('adaCallRetry', context, 'Повторить')),
+            child: SmoothTooltip(
+              message: Translations.t('adaCallRetry', context, 'Повторить'),
+              excludeFromSemantics: true,
+              child: TextButton(
+                onPressed: widget.onRetry,
+                child: Text(
+                  Translations.t('adaCallRetry', context, 'Повторить'),
+                ),
+              ),
             ),
           ),
         ],
@@ -704,7 +717,8 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
 
   Widget _interruptButton(BuildContext context) {
     final tint = Theme.of(context).colorScheme.primary;
-    return PressScale(
+    final label = Translations.t('adaCallInterrupt', context);
+    final control = PressScale(
       key: const ValueKey('ada_call_interrupt_press'),
       enabled:
           !MediaQuery.disableAnimationsOf(context) &&
@@ -732,8 +746,13 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           }),
         ),
         icon: const Icon(Icons.record_voice_over_outlined),
-        label: Text(Translations.t('adaCallInterrupt', context)),
+        label: Text(label),
       ),
+    );
+    return SmoothTooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: control,
     );
   }
 }
@@ -877,7 +896,7 @@ class _GlassControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
+    final control = Semantics(
       button: true,
       label: label,
       child: PressScale(
@@ -915,6 +934,8 @@ class _GlassControl extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               customBorder: const CircleBorder(),
+              splashColor: tint.withValues(alpha: 0.085),
+              highlightColor: tint.withValues(alpha: 0.045),
               onTap: () {
                 if (prominent) {
                   Haptics.medium();
@@ -960,6 +981,11 @@ class _GlassControl extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return SmoothTooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: control,
     );
   }
 }

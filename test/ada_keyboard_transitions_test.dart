@@ -132,47 +132,120 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets(
-    'двойной Shift даёт только одну заглавную, края клавиш ловят тап',
-    (tester) async {
-      final typed = <String>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: Center(
-              child: SizedBox(
-                width: 300,
-                child: InlineKeyboard(
-                  onChar: typed.add,
-                  onBackspace: () {},
-                  onSpace: () {},
-                ),
+  testWidgets('двойной Shift фиксируется, края клавиш ловят тап', (
+    tester,
+  ) async {
+    final typed = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              child: InlineKeyboard(
+                onChar: typed.add,
+                onBackspace: () {},
+                onSpace: () {},
               ),
             ),
           ),
         ),
-      );
-      final shift = tester.getCenter(
-        find.byIcon(Icons.keyboard_capslock_outlined),
-      );
-      final firstRow = tester.getCenter(find.text('й'));
-      final secondRow = tester.getCenter(find.text('ф'));
-      // The points only 2 dp apart sit on opposite sides of the old dead
-      // gutter. Pressing the first cap must not shrink its hit region.
-      final seam = (firstRow + secondRow) / 2;
-      await tester.tapAt(shift);
-      await tester.pump(const Duration(milliseconds: 45));
-      await tester.tapAt(shift);
-      final pressed = await tester.startGesture(seam - const Offset(0, 1));
-      await tester.pump(const Duration(milliseconds: 115));
-      await tester.tapAt(seam - const Offset(0, 2));
-      await pressed.up();
-      await tester.tapAt(seam + const Offset(0, 1));
-      expect(typed, ['Й', 'й', 'ф']);
-      await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.keyboard_capslock), findsNothing);
-    },
-  );
+      ),
+    );
+    final shift = tester.getCenter(
+      find.byIcon(Icons.keyboard_capslock_outlined),
+    );
+    final firstRow = tester.getCenter(find.text('й'));
+    final secondRow = tester.getCenter(find.text('ф'));
+    // The points only 2 dp apart sit on opposite sides of the old dead
+    // gutter. Pressing the first cap must not shrink its hit region.
+    final seam = (firstRow + secondRow) / 2;
+    await tester.tapAt(shift);
+    await tester.pump(const Duration(milliseconds: 45));
+    await tester.tapAt(shift);
+    final pressed = await tester.startGesture(seam - const Offset(0, 1));
+    await tester.pump(const Duration(milliseconds: 115));
+    await tester.tapAt(seam - const Offset(0, 2));
+    await pressed.up();
+    await tester.tapAt(seam + const Offset(0, 1));
+    expect(typed, ['Й', 'Й', 'Ф']);
+    await tester.tapAt(shift);
+    await tester.tapAt(seam + const Offset(0, 1));
+    expect(typed, ['Й', 'Й', 'Ф', 'ф']);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.keyboard_capslock), findsNothing);
+  });
+
+  testWidgets('полка рисует полную рамку и не забывает Caps Lock', (
+    tester,
+  ) async {
+    final typed = <String>[];
+    var open = true;
+    late StateSetter update;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              child: StatefulBuilder(
+                builder: (_, setState) {
+                  update = setState;
+                  return InlineKeyboardShelf(
+                    open: open,
+                    onExpand: () => setState(() => open = true),
+                    onCollapse: () => setState(() => open = false),
+                    onChar: typed.add,
+                    onSpace: () {},
+                    onBackspace: () {},
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final panel = find.byKey(const ValueKey('inline_keyboard_panel'));
+    final decoration =
+        tester.widget<Container>(panel).decoration! as BoxDecoration;
+    final border = decoration.border! as Border;
+    expect(border.isUniform, isTrue);
+    expect(border.top.width, greaterThan(0));
+    expect(border.top.color.a, greaterThan(0));
+    expect(
+      (decoration.borderRadius! as BorderRadius).topLeft.x,
+      greaterThan(0),
+    );
+
+    final shift = tester.getCenter(
+      find.byIcon(Icons.keyboard_capslock_outlined),
+    );
+    await tester.tapAt(shift);
+    await tester.pump(const Duration(milliseconds: 45));
+    await tester.tapAt(shift);
+    update(() => open = false);
+    await tester.pumpAndSettle();
+    expect(panel, findsNothing);
+    update(() => open = true);
+    await tester.pumpAndSettle();
+    expect(panel, findsOneWidget);
+    await tester.tap(find.text('Й'));
+    await tester.tap(find.text('Ф'));
+    await tester.tap(find.text('EN'));
+    await tester.pumpAndSettle();
+    final q = tester.getCenter(find.text('Q'));
+    await tester.tapAt(q);
+    expect(typed, ['Й', 'Ф', 'Q']);
+    final enShift = tester.getCenter(find.byIcon(Icons.keyboard_capslock));
+    await tester.tapAt(enShift); // turn the previous lock off
+    await tester.tapAt(enShift); // one-shot
+    await tester.tapAt(enShift); // double-tap locks
+    await tester.tapAt(enShift); // immediate third touch unlocks
+    await tester.pumpAndSettle();
+    await tester.tapAt(q);
+    expect(typed, ['Й', 'Ф', 'Q', 'q']);
+  });
 
   testWidgets('быстрый реверс регистра продолжает плавный переход букв', (
     tester,

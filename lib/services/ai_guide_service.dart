@@ -346,6 +346,14 @@ class AiGuideService {
     modelLabelTick.value++;
   }
 
+  static const _writtenReplyStyle =
+      'ЖИВОЙ ТЕКСТ: в чате ставь длинное тире «—» в естественных паузах, '
+      'пояснениях и контрастах, а не для украшения каждой фразы. '
+      'Для двух и более самостоятельных вариантов, примеров или деталей '
+      'используй «•» с новой строки; для действий, где важен порядок, — '
+      'номера. Короткую живую реплику не превращай в список. '
+      'В голосовом звонке не используй визуальное оформление. ';
+
   static String systemPrompt(String languageCode, {bool withContext = false}) {
     // Жёсткая установка языка: даже если мелкие бесплатные модели
     // «уплывают» в английский, промпт требует русского всегда, когда
@@ -498,11 +506,10 @@ class AiGuideService {
         '«надо просто…». Не читай мотивационных лекций и не превращай '
         'поддержку в список дел: список — только если он сам спросил '
         '«что делать».\n'
-        'СПИСКИ: список — только когда он просит шаги, план или варианты. '
-        'Тогда одна короткая вводная фраза с двоеточием, затем 2-4 пункта, '
-        'каждый на своей строке и каждое — одно короткое действие, без '
-        'вложенных пунктов. Нумеруй «1.» «2.»; не смешивай прозу и пункты '
-        'в одной строке. Эмодзи — 0-1 на весь ответ, только в живом тексте: '
+        '$_writtenReplyStyle\n'
+        'СПИСКИ: когда есть несколько отдельных мыслей, дай короткую '
+        'вводную с двоеточием и 2-4 пункта без вложения. Не смешивай прозу '
+        'и пункты в одной строке. Эмодзи — 0-1 на весь ответ, только в живом тексте: '
         'не ставь эмодзи вместо маркера, не начинай каждый пункт с эмодзи и '
         'не бери один и тот же значок из ответа в ответ. '
         'Никаких таблиц, заголовков и линеек из тире.\n'
@@ -1237,9 +1244,41 @@ class AiGuideService {
     // Архаизмы и канцелярит («ибо», «дабы», «весьма») — в живые слова, затем
     // регистр: без дефисных «что-То» и «из-За».
     final cleaned = fixAdaTypos(
-      fixSentenceCase(modernizeRussian(splitGluedWords(_tidyLists(s)))),
+      fixSentenceCase(
+        modernizeRussian(
+          splitGluedWords(_tidyLists(_polishChatPunctuation(s))),
+        ),
+      ),
     );
     return _finishPlainRussianReply(cleaned);
+  }
+
+  /// Keep plain chat expressive without changing commands, arithmetic, or code.
+  static String _polishChatPunctuation(String input) {
+    final code = RegExp(r'```[\s\S]*?```|`[^`\n]+`');
+    final dash = RegExp(r'([А-ЯЁа-яё»])[ \t]+[-–—][ \t]+(?=[А-ЯЁа-яё«])');
+    final inlineBullet = RegExp(r'[ \t]+(?=•[ \t]+)');
+    String prose(String value) => value
+        .split('\n')
+        .map((line) {
+          line = line.replaceAllMapped(dash, (m) => '${m[1]} — ');
+          if (RegExp(r'^\s*•\s').hasMatch(line) ||
+              RegExp(r':[ \t]+•[ \t]+').hasMatch(line)) {
+            return line.replaceAll(inlineBullet, '\n');
+          }
+          return line;
+        })
+        .join('\n');
+    final out = StringBuffer();
+    var start = 0;
+    for (final m in code.allMatches(input)) {
+      out
+        ..write(prose(input.substring(start, m.start)))
+        ..write(m[0]);
+      start = m.end;
+    }
+    out.write(prose(input.substring(start)));
+    return out.toString();
   }
 
   /// Приводит списки к одному аккуратному виду: «-», «*», «•» и «1)»

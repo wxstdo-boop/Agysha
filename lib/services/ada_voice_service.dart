@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'ada_emoji.dart';
+import 'prefs.dart';
 
 final _spokenLink = RegExp(r'\[([^\]\n]+)\]\(https?://[^\s)]+\)');
 final _bareSpokenLink = RegExp(r'https?://[^\s<>]+');
@@ -60,6 +61,14 @@ class AdaSpeechEvent {
   const AdaSpeechEvent(this.type, {this.text = '', this.code = 0});
 }
 
+class AdaLocalVoice {
+  const AdaLocalVoice(this.id, {required this.locale, required this.female});
+
+  final String id;
+  final String locale;
+  final bool female;
+}
+
 /// Голосовой канал Ады: системное распознавание речи и TTS.
 ///
 /// Работает через нативные `SpeechRecognizer` и `TextToSpeech` (Android).
@@ -88,6 +97,9 @@ class AdaVoiceService {
   final ValueNotifier<double> level = ValueNotifier<double>(0);
 
   Stream<AdaSpeechEvent> get events => _events.stream;
+
+  final _previewErrors = StreamController<void>.broadcast();
+  Stream<void> get previewErrors => _previewErrors.stream;
 
   bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -144,6 +156,68 @@ class AdaVoiceService {
     } catch (_) {}
   }
 
+  String _voiceKey(String code) =>
+      'ada_local_voice_${code.toLowerCase().split(RegExp(r'[-_]')).first}';
+
+  String? selectedVoice(String languageCode) {
+    try {
+      return globalPrefs.getString(_voiceKey(languageCode));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> selectVoice(String languageCode, String? id) async {
+    final key = _voiceKey(languageCode);
+    if (id == null) {
+      await globalPrefs.remove(key);
+    } else {
+      await globalPrefs.setString(key, id);
+    }
+  }
+
+  Future<List<AdaLocalVoice>> listLocalVoices(String languageCode) async {
+    if (!supported) return const [];
+    try {
+      final rows = await _ttsChannel
+          .invokeListMethod<Object?>('listLocalVoices', {
+            'language': languageCode,
+          })
+          .timeout(const Duration(seconds: 5));
+      return [
+        for (final row in rows ?? const [])
+          if (row is Map && row['id'] is String && row['locale'] is String)
+            AdaLocalVoice(
+              row['id'] as String,
+              locale: row['locale'] as String,
+              female: row['female'] == true,
+            ),
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<bool> previewVoice(String languageCode, String id) async {
+    if (!supported) return false;
+    try {
+      return await _ttsChannel.invokeMethod<bool>('previewVoice', {
+            'language': languageCode,
+            'voiceId': id,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> stopVoicePreview() async {
+    if (!supported) return;
+    try {
+      await _ttsChannel.invokeMethod<void>('stopVoicePreview');
+    } catch (_) {}
+  }
+
   /// true — текст принят (сразу или после инициализации TTS); false —
   /// синтез недоступен, и звонку нужно вернуться к прослушиванию.
   Future<bool> speak(
@@ -154,11 +228,13 @@ class AdaVoiceService {
     if (!supported) return false;
     final spoken = prepareAdaSpokenText(text);
     if (spoken.isEmpty) return false;
+    final voiceId = selectedVoice(languageCode);
     try {
       return await _ttsChannel.invokeMethod<bool>('speak', {
             'text': spoken,
             'language': languageCode,
             if (rate != 0.98) 'rate': rate,
+            'voiceId': ?voiceId,
           }) ??
           false;
     } catch (_) {
@@ -210,6 +286,8 @@ class AdaVoiceService {
       _events.add(const AdaSpeechEvent(AdaSpeechEventType.ttsDone));
     } else if (call.method == 'onTtsError') {
       _events.add(const AdaSpeechEvent(AdaSpeechEventType.ttsError));
+    } else if (call.method == 'onVoicePreviewError') {
+      _previewErrors.add(null);
     }
   }
 

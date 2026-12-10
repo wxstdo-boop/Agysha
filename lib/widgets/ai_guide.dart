@@ -42,6 +42,7 @@ import '../utils/context_menu.dart';
 import '../utils/markdown_text.dart';
 import '../widgets/beautiful_selection.dart';
 import '../widgets/smooth_tooltip.dart';
+import 'ada_voice_picker.dart';
 import '../widgets/smooth_typing.dart';
 import 'agysha_confirm_dialog.dart';
 import '../utils/design_tokens.dart';
@@ -245,8 +246,8 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton> {
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               borderRadius: BorderRadius.circular(44 * 0.40),
-              splashColor: cs.primary.withValues(alpha: 0.22),
-              highlightColor: cs.primary.withValues(alpha: 0.16),
+              splashColor: cs.primary.withValues(alpha: 0.085),
+              highlightColor: cs.primary.withValues(alpha: 0.045),
               onTap: () => showAiGuideChat(context),
               child: const Center(
                 child: LiveAdaAvatar(size: 26, monochrome: true),
@@ -1763,7 +1764,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                 // друг на друга и слипались во вспышки. Остаётся ровный
                 // highlight под пальцем.
                 splashFactory: NoSplash.splashFactory,
-                highlightColor: cs.primary.withValues(alpha: 0.14),
+                highlightColor: cs.primary.withValues(alpha: 0.045),
                 onTap: () {
                   Haptics.light();
                   setState(() {
@@ -1893,7 +1894,7 @@ class _AiChatBodyState extends State<_AiChatBody>
               // Без splash по той же причине, что у веб-поиска: быстрые
               // тапы давали наложенные круги-вспышки.
               splashFactory: NoSplash.splashFactory,
-              highlightColor: cs.primary.withValues(alpha: 0.14),
+              highlightColor: cs.primary.withValues(alpha: 0.045),
               onTap: () => _toggleScreenAware(context),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 340),
@@ -2763,8 +2764,8 @@ class _AiChatBodyState extends State<_AiChatBody>
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               customBorder: const CircleBorder(),
-              splashColor: cs.primary.withValues(alpha: 0.22),
-              highlightColor: cs.primary.withValues(alpha: 0.14),
+              splashColor: cs.primary.withValues(alpha: 0.085),
+              highlightColor: cs.primary.withValues(alpha: 0.045),
               onTap: onTap,
               child: Padding(
                 padding: const EdgeInsets.all(7),
@@ -2809,54 +2810,61 @@ class _AiChatBodyState extends State<_AiChatBody>
               padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
               child: Row(
                 children: [
-                  PressScale(
-                    pressedScale: 0.90,
-                    enableTilt: false,
-                    duration: const Duration(milliseconds: 180),
-                    child: Material(
-                      color: Colors.transparent,
-                      shape: const CircleBorder(),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        splashColor: cs.primary.withValues(alpha: 0.25),
-                        highlightColor: cs.primary.withValues(alpha: 0.15),
-                        onTap: _cycleAvatar,
-                        child: Padding(
-                          padding: const EdgeInsets.all(2),
-                          child: ValueListenableBuilder<int>(
-                            valueListenable: adaAvatarVariant,
-                            builder: (context, idx, _) => AnimatedSwitcher(
-                              // Смена аватарки в шапке — ровно как у выбора
-                              // аватара в «Сообществе»: 340 мс, мягкое
-                              // растворение с лёгким оседанием 1.0 → 0.98,
-                              // без пружины.
-                              duration: const Duration(milliseconds: 340),
-                              switchInCurve: Curves.easeInOut,
-                              switchOutCurve: Curves.easeInOut,
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                    opacity: CurvedAnimation(
-                                      parent: animation,
-                                      curve: Curves.easeInOut,
-                                    ),
-                                    child: ScaleTransition(
-                                      scale:
-                                          Tween<double>(
-                                            begin: 0.98,
-                                            end: 1.0,
-                                          ).animate(
-                                            CurvedAnimation(
-                                              parent: animation,
-                                              curve: Curves.easeInOut,
+                  SmoothTooltip(
+                    message: Translations.t(
+                      'profilePickAvatar',
+                      context,
+                      'Avatar',
+                    ),
+                    child: PressScale(
+                      pressedScale: 0.90,
+                      enableTilt: false,
+                      duration: const Duration(milliseconds: 180),
+                      child: Material(
+                        color: Colors.transparent,
+                        shape: const CircleBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          splashColor: cs.primary.withValues(alpha: 0.085),
+                          highlightColor: cs.primary.withValues(alpha: 0.045),
+                          onTap: _cycleAvatar,
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: ValueListenableBuilder<int>(
+                              valueListenable: adaAvatarVariant,
+                              builder: (context, idx, _) => AnimatedSwitcher(
+                                // Смена аватарки в шапке — ровно как у выбора
+                                // аватара в «Сообществе»: 340 мс, мягкое
+                                // растворение с лёгким оседанием 1.0 → 0.98,
+                                // без пружины.
+                                duration: const Duration(milliseconds: 340),
+                                switchInCurve: Curves.easeInOut,
+                                switchOutCurve: Curves.easeInOut,
+                                transitionBuilder: (child, animation) =>
+                                    FadeTransition(
+                                      opacity: CurvedAnimation(
+                                        parent: animation,
+                                        curve: Curves.easeInOut,
+                                      ),
+                                      child: ScaleTransition(
+                                        scale:
+                                            Tween<double>(
+                                              begin: 0.98,
+                                              end: 1.0,
+                                            ).animate(
+                                              CurvedAnimation(
+                                                parent: animation,
+                                                curve: Curves.easeInOut,
+                                              ),
                                             ),
-                                          ),
-                                      child: child,
+                                        child: child,
+                                      ),
                                     ),
-                                  ),
-                              child: AdaAvatar(
-                                variantIndex: idx,
-                                key: ValueKey('ada_avatar_$idx'),
+                                child: AdaAvatar(
+                                  variantIndex: idx,
+                                  key: ValueKey('ada_avatar_$idx'),
+                                ),
                               ),
                             ),
                           ),
@@ -2880,6 +2888,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                             context,
                             'Ада Край (Cry 0.313)',
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -2899,6 +2909,19 @@ class _AiChatBodyState extends State<_AiChatBody>
                       ],
                     ),
                   ),
+                  if (AdaVoiceService.instance.supported) ...[
+                    _buildHeaderButton(
+                      icon: Icons.record_voice_over_outlined,
+                      tooltip: adaVoicePickerLabel(context),
+                      onTap: () => showAdaVoicePicker(
+                        context,
+                        languageCode: LocaleProvider.of(context).languageCode,
+                      ),
+                      cs: cs,
+                      isDark: isDark,
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   _buildHeaderButton(
                     icon: Icons.delete_sweep_outlined,
                     tooltip: Translations.t(

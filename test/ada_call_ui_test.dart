@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ada_call_overlay.dart';
+import 'package:agysha/widgets/smooth_tooltip.dart';
 
 /// Вид звонка: кнопка рядом с отправкой и оверлей с живым статусом,
 /// транскриптом, ответом и кнопками «микрофон»/«завершить».
@@ -35,6 +36,42 @@ void main() {
 
     await tester.tap(find.byType(AdaCallButton));
     await tester.pump(const Duration(milliseconds: 200));
+    expect(taps, 1);
+  });
+
+  testWidgets('зажатие на звонке показывает плавную подсказку Ады', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocaleProvider(
+          locale: const Locale('ru'),
+          child: Scaffold(
+            body: Center(child: AdaCallButton(onTap: () => taps++)),
+          ),
+        ),
+      ),
+    );
+    final control = find.byType(AdaCallButton);
+    final tooltip = find.descendant(
+      of: control,
+      matching: find.byType(SmoothTooltip),
+    );
+    expect(tester.widget<SmoothTooltip>(tooltip).message, 'Позвонить Аде');
+    expect(find.byType(Tooltip), findsNothing);
+    expect(find.text('Позвонить Аде'), findsNothing);
+    final press = await tester.startGesture(tester.getCenter(control));
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(find.text('Позвонить Аде'), findsOneWidget);
+    await press.cancel();
+    await tester.pump(const Duration(milliseconds: 1250));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(find.text('Позвонить Аде'), findsNothing);
+    expect(taps, 0);
+    await tester.tap(control);
+    await tester.pump(const Duration(milliseconds: 220));
     expect(taps, 1);
   });
 

@@ -70,6 +70,9 @@ class SmoothTooltip extends StatefulWidget {
   final Duration? waitDuration;
   final Duration showDuration;
 
+  /// Disable the duplicate spoken hint when the control has this exact label.
+  final bool excludeFromSemantics;
+
   /// Показывать СВЕРХУ кнопки (стрелка снизу). Если false и сверху нет
   /// места — уходит вниз автоматически.
   final bool preferredAbove;
@@ -80,6 +83,7 @@ class SmoothTooltip extends StatefulWidget {
     required this.message,
     this.waitDuration,
     this.showDuration = const Duration(milliseconds: 1200),
+    this.excludeFromSemantics = false,
     this.preferredAbove = true,
     required this.child,
   });
@@ -426,7 +430,9 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
       // TalkBack иначе произносит просто «кнопка» без названия. `tooltip`
       // (а не `label`) — чтобы не дублировать подпись там, где у ребёнка
       // уже есть свой текст или `Semantics.label`.
-      child: Semantics(tooltip: widget.message, child: widget.child),
+      child: widget.excludeFromSemantics
+          ? widget.child
+          : Semantics(tooltip: widget.message, child: widget.child),
     );
   }
 }
