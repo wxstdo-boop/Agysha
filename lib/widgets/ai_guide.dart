@@ -42,7 +42,6 @@ import '../utils/context_menu.dart';
 import '../utils/markdown_text.dart';
 import '../widgets/beautiful_selection.dart';
 import '../widgets/smooth_tooltip.dart';
-import 'ada_voice_picker.dart';
 import '../widgets/smooth_typing.dart';
 import 'agysha_confirm_dialog.dart';
 import '../utils/design_tokens.dart';
@@ -2896,19 +2895,6 @@ class _AiChatBodyState extends State<_AiChatBody>
                       ],
                     ),
                   ),
-                  if (AdaVoiceService.instance.supported) ...[
-                    _buildHeaderButton(
-                      icon: Icons.record_voice_over_outlined,
-                      tooltip: adaVoicePickerLabel(context),
-                      onTap: () => showAdaVoicePicker(
-                        context,
-                        languageCode: LocaleProvider.of(context).languageCode,
-                      ),
-                      cs: cs,
-                      isDark: isDark,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
                   _buildHeaderButton(
                     icon: Icons.delete_sweep_outlined,
                     tooltip: Translations.t(

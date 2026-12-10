@@ -85,6 +85,14 @@ class _AdaVoicePickerState extends State<_AdaVoicePicker> {
     if (!accepted && mounted) setState(() => _previewError = true);
   }
 
+  String _voiceName(AdaLocalVoice voice, int number) => voice.female
+      ? label(
+          'Женский голос $number',
+          'Female voice $number',
+          'Voix féminine $number',
+        )
+      : label('Голос $number', 'Voice $number', 'Voix $number');
+
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(label('Голос Ады', 'Ada’s voice', 'Voix d’Ada')),
@@ -106,6 +114,7 @@ class _AdaVoicePickerState extends State<_AdaVoicePicker> {
           final selected = voices.any((voice) => voice.id == _selected)
               ? _selected
               : null;
+          final automaticIndex = voices.indexWhere((voice) => voice.automatic);
           return ListView(
             shrinkWrap: true,
             children: [
@@ -121,6 +130,11 @@ class _AdaVoicePickerState extends State<_AdaVoicePicker> {
                 key: const ValueKey('ada_voice_automatic'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(label('Автоматически', 'Automatic', 'Automatique')),
+                subtitle: automaticIndex < 0
+                    ? null
+                    : Text(
+                        _voiceName(voices[automaticIndex], automaticIndex + 1),
+                      ),
                 selected: selected == null,
                 trailing: selected == null ? const Icon(Icons.check) : null,
                 onTap: () => _select(null),
@@ -141,19 +155,7 @@ class _AdaVoicePickerState extends State<_AdaVoicePicker> {
                   leading: selected == voice.id
                       ? const Icon(Icons.check)
                       : null,
-                  title: Text(
-                    voice.female
-                        ? label(
-                            'Женский голос ${index + 1}',
-                            'Female voice ${index + 1}',
-                            'Voix féminine ${index + 1}',
-                          )
-                        : label(
-                            'Голос ${index + 1}',
-                            'Voice ${index + 1}',
-                            'Voix ${index + 1}',
-                          ),
-                  ),
+                  title: Text(_voiceName(voice, index + 1)),
                   subtitle: Text(voice.locale),
                   trailing: SmoothTooltip(
                     message: label('Послушать', 'Listen', 'Écouter'),

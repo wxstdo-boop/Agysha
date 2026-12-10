@@ -115,6 +115,26 @@ extension _SettingsSectionAda on _SettingsScreenState {
                 ),
               ),
             ),
+            if (AdaVoiceService.instance.supported)
+              PressScale(
+                child: ListTile(
+                  key: const ValueKey('settings_ada_voice'),
+                  contentPadding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: Icon(
+                    Icons.record_voice_over_outlined,
+                    color: theme.colorScheme.primary,
+                  ),
+                  title: Text(adaVoicePickerLabel(context)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => showAdaVoicePicker(
+                    context,
+                    languageCode: LocaleProvider.of(context).languageCode,
+                  ),
+                ),
+              ),
             // Поле ключа появляется/исчезает плавно (SizeTransition + fade).
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 420),

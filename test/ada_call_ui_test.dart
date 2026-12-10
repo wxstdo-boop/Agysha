@@ -79,16 +79,19 @@ void main() {
     tester,
   ) async {
     var taps = 0;
-    final busy = ValueNotifier(false);
-    addTearDown(busy.dispose);
+    final state = ValueNotifier((enabled: true, active: false));
+    addTearDown(state.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: Center(
-            child: ValueListenableBuilder<bool>(
-              valueListenable: busy,
-              builder: (context, busy, _) =>
-                  AdaCallButton(enabled: !busy, onTap: () => taps++),
+            child: ValueListenableBuilder(
+              valueListenable: state,
+              builder: (context, value, _) => AdaCallButton(
+                enabled: value.enabled,
+                active: value.active,
+                onTap: () => taps++,
+              ),
             ),
           ),
         ),
@@ -96,6 +99,8 @@ void main() {
     );
     final button = find.byType(AdaCallButton);
     final glyph = find.byKey(const ValueKey('ada_call_button_glyph'));
+    final glass = find.byKey(const ValueKey('ada_call_button_glass'));
+    final dot = find.byKey(const ValueKey('ada_call_button_active_dot'));
     final control = find
         .descendant(
           of: button,
@@ -104,21 +109,76 @@ void main() {
           ),
         )
         .first;
-    expect(tester.widget<AnimatedOpacity>(glyph).opacity, 1);
-    busy.value = true;
+    double opacityOf(Finder target) => tester.widget<Opacity>(target).opacity;
+    BoxDecoration decorationOf() =>
+        tester.widget<Container>(glass).decoration! as BoxDecoration;
+    final available = decorationOf();
+    expect(opacityOf(glyph), 1);
+    state.value = (enabled: false, active: false);
     await tester.pump();
-    expect(tester.widget<AnimatedOpacity>(glyph).opacity, lessThan(0.5));
     expect(tester.widget<Semantics>(control).properties.enabled, isFalse);
+    expect(opacityOf(glyph), 1);
+    expect(decorationOf(), available);
     await tester.tap(button);
     expect(taps, 0);
 
+    await tester.pump(const Duration(milliseconds: 150));
+    final intermediate = opacityOf(glyph);
+    final glassDuring = decorationOf();
+    expect(intermediate, inExclusiveRange(0.38, 1.0));
+    expect(glassDuring, isNot(available));
+    state.value = (enabled: true, active: true);
+    await tester.pump();
+    expect(tester.widget<Semantics>(control).properties.enabled, isTrue);
+    expect(opacityOf(glyph), intermediate);
+    expect(decorationOf(), glassDuring);
+    expect(opacityOf(dot), 0);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(opacityOf(glyph), inExclusiveRange(intermediate, 1.0));
+    expect(opacityOf(dot), inExclusiveRange(0.0, 1.0));
+    await tester.tap(button);
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(taps, 1);
+    expect(opacityOf(glyph), 1);
+    expect(opacityOf(dot), 1);
+    state.value = (enabled: false, active: false);
+    await tester.pump();
+    expect(opacityOf(dot), 1);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(opacityOf(dot), inExclusiveRange(0.0, 1.0));
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(opacityOf(glyph), closeTo(0.38, 0.001));
+    expect(opacityOf(dot), 0);
+  });
+
+  testWidgets('кнопка звонка уважает системное отключение анимации', (
+    tester,
+  ) async {
+    final busy = ValueNotifier(false);
+    addTearDown(busy.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: busy,
+              builder: (context, busy, _) => Center(
+                child: AdaCallButton(enabled: !busy, onTap: () {}),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final glyph = find.byKey(const ValueKey('ada_call_button_glyph'));
+    expect(tester.widget<Opacity>(glyph).opacity, 1);
+    busy.value = true;
+    await tester.pump();
+    expect(tester.widget<Opacity>(glyph).opacity, closeTo(0.38, 0.001));
     busy.value = false;
     await tester.pump();
-    expect(tester.widget<AnimatedOpacity>(glyph).opacity, 1);
-    expect(tester.widget<Semantics>(control).properties.enabled, isTrue);
-    await tester.tap(button);
-    await tester.pump(const Duration(milliseconds: 240));
-    expect(taps, 1);
+    expect(tester.widget<Opacity>(glyph).opacity, 1);
   });
 
   testWidgets('кнопка перебивания наклоняется и мягко возвращается', (

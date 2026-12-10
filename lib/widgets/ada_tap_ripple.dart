@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 
-/// Едва заметная подсветка непосредственно под пальцем. Это не блик
+/// Мягкая подсветка непосредственно под пальцем. Это не блик
 /// клавиши: её PressScale и тактильный отклик работают отдельно.
 class AdaTapRipple extends StatefulWidget {
   const AdaTapRipple({super.key, required this.child});
@@ -20,7 +18,7 @@ class AdaTapRipple extends StatefulWidget {
 
 class _AdaTapRippleState extends State<AdaTapRipple>
     with SingleTickerProviderStateMixin {
-  static const Duration _life = Duration(milliseconds: 300);
+  static const Duration _life = Duration(milliseconds: 360);
   static const int _maxDrops = 3;
 
   final List<_Drop> _drops = <_Drop>[];
@@ -56,7 +54,7 @@ class _AdaTapRippleState extends State<AdaTapRipple>
       _t = 0;
       _ticker.start();
     }
-    _drops.removeWhere((d) => (d.pos - event.localPosition).distance < 18);
+    _drops.removeWhere((d) => (d.pos - event.localPosition).distance < 23);
     _drops.add(_Drop(pos: event.localPosition, born: _t));
     if (_drops.length > _maxDrops) _drops.removeAt(0);
   }
@@ -111,6 +109,7 @@ class _AdaRipplePainter extends CustomPainter {
 
   static final double _life = _AdaTapRippleState._life.inMilliseconds / 1000.0;
   static const Color _red = BrandColors.blood;
+  static const Color _glint = Color(0xFFEE8797);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -123,25 +122,29 @@ class _AdaRipplePainter extends CustomPainter {
     }
   }
 
-  /// Капля: заливка быстро разливается и медленно тает, край мягкий —
-  /// поэтому она читается как цветное пятно под пальцем, а не как кружок.
+  // Компактный блик с освещённой серединой: плавный набор за первые 50 мс,
+  // потом длинное рассеивание. Ни резкой обводки, ни вспышки в первый кадр.
   void _paintDrop(Canvas canvas, Offset pos, double p) {
-    final grow = Curves.easeOutCubic.transform(p);
-    final radius = 4 + 14 * grow;
-    final fade = math.pow(1 - p, 1.4).toDouble();
-    if (radius <= 1 || fade <= 0) return;
+    const crest = 0.14;
+    final glow = p < crest
+        ? Curves.easeOutCubic.transform(p / crest)
+        : 1 - Curves.easeOutQuad.transform((p - crest) / (1 - crest));
+    if (glow <= 0) return;
+    final radius = 8 + 14 * Curves.easeOutCubic.transform(p);
     final rect = Rect.fromCircle(center: pos, radius: radius);
     canvas.drawCircle(
       pos,
       radius,
       Paint()
         ..shader = RadialGradient(
+          center: const Alignment(-0.15, -0.18),
+          radius: 0.83,
           colors: [
-            _red.withValues(alpha: 0.045 * fade),
-            _red.withValues(alpha: 0.018 * fade),
+            _glint.withValues(alpha: 0.12 * glow),
+            _red.withValues(alpha: 0.058 * glow),
             _red.withValues(alpha: 0),
           ],
-          stops: const [0.0, 0.55, 1.0],
+          stops: const [0.0, 0.5, 1.0],
         ).createShader(rect),
     );
   }

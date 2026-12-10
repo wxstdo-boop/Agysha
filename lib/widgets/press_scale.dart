@@ -75,6 +75,11 @@ class PressScale extends StatefulWidget {
   /// «изнутри» самой плашки.
   final Widget Function(BuildContext context, double progress)? pressOverlay;
 
+  /// Drive the overlay with its own symmetric fade instead of the scale
+  /// curve. Small surfaces such as keyboard caps can then avoid a flash when
+  /// a quick tap reverses the compression mid-frame.
+  final bool smoothPressOverlay;
+
   /// Страховка от «залипшей» отдачи: если по каким-то причинам pointer-up
   /// до элемента не дошёл (виджет переехал в дереве, жест отобрал родитель),
   /// отдача снимается сама через это время. `null` — без страховки.
@@ -106,6 +111,7 @@ class PressScale extends StatefulWidget {
     this.pressTintStrength = 0.12,
     this.pressTintRadius,
     this.pressOverlay,
+    this.smoothPressOverlay = false,
     this.maxPressDuration,
     this.repeatGuard = const Duration(milliseconds: 150),
     this.minTapProgress = 0,
@@ -255,8 +261,12 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       // Вход 420 мс, выход 760 мс: фон набегает ещё медленнее и дольше
       // растворяется. 300/560 всё ещё читались как «вспышка под пальцем»,
       // особенно на длинном зажатии карточки.
-      duration: const Duration(milliseconds: 420),
-      reverseDuration: const Duration(milliseconds: 760),
+      duration: widget.smoothPressOverlay
+          ? widget.duration
+          : const Duration(milliseconds: 420),
+      reverseDuration: widget.smoothPressOverlay
+          ? (widget.releaseDuration ?? widget.duration)
+          : const Duration(milliseconds: 760),
     );
     _tintAnim = CurvedAnimation(
       parent: _tintCtrl,
@@ -724,7 +734,12 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
             children: [
               content,
               Positioned.fill(
-                child: IgnorePointer(child: widget.pressOverlay!(context, v)),
+                child: IgnorePointer(
+                  child: widget.pressOverlay!(
+                    context,
+                    widget.smoothPressOverlay ? tintV : v,
+                  ),
+                ),
               ),
             ],
           );
