@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -10,8 +11,26 @@ import 'package:agysha/services/prefs.dart';
 /// «тупеют» не сами по себе: они пересказывают вопрос, повторяют мысль и
 /// выдумывают функции приложения. Эти правила должны быть в промпте всегда.
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory fakeDocuments;
+
+  setUpAll(() {
+    fakeDocuments = Directory.systemTemp.createTempSync('ada-prompt-test');
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => fakeDocuments.path,
+    );
+  });
+
+  tearDownAll(() async {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      null,
+    );
+    await fakeDocuments.delete(recursive: true);
+  });
+
   setUp(() async {
-    TestWidgetsFlutterBinding.ensureInitialized();
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await initPrefs();
   });
@@ -456,13 +475,109 @@ void main() {
       expect(prompt, contains('эмодзи'));
       expect(prompt, contains('номера'));
     }
-    final call = freePromptForTest(
-      'ФОРМАТ: это голосовой звонок. Дай варианты',
-      'ru',
-    );
-    expect(call, contains('короткие фразы без эмодзи, списков'));
+    final call = freePromptForTest('Дай варианты', 'ru', spokenReply: true);
+    expect(call, contains('без эмодзи, списков'));
     expect(call, isNot(contains('1–3 уместных')));
   });
+
+  test('голосовой и текстовый запрос передают реальный канал отдельно', () {
+    const phrase = 'Я говорю с тобой голосом. Ты меня слышишь?';
+    final chat = providerMessagesForTest(phrase, [], spokenReply: false);
+    final call = providerMessagesForTest(phrase, [], spokenReply: true);
+    expect(chat.first['content'], contains('Сейчас письменный чат'));
+    expect(call.first['content'], contains('Сейчас идёт голосовой звонок'));
+    expect(call.first['content'], contains('ты получаешь расшифровку'));
+    expect(call.first['content'], contains('ответ озвучивается'));
+    expect(
+      call.first['content'],
+      contains('не утверждай, что получаешь звук напрямую'),
+    );
+    expect(call.first['content'], isNot(contains('1–3 уместных эмодзи')));
+    expect(call.last, {'role': 'user', 'content': phrase});
+    expect(chat.last, call.last);
+    for (final prompt in [
+      freePromptForTest(phrase, 'ru', spokenReply: true),
+      flatPollinationsPromptForTest(
+        '${List.filled(260, 'выдержка').join(' ')} $phrase',
+        List.generate(
+          15,
+          (i) => AiMessage(
+            isUser: i.isEven,
+            text: List.filled(20, 'прошлая реплика').join(' '),
+            ts: i,
+          ),
+        ),
+        spokenReply: true,
+      ),
+    ]) {
+      expect(prompt, contains('Сейчас идёт голосовой звонок'));
+      expect(prompt, contains('ты получаешь расшифровку'));
+      expect(prompt, endsWith(phrase));
+      expect(prompt.length, lessThan(2000));
+    }
+  });
+
+  test(
+    'явный род обращения из звонка сохраняется, меняется и сбрасывается',
+    () async {
+      Future<String> sendAddress(String userText, {bool call = false}) =>
+          AiGuideService.send(
+            userText: userText,
+            history: [],
+            languageCode: 'ru',
+            spokenReply: call,
+          );
+      expect(
+        (await sendAddress('Ада, НАЗЫВАЙ МЕНЯ В ЖЕНСКОМ РОДЕ!', call: true)),
+        'Поняла. Буду обращаться к тебе в женском роде.',
+      );
+      for (final call in [true, false]) {
+        final prompt =
+            providerMessagesForTest('Я справилась?', [
+                  AiMessage(
+                    isUser: false,
+                    text: 'Ты молодец, ты готов!',
+                    ts: 1,
+                  ),
+                ], spokenReply: call).first['content']
+                as String;
+        expect(prompt, contains('К собеседнице обращайся'));
+        expect(prompt, contains('ты сказала'));
+        expect(prompt, contains('О себе Ада всегда говорит в женском роде'));
+        expect(
+          freePromptForTest('Я справилась?', 'ru', spokenReply: call),
+          contains('ты готова'),
+        );
+      }
+      expect(
+        await sendAddress('Обращайся ко мне в мужском роде.'),
+        'Поняла. Буду обращаться к тебе в мужском роде.',
+      );
+      expect(AiGuideService.systemPrompt('ru'), contains('ты сказал'));
+      expect(
+        await sendAddress('Ада, сбрось род обращения', call: true),
+        'Поняла, сбросила прежнее обращение.',
+      );
+      expect(AiGuideService.systemPrompt('ru'), contains('Не угадывай род'));
+      expect(globalPrefs.containsKey('ada_address_grammar'), isFalse);
+    },
+  );
+
+  test(
+    'обычная проверка связи подтверждает голос без сети и без сырых аудио',
+    () async {
+      expect(
+        await AiGuideService.send(
+          userText: 'Привет, Ада, я говорю с тобой голосом. Ты меня слышишь?',
+          history: [],
+          languageCode: 'ru',
+          spokenReply: true,
+        ),
+        'Привет! Да, мы в звонке. Агуша распознала твою речь, '
+        'а мой ответ звучит вслух.',
+      );
+    },
+  );
 
   test('промпт Ады учит поддержке и аккуратным спискам', () {
     final p = AiGuideService.systemPrompt('ru');

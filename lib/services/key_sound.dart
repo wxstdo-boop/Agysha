@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -8,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'dnd.dart';
 import 'key_click_audio.dart';
-import 'prefs.dart';
+import 'sounds.dart';
 
 /// Звук нажатия клавиш Ады.
 ///
@@ -28,11 +27,9 @@ import 'prefs.dart';
 class KeySound {
   KeySound._();
 
-  /// Включён ли звук клавиш. По умолчанию ДА: владелец просил слышимый
-  /// отклик клавиатуры; выключатель — в настройках Ады.
-  static bool enabled = true;
+  /// Единый переключатель «Вибрация и звуки» управляет и кликом клавиш.
+  static bool get enabled => Sounds.enabled;
 
-  static const String _prefsKey = 'ada_key_sound';
   static const int _poolSize = 4;
 
   static bool _ready = false;
@@ -71,28 +68,10 @@ class KeySound {
   @visibleForTesting
   static AudioContext get audioContextForTesting => _context;
 
-  /// Подтянуть настройку и прогреть пул до первого нажатия (клавиатура
-  /// вызывает это при открытии) — тогда первый тап звучит без задержки.
+  /// Прогреть пул, если включены звуки, чтобы первый тап не задержался.
   static Future<void> warmUp() async {
-    if (kIsWeb) return;
-    if (!enabled) await _readPref();
-    if (!enabled) return;
+    if (kIsWeb || !enabled) return;
     await _prepare();
-  }
-
-  /// Прочитать настройку из prefs (по умолчанию — включено).
-  static Future<bool> readEnabled() async {
-    await _readPref();
-    return enabled;
-  }
-
-  static Future<void> _readPref() async {
-    try {
-      final v = globalPrefs.getBool(_prefsKey);
-      if (v != null) enabled = v;
-    } catch (_) {
-      // prefs ещё не подняты — звук по умолчанию включён.
-    }
   }
 
   static Future<void> _prepare() async {
@@ -132,10 +111,10 @@ class KeySound {
     // «Не беспокоить» гасит именно звук клавиш: вибрацию оставляем, она
     // не мешает окружающим. Проверка с коротким кэшем, чтобы не дёргать
     // платформенный канал на каждую букву.
-    if (await Dnd.isEnabled) return;
+    if (await Dnd.isEnabled || !enabled) return;
     if (!_ready) {
       await _prepare();
-      if (!_ready || _path == null) return;
+      if (!_ready || _path == null || !enabled) return;
     }
     final players = _pool;
     if (players.isEmpty) return;
@@ -145,20 +124,10 @@ class KeySound {
       // а не одной зацикленной пулей.
       await p.setPlaybackRate(0.96 + _rand.nextDouble() * 0.08);
       await p.stop();
+      if (!enabled) return;
       await p.play(DeviceFileSource(_path!), volume: clickVolume);
     } catch (_) {
       // Устройство занято другим звуком — пропускаем один клик.
     }
-  }
-
-  /// Смена настройки из экрана настроек.
-  static Future<void> setEnabled(bool value) async {
-    enabled = value;
-    try {
-      await globalPrefs.setBool(_prefsKey, value);
-    } catch (_) {
-      // Без prefs настройка живёт до перезапуска.
-    }
-    if (value) unawaited(_prepare());
   }
 }

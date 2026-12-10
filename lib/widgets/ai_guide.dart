@@ -2796,8 +2796,9 @@ class _AiChatBodyState extends State<_AiChatBody>
               padding: const EdgeInsets.fromLTRB(20, 10, 8, 6),
               child: Row(
                 children: [
-                  SmoothTooltip(
-                    message: Translations.t(
+                  Semantics(
+                    button: true,
+                    label: Translations.t(
                       'profilePickAvatar',
                       context,
                       'Avatar',

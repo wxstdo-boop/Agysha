@@ -88,14 +88,14 @@ class AdaCallButton extends StatelessWidget {
         MediaQuery.disableAnimationsOf(context);
     final duration = reducedMotion
         ? Duration.zero
-        : const Duration(milliseconds: 300);
+        : const Duration(milliseconds: 400);
     final title = Translations.t('adaCall', context, 'Позвонить Аде');
     final waiting = Translations.t('adaCallWait', context);
-    final control = Semantics(
+    return Semantics(
       button: true,
       enabled: enabled,
       label: title,
-      tooltip: enabled ? null : waiting,
+      hint: enabled ? null : waiting,
       child: PressScale(
         enabled: enabled && !reducedMotion,
         enableTilt: false,
@@ -123,7 +123,7 @@ class AdaCallButton extends StatelessWidget {
                 end: Offset(enabled ? 1 : 0, active ? 1 : 0),
               ),
               duration: duration,
-              curve: Curves.easeInOutCubic,
+              curve: Curves.easeInOutSine,
               builder: (context, painted, glyph) => Container(
                 key: const ValueKey('ada_call_button_glass'),
                 width: 48,
@@ -206,13 +206,6 @@ class AdaCallButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-    return SmoothTooltip(
-      message: enabled ? title : waiting,
-      // Changing this flag would mount/unmount the tooltip's Semantics
-      // wrapper and restart the entire visual tween from its end value.
-      excludeFromSemantics: true,
-      child: control,
     );
   }
 }

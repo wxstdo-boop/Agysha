@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import '../l10n/translations.dart';
@@ -273,12 +272,14 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
     _reshowPending = false;
     final message = widget.message;
     final reduceMotion = _reduceMotion;
+    final theme = Theme.of(context);
     bool removed = false;
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (ctx) => _TipShell(
         message: message,
         reduceMotion: reduceMotion,
+        theme: theme,
         top: top,
         left: left,
         width: _w,
@@ -459,6 +460,7 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
 class _TipShell extends StatefulWidget {
   final String message;
   final bool reduceMotion;
+  final ThemeData theme;
   final double top;
   final double left;
   final double width;
@@ -477,6 +479,7 @@ class _TipShell extends StatefulWidget {
   const _TipShell({
     required this.message,
     required this.reduceMotion,
+    required this.theme,
     required this.top,
     required this.left,
     required this.width,
@@ -593,6 +596,7 @@ class _TipShellState extends State<_TipShell>
               child: RepaintBoundary(
                 child: _Bubble(
                   message: widget.message,
+                  theme: widget.theme,
                   width: widget.width,
                   above: widget.above,
                   textStyle: widget.textStyle,
@@ -610,6 +614,7 @@ class _TipShellState extends State<_TipShell>
 /// Пузырь + стрелка одной фигурой.
 class _Bubble extends StatelessWidget {
   final String message;
+  final ThemeData theme;
   final double width;
   final bool above;
   final TextStyle textStyle;
@@ -617,6 +622,7 @@ class _Bubble extends StatelessWidget {
 
   const _Bubble({
     required this.message,
+    required this.theme,
     required this.width,
     required this.above,
     required this.textStyle,
@@ -625,10 +631,9 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? cs.surfaceContainerHigh : cs.surfaceContainerLowest;
-    final fg = cs.onSurface;
+    final cs = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final fg = cs.onPrimaryContainer;
     // Стрелка (6 px) и паддинг (6 px) сливаются в один отступ со стороны
     // хвостика, поэтому текст стоит ровно по центру «тела» пузыря.
     // Хвост при above смотрит ВНИЗ (пузырь над кнопкой), при !above — ВВЕРХ.
@@ -638,8 +643,10 @@ class _Bubble extends StatelessWidget {
       width: width,
       child: CustomPaint(
         painter: _BubblePainter(
-          color: bg,
-          tint: cs.primary,
+          color: cs.primaryContainer.withValues(alpha: dark ? 0.72 : 0.78),
+          primary: cs.primary,
+          tertiary: cs.tertiary,
+          shadow: theme.shadowColor.withValues(alpha: 0.18),
           above: above,
           dark: dark,
         ),
@@ -680,13 +687,17 @@ class _Bubble extends StatelessWidget {
 /// темнее пузыря. Целая фигура этого не допускает.
 class _BubblePainter extends CustomPainter {
   final Color color;
-  final Color tint;
+  final Color primary;
+  final Color tertiary;
+  final Color shadow;
   final bool above;
   final bool dark;
 
   const _BubblePainter({
     required this.color,
-    required this.tint,
+    required this.primary,
+    required this.tertiary,
+    required this.shadow,
     required this.above,
     required this.dark,
   });
@@ -714,155 +725,36 @@ class _BubblePainter extends CustomPainter {
     );
     final rect = Offset.zero & size;
 
-    // Тень — по контуру всей фигуры сразу (тело + хвост).
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = Colors.black.withValues(alpha: dark ? 0.35 : 0.13)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..strokeJoin = StrokeJoin.round,
-    );
-    // Frosted glass: specular highlight over a tinted, slightly
-    // translucent base. Paint the tail, body and rim with the same mask.
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(
-              color,
-              Colors.white,
-              dark ? 0.15 : 0.88,
-            )!.withValues(alpha: 0.97),
-            Color.lerp(
-              color,
-              tint,
-              dark ? 0.085 : 0.02,
-            )!.withValues(alpha: 0.94),
-            Color.lerp(
-              color,
-              Colors.black,
-              dark ? 0.32 : 0.085,
-            )!.withValues(alpha: 0.97),
-          ],
-          stops: const [0, 0.48, 1],
-        ).createShader(rect),
-    );
-    canvas.save();
-    canvas.clipPath(path);
-    // Large, smooth reflections create depth without turning the small
-    // tooltip into a block of visible speckles.
-    final bodyBounds = body.outerRect;
-    final crown = Rect.fromCenter(
-      center: Offset(size.width * 0.32, bodyTop),
-      width: size.width * 1.65,
-      height: bodyH * 1.7,
-    );
-    canvas.drawOval(
-      crown,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            Colors.white.withValues(alpha: dark ? 0.18 : 0.78),
-            Colors.white.withValues(alpha: dark ? 0.065 : 0.22),
-            Colors.transparent,
-          ],
-          stops: const [0, 0.46, 1],
-        ).createShader(crown),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            Colors.transparent,
-            Colors.black.withValues(alpha: dark ? 0.27 : 0.16),
-          ],
-          stops: const [0, 0.54, 1],
-        ).createShader(bodyBounds),
-    );
-    for (final (u, v, radius, alpha) in _stains) {
-      final center = Offset(size.width * u, size.height * v);
-      final wash = Rect.fromCenter(
-        center: center,
-        width: radius * 2.0,
-        height: radius * 1.28,
-      );
-      canvas.drawOval(
-        wash,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              Colors.black.withValues(alpha: alpha),
-              Colors.transparent,
-            ],
-            stops: const [0, 1],
-          ).createShader(wash),
-      );
-    }
-    _drawGrain(canvas, size);
-    canvas.restore();
+    // Match the in-app snackbar: translucent primary-container fill,
+    // a softly lifted shadow and one thin primary→tertiary edge. No noise,
+    // reflections or backdrop filter (the latter flickers during transitions).
+    canvas.drawShadow(path, shadow, 3.0, false);
+    canvas.drawPath(path, Paint()..color = color);
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.8
+        ..strokeWidth = 1.0
+        ..strokeJoin = StrokeJoin.round
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: dark ? 0.38 : 0.86),
-            Colors.white.withValues(alpha: dark ? 0.12 : 0.52),
-            Colors.black.withValues(alpha: dark ? 0.36 : 0.17),
+            primary.withValues(alpha: dark ? 0.60 : 0.45),
+            primary.withValues(alpha: dark ? 0.12 : 0.10),
+            tertiary.withValues(alpha: dark ? 0.48 : 0.30),
           ],
-          stops: const [0, 0.52, 1],
+          stops: const [0, 0.55, 1],
         ).createShader(rect),
     );
-  }
-
-  static const _stains = [
-    (0.13, 0.34, 28.0, 0.065),
-    (0.27, 0.84, 34.0, 0.085),
-    (0.64, 0.20, 37.0, 0.055),
-    (0.89, 0.69, 28.0, 0.075),
-  ];
-
-  void _drawGrain(Canvas canvas, Size size) {
-    // The dirty-glass surface is stable, not swimming specks on every
-    // animation frame. Keep the paint bounded even with large text scales.
-    final rng = math.Random(502);
-    final count = (size.width * size.height / 51).round().clamp(22, 380);
-    final paint = Paint();
-    for (var i = 0; i < count; i++) {
-      final p = Offset(
-        rng.nextDouble() * size.width,
-        rng.nextDouble() * size.height,
-      );
-      final radius = 0.28 + rng.nextDouble() * 0.67;
-      final light = rng.nextDouble() > 0.58;
-      final opacity = rng.nextDouble() * 0.071 + 0.041;
-      canvas.drawCircle(
-        p,
-        radius,
-        paint
-          ..color = (light ? Colors.white : Colors.black).withValues(
-            alpha: light && !dark ? opacity * 0.68 : opacity,
-          ),
-      );
-    }
   }
 
   @override
   bool shouldRepaint(covariant _BubblePainter old) =>
       old.color != color ||
-      old.tint != tint ||
+      old.primary != primary ||
+      old.tertiary != tertiary ||
+      old.shadow != shadow ||
       old.above != above ||
       old.dark != dark;
 }

@@ -12,6 +12,7 @@ import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/services/key_click_audio.dart';
 import 'package:agysha/services/key_sound.dart';
 import 'package:agysha/services/prefs.dart';
+import 'package:agysha/services/sounds.dart';
 import 'package:agysha/widgets/ada_tap_ripple.dart';
 import 'package:agysha/widgets/hot_streak_pill.dart';
 import 'package:agysha/widgets/inline_keyboard.dart';
@@ -124,25 +125,18 @@ void main() {
       },
     );
 
-    test(
-      'настройка по умолчанию включена и переключатель сохраняется',
-      () async {
-        SharedPreferences.setMockInitialValues({});
-        await initPrefs();
-        KeySound.enabled = true;
-        addTearDown(() => KeySound.enabled = true);
+    test('клик подчиняется общим звукам, старый флаг Ады не мешает', () async {
+      SharedPreferences.setMockInitialValues({'ada_key_sound': false});
+      await initPrefs();
+      final previous = Sounds.enabled;
+      addTearDown(() => Sounds.enabled = previous);
 
-        expect(await KeySound.readEnabled(), isTrue);
-
-        await KeySound.setEnabled(false);
-        expect(KeySound.enabled, isFalse);
-        expect(globalPrefs.getBool('ada_key_sound'), isFalse);
-        expect(await KeySound.readEnabled(), isFalse);
-
-        await KeySound.setEnabled(true);
-        expect(await KeySound.readEnabled(), isTrue);
-      },
-    );
+      Sounds.enabled = true;
+      expect(KeySound.enabled, isTrue);
+      await globalPrefs.setBool('ada_key_sound', true);
+      Sounds.enabled = false;
+      expect(KeySound.enabled, isFalse);
+    });
   });
 
   group('капсула стрика', () {
@@ -374,7 +368,9 @@ void main() {
     },
   );
 
-  testWidgets('касание даёт видимый мягкий блик и не ест тапы', (tester) async {
+  testWidgets('касание даёт скруглённый блик с глубиной и не ест тапы', (
+    tester,
+  ) async {
     var taps = 0;
     final boundary = GlobalKey();
     await tester.pumpWidget(
@@ -435,7 +431,17 @@ void main() {
 
     final strongest = measure(peak);
     expect(strongest.delta, inInclusiveRange(13, 25));
-    expect(strongest.area, inInclusiveRange(250, 650));
+    expect(strongest.area, inInclusiveRange(250, 750));
+    final width = tester.getSize(find.byType(AdaTapRipple)).width.toInt();
+    int redAt(int x, int y) {
+      final i = (y * width + x) * 4;
+      return peak[i] - before[i];
+    }
+
+    // Блик внутри капли, не плоская сплошная заливка и не яркая кромка.
+    expect(redAt(196, 395), greaterThan(redAt(204, 405)));
+    expect(redAt(204, 405), greaterThan(redAt(212, 410)));
+    expect(redAt(220, 420), 0);
     await tester.pump(const Duration(milliseconds: 160));
     final tail = measure(await shot());
     expect(tail.delta, lessThan(strongest.delta ~/ 2));

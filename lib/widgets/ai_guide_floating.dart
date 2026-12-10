@@ -703,9 +703,10 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
         ),
       ),
     );
-    return SmoothTooltip(
+    return Semantics(
       key: key,
-      message: Translations.t('open', context, 'Open'),
+      button: true,
+      label: Translations.t('open', context, 'Open'),
       child: control,
     );
   }

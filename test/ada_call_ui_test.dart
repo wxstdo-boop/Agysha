@@ -39,7 +39,7 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('зажатие на звонке показывает плавную подсказку Ады', (
+  testWidgets('зажатие значка звонка не показывает лишнюю подсказку', (
     tester,
   ) async {
     var taps = 0;
@@ -58,17 +58,22 @@ void main() {
       of: control,
       matching: find.byType(SmoothTooltip),
     );
-    expect(tester.widget<SmoothTooltip>(tooltip).message, 'Позвонить Аде');
+    expect(tooltip, findsNothing);
     expect(find.byType(Tooltip), findsNothing);
     expect(find.text('Позвонить Аде'), findsNothing);
+    final named = find.descendant(
+      of: control,
+      matching: find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == 'Позвонить Аде',
+      ),
+    );
+    expect(named, findsOneWidget);
     final press = await tester.startGesture(tester.getCenter(control));
     await tester.pump(const Duration(milliseconds: 220));
     await tester.pump(const Duration(milliseconds: 230));
-    expect(find.text('Позвонить Аде'), findsOneWidget);
-    await press.cancel();
-    await tester.pump(const Duration(milliseconds: 1250));
-    await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Позвонить Аде'), findsNothing);
+    await press.cancel();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(taps, 0);
     await tester.tap(control);
     await tester.pump(const Duration(milliseconds: 220));
@@ -122,7 +127,7 @@ void main() {
     await tester.tap(button);
     expect(taps, 0);
 
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 200));
     final intermediate = opacityOf(glyph);
     final glassDuring = decorationOf();
     expect(intermediate, inExclusiveRange(0.38, 1.0));
@@ -133,20 +138,20 @@ void main() {
     expect(opacityOf(glyph), intermediate);
     expect(decorationOf(), glassDuring);
     expect(opacityOf(dot), 0);
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(opacityOf(glyph), inExclusiveRange(intermediate, 1.0));
     expect(opacityOf(dot), inExclusiveRange(0.0, 1.0));
     await tester.tap(button);
-    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump(const Duration(milliseconds: 210));
     expect(taps, 1);
     expect(opacityOf(glyph), 1);
     expect(opacityOf(dot), 1);
     state.value = (enabled: false, active: false);
     await tester.pump();
     expect(opacityOf(dot), 1);
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 200));
     expect(opacityOf(dot), inExclusiveRange(0.0, 1.0));
-    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump(const Duration(milliseconds: 210));
     expect(opacityOf(glyph), closeTo(0.38, 0.001));
     expect(opacityOf(dot), 0);
   });
@@ -207,6 +212,12 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 400));
     final button = find.byKey(const ValueKey('ada_call_interrupt'));
+    expect(
+      tester
+          .widgetList<SmoothTooltip>(find.byType(SmoothTooltip))
+          .map((tooltip) => tooltip.message),
+      containsAll(['Перебить Аду', 'Выключить микрофон', 'Завершить звонок']),
+    );
     final tactile = find.byKey(const ValueKey('ada_call_interrupt_press'));
     final transform = find.descendant(
       of: tactile,

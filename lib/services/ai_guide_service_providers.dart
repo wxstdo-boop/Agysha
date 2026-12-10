@@ -2,6 +2,40 @@
 
 part of 'ai_guide_service.dart';
 
+List<Map<String, dynamic>> _providerMessages(
+  String userText,
+  List<AiMessage> history,
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) => [
+  {
+    'role': 'system',
+    'content': AiGuideService._systemPrompt(
+      languageCode,
+      withContext: true,
+      spokenReply: spokenReply,
+      address: address,
+    ),
+  },
+  for (final m in AiGuideService._trimContext(history))
+    {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
+  {'role': 'user', 'content': userText},
+];
+
+@visibleForTesting
+List<Map<String, dynamic>> providerMessagesForTest(
+  String userText,
+  List<AiMessage> history, {
+  required bool spokenReply,
+}) => _providerMessages(
+  userText,
+  history,
+  'ru',
+  spokenReply: spokenReply,
+  address: AiGuideService._readAddressPreference(),
+);
+
 // ---- Agnes AI (нужен свой ключ) ----
 const _agnesUrl = 'https://apihub.agnes-ai.com/v1/chat/completions';
 
@@ -14,17 +48,17 @@ Future<String> _sendAgnes(
   String userText,
   List<AiMessage> history,
   String apiKey,
-  String languageCode,
-) async {
-  final messages = <Map<String, dynamic>>[
-    {
-      'role': 'system',
-      'content': AiGuideService.systemPrompt(languageCode, withContext: true),
-    },
-    for (final m in AiGuideService._trimContext(history))
-      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
-    {'role': 'user', 'content': userText},
-  ];
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) async {
+  final messages = _providerMessages(
+    userText,
+    history,
+    languageCode,
+    spokenReply: spokenReply,
+    address: address,
+  );
   Object? lastError;
   for (final model in _agnesModels) {
     try {
@@ -123,21 +157,20 @@ Future<String> _sendPoolside(
   String userText,
   List<AiMessage> history,
   String apiKey,
-  String languageCode,
-) async {
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) async {
   final isOpenRouter = apiKey.startsWith('sk-or-');
   final url = isOpenRouter ? _openrouterUrl : _poolsideUrl;
 
-  final ctx = AiGuideService._trimContext(history);
-  final messages = <Map<String, dynamic>>[
-    {
-      'role': 'system',
-      'content': AiGuideService.systemPrompt(languageCode, withContext: true),
-    },
-    for (final m in ctx)
-      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
-    {'role': 'user', 'content': userText},
-  ];
+  final messages = _providerMessages(
+    userText,
+    history,
+    languageCode,
+    spokenReply: spokenReply,
+    address: address,
+  );
 
   final models = isOpenRouter
       ? _openrouterFreeModels
@@ -281,11 +314,12 @@ Future<String> _poolsideRoundWithTools(
 /// Промпт для бесплатных анонимных провайдеров: короткий текст + ЖЁСТКОЕ
 /// указание языка прямо в запросе (system-промпт до них не доезжает,
 /// а модели любят «уплывать» в английский).
-String _freePrompt(String userText, String languageCode) =>
-    freePromptForTest(userText, languageCode);
-
-/// То же, что [_freePrompt]: тестам нужно видеть, доехал ли вопрос до модели.
-String freePromptForTest(String userText, String languageCode) {
+String _freePrompt(
+  String userText,
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) {
   // Голова + хвост: с веб-поиском вопрос стоит В КОНЦЕ длинного текста, и
   // обрезка «первые 500 символов» выбрасывала сам вопрос — модель видела
   // только выдержки и здоровалась вместо ответа.
@@ -318,19 +352,34 @@ String freePromptForTest(String userText, String languageCode) {
   };
   const turnRules =
       'Ответь на все части реплики, включая приветствие и проверку связи. '
-      'Не выдумывай доступ к микрофону по тексту. Подхватывай безобидные мемы. '
+      'Подхватывай безобидные мемы. '
       'Сарказм не команда. Веди безобидную ролевую сцену с учётом прошлых '
       'реплик, не выдавая её за факт. При ограничении продолжи безопасную часть.';
-  final compactStyle = userText.startsWith(AiGuideService._spokenReplyPrefix)
-      ? 'Это голосовой звонок: живые короткие фразы без эмодзи, списков, '
-            'ремарок, разметки или ссылок.'
+  final compactStyle = spokenReply
+      ? ''
       : 'В письменном чате в содержательном ответе обычно 1–3 уместных '
             'эмодзи, «•» с новой строки для вариантов и примеров, '
             'номера для шагов по порядку, длинное тире «—» для паузы '
             'или пояснения. Короткие реплики не перегружай. '
             'Код, цитаты и точные команды не украшай.';
-  return '$lang $turnRules $compactStyle\n\n$short';
+  final turnPrompt = AiGuideService._turnPrompt(
+    spokenReply: spokenReply,
+    address: address,
+  );
+  return '$turnPrompt $lang $turnRules $compactStyle\n\n$short';
 }
+
+@visibleForTesting
+String freePromptForTest(
+  String userText,
+  String languageCode, {
+  bool spokenReply = false,
+}) => _freePrompt(
+  userText,
+  languageCode,
+  spokenReply: spokenReply,
+  address: AiGuideService._readAddressPreference(),
+);
 
 /// Pollinations AI — 100% бесплатный, сверхбыстрый и надёжный LLM API без ключа.
 /// Работает анонимно, стабильно отвечает на русском языке и следует системному промпту.
@@ -341,18 +390,27 @@ const _pollinationsUrl = 'https://text.pollinations.ai/';
 String _pollinationsPrompt(
   String userText,
   List<AiMessage> history,
-  String languageCode,
-) {
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) {
   final ctx = AiGuideService._trimContext(history);
-  final buf = StringBuffer(_freePrompt(userText, languageCode));
+  final buf = StringBuffer(
+    _freePrompt(
+      userText,
+      languageCode,
+      spokenReply: spokenReply,
+      address: address,
+    ),
+  );
   if (ctx.isNotEmpty) {
     buf.write('\n\nПРЕДЫДУЩИЙ РАЗГОВОР (для связи реплик):');
     for (final m in ctx) {
       final t = m.text.replaceAll(RegExp(r'\s+'), ' ').trim();
       final cut = t.length > 160 ? '${t.substring(0, 160)}…' : t;
-      buf.write('\n${m.isUser ? 'он' : 'Ада'}: $cut');
+      buf.write('\n${m.isUser ? 'пользователь' : 'Ада'}: $cut');
     }
-    buf.write('\n\nОтвечай на его ПОСЛЕДНЕЕ сообщение.');
+    buf.write('\n\nОтвечай на ПОСЛЕДНЕЕ сообщение пользователя.');
   }
   return buf.toString();
 }
@@ -368,19 +426,51 @@ String _pollinationsPrompt(
 String _flatPollinationsPrompt(
   String userText,
   List<AiMessage> history,
-  String languageCode,
-) {
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) {
   String flat(String s) => AiGuideService.flattenForUrl(s);
 
-  var prompt = flat(_pollinationsPrompt(userText, history, languageCode));
+  var prompt = flat(
+    _pollinationsPrompt(
+      userText,
+      history,
+      languageCode,
+      spokenReply: spokenReply,
+      address: address,
+    ),
+  );
   if (prompt.length > 2000) {
     // Длинный промпт режем по истории, а не по хвосту: вопрос стоит в
     // конце и должен дойти до модели целиком.
-    final short = userText.length > 300 ? userText.substring(0, 300) : userText;
-    prompt = flat(_freePrompt(short, languageCode));
+    final short = userText.length > 300
+        ? userText.substring(userText.length - 300)
+        : userText;
+    prompt = flat(
+      _freePrompt(
+        short,
+        languageCode,
+        spokenReply: spokenReply,
+        address: address,
+      ),
+    );
   }
   return prompt;
 }
+
+@visibleForTesting
+String flatPollinationsPromptForTest(
+  String userText,
+  List<AiMessage> history, {
+  required bool spokenReply,
+}) => _flatPollinationsPrompt(
+  userText,
+  history,
+  'ru',
+  spokenReply: spokenReply,
+  address: AiGuideService._readAddressPreference(),
+);
 
 /// Анонимный уровень Pollinations — обычно одна модель; список всё равно
 /// тянем из каталога: если завтра откроют посильнее, она попадёт в перебор
@@ -394,8 +484,10 @@ List<String> _pollinationsModels() => AiModelCatalog.load(
 Future<String> _sendPollinations(
   String userText,
   List<AiMessage> history,
-  String languageCode,
-) async {
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) async {
   final getModel = AiModelHealth.order('Pollinations', _pollinationsModels()).first;
   // GET-маршрут идёт ПЕРВЫМ: он не требует тела запроса и ключа, отвечает
   // за 2–3 секунды даже с выдержками веб-поиска (проверено: промпт 1659
@@ -406,7 +498,7 @@ Future<String> _sendPollinations(
         .get(
           Uri.parse(
             '$_pollinationsUrl'
-            '${Uri.encodeComponent(_flatPollinationsPrompt(userText, history, languageCode))}'
+            '${Uri.encodeComponent(_flatPollinationsPrompt(userText, history, languageCode, spokenReply: spokenReply, address: address))}'
             '?model=$getModel&referrer=agysha',
           ),
           headers: {
@@ -427,16 +519,13 @@ Future<String> _sendPollinations(
     }
   } catch (_) {}
 
-  final ctx = AiGuideService._trimContext(history);
-  final messages = <Map<String, dynamic>>[
-    {
-      'role': 'system',
-      'content': AiGuideService.systemPrompt(languageCode, withContext: true),
-    },
-    for (final m in ctx)
-      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
-    {'role': 'user', 'content': userText},
-  ];
+  final messages = _providerMessages(
+    userText,
+    history,
+    languageCode,
+    spokenReply: spokenReply,
+    address: address,
+  );
 
   // POST — запасной маршрут: он держит массив сообщений (полный системный
   // промпт и историю), но на анонимном IP упирается в 402 FREE_LIMIT.
@@ -492,7 +581,12 @@ const _hordeBaseUrl = 'https://aihorde.net/api/v2';
 /// против 52 у случайной модели.
 const _hordeModels = <String>['Qwen/Qwen3.8-Flash-Next'];
 
-Future<String> _sendHorde(String userText, String languageCode) async {
+Future<String> _sendHorde(
+  String userText,
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) async {
   const headers = {
     'Content-Type': 'application/json',
     'apikey': '0000000000',
@@ -501,7 +595,12 @@ Future<String> _sendHorde(String userText, String languageCode) async {
   };
   // Промпт держим отдельно: Horde возвращает в поле text ПРОМПТ ВМЕСТЕ с
   // ответом, и без отсечения Ада «эхом» повторяла вопрос.
-  final prompt = _freePrompt(userText, languageCode);
+  final prompt = _freePrompt(
+    userText,
+    languageCode,
+    spokenReply: spokenReply,
+    address: address,
+  );
   final submitted = await http
       .post(
         Uri.parse('$_hordeBaseUrl/generate/text/async'),
@@ -658,18 +757,17 @@ List<String> _kiloFreeModels() => AiModelCatalog.load(
 Future<String> _sendKilo(
   String userText,
   List<AiMessage> history,
-  String languageCode,
-) async {
-  final ctx = AiGuideService._trimContext(history);
-  final messages = <Map<String, dynamic>>[
-    {
-      'role': 'system',
-      'content': AiGuideService.systemPrompt(languageCode, withContext: true),
-    },
-    for (final m in ctx)
-      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
-    {'role': 'user', 'content': userText},
-  ];
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) async {
+  final messages = _providerMessages(
+    userText,
+    history,
+    languageCode,
+    spokenReply: spokenReply,
+    address: address,
+  );
 
   Object? lastError;
   // Три модели на попытку: бюджет провайдера — секунды, а не минуты.
@@ -761,18 +859,17 @@ const _blockRunFallback = <String>[
 Future<String> _sendBlockRun(
   String userText,
   List<AiMessage> history,
-  String languageCode,
-) async {
-  final ctx = AiGuideService._trimContext(history);
-  final messages = <Map<String, dynamic>>[
-    {
-      'role': 'system',
-      'content': AiGuideService.systemPrompt(languageCode, withContext: true),
-    },
-    for (final m in ctx)
-      {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
-    {'role': 'user', 'content': userText},
-  ];
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) async {
+  final messages = _providerMessages(
+    userText,
+    history,
+    languageCode,
+    spokenReply: spokenReply,
+    address: address,
+  );
 
   final catalogue = AiModelCatalog.load(
     'BlockRun',
@@ -823,8 +920,10 @@ const _cloudflareModels = <String>[
 Future<String> _sendCloudflare(
   String userText,
   List<AiMessage> history,
-  String languageCode,
-) async {
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) async {
   const uuid = Uuid();
   final ctx = AiGuideService._trimContext(history);
   final messages = <Map<String, dynamic>>[
@@ -832,7 +931,12 @@ Future<String> _sendCloudflare(
       {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
     {'role': 'user', 'content': userText},
   ];
-  final system = AiGuideService.systemPrompt(languageCode, withContext: true);
+  final system = AiGuideService._systemPrompt(
+    languageCode,
+    withContext: true,
+    spokenReply: spokenReply,
+    address: address,
+  );
 
   // Свой дедлайн короче бюджета канала: иначе внешний таймаут бросит
   // ожидание раньше, чем закроется сокет, и он повисит открытым.

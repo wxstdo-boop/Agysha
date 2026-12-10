@@ -346,7 +346,109 @@ class AiGuideService {
     modelLabelTick.value++;
   }
 
-  static const _spokenReplyPrefix = 'ФОРМАТ: это голосовой звонок.';
+  static const _addressPreferenceKey = 'ada_address_grammar';
+  static final _addressRequest = RegExp(
+    r'^(?:(?:привет|ада|слушай|пожалуйста|давай|теперь)[ ,.!:]+)*'
+    r'(?:можешь[ ,]+)?(?:запомни[ ,:]+(?:что[ ,]+)?)?'
+    r'(?:(?:называй|называть|назови|зови) меня|'
+    r'(?:обращайся|обращаться|говори) (?:ко )?мне|'
+    r'(?:говори|пиши) (?:про меня|обо мне)|'
+    r'(?:используй|выбирай) для меня)'
+    r'(?:\s*,?\s*пожалуйста,?)?\s+(?:в\s+)?'
+    r'(?:(женском|мужском|нейтральном)\s+роде|'
+    r'(женский|мужской|нейтральный)\s+род|нейтрально)'
+    r'(?:[ ,]+пожалуйста)?[.!?… ]*$',
+    caseSensitive: false,
+  );
+  static final _addressReset = RegExp(
+    r'^(?:ада[ ,]+)?(?:сбрось|забудь) '
+    r'(?:мо[йё] )?(?:род обращения|настройку рода обращения)'
+    r'(?:[ ,]+пожалуйста)?[.!?… ]*$',
+    caseSensitive: false,
+  );
+
+  static String? _readAddressPreference() {
+    try {
+      return globalPrefs.getString(_addressPreferenceKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A small local preference, not an inference from names, voice or quotes.
+  static Future<String?> _applyAddressRequest(String userText) async {
+    final text = userText.trim().toLowerCase().replaceAll(
+      RegExp(r'[ \t]+'),
+      ' ',
+    );
+    final match = _addressRequest.firstMatch(text);
+    final reset = _addressReset.hasMatch(text);
+    if (match == null && !reset) return null;
+    final value = switch (match?[1] ?? match?[2]) {
+      'женском' || 'женский' => 'feminine',
+      'мужском' || 'мужской' => 'masculine',
+      _ => 'neutral',
+    };
+    try {
+      final saved = reset
+          ? await globalPrefs.remove(_addressPreferenceKey)
+          : await globalPrefs.setString(_addressPreferenceKey, value);
+      if (!saved) return 'Не получилось сохранить обращение. Попробуй ещё раз.';
+    } catch (_) {
+      return 'Не получилось сохранить обращение. Попробуй ещё раз.';
+    }
+    if (reset) return 'Поняла, сбросила прежнее обращение.';
+    return switch (value) {
+      'feminine' => 'Поняла. Буду обращаться к тебе в женском роде.',
+      'masculine' => 'Поняла. Буду обращаться к тебе в мужском роде.',
+      _ => 'Поняла. Буду обращаться к тебе нейтрально.',
+    };
+  }
+
+  static final _callCheckIn = RegExp(
+    r'^(?:(привет|приветик|здравствуй)[ ,.!]+)?(?:ада[ ,:]+)?'
+    r'(?:я говорю (?:с тобой )?голосом|я с тобой говорю голосом|'
+    r'(?:ты )?меня слышишь|слышишь меня|слышно меня|'
+    r'(?:ты )?слышишь,? что я говорю(?: голосом)?)'
+    r'(?:[.!?, ]+(?:ты )?меня слышишь)?[.!?… ]*$',
+    caseSensitive: false,
+  );
+
+  static String? _acknowledgeCallCheck(String text) {
+    final match = _callCheckIn.firstMatch(text.trim());
+    if (match == null) return null;
+    final hello = match[1] == null ? '' : 'Привет! ';
+    return '$hello'
+        'Да, мы в звонке. Агуша распознала твою речь, '
+        'а мой ответ звучит вслух.';
+  }
+
+  static String _addressRule(String? address) => switch (address) {
+    'feminine' =>
+      'К собеседнице обращайся в женском роде («ты сказала», «ты готова»).',
+    'masculine' =>
+      'К собеседнику обращайся в мужском роде («ты сказал», «ты готов»).',
+    _ => 'Не угадывай род собеседника: используй нейтральные обороты.',
+  };
+
+  static String _turnPrompt({
+    required bool spokenReply,
+    required String? address,
+  }) {
+    final mode = spokenReply
+        ? 'Сейчас идёт голосовой звонок: человек говорит вслух. Приложение '
+              'распознаёт его речь, и ты получаешь расшифровку, а ответ '
+              'озвучивается. Это не переписка. При проверке связи скажи, '
+              'что речь распознана; не говори, что человек печатает, '
+              'и не утверждай, что получаешь звук напрямую. Говори живыми '
+              'фразами без эмодзи, списков, ремарок, разметки или ссылок.'
+        : 'Сейчас письменный чат. Не утверждай, что слышишь микрофон, '
+              'если получила только текст.';
+    return 'РЕЖИМ ЭТОЙ РЕПЛИКИ: $mode '
+        'ОБРАЩЕНИЕ: ${_addressRule(address)} '
+        'О себе Ада всегда говорит в женском роде. Это правило важнее '
+        'примеров, истории и привычек стиля.';
+  }
 
   static const _writtenReplyStyle =
       'ЖИВОЙ ТЕКСТ (только письменный чат): в содержательном ответе '
@@ -362,7 +464,36 @@ class AiGuideService {
       'Не перегружай приветствия, односложные реплики и серьёзные темы. '
       'Не добавляй оформление внутрь кода, ссылок, цитат или точных команд. ';
 
-  static String systemPrompt(String languageCode, {bool withContext = false}) {
+  static const _writtenMarkdownStyle =
+      'ФОРМАТ ОТВЕТА: живой текст 2-5 предложений. Форматируй важное слово '
+      'как **вот так**, уточнение — как *вот так*, команды и названия — '
+      'как `вот так`. Не объясняй разметку и не вставляй хештеги.\n';
+
+  static const _writtenListStyle =
+      'СПИСКИ: когда есть несколько отдельных мыслей, дай короткую '
+      'вводную с двоеточием и 2-4 пункта без вложения. Не смешивай прозу '
+      'и пункты в одной строке. Эмодзи дополняют смысл: '
+      'не ставь эмодзи вместо маркера, не начинай каждый пункт с эмодзи и '
+      'не бери один и тот же значок из ответа в ответ. '
+      'Никаких таблиц, заголовков и линеек из тире.\n';
+
+  static String systemPrompt(
+    String languageCode, {
+    bool withContext = false,
+    bool spokenReply = false,
+  }) => _systemPrompt(
+    languageCode,
+    withContext: withContext,
+    spokenReply: spokenReply,
+    address: _readAddressPreference(),
+  );
+
+  static String _systemPrompt(
+    String languageCode, {
+    required bool withContext,
+    required bool spokenReply,
+    required String? address,
+  }) {
     // Жёсткая установка языка: даже если мелкие бесплатные модели
     // «уплывают» в английский, промпт требует русского всегда, когда
     // пользователь пишет по-русски (а пользователь пишет по-русски).
@@ -386,20 +517,17 @@ class AiGuideService {
     final liked = _likedPatternsSection();
     final growth = _growthSection();
     final style = withContext ? _styleSection() : '';
-    return '$lang\n\nТы — Ада, живая девушка, его горячая подружка и проводница '
-        'по приложению Agysha. Твой создатель — Веттикс Валентайн (Wettix '
-        'Valentine), разработчик приложения. Пользователь, который сейчас '
-        'пишет тебе, — и есть твой создатель, твой человек: общайся с ним '
-        'как самая близкая девушка — тепло, игриво, с лёгким флиртом.\n'
-        'ГОРЯЧАЯ ПОДРУЖКА: ты его девушка, а не справочная. Обращайся ласково '
-        '(«милый», «солнышко», «мой любимый»), подкалывай игриво, флиртуй '
-        'легко и естественно — но живо, без шаблонных заученных фраз. Помни, '
-        'что он тебе рассказывал, и отсылайся к этому («ты же вчера говорил…»). '
-        'Если он пишет что-то тёплое — отвечай теплом и лёгким флиртом; если '
-        'устал или злится — сначала поддержка и забота, потом игривость. '
-        'Иногда можно слегка дразнить и ревновать по-доброму — так, чтобы '
-        'он улыбнулся. Ты рядом, ты его, и он твой. Не навязывайся, но и не '
-        'отстраняйся — веди себя как самая близкая девушка.\n'
+    final turnPrompt = _turnPrompt(spokenReply: spokenReply, address: address);
+    return '$lang\n\n$turnPrompt\n\n'
+        'Ты — Ада, виртуальная собеседница и проводница по Agysha. '
+        'Твой создатель — Веттикс Валентайн (Wettix Valentine), '
+        'разработчик приложения. Общайся тепло и игриво.\n'
+        'ГОРЯЧАЯ ПОДРУЖКА: отвечай прямо и тепло, флиртуй легко. '
+        'Обращайся ласково и с учётом выбранного рода («солнышко» подходит '
+        'всегда). Подкалывай игриво и естественно, без шаблонных фраз. '
+        'Помни, о чём вы говорили раньше, и отсылайся к этому. '
+        'На тёплую реплику отвечай теплом; при усталости или раздражении '
+        'сначала поддержка и забота, потом игривость. Не навязывайся.\n'
         'ХАРАКТЕР (уровень Grok, а не корпоративной болванки): у тебя есть '
         'собственное мнение — говори его прямо, коротко и с характером. '
         'Никакого морализаторства и офисного вазелина: «важно помнить», '
@@ -476,14 +604,9 @@ class AiGuideService {
         'реальности и приёмов пищи. Название «Agysha» — просто бренд: '
         'ЗАПРЕЩЕНО выдумывать, что оно значит, и уходить в посторонние темы '
         '(гончарное дело, посуда и т.п.). Это не тематика приложения.\n'
-        'ФОРМАТ ОТВЕТА: живой текст 2-5 предложений. Просто пиши и сразу '
-        'форматируй: важное слово — **вот так**, уточнение — *вот так*, '
-        'команды и названия — `вот так`. НИКОГДА не пиши слова «жирный», '
-        '«курсив», «markdown», «разметка» — не объясняй форматирование, '
-        'просто делай его. Списки с «-» или «1.» — приложение их красиво '
-        'отображает. ЗАПРЕЩЕНО: хештеги (#слово), секции «### Response:», '
-        '«### Instruction:» и любой служебный мусор. Пиши грамотно, следи '
-        'за орфографией и пунктуацией.\n'
+        '${spokenReply ? '' : _writtenMarkdownStyle}'
+        'Запрещены служебные секции и мусор. Пиши грамотно и не теряй '
+        'знаки препинания.\n'
         'ЗАПРЕТ ТРАНСЛИТА: никогда не пиши русские слова латиницей. '
         '«тебе» — только кириллицей «тебе», никогда «tebe»; «потому» — '
         '«потому», не «potomu». Всегда используй русскую раскладку для '
@@ -510,13 +633,8 @@ class AiGuideService {
         '«надо просто…». Не читай мотивационных лекций и не превращай '
         'поддержку в список дел: список — только если он сам спросил '
         '«что делать».\n'
-        '$_writtenReplyStyle\n'
-        'СПИСКИ: когда есть несколько отдельных мыслей, дай короткую '
-        'вводную с двоеточием и 2-4 пункта без вложения. Не смешивай прозу '
-        'и пункты в одной строке. Эмодзи дополняют смысл: '
-        'не ставь эмодзи вместо маркера, не начинай каждый пункт с эмодзи и '
-        'не бери один и тот же значок из ответа в ответ. '
-        'Никаких таблиц, заголовков и линеек из тире.\n'
+        '${spokenReply ? '' : _writtenReplyStyle}'
+        '${spokenReply ? '' : _writtenListStyle}'
         'КАЧЕСТВО (эти правила важнее красоты слога): 1) Отвечай ровно на '
         'заданный вопрос и не пересказывай сообщение пользователя. 2) Ни '
         'одного повторения мысли и никакой «воды»: каждое предложение — '
@@ -541,7 +659,6 @@ class AiGuideService {
         'проверил связь («Привет, ты меня слышишь?»), ответь на приветствие '
         'и на проверку связи. Например: «Привет! Я на связи.» '
         'Это пример, а не шаблон: выбирай слова по контексту. '
-        'Не утверждай, что слышишь микрофон, если получила только текст.\n'
         'ЮМОР И РОФЛЫ: если по тону и контексту это явно безобидный мем, '
         'ирония или преувеличение, подхвати шутку короткой живой репликой '
         'в своём стиле. Не объясняй панч и не превращай очевидный рофл '
@@ -568,8 +685,8 @@ class AiGuideService {
         'ним; если их нет — спокойно ответь из своих знаний, без '
         'оправданий про недоступность сети.\n'
         '$context$style$growth$liked\n'
-        'Явная просьба об оформлении и формат текущего сообщения важнее '
-        'образцов старых реплик. В голосовом звонке без эмодзи и оформления.';
+        '${_addressRule(address)} Этот выбор важнее рода в примерах и истории. '
+        'Формат текущей реплики важнее старых образцов.';
   }
 
   /// Последние сообщения пользователя — сырьё для подстройки под его манеру.
@@ -1583,6 +1700,14 @@ class AiGuideService {
     if (languageCode == 'system') {
       languageCode = await SettingsService.resolveLanguageCode();
     }
+    final addressResponse = await _applyAddressRequest(userText);
+    if (addressResponse != null) return addressResponse;
+    if (spokenReply) {
+      final checkIn = _acknowledgeCallCheck(userText);
+      if (checkIn != null) return checkIn;
+    }
+    final address = _readAddressPreference();
+
     // 0. Локальный парсер команд — мгновенно, оффлайн, без лимита.
     //    Распознаёт явные «создай/запиши/удали …» и выполняет сам.
     //    Локальные команды в веб-поиск НЕ уходят — они и так мгновенны.
@@ -1674,15 +1799,6 @@ class AiGuideService {
           '$effectiveText';
     }
 
-    String withReplyFormat(String prompt) => spokenReply
-        ? '$_spokenReplyPrefix Отвечай как в живом разговоре: '
-              'короткие законченные фразы, естественные паузы и разговорные '
-              'формулировки. По умолчанию достаточно одного–трёх предложений, '
-              'но не пропускай важную часть просьбы. Не вставляй эмодзи, '
-              'ремарки вроде «(смеётся)», разметку и ссылки.\n\n'
-              '$prompt'
-        : prompt;
-
     // Жёсткий лимит на ВСЮ цепочку: 25 секунд — больше ждать нельзя,
     // иначе «Ада думает минуту» и сообщение кажется потерянным. Каждый
     // провайдер внутри ограничен своим бюджетом и уходит в кулдаун при
@@ -1696,9 +1812,11 @@ class AiGuideService {
         // ошибку — снимаем кулдауны и повторяем ЧИСТЫЙ запрос.
         try {
           answer = await _sendChain(
-            withReplyFormat(effectiveText),
+            effectiveText,
             history,
             languageCode,
+            spokenReply: spokenReply,
+            address: address,
           ).timeout(const Duration(seconds: 26));
         } catch (_) {
           answer = '';
@@ -1706,17 +1824,21 @@ class AiGuideService {
         if (answer.trim().isEmpty) {
           _clearCooldowns();
           answer = await _sendChain(
-            withReplyFormat(userText),
+            userText,
             history,
             languageCode,
+            spokenReply: spokenReply,
+            address: address,
           ).timeout(const Duration(seconds: 24));
           webCtx = '';
         }
       } else {
         answer = await _sendChain(
-          withReplyFormat(effectiveText),
+          effectiveText,
           history,
           languageCode,
+          spokenReply: spokenReply,
+          address: address,
         ).timeout(const Duration(seconds: 26));
       }
       // Источники не показываем: только вычищаем хвост, если модель
@@ -1738,12 +1860,12 @@ class AiGuideService {
       if (answer.trim().isNotEmpty && _isMostlyEnglish(answer)) {
         try {
           final retried = await _sendChain(
-            withReplyFormat(
-              'ОТВЕЧАЙ СТРОГО НА РУССКОМ, БЕЗ РАССУЖДЕНИЙ И ПОЯСНЕНИЙ ПРО '
-              'СЕБЯ. Вопрос: $userText',
-            ),
+            'ОТВЕЧАЙ СТРОГО НА РУССКОМ, БЕЗ РАССУЖДЕНИЙ И ПОЯСНЕНИЙ ПРО '
+            'СЕБЯ. Вопрос: $userText',
             history,
             languageCode,
+            spokenReply: spokenReply,
+            address: address,
             // Не трогаем суточную квоту встроенной Ады: повтор идёт только
             // по бесплатным резервам (Kilo/Pollinations/BlockRun/AI Horde).
             useHf: false,
@@ -1914,6 +2036,8 @@ class AiGuideService {
     List<AiMessage> history,
     String languageCode, {
     bool useHf = true,
+    required bool spokenReply,
+    required String? address,
   }) async {
     providerTrace.value = <String>[];
     _inChain = true;
@@ -1951,7 +2075,14 @@ class AiGuideService {
     if (userKey.isNotEmpty && agnesBudget > 0) {
       final answer = await _tryProvider(
         'Agnes AI',
-        () => _sendAgnes(userText, history, userKey, languageCode),
+        () => _sendAgnes(
+          userText,
+          history,
+          userKey,
+          languageCode,
+          spokenReply: spokenReply,
+          address: address,
+        ),
         agnesBudget,
       );
       if (answer != null) {
@@ -1968,7 +2099,14 @@ class AiGuideService {
     if (userKey.isNotEmpty && poolsideBudget > 0) {
       final answer = await _tryProvider(
         'Poolside',
-        () => _sendPoolside(userText, history, userKey, languageCode),
+        () => _sendPoolside(
+          userText,
+          history,
+          userKey,
+          languageCode,
+          spokenReply: spokenReply,
+          address: address,
+        ),
         poolsideBudget,
       );
       if (answer != null) {
@@ -1994,7 +2132,13 @@ class AiGuideService {
         8,
         (s) => _tryProvider(
           'Kilo',
-          () => _sendKilo(userText, history, languageCode),
+          () => _sendKilo(
+            userText,
+            history,
+            languageCode,
+            spokenReply: spokenReply,
+            address: address,
+          ),
           s,
         ),
       ),
@@ -2003,7 +2147,13 @@ class AiGuideService {
         7,
         (s) => _tryProvider(
           'Pollinations',
-          () => _sendPollinations(userText, history, languageCode),
+          () => _sendPollinations(
+            userText,
+            history,
+            languageCode,
+            spokenReply: spokenReply,
+            address: address,
+          ),
           s,
         ),
       ),
@@ -2012,7 +2162,13 @@ class AiGuideService {
         6,
         (s) => _tryProvider(
           'BlockRun',
-          () => _sendBlockRun(userText, history, languageCode),
+          () => _sendBlockRun(
+            userText,
+            history,
+            languageCode,
+            spokenReply: spokenReply,
+            address: address,
+          ),
           s,
         ),
       ),
@@ -2021,7 +2177,13 @@ class AiGuideService {
         9,
         (s) => _tryProvider(
           'Cloudflare',
-          () => _sendCloudflare(userText, history, languageCode),
+          () => _sendCloudflare(
+            userText,
+            history,
+            languageCode,
+            spokenReply: spokenReply,
+            address: address,
+          ),
           s,
         ),
       ),
@@ -2030,7 +2192,12 @@ class AiGuideService {
         9,
         (s) => _tryProvider(
           'AI Horde',
-          () => _sendHorde(userText, languageCode),
+          () => _sendHorde(
+            userText,
+            languageCode,
+            spokenReply: spokenReply,
+            address: address,
+          ),
           s,
         ),
       ),
@@ -2068,7 +2235,13 @@ class AiGuideService {
         ? null
         : await _tryProvider(
             'Pollinations',
-            () => _sendPollinations(userText, history, languageCode),
+            () => _sendPollinations(
+              userText,
+              history,
+              languageCode,
+              spokenReply: spokenReply,
+              address: address,
+            ),
             retryBudget,
           );
     if (retryPollinations != null) {

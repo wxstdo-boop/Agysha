@@ -73,68 +73,6 @@ extension _SettingsSectionAda on _SettingsScreenState {
                 ),
               ),
             ),
-            // Звук клавиш самой клавиатуры Ады: свой «ток» на каждое
-            // нажатие. Включён по умолчанию; здесь его можно выключить,
-            // не трогая остальные звуки приложения.
-            PressScale(
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                leading: Icon(
-                  Icons.volume_up_rounded,
-                  color: theme.colorScheme.primary,
-                ),
-                title: Text(
-                  Translations.t('keySoundToggle', context, 'Key sound'),
-                ),
-                subtitle: Text(
-                  Translations.t(
-                    'keySoundDesc',
-                    context,
-                    'A short click on every key of the built-in keyboard.',
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                onTap: () async {
-                  final v = !_keySound;
-                  await KeySound.setEnabled(v);
-                  _refresh(() => _keySound = v);
-                },
-                trailing: VolumetricSwitch(
-                  value: _keySound,
-                  semanticLabel: Translations.t('keySoundToggle', context),
-                  onChanged: (v) async {
-                    await KeySound.setEnabled(v);
-                    _refresh(() => _keySound = v);
-                  },
-                  activeColor: theme.colorScheme.primary,
-                ),
-              ),
-            ),
-            if (AdaVoiceService.instance.supported)
-              PressScale(
-                child: ListTile(
-                  key: const ValueKey('settings_ada_voice'),
-                  contentPadding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  leading: Icon(
-                    Icons.record_voice_over_outlined,
-                    color: theme.colorScheme.primary,
-                  ),
-                  title: Text(adaVoicePickerLabel(context)),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => showAdaVoicePicker(
-                    context,
-                    languageCode: LocaleProvider.of(context).languageCode,
-                  ),
-                ),
-              ),
             // Поле ключа появляется/исчезает плавно (SizeTransition + fade).
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 420),
