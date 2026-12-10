@@ -1154,7 +1154,14 @@ class MainActivity : AudioServiceActivity() {
         pendingTtsFallback = null
         adaPlayback.clear()
         val accepted = try {
-            engine.setSpeechRate(ttsRate)
+            // The fifth row is different on each device. Apply the same
+            // profile as preview only when the chosen engine voice actually
+            // survived selection (never to an automatic fallback).
+            applyAdaProsody(
+                engine,
+                ttsRate,
+                preferredTtsVoice == voice.name,
+            )
             if (useEnvelope && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val queued = try {
                     val wave = adaPlayback.prepareWave()
@@ -1233,6 +1240,14 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private fun applyAdaProsody(engine: TextToSpeech, rate: Float, selected: Boolean) {
+        // Keep the installed voice and its intonation; this only softens
+        // delivery. Pitch is reapplied even in automatic mode, because the
+        // Android TTS instance is shared with the last preview.
+        engine.setPitch(if (selected) 0.97f else 1.01f)
+        engine.setSpeechRate(if (selected) (rate * 0.955f).coerceAtLeast(0.85f) else rate)
+    }
+
     private fun previewVoice(language: String, voiceId: String): Boolean {
         val engine = tts ?: return false
         if (!ttsReady || activeTtsId != null || pendingTtsText != null) return false
@@ -1243,9 +1258,9 @@ class MainActivity : AudioServiceActivity() {
                 ?: return false
             stopVoicePreview()
             if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
-            engine.setSpeechRate(0.98f)
+            applyAdaProsody(engine, 0.98f, selected = true)
             val text = when (locale.language) {
-                "ru" -> "Привет! Я Ада. Расскажи, как прошёл твой день?"
+                "ru" -> "Привет. Я Ада. Расскажи, как прошёл твой день?"
                 "fr" -> "Salut ! Moi, c'est Ada. Comment s'est passée ta journée ?"
                 else -> "Hi, I'm Ada. How was your day?"
             }

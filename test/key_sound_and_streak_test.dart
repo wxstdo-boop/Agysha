@@ -374,9 +374,7 @@ void main() {
     },
   );
 
-  testWidgets('касание в Аде оставляет красную каплю и не ест тапы', (
-    tester,
-  ) async {
+  testWidgets('касание даёт тихий оттенок и не ест тапы', (tester) async {
     var taps = 0;
     final boundary = GlobalKey();
     await tester.pumpWidget(
@@ -384,31 +382,25 @@ void main() {
         home: Scaffold(
           body: RepaintBoundary(
             key: boundary,
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: TextButton(
-                      onPressed: () => taps++,
-                      child: const Text('кнопка'),
-                    ),
+            child: AdaTapRipple(
+              child: ColoredBox(
+                color: const Color(0xFF303030),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: TextButton(
+                    onPressed: () => taps++,
+                    child: const Text('кнопка'),
                   ),
                 ),
-                const Positioned.fill(child: AdaTapRipple()),
-              ],
+              ),
             ),
           ),
         ),
       ),
     );
-    await tester.pump();
-
-    // Слой касание НЕ перехватывает: кнопка под ним получает тап.
     await tester.tap(find.text('кнопка'));
-    // Дожидаемся, пока всплеск кнопки погаснет: иначе он попадёт в снимки.
     await tester.pumpAndSettle();
-    expect(taps, 1, reason: 'слой эффекта не должен есть касания');
+    expect(taps, 1, reason: 'общий эффект не должен есть касания кнопки');
 
     Future<Uint8List> shot() async {
       final ro =
@@ -426,34 +418,22 @@ void main() {
     final before = await shot();
     await tester.tapAt(const Offset(200, 400));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 36));
     final after = await shot();
-
-    // Капля именно КРАСНАЯ: красного прибавилось заметно больше, чем
-    // зелёного и синего, — на фоне появляется алый полупрозрачный круг.
-    var redPixels = 0;
+    var tintedPixels = 0;
+    var brightestDelta = 0;
     for (var i = 0; i < before.length; i += 4) {
       final dr = after[i] - before[i];
       final dg = after[i + 1] - before[i + 1];
-      if (dr > 12 && dr - dg > 10) redPixels++;
+      if (dr > 1 && dr > dg) tintedPixels++;
+      if (dr > brightestDelta) brightestDelta = dr;
     }
-    expect(
-      redPixels,
-      greaterThan(50),
-      reason: 'под пальцем должна проявиться красная полупрозрачная капля',
-    );
-
-    // Капля гаснет сама: тикер останавливается, ничего не крутится вечно.
-    await tester.pumpAndSettle(const Duration(milliseconds: 900));
+    expect(brightestDelta, lessThanOrEqualTo(9));
+    expect(tintedPixels, greaterThan(8));
+    expect(tintedPixels, lessThan(450), reason: 'свет только возле пальца');
+    await tester.pumpAndSettle(const Duration(milliseconds: 310));
     expect(tester.hasRunningAnimations, isFalse);
-    final settled = await shot();
-    var still = 0;
-    for (var i = 0; i < before.length; i += 4) {
-      final dr = settled[i] - before[i];
-      final dg = settled[i + 1] - before[i + 1];
-      if (dr > 12 && dr - dg > 10) still++;
-    }
-    expect(still, lessThan(20), reason: 'капля должна полностью растаять');
+    expect(await shot(), before, reason: 'оттенок должен полностью исчезнуть');
   });
 
   group('подсветка нажатия', () {

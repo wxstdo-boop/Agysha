@@ -694,7 +694,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
         // кадре отставал: вход в чат с клавиатурой «дёргался».
         child: Padding(
           padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + keyboard),
-          child: ClipRect(
+          child: AdaTapRipple(
             child: Stack(
               alignment: Alignment.bottomCenter,
               children: [
@@ -783,40 +783,27 @@ class _AiChatSheetState extends State<_AiChatSheet>
                           ),
                           borderRadius: BorderRadius.circular(32),
                         ),
-                        // Отклик на касание: из-под пальца расходится
-                        // полупрозрачная красная капля — «как в теме IT-шника,
-                        // но по-другому»: только круги, без пикселей и скобок.
-                        // Слой лежит ПОВЕРХ содержимого, но касание не
-                        // перехватывает, и обрезается закруглением окна.
-                        child: Stack(
-                          fit: StackFit.passthrough,
-                          children: [
-                            MediaQuery.removeViewInsets(
-                              context: context,
-                              removeBottom: true,
-                              child: ValueListenableBuilder<bool>(
-                                valueListenable: aiCollapsing,
-                                builder: (context, collapsing, child) => AnimatedScale(
-                                  // Уходим в пузырь тем же движением, каким он появляется:
-                                  // сжатие к правому нижнему углу + затухание.
-                                  scale: collapsing ? 0.86 : 1.0,
-                                  alignment: Alignment.bottomRight,
-                                  duration: const Duration(milliseconds: 260),
-                                  curve: Curves.easeInCubic,
-                                  child: AnimatedOpacity(
-                                    opacity: collapsing ? 0.0 : 1.0,
-                                    duration: const Duration(milliseconds: 200),
-                                    curve: Curves.easeInCubic,
-                                    child: child,
-                                  ),
-                                ),
-                                child: _AiChatBody(key: _bodyKey),
+                        child: MediaQuery.removeViewInsets(
+                          context: context,
+                          removeBottom: true,
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: aiCollapsing,
+                            builder: (context, collapsing, child) => AnimatedScale(
+                              // Уходим в пузырь тем же движением, каким он появляется:
+                              // сжатие к правому нижнему углу + затухание.
+                              scale: collapsing ? 0.86 : 1.0,
+                              alignment: Alignment.bottomRight,
+                              duration: const Duration(milliseconds: 260),
+                              curve: Curves.easeInCubic,
+                              child: AnimatedOpacity(
+                                opacity: collapsing ? 0.0 : 1.0,
+                                duration: const Duration(milliseconds: 200),
+                                curve: Curves.easeInCubic,
+                                child: child,
                               ),
                             ),
-                            // Свой слой Ады: чужие темы (IT-шник, кибер,
-                            // резидент, Новый год) в неё не попадают.
-                            const Positioned.fill(child: AdaTapRipple()),
-                          ],
+                            child: _AiChatBody(key: _bodyKey),
+                          ),
                         ),
                       ),
                     );
@@ -3411,6 +3398,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                                   // отвечает за каретку, выделение и ввод.
                                   SmoothTyping(
                                     controller: _inputCtrl,
+                                    initialOpacity: 0.68,
+                                    duration: const Duration(milliseconds: 115),
                                     cursorColor: cs.primary,
                                     style: TextStyle(
                                       fontSize: 18,

@@ -49,6 +49,10 @@ class SmoothTyping extends StatefulWidget {
   /// Сколько проявляется введённая буква.
   final Duration duration;
 
+  /// Starting glyph visibility; keep it nonzero in input that should feel
+  /// responsive even when several characters arrive before the next frame.
+  final double initialOpacity;
+
   /// Сколько гаснет стёртая буква. Чуть длиннее ввода: удаление должно
   /// читаться мягким, а не мигать.
   final Duration eraseDuration;
@@ -82,13 +86,14 @@ class SmoothTyping extends StatefulWidget {
     // Быстрее прежних 280 мс, но всё ещё плавно: буква успевает проявиться
     // и не отстаёт от пальцев. Общий темп для всех полей приложения.
     this.duration = const Duration(milliseconds: 220),
+    this.initialOpacity = 0,
     // Стирание заметно медленнее ввода: буква должна успеть раствориться,
     // а не мигнуть. 420 мс — тот темп, на котором глазу видно движение
     // влево; 300 мс с быстрым стартом читались как мгновенное исчезновение.
     this.eraseDuration = const Duration(milliseconds: 420),
     this.ghosts = true,
     this.enabled = true,
-  });
+  }) : assert(initialOpacity >= 0 && initialOpacity <= 1);
 
   @override
   State<SmoothTyping> createState() => _SmoothTypingState();
@@ -358,7 +363,13 @@ class _SmoothTypingState extends State<SmoothTyping>
         // строке: 20-я буква ждала своей очереди ~160 мс, а на длинном тексте
         // буквы вообще «не успевали» за пальцами.
         final k = (i - p).clamp(0, 6);
-        next.add(_Glyph(newChars[i], from: 0, t0: now + k * _charStaggerSec));
+        next.add(
+          _Glyph(
+            newChars[i],
+            from: widget.initialOpacity,
+            t0: now + k * _charStaggerSec,
+          ),
+        );
       }
     }
     _glyphs

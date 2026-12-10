@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import '../l10n/translations.dart';
+import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
 
 /// Стиль текста тултипа — один и тот же для замера и для отрисовки,
@@ -12,7 +14,8 @@ const TextStyle _kTooltipTextStyle = TextStyle(
   fontWeight: FontWeight.w500,
 );
 
-const Duration _kFade = Duration(milliseconds: 240);
+const Duration _kEnter = Duration(milliseconds: 340);
+const Duration _kExit = Duration(milliseconds: 400);
 const double _kRadius = 9;
 const double _kArrowW = 13;
 const double _kArrowH = 6;
@@ -62,7 +65,7 @@ void _unregisterTip(String msg, _SmoothTooltipState state) {
 /// - Пузырь и стрелка — ОДНА закрашенная фигура (см. [_BubblePainter]): у
 ///   стрелки нет отдельной полупрозрачной подложки, поэтому указатель не
 ///   темнее и не «стекляннее» самого пузыря.
-/// - Появление при зажатии, исчезание ВСЕГДА плавное (420 мс): и при
+/// - Появление при зажатии, исчезание плавное (кроме системной настройки сокращения движения): и при
 ///   отпускании, и при повторном нажатии, и при уходе с экрана — пузырь
 ///   доигрывает фейд даже после того, как виджет-владелец уже удалён.
 class SmoothTooltip extends StatefulWidget {
@@ -175,6 +178,9 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
 
   // ── Жесты ──────────────────────────────────────────────────────────
 
+  bool get _reduceMotion =>
+      MotionPrefs.shouldReduceMotion || MediaQuery.disableAnimationsOf(context);
+
   void _onDown() {
     _showTimer?.cancel();
     _hideTimer?.cancel();
@@ -187,15 +193,15 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
     if (wasShowing) {
       _showing = false;
       final shell = _shell;
-      _shell = null;
-      _entry = null;
       if (shell != null && shell.mounted) {
-        shell.detachAndFadeOut();
+        shell.fadeOut();
+      } else {
+        _dropExisting();
       }
     }
     _showTimer = Timer(
       wasShowing
-          ? _kFade
+          ? (_reduceMotion ? Duration.zero : _kExit)
           : (widget.waitDuration ?? const Duration(milliseconds: 200)),
       _show,
     );
@@ -265,10 +271,14 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
     _dropExisting(); // на случай остатков предыдущего показа
     _showing = true;
     _reshowPending = false;
+    final message = widget.message;
+    final reduceMotion = _reduceMotion;
+    bool removed = false;
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (ctx) => _TipShell(
-        message: widget.message,
+        message: message,
+        reduceMotion: reduceMotion,
         top: top,
         left: left,
         width: _w,
@@ -277,8 +287,15 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
         textScaler: _textScaler,
         onReady: _attachShell,
         remove: () {
-          entry.remove();
-          _unregisterTip(widget.message, this);
+          if (removed) return;
+          removed = true;
+          if (entry.mounted) {
+            // An owner can replace the entry while an old exit is queued.
+            // OverlayEntry.mounted may stay true until the next frame.
+            try {
+              entry.remove();
+            } catch (_) {}
+          }
         },
         onGone: () => _gone(entry),
       ),
@@ -337,11 +354,10 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
   /// Гасим связи только если речь о НАСТОЯЩЕМ показе: старый пузырь,
   /// доигрывающий фейд после повторного нажатия, не должен «уронить» новый.
   void _gone(OverlayEntry entry) {
-    if (_entry == entry) {
-      _entry = null;
-      _shell = null;
-      _showing = false;
-    }
+    if (_entry != entry) return;
+    _entry = null;
+    _shell = null;
+    _showing = false;
     _unregisterTip(widget.message, this);
     _backstop?.cancel();
     _routeMonitor?.cancel();
@@ -442,6 +458,7 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
 /// исчезание, когда экран уже сменился.
 class _TipShell extends StatefulWidget {
   final String message;
+  final bool reduceMotion;
   final double top;
   final double left;
   final double width;
@@ -459,6 +476,7 @@ class _TipShell extends StatefulWidget {
 
   const _TipShell({
     required this.message,
+    required this.reduceMotion,
     required this.top,
     required this.left,
     required this.width,
@@ -487,19 +505,22 @@ class _TipShellState extends State<_TipShell>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: _kFade);
-    final curved = CurvedAnimation(
-      parent: _ctrl,
-      curve: Curves.easeOutCubic,
-      reverseCurve: Curves.easeInCubic,
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: _kEnter,
+      reverseDuration: _kExit,
+      value: widget.reduceMotion ? 1 : 0,
     );
+    // One curve in both directions also means reversing mid-entry never
+    // jumps to another value. Both ends ease in so the card does not flash.
+    final curved = CurveTween(curve: Curves.easeInOutCubic).animate(_ctrl);
     _fade = curved;
-    _scale = Tween<double>(begin: 0.94, end: 1.0).animate(curved);
+    _scale = Tween<double>(begin: 0.965, end: 1.0).animate(curved);
     _slide = Tween<Offset>(
-      begin: Offset(0, widget.above ? 0.08 : -0.08),
+      begin: Offset(0, widget.above ? 0.105 : -0.105),
       end: Offset.zero,
     ).animate(curved);
-    _ctrl.forward();
+    if (!widget.reduceMotion) unawaited(_ctrl.forward());
     widget.onReady(this);
   }
 
@@ -515,11 +536,22 @@ class _TipShellState extends State<_TipShell>
     if (_leaving) return;
     _leaving = true;
     _removeTimer?.cancel();
-    _ctrl.reverse().then((_) {
-      if (mounted) _finish(onDone);
-    });
+    if (widget.reduceMotion) {
+      // Detaching can run while the overlay is building its current frame.
+      final binding = WidgetsBinding.instance;
+      binding.addPostFrameCallback((_) {
+        if (mounted) _finish(onDone);
+      });
+      binding.ensureVisualUpdate();
+      return;
+    }
+    unawaited(
+      _ctrl.reverse().then((_) {
+        if (mounted) _finish(onDone);
+      }),
+    );
     // Страховка: если анимацию прервали (оверлей перестроили) — убираемся сами.
-    _removeTimer = Timer(_kFade + const Duration(milliseconds: 200), () {
+    _removeTimer = Timer(_kExit + const Duration(milliseconds: 200), () {
       if (mounted) _finish(onDone);
     });
   }
@@ -558,12 +590,14 @@ class _TipShellState extends State<_TipShell>
               alignment: widget.above
                   ? Alignment.bottomCenter
                   : Alignment.topCenter,
-              child: _Bubble(
-                message: widget.message,
-                width: widget.width,
-                above: widget.above,
-                textStyle: widget.textStyle,
-                textScaler: widget.textScaler,
+              child: RepaintBoundary(
+                child: _Bubble(
+                  message: widget.message,
+                  width: widget.width,
+                  above: widget.above,
+                  textStyle: widget.textStyle,
+                  textScaler: widget.textScaler,
+                ),
               ),
             ),
           ),
@@ -603,7 +637,12 @@ class _Bubble extends StatelessWidget {
     return SizedBox(
       width: width,
       child: CustomPaint(
-        painter: _BubblePainter(color: bg, above: above, dark: dark),
+        painter: _BubblePainter(
+          color: bg,
+          tint: cs.primary,
+          above: above,
+          dark: dark,
+        ),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             _kPadX,
@@ -641,11 +680,13 @@ class _Bubble extends StatelessWidget {
 /// темнее пузыря. Целая фигура этого не допускает.
 class _BubblePainter extends CustomPainter {
   final Color color;
+  final Color tint;
   final bool above;
   final bool dark;
 
   const _BubblePainter({
     required this.color,
+    required this.tint,
     required this.above,
     required this.dark,
   });
@@ -661,12 +702,17 @@ class _BubblePainter extends CustomPainter {
     final tailBaseY = above ? size.height - _kArrowH : _kArrowH;
     final tailTipY = above ? size.height : 0.0;
     final cx = size.width / 2;
-    final path = Path()
-      ..addRRect(body)
-      ..moveTo(cx - _kArrowW / 2, tailBaseY)
-      ..lineTo(cx + _kArrowW / 2, tailBaseY)
+    final tail = Path()
+      ..moveTo(cx - _kArrowW / 2, tailBaseY + (above ? -1 : 1))
+      ..lineTo(cx + _kArrowW / 2, tailBaseY + (above ? -1 : 1))
       ..lineTo(cx, tailTipY)
       ..close();
+    final path = Path.combine(
+      PathOperation.union,
+      Path()..addRRect(body),
+      tail,
+    );
+    final rect = Offset.zero & size;
 
     // Тень — по контуру всей фигуры сразу (тело + хвост).
     canvas.drawPath(
@@ -678,17 +724,113 @@ class _BubblePainter extends CustomPainter {
         ..strokeWidth = 3
         ..strokeJoin = StrokeJoin.round,
     );
+    // Frosted glass: specular highlight over a tinted, slightly
+    // translucent base. Paint the tail, body and rim with the same mask.
     canvas.drawPath(
       path,
       Paint()
-        ..color = color
-        ..isAntiAlias = true,
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(
+              color,
+              Colors.white,
+              dark ? 0.15 : 0.88,
+            )!.withValues(alpha: 0.97),
+            Color.lerp(
+              color,
+              tint,
+              dark ? 0.085 : 0.02,
+            )!.withValues(alpha: 0.94),
+            Color.lerp(
+              color,
+              Colors.black,
+              dark ? 0.32 : 0.085,
+            )!.withValues(alpha: 0.97),
+          ],
+          stops: const [0, 0.48, 1],
+        ).createShader(rect),
     );
+    canvas.save();
+    canvas.clipPath(path);
+    for (final (u, v, radius, alpha) in _stains) {
+      final center = Offset(size.width * u, size.height * v);
+      final wash = Rect.fromCenter(
+        center: center,
+        width: radius * 2.0,
+        height: radius * 1.28,
+      );
+      canvas.drawOval(
+        wash,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              Colors.black.withValues(alpha: alpha),
+              Colors.transparent,
+            ],
+            stops: const [0, 1],
+          ).createShader(wash),
+      );
+    }
+    _drawGrain(canvas, size);
+    canvas.restore();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: dark ? 0.38 : 0.86),
+            Colors.white.withValues(alpha: dark ? 0.12 : 0.52),
+            Colors.black.withValues(alpha: dark ? 0.36 : 0.17),
+          ],
+          stops: const [0, 0.52, 1],
+        ).createShader(rect),
+    );
+  }
+
+  static const _stains = [
+    (0.13, 0.34, 24.0, 0.17),
+    (0.27, 0.84, 31.0, 0.28),
+    (0.64, 0.20, 33.0, 0.18),
+    (0.89, 0.69, 24.0, 0.24),
+  ];
+
+  void _drawGrain(Canvas canvas, Size size) {
+    // The dirty-glass surface is stable, not swimming specks on every
+    // animation frame. Keep the paint bounded even with large text scales.
+    final rng = math.Random(502);
+    final count = (size.width * size.height / 38).round().clamp(28, 520);
+    final paint = Paint();
+    for (var i = 0; i < count; i++) {
+      final p = Offset(
+        rng.nextDouble() * size.width,
+        rng.nextDouble() * size.height,
+      );
+      final radius = 0.33 + rng.nextDouble() * 0.9;
+      final light = rng.nextDouble() > 0.58;
+      final opacity = rng.nextDouble() * 0.2 + 0.1;
+      canvas.drawCircle(
+        p,
+        radius,
+        paint
+          ..color = (light ? Colors.white : Colors.black).withValues(
+            alpha: light && !dark ? opacity * 0.68 : opacity,
+          ),
+      );
+    }
   }
 
   @override
   bool shouldRepaint(covariant _BubblePainter old) =>
-      old.color != color || old.above != above || old.dark != dark;
+      old.color != color ||
+      old.tint != tint ||
+      old.above != above ||
+      old.dark != dark;
 }
 
 /// Стандартная кнопка «Назад» со стрелкой + тултипом со стрелкой-указателем
