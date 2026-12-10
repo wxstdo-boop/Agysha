@@ -62,11 +62,17 @@ class AdaSpeechEvent {
 }
 
 class AdaLocalVoice {
-  const AdaLocalVoice(this.id, {required this.locale, required this.female});
+  const AdaLocalVoice(
+    this.id, {
+    required this.locale,
+    required this.female,
+    this.automatic = false,
+  });
 
   final String id;
   final String locale;
   final bool female;
+  final bool automatic;
 }
 
 /// Голосовой канал Ады: системное распознавание речи и TTS.
@@ -191,6 +197,7 @@ class AdaVoiceService {
               row['id'] as String,
               locale: row['locale'] as String,
               female: row['female'] == true,
+              automatic: row['automatic'] == true,
             ),
       ];
     } catch (_) {

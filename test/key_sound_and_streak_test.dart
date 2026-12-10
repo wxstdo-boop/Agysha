@@ -374,7 +374,7 @@ void main() {
     },
   );
 
-  testWidgets('касание даёт тихий оттенок и не ест тапы', (tester) async {
+  testWidgets('касание даёт видимый мягкий блик и не ест тапы', (tester) async {
     var taps = 0;
     final boundary = GlobalKey();
     await tester.pumpWidget(
@@ -418,20 +418,28 @@ void main() {
     final before = await shot();
     await tester.tapAt(const Offset(200, 400));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 36));
-    final after = await shot();
-    var tintedPixels = 0;
-    var brightestDelta = 0;
-    for (var i = 0; i < before.length; i += 4) {
-      final dr = after[i] - before[i];
-      final dg = after[i + 1] - before[i + 1];
-      if (dr > 1 && dr > dg) tintedPixels++;
-      if (dr > brightestDelta) brightestDelta = dr;
+    expect(await shot(), before, reason: 'нет вспышки в первом кадре');
+    await tester.pump(const Duration(milliseconds: 50));
+    final peak = await shot();
+    ({int delta, int area}) measure(Uint8List frame) {
+      var area = 0;
+      var delta = 0;
+      for (var i = 0; i < before.length; i += 4) {
+        final dr = frame[i] - before[i];
+        final dg = frame[i + 1] - before[i + 1];
+        if (dr > 1 && dr > dg) area++;
+        if (dr > delta) delta = dr;
+      }
+      return (delta: delta, area: area);
     }
-    expect(brightestDelta, lessThanOrEqualTo(9));
-    expect(tintedPixels, greaterThan(8));
-    expect(tintedPixels, lessThan(450), reason: 'свет только возле пальца');
-    await tester.pumpAndSettle(const Duration(milliseconds: 310));
+
+    final strongest = measure(peak);
+    expect(strongest.delta, inInclusiveRange(13, 25));
+    expect(strongest.area, inInclusiveRange(250, 650));
+    await tester.pump(const Duration(milliseconds: 160));
+    final tail = measure(await shot());
+    expect(tail.delta, lessThan(strongest.delta ~/ 2));
+    await tester.pumpAndSettle(const Duration(milliseconds: 370));
     expect(tester.hasRunningAnimations, isFalse);
     expect(await shot(), before, reason: 'оттенок должен полностью исчезнуть');
   });

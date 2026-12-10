@@ -88,7 +88,7 @@ FadeTransition _bubble(WidgetTester tester, String message) {
 }
 
 void main() {
-  testWidgets('стеклянная подсказка имеет неподвижную зернистую фактуру', (
+  testWidgets('стекло объёмное, а зерно не перебивает мягкий свет', (
     tester,
   ) async {
     const message = 'Проверка фактуры';
@@ -101,21 +101,28 @@ void main() {
           )
           .first,
     );
-    final colors = await tester.runAsync(() async {
+    final profile = (await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 2);
       final bytes = (await image.toByteData(
         format: ui.ImageByteFormat.rawRgba,
       ))!;
-      // This strip is inside the glass above the text. Neighboring pixels
-      // should include both the softly shaded base and the fine speckles.
-      final values = <int>{
+      // Sample above and below text (but inside the body, above its tail).
+      List<int> row(int y) => [
         for (var x = 20; x < image.width - 20; x++)
-          bytes.getUint8((8 * image.width + x) * 4),
-      };
+          bytes.getUint8((y * image.width + x) * 4),
+      ];
+      final upper = row(8);
+      final lower = row(image.height - 19);
       image.dispose();
-      return values.length;
-    });
-    expect(colors, greaterThan(8));
+      double average(List<int> samples) =>
+          samples.reduce((a, b) => a + b) / samples.length;
+      final finestDetail = [
+        for (var i = 1; i < upper.length; i++) (upper[i] - upper[i - 1]).abs(),
+      ].reduce((a, b) => a > b ? a : b);
+      return (average(upper) - average(lower), finestDetail);
+    }))!;
+    expect(profile.$1, greaterThan(14)); // Soft crown over shaded lower rim.
+    expect(profile.$2, inInclusiveRange(3, 22)); // Visible but subdued texture.
   });
 
   testWidgets('подсказка плавно появляется и уходит после отпускания', (

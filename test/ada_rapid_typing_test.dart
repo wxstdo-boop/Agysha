@@ -74,6 +74,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(scale(), closeTo(1, 0.0001), reason: 'the pulse fully releases');
 
+    double capAlpha() {
+      final overlay = tester.widget<DecoratedBox>(
+        find.descendant(
+          of: first,
+          matching: find.byKey(const ValueKey('inline_keyboard_press_overlay')),
+        ),
+      );
+      return (overlay.decoration as BoxDecoration).color!.a;
+    }
+
+    expect(capAlpha(), closeTo(0, 0.001));
+    final partial = await tester.startGesture(left, pointer: 21);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 35));
+    final inAlpha = capAlpha();
+    final inScale = scale();
+    expect(inAlpha, inExclusiveRange(0.005, 0.04));
+    await partial.up();
+    await tester.pump();
+    expect(capAlpha(), closeTo(inAlpha, 0.001));
+    expect(scale(), closeTo(inScale, 0.001));
+    await tester.pumpAndSettle();
+    expect(capAlpha(), closeTo(0, 0.001));
+
+    final hold = await tester.startGesture(left, pointer: 22);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 104));
+    expect(scale(), lessThan(0.94));
+    expect(capAlpha(), closeTo(0.07, 0.001));
+    await hold.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 70));
+    final outAlpha = capAlpha();
+    expect(outAlpha, inExclusiveRange(0.04, 0.07));
+    final rehit = await tester.startGesture(left, pointer: 23);
+    await tester.pump();
+    expect(capAlpha(), closeTo(outAlpha, 0.001));
+    await rehit.up();
+    await tester.pumpAndSettle();
+    expect(scale(), closeTo(1, 0.0001));
+    expect(input.controller!.text, 'йцййцййй');
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 4));
   });

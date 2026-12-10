@@ -75,13 +75,18 @@ class InlineKeyboard extends StatefulWidget {
 const _keyCapInset = EdgeInsets.symmetric(horizontal: 0.15, vertical: 4);
 
 Widget Function(BuildContext, double) _keyClick(Color color) {
-  final overlay = pressTintOverlay(
-    BorderRadius.circular(Radii.md),
-    color: color,
-    strength: 0.07,
+  // Progress already comes from an eased fade in PressScale. Applying a
+  // second easing here would cluster brightness around a single frame.
+  return (_, progress) => Padding(
+    padding: _keyCapInset,
+    child: DecoratedBox(
+      key: const ValueKey('inline_keyboard_press_overlay'),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(Radii.md),
+        color: color.withValues(alpha: 0.07 * progress),
+      ),
+    ),
   );
-  return (context, progress) =>
-      Padding(padding: _keyCapInset, child: overlay(context, progress));
 }
 
 class _InlineKeyboardState extends State<InlineKeyboard>
@@ -978,11 +983,13 @@ class _KeyState extends State<_Key> {
             cs.surfaceContainerHighest.withValues(alpha: 0.30),
           );
     return PressScale(
-      pressedScale: 0.975,
-      duration: const Duration(milliseconds: 96),
-      releaseDuration: const Duration(milliseconds: 210),
+      pressedScale: 0.925,
+      duration: const Duration(milliseconds: 104),
+      releaseDuration: const Duration(milliseconds: 220),
+      curve: Curves.easeInOutSine,
       minTapProgress: 0.5,
       enableTilt: false,
+      smoothPressOverlay: true,
       pressOverlay: _keyClick(
         widget.emphasized || widget.active ? Colors.white : cs.onSurface,
       ),
@@ -1116,11 +1123,13 @@ class _CaseGlyph extends StatelessWidget {
     // на 2 px выше шляпок и «отдавали» сильнее, из-за чего ряд читался
     // съехавшим вниз, а наклон под пальцем двигал сами буквы.
     return PressScale(
-      pressedScale: 0.975,
-      duration: const Duration(milliseconds: 96),
-      releaseDuration: const Duration(milliseconds: 210),
+      pressedScale: 0.925,
+      duration: const Duration(milliseconds: 104),
+      releaseDuration: const Duration(milliseconds: 220),
+      curve: Curves.easeInOutSine,
       minTapProgress: 0.5,
       enableTilt: false,
+      smoothPressOverlay: true,
       pressOverlay: _keyClick(theme.colorScheme.onSurface),
       // Каждый тап клавиши обязан отозваться: общий «страж повтора»
       // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка

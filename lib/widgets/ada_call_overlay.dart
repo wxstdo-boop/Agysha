@@ -83,15 +83,21 @@ class AdaCallButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final duration = MotionPrefs.shouldReduceMotion
+    final reducedMotion =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final duration = reducedMotion
         ? Duration.zero
-        : const Duration(milliseconds: 220);
+        : const Duration(milliseconds: 300);
     final title = Translations.t('adaCall', context, 'Позвонить Аде');
+    final waiting = Translations.t('adaCallWait', context);
     final control = Semantics(
       button: true,
       enabled: enabled,
       label: title,
+      tooltip: enabled ? null : waiting,
       child: PressScale(
+        enabled: enabled && !reducedMotion,
         enableTilt: false,
         pressedScale: 0.90,
         duration: const Duration(milliseconds: 160),
@@ -109,69 +115,92 @@ class AdaCallButton extends StatelessWidget {
                 : null,
             splashColor: cs.primary.withValues(alpha: 0.085),
             highlightColor: cs.primary.withValues(alpha: 0.045),
-            child: AnimatedContainer(
+            // Both channels keep their current painted value when the
+            // target changes mid-frame. The badge never swaps children while
+            // preparation gives way to sending, or when a call ends.
+            child: TweenAnimationBuilder<Offset>(
+              tween: Tween<Offset>(
+                end: Offset(enabled ? 1 : 0, active ? 1 : 0),
+              ),
               duration: duration,
               curve: Curves.easeInOutCubic,
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: enabled
-                      ? [cs.surfaceContainerHigh, cs.surfaceContainerHighest]
-                      : [cs.surfaceContainer, cs.surfaceContainerLow],
-                ),
-                border: Border.all(
-                  color: enabled
-                      ? cs.primary.withValues(alpha: active ? 0.85 : 0.40)
-                      : cs.onSurface.withValues(alpha: 0.12),
-                  width: 1.3,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: cs.primary.withValues(
-                      alpha: enabled ? (dark ? 0.16 : 0.12) : 0,
-                    ),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
+              builder: (context, painted, glyph) => Container(
+                key: const ValueKey('ada_call_button_glass'),
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color.lerp(
+                        cs.surfaceContainer,
+                        cs.surfaceContainerHigh,
+                        painted.dx,
+                      )!,
+                      Color.lerp(
+                        cs.surfaceContainerLow,
+                        cs.surfaceContainerHighest,
+                        painted.dx,
+                      )!,
+                    ],
                   ),
-                ],
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  AnimatedOpacity(
-                    key: const ValueKey('ada_call_button_glyph'),
-                    duration: duration,
-                    opacity: enabled ? 1 : 0.38,
-                    child: Icon(
-                      Icons.phone_in_talk_rounded,
-                      size: 24,
-                      color: cs.primary,
-                    ),
+                  border: Border.all(
+                    color: Color.lerp(
+                      cs.onSurface.withValues(alpha: 0.12),
+                      cs.primary.withValues(alpha: 0.40 + 0.45 * painted.dy),
+                      painted.dx,
+                    )!,
+                    width: 1.3,
                   ),
-                  if (active)
+                  boxShadow: [
+                    BoxShadow(
+                      color: cs.primary.withValues(
+                        alpha: (dark ? 0.16 : 0.12) * painted.dx,
+                      ),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Opacity(
+                      key: const ValueKey('ada_call_button_glyph'),
+                      opacity: 0.38 + 0.62 * painted.dx,
+                      child: glyph,
+                    ),
                     Positioned(
                       top: 9,
                       right: 9,
-                      child: Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: BrandColors.red,
-                          boxShadow: [
-                            BoxShadow(
-                              color: BrandColors.red.withValues(alpha: 0.55),
-                              blurRadius: 5,
-                            ),
-                          ],
+                      child: Opacity(
+                        key: const ValueKey('ada_call_button_active_dot'),
+                        opacity: painted.dy,
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: BrandColors.red,
+                            boxShadow: [
+                              BoxShadow(
+                                color: BrandColors.red.withValues(alpha: 0.55),
+                                blurRadius: 5,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                ],
+                  ],
+                ),
+              ),
+              child: Icon(
+                Icons.phone_in_talk_rounded,
+                size: 24,
+                color: cs.primary,
               ),
             ),
           ),
@@ -179,8 +208,10 @@ class AdaCallButton extends StatelessWidget {
       ),
     );
     return SmoothTooltip(
-      message: enabled ? title : Translations.t('adaCallWait', context),
-      excludeFromSemantics: enabled,
+      message: enabled ? title : waiting,
+      // Changing this flag would mount/unmount the tooltip's Semantics
+      // wrapper and restart the entire visual tween from its end value.
+      excludeFromSemantics: true,
       child: control,
     );
   }

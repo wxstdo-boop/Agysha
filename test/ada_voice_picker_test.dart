@@ -1,4 +1,8 @@
-import 'package:agysha/l10n/locale_provider.dart';
+import 'dart:io';
+
+import 'package:agysha/main.dart';
+import 'package:agysha/screens/settings_screen.dart';
+import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/ada_voice_service.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ai_guide.dart';
@@ -9,19 +13,30 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  testWidgets('локальный голос можно прослушать и выбрать только для языка', (
-    tester,
-  ) async {
+  testWidgets('голос выбирается в настройках, а не в чате Ады', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    tester.view.physicalSize = const Size(300, 760);
+    tester.view.physicalSize = const Size(411, 891);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    JsonFile.resetForTesting();
+    JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 11));
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
     const tts = MethodChannel('com.wetcorp.agysha/tts');
     final calls = <MethodCall>[];
     final messenger = tester.binding.defaultBinaryMessenger;
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    final temp = Directory.systemTemp.createTempSync('agysha_voice_settings');
+    messenger.setMockMethodCallHandler(
+      paths,
+      (call) async =>
+          call.method == 'getApplicationDocumentsDirectory' ? temp.path : null,
+    );
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      temp.deleteSync(recursive: true);
+    });
     messenger.setMockMethodCallHandler(tts, (call) async {
       calls.add(call);
       return switch (call.method) {
@@ -30,7 +45,12 @@ void main() {
           {'id': 'voice-two', 'locale': 'ru-RU', 'female': false},
           {'id': 'voice-three', 'locale': 'ru-RU', 'female': false},
           {'id': 'voice-four', 'locale': 'ru-RU', 'female': false},
-          {'id': 'oem-private-id', 'locale': 'ru-RU', 'female': false},
+          {
+            'id': 'oem-private-id',
+            'locale': 'ru-RU',
+            'female': false,
+            'automatic': true,
+          },
         ],
         'speak' || 'previewVoice' => true,
         _ => null,
@@ -38,29 +58,53 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(tts, null));
 
-    await tester.pumpWidget(
-      LocaleProvider(
-        locale: const Locale('ru'),
-        child: MaterialApp(
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => showAiGuideChat(context),
-                child: const Text('Открыть Аду'),
-              ),
-            ),
-          ),
-        ),
-      ),
+    await tester.pumpWidget(const AgyshaApp(initialLanguageCode: 'ru'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 2500));
+
+    final chatContext = navigatorKey.currentState!.overlay!.context;
+    showAiGuideChat(chatContext);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byIcon(Icons.delete_sweep_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.record_voice_over_outlined), findsNothing);
+    navigatorKey.currentState!.pop();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    navigatorKey.currentState!.push(
+      MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
     );
-    await tester.tap(find.text('Открыть Аду'));
-    await tester.pumpAndSettle();
-    final voiceAction = find.byIcon(Icons.record_voice_over_outlined);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 500));
+    final voiceAction = find.byKey(const ValueKey('settings_ada_voice'));
+    final settingsScroll = find.descendant(
+      of: find.byType(SettingsScreen),
+      matching: find.byType(Scrollable),
+    );
+    for (var i = 0; i < 30 && voiceAction.evaluate().isEmpty; i++) {
+      final rect = tester.getRect(settingsScroll.first);
+      await tester.dragFrom(
+        Offset(rect.left + 12, rect.center.dy),
+        const Offset(0, -320),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    await tester.ensureVisible(voiceAction);
+    await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(voiceAction);
     await tester.pumpAndSettle();
-    expect(find.text('Голос Ады'), findsOneWidget);
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(of: dialog, matching: find.text('Голос Ады')),
+      findsOneWidget,
+    );
     expect(find.text('Женский голос 1'), findsOneWidget);
-    final fifth = find.text('Голос 5');
+    final automatic = find.byKey(const ValueKey('ada_voice_automatic'));
+    expect(
+      find.descendant(of: automatic, matching: find.text('Голос 5')),
+      findsOneWidget,
+    );
+    final fifth = find.byKey(const ValueKey('ada_voice_oem-private-id'));
     final voicesScroll = find.descendant(
       of: find.byType(AlertDialog),
       matching: find.byType(Scrollable),
@@ -115,5 +159,7 @@ void main() {
     );
     await tester.tap(find.text('Готово'));
     await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
   });
 }

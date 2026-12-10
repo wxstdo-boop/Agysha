@@ -87,6 +87,7 @@ class MainActivity : AudioServiceActivity() {
     private var pendingTtsLanguage = "ru"
     private var ttsRate = 0.98f
     private var preferredTtsVoice: String? = null
+    private var ttsSoftVoiceId: String? = null
     private var activeVoicePreviewId: String? = null
     private val pendingVoiceLists = mutableListOf<Pair<String, MethodChannel.Result>>()
     private var nextTtsId = 0L
@@ -1154,14 +1155,7 @@ class MainActivity : AudioServiceActivity() {
         pendingTtsFallback = null
         adaPlayback.clear()
         val accepted = try {
-            // The fifth row is different on each device. Apply the same
-            // profile as preview only when the chosen engine voice actually
-            // survived selection (never to an automatic fallback).
-            applyAdaProsody(
-                engine,
-                ttsRate,
-                preferredTtsVoice == voice.name,
-            )
+            applyAdaProsody(engine, ttsRate, ttsSoftVoiceId == voice.name)
             if (useEnvelope && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val queued = try {
                     val wave = adaPlayback.prepareWave()
@@ -1223,18 +1217,49 @@ class MainActivity : AudioServiceActivity() {
         for ((language, result) in requests) result.success(installedLocalVoices(language))
     }
 
+    private fun pickerOrderedVoices(
+        engine: TextToSpeech,
+        locale: Locale,
+    ): List<android.speech.tts.Voice> =
+        (engine.voices.orEmpty() + listOfNotNull(engine.voice))
+            .filter { isInstalledLocalVoice(it, locale) }
+            .distinctBy { it.name }
+            .sortedWith(compareByDescending<android.speech.tts.Voice> { isFeminineVoice(it) }
+                .thenByDescending { it.quality }
+                .thenBy { it.name })
+
+    private fun preferredRussianVoice(
+        engine: TextToSpeech,
+        locale: Locale,
+        voices: List<android.speech.tts.Voice>,
+    ): android.speech.tts.Voice? {
+        if (locale.language != "ru") return null
+        // Numbers in the picker are device-local. Remember the first
+        // resolved ID so updates to inventory/order don't silently swap it.
+        val prefs = getSharedPreferences("agysha_ada_system_voice", Context.MODE_PRIVATE)
+        val key = "default_ru_voice_v1:" + engine.defaultEngine.orEmpty()
+        val previousId = prefs.getString(key, null)
+        if (previousId != null) return voices.firstOrNull { it.name == previousId }
+        val fifth = voices.getOrNull(4) ?: return null
+        prefs.edit().putString(key, fifth.name).apply()
+        return fifth
+    }
+
     private fun installedLocalVoices(language: String): List<Map<String, Any>> {
         if (!ttsReady) return emptyList()
         val engine = tts ?: return emptyList()
         val locale = ttsLocale(language)
         return try {
-            (engine.voices.orEmpty() + listOfNotNull(engine.voice))
-                .filter { isInstalledLocalVoice(it, locale) }
-                .distinctBy { it.name }
-                .sortedWith(compareByDescending<android.speech.tts.Voice> { isFeminineVoice(it) }
-                    .thenByDescending { it.quality }
-                    .thenBy { it.name })
-                .map { mapOf("id" to it.name, "locale" to it.locale.toLanguageTag(), "female" to isFeminineVoice(it)) }
+            val ordered = pickerOrderedVoices(engine, locale)
+            val defaultId = preferredRussianVoice(engine, locale, ordered)?.name
+            ordered.map {
+                mapOf(
+                    "id" to it.name,
+                    "locale" to it.locale.toLanguageTag(),
+                    "female" to isFeminineVoice(it),
+                    "automatic" to (it.name == defaultId),
+                )
+            }
         } catch (_: Exception) {
             emptyList()
         }
@@ -1244,8 +1269,8 @@ class MainActivity : AudioServiceActivity() {
         // Keep the installed voice and its intonation; this only softens
         // delivery. Pitch is reapplied even in automatic mode, because the
         // Android TTS instance is shared with the last preview.
-        engine.setPitch(if (selected) 0.97f else 1.01f)
-        engine.setSpeechRate(if (selected) (rate * 0.955f).coerceAtLeast(0.85f) else rate)
+        engine.setPitch(if (selected) 0.95f else 1.01f)
+        engine.setSpeechRate(if (selected) (rate * 0.94f).coerceAtLeast(0.85f) else rate)
     }
 
     private fun previewVoice(language: String, voiceId: String): Boolean {
@@ -1284,12 +1309,14 @@ class MainActivity : AudioServiceActivity() {
     private fun applyTtsLanguage(language: String) {
         val locale = ttsLocale(language)
         val engine = tts ?: return
+        ttsSoftVoiceId = null
         try {
-            val preferred = preferredTtsVoice
-            if (!preferred.isNullOrEmpty()) {
-                val match = (engine.voices.orEmpty() + listOfNotNull(engine.voice))
-                    .firstOrNull { it.name == preferred && isInstalledLocalVoice(it, locale) }
-                if (match != null && (engine.voice == match || engine.setVoice(match) == TextToSpeech.SUCCESS)) {
+            val ordered = pickerOrderedVoices(engine, locale)
+            val explicit = ordered.firstOrNull { it.name == preferredTtsVoice }
+            val default = preferredRussianVoice(engine, locale, ordered)
+            for (voice in listOfNotNull(explicit, default).distinctBy { it.name }) {
+                if (engine.voice == voice || engine.setVoice(voice) == TextToSpeech.SUCCESS) {
+                    ttsSoftVoiceId = voice.name
                     return
                 }
             }

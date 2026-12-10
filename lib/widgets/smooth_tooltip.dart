@@ -754,6 +754,40 @@ class _BubblePainter extends CustomPainter {
     );
     canvas.save();
     canvas.clipPath(path);
+    // Large, smooth reflections create depth without turning the small
+    // tooltip into a block of visible speckles.
+    final bodyBounds = body.outerRect;
+    final crown = Rect.fromCenter(
+      center: Offset(size.width * 0.32, bodyTop),
+      width: size.width * 1.65,
+      height: bodyH * 1.7,
+    );
+    canvas.drawOval(
+      crown,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            Colors.white.withValues(alpha: dark ? 0.18 : 0.78),
+            Colors.white.withValues(alpha: dark ? 0.065 : 0.22),
+            Colors.transparent,
+          ],
+          stops: const [0, 0.46, 1],
+        ).createShader(crown),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.transparent,
+            Colors.transparent,
+            Colors.black.withValues(alpha: dark ? 0.27 : 0.16),
+          ],
+          stops: const [0, 0.54, 1],
+        ).createShader(bodyBounds),
+    );
     for (final (u, v, radius, alpha) in _stains) {
       final center = Offset(size.width * u, size.height * v);
       final wash = Rect.fromCenter(
@@ -794,26 +828,26 @@ class _BubblePainter extends CustomPainter {
   }
 
   static const _stains = [
-    (0.13, 0.34, 24.0, 0.17),
-    (0.27, 0.84, 31.0, 0.28),
-    (0.64, 0.20, 33.0, 0.18),
-    (0.89, 0.69, 24.0, 0.24),
+    (0.13, 0.34, 28.0, 0.065),
+    (0.27, 0.84, 34.0, 0.085),
+    (0.64, 0.20, 37.0, 0.055),
+    (0.89, 0.69, 28.0, 0.075),
   ];
 
   void _drawGrain(Canvas canvas, Size size) {
     // The dirty-glass surface is stable, not swimming specks on every
     // animation frame. Keep the paint bounded even with large text scales.
     final rng = math.Random(502);
-    final count = (size.width * size.height / 38).round().clamp(28, 520);
+    final count = (size.width * size.height / 51).round().clamp(22, 380);
     final paint = Paint();
     for (var i = 0; i < count; i++) {
       final p = Offset(
         rng.nextDouble() * size.width,
         rng.nextDouble() * size.height,
       );
-      final radius = 0.33 + rng.nextDouble() * 0.9;
+      final radius = 0.28 + rng.nextDouble() * 0.67;
       final light = rng.nextDouble() > 0.58;
-      final opacity = rng.nextDouble() * 0.2 + 0.1;
+      final opacity = rng.nextDouble() * 0.071 + 0.041;
       canvas.drawCircle(
         p,
         radius,
