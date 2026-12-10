@@ -1314,6 +1314,7 @@ const Map<String, String> _fr = {
   'adaCallListening': 'J\'écoute…',
   'adaCallThinking': 'Ada réfléchit…',
   'adaCallSpeaking': 'Ada parle…',
+  'adaCallPaused': 'Appel en pause',
   'adaCallMuted': 'Microphone coupé',
   'adaCallErrorTitle': 'Ça n\'a pas marché',
   'adaCallSay': 'Dis quelque chose…',

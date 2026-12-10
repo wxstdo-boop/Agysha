@@ -1,0 +1,218 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_session/audio_session.dart';
+import 'package:flutter/foundation.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:agysha/utils/motion_prefs.dart';
+import 'package:agysha/services/music_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('call ducks only the music gain and restores it without a jump', (
+    tester,
+  ) async {
+    final points = <double>[];
+    late final AdaCallMusicMix mix;
+    mix = AdaCallMusicMix(onGainChanged: () => points.add(mix.mix(1)));
+
+    expect(mix.mix(1), 1);
+    mix.setDucked(true);
+    await tester.pump(const Duration(milliseconds: 96));
+    final midpoint = mix.mix(1);
+    expect(midpoint, inExclusiveRange(0.18, 1));
+    expect(mix.mix(0), 0);
+    expect(mix.mix(0.5), closeTo(midpoint * 0.5, 0.001));
+
+    mix.setDucked(false);
+    expect(mix.mix(1), midpoint);
+    await tester.pump(const Duration(milliseconds: 192));
+    expect(mix.mix(1), 1);
+
+    mix.setDucked(true);
+    await tester.pump(const Duration(milliseconds: 192));
+    expect(mix.mix(1), closeTo(0.18, 0.001));
+    expect(mix.mix(0.4), closeTo(0.072, 0.001));
+    expect(points, isNotEmpty);
+  });
+  testWidgets('call and Android audio focus preserve the profile playhead', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('agysha-music');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final sound = File('${directory.path}/song.mp3')..writeAsBytesSync([1]);
+    final player = _TrackPlayer();
+    final ownCall = ValueNotifier<bool>(false);
+    final events = StreamController<AudioInterruptionEvent>.broadcast();
+    final noisy = StreamController<void>.broadcast();
+    addTearDown(events.close);
+    addTearDown(noisy.close);
+    addTearDown(ownCall.dispose);
+    final previousMotion = MotionPrefs.enabled.value;
+    MotionPrefs.enabled.value = true;
+    addTearDown(() => MotionPrefs.enabled.value = previousMotion);
+    final music = MusicService.withPlaybackForTesting(
+      player: player,
+      callAudio: ownCall,
+      focusEvents: events.stream,
+      noisyEvents: noisy.stream,
+    );
+    // Cover-art discovery may do real file IO on a desktop test runner.
+    expect(await tester.runAsync(() => music.play(sound.path)), isTrue);
+    await tester.pump();
+    player.playhead = const Duration(seconds: 19);
+    expect(music.path, sound.path);
+    expect(player.currentVolume, 1);
+
+    // Opening Ada changes gain only, and an OS duck/gain in the middle
+    // must not double that gain or reload the track.
+    ownCall.value = true;
+    await tester.pump();
+    expect(player.currentVolume, closeTo(0.18, 0.001));
+    events
+      ..add(AudioInterruptionEvent(true, AudioInterruptionType.duck))
+      ..add(AudioInterruptionEvent(false, AudioInterruptionType.duck));
+    await tester.pump();
+    expect(player.currentVolume, closeTo(0.18, 0.001));
+    expect(player.pauses, 0);
+    expect(player.plays, 1);
+
+    // Android may upgrade a duck to a transient loss without sending
+    // duck-end, then issue only pause-end when focus returns.
+    events
+      ..add(AudioInterruptionEvent(true, AudioInterruptionType.duck))
+      ..add(AudioInterruptionEvent(true, AudioInterruptionType.pause));
+    await tester.pump();
+    expect(player.playing, isFalse);
+    expect(music.path, sound.path);
+    expect(player.position, const Duration(seconds: 19));
+    expect(player.pauses, 1);
+    expect(player.plays, 1);
+
+    // Retain the actual pause during focus loss, even if Ada is closed.
+    ownCall.value = false;
+    await tester.pump();
+    expect(player.currentVolume, 1);
+    expect(player.plays, 1);
+
+    events.add(AudioInterruptionEvent(false, AudioInterruptionType.pause));
+    await tester.pump();
+    expect(player.playing, isTrue);
+    expect(player.plays, 2);
+    expect(player.loads, 1);
+    expect(player.seeks, 0);
+    expect(player.position, const Duration(seconds: 19));
+
+    // Explicit pause wins even if Android grants focus afterwards.
+    events.add(AudioInterruptionEvent(true, AudioInterruptionType.pause));
+    await tester.pump();
+    await music.pause();
+    events.add(AudioInterruptionEvent(false, AudioInterruptionType.pause));
+    await tester.pump();
+    expect(player.plays, 2);
+
+    expect(await music.toggle(sound.path), isTrue);
+    events
+      ..add(AudioInterruptionEvent(true, AudioInterruptionType.pause))
+      ..add(AudioInterruptionEvent(true, AudioInterruptionType.unknown))
+      ..add(AudioInterruptionEvent(false, AudioInterruptionType.pause));
+    await tester.pump();
+    expect(player.playing, isFalse);
+    expect(player.plays, 3);
+
+    expect(await music.toggle(sound.path), isTrue);
+    noisy.add(null);
+    await tester.pump();
+    events.add(AudioInterruptionEvent(false, AudioInterruptionType.pause));
+    await tester.pump();
+    expect(player.playing, isFalse);
+    expect(player.plays, 4);
+    expect(player.loads, 1);
+    expect(player.seeks, 0);
+    expect(player.position, const Duration(seconds: 19));
+  });
+}
+
+class _TrackPlayer implements AudioPlayer {
+  final _state = StreamController<PlayerState>.broadcast(sync: true);
+  final _index = StreamController<int?>.broadcast(sync: true);
+  int plays = 0;
+  int loads = 0;
+  int seeks = 0;
+  int pauses = 0;
+  double currentVolume = 1;
+  Duration playhead = Duration.zero;
+
+  @override
+  bool playing = false;
+  @override
+  int? currentIndex;
+  @override
+  ProcessingState processingState = ProcessingState.idle;
+  @override
+  List<AudioSource> audioSources = [];
+  @override
+  AudioSource? get audioSource => audioSources.firstOrNull;
+  @override
+  Duration get position => playhead;
+  @override
+  Stream<PlayerState> get playerStateStream => _state.stream;
+  @override
+  Stream<int?> get currentIndexStream => _index.stream;
+  @override
+  Stream<PlayerException> get errorStream => const Stream.empty();
+  @override
+  Stream<ProcessingState> get processingStateStream => const Stream.empty();
+
+  @override
+  Future<Duration?> setAudioSources(
+    List<AudioSource> audioSources, {
+    bool preload = true,
+    int? initialIndex,
+    Duration? initialPosition,
+    ShuffleOrder? shuffleOrder,
+  }) async {
+    loads++;
+    this.audioSources = audioSources;
+    currentIndex = initialIndex;
+    playhead = initialPosition ?? Duration.zero;
+    processingState = ProcessingState.ready;
+    _index.add(currentIndex);
+    return const Duration(minutes: 2);
+  }
+
+  @override
+  Future<void> setLoopMode(LoopMode mode) async {}
+
+  @override
+  Future<void> setShuffleModeEnabled(bool enabled) async {}
+
+  @override
+  Future<void> setVolume(double volume) async {
+    currentVolume = volume;
+  }
+
+  @override
+  Future<void> play() async {
+    plays++;
+    playing = true;
+    _state.add(PlayerState(true, processingState));
+  }
+
+  @override
+  Future<void> pause() async {
+    pauses++;
+    playing = false;
+    _state.add(PlayerState(false, processingState));
+  }
+
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    seeks++;
+    if (position != null) playhead = position;
+    if (index != null) currentIndex = index;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
