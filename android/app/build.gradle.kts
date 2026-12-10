@@ -11,10 +11,19 @@ val keystoreProperties = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
+// F-Droid keeps the established system TTS and does not depend on a prebuilt ORT binary.
+val includeAdaNeuralVoice = providers.gradleProperty("agyshaNeuralVoice").orNull != "false"
+
 android {
     namespace = "com.wetcorp.agysha"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
+
+    sourceSets.named("main") {
+        val flavor = if (includeAdaNeuralVoice) "neuralVoice" else "systemVoiceOnly"
+        kotlin.directories += "src/$flavor/kotlin"
+        if (includeAdaNeuralVoice) assets.srcDir("src/neuralVoice/assets")
+    }
 
     compileOptions {
         isCoreLibraryDesugaringEnabled = true
@@ -105,6 +114,9 @@ kotlin {
 }
 
 dependencies {
+    if (includeAdaNeuralVoice) {
+        implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
+    }
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 

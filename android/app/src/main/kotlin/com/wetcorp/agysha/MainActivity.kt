@@ -48,6 +48,7 @@ import flutter.overlay.window.flutter_overlay_window.OverlayService
 import java.security.MessageDigest
 import java.io.File
 import java.io.FileOutputStream
+import com.wetcorp.agysha.voice.AndroidAdaVoice
 
 class MainActivity : AudioServiceActivity() {
     private val CHANNEL = "com.wetcorp.agysha/alarm_payload"
@@ -90,6 +91,8 @@ class MainActivity : AudioServiceActivity() {
     private var nextTtsId = 0L
     private var activeTtsId: String? = null
     private val adaPlayback by lazy { AdaCallPlayback(cacheDir) }
+    private val adaVoiceADelegate = lazy { AndroidAdaVoice(applicationContext, adaPlayback) }
+    private val adaVoiceA by adaVoiceADelegate
     private var pendingTtsFallback: String? = null
 
     // Тап по пузырю Ады поднимает Agysha с меткой в intent'е. Метка живёт
@@ -563,7 +566,19 @@ class MainActivity : AudioServiceActivity() {
                         call.argument<Number>("rate")?.toFloat() ?: 0.98f,
                     ),
                 )
+                "voiceAPackStatus" -> result.success(
+                    if (!adaVoiceA.supported) "unsupported"
+                    else if (adaVoiceA.downloaded) "installed"
+                    else "available",
+                )
+                "installVoiceAPack" -> {
+                    if (!adaVoiceA.installOnExplicitTap { result.success(it) }) result.success(false)
+                }
+                "removeVoiceAPack" -> {
+                    if (!adaVoiceA.remove { result.success(it) }) result.success(false)
+                }
                 "stopSpeaking" -> {
+                    if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
                     pendingTtsText = null
                     activeTtsId = null
                     pendingTtsFallback = null
@@ -994,8 +1009,13 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun prepareTts(language: String) {
+        if (isRussianTts(language)) adaVoiceA.prepare()
+        // The installed system engine remains a warm local fallback.
         ensureTts(language)
     }
+
+    private fun isRussianTts(language: String): Boolean =
+        language.lowercase(Locale.ROOT).replace('_', '-').substringBefore('-') == "ru"
 
     private fun ensureTts(language: String) {
         pendingTtsLanguage = language
@@ -1052,8 +1072,11 @@ class MainActivity : AudioServiceActivity() {
                 } else {
                     ttsReady = false
                     ttsFailed = true
+                    // A failed warm-up means nothing to an active neural utterance.
+                    // Only settle a reply that was waiting for this system engine.
+                    val waitingSystemReply = pendingTtsText != null
                     pendingTtsText = null
-                    runOnUiThread {
+                    if (waitingSystemReply) {
                         ttsChannel?.invokeMethod("onTtsError", null)
                     }
                 }
@@ -1063,7 +1086,45 @@ class MainActivity : AudioServiceActivity() {
 
     private fun speakTts(text: String, language: String, rate: Float): Boolean {
         if (text.isBlank()) return false
+        if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
+        pendingTtsText = null
+        activeTtsId = null
+        pendingTtsFallback = null
+        runCatching { tts?.stop() }
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
+        if (isRussianTts(language) && adaVoiceA.downloaded) {
+            val id = "ada_local_${++nextTtsId}"
+            activeTtsId = id
+            var spoke = false
+            if (adaVoiceA.speak(
+                    text,
+                    onStarted = {
+                        if (activeTtsId == id) {
+                            spoke = true
+                            ttsChannel?.invokeMethod("onTtsStarted", null)
+                        }
+                    },
+                    onDone = { ok ->
+                        if (activeTtsId == id) {
+                            if (ok) completeTts(id, "onTtsDone", null)
+                            else if (spoke) completeTts(id, "onTtsError", null)
+                            else {
+                                // Unsupported text or invalid pack: never send text off-device.
+                                activeTtsId = null
+                                if (!speakSystemTts(text, language)) {
+                                    ttsChannel?.invokeMethod("onTtsError", null)
+                                }
+                            }
+                        }
+                    },
+                )
+            ) return true
+            activeTtsId = null
+        }
+        return speakSystemTts(text, language)
+    }
+
+    private fun speakSystemTts(text: String, language: String): Boolean {
         ensureTts(language)
         if (ttsFailed) return false
         if (!ttsReady) {
@@ -2302,6 +2363,7 @@ class MainActivity : AudioServiceActivity() {
         try {
             activeTtsId = null
             pendingTtsFallback = null
+            if (adaVoiceADelegate.isInitialized()) adaVoiceA.close()
             adaPlayback.clear()
             tts?.stop()
             tts?.shutdown()

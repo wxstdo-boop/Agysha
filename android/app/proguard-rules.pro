@@ -98,3 +98,6 @@
 # Kotlin-лямбды, анонимные классы плагинов).
 -keepattributes InnerClasses
 -keepattributes EnclosingMethod
+
+# ONNX Runtime native library resolves Java bindings by their exact JNI names.
+-keep class ai.onnxruntime.** { *; }

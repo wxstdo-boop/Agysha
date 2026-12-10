@@ -94,6 +94,10 @@ class PressScale extends StatefulWidget {
   /// Purely visual; actions still run when they receive the pointer.
   final double minTapProgress;
 
+  /// Keep key feedback active until every overlapping contact has lifted.
+  /// Does not coalesce the child’s pointer events or affect its hit region.
+  final bool trackOverlappingPointers;
+
   const PressScale({
     super.key,
     required this.child,
@@ -115,6 +119,7 @@ class PressScale extends StatefulWidget {
     this.maxPressDuration,
     this.repeatGuard = const Duration(milliseconds: 150),
     this.minTapProgress = 0,
+    this.trackOverlappingPointers = false,
   }) : assert(minTapProgress >= 0 && minTapProgress <= 1);
 
   @override
@@ -198,6 +203,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// если по какой-то причине нажатие осталось висеть без пальца, первый
   /// же кадр перестройки мягко его снимет.
   bool _pointerDown = false;
+  final Set<int> _keyPointers = <int>{};
 
   /// Самолечение уже запланировано (чтобы не плодить post-frame колбэки).
   bool _selfHealScheduled = false;
@@ -317,6 +323,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   void didUpdateWidget(covariant PressScale oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!widget.enabled) {
+      _keyPointers.clear();
       // Жест забрал палец (прокрутка, перетаскивание таблетки разделов):
       // отдачу и наклон снимаем сразу. Раньше здесь оставались следы
       // нажатия — и при удержании таблетки её красноватый фон иногда
@@ -488,6 +495,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   void _down(PointerDownEvent e) {
     if (!mounted || !widget.enabled) return;
     if (SwipeToDeleteScope.of(context)) return;
+    if (widget.trackOverlappingPointers) _keyPointers.add(e.pointer);
     final released = _lastReleaseAt;
     if (released != null &&
         widget.repeatGuard > Duration.zero &&
@@ -524,6 +532,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       // карточки `_ctrl.value` ещё ноль, а подложка уже набирает ход.
       if (!mounted) return;
       _pointerDown = false;
+      _keyPointers.clear();
       _stopTiltFollow();
       _tiltFade.reverse();
       _releaseFeedback();
@@ -558,7 +567,13 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // без инвалидации и пересборки дерева виджетов карточки на каждый пиксель движения!
   }
 
-  void _up(PointerUpEvent _) {
+  bool _releasedLastPointer(PointerEvent e) {
+    if (!widget.trackOverlappingPointers) return true;
+    return _keyPointers.remove(e.pointer) && _keyPointers.isEmpty;
+  }
+
+  void _up(PointerUpEvent e) {
+    if (!_releasedLastPointer(e)) return;
     final completePulse =
         mounted &&
         widget.minTapProgress > 0 &&
@@ -600,7 +615,8 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     }
   }
 
-  void _cancel(PointerCancelEvent _) {
+  void _cancel(PointerCancelEvent e) {
+    if (!_releasedLastPointer(e)) return;
     _stuckGuard?.cancel();
     _lastReleaseAt = DateTime.now();
     _downPos = null;

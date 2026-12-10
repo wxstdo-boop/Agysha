@@ -1,0 +1,11 @@
+Agysha voice A uses the local female F preset of tiny-voca-ru 0.2.3.
+Evgeniy Chetvertkov, tiny-voca-ru (Apache-2.0 code/model):
+https://huggingface.co/egnch/tiny-voca-ru/tree/406538817cc365e55b6571c12b81ca74e4cb878c
+Based on tiny-voca by Muhammed Nazeem. See upstream LICENSE and NOTICE.
+Stress data and ONNX accent model from ruaccent by Denis Petrov (MIT):
+https://github.com/Den4ikAI/ruaccent — see LICENSE-ruaccent.
+Training dataset: https://huggingface.co/datasets/egnch/tiny-voca-ru-dataset
+by Evgeniy Chetvertkov (Creative Commons Attribution 4.0).
+ONNX Runtime 1.23.2 © Microsoft and contributors, MIT.
+https://github.com/microsoft/onnxruntime/tree/v1.23.2
+The Russian frontend code is adapted to Kotlin for Agysha.

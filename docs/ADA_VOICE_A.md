@@ -1,0 +1,41 @@
+# Ada’s offline Russian voice A
+
+In the Android GitHub APK: **Settings → Ada → Download voice A**.
+This is the single local female F voice, not another voice-selection menu.
+The model is downloaded once, only when that button is tapped (about 23.5 MB
+from the author's official hosting and PyPI). **Remove voice pack** frees the
+model storage and restores the installed Android system voice immediately
+for new turns. If the pack is absent, invalid, unable to start, or the reply
+contains unsupported input, Ada uses the existing offline system TTS.
+The F-Droid build intentionally uses system TTS only; there is no download
+option or prebuilt neural runtime in that build.
+
+This feature covers synthesis, not speech recognition or access to the
+conversation provider. It does not send reply text, microphone audio,
+account credentials, or device identifiers to a voice service. Model
+files are pinned by revision, hard size limit, and SHA-256, with allowlisted
+HTTPS redirects only. The runtime keeps the installed pack in app-private,
+non-backed-up storage, and renders audio into the same anonymous, unlinked
+descriptor used by Ada's call player. Closing a call invalidates pending
+audio and an explicit interrupt keeps the call fade behavior.
+
+The F preset is from [Tiny Voca RU](https://huggingface.co/egnch/tiny-voca-ru)
+(Evgeniy Chetvertkov, Apache-2.0), based on tiny-voca by Muhammed Nazeem.
+The frontend uses [RUAccent](https://github.com/Den4ikAI/ruaccent) data
+and the stress classifier (MIT). [Training dataset](https://huggingface.co/datasets/egnch/tiny-voca-ru-dataset):
+CC BY 4.0. All model and runtime notices are in the GitHub APK assets
+under `voice_a/`.
+
+## Release/device checks
+
+- Install explicitly, disconnect internet, call Ada about a simple subject,
+  and interrupt mid-phrase. No package download should occur at startup.
+- Check settings after reinstall/upgrade, removal, a corrupt pack, and
+  a network interruption. Locked-screen and background audio policy stays
+  with the call session.
+- Listen on a real phone for pronunciation and delay. The Android assembly
+  must preserve ONNX Runtime JNI names. The full runtime adds roughly 7 MB
+  of compressed ARM64 native code; model files are never bundled in the APK.
+- The lite Russian frontend reads supported digital clock values and the
+  Agysha name locally. Other unsupported number/Latin forms safely fall
+  back to the device's offline system voice.
