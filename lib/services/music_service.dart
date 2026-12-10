@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
@@ -35,7 +36,21 @@ enum QueueMode { repeat, order, shuffle }
 /// Старт и пауза — с плавным нарастанием/затуханием громкости: трек
 /// «вплывает», а не бьёт по ушам с первого такта, и так же мягко уходит.
 class MusicService extends ChangeNotifier {
-  MusicService._() {
+  MusicService._({
+    AudioPlayer? player,
+    ValueListenable<bool>? callAudioForTesting,
+    Stream<AudioInterruptionEvent>? focusEventsForTesting,
+    Stream<void>? noisyEventsForTesting,
+  }) {
+    final android = !kIsWeb && Platform.isAndroid;
+    _player =
+        player ??
+        AudioPlayer(
+          // Android interruptions and Ada's mixer must not independently write
+          // volume or play/pause. The player still requests audio focus normally.
+          handleInterruptions: !android,
+          audioPipeline: AudioPipeline(androidAudioEffects: [_loudness]),
+        );
     _player.playerStateStream.listen((state) {
       // «Повтор одного» теперь держит сам плеер (LoopMode.one): раньше в
       // этом режиме loop был выключен, а трек заводился вручную по событию
@@ -73,6 +88,7 @@ class MusicService extends ChangeNotifier {
     });
     _player.errorStream.listen((_) {
       _playGen++;
+      _focusResume = null;
       _starting = false;
       _playing = false;
       notifyListeners();
@@ -90,20 +106,41 @@ class MusicService extends ChangeNotifier {
           _starting) {
         return;
       }
+      _focusResume = null;
       _path = null;
       _playlist = const [];
       _sourceSig = '';
       _pendingQueueRefresh = false;
       notifyListeners();
     });
-    final callAudio = AdaVoiceService.instance.callAudioEngaged;
-    _callMix.setDucked(callAudio.value, immediate: true);
-    callAudio.addListener(() => _callMix.setDucked(callAudio.value));
+    _callAudio =
+        callAudioForTesting ?? AdaVoiceService.instance.callAudioEngaged;
+    _syncMusicDuck(immediate: true);
+    _callAudio.addListener(_syncMusicDuck);
+    if (focusEventsForTesting != null && noisyEventsForTesting != null) {
+      focusEventsForTesting.listen(_onAudioInterruption);
+      noisyEventsForTesting.listen((_) => _interruptPlayback(resume: false));
+    } else if (android) {
+      unawaited(_bindAndroidFocus());
+    }
     unawaited(_applyLoudnessBoost());
   }
 
   static final MusicService _instance = MusicService._();
   factory MusicService() => _instance;
+
+  @visibleForTesting
+  factory MusicService.withPlaybackForTesting({
+    required AudioPlayer player,
+    required ValueListenable<bool> callAudio,
+    required Stream<AudioInterruptionEvent> focusEvents,
+    required Stream<void> noisyEvents,
+  }) => MusicService._(
+    player: player,
+    callAudioForTesting: callAudio,
+    focusEventsForTesting: focusEvents,
+    noisyEventsForTesting: noisyEvents,
+  );
 
   /// Длительность фейда громкости при старте.
   static const Duration _fadeIn = Duration(milliseconds: 700);
@@ -119,9 +156,10 @@ class MusicService extends ChangeNotifier {
   /// на тихом материале, не трогая системную громкость.
   final AndroidLoudnessEnhancer _loudness = AndroidLoudnessEnhancer();
 
-  late final AudioPlayer _player = AudioPlayer(
-    audioPipeline: AudioPipeline(androidAudioEffects: [_loudness]),
-  );
+  late final AudioPlayer _player;
+  late final ValueListenable<bool> _callAudio;
+  bool _systemDucked = false;
+  ({String path, int generation, Future<void> pause})? _focusResume;
 
   bool _playing = false;
 
@@ -181,6 +219,98 @@ class MusicService extends ChangeNotifier {
   // untouched. Compose this with track fades so neither state cancels the other.
   Future<void> _writeMusicVolume() => _player.setVolume(_callMix.mix(_level));
 
+  void _syncMusicDuck({bool immediate = false}) {
+    _callMix.setDucked(_callAudio.value || _systemDucked, immediate: immediate);
+  }
+
+  Future<void> _bindAndroidFocus() async {
+    try {
+      final audio = await AudioSession.instance;
+      audio.interruptionEventStream.listen(_onAudioInterruption);
+      audio.becomingNoisyEventStream.listen(
+        (_) => _interruptPlayback(resume: false),
+      );
+    } catch (_) {
+      // The audio engine still owns activation on devices without the bridge.
+    }
+  }
+
+  void _onAudioInterruption(AudioInterruptionEvent event) {
+    switch (event.type) {
+      case AudioInterruptionType.duck:
+        // Never call setVolume independently from the per-track/Ada mixer;
+        // ending an OS duck must not double the volume inside the call.
+        _systemDucked = event.begin;
+        _syncMusicDuck();
+        // On Android both kinds of end event are AUDIOFOCUS_GAIN. A
+        // transient pause may have changed into a duck before focus returned.
+        if (!event.begin) unawaited(_resumeAfterFocus());
+      case AudioInterruptionType.pause:
+        if (event.begin) {
+          _systemDucked = false;
+          _syncMusicDuck();
+          _interruptPlayback(resume: true);
+        } else {
+          unawaited(_resumeAfterFocus());
+        }
+      case AudioInterruptionType.unknown:
+        if (event.begin) _interruptPlayback(resume: false);
+    }
+  }
+
+  void _interruptPlayback({required bool resume}) {
+    if (!resume) {
+      _focusResume = null;
+      _systemDucked = false;
+      _syncMusicDuck();
+    }
+    final path = _path;
+    if (path == null || (!_playing && !_starting)) return;
+
+    _cancelMusicFade();
+    _starting = false;
+    _playing = false;
+    final generation = ++_playGen;
+    final pause = _player.pause().catchError((Object _) {});
+    _focusResume = resume
+        ? (path: path, generation: generation, pause: pause)
+        : null;
+    notifyListeners();
+  }
+
+  Future<void> _resumeAfterFocus() async {
+    final interrupted = _focusResume;
+    if (interrupted == null) return;
+    await interrupted.pause;
+    if (_focusResume != interrupted) return;
+    _focusResume = null;
+    if (_path != interrupted.path ||
+        interrupted.generation != _playGen ||
+        _player.audioSource == null ||
+        _player.processingState == ProcessingState.completed) {
+      return;
+    }
+    _starting = true;
+    final generation = ++_playGen;
+    try {
+      await _writeMusicVolume();
+      if (generation != _playGen) return;
+      unawaited(_player.play().catchError((Object _) {}));
+      await _ramp(_level, 1, over: _fadeIn);
+    } catch (_) {
+      // A platform volume/playback error must not strand the resume ticket.
+    } finally {
+      if (generation == _playGen) {
+        _starting = false;
+        final playing = _player.playing;
+        if (_playing != playing) {
+          _playing = playing;
+          notifyListeners();
+        }
+      }
+    }
+  }
+
   /// Играет ли музыка прямо сейчас.
   bool get playing => _playing;
 
@@ -227,7 +357,7 @@ class MusicService extends ChangeNotifier {
     // пересоздаёт очередь) — именно это читалось как «при поиске трека
     // играющий заедает». Пока музыка звучит, откладываем: очередь
     // обновится в паузе, в конце трека или при следующем запуске.
-    if (_playing) {
+    if (_playing || _focusResume != null) {
       _pendingQueueRefresh = true;
       return;
     }
@@ -280,7 +410,7 @@ class MusicService extends ChangeNotifier {
       // это и читалось как «при поиске трека играющий заедает». Удаления
       // выше уже применены (звук они не трогают), а новый трек встанет в
       // очередь на следующем запуске или после паузы.
-      if (_playing) return;
+      if (_playing || _focusResume != null) return;
       final present = <String>{
         for (final child in children) ?_sourcePath(child),
       };
@@ -314,7 +444,7 @@ class MusicService extends ChangeNotifier {
   Future<void> _refreshQueueTags() async {
     if (_reloading) return;
     // На ходу источник не пересобираем: пока звук идёт, работа ждёт.
-    if (_playing) {
+    if (_playing || _focusResume != null) {
       _pendingQueueRefresh = true;
       return;
     }
@@ -352,6 +482,7 @@ class MusicService extends ChangeNotifier {
   /// нет или воспроизведение не удалось — вызывающий показывает ошибку.
   Future<bool> play(String path) async {
     if (isMissing(path)) return false;
+    _focusResume = null;
     final gen = ++_playGen;
     // Состояние и иконка меняются СРАЗУ, фейд идёт следом — тап по «плей»
     // отзывается мгновенно, а не через полсекунды.
@@ -414,6 +545,7 @@ class MusicService extends ChangeNotifier {
     }
     // Тот же трек, но на паузе — продолжаем с места, без перезагрузки.
     if (!_playing && _path == path && _player.audioSource != null) {
+      _focusResume = null;
       final gen = ++_playGen;
       _playing = true;
       _starting = true;
@@ -441,6 +573,7 @@ class MusicService extends ChangeNotifier {
   /// Пауза без потери позиции: громкость мягко уходит в ноль, и только потом
   /// плеер встаёт на паузу. Повторный [toggle] продолжит с того же места.
   Future<void> pause() async {
+    _focusResume = null;
     // Отменяем запоздавший запуск: если источник ещё грузился, `play()`
     // увидит чужое поколение и не начнёт трек после паузы.
     _playGen++;
@@ -476,6 +609,7 @@ class MusicService extends ChangeNotifier {
   /// раньше затухание мог перебить тап по «плей» или гибель процесса, и
   /// уведомление оставалось висеть уже без трека.
   Future<void> stop({bool fade = true}) async {
+    _focusResume = null;
     _playGen++;
     _starting = false;
     _playing = false;
@@ -561,6 +695,7 @@ class MusicService extends ChangeNotifier {
 
   /// Перейти к треку [index] с начала, не теряя фейда громкости.
   Future<void> _jumpTo(int index) async {
+    _focusResume = null;
     try {
       await _player.seek(Duration.zero, index: index);
       _level = 0;
@@ -676,15 +811,19 @@ class MusicService extends ChangeNotifier {
   /// вызывающий сверял поколение, снятое ДО вызова, и после любого фейда
   /// оно гарантированно отличалось, из-за чего пауза не доходила до плеера:
   /// звук гас, а трек продолжал играть, и уведомление оставалось «играющим».
-  Future<bool> _ramp(double from, double to, {required Duration over}) async {
+  void _cancelMusicFade() {
     _fadeTimer?.cancel();
-    // Отменённый фейд обязан ответить `false`: иначе его `await` висит
-    // вечно. Так `play()` не застревает на середине и `_starting`
-    // сбрасывается — пауза остаётся доступной.
+    _fadeTimer = null;
     final previous = _fadeDone;
     if (previous != null && !previous.isCompleted) previous.complete(false);
     _fadeDone = null;
-    final gen = ++_rampGen;
+    _rampGen++;
+  }
+
+  Future<bool> _ramp(double from, double to, {required Duration over}) async {
+    // A cancelled fade must finish its Future, including on focus loss.
+    _cancelMusicFade();
+    final gen = _rampGen;
     final start = from.clamp(0.0, 1.0);
     final target = to.clamp(0.0, 1.0);
     if (MotionPrefs.shouldReduceMotion || over.inMilliseconds <= 0) {
