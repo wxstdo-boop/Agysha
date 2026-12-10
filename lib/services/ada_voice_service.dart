@@ -16,7 +16,6 @@ final _spokenListMarker = RegExp(
   r'^\s*(?:#{1,6}\s+|[-*•]\s+)',
   multiLine: true,
 );
-final _spokenHardBreak = RegExp(r'\s*\n\s*');
 final _spokenSpaces = RegExp(r'\s+');
 final _spokenPunctuationSpacing = RegExp(r' +([,.;:!?…])');
 final _spokenHasContent = RegExp(r'[\p{L}\p{N}]', unicode: true);
