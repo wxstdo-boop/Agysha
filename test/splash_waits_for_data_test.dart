@@ -21,16 +21,30 @@ void main() {
       ),
     );
     await tester.pump();
+    final logo = find.descendant(
+      of: find.byKey(const ValueKey('splash_logo_blend')),
+      matching: find.byType(Opacity),
+    );
+    double logoOpacity() => tester.widget<Opacity>(logo).opacity;
+    expect(logoOpacity(), 0);
+    await tester.pump(const Duration(milliseconds: 440));
+    expect(logoOpacity(), inExclusiveRange(0, 0.3));
 
     // Старое поведение: к этому моменту логотип уже погас и сплэш ушёл.
-    await tester.pump(const Duration(milliseconds: 2200));
+    await tester.pump(const Duration(milliseconds: 1760));
     expect(done, 0, reason: 'данные ещё не готовы — сплэш не должен уходить');
+    expect(logoOpacity(), 1, reason: 'сам логотип остаётся видимым');
 
     ready.complete();
-    // Первый кадр запускает тикер растворения (его время старта — этот
-    // кадр), второй уже отсчитывает длительность.
+    // Первый кадр обрабатывает Future, следующий запускает тикер.
+    // Только потом двигаем часы внутри уже видимой анимации.
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(logoOpacity(), inExclusiveRange(0, 1));
+    expect(done, 0);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(logoOpacity(), 0);
     await tester.pump(const Duration(milliseconds: 800));
     expect(done, 1, reason: 'данные пришли — сплэш уходит');
   });

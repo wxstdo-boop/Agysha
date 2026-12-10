@@ -1129,31 +1129,37 @@ class _AdaCallRecordState extends State<_AdaCallRecord> {
       duration: const Duration(milliseconds: 145),
       releaseDuration: const Duration(milliseconds: 290),
       releaseCurve: Curves.easeInOutCubic,
-      child: IconButton(
-        key: ValueKey('ada_call_feedback_$rating'),
-        tooltip: Translations.t(label, context),
-        onPressed: () => unawaited(_rate(rating)),
-        isSelected: _rating == rating,
-        style: ButtonStyle(
-          overlayColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.pressed)) {
-              return tint.withValues(alpha: 0.045);
-            }
-            if (states.contains(WidgetState.focused)) {
-              return tint.withValues(alpha: 0.08);
-            }
-            if (states.contains(WidgetState.hovered)) {
-              return tint.withValues(alpha: 0.035);
-            }
-            return null;
-          }),
-        ),
-        icon: AnimatedSwitcher(
-          duration: motion ? const Duration(milliseconds: 220) : Duration.zero,
-          child: Icon(
-            _rating == rating ? selectedIcon : icon,
-            key: ValueKey(_rating == rating),
-            size: 20,
+      child: MergeSemantics(
+        child: Semantics(
+          label: Translations.t(label, context),
+          child: IconButton(
+            key: ValueKey('ada_call_feedback_$rating'),
+            onPressed: () => unawaited(_rate(rating)),
+            isSelected: _rating == rating,
+            style: ButtonStyle(
+              overlayColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.pressed)) {
+                  return tint.withValues(alpha: 0.045);
+                }
+                if (states.contains(WidgetState.focused)) {
+                  return tint.withValues(alpha: 0.08);
+                }
+                if (states.contains(WidgetState.hovered)) {
+                  return tint.withValues(alpha: 0.035);
+                }
+                return null;
+              }),
+            ),
+            icon: AnimatedSwitcher(
+              duration: motion
+                  ? const Duration(milliseconds: 220)
+                  : Duration.zero,
+              child: Icon(
+                _rating == rating ? selectedIcon : icon,
+                key: ValueKey(_rating == rating),
+                size: 20,
+              ),
+            ),
           ),
         ),
       ),

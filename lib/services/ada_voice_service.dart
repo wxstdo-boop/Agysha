@@ -11,6 +11,7 @@ enum AdaSpeechEventType {
   finalResult,
   end,
   error,
+  ttsStarted,
   ttsDone,
   ttsError,
 }
@@ -127,10 +128,13 @@ class AdaVoiceService {
     }
   }
 
-  Future<void> stopSpeaking() async {
+  Future<void> stopSpeaking({bool gentle = false}) async {
     if (!supported) return;
     try {
-      await _ttsChannel.invokeMethod<void>('stopSpeaking');
+      await _ttsChannel.invokeMethod<void>(
+        'stopSpeaking',
+        gentle ? {'gentle': true} : null,
+      );
     } catch (_) {}
   }
 
@@ -162,7 +166,9 @@ class AdaVoiceService {
   }
 
   Future<void> _onTtsCall(MethodCall call) async {
-    if (call.method == 'onTtsDone') {
+    if (call.method == 'onTtsStarted') {
+      _events.add(const AdaSpeechEvent(AdaSpeechEventType.ttsStarted));
+    } else if (call.method == 'onTtsDone') {
       _events.add(const AdaSpeechEvent(AdaSpeechEventType.ttsDone));
     } else if (call.method == 'onTtsError') {
       _events.add(const AdaSpeechEvent(AdaSpeechEventType.ttsError));

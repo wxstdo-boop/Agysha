@@ -86,6 +86,8 @@ class MainActivity : AudioServiceActivity() {
     private var ttsRate = 0.98f
     private var nextTtsId = 0L
     private var activeTtsId: String? = null
+    private val adaPlayback by lazy { AdaCallPlayback(cacheDir) }
+    private var pendingTtsFallback: String? = null
 
     // Тап по пузырю Ады поднимает Agysha с меткой в intent'е. Метка живёт
     // до первого запроса из Dart: на холодном старте движок ещё не готов
@@ -558,8 +560,14 @@ class MainActivity : AudioServiceActivity() {
                 "stopSpeaking" -> {
                     pendingTtsText = null
                     activeTtsId = null
+                    pendingTtsFallback = null
                     tts?.stop()
-                    result.success(null)
+                    if (call.argument<Boolean>("gentle") == true) {
+                        adaPlayback.interrupt { result.success(null) }
+                    } else {
+                        adaPlayback.clear()
+                        result.success(null)
+                    }
                 }
                 else -> result.notImplemented()
             }
@@ -995,12 +1003,20 @@ class MainActivity : AudioServiceActivity() {
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build(),
                     )
-                    tts?.setPitch(1.04f)
+                    tts?.setPitch(1.01f)
                     tts?.setSpeechRate(0.98f)
                 } catch (_: Throwable) {}
                 tts?.setOnUtteranceProgressListener(
                     object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {}
+                        override fun onStart(utteranceId: String?) {
+                            runOnUiThread {
+                                if (utteranceId != null && activeTtsId == utteranceId &&
+                                    pendingTtsFallback == null
+                                ) {
+                                    ttsChannel?.invokeMethod("onTtsStarted", null)
+                                }
+                            }
+                        }
 
                         override fun onDone(utteranceId: String?) {
                             finishTts(utteranceId, "onTtsDone", null)
@@ -1052,21 +1068,75 @@ class MainActivity : AudioServiceActivity() {
 
     private fun finishTts(utteranceId: String?, method: String, payload: Int?) {
         runOnUiThread {
-            // A stopped or queued-out answer cannot restart the microphone
-            // during an unrelated answer in this or the next call.
-            if (utteranceId != null && activeTtsId == utteranceId) {
-                activeTtsId = null
-                ttsChannel?.invokeMethod(method, payload)
+            if (utteranceId == null || activeTtsId != utteranceId) return@runOnUiThread
+            val fallback = pendingTtsFallback
+            if (fallback == null) {
+                completeTts(utteranceId, method, payload)
+            } else if (method == "onTtsDone") {
+                val started = adaPlayback.play(
+                    onStarted = {
+                        if (activeTtsId == utteranceId) {
+                            ttsChannel?.invokeMethod("onTtsStarted", null)
+                        }
+                    },
+                    onComplete = { success ->
+                        if (activeTtsId == utteranceId) {
+                            if (success) completeTts(utteranceId, "onTtsDone", null)
+                            else tryDirectTts(fallback)
+                        }
+                    },
+                )
+                if (!started) tryDirectTts(fallback)
+            } else {
+                tryDirectTts(fallback)
             }
         }
     }
 
-    private fun doTtsSpeak(text: String): Boolean {
+    private fun completeTts(id: String, method: String, payload: Int?) {
+        if (activeTtsId != id) return
+        activeTtsId = null
+        pendingTtsFallback = null
+        adaPlayback.clear()
+        ttsChannel?.invokeMethod(method, payload)
+    }
+
+    private fun tryDirectTts(text: String) {
+        pendingTtsFallback = null
+        adaPlayback.clear()
+        if (!doTtsSpeak(text, useEnvelope = false)) {
+            ttsChannel?.invokeMethod("onTtsError", null)
+        }
+    }
+
+    private fun doTtsSpeak(text: String, useEnvelope: Boolean = true): Boolean {
         val engine = tts ?: return false
+        val voice = try { engine.voice } catch (_: Exception) { null } ?: return false
+        if (voice.locale.language != pendingTtsLanguage.lowercase(Locale.ROOT).take(2) ||
+            voice.isNetworkConnectionRequired ||
+            TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in voice.features.orEmpty()
+        ) return false
         val id = "ada_${++nextTtsId}"
         activeTtsId = id
+        pendingTtsFallback = null
+        adaPlayback.clear()
         val accepted = try {
             engine.setSpeechRate(ttsRate)
+            if (useEnvelope && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val queued = try {
+                    val wave = adaPlayback.prepareWave()
+                    pendingTtsFallback = text
+                    engine.synthesizeToFile(text, Bundle(), wave, id) == TextToSpeech.SUCCESS
+                } catch (_: Exception) {
+                    false
+                }
+                if (queued) return true
+                pendingTtsFallback = null
+                adaPlayback.clear()
+                // If synthesizeToFile failed immediately, use a fresh id so a
+                // late error from it cannot end the replacement utterance.
+                return doTtsSpeak(text, useEnvelope = false)
+            }
             engine.speak(
                 text,
                 TextToSpeech.QUEUE_FLUSH,
@@ -1089,41 +1159,41 @@ class MainActivity : AudioServiceActivity() {
         }
         val engine = tts ?: return
         try {
-            val current = engine.voice
-            if (current != null &&
-                current.locale.language == locale.language &&
-                (locale.country.isEmpty() || locale.country == current.locale.country) &&
-                !current.isNetworkConnectionRequired &&
-                current.quality >= android.speech.tts.Voice.QUALITY_HIGH &&
-                TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in current.features.orEmpty()
-            ) {
-                return
-            }
-            // Prefer a better local voice already installed on the phone.
-            // Do not download voices or opt the user into a cloud TTS service.
-            if (engine.setLanguage(locale) < TextToSpeech.LANG_AVAILABLE) return
-            val defaultVoice = engine.voice
-            val bestLocal = engine.voices.orEmpty()
-                .filter {
-                    it.locale.language == locale.language &&
-                        !it.isNetworkConnectionRequired &&
-                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+            // Android has no public Voice.gender field. Match an explicit
+            // engine label only, never infer gender from pitch or voice IDs.
+            fun feminine(voice: android.speech.tts.Voice): Boolean =
+                (listOf(voice.name) + voice.features.orEmpty()).any {
+                    it.lowercase(Locale.ROOT).split('-', '_', ' ', ':', '=')
+                        .any { token -> token == "female" || token == "woman" }
                 }
+            fun local(voice: android.speech.tts.Voice): Boolean =
+                voice.locale.language == locale.language &&
+                    !voice.isNetworkConnectionRequired &&
+                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty()
+
+            val current = engine.voice
+            if (current != null && local(current) && feminine(current) &&
+                (locale.country.isEmpty() || locale.country == current.locale.country) &&
+                current.quality >= android.speech.tts.Voice.QUALITY_HIGH
+            ) return
+
+            val bestLocal = (engine.voices.orEmpty() + listOfNotNull(current))
+                .filter(::local)
                 .maxWithOrNull(
                     compareBy<android.speech.tts.Voice>(
                         { locale.country.isNotEmpty() && it.locale.country == locale.country },
+                        { feminine(it) },
                         { it.quality },
+                        { it == current },
                         { -it.latency },
                     ),
                 )
-            if (bestLocal != null && (
-                    defaultVoice == null ||
-                        defaultVoice.isNetworkConnectionRequired ||
-                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in defaultVoice.features.orEmpty() ||
-                        bestLocal.quality > defaultVoice.quality
-                )
-            ) {
-                engine.setVoice(bestLocal)
+            if (bestLocal != null) {
+                if (bestLocal != current &&
+                    engine.setVoice(bestLocal) != TextToSpeech.SUCCESS
+                ) engine.setLanguage(locale)
+            } else {
+                engine.setLanguage(locale)
             }
         } catch (_: Throwable) {
             // OEM engines sometimes omit voice metadata; keep the engine's default.
@@ -2179,6 +2249,8 @@ class MainActivity : AudioServiceActivity() {
         destroySpeech()
         try {
             activeTtsId = null
+            pendingTtsFallback = null
+            adaPlayback.clear()
             tts?.stop()
             tts?.shutdown()
         } catch (_: Throwable) {}

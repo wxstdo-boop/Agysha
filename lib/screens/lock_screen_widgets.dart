@@ -1144,7 +1144,12 @@ class _KeyButton extends StatefulWidget {
   /// выглядят как одна и та же фигура.
   final double seed;
 
-  const _KeyButton({required this.child, required this.onTap, this.seed = 0});
+  const _KeyButton({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.seed = 0,
+  });
 
   @override
   State<_KeyButton> createState() => _KeyButtonState();
@@ -1326,6 +1331,9 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
       onPointerCancel: _cancel,
       child: RepaintBoundary(
         child: GestureDetector(
+          // The full keypad tile is tappable, including rounded transparent
+          // corners, even while the artwork still rebounds from a fast tap.
+          behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           // Уменьшение и 3D-наклон — одной матрицей: отдельный PressScale
           // внутри давал вдвое более слабый наклон, который на клавише

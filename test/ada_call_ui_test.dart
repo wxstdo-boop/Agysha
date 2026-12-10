@@ -352,7 +352,7 @@ void main() {
     expect(find.text('00:09'), findsOneWidget);
     expect(tester.getSize(elapsed).width, closeTo(timerWidth, 0.01));
 
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 210));
     expect(find.text('Соединяюсь…'), findsNothing);
     expect(find.text('00:00'), findsNothing);
     expect(tester.getRect(ring), initialRing);
@@ -381,12 +381,71 @@ void main() {
     expect(backdropDecoration(), isNot(previous));
     expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
     expect(find.byIcon(Icons.mic_off_rounded), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 210));
     expect(find.byIcon(Icons.mic_rounded), findsNothing);
     expect(tester.getRect(ring), initialRing);
     expect(tester.binding.transientCallbackCount, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'смена «думает» и «говорит» держит размеры и мягко гасит старое',
+    (tester) async {
+      final state = ValueNotifier(
+        const AdaCallUiState(active: true, status: AdaCallStatus.thinking),
+      );
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocaleProvider(
+            locale: const Locale('ru'),
+            child: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(1.7)),
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox(
+                    width: 280,
+                    child: AdaCallOverlay(
+                      state: state,
+                      onMute: () {},
+                      onEnd: () {},
+                      onRetry: () {},
+                      onInterrupt: () {},
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final slot = find.byKey(const ValueKey('ada_call_status_slot'));
+      final thinking = find.byKey(const ValueKey('ada_call_status_thinking'));
+      final speaking = find.byKey(const ValueKey('ada_call_status_speaking'));
+      final anchor = tester.getRect(slot);
+      double opacityOf(Finder text) => tester
+          .widget<FadeTransition>(
+            find
+                .ancestor(of: text, matching: find.byType(FadeTransition))
+                .first,
+          )
+          .opacity
+          .value;
+
+      expect(thinking, findsOneWidget);
+      state.value = state.value.copyWith(status: AdaCallStatus.speaking);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 140));
+      expect(opacityOf(thinking), inExclusiveRange(0, 1));
+      expect(opacityOf(speaking), inExclusiveRange(0, 1));
+      expect(tester.getRect(slot), anchor);
+      await tester.pump(const Duration(milliseconds: 190));
+      expect(thinking, findsNothing);
+      expect(opacityOf(speaking), 1.0);
+      expect(tester.getRect(slot), anchor);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('после отбоя кадр плавно гаснет, кнопки уже не активны', (
     tester,

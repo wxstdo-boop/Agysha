@@ -697,42 +697,10 @@ class _BootBackdrop extends StatelessWidget {
     // цвета подряд и читались как мигание.
     final brightness = View.of(context).platformDispatcher.platformBrightness;
     final dark = brightness == Brightness.dark;
-    return ColoredBox(
-      color: dark ? _dark : _light,
-      // Не «пустой экран»: пока инициализация читает настройки, человек
-      // видит тот же логотип, что и на сплэше. Раньше здесь был только
-      // цвет — на медленном старте это читалось как «зависло на пустом
-      // экране». Логотип статичный: никаких анимаций до первого кадра.
-      child: Center(
-        child: Container(
-          width: 88,
-          height: 88,
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(26),
-            border: Border.all(
-              color: BrandColors.blood.withValues(alpha: 0.85),
-              width: 2.4,
-            ),
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
-              color: Colors.white.withValues(alpha: dark ? 0.10 : 0.92),
-            ),
-            child: Image.asset(
-              'assets/agysha.png',
-              fit: BoxFit.contain,
-              filterQuality: FilterQuality.high,
-              gaplessPlayback: true,
-              cacheWidth: 256,
-              cacheHeight: 256,
-            ),
-          ),
-        ),
-      ),
-    );
+    // Do not show a second, static avatar before SplashScreen. On a
+    // dark device it reads as the black launcher flash and pops away
+    // when the real logo animation starts.
+    return ColoredBox(color: dark ? _dark : _light);
   }
 }
 

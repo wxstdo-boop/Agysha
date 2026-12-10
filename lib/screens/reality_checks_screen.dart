@@ -471,7 +471,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                         children: [
                           CardTitleActions(
                             leading: true,
-                            gap: 8,
+                            gap: 6,
                             crossAxisAlignment: CrossAxisAlignment.center,
                             title: AnimatedStrikeText(
                               text: sanitizeTextForWrap(check.question),

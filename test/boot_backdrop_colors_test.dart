@@ -167,6 +167,17 @@ void main() {
     );
   });
 
+  test('первый Flutter кадр не рисует вторую статичную аватарку', () {
+    final startup = File('lib/app_startup.dart').readAsStringSync();
+    final backdrop = startup
+        .split('class _BootBackdrop extends StatelessWidget')
+        .last
+        .split('class BootErrorView')
+        .first;
+    expect(backdrop, contains('ColoredBox(color: dark ? _dark : _light)'));
+    expect(backdrop, isNot(contains('Image.asset')));
+  });
+
   test('Android launcher label uses Agysha in every locale', () {
     const res = 'android/app/src/main/res';
     final names = Directory(res)

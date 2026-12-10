@@ -282,8 +282,8 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     if (mounted) setState(() {});
   }
 
-  String _statusLabel(BuildContext context, AdaCallUiState s) {
-    switch (s.status) {
+  String _statusLabel(BuildContext context, AdaCallStatus status) {
+    switch (status) {
       case AdaCallStatus.connecting:
         return Translations.t('adaCallConnecting', context, 'Соединяюсь…');
       case AdaCallStatus.listening:
@@ -541,30 +541,73 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   Widget _status(BuildContext context, AdaCallUiState s) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final style = theme.textTheme.titleLarge?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
+    final labels = {
+      for (final status in AdaCallStatus.values)
+        status: _statusLabel(context, status),
+    };
     // Keep the last spoken label while native recognition restarts. The
     // accessible label still reports the real state until the mic is ready.
     final displayed = s.resumingMic && s.status == AdaCallStatus.connecting
-        ? s.copyWith(status: AdaCallStatus.speaking)
-        : s;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 34),
-      child: Semantics(
-        liveRegion: true,
-        label: _statusLabel(context, s),
-        excludeSemantics: true,
-        child: _crossfade(
-          duration: _transitionDuration,
-          child: Text(
-            _statusLabel(context, displayed),
-            key: ValueKey('ada_call_status_${displayed.status.name}'),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: s.status == AdaCallStatus.error ? cs.error : cs.onSurface,
+        ? AdaCallStatus.speaking
+        : s.status;
+    final motion =
+        !MotionPrefs.shouldReduceMotion &&
+        !MediaQuery.disableAnimationsOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Reserve enough height even on a narrow device with large text.
+        // The two labels then fade in exactly the same slot instead of
+        // growing/shrinking the status or moving its neighbour mid-fade.
+        var height = 34.0;
+        final measure = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          locale: Localizations.maybeLocaleOf(context),
+        );
+        for (final label in labels.values) {
+          measure.text = TextSpan(text: label, style: style);
+          measure.layout(maxWidth: constraints.maxWidth);
+          if (measure.height > height) height = measure.height;
+        }
+        measure.dispose();
+        return SizedBox(
+          key: const ValueKey('ada_call_status_slot'),
+          width: double.infinity,
+          height: height,
+          child: Semantics(
+            liveRegion: true,
+            label: labels[s.status],
+            excludeSemantics: true,
+            child: AnimatedSwitcher(
+              duration: motion
+                  ? const Duration(milliseconds: 300)
+                  : Duration.zero,
+              switchInCurve: Curves.easeInOutSine,
+              switchOutCurve: Curves.easeInOutSine,
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (final old in previous) Center(key: old.key, child: old),
+                  if (current != null) Center(key: current.key, child: current),
+                ],
+              ),
+              child: Text(
+                labels[displayed]!,
+                key: ValueKey('ada_call_status_${displayed.name}'),
+                textAlign: TextAlign.center,
+                style: style?.copyWith(
+                  color: displayed == AdaCallStatus.error
+                      ? cs.error
+                      : cs.onSurface,
+                ),
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 

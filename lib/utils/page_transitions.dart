@@ -104,6 +104,22 @@ Route<T> lockRoute<T>(Widget page, {bool coverContent = false}) {
   );
 }
 
+/// Keep the outgoing PIN visible under the new splash until it fades in.
+Route<T> unlockSplashRoute<T>(Widget page) {
+  return PageRouteBuilder<T>(
+    settings: RouteSettings(name: page.runtimeType.toString()),
+    transitionDuration: _routeDuration(const Duration(milliseconds: 520)),
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (context, animation, secondaryAnimation) =>
+        PopScope(canPop: false, child: page),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+        FadeTransition(
+          opacity: animation.drive(CurveTween(curve: Curves.easeInOutSine)),
+          child: child,
+        ),
+  );
+}
+
 /// Общий фон заставки и PIN: при проявке цвет не меняется.
 BoxDecoration bootScreenDecoration(BuildContext context) {
   final theme = Theme.of(context);
@@ -190,29 +206,21 @@ Route<T> refreshEntryRoute<T>(Widget page, {required bool protected}) {
 Route<T> homeEntryRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
-    // 340 мс вместо 280: длиннее и мягче. Дом монтирует сразу 4 экрана, и
-    // на первом кадре после сплэша этот build неизбежен — растянутая
-    // проявка размазывает его по кадрам, поэтому переход не читается
-    // «толчком», а наплывает.
-    transitionDuration: _routeDuration(const Duration(milliseconds: 340)),
+    transitionDuration: _routeDuration(const Duration(milliseconds: 560)),
     reverseTransitionDuration: _routeDuration(
       const Duration(milliseconds: 220),
     ),
     pageBuilder: (context, animation, secondaryAnimation) => page,
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeInOutCubic,
-      );
-      // Непрозрачная подложка с первого кадра: сплэш уже погасил логотип,
-      // а `pushAndRemoveUntil` снёс его маршрут. Чистый `FadeTransition`
-      // показывал пустой навигатор 340 мс — после PIN это читалось как
-      // «вместо Home пустой экран». Цвет — поверхность темы; Home проявляется
-      // поверх него, поэтому фон не мигает.
-      return ColoredBox(
+      // Same gradient as the outgoing splash: no intermediate solid-color
+      // flash, and no movement or resampling of the Home content.
+      return DecoratedBox(
         key: const ValueKey('home_cover'),
-        color: Theme.of(context).colorScheme.surface,
-        child: FadeTransition(opacity: curved, child: child),
+        decoration: bootScreenDecoration(context),
+        child: FadeTransition(
+          opacity: animation.drive(CurveTween(curve: Curves.easeInOutSine)),
+          child: child,
+        ),
       );
     },
   );

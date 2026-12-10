@@ -12,6 +12,7 @@ import 'package:agysha/screens/tasks_screen.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/task_service.dart';
+import 'package:agysha/widgets/animated_strike_text.dart';
 import 'package:agysha/widgets/press_scale.dart';
 
 /// Активные задачи идут одним списком БЕЗ заголовка. Как только появляется
@@ -179,6 +180,33 @@ void main() {
     expect(find.text('Архивные'), findsNothing);
     expect(card('a1'), findsOneWidget);
     expect(card('a2'), findsOneWidget);
+  });
+
+  testWidgets('длинное название задачи не сдвигает карандаш вниз', (
+    tester,
+  ) async {
+    const title = 'Длинное название задачи без лишних пустых полей справа';
+    await seedAndPump(tester, [Task(id: 'layout', title: title, priority: -1)]);
+
+    final cardFinder = card('layout');
+    final titleRect = tester.getRect(
+      find.byWidgetPredicate((w) => w is AnimatedStrikeText && w.text == title),
+    );
+    final editRect = tester.getRect(
+      find.descendant(
+        of: cardFinder,
+        matching: find.byIcon(Icons.edit_outlined),
+      ),
+    );
+    final cardRect = tester.getRect(cardFinder);
+    expect(titleRect.left - cardRect.left, 40);
+    expect(titleRect.width, greaterThan(cardRect.width - 90));
+    expect(editRect.left, greaterThan(titleRect.right));
+    expect(
+      editRect.center.dy,
+      inExclusiveRange(titleRect.top, titleRect.bottom),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('с выполненной задачей появляется архивная полка', (

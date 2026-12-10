@@ -151,6 +151,9 @@ void main() {
     final bellRect = tester.getRect(
       find.byKey(const ValueKey('remind_all_chip')),
     );
+    final cardRect = tester.getRect(find.byKey(const ValueKey('card_strike1')));
+    expect(titleRect.left - cardRect.left, 40);
+    expect(titleRect.width, closeTo(cardRect.width - 106, 0.1));
     expect(bellRect.width, 22);
     expect(bellRect.left, titleRect.right + 4);
     expect(

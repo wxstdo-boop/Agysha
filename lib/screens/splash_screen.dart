@@ -113,15 +113,11 @@ class _SplashScreenState extends State<SplashScreen>
       parent: _controller,
       curve: const Interval(0.34, 0.88),
     );
-    // Быстрое и чистое проявление: ТОЛЬКО fade, без масштаба. Масштаб
-    // (0.94→1.0) на большой карточке с тенью заставлял GPU каждый кадр
-    // перефильтровывать слой — на бюджетнике это и читалось как
-    // «иконка появляется подтормаживая». Fade готового растра дешёвый.
-    // Окно 0→0.60 (1.2 с): логотип появляется решительно, а не «выползает»
-    // полторы секунды.
+    // A soft ramp (not an ease-out jump): at the start it is nearly
+    // invisible, and then it fades in without scaling the logo texture.
     _fadeAnimation = CurvedAnimation(
       parent: _controller,
-      curve: const Interval(0.0, 0.60, curve: Curves.easeOutCubic),
+      curve: const Interval(0.06, 0.74, curve: Curves.easeInOutSine),
     );
     // Запускаем ход ТОЛЬКО после первого реально нарисованного кадра.
     // На первом запуске первый кадр приходит с задержкой (диск, Keystore,
@@ -162,7 +158,10 @@ class _SplashScreenState extends State<SplashScreen>
     // растворение было окном 0.80→1.0 мастер-контроллера; теперь его ведёт
     // отдельный [_exitCtrl], который стартует только когда данные готовы.
     // Так пауза на загрузке не оставляет человека перед пустым фоном.
-    _badgeExit = CurvedAnimation(parent: _exitCtrl, curve: Curves.easeIn);
+    _badgeExit = CurvedAnimation(
+      parent: _exitCtrl,
+      curve: Curves.easeInOutSine,
+    );
     // Переходим на главную сразу после окончания анимации: 1950 мс, когда
     // кросс-фейд стартует, пока человечек ещё догасает — переход читается
     // одним движением, а не «пауза → смена кадра».
@@ -327,8 +326,13 @@ class _SplashScreenState extends State<SplashScreen>
           child: Column(
             children: [
               const Spacer(),
-              FadeTransition(
-                opacity: _fadeAnimation,
+              AnimatedBuilder(
+                key: const ValueKey('splash_logo_blend'),
+                animation: Listenable.merge([_fadeAnimation, _badgeExit]),
+                builder: (context, child) => Opacity(
+                  opacity: _fadeAnimation.value * (1 - _badgeExit.value),
+                  child: child,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

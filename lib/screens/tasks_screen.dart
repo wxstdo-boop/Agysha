@@ -1140,12 +1140,12 @@ class _TasksScreenState extends State<TasksScreen>
                   // начатый на ручке скролл/свайп больше не «дёргает» карточку
                   // вместо прокрутки списка.
                   SizedBox(
-                    width: 46,
+                    width: 36,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        // Галка СВЕРХУ драг-хэндла (одна колонка 46px).
+                        // Галка СВЕРХУ драг-хэндла (одна колонка 36 dp).
                         Column(
                           mainAxisSize: MainAxisSize.min,
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -1211,13 +1211,13 @@ class _TasksScreenState extends State<TasksScreen>
                                           ? const Icon(
                                               Icons.check,
                                               key: ValueKey('task_done_check'),
-                                              size: 23,
+                                              size: 21,
                                               color: Colors.white,
                                             )
                                           : Icon(
                                               task.icon,
                                               key: const ValueKey('task_icon'),
-                                              size: 23,
+                                              size: 21,
                                               color: theme
                                                   .colorScheme
                                                   .onSurfaceVariant,
@@ -1240,10 +1240,10 @@ class _TasksScreenState extends State<TasksScreen>
                             duration: const Duration(milliseconds: 160),
                             releaseDuration: const Duration(milliseconds: 240),
                             child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 4),
+                              padding: EdgeInsets.symmetric(horizontal: 5),
                               child: Icon(
                                 Icons.drag_indicator,
-                                size: 24,
+                                size: 22,
                                 color: Colors.grey,
                               ),
                             ),
@@ -1255,7 +1255,7 @@ class _TasksScreenState extends State<TasksScreen>
                   // Основное содержимое
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 12, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(4, 12, 10, 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
