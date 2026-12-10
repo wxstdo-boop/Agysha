@@ -12,7 +12,7 @@ String adaSentDateLabel(int ms) {
   return '$day.$month.$year';
 }
 
-/// Подпись «Отправлено 06.12.2026» над действиями ответа Ады. Тот же тихий
+/// Подпись «Доставлено голубиной почтой 🕊️ 06.12.2026» над действиями ответа Ады. Тот же тихий
 /// голос, что у чека «Прочитано» под моим сообщением, только со своей
 /// стороны. Одна галочка — «отправлено», две у «Прочитано» — статус
 /// читается без слов.
@@ -31,15 +31,18 @@ class AdaSentStamp extends StatelessWidget {
       children: [
         Icon(Icons.done_rounded, size: 12, color: muted),
         const SizedBox(width: 3),
-        Text(
-          '${Translations.t('sentReceipt', context, 'Отправлено')} '
-          '${adaSentDateLabel(sentAt)}',
-          style: TextStyle(
-            fontSize: 10.5,
-            color: muted,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.2,
-            fontFeatures: const [FontFeature.tabularFigures()],
+        Flexible(
+          child: Text(
+            '${Translations.t('sentReceipt', context, 'Доставлено голубиной почтой 🕊️')} '
+            '${adaSentDateLabel(sentAt)}',
+            textAlign: TextAlign.end,
+            style: TextStyle(
+              fontSize: 10.5,
+              color: muted,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ],

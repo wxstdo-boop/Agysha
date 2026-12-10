@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,7 +84,9 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('оверлей показывает статус, транскрипт и ответ', (tester) async {
+  testWidgets('звонок показывает статус, но не выводит карточки реплик', (
+    tester,
+  ) async {
     final state = ValueNotifier<AdaCallUiState>(
       AdaCallUiState(
         active: true,
@@ -116,7 +119,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Слушаю…'), findsOneWidget);
-    expect(find.text('привет, Ада'), findsOneWidget);
+    expect(find.text('привет, Ада'), findsNothing);
     expect(find.byIcon(Icons.call_end_rounded), findsOneWidget);
     expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
     expect(find.byIcon(Icons.keyboard_alt_outlined), findsNothing);
@@ -139,9 +142,58 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(find.text('Микрофон выключен'), findsOneWidget);
-    expect(find.text('Я рядом.'), findsOneWidget);
+    expect(find.text('Я рядом.'), findsNothing);
     expect(find.byIcon(Icons.mic_off_rounded), findsOneWidget);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('длинное название звонка не обрезается на узком экране', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(280, 620) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final state = ValueNotifier(
+      AdaCallUiState(
+        active: true,
+        status: AdaCallStatus.listening,
+        startedAt: DateTime.now(),
+      ),
+    );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(1.7)),
+          child: child!,
+        ),
+        home: LocaleProvider(
+          locale: const Locale('ru'),
+          child: Scaffold(
+            body: AdaCallOverlay(
+              state: state,
+              onMute: () {},
+              onEnd: () {},
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final title = find.byKey(const ValueKey('ada_call_heading'));
+    expect(tester.widget<Text>(title).data, 'Пограничье с Адой');
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: title, matching: find.byType(RichText)),
+    );
+    expect(paragraph.didExceedMaxLines, isFalse);
+    final timer = find.byKey(const ValueKey('ada_call_elapsed'));
+    expect(tester.getRect(title).bottom, lessThan(tester.getRect(timer).top));
+    expect(find.byIcon(Icons.call_end_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -317,7 +369,8 @@ void main() {
     await tester.tapAt(point);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 140));
-    expect(find.text('Последний ответ Ады.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('ada_call_backdrop')), findsOneWidget);
+    expect(find.text('Последний ответ Ады.'), findsNothing);
     final fades = find.ancestor(
       of: find.byType(AdaCallOverlay),
       matching: find.byType(FadeTransition),

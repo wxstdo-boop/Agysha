@@ -23,6 +23,7 @@ class AdaCallUiState {
   final String lastAnswer;
   final String error;
   final bool muted;
+  final bool resumingMic;
   final DateTime? startedAt;
 
   const AdaCallUiState({
@@ -33,6 +34,7 @@ class AdaCallUiState {
     this.lastAnswer = '',
     this.error = '',
     this.muted = false,
+    this.resumingMic = false,
     this.startedAt,
   });
 
@@ -44,6 +46,7 @@ class AdaCallUiState {
     String? lastAnswer,
     String? error,
     bool? muted,
+    bool? resumingMic,
     DateTime? startedAt,
   }) {
     return AdaCallUiState(
@@ -54,6 +57,7 @@ class AdaCallUiState {
       lastAnswer: lastAnswer ?? this.lastAnswer,
       error: error ?? this.error,
       muted: muted ?? this.muted,
+      resumingMic: resumingMic ?? this.resumingMic,
       startedAt: startedAt ?? this.startedAt,
     );
   }
@@ -222,11 +226,16 @@ class AdaCallTransition extends StatelessWidget {
 /// Полноэкранный оверлей звонка. Лежит ПОВЕРХ тела чата, поэтому лента и
 /// поле ввода остаются под ним; звонок закрывается крестиком/красной
 /// трубкой, и разговор остаётся в истории.
+typedef AdaCallCharacterBuilder =
+    Widget Function(BuildContext context, AdaCallStatus status);
+
 class AdaCallOverlay extends StatefulWidget {
   final ValueListenable<AdaCallUiState> state;
   final VoidCallback onMute;
   final VoidCallback onEnd;
   final VoidCallback onRetry;
+  final VoidCallback? onInterrupt;
+  final AdaCallCharacterBuilder? characterBuilder;
 
   const AdaCallOverlay({
     super.key,
@@ -234,6 +243,8 @@ class AdaCallOverlay extends StatefulWidget {
     required this.onMute,
     required this.onEnd,
     required this.onRetry,
+    this.onInterrupt,
+    this.characterBuilder,
   });
 
   @override
@@ -343,13 +354,45 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Column(
                         children: [
-                          _avatarStage(context, avatarSize),
+                          if (widget.characterBuilder case final builder?)
+                            SizedBox(
+                              key: const ValueKey('ada_call_character_stage'),
+                              width: double.infinity,
+                              height: (constraints.maxHeight * 0.60).clamp(
+                                72.0,
+                                360.0,
+                              ),
+                              child: ClipRect(
+                                child: IgnorePointer(
+                                  child: RepaintBoundary(
+                                    child: builder(context, s.status),
+                                  ),
+                                ),
+                              ),
+                            )
+                          else
+                            _avatarStage(context, avatarSize),
                           const SizedBox(height: 8),
                           _status(context, s),
-                          const SizedBox(height: 14),
-                          _transcript(context, s),
                           _reveal(
-                            s.lastAnswer.isEmpty ? null : _answer(context, s),
+                            s.active &&
+                                    !s.muted &&
+                                    s.status == AdaCallStatus.speaking &&
+                                    widget.onInterrupt != null
+                                ? OutlinedButton.icon(
+                                    key: const ValueKey('ada_call_interrupt'),
+                                    onPressed: widget.onInterrupt,
+                                    icon: const Icon(
+                                      Icons.record_voice_over_outlined,
+                                    ),
+                                    label: Text(
+                                      Translations.t(
+                                        'adaCallInterrupt',
+                                        context,
+                                      ),
+                                    ),
+                                  )
+                                : null,
                           ),
                           _reveal(
                             s.status == AdaCallStatus.error
@@ -403,60 +446,72 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   Widget _topBar(BuildContext context, AdaCallUiState s) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Row(
-      children: [
-        Flexible(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: cs.surface.withValues(alpha: 0.38),
-              border: Border.all(color: cs.onSurface.withValues(alpha: 0.08)),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    width: 6,
-                    height: 6,
-                    duration: _transitionDuration,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color:
-                          (s.status == AdaCallStatus.error
-                                  ? cs.error
-                                  : cs.primary)
-                              .withValues(alpha: 0.75),
-                    ),
-                  ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(
-                      Translations.t(
-                        'adaCallTitle',
-                        context,
-                        'Пограничье с Адой',
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ],
+    final label = DecoratedBox(
+      decoration: BoxDecoration(
+        color: cs.surface.withValues(alpha: 0.38),
+        border: Border.all(color: cs.onSurface.withValues(alpha: 0.08)),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              width: 6,
+              height: 6,
+              duration: _transitionDuration,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: (s.status == AdaCallStatus.error ? cs.error : cs.primary)
+                    .withValues(alpha: 0.75),
               ),
             ),
-          ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                Translations.t('adaCallTitle', context, 'Пограничье с Адой'),
+                key: const ValueKey('ada_call_heading'),
+                style: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
         ),
-        const Spacer(),
-        _ElapsedBadge(
-          start: s.startedAt,
-          endedAt: _endedAt,
-          transitionDuration: _transitionDuration,
-        ),
-      ],
+      ),
+    );
+    final elapsed = _ElapsedBadge(
+      start: s.startedAt,
+      endedAt: _endedAt,
+      transitionDuration: _transitionDuration,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        // Don't spend half the available space on a Spacer. At large text
+        // sizes the label can also move above the timer and wrap fully.
+        if (constraints.maxWidth < 235 * scale) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(alignment: Alignment.centerLeft, child: label),
+              const SizedBox(height: 4),
+              Align(alignment: Alignment.centerRight, child: elapsed),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(
+              child: Align(alignment: Alignment.centerLeft, child: label),
+            ),
+            const SizedBox(width: 8),
+            elapsed,
+          ],
+        );
+      },
     );
   }
 
@@ -498,6 +553,11 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   Widget _status(BuildContext context, AdaCallUiState s) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    // Keep the last spoken label while native recognition restarts. The
+    // accessible label still reports the real state until the mic is ready.
+    final displayed = s.resumingMic && s.status == AdaCallStatus.connecting
+        ? s.copyWith(status: AdaCallStatus.speaking)
+        : s;
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 34),
       child: Semantics(
@@ -507,8 +567,8 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         child: _crossfade(
           duration: _transitionDuration,
           child: Text(
-            _statusLabel(context, s),
-            key: ValueKey('ada_call_status_${s.status.name}'),
+            _statusLabel(context, displayed),
+            key: ValueKey('ada_call_status_${displayed.status.name}'),
             textAlign: TextAlign.center,
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w600,
@@ -516,144 +576,6 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _transcript(BuildContext context, AdaCallUiState s) {
-    final cs = Theme.of(context).colorScheme;
-    final live = s.partial.isNotEmpty;
-    final text = live
-        ? s.partial
-        : (s.lastUser.isNotEmpty
-              ? s.lastUser
-              : Translations.t('adaCallSay', context, 'Скажи что-нибудь…'));
-    final placeholder = !live && s.lastUser.isEmpty;
-    return AnimatedContainer(
-      duration: _transitionDuration,
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 76, maxHeight: 100),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            cs.surfaceContainerHighest.withValues(alpha: 0.94),
-            cs.surfaceContainerHigh.withValues(alpha: 0.84),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: placeholder ? 0.13 : 0.06),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: (live ? cs.primary : cs.onSurface).withValues(
-            alpha: live ? 0.34 : 0.08,
-          ),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            Translations.t('adaCallYou', context, 'Ты'),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              letterSpacing: 1.1,
-              fontWeight: FontWeight.w700,
-              color: cs.primary,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Flexible(
-            child: SingleChildScrollView(
-              child: _crossfade(
-                duration: _transitionDuration,
-                child: Text(
-                  text,
-                  key: ValueKey(text),
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                    color: placeholder ? cs.onSurfaceVariant : cs.onSurface,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _answer(BuildContext context, AdaCallUiState s) {
-    final cs = Theme.of(context).colorScheme;
-    return AnimatedContainer(
-      duration: _transitionDuration,
-      width: double.infinity,
-      constraints: const BoxConstraints(maxHeight: 150),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.alphaBlend(
-              cs.primary.withValues(alpha: 0.15),
-              cs.surfaceContainerHighest,
-            ),
-            Color.alphaBlend(
-              cs.primary.withValues(alpha: 0.05),
-              cs.surfaceContainerHigh,
-            ),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: 0.12),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: cs.primary.withValues(alpha: 0.28)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.auto_awesome, size: 15, color: cs.primary),
-              const SizedBox(width: 6),
-              Text(
-                Translations.t('adaCallAda', context, 'Ада'),
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
-                  color: cs.primary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          Flexible(
-            child: SingleChildScrollView(
-              child: _crossfade(
-                duration: _transitionDuration,
-                child: Text(
-                  s.lastAnswer,
-                  key: ValueKey(s.lastAnswer),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(height: 1.32),
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

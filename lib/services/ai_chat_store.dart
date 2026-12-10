@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import 'ada_call_history.dart';
 import 'ai_guide_service.dart';
 import 'json_file.dart';
 import '../widgets/ada_avatars.dart';
@@ -42,7 +43,9 @@ class AiChatStore {
     if (toSave.length > 1000) {
       toSave = toSave.sublist(toSave.length - 1000);
     }
-    final value = jsonEncode(toSave.map((message) => message.toJson()).toList());
+    final value = jsonEncode(
+      toSave.map((message) => message.toJson()).toList(),
+    );
     final resolved = await JsonFile.writeWithSnapshot(key, value, snapshot);
     final next = DateTime.now().millisecondsSinceEpoch;
     tick.value = next;
@@ -87,7 +90,9 @@ class AiChatStore {
           .where((m) => AiGuideService.visibleInChat(m, clearedAt))
           .toList();
       final merged = union(
-        parse(raw).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList(),
+        parse(
+          raw,
+        ).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList(),
         toSaveVisible,
       );
       final mergedValue = jsonEncode(
@@ -111,6 +116,7 @@ class AiChatStore {
     // Именно поверх, без слияния: иначе второй движок (пузырь, оверлей),
     // писавший историю параллельно, возвращал стёртые сообщения.
     await JsonFile.writeReplacing(key, '[]');
+    await AdaCallHistory.clear();
     final next = DateTime.now().millisecondsSinceEpoch;
     tick.value = next;
     await writeAdaSyncState(historyRev: next);

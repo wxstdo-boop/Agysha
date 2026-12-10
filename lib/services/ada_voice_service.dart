@@ -109,12 +109,17 @@ class AdaVoiceService {
 
   /// true — текст принят (сразу или после инициализации TTS); false —
   /// синтез недоступен, и звонку нужно вернуться к прослушиванию.
-  Future<bool> speak(String text, {required String languageCode}) async {
+  Future<bool> speak(
+    String text, {
+    required String languageCode,
+    double rate = 0.98,
+  }) async {
     if (!supported || text.trim().isEmpty) return false;
     try {
       return await _ttsChannel.invokeMethod<bool>('speak', {
             'text': text,
             'language': languageCode,
+            if (rate != 0.98) 'rate': rate,
           }) ??
           false;
     } catch (_) {

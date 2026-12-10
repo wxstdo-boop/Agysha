@@ -8,6 +8,7 @@ import '../services/reality_check_service.dart';
 import '../services/habit_service.dart';
 import '../services/task_service.dart';
 import '../l10n/translations.dart';
+import '../widgets/card_title_actions.dart';
 import '../widgets/animated_strike_text.dart';
 import '../widgets/strike_style.dart';
 import '../widgets/section_pill.dart';
@@ -468,97 +469,93 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                       onLongPress: () => _editCheck(check),
                       child: Column(
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              // Кружок-галка: внутри — ВЫБРАННЫЙ значок проверки
-                              // (раньше был «пальчик»), при отметке — галочка.
-                              // сжимается (scale 0.9) — без мигания.
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => _doCheck(check),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 260),
-                                  // Ровно как кружок привычки: 32 px, в покое
-                                  // ПРОЗРАЧНЫЙ (без цветной заливки-«плашки»),
-                                  // только тематическая обводка. Раньше здесь
-                                  // была залитая primary-подложка 36 px — она
-                                  // читалась как отдельный «бейдж» и выбивалась
-                                  // из ряда привычек/задач.
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
+                          CardTitleActions(
+                            text: check.question,
+                            style: StrikeStyle.textStyle(
+                              theme,
+                              fontSize: 19.5,
+                              height: 1.35,
+                            ),
+                            actionWidth: 32,
+                            gap: 12,
+                            leading: true,
+                            title: AnimatedStrikeText(
+                              text: sanitizeTextForWrap(check.question),
+                              style: StrikeStyle.textStyle(
+                                theme,
+                                fontSize: 19.5,
+                                height: 1.35,
+                              ),
+                              textScaler: MediaQuery.textScalerOf(context),
+                              struck: check.isDoneToday,
+                              // Полупрозрачный приглушённый текст: раньше
+                              // цвет был непрозрачным, и «выполненная» фраза
+                              // оставалась такой же яркой.
+                              struckColor: StrikeStyle.textColor(theme),
+                              // Линия берётся НЕ `outline`: он светлее
+                              // текста примерно на 15 уровней серого, и на
+                              // телефоне зачёркивание не читалось совсем.
+                              strikeColor: StrikeStyle.lineColor(theme),
+                              maxLines: null,
+                            ),
+                            actions: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _doCheck(check),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 260),
+                                // Ровно как кружок привычки: 32 px, в покое
+                                // ПРОЗРАЧНЫЙ (без цветной заливки-«плашки»),
+                                // только тематическая обводка. Раньше здесь
+                                // была залитая primary-подложка 36 px — она
+                                // читалась как отдельный «бейдж» и выбивалась
+                                // из ряда привычек/задач.
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: check.isDoneToday
+                                      ? theme.colorScheme.primary
+                                      : Colors.transparent,
+                                  border: Border.all(
                                     color: check.isDoneToday
                                         ? theme.colorScheme.primary
-                                        : Colors.transparent,
-                                    border: Border.all(
-                                      color: check.isDoneToday
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.outline,
-                                      width: 2,
-                                    ),
+                                        : theme.colorScheme.outline,
+                                    width: 2,
                                   ),
-                                  // Плавная смена значка: значок проверки → галка
-                                  // с лёгким «попом» (fade + scale), как в
-                                  // привычках и задачах.
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 280),
-                                    switchInCurve: Curves.easeOutBack,
-                                    switchOutCurve: Curves.easeInCubic,
-                                    transitionBuilder: (child, animation) =>
-                                        ScaleTransition(
-                                          scale: animation,
-                                          child: FadeTransition(
-                                            opacity: animation,
-                                            child: child,
-                                          ),
+                                ),
+                                // Плавная смена значка: значок проверки → галка
+                                // с лёгким «попом» (fade + scale), как в
+                                // привычках и задачах.
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 280),
+                                  switchInCurve: Curves.easeOutBack,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  transitionBuilder: (child, animation) =>
+                                      ScaleTransition(
+                                        scale: animation,
+                                        child: FadeTransition(
+                                          opacity: animation,
+                                          child: child,
                                         ),
-                                    child: check.isDoneToday
-                                        ? const Icon(
-                                            Icons.check,
-                                            key: ValueKey('rc_done_check'),
-                                            size: 23,
-                                            color: Colors.white,
-                                          )
-                                        : Icon(
-                                            check.icon,
-                                            key: const ValueKey('rc_icon'),
-                                            size: 23,
-                                            color: theme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                          ),
-                                  ),
+                                      ),
+                                  child: check.isDoneToday
+                                      ? const Icon(
+                                          Icons.check,
+                                          key: ValueKey('rc_done_check'),
+                                          size: 23,
+                                          color: Colors.white,
+                                        )
+                                      : Icon(
+                                          check.icon,
+                                          key: const ValueKey('rc_icon'),
+                                          size: 23,
+                                          color: theme
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                // Плавное зачёркивание, как в задачах и привычках.
-                                // Здесь его НЕ БЫЛО вовсе: отметка только
-                                // подсвечивала кружок, и фраза оставалась такой
-                                // же яркой — отсюда «зачёркивания не видно».
-                                child: AnimatedStrikeText(
-                                  text: sanitizeTextForWrap(check.question),
-                                  style: StrikeStyle.textStyle(
-                                    theme,
-                                    fontSize: 19.5,
-                                    height: 1.35,
-                                  ),
-                                  textScaler: MediaQuery.textScalerOf(context),
-                                  struck: check.isDoneToday,
-                                  // Полупрозрачный приглушённый текст: раньше
-                                  // цвет был непрозрачным, и «выполненная» фраза
-                                  // оставалась такой же яркой.
-                                  struckColor: StrikeStyle.textColor(theme),
-                                  // Линия берётся НЕ `outline`: он светлее
-                                  // текста примерно на 15 уровней серого, и на
-                                  // телефоне зачёркивание не читалось совсем.
-                                  strikeColor: StrikeStyle.lineColor(theme),
-                                  maxLines: null,
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                           // Футер "N Сделано" — цифра меняется ПЛАВНО (ролик).
                           Padding(

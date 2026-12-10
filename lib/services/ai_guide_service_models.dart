@@ -14,11 +14,14 @@ class AiMessage {
 
   /// Какая именно модель ответила (подпись под ответом Ады).
   final String? model;
+  final int? callSeconds;
+  bool get isCallSummary => callSeconds != null;
   const AiMessage({
     required this.isUser,
     required this.text,
     this.ts,
     this.model,
+    this.callSeconds,
   });
 
   Map<String, dynamic> toJson() => {
@@ -26,6 +29,7 @@ class AiMessage {
     'text': text,
     'ts': ts,
     'model': model,
+    if (callSeconds != null) 'callSeconds': callSeconds,
   };
   factory AiMessage.fromJson(Map<String, dynamic> json) => AiMessage(
     isUser: json['isUser'] is bool
@@ -36,6 +40,7 @@ class AiMessage {
     text: json['text'] as String? ?? '',
     ts: (json['ts'] as num?)?.toInt(),
     model: json['model'] as String?,
+    callSeconds: (json['callSeconds'] as num?)?.toInt(),
   );
 }
 

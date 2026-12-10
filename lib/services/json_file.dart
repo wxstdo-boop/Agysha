@@ -383,6 +383,18 @@ class JsonFile {
     });
   }
 
+  /// An atomic read–modify–write for data with explicit merge rules.
+  /// A null result leaves the stored document untouched.
+  static Future<void> mutate(String key, String? Function(String?) transform) =>
+      _withKeyLock(key, () async {
+        final current = await _readPlainLocked(key);
+        final next = transform(current);
+        if (next == null || next == current) return;
+        jsonDecode(next);
+        await _persistPlainLocked(key, next);
+        _observed[key] = next;
+      });
+
   static Future<String> _write(
     String key,
     String value, {
@@ -576,9 +588,7 @@ class JsonFile {
     try {
       final keyBytes = await (await _encryptionKey()).extractBytes();
       if (!kIsWeb && value.length >= _isolateThreshold) {
-        return await Isolate.run(
-          () => _encryptEnvelope(value, keyBytes),
-        );
+        return await Isolate.run(() => _encryptEnvelope(value, keyBytes));
       }
       return await _encryptEnvelope(value, keyBytes);
     } catch (error) {

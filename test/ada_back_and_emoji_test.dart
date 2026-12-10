@@ -193,7 +193,7 @@ void _widgetBackTests() {
     final opened = tester.getRect(window);
     final finger = await tester.startGesture(tester.getCenter(handle));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 240));
     expect(tester.getRect(window).width, lessThan(opened.width - 8));
     expect(tester.getRect(window).top, greaterThan(opened.top + 4));
     await finger.moveBy(const Offset(0, 50));
@@ -237,6 +237,9 @@ void _widgetBackTests() {
     expect(await edge('startBackGesture', 0), isTrue);
     await edge('updateBackGestureProgress', 0.55);
     await tester.pump();
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     final edgeFrame = tester.getRect(window);
     expect(edgeFrame.top, greaterThan(opened.top + 20));
     expect(edgeFrame.width, lessThan(opened.width - 10));
@@ -261,6 +264,31 @@ void _widgetBackTests() {
       findsNothing,
       reason: 'второй «назад» закрывает окно',
     );
+
+    // The marker should hold a visible sheet in the bottom quarter until
+    // release, then finish the collapse without an immediate route pop.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 320)),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    final expanded = tester.getRect(window);
+    final down = await tester.startGesture(tester.getCenter(handle));
+    for (var i = 0; i < 12; i++) {
+      await down.moveBy(Offset(0, expanded.height * 0.071));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+    final held = tester.getRect(window);
+    expect(held.height, inInclusiveRange(1, expanded.height * 0.28));
+    await down.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(tester.getRect(window).height, lessThan(held.height));
+    await tester.pumpAndSettle();
+    expect(window, findsNothing);
   });
 
   test('заголовок Ады показывает её версию', () {

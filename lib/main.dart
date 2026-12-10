@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 import 'package:material_ui/material_ui.dart';
@@ -66,6 +67,7 @@ import 'services/prefs.dart';
 import 'services/nutrition_service.dart';
 import 'services/profile_service.dart';
 import 'services/score_service.dart';
+import 'services/ada_call_history.dart';
 import 'services/ai_guide_service.dart';
 import 'services/json_file.dart';
 import 'services/migration.dart';
@@ -1373,7 +1375,6 @@ class AgyshaAppState extends State<AgyshaApp>
   String? _lightThemeCacheKey;
   String? _darkThemeCacheKey;
 
-
   ThemeMode get themeMode {
     switch (_themeKey) {
       case 'light':
@@ -2208,6 +2209,7 @@ class AgyshaAppState extends State<AgyshaApp>
 
   /// Возврат на передний план из фона.
   Future<void> _onResumed() async {
+    if (!kIsWeb && Platform.isAndroid) AdaCallHistory.maintain();
     // Блокировку показываем ПЕРВОЙ и ДО любых `await`: `consumeTaskClosed`
     // и прочие platform-вызовы идут десятки миллисекунд, а всё это время
     // человек видел содержимое приложения до ввода PIN. Теперь PIN встаёт

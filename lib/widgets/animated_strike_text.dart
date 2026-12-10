@@ -165,6 +165,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
           ),
           child: RichText(
             text: textSpan,
+            textScaler: textScaler,
             maxLines: widget.maxLines,
             overflow: widget.overflow,
             textAlign: widget.textAlign ?? TextAlign.start,
