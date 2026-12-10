@@ -107,6 +107,9 @@ class AdaVoiceService {
   /// стороны не чаще ~12 раз в секунду.
   final ValueNotifier<double> level = ValueNotifier<double>(0);
 
+  /// Audio for a user-started call is active only with Ada visible.
+  final ValueNotifier<bool> callAudioEngaged = ValueNotifier<bool>(false);
+
   Stream<AdaSpeechEvent> get events => _events.stream;
 
   bool get supported =>

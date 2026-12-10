@@ -1262,6 +1262,7 @@ const Map<String, String> _ru = {
   'adaCallListening': 'Слушаю…',
   'adaCallThinking': 'Ада думает…',
   'adaCallSpeaking': 'Ада говорит…',
+  'adaCallPaused': 'Звонок на паузе',
   'adaCallMuted': 'Микрофон выключен',
   'adaCallErrorTitle': 'Не получилось',
   'adaCallSay': 'Скажи что-нибудь…',
