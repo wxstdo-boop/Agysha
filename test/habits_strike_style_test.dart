@@ -124,6 +124,42 @@ void main() {
     );
   });
 
+  testWidgets('длинное имя привычки оставляет компактные кнопки справа', (
+    WidgetTester tester,
+  ) async {
+    const name = 'Длинная привычка: выпить стакан воды и записать результат';
+    // The test only checks layout; do not schedule a native notification.
+    HabitService().habits.first
+      ..name = name
+      ..notes = 'Заметка к привычке'
+      ..reminderTime = '09:00';
+    tester.view.physicalSize = const Size(411, 891) * 3;
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: const MaterialApp(home: Scaffold(body: HabitsScreen())),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final titleRect = tester.getRect(
+      find.byWidgetPredicate((w) => w is AnimatedStrikeText && w.text == name),
+    );
+    final bellRect = tester.getRect(
+      find.byKey(const ValueKey('remind_all_chip')),
+    );
+    expect(bellRect.width, 22);
+    expect(bellRect.left, titleRect.right + 4);
+    expect(
+      bellRect.center.dy,
+      inExclusiveRange(titleRect.top, titleRect.bottom),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('пропущенный день гасит серию: точек на карточке нет', (
     WidgetTester tester,
   ) async {

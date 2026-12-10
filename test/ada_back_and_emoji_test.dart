@@ -190,12 +190,23 @@ void _widgetBackTests() {
 
     final window = find.byKey(const ValueKey('ada_chat_fold_sheet'));
     final handle = find.byKey(const ValueKey('ada_chat_fold_handle'));
+    final content = find.byKey(const ValueKey('ada_chat_fold_content'));
     final opened = tester.getRect(window);
+    final fullContent = tester.getRect(content);
+    void expectStableContent() {
+      final current = tester.getRect(content);
+      expect(current.left, closeTo(fullContent.left, 0.1));
+      expect(current.top, closeTo(fullContent.top, 0.1));
+      expect(current.width, closeTo(fullContent.width, 0.1));
+      expect(current.height, closeTo(fullContent.height, 0.1));
+    }
+
     final finger = await tester.startGesture(tester.getCenter(handle));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 240));
     expect(tester.getRect(window).width, lessThan(opened.width - 8));
     expect(tester.getRect(window).top, greaterThan(opened.top + 4));
+    expectStableContent();
     await finger.moveBy(const Offset(0, 50));
     await tester.pump(const Duration(milliseconds: 16));
     await finger.moveBy(const Offset(0, 100));
@@ -205,6 +216,7 @@ void _widgetBackTests() {
     final dragged = tester.getRect(window);
     expect(dragged.top, greaterThan(opened.top + 10));
     expect(dragged.height, lessThan(opened.height - 10));
+    expectStableContent();
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(window).dy, closeTo(opened.top, 1));
@@ -243,6 +255,7 @@ void _widgetBackTests() {
     final edgeFrame = tester.getRect(window);
     expect(edgeFrame.top, greaterThan(opened.top + 20));
     expect(edgeFrame.width, lessThan(opened.width - 10));
+    expectStableContent();
     await edge('cancelBackGesture');
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(window).dy, closeTo(opened.top, 1));
@@ -254,6 +267,7 @@ void _widgetBackTests() {
     expect(find.byType(InlineKeyboardShelf), findsOneWidget);
     expect(tester.getTopLeft(window).dy, greaterThan(opened.top));
     expect(tester.getRect(window).width, lessThan(opened.width - 12));
+    expectStableContent();
     expect(tester.takeException(), isNull);
     // Повторный «назад» во время складывания не запускает его заново.
     await tester.binding.handlePopRoute();

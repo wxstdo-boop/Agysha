@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:agysha/services/ada_call_history.dart';
 import 'package:agysha/services/ai_guide_service.dart';
+import 'package:agysha/services/ai_chat_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -77,6 +78,55 @@ void main() {
       await AdaCallHistory.clear();
       expect(await JsonFile.read(key), '[]');
       expect(await JsonFile.read('ai_chat_history'), typed);
+    },
+  );
+
+  test(
+    'a second call replaces the first card even with a stale writer',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      await initPrefs();
+      final directory = await Directory.systemTemp.createTemp(
+        'ada_call_summary',
+      );
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (_) async => directory.path);
+      JsonFile.resetForTesting();
+      JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 7));
+      addTearDown(() async {
+        messenger.setMockMethodCallHandler(channel, null);
+        JsonFile.resetForTesting();
+        await directory.delete(recursive: true);
+      });
+      const text = AiMessage(isUser: true, text: 'keep chat', ts: 1);
+      const first = AiMessage(isUser: false, text: '', ts: 2, callSeconds: 10);
+      const second = AiMessage(isUser: false, text: '', ts: 3, callSeconds: 24);
+      final original = await AiChatStore.persist([text, first], null);
+      final next = await AiChatStore.persist([text, second], original.snapshot);
+      expect(next.messages.map((m) => m.ts), [1, 3]);
+      const reply = AiMessage(isUser: false, text: 'keep reply', ts: 4);
+      final stale = await AiChatStore.persist([
+        text,
+        first,
+        reply,
+      ], original.snapshot);
+      expect(stale.messages.map((m) => m.ts), [1, 3, 4]);
+      expect(AiChatStore.adopt([first], stale.messages).map((m) => m.ts), [
+        1,
+        3,
+        4,
+      ]);
+      final raw =
+          jsonDecode((await AiChatStore.load()).snapshot!) as List<dynamic>;
+      expect(raw.map((row) => row['ts']), [1, 3, 4]);
+      expect(
+        AiChatStore.parse(
+          jsonEncode([text.toJson(), second.toJson(), first.toJson()]),
+        ).map((m) => m.ts),
+        [1, 3],
+      );
     },
   );
 }

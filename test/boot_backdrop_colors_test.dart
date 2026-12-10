@@ -5,10 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agysha/main.dart' show kBootBackdropDark, kBootBackdropLight;
 
-/// Системный сплэш Android 12+ отключить нельзя: система рисует его сама.
-/// Убрать его из глаз можно только одним способом — сделать РОВНО того же
-/// цвета, что первый кадр приложения, чтобы переход был неотличим от
-/// мгновенного старта.
+/// Системный экран холодного запуска рисует Android. Фон этого экрана и
+/// подставная одноцветная иконка должны совпадать с первым кадром Flutter.
 ///
 /// Раньше цвета разъезжались: прошивка рисовала персиковый (#FFF0F5), окно
 /// было белым, Flutter — свой градиент. Пользователь видел три цвета подряд
@@ -58,9 +56,8 @@ void main() {
   });
 
   test('системный сплэш не подставляет лончер-иконку', () {
-    // Пустая «иконка» обязана быть vector с явным размером: у `<shape>` нет
-    // intrinsic-размера, и прошивки (Realme UI, MIUI) подставляют вместо неё
-    // иконку приложения — та самая «аватарка с фоном» на старте.
+    // Use real, opaque artwork matching the backdrop rather than giving
+    // launchers a fully transparent asset they may decide to replace.
     final splash = File('android/app/src/main/res/drawable/splash_blank.xml');
     expect(splash.existsSync(), isTrue);
     final xml = splash.readAsStringSync();
@@ -77,7 +74,19 @@ void main() {
       reason: 'система требует хотя бы один path в векторной иконке',
     );
 
-    // Оба варианта темы (светлая и тёмная) должны ссылаться именно на неё.
+    expect(xml, contains('android:fillColor="@color/launch_splash_surface"'));
+    const res = 'android/app/src/main/res';
+    for (final (folder, color) in [
+      ('values', 'brand_background'),
+      ('values-night', 'window_background'),
+    ]) {
+      expect(
+        File('$res/$folder/colors.xml').readAsStringSync(),
+        contains('<color name="launch_splash_surface">@color/$color</color>'),
+      );
+    }
+
+    // Both themes must use the same resource for every native layer.
     for (final path in [
       'android/app/src/main/res/values-v31/styles.xml',
       'android/app/src/main/res/values-night-v31/styles.xml',
@@ -90,6 +99,14 @@ void main() {
         isTrue,
         reason: '$path должен гасить иконку системного сплэша',
       );
+      for (final attribute in [
+        'windowBackground',
+        'windowSplashScreenBackground',
+        'windowSplashScreenIconBackgroundColor',
+      ]) {
+        expect(style, contains('$attribute">@color/launch_splash_surface<'));
+      }
+      expect(style, contains('forceDarkAllowed">false<'));
     }
   });
 

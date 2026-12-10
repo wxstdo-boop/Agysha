@@ -49,6 +49,7 @@ void main() {
       Alarm(
         id: 'a1',
         time: TimeOfDay(hour: 7, minute: 0),
+        label: 'Длинная подпись будильника занимает всю доступную строку',
         repeatDays: const [1, 2, 3],
       ),
     );
@@ -110,5 +111,23 @@ void main() {
       closeTo(800.0 - 52.0, 0.6),
       reason: 'ширина карточки должна быть экран минус отступы по бокам',
     );
+
+    final label = find.descendant(
+      of: card,
+      matching: find.text(
+        'Длинная подпись будильника занимает всю доступную строку',
+      ),
+    );
+    final testIcon = find.descendant(
+      of: card,
+      matching: find.byIcon(Icons.notifications_active_outlined),
+    );
+    final labelRect = tester.getRect(label);
+    final iconRect = tester.getRect(testIcon);
+    expect(labelRect.width, greaterThan(rect.width - 30));
+    expect(iconRect.width, 15);
+    expect(iconRect.right, greaterThan(rect.right - 30));
+    expect(iconRect.bottom, lessThanOrEqualTo(labelRect.top));
+    expect(tester.takeException(), isNull);
   });
 }

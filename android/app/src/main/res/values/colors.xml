@@ -11,6 +11,8 @@
          первым кадром приложения — его как будто нет. Значение продублировано
          в `_BootBackdrop` (lib/main.dart) и в `windowSplashScreenBackground`. -->
     <color name="brand_background">#FFF8F6</color>
+    <!-- Shared by Android’s launch window and the solid-color icon substitute. -->
+    <color name="launch_splash_surface">@color/brand_background</color>
     <color name="brand_background_night">#17181C</color>
     <!-- Фон Android-окна за содержимым Flutter. Тёмный (не белый): при
          появлении/закрытии клавиатуры окно ресайзится, и в момент

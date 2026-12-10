@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
-  testWidgets('short titles keep their action to the right', (tester) async {
+  testWidgets('a short title keeps its trailing action level', (tester) async {
     await _mount(tester, 'Check');
     expect(
       tester.getTopLeft(find.byKey(_action)).dy,
@@ -11,15 +11,42 @@ void main() {
     );
   });
 
-  testWidgets('long titles use all available width with actions below', (
+  testWidgets('a long title wraps without pushing the action below', (
     tester,
   ) async {
     await _mount(tester, 'A longer title which cannot share a narrow row');
     final title = tester.getRect(find.byKey(_title));
     final action = tester.getRect(find.byKey(_action));
-    expect(title.width, 240);
-    expect(action.top, greaterThan(title.bottom));
-    expect(action.right, title.right);
+    expect(title.width, 240 - 28 - 4);
+    expect(title.height, greaterThan(44));
+    expect(action.top, title.top);
+    expect(action.left, title.right + 4);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a smaller action gives the long title more width', (
+    tester,
+  ) async {
+    const title = 'A longer title which cannot share a narrow row';
+    await _mount(tester, title, actionWidth: 40);
+    final wideActionTitle = tester.getSize(find.byKey(_title)).width;
+    await _mount(tester, title, actionWidth: 28);
+    expect(tester.getSize(find.byKey(_title)).width, wideActionTitle + 12);
+  });
+
+  testWidgets('leading action remains beside a multi-line title in RTL', (
+    tester,
+  ) async {
+    await _mount(
+      tester,
+      'A longer title which cannot share a narrow row',
+      leading: true,
+      direction: TextDirection.rtl,
+    );
+    final title = tester.getRect(find.byKey(_title));
+    final action = tester.getRect(find.byKey(_action));
+    expect(action.top, title.top);
+    expect(action.left, title.right + 4);
     expect(tester.takeException(), isNull);
   });
 }
@@ -27,19 +54,26 @@ void main() {
 const _title = ValueKey('title');
 const _action = ValueKey('action');
 
-Future<void> _mount(WidgetTester tester, String text) async {
+Future<void> _mount(
+  WidgetTester tester,
+  String text, {
+  double actionWidth = 28,
+  bool leading = false,
+  TextDirection direction = TextDirection.ltr,
+}) async {
   const style = TextStyle(fontSize: 22);
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: SizedBox(
-          width: 240,
-          child: CardTitleActions(
-            text: text,
-            style: style,
-            title: Text(text, key: _title, style: style),
-            actions: const SizedBox(key: _action, width: 48, height: 34),
-            actionWidth: 48,
+        body: Directionality(
+          textDirection: direction,
+          child: SizedBox(
+            width: 240,
+            child: CardTitleActions(
+              title: Text(text, key: _title, style: style),
+              actions: SizedBox(key: _action, width: actionWidth, height: 28),
+              leading: leading,
+            ),
           ),
         ),
       ),

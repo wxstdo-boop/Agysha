@@ -84,6 +84,61 @@ void main() {
     expect(taps, 1);
   });
 
+  testWidgets('кнопка перебивания наклоняется и мягко возвращается', (
+    tester,
+  ) async {
+    final state = ValueNotifier(
+      AdaCallUiState(active: true, status: AdaCallStatus.speaking),
+    );
+    addTearDown(state.dispose);
+    var interruptions = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocaleProvider(
+          locale: const Locale('ru'),
+          child: Scaffold(
+            body: AdaCallOverlay(
+              state: state,
+              onMute: () {},
+              onEnd: () {},
+              onRetry: () {},
+              onInterrupt: () => interruptions++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    final button = find.byKey(const ValueKey('ada_call_interrupt'));
+    final tactile = find.byKey(const ValueKey('ada_call_interrupt_press'));
+    final transform = find.descendant(
+      of: tactile,
+      matching: find.byKey(const ValueKey('press_scale_transform')),
+    );
+    expect(tester.widget<Transform>(transform).transform.entry(0, 0), 1.0);
+    final gesture = await tester.startGesture(
+      tester.getCenter(button) + const Offset(12, -6),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    final pressed = tester.widget<Transform>(transform).transform;
+    expect(pressed.entry(0, 0), lessThan(0.98));
+    expect(pressed.entry(3, 2).abs(), greaterThan(0.0001));
+    expect(interruptions, 0);
+
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(interruptions, 1);
+    final rebounding = tester.widget<Transform>(transform).transform;
+    expect(rebounding.entry(0, 0), greaterThan(pressed.entry(0, 0)));
+    expect(rebounding.entry(0, 0), lessThan(1.0));
+    await tester.pump(const Duration(milliseconds: 280));
+    final settled = tester.widget<Transform>(transform).transform;
+    expect(settled.entry(0, 0), 1.0);
+    expect(settled.entry(3, 2), 0.0);
+  });
+
   testWidgets('звонок показывает статус, но не выводит карточки реплик', (
     tester,
   ) async {

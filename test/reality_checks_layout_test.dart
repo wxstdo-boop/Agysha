@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:agysha/l10n/locale_provider.dart';
+import 'package:agysha/models/reality_check.dart';
 import 'package:agysha/screens/reality_checks_screen.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/reality_check_service.dart';
+import 'package:agysha/widgets/animated_strike_text.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// достаётся счётчику через `Expanded`, хвост ужимается многоточием.
 void main() {
   late Directory tmpDir;
+  const question = 'Длинный вопрос, чтобы проверить, что ты сейчас не спишь';
 
   setUp(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -34,8 +37,13 @@ void main() {
               ? tmpDir.path
               : null,
         );
-    await RealityCheckService().load();
-    RealityCheckService().setEnabled(true);
+    final service = RealityCheckService();
+    await service.load();
+    for (final check in service.checks.toList()) {
+      await service.remove(check.id);
+    }
+    await service.add(RealityCheck(id: 'layout-long', question: question));
+    service.setEnabled(true);
   });
 
   tearDown(() async {
@@ -78,6 +86,18 @@ void main() {
   testWidgets('411dp, русский', (tester) async {
     await pumpScreen(tester, width: 411, locale: const Locale('ru'));
     expect(find.byKey(const ValueKey('rc_time_range')), findsOneWidget);
+    final titleRect = tester.getRect(
+      find.byWidgetPredicate(
+        (w) => w is AnimatedStrikeText && w.text == question,
+      ),
+    );
+    final iconRect = tester.getRect(find.byKey(const ValueKey('rc_icon')));
+    expect(iconRect.width, 19);
+    expect(iconRect.right, lessThan(titleRect.left));
+    expect(
+      iconRect.center.dy,
+      inExclusiveRange(titleRect.top, titleRect.bottom),
+    );
   });
 
   // Уже 411dp не проверяем: `flutter test` рисует шрифтом Ahem, где каждый

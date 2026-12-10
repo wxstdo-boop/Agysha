@@ -1425,15 +1425,8 @@ class _HabitsScreenState extends State<HabitsScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Длинному имени не резервируем пустую колонку справа.
+                          // Занимаем справа только ширину видимых действий.
                           CardTitleActions(
-                            text: habit.name,
-                            style: StrikeStyle.textStyle(
-                              theme,
-                              fontSize: 22.5,
-                              height: 1.3,
-                            ),
-                            actionWidth: habit.reminderTime == null ? 28 : 60,
                             title: AnimatedStrikeText(
                               text: habit.name,
                               style: StrikeStyle.textStyle(
@@ -1463,11 +1456,13 @@ class _HabitsScreenState extends State<HabitsScreen>
                                 // полупрозрачная подложка primaryContainer.
                                 if (habit.reminderTime != null)
                                   Padding(
-                                    padding: const EdgeInsets.only(right: 6),
+                                    padding: const EdgeInsetsDirectional.only(
+                                      end: 4,
+                                    ),
                                     child: Container(
                                       key: const ValueKey('remind_all_chip'),
-                                      width: 26,
-                                      height: 26,
+                                      width: 22,
+                                      height: 22,
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
                                         color: theme
@@ -1477,7 +1472,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                       ),
                                       child: Icon(
                                         Icons.notifications_active_outlined,
-                                        size: 17,
+                                        size: 15,
                                         color: theme.colorScheme.primary,
                                       ),
                                     ),
@@ -1789,7 +1784,7 @@ class _HabitsScreenState extends State<HabitsScreen>
         tween: ColorTween(end: color),
         duration: const Duration(milliseconds: 760),
         curve: Curves.easeInOutCubic,
-        builder: (context, c, _) => Icon(icon, size: 18, color: c),
+        builder: (context, c, _) => Icon(icon, size: 16, color: c),
       ),
     );
 
