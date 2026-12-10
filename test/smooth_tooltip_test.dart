@@ -345,32 +345,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'повторное нажатие: старый пузырь гаснет плавно, затем показывается заново',
-    (tester) async {
-      const message = 'Привычки';
-      await _showTooltip(tester, message);
-      final center = tester.getCenter(find.text('anchor'));
+  testWidgets('повторный тап плавно убирает пузырь и не открывает его снова', (
+    tester,
+  ) async {
+    const message = 'Привычки';
+    await _showTooltip(tester, message);
+    final center = tester.getCenter(find.text('anchor'));
 
-      final gesture = await tester.startGesture(center);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 150));
+    final gesture = await tester.startGesture(center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text(message), findsOneWidget);
+    expect(_bubble(tester, message).opacity.value, lessThan(1.0));
+    expect(_bubble(tester, message).opacity.value, greaterThan(0.0));
 
-      // Старый пузырь не «гаснет щелчком»: он всё ещё в оверлее и уже тает.
-      expect(find.text(message), findsOneWidget);
-      expect(_bubble(tester, message).opacity.value, lessThan(1.0));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text(message), findsNothing);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text(message), findsNothing);
 
-      await gesture.up();
-      // Новый показ стартует только когда старый догорел (около 400 мс).
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text(message), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(_bubble(tester, message).opacity.value, 1.0);
+    // A deliberately new hold still opens this same tooltip.
+    final next = await tester.startGesture(center);
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(message), findsOneWidget);
+    await next.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text(message), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
-      // Догоняем страховочные таймеры, иначе тест завершится с висящим Timer.
-      await tester.pump(const Duration(seconds: 6));
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('серия коротких тапов не копит отложенную подсказку', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SmoothTooltip(
+              message: 'Подсказка',
+              child: const Text('anchor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final anchor = find.text('anchor');
+    for (var i = 0; i < 6; i++) {
+      final tap = await tester.startGesture(tester.getCenter(anchor));
+      await tester.pump(const Duration(milliseconds: 45));
+      await tap.up();
+      await tester.pump(const Duration(milliseconds: 30));
+    }
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Подсказка'), findsNothing);
+  });
 }

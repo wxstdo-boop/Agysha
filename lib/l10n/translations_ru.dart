@@ -1256,6 +1256,7 @@ const Map<String, String> _ru = {
   'adaCallRecord': 'Звонок с Адой',
   'adaCallRatingUp': 'Понравилось',
   'adaCallRatingDown': 'Не понравилось',
+  'adaCall3dSoon': '3D-режим · скоро',
   'adaCallTitle': 'Пограничье с Адой',
   'adaCallConnecting': 'Соединяюсь…',
   'adaCallListening': 'Слушаю…',

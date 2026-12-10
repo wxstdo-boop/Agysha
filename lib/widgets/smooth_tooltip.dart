@@ -103,8 +103,7 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
   OverlayEntry? _entry;
   _TipShellState? _shell;
   bool _showing = false;
-  bool _pointerDown = false;
-  bool _reshowPending = false;
+  int? _pressedPointer;
 
   // Геометрия текущего пузыря (считается один раз на показ).
   double _w = 0;
@@ -161,8 +160,7 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
     _showTimer = null;
     _hideTimer = null;
     _backstop = null;
-    _reshowPending = false;
-    _pointerDown = false;
+    _pressedPointer = null;
     _showing = false;
     _shell = null;
     final e = _entry;
@@ -180,52 +178,46 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
   bool get _reduceMotion =>
       MotionPrefs.shouldReduceMotion || MediaQuery.disableAnimationsOf(context);
 
-  void _onDown() {
+  void _onDown(PointerDownEvent event) {
+    if (_pressedPointer != null) return;
+    _pressedPointer = event.pointer;
     _showTimer?.cancel();
-    _hideTimer?.cancel();
-    _backstop?.cancel();
-    _pointerDown = true;
-    // Тултип показан — убираем ЕГО ЖЕ плавным фейдом (не мгновенно) и
-    // показываем заново, когда он догорит: никаких «мёртвых» щелчков.
-    final wasShowing = _showing;
-    _reshowPending = wasShowing;
-    if (wasShowing) {
-      _showing = false;
-      final shell = _shell;
-      if (shell != null && shell.mounted) {
-        shell.fadeOut();
-      } else {
-        _dropExisting();
-      }
+    // An existing bubble dismisses on press. The same gesture must never
+    // schedule a second entry after the exit animation.
+    if (_entry != null) {
+      _hide();
+      return;
     }
     _showTimer = Timer(
-      wasShowing
-          ? (_reduceMotion ? Duration.zero : _kExit)
-          : (widget.waitDuration ?? const Duration(milliseconds: 200)),
+      widget.waitDuration ?? const Duration(milliseconds: 200),
       _show,
     );
   }
 
-  void _onUp() {
-    _pointerDown = false;
-    // Отпустил — даём дочитать showDuration, затем плавно прячем.
+  void _onUp(PointerUpEvent event) {
+    if (!_release(event.pointer)) return;
     if (_showing) {
       _hideTimer?.cancel();
       _hideTimer = Timer(widget.showDuration, _hide);
     }
-    // Перепоявление после плавного гашения НЕ отменяем: иначе короткий
-    // «нажал-отпустил» оставлял кнопку вообще без подсказки.
-    if (!_reshowPending) _showTimer?.cancel();
   }
 
-  void _onCancel() {
-    _onUp();
+  void _onCancel(PointerCancelEvent event) {
+    if (_release(event.pointer)) _hide();
+  }
+
+  bool _release(int pointer) {
+    if (_pressedPointer != pointer) return false;
+    _pressedPointer = null;
+    _showTimer?.cancel();
+    _showTimer = null;
+    return true;
   }
 
   // ── Показ / скрытие ───────────────────────────────────────────────
 
   void _show() {
-    if (!mounted || widget.message.isEmpty) return;
+    if (!mounted || _pressedPointer == null || widget.message.isEmpty) return;
     // Не показываем подсказку, если экран-владелец уже НЕ на вершине: при
     // переходе на другой экран отложенный таймер иначе «выстреливал» пузырём
     // поверх нового экрана (и так — на каждом переходе), а вернувшись, можно
@@ -269,7 +261,6 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
 
     _dropExisting(); // на случай остатков предыдущего показа
     _showing = true;
-    _reshowPending = false;
     final message = widget.message;
     final reduceMotion = _reduceMotion;
     final theme = Theme.of(context);
@@ -330,15 +321,11 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
           : backstopDelay,
       _forceHide,
     );
-    // Палец уже отпущен (этот показ догонял чужое гашение) — живём ровно
-    // showDuration, а не до страховочного таймера.
-    if (!_pointerDown) {
-      _hideTimer = Timer(widget.showDuration, _hide);
-    }
   }
 
   void _hide() {
     if (!_showing) return;
+    _showing = false;
     _routeMonitor?.cancel();
     _routeMonitor = null;
     _hideTimer?.cancel();
@@ -439,9 +426,9 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
     return Listener(
       key: _anchorKey,
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => _onDown(),
-      onPointerUp: (_) => _onUp(),
-      onPointerCancel: (_) => _onCancel(),
+      onPointerDown: _onDown,
+      onPointerUp: _onUp,
+      onPointerCancel: _onCancel,
       // Подпись-подсказка уходит и в дерево доступности: для кнопки без
       // видимого текста (значки шапки — обновить, статистика, настройки)
       // TalkBack иначе произносит просто «кнопка» без названия. `tooltip`

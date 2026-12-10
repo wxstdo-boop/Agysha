@@ -216,7 +216,10 @@ void main() {
       tester
           .widgetList<SmoothTooltip>(find.byType(SmoothTooltip))
           .map((tooltip) => tooltip.message),
-      containsAll(['Перебить Аду', 'Выключить микрофон', 'Завершить звонок']),
+      allOf(
+        containsAll(['Выключить микрофон', 'Завершить звонок']),
+        isNot(contains('Перебить Аду')),
+      ),
     );
     final tactile = find.byKey(const ValueKey('ada_call_interrupt_press'));
     final transform = find.descendant(
@@ -309,6 +312,61 @@ void main() {
     expect(find.byIcon(Icons.mic_off_rounded), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('3D preview badge is informative and hides on the real stage', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(300, 540);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final state = ValueNotifier(
+      const AdaCallUiState(active: true, status: AdaCallStatus.listening),
+    );
+    addTearDown(state.dispose);
+
+    Future<void> showCall({required bool realStage}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(1.7)),
+            child: child!,
+          ),
+          home: LocaleProvider(
+            locale: const Locale('ru'),
+            child: Scaffold(
+              body: AdaCallOverlay(
+                state: state,
+                onMute: () {},
+                onEnd: () {},
+                onRetry: () {},
+                characterBuilder: realStage
+                    ? (_, _) => const ColoredBox(color: Colors.black)
+                    : null,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final badge = find.byKey(const ValueKey('ada_call_3d_preview_badge'));
+    await showCall(realStage: false);
+    expect(find.text('3D-режим · скоро'), findsOneWidget);
+    expect(
+      find.descendant(of: badge, matching: find.byType(ButtonStyleButton)),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+    await showCall(realStage: true);
+    expect(badge, findsNothing);
+    expect(
+      find.byKey(const ValueKey('ada_call_character_stage')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('длинное название звонка не обрезается на узком экране', (

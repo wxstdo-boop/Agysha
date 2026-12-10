@@ -281,15 +281,15 @@ class AdaAvatarCycler {
   int next(int current) {
     if (_deck.isEmpty) {
       _deck.addAll(
-        List<int>.generate(adaVariants.length, (i) => i)..shuffle(_rng),
+        List<int>.generate(adaAvatarVariantCount, (i) => i)..shuffle(_rng),
       );
     }
-    final curIcon = adaVariants[current].icon;
+    final curFamily = adaPortraitFamily(current);
     int? chosen;
     final skipped = <int>[];
     while (_deck.isNotEmpty) {
       final idx = _deck.removeLast();
-      if (idx == current || adaVariants[idx].icon == curIcon) {
+      if (idx == current || adaPortraitFamily(idx) == curFamily) {
         skipped.add(idx);
         continue;
       }
@@ -299,7 +299,7 @@ class AdaAvatarCycler {
     // Пропущенные (в том числе текущий) возвращаем в колоду, чтобы они
     // выпали в этом же круге, а не потерялись.
     _deck.insertAll(0, skipped);
-    return chosen ?? (current + 1) % adaVariants.length;
+    return chosen ?? (current + 1) % adaAvatarVariantCount;
   }
 }
 

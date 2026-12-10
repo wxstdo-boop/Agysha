@@ -135,6 +135,15 @@ void main() {
         expect(feedback, findsWidgets);
         if (mode == 'system') {
           expect(find.text('Звонок с Адой • 0.10'), findsOneWidget);
+          final like = find.byKey(const ValueKey('ada_call_feedback_1')).first;
+          await tester.ensureVisible(like);
+          final hold = await tester.startGesture(tester.getCenter(like));
+          await tester.pump(const Duration(milliseconds: 550));
+          expect(find.text('Понравилось'), findsNothing);
+          await hold.up();
+          await tester.pumpAndSettle();
+          expect(find.text('Понравилось'), findsNothing);
+          expect(globalPrefs.getInt('ada_call_tone'), 1);
           await tester.ensureVisible(feedback.first);
           await tester.tap(feedback.first);
           await tester.pumpAndSettle();

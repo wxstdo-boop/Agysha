@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -287,82 +290,85 @@ void main() {
     );
   });
 
-  testWidgets('фон аватарок под тему, значки — эмодзи; монохром только явно', (
+  testWidgets('Ada portrait stays visible at chat and call sizes', (
     tester,
   ) async {
-    late ColorScheme cs;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFE0192F)),
-        ),
-        home: Scaffold(
-          body: Builder(
-            builder: (context) {
-              cs = Theme.of(context).colorScheme;
-              return const Column(
-                children: [
-                  // Внутри Ады значки — горячие эмодзи; монохром
-                  // включается точечно (плитка-Ада, пузырь мини-окна).
-                  AdaAvatar(variantIndex: 0, size: 40, monochrome: false),
-                  AdaAvatar(variantIndex: 0, size: 40, monochrome: true),
-                ],
-              );
-            },
+    for (final brightness in Brightness.values) {
+      final keys = List.generate(4, (_) => GlobalKey());
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              brightness: brightness,
+              seedColor: const Color(0xFFE0192F),
+            ),
+          ),
+          home: Scaffold(
+            body: Row(
+              children: [
+                RepaintBoundary(
+                  key: keys[0],
+                  child: const AdaAvatar(size: 18, variantIndex: 0),
+                ),
+                RepaintBoundary(
+                  key: keys[1],
+                  child: const AdaAvatar(size: 18, variantIndex: 1),
+                ),
+                RepaintBoundary(
+                  key: keys[2],
+                  child: const AdaAvatar(size: 128, variantIndex: 0),
+                ),
+                RepaintBoundary(
+                  key: keys[3],
+                  child: const AdaAvatar(
+                    size: 128,
+                    variantIndex: 0,
+                    monochrome: true,
+                    showGlow: false,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
-
-    final color = find.byType(AdaAvatar).at(0);
-    final mono = find.byType(AdaAvatar).at(1);
-    BoxDecoration decoOf(Finder f) =>
-        tester
-                .widget<Container>(
-                  find
-                      .descendant(of: f, matching: find.byType(Container))
-                      .first,
-                )
-                .decoration!
-            as BoxDecoration;
-
-    final monoGrad = decoOf(mono).gradient! as LinearGradient;
-    expect(
-      monoGrad.colors.toSet(),
-      {cs.surfaceContainerLow, cs.surfaceContainerLowest},
-      reason:
-          'монохром — две соседние ступени поверхности, без фирменных цветов',
-    );
-    // Явный монохром рисует векторный значок в цвете темы: эмодзи в один
-    // цвет не перекрашивается и выбивался бы из таблетки разделов.
-    expect(find.descendant(of: mono, matching: find.text('🍑')), findsNothing);
-    expect(
-      find.descendant(of: mono, matching: find.byType(Icon)),
-      findsWidgets,
-    );
-
-    // В обычном режиме фон — нейтральные роли темы (с лёгкой примесью
-    // primary), а не фирменный градиент варианта; значок остаётся эмодзи.
-    final colorGrad = decoOf(color).gradient! as LinearGradient;
-    expect(colorGrad.colors.toSet().length, greaterThan(1));
-    expect(
-      colorGrad.colors.contains(cs.surfaceContainerLow),
-      isTrue,
-      reason: 'фон медальона — ступени поверхности текущей темы',
-    );
-    expect(
-      colorGrad.colors,
-      isNot(adaVariants[0].colors),
-      reason: 'фирменный градиент варианта больше не заливает фон',
-    );
-    expect(
-      find.descendant(of: color, matching: find.text('🍑')),
-      findsOneWidget,
-    );
-
-    // У монохрома и тематического медальона блик погашен: объём дают
-    // мягкий купол, тень и внутреннее кольцо, а не стеклянная наклейка.
+      );
+      expect(find.byType(AdaPortraitGlyph), findsNWidgets(4));
+      expect(find.byType(Icon), findsNothing);
+      final rasters = await tester.runAsync(() async {
+        return Future.wait(
+          keys.map((key) async {
+            final boundary =
+                key.currentContext!.findRenderObject()!
+                    as RenderRepaintBoundary;
+            final image = await boundary.toImage();
+            try {
+              final data = (await image.toByteData(
+                format: ui.ImageByteFormat.rawRgba,
+              ))!;
+              return data.buffer.asUint8List();
+            } finally {
+              image.dispose();
+            }
+          }),
+        );
+      });
+      expect(rasters![0].length, 18 * 18 * 4);
+      expect(rasters[0][3], 0, reason: 'transparent corners');
+      expect(rasters[0], isNot(orderedEquals(rasters[1])));
+      expect(rasters[2], isNot(orderedEquals(rasters[3])));
+      final center = ((9 * 18) + 9) * 4;
+      final rows = [
+        for (var y = 6; y < 14; y++) rasters[0][((y * 18) + 9) * 4],
+      ];
+      expect(rasters[0][center + 3], 255);
+      final contrast =
+          rows.reduce((a, b) => a > b ? a : b) -
+          rows.reduce((a, b) => a < b ? a : b);
+      expect(
+        contrast,
+        greaterThan(60),
+        reason: 'recognizable portrait at 18 dp',
+      );
+    }
   });
 }
