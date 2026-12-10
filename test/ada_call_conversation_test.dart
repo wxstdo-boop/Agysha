@@ -154,13 +154,22 @@ void main() {
           }
           final spoken = calls.singleWhere((c) => c.method == 'speak');
           expect(spoken.arguments['rate'], 0.91);
-          await tester.pump(const Duration(milliseconds: 320));
+          expect(overlay.state.value.status, AdaCallStatus.thinking);
+          await voice.debugHandleTtsCall(const MethodCall('onTtsStarted'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 380));
           final interrupt = find.byKey(const ValueKey('ada_call_interrupt'));
           expect(interrupt, findsOneWidget);
+          expect(overlay.state.value.status, AdaCallStatus.speaking);
           await tester.ensureVisible(interrupt);
+          await tester.pump();
+          expect(interrupt.hitTestable(), findsOneWidget);
           await tester.tap(interrupt);
           await tester.pump();
-          expect(calls.where((c) => c.method == 'stopSpeaking'), hasLength(1));
+          expect(
+            calls.singleWhere((c) => c.method == 'stopSpeaking').arguments,
+            {'gentle': true},
+          );
           await tester.pump(const Duration(milliseconds: 350));
           expect(calls.where((c) => c.method == 'start'), hasLength(2));
           await voice.debugHandleSpeechCall(

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/main.dart';
 import 'package:agysha/screens/home_screen.dart';
 import 'package:agysha/screens/lock_screen.dart';
+import 'package:agysha/screens/splash_screen.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/utils/page_transitions.dart';
 
@@ -33,6 +34,18 @@ void main() {
 
     expect(find.byType(LockScreen), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing);
+
+    // Drive the same callback as an accepted PIN. Changing MaterialApp.home
+    // mid-unlock used to build a second splash on the outgoing route.
+    tester.widget<LockScreen>(find.byType(LockScreen)).onUnlock!();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byType(LockScreen), findsOneWidget);
+    expect(find.byType(SplashScreen, skipOffstage: false), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump();
+    expect(find.byType(LockScreen), findsNothing);
+    expect(find.byType(SplashScreen, skipOffstage: false), findsOneWidget);
   });
 
   testWidgets('маршрут блокировки закрывает контент с первого кадра', (
@@ -57,6 +70,51 @@ void main() {
       findsOneWidget,
       reason: 'под PIN обязана быть непрозрачная подложка уже на первом кадре',
     );
+  });
+
+  testWidgets('PIN остаётся видимым под проявляющейся заставкой', (
+    tester,
+  ) async {
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: nav,
+        home: const Scaffold(body: Text('PIN')),
+      ),
+    );
+    nav.currentState!.pushAndRemoveUntil(
+      unlockSplashRoute(const Scaffold(body: Text('SPLASH'))),
+      (route) => false,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('PIN'), findsOneWidget);
+    expect(find.text('SPLASH'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
+    expect(find.text('PIN'), findsNothing);
+    expect(find.text('SPLASH'), findsOneWidget);
+  });
+
+  testWidgets('быстрые касания у края клавиши ПИН не теряются', (tester) async {
+    tester.view.physicalSize = const Size(1080, 3000);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(home: LockScreen(isSetting: true)),
+    );
+    final key = find.byKey(const ValueKey('pin_digit_2'));
+    final rect = tester.getRect(key);
+    // Outer corner is inside the 80dp tile, but outside its 26dp rounding.
+    final corner = rect.topLeft + const Offset(4, 4);
+    for (var i = 0; i < 4; i++) {
+      await tester.tapAt(corner);
+      await tester.pump(const Duration(milliseconds: 12));
+    }
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byKey(const ValueKey('confirm')), findsOneWidget);
   });
 
   testWidgets('вход на Home не показывает пустой кадр после PIN', (

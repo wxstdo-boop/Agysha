@@ -1279,18 +1279,15 @@ class _HabitsScreenState extends State<HabitsScreen>
             strength: 0.06,
             child: Row(
               children: [
-                // Bigger hit-target (padding 6+8, icon 26) matches what works
-                // in tasks/alarms screen — same Dismissible wrapper,
-                // immediate drag works there, so we keep that here.
                 // Фиксированная ширина слота: при смене пин↔драг-хэндл текст
                 // не сдвигается, а сам значок меняется кросс-фейдом + scale.
                 SizedBox(
-                  width: 46,
+                  width: 36,
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      // Галка СВЕРХУ драг-хэндла (одна колонка 46px): текст
+                      // Галка СВЕРХУ драг-хэндла (одна колонка 36 dp): текст
                       // получает всю оставшуюся ширину и умещается целиком.
                       Column(
                         mainAxisSize: MainAxisSize.min,
@@ -1342,13 +1339,13 @@ class _HabitsScreenState extends State<HabitsScreen>
                                       ? const Icon(
                                           Icons.check,
                                           key: ValueKey('habit_done_check'),
-                                          size: 23,
+                                          size: 21,
                                           color: Colors.white,
                                         )
                                       : Icon(
                                           habit.icon,
                                           key: const ValueKey('habit_icon'),
-                                          size: 23,
+                                          size: 21,
                                           color: theme
                                               .colorScheme
                                               .onSurfaceVariant,
@@ -1375,10 +1372,10 @@ class _HabitsScreenState extends State<HabitsScreen>
                         child: habit.pinned
                             ? const Padding(
                                 key: ValueKey('pin'),
-                                padding: EdgeInsets.symmetric(horizontal: 4),
+                                padding: EdgeInsets.symmetric(horizontal: 5),
                                 child: Icon(
                                   Icons.push_pin,
-                                  size: 24,
+                                  size: 22,
                                   color: Colors.grey,
                                 ),
                               )
@@ -1394,11 +1391,11 @@ class _HabitsScreenState extends State<HabitsScreen>
                                   ),
                                   child: const Padding(
                                     padding: EdgeInsets.symmetric(
-                                      horizontal: 4,
+                                      horizontal: 5,
                                     ),
                                     child: Icon(
                                       Icons.drag_indicator,
-                                      size: 24,
+                                      size: 22,
                                       color: Colors.grey,
                                     ),
                                   ),
@@ -1419,9 +1416,9 @@ class _HabitsScreenState extends State<HabitsScreen>
                     onTap: () => _handleHabitTap(habit),
                     onLongPress: () => _togglePin(habit),
                     child: Padding(
-                      // Тот же ритм отступов, что в задачах (4,12,12,8):
+                      // Тот же ритм отступов, что в задачах (4,12,10,8):
                       // карточка привычек не «скукожена» относительно задач.
-                      padding: const EdgeInsets.fromLTRB(4, 12, 12, 8),
+                      padding: const EdgeInsets.fromLTRB(4, 12, 10, 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

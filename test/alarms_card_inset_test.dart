@@ -12,6 +12,7 @@ import 'package:agysha/services/alarm_service.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/timer_service.dart';
+import 'package:agysha/widgets/volumetric_switch.dart';
 
 /// Регресс на «плашки будильников не уже по бокам».
 ///
@@ -128,6 +129,29 @@ void main() {
     expect(iconRect.width, 15);
     expect(iconRect.right, greaterThan(rect.right - 30));
     expect(iconRect.bottom, lessThanOrEqualTo(labelRect.top));
+    final alarmSwitch = find.descendant(
+      of: card,
+      matching: find.byType(VolumetricSwitch),
+    );
+    final switchSlot = find.ancestor(
+      of: alarmSwitch,
+      matching: find.byWidgetPredicate((w) => w is SizedBox && w.width == 56),
+    );
+    final slotRect = tester.getRect(switchSlot);
+    final track = tester.getRect(alarmSwitch);
+    expect(track.width, closeTo(48.6, 0.1));
+    expect(track.left - slotRect.left, greaterThan(3));
+    expect(slotRect.right - track.right, greaterThan(3));
+
+    final thumb = find.descendant(
+      of: alarmSwitch,
+      matching: find.byType(AnimatedContainer),
+    );
+    final gesture = await tester.startGesture(track.center);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(track.contains(tester.getRect(thumb).topLeft), isTrue);
+    expect(track.contains(tester.getRect(thumb).bottomRight), isTrue);
+    await gesture.cancel();
     expect(tester.takeException(), isNull);
   });
 }

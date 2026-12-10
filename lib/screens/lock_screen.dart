@@ -148,15 +148,11 @@ class _LockScreenState extends State<LockScreen>
         .catchError((Object _) {
           _checkingPinPresence = false;
           if (!mounted) return;
-          // prefs/Keystore ещё не поднялись. Показываем ввод и НЕ держим
-          // его заблокированным навсегда: иначе экран выглядел зависшим,
-          // а цифры молча игнорировали нажатия. Проверку повторим, когда
-          // хранилище ответит; если PIN на самом деле нет — разблокируем.
-          if (_initializing) setState(() => _initializing = false);
-          Future<void>.delayed(
-            const Duration(milliseconds: 500),
-            _resolvePinPresence,
-          );
+          // A person may keep typing before storage recovers. Accept their
+          // input but never start verification before presence is known.
+          Future<void>.delayed(const Duration(milliseconds: 500), () {
+            if (mounted) _resolvePinPresence();
+          });
         });
   }
 
@@ -169,6 +165,7 @@ class _LockScreenState extends State<LockScreen>
       });
     } else if (_initializing) {
       setState(() => _initializing = false);
+      _finishReadyPin();
     }
   }
 
@@ -180,7 +177,7 @@ class _LockScreenState extends State<LockScreen>
   }
 
   void _onDigit(int d) {
-    if (_resolving || _initializing || _pin.length >= _pinLength) return;
+    if (_resolving || _pin.length >= _pinLength) return;
     setState(() {
       _pin.add(d);
       _error = null;
@@ -188,13 +185,17 @@ class _LockScreenState extends State<LockScreen>
     Haptics.select();
     // Роняем пятно из-под KID-капсулы: x зависит от нажатой цифры
     // (цифры 1-9 стоят в три ряда, x = 0.3, 0.5, 0.7 для колонок).
-    if (_pin.length == _pinLength) {
-      _fullAt = DateTime.now();
-      // Freeze the completed PIN immediately, including the short dot-paint
-      // window and asynchronous verification. Delete/extra taps are ignored.
-      _resolving = true;
-      _onComplete();
-    }
+    if (_pin.length == _pinLength) _fullAt = DateTime.now();
+    _finishReadyPin();
+  }
+
+  void _finishReadyPin() {
+    // Taps are accepted while preferences are loading, but a full PIN
+    // stays local until readiness is known. Every tap before the fourth is
+    // meaningful; decorative animations must never swallow the digit.
+    if (_initializing || _resolving || _pin.length != _pinLength) return;
+    _resolving = true;
+    unawaited(_onComplete());
   }
 
   void _onDelete() {
@@ -263,14 +264,19 @@ class _LockScreenState extends State<LockScreen>
     // Run the expensive KDF in parallel with the final-dot animation. The
     // unlock now waits only for whichever finishes last instead of adding the
     // full animation duration after the PIN check.
-    final verification = PinService.verifyPin(pinStr);
-    await _waitForDots();
-    final match = await verification;
-    if (!mounted) return;
-    if (match) {
-      widget.onUnlock?.call();
-    } else {
-      _reject('Wrong PIN');
+    try {
+      final (match, _) = await (
+        PinService.verifyPin(pinStr),
+        _waitForDots(),
+      ).wait;
+      if (!mounted) return;
+      if (match) {
+        widget.onUnlock?.call();
+      } else {
+        _reject('Wrong PIN');
+      }
+    } catch (_) {
+      if (mounted) _reject('Could not verify PIN');
     }
   }
 
@@ -561,6 +567,7 @@ class _LockScreenState extends State<LockScreen>
 
   Widget _digitButton(int d, ThemeData theme) {
     return _KeyButton(
+      key: ValueKey('pin_digit_$d'),
       seed: d * 1.7 + 0.4,
       onTap: () => _onDigit(d),
       child: Text(

@@ -48,7 +48,6 @@ import 'services/sounds.dart';
 import 'theme/app_theme.dart';
 import 'utils/ambient_loop.dart';
 import 'utils/decor_prefs.dart';
-import 'utils/design_tokens.dart' show BrandColors;
 import 'utils/motion_prefs.dart';
 import 'utils/perf_prefs.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
@@ -1240,6 +1239,7 @@ class AgyshaAppState extends State<AgyshaApp>
   /// открыто дольше, чем идёт 31 января, и тема обязана погаснуть сама.
   Timer? _newYearDeadlineTimer;
   bool _locked = false;
+  late final bool _initialRouteLocked;
 
   /// Переход на Home уже запланирован (ждём [_dataReady]): не пушим дважды,
   /// если [_goHome] вызван и сплэшем, и решением будильника.
@@ -1766,10 +1766,9 @@ class AgyshaAppState extends State<AgyshaApp>
     _pushBootRoute(() {
       final nav = navigatorKey.currentState;
       if (nav == null || !nav.mounted) return;
-      // Тот же [lockRoute], что и у ПИН-экрана: блокировка и разблокировка —
-      // одна и та же мягкая проявка в обе стороны. Раньше сюда шёл fadeRoute
-      // с другой длительностью, и «обратно» выглядело иначе, чем «в блок» —
-      // переход читался как два разных жеста.
+      // An accepted PIN may crossfade over the outgoing lock screen. Its
+      // private content was already covered by the lock route; do not put
+      // a new flat cover over the PIN, since that jumps to a blank frame.
       final splash = SplashScreen(
         onDone: () => _goHome(dataReady: true),
         ready: _dataReady,
@@ -1777,7 +1776,7 @@ class AgyshaAppState extends State<AgyshaApp>
       nav.pushAndRemoveUntil(
         fromRefresh
             ? refreshEntryRoute(splash, protected: false)
-            : lockRoute(splash, coverContent: true),
+            : unlockSplashRoute(splash),
         (route) => false,
       );
     });
@@ -1964,6 +1963,10 @@ class AgyshaAppState extends State<AgyshaApp>
     _newYearUnlocked = widget.initialNewYearUnlocked;
     _armNewYearDeadline();
     _locked = widget.initialLocked || (PinService.hasPinKnown ?? false);
+    // MaterialApp.home is the *initial route*, not the current lock state.
+    // Replacing its PIN with a second splash during unlock makes both
+    // splashes advance and fight over which one opens Home.
+    _initialRouteLocked = _locked;
     aiLockScreenVisible.value = _locked;
     // При холодном старте `home` — сам LockScreen, отдельного маршрута нет.
     _lockPushed = _locked;
@@ -2741,7 +2744,7 @@ class AgyshaAppState extends State<AgyshaApp>
                   payload: widget.alarmBootPayload!,
                   onFinished: _afterAlarmSolved,
                 )
-              : _locked
+              : _initialRouteLocked
               ? LockScreen(onUnlock: () => unlock())
               : SplashScreen(
                   onDone: () => _goHome(dataReady: true),

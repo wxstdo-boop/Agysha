@@ -825,6 +825,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 VolumetricSwitch(
+                                  // 54 × .9 leaves breathing room inside the
+                                  // 56 dp slot even when the thumb is pressed.
+                                  scale: 0.9,
                                   activeColor: Theme.of(
                                     context,
                                   ).colorScheme.primary,

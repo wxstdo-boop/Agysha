@@ -763,20 +763,20 @@ class _AiChatSheetState extends State<_AiChatSheet>
                         curve: Curves.easeOutCubic,
                         height: sheetHeight,
                         decoration: BoxDecoration(
-                          // Заметно прозрачнее: сквозь окно видно разметку экрана.
-                          // Без BackdropFilter — кадр стоит как обычный контейнер.
+                          // Оставляем лёгкую прозрачность, но фон меньше
+                          // спорит с текстом чата. Без живого blur за листом.
                           color: theme.scaffoldBackgroundColor.withValues(
-                            alpha: isDark ? 0.80 : 0.88,
+                            alpha: isDark ? 0.87 : 0.93,
                           ),
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
                               theme.scaffoldBackgroundColor.withValues(
-                                alpha: isDark ? 0.82 : 0.90,
+                                alpha: isDark ? 0.89 : 0.94,
                               ),
                               theme.colorScheme.surfaceContainerLow.withValues(
-                                alpha: isDark ? 0.76 : 0.88,
+                                alpha: isDark ? 0.85 : 0.92,
                               ),
                             ],
                           ),
@@ -2322,6 +2322,12 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _onSpeechEvent(AdaSpeechEvent event) {
     if (!_callActive) return;
+    if (event.type == AdaSpeechEventType.ttsStarted) {
+      if (_callAwaitingTts && !_callMuted) {
+        _setCallStatus(AdaCallStatus.speaking);
+      }
+      return;
+    }
     if (event.type == AdaSpeechEventType.ttsDone ||
         event.type == AdaSpeechEventType.ttsError) {
       _finishCallSpeech();
@@ -2355,6 +2361,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         AdaVoiceService.instance.level.value = 0;
       case AdaSpeechEventType.error:
         _onSpeechError(event.code);
+      case AdaSpeechEventType.ttsStarted:
       case AdaSpeechEventType.ttsDone:
       case AdaSpeechEventType.ttsError:
         break;
@@ -2427,7 +2434,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!_callActive) return;
     _callAwaitingTts = true;
     _callUi.value = _callUi.value.copyWith(
-      status: AdaCallStatus.speaking,
+      status: AdaCallStatus.thinking,
       partial: '',
       lastAnswer: answer,
       error: '',
@@ -2458,10 +2465,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!_callActive || !_callAwaitingTts || _callMuted) return;
     final session = _callSession;
     _callTtsGuard?.cancel();
-    await AdaVoiceService.instance.stopSpeaking().timeout(
-      const Duration(seconds: 1),
-      onTimeout: () {},
-    );
+    await AdaVoiceService.instance
+        .stopSpeaking(gentle: true)
+        .timeout(const Duration(seconds: 1), onTimeout: () {});
     if (!mounted || !_callActive || session != _callSession) return;
     _finishCallSpeech();
   }
