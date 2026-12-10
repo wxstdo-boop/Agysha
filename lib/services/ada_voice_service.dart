@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'ada_emoji.dart';
-import 'prefs.dart';
 
 final _spokenLink = RegExp(r'\[([^\]\n]+)\]\(https?://[^\s)]+\)');
 final _bareSpokenLink = RegExp(r'https?://[^\s<>]+');
@@ -14,14 +13,19 @@ final _spokenStageDirection = RegExp(
   caseSensitive: false,
 );
 final _spokenListMarker = RegExp(
-  r'^\s*(?:#{1,6}\s+|[-*•]\s+)',
+  r'^[ \t]*(?:#{1,6}[ \t]+|[-*•][ \t]+)',
   multiLine: true,
+);
+final _spokenBeatBoundary = RegExp(
+  r'\r?\n(?:[ \t]*\r?\n+|(?=[ \t]*(?:#{1,6}|[-*•]|[0-9]{1,2}[.)])[ \t]+))',
 );
 final _spokenSpaces = RegExp(r'\s+');
 final _spokenPunctuationSpacing = RegExp(r' +([,.;:!?…])');
+final _spokenEndPunctuation = RegExp(r'[,.;:!?…][»”")\]]*$');
 final _spokenHasContent = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
-/// Make TTS read the words, not the formatting. Input/history stays intact.
+/// Read the words, not formatting. Preserve deliberate pauses between
+/// paragraphs/list items in one TTS turn, without scheduling extra utterances.
 @visibleForTesting
 String prepareAdaSpokenText(String text) {
   final clean = text
@@ -32,12 +36,27 @@ String prepareAdaSpokenText(String text) {
       })
       .replaceAll(_spokenStageDirection, ' ')
       .replaceAll(kAdaEmojiRe, ' ')
-      .replaceAll(_spokenListMarker, '')
-      .replaceAllMapped(_spokenMarkup, (m) => m[2]!)
-      .replaceAll(_spokenSpaces, ' ')
-      .replaceAllMapped(_spokenPunctuationSpacing, (m) => m[1]!)
-      .trim();
-  return _spokenHasContent.hasMatch(clean) ? clean : '';
+      .replaceAllMapped(_spokenMarkup, (m) => m[2]!);
+  final beats = clean
+      .split(_spokenBeatBoundary)
+      .map(
+        (beat) => beat
+            .replaceAll(_spokenListMarker, '')
+            .replaceAll(_spokenSpaces, ' ')
+            .replaceAllMapped(_spokenPunctuationSpacing, (m) => m[1]!)
+            .trim(),
+      )
+      .where(_spokenHasContent.hasMatch)
+      .toList();
+  if (beats.isEmpty) return '';
+  final spoken = StringBuffer(beats.first);
+  for (var i = 1; i < beats.length; i++) {
+    // A soft line wrap is not a beat. Punctuation already present reflects
+    // intent and must not be duplicated (even before a closing quote).
+    spoken.write(_spokenEndPunctuation.hasMatch(beats[i - 1]) ? ' ' : '. ');
+    spoken.write(beats[i]);
+  }
+  return spoken.toString();
 }
 
 /// События системного распознавания речи и озвучки.
@@ -59,20 +78,6 @@ class AdaSpeechEvent {
   final int code;
 
   const AdaSpeechEvent(this.type, {this.text = '', this.code = 0});
-}
-
-class AdaLocalVoice {
-  const AdaLocalVoice(
-    this.id, {
-    required this.locale,
-    required this.female,
-    this.automatic = false,
-  });
-
-  final String id;
-  final String locale;
-  final bool female;
-  final bool automatic;
 }
 
 /// Голосовой канал Ады: системное распознавание речи и TTS.
@@ -103,9 +108,6 @@ class AdaVoiceService {
   final ValueNotifier<double> level = ValueNotifier<double>(0);
 
   Stream<AdaSpeechEvent> get events => _events.stream;
-
-  final _previewErrors = StreamController<void>.broadcast();
-  Stream<void> get previewErrors => _previewErrors.stream;
 
   bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -162,69 +164,6 @@ class AdaVoiceService {
     } catch (_) {}
   }
 
-  String _voiceKey(String code) =>
-      'ada_local_voice_${code.toLowerCase().split(RegExp(r'[-_]')).first}';
-
-  String? selectedVoice(String languageCode) {
-    try {
-      return globalPrefs.getString(_voiceKey(languageCode));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> selectVoice(String languageCode, String? id) async {
-    final key = _voiceKey(languageCode);
-    if (id == null) {
-      await globalPrefs.remove(key);
-    } else {
-      await globalPrefs.setString(key, id);
-    }
-  }
-
-  Future<List<AdaLocalVoice>> listLocalVoices(String languageCode) async {
-    if (!supported) return const [];
-    try {
-      final rows = await _ttsChannel
-          .invokeListMethod<Object?>('listLocalVoices', {
-            'language': languageCode,
-          })
-          .timeout(const Duration(seconds: 5));
-      return [
-        for (final row in rows ?? const [])
-          if (row is Map && row['id'] is String && row['locale'] is String)
-            AdaLocalVoice(
-              row['id'] as String,
-              locale: row['locale'] as String,
-              female: row['female'] == true,
-              automatic: row['automatic'] == true,
-            ),
-      ];
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  Future<bool> previewVoice(String languageCode, String id) async {
-    if (!supported) return false;
-    try {
-      return await _ttsChannel.invokeMethod<bool>('previewVoice', {
-            'language': languageCode,
-            'voiceId': id,
-          }) ??
-          false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<void> stopVoicePreview() async {
-    if (!supported) return;
-    try {
-      await _ttsChannel.invokeMethod<void>('stopVoicePreview');
-    } catch (_) {}
-  }
-
   /// true — текст принят (сразу или после инициализации TTS); false —
   /// синтез недоступен, и звонку нужно вернуться к прослушиванию.
   Future<bool> speak(
@@ -235,13 +174,11 @@ class AdaVoiceService {
     if (!supported) return false;
     final spoken = prepareAdaSpokenText(text);
     if (spoken.isEmpty) return false;
-    final voiceId = selectedVoice(languageCode);
     try {
       return await _ttsChannel.invokeMethod<bool>('speak', {
             'text': spoken,
             'language': languageCode,
             if (rate != 0.98) 'rate': rate,
-            'voiceId': ?voiceId,
           }) ??
           false;
     } catch (_) {
@@ -293,8 +230,6 @@ class AdaVoiceService {
       _events.add(const AdaSpeechEvent(AdaSpeechEventType.ttsDone));
     } else if (call.method == 'onTtsError') {
       _events.add(const AdaSpeechEvent(AdaSpeechEventType.ttsError));
-    } else if (call.method == 'onVoicePreviewError') {
-      _previewErrors.add(null);
     }
   }
 

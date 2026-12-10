@@ -12,6 +12,7 @@ import 'package:agysha/services/haptics.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/reality_check_service.dart';
+import 'package:agysha/services/key_sound.dart';
 import 'package:agysha/services/sounds.dart';
 import 'package:agysha/theme/app_theme.dart';
 
@@ -615,6 +616,7 @@ void main() {
     await tester.tap(snd);
     await tester.pump(const Duration(milliseconds: 300));
     expect(Sounds.enabled, !wasSounds, reason: 'переключатель звука жив');
+    expect(KeySound.enabled, !wasSounds, reason: 'он же управляет клавишами');
 
     // Возвращаем как было, чтобы не влиять на другие тесты.
     await tester.tap(vib);
@@ -623,6 +625,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(Haptics.enabled, wasHaptics);
     expect(Sounds.enabled, wasSounds);
+    expect(KeySound.enabled, wasSounds);
   });
 
   testWidgets('поддержка: T-Bank и Telegram стоят после Boosty', (
@@ -662,9 +665,7 @@ void main() {
               (w) =>
                   w is Text &&
                   w.key is ValueKey<String> &&
-                  (w.key! as ValueKey<String>).value.startsWith(
-                    'theme_label_',
-                  ),
+                  (w.key! as ValueKey<String>).value.startsWith('theme_label_'),
             ),
           )
           .first,
@@ -689,7 +690,8 @@ void main() {
     final rect = tester.getRect(revolver);
     final center = rect.center;
     final radius = rect.width * 0.36;
-    Offset point(double deg) => center +
+    Offset point(double deg) =>
+        center +
         Offset(
           radius * math.cos(deg * math.pi / 180),
           radius * math.sin(deg * math.pi / 180),

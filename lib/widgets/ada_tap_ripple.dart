@@ -122,31 +122,61 @@ class _AdaRipplePainter extends CustomPainter {
     }
   }
 
-  // Компактный блик с освещённой серединой: плавный набор за первые 50 мс,
-  // потом длинное рассеивание. Ни резкой обводки, ни вспышки в первый кадр.
+  // Скруглённая стеклянная капля, не идеальный круг: широкое основание
+  // и мягкий изгиб вверх. Единичный контур масштабируется вместе с бликом.
+  static final _dropShape = Path()
+    ..moveTo(-0.19, -1.02)
+    ..cubicTo(0.26, -1.12, 0.77, -0.75, 0.93, -0.33)
+    ..cubicTo(1.13, 0.18, 0.88, 0.75, 0.41, 0.94)
+    ..cubicTo(-0.04, 1.12, -0.66, 0.94, -0.9, 0.52)
+    ..cubicTo(-1.16, 0.06, -0.95, -0.47, -0.66, -0.76)
+    ..cubicTo(-0.5, -0.93, -0.34, -0.99, -0.19, -1.02)
+    ..close();
+  static const _unit = Rect.fromLTRB(-1, -1, 1, 1);
+
   void _paintDrop(Canvas canvas, Offset pos, double p) {
-    const crest = 0.14;
+    const crest = 0.15;
     final glow = p < crest
         ? Curves.easeOutCubic.transform(p / crest)
         : 1 - Curves.easeOutQuad.transform((p - crest) / (1 - crest));
     if (glow <= 0) return;
-    final radius = 8 + 14 * Curves.easeOutCubic.transform(p);
-    final rect = Rect.fromCircle(center: pos, radius: radius);
-    canvas.drawCircle(
-      pos,
-      radius,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.15, -0.18),
-          radius: 0.83,
-          colors: [
-            _glint.withValues(alpha: 0.12 * glow),
-            _red.withValues(alpha: 0.058 * glow),
-            _red.withValues(alpha: 0),
-          ],
-          stops: const [0.0, 0.5, 1.0],
-        ).createShader(rect),
-    );
+    final radius = 8.5 + 14 * Curves.easeOutCubic.transform(p);
+    canvas
+      ..save()
+      ..translate(pos.dx, pos.dy)
+      ..rotate(-0.22 + 0.28 * Curves.easeOut.transform(p))
+      ..scale(radius, radius)
+      ..drawPath(
+        _dropShape,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(0.10, 0.09),
+            radius: 0.94,
+            colors: [
+              _glint.withValues(alpha: 0.071 * glow),
+              _red.withValues(alpha: 0.057 * glow),
+              _red.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.56, 1],
+          ).createShader(_unit),
+      )
+      // Маленький отражённый блик в верхней части даёт ощущение объёма.
+      // Его растушёвка доходит до нуля задолго до контура.
+      ..drawPath(
+        _dropShape,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.29, -0.36),
+            radius: 0.45,
+            colors: [
+              const Color(0xFFFFB8C2).withValues(alpha: 0.076 * glow),
+              _glint.withValues(alpha: 0.024 * glow),
+              _glint.withValues(alpha: 0),
+            ],
+            stops: const [0, 0.54, 1],
+          ).createShader(_unit),
+      )
+      ..restore();
   }
 
   @override

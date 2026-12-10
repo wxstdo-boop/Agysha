@@ -97,6 +97,27 @@ void main() {
     expect(calls, isEmpty);
   });
 
+  test('одна озвучка сохраняет паузы между абзацами и пунктами', () async {
+    const raw =
+        'Сегодня можно отдохнуть\n'
+        'без спешки\n\n'
+        '• Сделай чай\n'
+        '• ✨\n'
+        '• Включи музыку!\n\n'
+        'Как тебе такой план?';
+    expect(
+      await AdaVoiceService.instance.speak(raw, languageCode: 'ru'),
+      isTrue,
+    );
+    final speak = calls.singleWhere((c) => c.method == 'speak');
+    expect(
+      speak.arguments['text'],
+      'Сегодня можно отдохнуть без спешки. Сделай чай. '
+      'Включи музыку! Как тебе такой план?',
+    );
+    expect(calls.where((c) => c.method == 'speak'), hasLength(1));
+  });
+
   test('нативные события превращаются в поток и уровень микрофона', () async {
     final events = <AdaSpeechEvent>[];
     final sub = AdaVoiceService.instance.events.listen(events.add);

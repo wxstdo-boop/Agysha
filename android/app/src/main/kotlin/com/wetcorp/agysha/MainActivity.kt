@@ -86,10 +86,7 @@ class MainActivity : AudioServiceActivity() {
     private var pendingTtsText: String? = null
     private var pendingTtsLanguage = "ru"
     private var ttsRate = 0.98f
-    private var preferredTtsVoice: String? = null
     private var ttsSoftVoiceId: String? = null
-    private var activeVoicePreviewId: String? = null
-    private val pendingVoiceLists = mutableListOf<Pair<String, MethodChannel.Result>>()
     private var nextTtsId = 0L
     private var activeTtsId: String? = null
     private val adaPlayback by lazy { AdaCallPlayback(cacheDir) }
@@ -559,24 +556,11 @@ class MainActivity : AudioServiceActivity() {
                     prepareTts(call.argument<String>("language") ?: "ru")
                     result.success(null)
                 }
-                "listLocalVoices" -> listLocalVoices(
-                    call.argument<String>("language") ?: "ru",
-                    result,
-                )
-                "previewVoice" -> result.success(previewVoice(
-                    call.argument<String>("language") ?: "ru",
-                    call.argument<String>("voiceId") ?: "",
-                ))
-                "stopVoicePreview" -> {
-                    stopVoicePreview()
-                    result.success(null)
-                }
                 "speak" -> result.success(
                     speakTts(
                         call.argument<String>("text") ?: "",
                         call.argument<String>("language") ?: "ru",
                         call.argument<Number>("rate")?.toFloat() ?: 0.98f,
-                        call.argument<String>("voiceId"),
                     ),
                 )
                 "stopSpeaking" -> {
@@ -1056,7 +1040,6 @@ class MainActivity : AudioServiceActivity() {
                             }
                         },
                     )
-                    drainVoiceLists()
                     applyTtsLanguage(pendingTtsLanguage)
                     pendingTtsText?.let { text ->
                         pendingTtsText = null
@@ -1067,7 +1050,6 @@ class MainActivity : AudioServiceActivity() {
                 } else {
                     ttsReady = false
                     ttsFailed = true
-                    drainVoiceLists()
                     pendingTtsText = null
                     runOnUiThread {
                         ttsChannel?.invokeMethod("onTtsError", null)
@@ -1077,10 +1059,8 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun speakTts(text: String, language: String, rate: Float, voiceId: String?): Boolean {
+    private fun speakTts(text: String, language: String, rate: Float): Boolean {
         if (text.isBlank()) return false
-        stopVoicePreview()
-        preferredTtsVoice = voiceId
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
         ensureTts(language)
         if (ttsFailed) return false
@@ -1097,11 +1077,6 @@ class MainActivity : AudioServiceActivity() {
 
     private fun finishTts(utteranceId: String?, method: String, payload: Int?) {
         runOnUiThread {
-            if (utteranceId != null && activeVoicePreviewId == utteranceId) {
-                activeVoicePreviewId = null
-                if (method == "onTtsError") ttsChannel?.invokeMethod("onVoicePreviewError", null)
-                return@runOnUiThread
-            }
             if (utteranceId == null || activeTtsId != utteranceId) return@runOnUiThread
             val fallback = pendingTtsFallback
             if (fallback == null) {
@@ -1202,22 +1177,7 @@ class MainActivity : AudioServiceActivity() {
             !voice.isNetworkConnectionRequired &&
             TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty()
 
-    private fun listLocalVoices(language: String, result: MethodChannel.Result) {
-        if (!ttsReady && !ttsFailed) {
-            pendingVoiceLists += language to result
-            if (tts == null) ensureTts(language)
-            return
-        }
-        result.success(installedLocalVoices(language))
-    }
-
-    private fun drainVoiceLists() {
-        val requests = pendingVoiceLists.toList()
-        pendingVoiceLists.clear()
-        for ((language, result) in requests) result.success(installedLocalVoices(language))
-    }
-
-    private fun pickerOrderedVoices(
+    private fun legacyNumberedVoices(
         engine: TextToSpeech,
         locale: Locale,
     ): List<android.speech.tts.Voice> =
@@ -1245,65 +1205,11 @@ class MainActivity : AudioServiceActivity() {
         return fifth
     }
 
-    private fun installedLocalVoices(language: String): List<Map<String, Any>> {
-        if (!ttsReady) return emptyList()
-        val engine = tts ?: return emptyList()
-        val locale = ttsLocale(language)
-        return try {
-            val ordered = pickerOrderedVoices(engine, locale)
-            val defaultId = preferredRussianVoice(engine, locale, ordered)?.name
-            ordered.map {
-                mapOf(
-                    "id" to it.name,
-                    "locale" to it.locale.toLanguageTag(),
-                    "female" to isFeminineVoice(it),
-                    "automatic" to (it.name == defaultId),
-                )
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
     private fun applyAdaProsody(engine: TextToSpeech, rate: Float, selected: Boolean) {
-        // Keep the installed voice and its intonation; this only softens
-        // delivery. Pitch is reapplied even in automatic mode, because the
-        // Android TTS instance is shared with the last preview.
+        // Keep the installed timbre and intonation. Reset to the standard
+        // profile when a call uses a fallback or another locale.
         engine.setPitch(if (selected) 0.95f else 1.01f)
         engine.setSpeechRate(if (selected) (rate * 0.94f).coerceAtLeast(0.85f) else rate)
-    }
-
-    private fun previewVoice(language: String, voiceId: String): Boolean {
-        val engine = tts ?: return false
-        if (!ttsReady || activeTtsId != null || pendingTtsText != null) return false
-        val locale = ttsLocale(language)
-        return try {
-            val voice = (engine.voices.orEmpty() + listOfNotNull(engine.voice))
-                .firstOrNull { it.name == voiceId && isInstalledLocalVoice(it, locale) }
-                ?: return false
-            stopVoicePreview()
-            if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
-            applyAdaProsody(engine, 0.98f, selected = true)
-            val text = when (locale.language) {
-                "ru" -> "Привет. Я Ада. Расскажи, как прошёл твой день?"
-                "fr" -> "Salut ! Moi, c'est Ada. Comment s'est passée ta journée ?"
-                else -> "Hi, I'm Ada. How was your day?"
-            }
-            val id = "ada_preview_${++nextTtsId}"
-            activeVoicePreviewId = id
-            val accepted = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS
-            if (!accepted) activeVoicePreviewId = null
-            accepted
-        } catch (_: Exception) {
-            activeVoicePreviewId = null
-            false
-        }
-    }
-
-    private fun stopVoicePreview() {
-        if (activeVoicePreviewId == null) return
-        activeVoicePreviewId = null
-        try { tts?.stop() } catch (_: Exception) {}
     }
 
     private fun applyTtsLanguage(language: String) {
@@ -1311,20 +1217,17 @@ class MainActivity : AudioServiceActivity() {
         val engine = tts ?: return
         ttsSoftVoiceId = null
         try {
-            val ordered = pickerOrderedVoices(engine, locale)
-            val explicit = ordered.firstOrNull { it.name == preferredTtsVoice }
-            val default = preferredRussianVoice(engine, locale, ordered)
-            for (voice in listOfNotNull(explicit, default).distinctBy { it.name }) {
-                if (engine.voice == voice || engine.setVoice(voice) == TextToSpeech.SUCCESS) {
-                    ttsSoftVoiceId = voice.name
-                    return
-                }
+            val ordered = legacyNumberedVoices(engine, locale)
+            val fixedRussian = preferredRussianVoice(engine, locale, ordered)
+            if (fixedRussian != null && (engine.voice == fixedRussian ||
+                    engine.setVoice(fixedRussian) == TextToSpeech.SUCCESS)
+            ) {
+                ttsSoftVoiceId = fixedRussian.name
+                return
             }
 
             val current = engine.voice
-            val bestLocal = (engine.voices.orEmpty() + listOfNotNull(current))
-                .filter { isInstalledLocalVoice(it, locale) }
-                .maxWithOrNull(
+            val bestLocal = ordered.maxWithOrNull(
                     compareBy<android.speech.tts.Voice>(
                         { locale.country.isNotEmpty() && it.locale.country == locale.country },
                         { isFeminineVoice(it) },
@@ -2393,10 +2296,8 @@ class MainActivity : AudioServiceActivity() {
         }
         destroySpeech()
         ttsReady = false
-        drainVoiceLists()
         try {
             activeTtsId = null
-            activeVoicePreviewId = null
             pendingTtsFallback = null
             adaPlayback.clear()
             tts?.stop()

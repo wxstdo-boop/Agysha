@@ -10,16 +10,20 @@ Future<void> _showTooltip(
   WidgetTester tester,
   String message, {
   bool preferredAbove = true,
+  ThemeData? anchorTheme,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
         body: Center(
-          child: SmoothTooltip(
-            message: message,
-            preferredAbove: preferredAbove,
-            waitDuration: Duration.zero,
-            child: const Text('anchor'),
+          child: Theme(
+            data: anchorTheme ?? ThemeData(),
+            child: SmoothTooltip(
+              message: message,
+              preferredAbove: preferredAbove,
+              waitDuration: Duration.zero,
+              child: const Text('anchor'),
+            ),
           ),
         ),
       ),
@@ -88,42 +92,64 @@ FadeTransition _bubble(WidgetTester tester, String message) {
 }
 
 void main() {
-  testWidgets('стекло объёмное, а зерно не перебивает мягкий свет', (
-    tester,
-  ) async {
-    const message = 'Проверка фактуры';
-    await _showTooltip(tester, message);
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find
-          .ancestor(
-            of: find.text(message),
-            matching: find.byType(RepaintBoundary),
-          )
-          .first,
-    );
-    final profile = (await tester.runAsync(() async {
-      final image = await boundary.toImage(pixelRatio: 2);
-      final bytes = (await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      ))!;
-      // Sample above and below text (but inside the body, above its tail).
-      List<int> row(int y) => [
-        for (var x = 20; x < image.width - 20; x++)
-          bytes.getUint8((y * image.width + x) * 4),
-      ];
-      final upper = row(8);
-      final lower = row(image.height - 19);
-      image.dispose();
-      double average(List<int> samples) =>
-          samples.reduce((a, b) => a + b) / samples.length;
-      final finestDetail = [
-        for (var i = 1; i < upper.length; i++) (upper[i] - upper[i - 1]).abs(),
-      ].reduce((a, b) => a > b ? a : b);
-      return (average(upper) - average(lower), finestDetail);
-    }))!;
-    expect(profile.$1, greaterThan(14)); // Soft crown over shaded lower rim.
-    expect(profile.$2, inInclusiveRange(3, 22)); // Visible but subdued texture.
-  });
+  for (final brightness in Brightness.values) {
+    testWidgets('снекбарная палитра и прозрачная гладкая плашка ($brightness)', (
+      tester,
+    ) async {
+      const message = 'Проверка плашки';
+      final dark = brightness == Brightness.dark;
+      final scheme = ColorScheme.fromSeed(
+        seedColor: const Color(0xFF2C64A0),
+        brightness: brightness,
+      );
+      await _showTooltip(
+        tester,
+        message,
+        anchorTheme: ThemeData(colorScheme: scheme),
+      );
+      expect(
+        _paragraph(tester, message).text.style!.color,
+        scheme.onPrimaryContainer,
+      );
+      expect(find.byType(BackdropFilter), findsNothing);
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find
+            .ancestor(
+              of: find.text(message),
+              matching: find.byType(RepaintBoundary),
+            )
+            .first,
+      );
+      final raster = (await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 2);
+        final bytes = (await image.toByteData(
+          format: ui.ImageByteFormat.rawStraightRgba,
+        ))!;
+        // A strip in the middle above the copy, away from the multicolour rim.
+        final expected = scheme.primaryContainer.toARGB32() & 0x00FFFFFF;
+        int maxColorError = 0;
+        int minAlpha = 255;
+        int maxAlpha = 0;
+        for (var x = 26; x < image.width - 26; x++) {
+          final index = (8 * image.width + x) * 4;
+          for (var channel = 0; channel < 3; channel++) {
+            final component = (expected >> (16 - channel * 8)) & 0xFF;
+            final delta = (bytes.getUint8(index + channel) - component).abs();
+            if (maxColorError < delta) maxColorError = delta;
+          }
+          final alpha = bytes.getUint8(index + 3);
+          if (minAlpha > alpha) minAlpha = alpha;
+          if (maxAlpha < alpha) maxAlpha = alpha;
+        }
+        image.dispose();
+        return (maxColorError, minAlpha, maxAlpha);
+      }))!;
+      expect(raster.$1, lessThanOrEqualTo(2));
+      final expectedAlpha = (255 * (dark ? 0.72 : 0.78)).round();
+      expect(raster.$2, closeTo(expectedAlpha, 2));
+      expect(raster.$3, closeTo(expectedAlpha, 2));
+    });
+  }
 
   testWidgets('подсказка плавно появляется и уходит после отпускания', (
     tester,

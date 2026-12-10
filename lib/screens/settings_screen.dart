@@ -18,7 +18,6 @@ import '../services/pin_service.dart';
 import '../services/reality_check_service.dart';
 import '../widgets/canary_icon.dart';
 import '../widgets/ada_icon.dart';
-import '../widgets/ada_voice_picker.dart';
 import '../widgets/settings_search_icon.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/robot_glyph.dart';
@@ -40,7 +39,6 @@ import '../services/task_service.dart';
 import '../services/nutrition_service.dart';
 import '../services/new_year_event_service.dart';
 import '../services/ai_guide_service.dart';
-import '../services/ada_voice_service.dart';
 import '../services/ai_chat_store.dart';
 import '../services/completion_log_service.dart';
 import '../services/music_service.dart';
@@ -167,7 +165,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _hasPin = false;
   bool _autoSave = false;
   bool _aiGuide = false;
-  bool _keySound = true;
   String _aiKey = '';
   final TextEditingController _aiKeyController = TextEditingController();
   bool _aiKeyVisible = false;
@@ -306,7 +303,6 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   Future<void> _loadAiGuide() async {
     _aiGuide = await SettingsService.loadAiGuide();
-    _keySound = await KeySound.readEnabled();
     _aiKey = await SettingsService.loadAiKey();
     // Старые сборки хранили ключ Agnes отдельно — подхватываем его, чтобы
     // после обновления единственное поле не оказалось пустым.
@@ -433,7 +429,10 @@ class _SettingsScreenState extends State<SettingsScreen>
     Sounds.enabled = value;
     if (mounted) setState(() => _sounds = value);
     // Отклик на само включение: короткий клик подтверждает, что звук жив.
-    if (value) Sounds.click();
+    if (value) {
+      unawaited(Sounds.click());
+      unawaited(KeySound.warmUp());
+    }
     try {
       await SettingsService.saveSounds(value);
     } catch (_) {
