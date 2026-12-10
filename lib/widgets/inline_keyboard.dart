@@ -69,15 +69,39 @@ class InlineKeyboard extends StatefulWidget {
   State<InlineKeyboard> createState() => _InlineKeyboardState();
 }
 
-/// Сила подсветки нажатия клавиши. Прежние 0.16 заливали шляпку
-/// почти непрозрачным тоном; 0.10 заметно мягче, но всё ещё видно
-/// пальцем, какая клавиша нажата.
-const double _kPressTintStrength = 0.07;
+// Зазоры между шляпками видны, но не теряют касания: сам слот больше
+// шляпки и не меняет размер во время анимации.
+const _keyCapInset = EdgeInsets.symmetric(horizontal: 0.15, vertical: 4);
+
+Widget Function(BuildContext, double) _keyClick(Color color) {
+  return (_, progress) {
+    final t = Curves.easeOutSine.transform(progress.clamp(0.0, 1.0));
+    return IgnorePointer(
+      child: Padding(
+        padding: _keyCapInset,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(Radii.md),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                color.withValues(alpha: 0.005 * t),
+                color.withValues(alpha: 0.037 * t),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  };
+}
 
 class _InlineKeyboardState extends State<InlineKeyboard>
     with TickerProviderStateMixin {
   /// Регистр включён: следующая буква уйдёт ЗАГЛАВНОЙ, после чего гаснет.
   bool _shift = false;
+  Timer? _shiftTapGuard;
 
   /// Прогресс переключения регистра 0..1: ведёт плавный подъём/опускание букв.
   late final AnimationController _caseAnim = AnimationController(
@@ -155,6 +179,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
 
   @override
   void dispose() {
+    _shiftTapGuard?.cancel();
     _caseAnim.dispose();
     _layoutAnim.dispose();
     _settleAnim.dispose();
@@ -199,6 +224,13 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     } else {
       _caseAnim.reverse();
     }
+  }
+
+  void _tapShift() {
+    // Treat two quick touches as one Shift, never as sticky caps lock.
+    if (_shiftTapGuard?.isActive ?? false) return;
+    _setShift(!_shift);
+    _shiftTapGuard = Timer(const Duration(milliseconds: 185), () {});
   }
 
   static const List<String> _digits = [
@@ -373,12 +405,11 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                 onRelease: _onHandleRelease,
               ),
             _row(theme, _digits, widget.keyHeight),
-            const SizedBox(height: 6),
             // Держим один набор клавиш и фиксированную высоту. Если
             // кросс-фейдить целые ряды, их полупрозрачные фоны наслаиваются
             // при быстрой смене; проявляем только надписи новых клавиш.
             SizedBox(
-              height: 3 * (widget.keyHeight + 2) + 16,
+              height: 3 * (widget.keyHeight + 8),
               child: Center(
                 child: Column(
                   key: ValueKey(_layout),
@@ -387,7 +418,6 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                 ),
               ),
             ),
-            const SizedBox(height: 6),
             Row(
               children: [
                 Expanded(
@@ -400,7 +430,6 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                     onTap: _cycleLayout,
                   ),
                 ),
-                const SizedBox(width: 2),
                 Expanded(
                   flex: 1,
                   child: _Key(
@@ -411,7 +440,6 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                     onTap: () => widget.onChar(','),
                   ),
                 ),
-                const SizedBox(width: 2),
                 Expanded(
                   // Кнопка-действие отъедает часть строки у пробела: так она
                   // заметная, но не отдельная «полка» под клавиатурой.
@@ -423,7 +451,6 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                     onTap: widget.onSpace,
                   ),
                 ),
-                const SizedBox(width: 2),
                 Expanded(
                   flex: 1,
                   child: _Key(
@@ -434,7 +461,6 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                     onTap: () => widget.onChar('.'),
                   ),
                 ),
-                const SizedBox(width: 2),
                 Expanded(
                   flex: 2,
                   child: _Key(
@@ -448,7 +474,6 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                   ),
                 ),
                 if (widget.actionLabel != null) ...[
-                  const SizedBox(width: 2),
                   Expanded(
                     flex: 3,
                     child: _Key(
@@ -478,14 +503,11 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   List<Widget> _layoutRows(ThemeData theme) {
     final height = widget.keyHeight;
     final ink = _layoutInk;
-    const gap = SizedBox(height: 6);
     switch (_layout) {
       case _KeyboardLayout.ru:
         return [
           _row(theme, _row1, height, ink: ink),
-          gap,
           _row(theme, _row2, height, ink: ink),
-          gap,
           // В нижнем ряду букв — РЕГИСТР. «Стереть» на панели ОДИН (в нижней
           // строке): второй возврат рядом с буквами читался ошибкой раскладки,
           // а заглавную букву набрать было нельзя вообще.
@@ -494,9 +516,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
       case _KeyboardLayout.en:
         return [
           _row(theme, _en1, height, ink: ink),
-          gap,
           _row(theme, _en2, height, ink: ink),
-          gap,
           _row(
             theme,
             _en3,
@@ -509,9 +529,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
       case _KeyboardLayout.symbols:
         return [
           _row(theme, _sym1, height, ink: ink),
-          gap,
           _row(theme, _sym2, height, ink: ink),
-          gap,
           _row(theme, _sym3, height, ink: ink),
         ];
     }
@@ -521,6 +539,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   /// переключения на символы «⇧» оставался нажатым и путал.
   void _cycleLayout() {
     Haptics.select();
+    _shiftTapGuard?.cancel();
     setState(() {
       _layout = switch (_layout) {
         _KeyboardLayout.ru => _KeyboardLayout.en,
@@ -548,7 +567,10 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   /// гаснет — как на системной панели.
   void _tap(String ch) {
     final text = _shift ? ch.toUpperCase() : ch;
-    if (_shift) _setShift(false);
+    if (_shift && text != ch) {
+      _shiftTapGuard?.cancel();
+      _setShift(false);
+    }
     widget.onChar(text);
   }
 
@@ -571,7 +593,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                   : Icons.keyboard_capslock_outlined,
               height: height,
               active: _shift,
-              onTap: () => _setShift(!_shift),
+              onTap: _tapShift,
             ),
           ),
         for (final c in chars)
@@ -952,71 +974,43 @@ class _KeyState extends State<_Key> {
             cs.onSurface.withValues(alpha: 0.06),
             cs.surfaceContainerHighest.withValues(alpha: 0.30),
           );
-    return Padding(
-      // Четверть пикселя по бокам: зазор между шляпками остаётся (их
-      // разделяет ещё и рамка), но каждая клавиша получает максимум ширины,
-      // какой даёт ряд из 11 штук. Шире — только за счёт числа клавиш в ряду.
-      padding: const EdgeInsets.symmetric(horizontal: 0.15, vertical: 1),
-      child: PressScale(
-        // Отдача клавиши — заметно медленнее и мягче прежних 90/180 мс:
-        // на быстром наборе клавиша «щёлкала» кадром и не читалась как
-        // вдавливание (владелец: «отдачу плавнее и медленнее надо, а то
-        // быстро»). Вход мягче, возврат ещё длиннее — палец успевает
-        // почувствовать ход, а следующая клавиша нажимается поверх.
-        pressedScale: 0.90,
-        duration: const Duration(milliseconds: 150),
-        releaseDuration: const Duration(milliseconds: 260),
-        // Наклон клавиши ВЫКЛЮЧЕН: при быстром наборе каждая шляпка
-        // поворачивалась под пальцем, и буквы на панели «дёргались и
-        // смещались». Нажатие читается чистым вдавливанием.
-        enableTilt: false,
-        // «Мокрого» блика у клавиш больше нет. Он рисовал сверху шляпки
-        // светлую полосу на 45% высоты — на 33-пиксельной клавише она
-        // накрывала саму букву (владелец: «полоской покрывает символ»).
-        // Отдача осталась вдавливанием, а сама шляпка стала шире.
-        // Подсветка нажатия: фон клавиши мягко набегает под пальцем и так
-        // же уходит. Живёт ПОВЕРХ шляпки (у неё своя заливка), поэтому
-        // видно, какая именно клавиша нажата, даже на быстром наборе.
-        // Альфа полупрозрачнее прежних 0.16: отклик читается, но не
-        // заливает шляпку и не спорит с буквой (владелец: «менее заметно»).
-        pressOverlay: pressTintOverlay(
-          BorderRadius.circular(Radii.md),
-          color: widget.emphasized || widget.active
-              ? Colors.white
-              : cs.onSurface,
-          strength: _kPressTintStrength,
-        ),
-        // Каждый тап клавиши обязан отозваться: общий «страж повтора»
-        // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
-        // казалась «залипшей». Заодно страховка: если отпускание потерялось,
-        // отдача снимается сама.
-        repeatGuard: Duration.zero,
-        maxPressDuration: const Duration(milliseconds: 400),
-        // Отдачу рисует сам PressScale: `Material`+`InkWell` на каждую клавишу
-        // — лишние слои и чернильные всплески. Держим только один «блик»
-        // нажатия через `Listener` внутри PressScale, а тап отдаёт GestureDetector.
-        // Срабатываем на КАСАНИЕ, а не на отпускание. `GestureDetector`
-        // ждал pointer-up и отменял тап, если палец успевал сдвинуться на
-        // kTouchSlop (18 px) — при быстром наборе это и глотало буквы
-        // (владелец: «если быстро печатать, буквы иногда глотаются»).
-        // Listener отдаёт символ сразу, и касание доходит даже с уходом.
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) {
-            Haptics.select();
-            // Свой сочный «ток» на каждую клавишу — слышно, что нажал.
-            unawaited(KeySound.tap());
-            widget.onTap();
-            _startHold();
-          },
-          onPointerUp: (_) => _stopHold(),
-          onPointerCancel: (_) => _stopHold(),
-          // AnimatedContainer: включение регистра и смена раскладки
-          // перекрашивают клавишу плавно, а не кадром — вместе с перелётом
-          // букв это одно движение.
+    return PressScale(
+      pressedScale: 0.962,
+      duration: const Duration(milliseconds: 115),
+      releaseDuration: const Duration(milliseconds: 190),
+      enableTilt: false,
+      pressOverlay: _keyClick(
+        widget.emphasized || widget.active ? Colors.white : cs.onSurface,
+      ),
+      // Каждый тап клавиши обязан отозваться: общий «страж повтора»
+      // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
+      // казалась «залипшей». Заодно страховка: если отпускание потерялось,
+      // отдача снимается сама.
+      repeatGuard: Duration.zero,
+      maxPressDuration: const Duration(milliseconds: 400),
+      // Listener покрывает весь неподвижный слот и отдаёт символ сразу,
+      // не дожидаясь отпускания; PressScale двигает только изображение.
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) {
+          Haptics.select();
+          // Свой сочный «ток» на каждую клавишу — слышно, что нажал.
+          unawaited(KeySound.tap());
+          widget.onTap();
+          _startHold();
+        },
+        onPointerUp: (_) => _stopHold(),
+        onPointerCancel: (_) => _stopHold(),
+        // AnimatedContainer: включение регистра и смена раскладки
+        // перекрашивают клавишу плавно, а не кадром — вместе с перелётом
+        // букв это одно движение.
+        child: Padding(
+          padding: _keyCapInset,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
+            height: widget.height,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: keyColor,
               borderRadius: BorderRadius.circular(Radii.md),
@@ -1032,39 +1026,31 @@ class _KeyState extends State<_Key> {
                         ),
               ),
             ),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              height: widget.height,
-              alignment: Alignment.center,
-              child: widget.icon != null
-                  ? AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 180),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: Tween<double>(begin: 0.88, end: 1).animate(
-                            CurvedAnimation(
-                              parent: animation,
-                              curve: Curves.easeOutCubic,
-                            ),
+            child: widget.icon != null
+                ? AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween<double>(begin: 0.88, end: 1).animate(
+                          CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutCubic,
                           ),
-                          child: child,
                         ),
+                        child: child,
                       ),
-                      child: Icon(
-                        widget.icon,
-                        key: ValueKey(widget.icon),
-                        size: 22,
-                        color: widget.active
-                            ? Colors.white
-                            : cs.onSurfaceVariant,
-                      ),
-                    )
-                  : _buildLabel(theme),
-            ),
+                    ),
+                    child: Icon(
+                      widget.icon,
+                      key: ValueKey(widget.icon),
+                      size: 22,
+                      color: widget.active ? Colors.white : cs.onSurfaceVariant,
+                    ),
+                  )
+                : _buildLabel(theme),
           ),
         ),
       ),
@@ -1125,37 +1111,30 @@ class _CaseGlyph extends StatelessWidget {
     // Геометрия и отдача ровно как у служебных клавиш: раньше буквы были
     // на 2 px выше шляпок и «отдавали» сильнее, из-за чего ряд читался
     // съехавшим вниз, а наклон под пальцем двигал сами буквы.
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 0.15, vertical: 1),
-      child: PressScale(
-        pressedScale: 0.90,
-        duration: const Duration(milliseconds: 150),
-        releaseDuration: const Duration(milliseconds: 260),
-        enableTilt: false,
-        // Подсветка нажатия и у букв: раньше фон набегал только у служебных
-        // клавиш, а на самих буквах не появлялся вовсе — не видно, какую
-        // клавишу нажал.
-        pressOverlay: pressTintOverlay(
-          BorderRadius.circular(Radii.md),
-          color: theme.colorScheme.onSurface,
-          strength: _kPressTintStrength,
-        ),
-        // Каждый тап клавиши обязан отозваться: общий «страж повтора»
-        // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
-        // казалась «залипшей». Заодно страховка: если отпускание потерялось,
-        // отдача снимается сама.
-        repeatGuard: Duration.zero,
-        maxPressDuration: const Duration(milliseconds: 400),
-        // Как и у служебных клавиш — символ на касании: тап через
-        // `GestureDetector` отменялся, стоило пальцу сдвинуться, и на
-        // быстром наборе буквы терялись.
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (_) {
-            Haptics.select();
-            unawaited(KeySound.tap());
-            onTap();
-          },
+    return PressScale(
+      pressedScale: 0.962,
+      duration: const Duration(milliseconds: 115),
+      releaseDuration: const Duration(milliseconds: 190),
+      enableTilt: false,
+      pressOverlay: _keyClick(theme.colorScheme.onSurface),
+      // Каждый тап клавиши обязан отозваться: общий «страж повтора»
+      // (150 мс) на быстром наборе глотал каждое второе нажатие, и шляпка
+      // казалась «залипшей». Заодно страховка: если отпускание потерялось,
+      // отдача снимается сама.
+      repeatGuard: Duration.zero,
+      maxPressDuration: const Duration(milliseconds: 400),
+      // Как и у служебных клавиш — символ на касании: тап через
+      // `GestureDetector` отменялся, стоило пальцу сдвинуться, и на
+      // быстром наборе буквы терялись.
+      child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) {
+          Haptics.select();
+          unawaited(KeySound.tap());
+          onTap();
+        },
+        child: Padding(
+          padding: _keyCapInset,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: Color.alphaBlend(

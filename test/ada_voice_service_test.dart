@@ -75,6 +75,28 @@ void main() {
     expect(speak.arguments, {'text': 'Привет', 'language': 'ru'});
   });
 
+  test('звонок читает слова, не эмодзи и ремарки', () async {
+    expect(
+      await AdaVoiceService.instance.speak(
+        '**Поняла.** [вздыхает] Ты прав 😊. [Подробнее](https://example.test) '
+        'в 07:25 (по Москве).',
+        languageCode: 'ru',
+      ),
+      isTrue,
+    );
+    final spoken = calls.singleWhere((c) => c.method == 'speak');
+    expect(
+      spoken.arguments['text'],
+      'Поняла. Ты прав. Подробнее в 07:25 (по Москве).',
+    );
+    calls.clear();
+    expect(
+      await AdaVoiceService.instance.speak('[пауза] 😊', languageCode: 'ru'),
+      isFalse,
+    );
+    expect(calls, isEmpty);
+  });
+
   test('нативные события превращаются в поток и уровень микрофона', () async {
     final events = <AdaSpeechEvent>[];
     final sub = AdaVoiceService.instance.events.listen(events.add);

@@ -700,7 +700,11 @@ class _BootBackdrop extends StatelessWidget {
     // Do not show a second, static avatar before SplashScreen. On a
     // dark device it reads as the black launcher flash and pops away
     // when the real logo animation starts.
-    return ColoredBox(color: dark ? _dark : _light);
+    final surface = dark ? _dark : _light;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: surfaceSystemBars(brightness, surface),
+      child: ColoredBox(color: surface),
+    );
   }
 }
 
@@ -764,17 +768,9 @@ class BootErrorView extends StatelessWidget {
 /// Тяжёлая часть запуска: настройки, ключ, плагины, сплэш-логотип, payload
 /// будильника. Вызывается уже ПОСЛЕ первого кадра (см. [_startApp]).
 Future<void> _runStartup(Stopwatch? bootClock) async {
-  // Edge-to-edge: контент рисуется ПОД системным статус-баром, чтобы
-  // глобальное скругление углов (ClipRRect в корне) доходило и до верхних
-  // углов экрана. Без этого сверху остаётся чёрная квадратная полоса
-  // статус-бара, и при оттягивании крайних разделов (Будильники/РП)
-  // верхние края выглядят незакруглёнными.
-  // Вызов ДО runApp может быть сброшен первым кадром Flutter, поэтому
-  // повторяем его в postFrameCallback сразу после первого кадра.
-  if (!kIsWeb) {
-    // Без ограничения этот вызов мог не ответить (занятый канал движка) и
-    // держал ВСЮ инициализацию: на экране оставался фон первого кадра —
-    // «вечный белый экран». Режим всё равно переставится ниже, после runApp.
+  // Android is edge-to-edge via MainActivity. Reapplying UI mode here
+  // toggles native flags between the bootstrap and real splash.
+  if (!kIsWeb && !Platform.isAndroid) {
     await SystemChrome.setEnabledSystemUIMode(
       SystemUiMode.edgeToEdge,
     ).timeout(const Duration(milliseconds: 400), onTimeout: () {});
@@ -926,22 +922,6 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
     _inIdle(const Duration(milliseconds: 2600), _adoptBackgroundUpdate);
     _inIdle(const Duration(milliseconds: 3000), _prepareBackgroundUpdateCheck);
   }
-  // Повторный edge-to-edge ПОСЛЕ первого кадра — на MIUI/HyperOS вызов  // до runApp не применяется (Flutter сбрасывает системный UI при старте).
-  // Без него сверху остаётся чёрная квадратная полоса статус-бара, и
-  // верхние углы экрана не закруглены при оттягивании крайних разделов.
-  if (!kIsWeb) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-      SystemChrome.setSystemUIOverlayStyle(
-        const SystemUiOverlayStyle(
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarDividerColor: Colors.transparent,
-          systemNavigationBarContrastEnforced: false,
-        ),
-      );
-    });
-  }
-
   // Обратная живая синхронизация: мини-окошко (отдельный движок) сообщает
   // о смене аватарки — применяем к общему notifier'у, все аватарки главного
   // чата обновляются мгновенно.

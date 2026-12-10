@@ -311,7 +311,10 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      BootScreenSystemBars(child: _buildScreen(context));
+
+  Widget _buildScreen(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     // Цвет обводки логотипа — primary выбранной темы (rose/peach/grok/...).

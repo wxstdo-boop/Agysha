@@ -3,6 +3,42 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'ada_emoji.dart';
+
+final _spokenLink = RegExp(r'\[([^\]\n]+)\]\(https?://[^\s)]+\)');
+final _bareSpokenLink = RegExp(r'https?://[^\s<>]+');
+final _spokenMarkup = RegExp(r'(\*{1,3}|_{1,2}|\x60{1,3})([^\n]+?)\1');
+final _spokenStageDirection = RegExp(
+  r'[\[(]\s*(?:сме[её]тся|вздыхает|улыбается|с усмешкой|пауза|тихо сме[её]тся|laughs|sighs|chuckles|pause)\s*[\])]',
+  caseSensitive: false,
+);
+final _spokenListMarker = RegExp(
+  r'^\s*(?:#{1,6}\s+|[-*•]\s+)',
+  multiLine: true,
+);
+final _spokenSpaces = RegExp(r'\s+');
+final _spokenPunctuationSpacing = RegExp(r' +([,.;:!?…])');
+final _spokenHasContent = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
+/// Make TTS read the words, not the formatting. Input/history stays intact.
+@visibleForTesting
+String prepareAdaSpokenText(String text) {
+  final clean = text
+      .replaceAllMapped(_spokenLink, (m) => m[1]!)
+      .replaceAllMapped(_bareSpokenLink, (m) {
+        final tail = RegExp(r'[,.;:!?…]+$').firstMatch(m[0]!);
+        return tail?[0] ?? ' ';
+      })
+      .replaceAll(_spokenStageDirection, ' ')
+      .replaceAll(kAdaEmojiRe, ' ')
+      .replaceAll(_spokenListMarker, '')
+      .replaceAllMapped(_spokenMarkup, (m) => m[2]!)
+      .replaceAll(_spokenSpaces, ' ')
+      .replaceAllMapped(_spokenPunctuationSpacing, (m) => m[1]!)
+      .trim();
+  return _spokenHasContent.hasMatch(clean) ? clean : '';
+}
+
 /// События системного распознавания речи и озвучки.
 enum AdaSpeechEventType {
   ready,
@@ -115,10 +151,12 @@ class AdaVoiceService {
     required String languageCode,
     double rate = 0.98,
   }) async {
-    if (!supported || text.trim().isEmpty) return false;
+    if (!supported) return false;
+    final spoken = prepareAdaSpokenText(text);
+    if (spoken.isEmpty) return false;
     try {
       return await _ttsChannel.invokeMethod<bool>('speak', {
-            'text': text,
+            'text': spoken,
             'language': languageCode,
             if (rate != 0.98) 'rate': rate,
           }) ??

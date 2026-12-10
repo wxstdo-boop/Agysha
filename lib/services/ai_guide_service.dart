@@ -1436,6 +1436,7 @@ class AiGuideService {
     bool useWebSearch = false,
     String? screenContext,
     bool screenAware = false,
+    bool spokenReply = false,
   }) async {
     final raw = await _sendImpl(
       userText: userText,
@@ -1444,8 +1445,9 @@ class AiGuideService {
       useWebSearch: useWebSearch,
       screenContext: screenContext,
       screenAware: screenAware,
+      spokenReply: spokenReply,
     );
-    return _varyEmoji(raw);
+    return spokenReply ? raw : _varyEmoji(raw);
   }
 
   /// Смайлики последних ответов. Двенадцать — примерно «вчерашняя» память:
@@ -1500,6 +1502,7 @@ class AiGuideService {
     /// выключено» от «включено, но экран не прочитался»: во втором случае
     /// Ада честно скажет, что нужно дать разрешение, вместо выдумок.
     bool screenAware = false,
+    bool spokenReply = false,
   }) async {
     // 'system' (язык устройства) резолвим в конкретный код — иначе
     // промпт и награды могут оказаться на английском при русском UI.
@@ -1604,6 +1607,15 @@ class AiGuideService {
           '$effectiveText';
     }
 
+    String withReplyFormat(String prompt) => spokenReply
+        ? 'ФОРМАТ: это голосовой звонок. Отвечай как в живом разговоре: '
+              'короткие законченные фразы, естественные паузы и разговорные '
+              'формулировки. По умолчанию достаточно одного–трёх предложений, '
+              'но не пропускай важную часть просьбы. Не вставляй эмодзи, '
+              'ремарки вроде «(смеётся)», разметку и ссылки.\n\n'
+              '$prompt'
+        : prompt;
+
     // Жёсткий лимит на ВСЮ цепочку: 25 секунд — больше ждать нельзя,
     // иначе «Ада думает минуту» и сообщение кажется потерянным. Каждый
     // провайдер внутри ограничен своим бюджетом и уходит в кулдаун при
@@ -1617,7 +1629,7 @@ class AiGuideService {
         // ошибку — снимаем кулдауны и повторяем ЧИСТЫЙ запрос.
         try {
           answer = await _sendChain(
-            effectiveText,
+            withReplyFormat(effectiveText),
             history,
             languageCode,
           ).timeout(const Duration(seconds: 26));
@@ -1627,7 +1639,7 @@ class AiGuideService {
         if (answer.trim().isEmpty) {
           _clearCooldowns();
           answer = await _sendChain(
-            userText,
+            withReplyFormat(userText),
             history,
             languageCode,
           ).timeout(const Duration(seconds: 24));
@@ -1635,7 +1647,7 @@ class AiGuideService {
         }
       } else {
         answer = await _sendChain(
-          effectiveText,
+          withReplyFormat(effectiveText),
           history,
           languageCode,
         ).timeout(const Duration(seconds: 26));
@@ -1659,8 +1671,10 @@ class AiGuideService {
       if (answer.trim().isNotEmpty && _isMostlyEnglish(answer)) {
         try {
           final retried = await _sendChain(
-            'ОТВЕЧАЙ СТРОГО НА РУССКОМ, БЕЗ РАССУЖДЕНИЙ И ПОЯСНЕНИЙ ПРО '
-            'СЕБЯ. Вопрос: $userText',
+            withReplyFormat(
+              'ОТВЕЧАЙ СТРОГО НА РУССКОМ, БЕЗ РАССУЖДЕНИЙ И ПОЯСНЕНИЙ ПРО '
+              'СЕБЯ. Вопрос: $userText',
+            ),
             history,
             languageCode,
             // Не трогаем суточную квоту встроенной Ады: повтор идёт только
