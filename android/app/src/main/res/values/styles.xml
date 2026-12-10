@@ -13,7 +13,7 @@
              (со своим скруглением углов) рисовался под ним, а не под чёрной
              работает на MIUI/HyperOS (обычный edge-to-edge они игнорируют). -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@color/launch_splash_surface</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
@@ -26,15 +26,16 @@
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <!-- Keep the Android launch screen and Flutter's first backdrop
-             the same color. MainActivity restores the dark underlay once
-             Flutter is displayed so the keyboard never reveals a light gap. -->
+             the same color. MainActivity only darkens the underlay if the
+             software keyboard actually opens. -->
         <item name="android:windowBackground">@color/brand_background</item>
         <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowDisablePreview">true</item>
         <!-- Edge-to-edge: прозрачный статус-бар, чтобы контент со скруглёнными
              углами рисовался под ним (верхние углы экрана закруглены). -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@color/launch_splash_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

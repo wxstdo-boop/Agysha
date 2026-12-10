@@ -9,7 +9,8 @@
         <item name="android:windowDisablePreview">true</item>
         <!-- Edge-to-edge: прозрачный/полупрозрачный статус-бар (см. values/styles.xml). -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@color/launch_splash_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <!-- Theme applied to the Android Window as soon as the process has started.
@@ -27,7 +28,8 @@
         <item name="android:windowDisablePreview">true</item>
         <!-- Edge-to-edge: прозрачный/полупрозрачный статус-бар (см. values/styles.xml). -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@color/launch_splash_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>

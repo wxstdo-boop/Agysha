@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -94,6 +95,33 @@ void main() {
     await tester.pump();
     expect(find.text('PIN'), findsNothing);
     expect(find.text('SPLASH'), findsOneWidget);
+  });
+
+  testWidgets('PIN и сплэш держат один стиль верхней строки', (tester) async {
+    tester.view.padding = const FakeViewPadding(top: 24);
+    addTearDown(tester.view.resetPadding);
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        navigatorKey: nav,
+        home: const BootScreenSystemBars(child: Scaffold(body: Text('PIN'))),
+      ),
+    );
+    await tester.pump();
+    final initialStyle = SystemChrome.latestStyle;
+    expect(initialStyle?.statusBarIconBrightness, Brightness.light);
+    expect(initialStyle?.systemStatusBarContrastEnforced, isFalse);
+    nav.currentState!.pushAndRemoveUntil(
+      unlockSplashRoute(const SplashScreen()),
+      (route) => false,
+    );
+    await tester.pump();
+    for (final ms in [90, 120, 330, 700]) {
+      await tester.pump(Duration(milliseconds: ms));
+      expect(SystemChrome.latestStyle, initialStyle);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('быстрые касания у края клавиши ПИН не теряются', (tester) async {

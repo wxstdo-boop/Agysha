@@ -2073,6 +2073,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         useWebSearch: _webSearch,
         screenContext: screenCtx,
         screenAware: _screenAware,
+        spokenReply: voice,
       );
       // Окно закрыли, пока Ада думала: дописываем ответ в историю, чтобы
       // он ждал при следующем открытии. Чат очистили вручную — ответ

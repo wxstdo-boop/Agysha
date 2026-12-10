@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'design_tokens.dart';
@@ -118,6 +119,46 @@ Route<T> unlockSplashRoute<T>(Widget page) {
           child: child,
         ),
   );
+}
+
+/// Select bar styling from the layer actually painted behind the bars.
+/// Android 15+ reserves the status bar's color for the content under it;
+/// older phones can use the provided opaque color as a matching fallback.
+SystemUiOverlayStyle surfaceSystemBars(Brightness brightness, Color surface) {
+  final icons = brightness == Brightness.dark
+      ? Brightness.light
+      : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: surface,
+    statusBarBrightness: brightness,
+    statusBarIconBrightness: icons,
+    systemStatusBarContrastEnforced: false,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarContrastEnforced: false,
+    systemNavigationBarIconBrightness: icons,
+  );
+}
+
+class BootScreenSystemBars extends StatelessWidget {
+  final Widget child;
+
+  const BootScreenSystemBars({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: surfaceSystemBars(
+        theme.brightness,
+        dark
+            ? theme.colorScheme.surface
+            : theme.colorScheme.surfaceContainerLowest,
+      ),
+      child: child,
+    );
+  }
 }
 
 /// Общий фон заставки и PIN: при проявке цвет не меняется.

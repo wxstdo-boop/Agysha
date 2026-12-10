@@ -1356,13 +1356,6 @@ class AgyshaAppState extends State<AgyshaApp>
     );
   }
 
-  /// Подпись последнего применённого системного UI-стиля (яркость +
-  /// цвет статуса-бара). Платформ-вызов `setSystemUIOverlayStyle` дёшев,
-  /// но в первые кадры после сплэша лишних platform-каналов — как раз
-  /// те «подтормозы», которые видит пользователь. Шлём только когда
-  /// параметры реально изменились (смена темы/языка), а не на каждый
-  /// ребилд дерева.
-  String? _lastSysUiSig;
   final GlobalKey<DynamicColorBuilderState> _dynamicColorKey =
       GlobalKey<DynamicColorBuilderState>();
   ColorScheme? _lightDynamic;
@@ -2756,57 +2749,13 @@ class AgyshaAppState extends State<AgyshaApp>
             // MediaQuery (поэтому в привычках/задачах шрифт «не менялся»).
             // Базовые размеры теперь подняты в самой теме (_buildThemeData)
             // и точечно в проблемных местах — работает везде одинаково.
-            // Системную навигационную панель красим в цвет фона приложения:
-            // иначе внизу (под контентом) видна белая полоса, за которую
-            // «залезает» экран при pull-to-refresh. Платформ-вызов
-            // [SystemChrome.setSystemUIOverlayStyle] шлём ТОЛЬКО когда
-            // параметры реально изменились (смена темы/языка): до этого
-            // он улетал на каждый ребилд дерева (каждый кадр скролла), и
-            // в первые кадры после сплэша эти лишние platform-каналы
-            // читались как «подтормозы». Гвард по подписи [sig] — яркость
-            // + цвет статус-бара.
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              final theme = Theme.of(context);
-              final isDark = theme.brightness == Brightness.dark;
-              final sig =
-                  '${isDark ? 'd' : 'l'}|${theme.scaffoldBackgroundColor.toARGB32()}';
-              if (sig == _lastSysUiSig) return; // ничего не изменилось
-              _lastSysUiSig = sig;
-              // Навбар делаем ПРОЗРАЧНЫМ (не просто в цвет фона): на светлых
-              // темах полоса навбара всё равно выглядела белой, и при скролле
-              // контент статистики «залезал» за неё. Прозрачный навбар
-              // показывает тот же фон приложения — никакой отдельной полосы
-              // нет. Экран статистики дополнительно защищён SafeArea снизу.
-              SystemChrome.setSystemUIOverlayStyle(
-                SystemUiOverlayStyle(
-                  systemNavigationBarColor: Colors.transparent,
-                  systemNavigationBarDividerColor: Colors.transparent,
-                  systemNavigationBarIconBrightness: isDark
-                      ? Brightness.light
-                      : Brightness.dark,
-                  // Android 15+ (targetSdk 35+) накладывает СВОЮ контрастную
-                  // белую подложку на навбар поверх нашего цвета — отключаем,
-                  // иначе внизу всё равно видна белая полоса.
-                  systemNavigationBarContrastEnforced: false,
-                  // Статус-бар красим в цвет фона приложения (не transparent):
-                  // MIUI/HyperOS игнорирует прозрачный статус-бар и рисует
-                  // чёрную квадратную полосу, из-за которой верхние углы
-                  // экрана не выглядят закруглёнными при оттягивании
-                  // крайних разделов. С фоном приложения полоса сливается.
-                  statusBarColor: theme.scaffoldBackgroundColor,
-                  statusBarIconBrightness: isDark
-                      ? Brightness.light
-                      : Brightness.dark,
-                ),
-              );
-            });
             // Системный textScaler оставляем как есть — пользователь мог
             // включить крупный шрифт в системе; дополнительно не трогаем.
             // Шрифт живёт в DefaultTextStyle — НЕ в ThemeData. AnimatedTheme
             // тогда не интерполирует fontFamily, и шрифт меняется мгновенно
             // (как язык), а палитра тем перетекает плавно.
             final appFontFamily = _fontFamily == 'caveat' ? 'Caveat' : null;
-            return DefaultTextStyle.merge(
+            final app = DefaultTextStyle.merge(
               style: TextStyle(fontFamily: appFontFamily),
               child: LocaleProvider(
                 locale: resolved,
@@ -2957,6 +2906,16 @@ class AgyshaAppState extends State<AgyshaApp>
                   ),
                 ),
               ),
+            );
+            // The currently visible route can override these defaults
+            // via its own annotation. No competing post-frame writes.
+            final theme = Theme.of(context);
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: surfaceSystemBars(
+                theme.brightness,
+                theme.scaffoldBackgroundColor,
+              ),
+              child: app,
             );
           },
         );

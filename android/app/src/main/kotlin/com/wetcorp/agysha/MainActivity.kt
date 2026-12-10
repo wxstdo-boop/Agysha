@@ -34,7 +34,9 @@ import java.util.Locale
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.ryanheise.audioservice.AudioService
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.ryanheise.audioservice.AudioServicePlugin
@@ -187,13 +189,6 @@ class MainActivity : AudioServiceActivity() {
         updatePrefs.edit().putString(PENDING_UPDATE_ACTION, actionId).apply()
     }
 
-    override fun onFlutterUiDisplayed() {
-        super.onFlutterUiDisplayed()
-        // Flutter now covers the launch background. Keep the dark underlay
-        // used behind the soft keyboard, without a dark flash on light launch.
-        window.setBackgroundDrawableResource(R.color.window_background)
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Флаг переживает смерть процесса: если задачу снесли, а процесс
@@ -213,14 +208,24 @@ class MainActivity : AudioServiceActivity() {
             getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(TASK_CLOSED_KEY, true).apply()
         }
-        // Edge-to-edge: контент рисуется ПОД системным статус-баром, чтобы
-        // глобальное скругление углов (ClipRRect в Dart) доходило и до
-        // верхних углов экрана. На MIUI/HyperOS сам по себе не включает
-        // прозрачный статус-бар, поэтому сверху остаётся чёрная полоса;
-        // её цвет подгоняем под фон приложения через SystemChrome в Dart.
+        // Register edge-to-edge once. The starting window and native
+        // activity keep the same bar background until Flutter paints it.
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+        }
+        // Do not turn the entire launch backdrop dark on Flutter's first
+        // frame: the system starting window may still be fading. The dark
+        // underlay is only needed when the real soft keyboard opens.
+        var darkKeyboardUnderlay = false
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
+            if (!darkKeyboardUnderlay && insets.isVisible(WindowInsetsCompat.Type.ime())) {
+                darkKeyboardUnderlay = true
+                window.setBackgroundDrawableResource(R.color.window_background)
+            }
+            ViewCompat.onApplyWindowInsets(view, insets)
+        }
         applyAlarmWindowFlags()
         // Ярлык/плитка Ады: чат обязан висеть над PIN-экраном телефона.
         // Читаем extra до captureOpenAdaChat — тот её удаляет.

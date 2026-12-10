@@ -146,7 +146,7 @@ void main() {
     }
   });
 
-  test('светлое окно сохраняет фон запуска до первого кадра Flutter', () {
+  test('светлое окно сохраняет фон запуска до появления клавиатуры', () {
     const base = 'android/app/src/main';
     final light = File('$base/res/values/styles.xml').readAsStringSync();
     final normal = light.split('<style name="NormalTheme"').last;
@@ -155,16 +155,41 @@ void main() {
     final activity = File(
       '$base/kotlin/com/wetcorp/agysha/MainActivity.kt',
     ).readAsStringSync();
-    final handoff = activity
-        .split('override fun onFlutterUiDisplayed()')
+    expect(activity, isNot(contains('override fun onFlutterUiDisplayed()')));
+    final insets = activity
+        .split('ViewCompat.setOnApplyWindowInsetsListener(window.decorView)')
         .last
-        .split('override fun onCreate')
+        .split('applyAlarmWindowFlags()')
         .first;
-    expect(handoff, contains('super.onFlutterUiDisplayed()'));
+    expect(insets, contains('insets.isVisible(WindowInsetsCompat.Type.ime())'));
     expect(
-      handoff,
+      insets,
       contains('setBackgroundDrawableResource(R.color.window_background)'),
     );
+    expect(insets, contains('ViewCompat.onApplyWindowInsets(view, insets)'));
+  });
+
+  test('системное окно и Flutter не борются за цвет верхней панели', () {
+    const res = 'android/app/src/main/res';
+    for (final (folder, light) in [
+      ('values', true),
+      ('values-v31', true),
+      ('values-night', false),
+      ('values-night-v31', false),
+    ]) {
+      final styles = File('$res/$folder/styles.xml').readAsStringSync();
+      for (final style in styles.split('<style ').skip(1)) {
+        expect(
+          style,
+          contains('statusBarColor">@color/launch_splash_surface<'),
+        );
+        expect(style, contains('windowLightStatusBar">$light<'));
+      }
+    }
+    final startup = File('lib/app_startup.dart').readAsStringSync();
+    expect(startup, isNot(contains('SystemChrome.setSystemUIOverlayStyle')));
+    final main = File('lib/main.dart').readAsStringSync();
+    expect(main, isNot(contains('SystemChrome.setSystemUIOverlayStyle')));
   });
 
   test('первый Flutter кадр не рисует вторую статичную аватарку', () {
@@ -174,7 +199,9 @@ void main() {
         .last
         .split('class BootErrorView')
         .first;
-    expect(backdrop, contains('ColoredBox(color: dark ? _dark : _light)'));
+    expect(backdrop, contains('final surface = dark ? _dark : _light'));
+    expect(backdrop, contains('surfaceSystemBars(brightness, surface)'));
+    expect(backdrop, contains('ColoredBox(color: surface)'));
     expect(backdrop, isNot(contains('Image.asset')));
   });
 

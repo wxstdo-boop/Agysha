@@ -132,6 +132,48 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets(
+    'двойной Shift даёт только одну заглавную, края клавиш ловят тап',
+    (tester) async {
+      final typed = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                child: InlineKeyboard(
+                  onChar: typed.add,
+                  onBackspace: () {},
+                  onSpace: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final shift = tester.getCenter(
+        find.byIcon(Icons.keyboard_capslock_outlined),
+      );
+      final firstRow = tester.getCenter(find.text('й'));
+      final secondRow = tester.getCenter(find.text('ф'));
+      // The points only 2 dp apart sit on opposite sides of the old dead
+      // gutter. Pressing the first cap must not shrink its hit region.
+      final seam = (firstRow + secondRow) / 2;
+      await tester.tapAt(shift);
+      await tester.pump(const Duration(milliseconds: 45));
+      await tester.tapAt(shift);
+      final pressed = await tester.startGesture(seam - const Offset(0, 1));
+      await tester.pump(const Duration(milliseconds: 115));
+      await tester.tapAt(seam - const Offset(0, 2));
+      await pressed.up();
+      await tester.tapAt(seam + const Offset(0, 1));
+      expect(typed, ['Й', 'й', 'ф']);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.keyboard_capslock), findsNothing);
+    },
+  );
+
   testWidgets('быстрый реверс регистра продолжает плавный переход букв', (
     tester,
   ) async {
@@ -169,7 +211,7 @@ void main() {
         .value;
     await tester.tapAt(shift);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 90));
+    await tester.pump(const Duration(milliseconds: 200));
     final before = alpha('Й');
     expect(before, inExclusiveRange(0, 1));
     expect(alpha('й') + before, closeTo(1, 0.001));
