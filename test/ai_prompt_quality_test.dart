@@ -405,6 +405,28 @@ void main() {
     );
   });
 
+  test('в чате остаются живые тире и пункты, команды не меняются', () {
+    expect(
+      AiGuideService.cleanAnswerText(
+        'У меня два варианта: • чай - если хочется тепла • кофе - если хочется бодрости',
+      ),
+      'У меня два варианта:\n\n• Чай — если хочется тепла\n• Кофе — если хочется бодрости',
+    );
+    expect(
+      AiGuideService.cleanAnswerText(
+        'Посчитай 7 - 2. Формат: `слово - слово`.',
+      ),
+      'Посчитай 7 - 2. Формат: `слово - слово`.',
+    );
+    for (final prompt in [
+      AiGuideService.systemPrompt('ru'),
+      freePromptForTest('Дай варианты', 'ru'),
+    ]) {
+      expect(prompt, contains('длинное тире «—»'));
+      expect(prompt, contains('«•» с новой строки'));
+    }
+  });
+
   test('промпт Ады учит поддержке и аккуратным спискам', () {
     final p = AiGuideService.systemPrompt('ru');
     expect(p, contains('ПОДДЕРЖКА В ТРУДНЫЙ МОМЕНТ'));

@@ -675,24 +675,26 @@ class _AnimatedErrorPlaque extends StatelessWidget {
                                 pressTint: cs.primary,
                                 pressTintStrength: 0.10,
                                 pressTintRadius: BorderRadius.circular(17),
-                                child: IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 34,
-                                    minHeight: 34,
-                                  ),
-                                  icon: Icon(
-                                    Icons.refresh_rounded,
-                                    color: cs.primary,
-                                    size: 18,
-                                  ),
-                                  tooltip: Translations.t(
+                                child: SmoothTooltip(
+                                  message: Translations.t(
                                     'retry',
                                     context,
                                     'Retry',
                                   ),
-                                  onPressed: onRetry,
+                                  child: IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 34,
+                                      minHeight: 34,
+                                    ),
+                                    icon: Icon(
+                                      Icons.refresh_rounded,
+                                      color: cs.primary,
+                                      size: 18,
+                                    ),
+                                    onPressed: onRetry,
+                                  ),
                                 ),
                               ),
                       ),
@@ -872,7 +874,7 @@ class _SendButtonState extends State<_SendButton>
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     // Плавное «вдавливание» и закруглённый отклик при зажатии кнопки отправки.
-    return PressScale(
+    final control = PressScale(
       enableTilt: false,
       pressedScale: 0.90,
       duration: const Duration(milliseconds: 160),
@@ -882,8 +884,8 @@ class _SendButtonState extends State<_SendButton>
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           customBorder: const CircleBorder(),
-          splashColor: Colors.white.withValues(alpha: 0.28),
-          highlightColor: Colors.white.withValues(alpha: 0.16),
+          splashColor: Colors.white.withValues(alpha: 0.085),
+          highlightColor: Colors.white.withValues(alpha: 0.045),
           onTap: widget.busy
               ? null
               : () {
@@ -947,6 +949,10 @@ class _SendButtonState extends State<_SendButton>
           ),
         ),
       ),
+    );
+    return SmoothTooltip(
+      message: Translations.t('forgeRun', context, 'Send'),
+      child: control,
     );
   }
 }
@@ -1013,12 +1019,15 @@ class _PinnedBar extends StatelessWidget {
                       ),
                     ),
                   ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onUnpin(m),
-                    child: Padding(
-                      padding: const EdgeInsets.all(4),
-                      child: Icon(Icons.close, size: 14, color: cs.primary),
+                  SmoothTooltip(
+                    message: Translations.t('unpinMsg', context, 'Unpin'),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => onUnpin(m),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(Icons.close, size: 14, color: cs.primary),
+                      ),
                     ),
                   ),
                 ],
@@ -1130,34 +1139,38 @@ class _AdaCallRecordState extends State<_AdaCallRecord> {
       releaseDuration: const Duration(milliseconds: 290),
       releaseCurve: Curves.easeInOutCubic,
       child: MergeSemantics(
-        child: Semantics(
-          label: Translations.t(label, context),
-          child: IconButton(
-            key: ValueKey('ada_call_feedback_$rating'),
-            onPressed: () => unawaited(_rate(rating)),
-            isSelected: _rating == rating,
-            style: ButtonStyle(
-              overlayColor: WidgetStateProperty.resolveWith((states) {
-                if (states.contains(WidgetState.pressed)) {
-                  return tint.withValues(alpha: 0.045);
-                }
-                if (states.contains(WidgetState.focused)) {
-                  return tint.withValues(alpha: 0.08);
-                }
-                if (states.contains(WidgetState.hovered)) {
-                  return tint.withValues(alpha: 0.035);
-                }
-                return null;
-              }),
-            ),
-            icon: AnimatedSwitcher(
-              duration: motion
-                  ? const Duration(milliseconds: 220)
-                  : Duration.zero,
-              child: Icon(
-                _rating == rating ? selectedIcon : icon,
-                key: ValueKey(_rating == rating),
-                size: 20,
+        child: SmoothTooltip(
+          message: Translations.t(label, context),
+          excludeFromSemantics: true,
+          child: Semantics(
+            label: Translations.t(label, context),
+            child: IconButton(
+              key: ValueKey('ada_call_feedback_$rating'),
+              onPressed: () => unawaited(_rate(rating)),
+              isSelected: _rating == rating,
+              style: ButtonStyle(
+                overlayColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.pressed)) {
+                    return tint.withValues(alpha: 0.045);
+                  }
+                  if (states.contains(WidgetState.focused)) {
+                    return tint.withValues(alpha: 0.08);
+                  }
+                  if (states.contains(WidgetState.hovered)) {
+                    return tint.withValues(alpha: 0.035);
+                  }
+                  return null;
+                }),
+              ),
+              icon: AnimatedSwitcher(
+                duration: motion
+                    ? const Duration(milliseconds: 220)
+                    : Duration.zero,
+                child: Icon(
+                  _rating == rating ? selectedIcon : icon,
+                  key: ValueKey(_rating == rating),
+                  size: 20,
+                ),
               ),
             ),
           ),

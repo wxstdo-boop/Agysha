@@ -86,6 +86,9 @@ class MainActivity : AudioServiceActivity() {
     private var pendingTtsText: String? = null
     private var pendingTtsLanguage = "ru"
     private var ttsRate = 0.98f
+    private var preferredTtsVoice: String? = null
+    private var activeVoicePreviewId: String? = null
+    private val pendingVoiceLists = mutableListOf<Pair<String, MethodChannel.Result>>()
     private var nextTtsId = 0L
     private var activeTtsId: String? = null
     private val adaPlayback by lazy { AdaCallPlayback(cacheDir) }
@@ -555,11 +558,24 @@ class MainActivity : AudioServiceActivity() {
                     prepareTts(call.argument<String>("language") ?: "ru")
                     result.success(null)
                 }
+                "listLocalVoices" -> listLocalVoices(
+                    call.argument<String>("language") ?: "ru",
+                    result,
+                )
+                "previewVoice" -> result.success(previewVoice(
+                    call.argument<String>("language") ?: "ru",
+                    call.argument<String>("voiceId") ?: "",
+                ))
+                "stopVoicePreview" -> {
+                    stopVoicePreview()
+                    result.success(null)
+                }
                 "speak" -> result.success(
                     speakTts(
                         call.argument<String>("text") ?: "",
                         call.argument<String>("language") ?: "ru",
                         call.argument<Number>("rate")?.toFloat() ?: 0.98f,
+                        call.argument<String>("voiceId"),
                     ),
                 )
                 "stopSpeaking" -> {
@@ -998,65 +1014,72 @@ class MainActivity : AudioServiceActivity() {
         pendingTtsLanguage = language
         if (tts != null) return
         tts = TextToSpeech(this) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                ttsReady = true
-                ttsFailed = false
-                try {
-                    tts?.setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                            .build(),
-                    )
-                    tts?.setPitch(1.01f)
-                    tts?.setSpeechRate(0.98f)
-                } catch (_: Throwable) {}
-                tts?.setOnUtteranceProgressListener(
-                    object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {
-                            runOnUiThread {
-                                if (utteranceId != null && activeTtsId == utteranceId &&
-                                    pendingTtsFallback == null
-                                ) {
-                                    ttsChannel?.invokeMethod("onTtsStarted", null)
+            Handler(Looper.getMainLooper()).post {
+                if (tts == null || isDestroyed) return@post
+                if (status == TextToSpeech.SUCCESS) {
+                    ttsReady = true
+                    ttsFailed = false
+                    try {
+                        tts?.setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build(),
+                        )
+                        tts?.setPitch(1.01f)
+                        tts?.setSpeechRate(0.98f)
+                    } catch (_: Throwable) {}
+                    tts?.setOnUtteranceProgressListener(
+                        object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {
+                                runOnUiThread {
+                                    if (utteranceId != null && activeTtsId == utteranceId &&
+                                        pendingTtsFallback == null
+                                    ) {
+                                        ttsChannel?.invokeMethod("onTtsStarted", null)
+                                    }
                                 }
                             }
-                        }
 
-                        override fun onDone(utteranceId: String?) {
-                            finishTts(utteranceId, "onTtsDone", null)
-                        }
+                            override fun onDone(utteranceId: String?) {
+                                finishTts(utteranceId, "onTtsDone", null)
+                            }
 
-                        @Deprecated("Deprecated in Java")
-                        override fun onError(utteranceId: String?) {
-                            finishTts(utteranceId, "onTtsError", null)
-                        }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                finishTts(utteranceId, "onTtsError", null)
+                            }
 
-                        override fun onError(utteranceId: String?, errorCode: Int) {
-                            finishTts(utteranceId, "onTtsError", errorCode)
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                finishTts(utteranceId, "onTtsError", errorCode)
+                            }
+                        },
+                    )
+                    drainVoiceLists()
+                    applyTtsLanguage(pendingTtsLanguage)
+                    pendingTtsText?.let { text ->
+                        pendingTtsText = null
+                        if (!doTtsSpeak(text)) {
+                            runOnUiThread { ttsChannel?.invokeMethod("onTtsError", null) }
                         }
-                    },
-                )
-                applyTtsLanguage(pendingTtsLanguage)
-                pendingTtsText?.let { text ->
-                    pendingTtsText = null
-                    if (!doTtsSpeak(text)) {
-                        runOnUiThread { ttsChannel?.invokeMethod("onTtsError", null) }
                     }
-                }
-            } else {
-                ttsReady = false
-                ttsFailed = true
-                pendingTtsText = null
-                runOnUiThread {
-                    ttsChannel?.invokeMethod("onTtsError", null)
+                } else {
+                    ttsReady = false
+                    ttsFailed = true
+                    drainVoiceLists()
+                    pendingTtsText = null
+                    runOnUiThread {
+                        ttsChannel?.invokeMethod("onTtsError", null)
+                    }
                 }
             }
         }
     }
 
-    private fun speakTts(text: String, language: String, rate: Float): Boolean {
+    private fun speakTts(text: String, language: String, rate: Float, voiceId: String?): Boolean {
         if (text.isBlank()) return false
+        stopVoicePreview()
+        preferredTtsVoice = voiceId
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
         ensureTts(language)
         if (ttsFailed) return false
@@ -1073,6 +1096,11 @@ class MainActivity : AudioServiceActivity() {
 
     private fun finishTts(utteranceId: String?, method: String, payload: Int?) {
         runOnUiThread {
+            if (utteranceId != null && activeVoicePreviewId == utteranceId) {
+                activeVoicePreviewId = null
+                if (method == "onTtsError") ttsChannel?.invokeMethod("onVoicePreviewError", null)
+                return@runOnUiThread
+            }
             if (utteranceId == null || activeTtsId != utteranceId) return@runOnUiThread
             val fallback = pendingTtsFallback
             if (fallback == null) {
@@ -1156,41 +1184,111 @@ class MainActivity : AudioServiceActivity() {
         return accepted
     }
 
-    private fun applyTtsLanguage(language: String) {
-        val locale = when (language.lowercase(Locale.ROOT).take(2)) {
-            "ru" -> Locale("ru", "RU")
-            "fr" -> Locale.FRENCH
-            else -> Locale.ENGLISH
+    private fun ttsLocale(language: String): Locale = when (language.lowercase(Locale.ROOT).take(2)) {
+        "ru" -> Locale.forLanguageTag("ru-RU")
+        "fr" -> Locale.FRENCH
+        else -> Locale.ENGLISH
+    }
+
+    private fun isFeminineVoice(voice: android.speech.tts.Voice): Boolean =
+        (listOf(voice.name) + voice.features.orEmpty()).any {
+            it.lowercase(Locale.ROOT).split('-', '_', ' ', ':', '=')
+                .any { token -> token == "female" || token == "woman" }
         }
+
+    private fun isInstalledLocalVoice(voice: android.speech.tts.Voice, locale: Locale): Boolean =
+        voice.locale.language == locale.language &&
+            !voice.isNetworkConnectionRequired &&
+            TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty()
+
+    private fun listLocalVoices(language: String, result: MethodChannel.Result) {
+        if (!ttsReady && !ttsFailed) {
+            pendingVoiceLists += language to result
+            if (tts == null) ensureTts(language)
+            return
+        }
+        result.success(installedLocalVoices(language))
+    }
+
+    private fun drainVoiceLists() {
+        val requests = pendingVoiceLists.toList()
+        pendingVoiceLists.clear()
+        for ((language, result) in requests) result.success(installedLocalVoices(language))
+    }
+
+    private fun installedLocalVoices(language: String): List<Map<String, Any>> {
+        if (!ttsReady) return emptyList()
+        val engine = tts ?: return emptyList()
+        val locale = ttsLocale(language)
+        return try {
+            (engine.voices.orEmpty() + listOfNotNull(engine.voice))
+                .filter { isInstalledLocalVoice(it, locale) }
+                .distinctBy { it.name }
+                .sortedWith(compareByDescending<android.speech.tts.Voice> { isFeminineVoice(it) }
+                    .thenByDescending { it.quality }
+                    .thenBy { it.name })
+                .map { mapOf("id" to it.name, "locale" to it.locale.toLanguageTag(), "female" to isFeminineVoice(it)) }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun previewVoice(language: String, voiceId: String): Boolean {
+        val engine = tts ?: return false
+        if (!ttsReady || activeTtsId != null || pendingTtsText != null) return false
+        val locale = ttsLocale(language)
+        return try {
+            val voice = (engine.voices.orEmpty() + listOfNotNull(engine.voice))
+                .firstOrNull { it.name == voiceId && isInstalledLocalVoice(it, locale) }
+                ?: return false
+            stopVoicePreview()
+            if (engine.setVoice(voice) != TextToSpeech.SUCCESS) return false
+            engine.setSpeechRate(0.98f)
+            val text = when (locale.language) {
+                "ru" -> "Привет! Я Ада. Расскажи, как прошёл твой день?"
+                "fr" -> "Salut ! Moi, c'est Ada. Comment s'est passée ta journée ?"
+                else -> "Hi, I'm Ada. How was your day?"
+            }
+            val id = "ada_preview_${++nextTtsId}"
+            activeVoicePreviewId = id
+            val accepted = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS
+            if (!accepted) activeVoicePreviewId = null
+            accepted
+        } catch (_: Exception) {
+            activeVoicePreviewId = null
+            false
+        }
+    }
+
+    private fun stopVoicePreview() {
+        if (activeVoicePreviewId == null) return
+        activeVoicePreviewId = null
+        try { tts?.stop() } catch (_: Exception) {}
+    }
+
+    private fun applyTtsLanguage(language: String) {
+        val locale = ttsLocale(language)
         val engine = tts ?: return
         try {
-            // Android has no public Voice.gender field. Match an explicit
-            // engine label only, never infer gender from pitch or voice IDs.
-            fun feminine(voice: android.speech.tts.Voice): Boolean =
-                (listOf(voice.name) + voice.features.orEmpty()).any {
-                    it.lowercase(Locale.ROOT).split('-', '_', ' ', ':', '=')
-                        .any { token -> token == "female" || token == "woman" }
+            val preferred = preferredTtsVoice
+            if (!preferred.isNullOrEmpty()) {
+                val match = (engine.voices.orEmpty() + listOfNotNull(engine.voice))
+                    .firstOrNull { it.name == preferred && isInstalledLocalVoice(it, locale) }
+                if (match != null && (engine.voice == match || engine.setVoice(match) == TextToSpeech.SUCCESS)) {
+                    return
                 }
-            fun local(voice: android.speech.tts.Voice): Boolean =
-                voice.locale.language == locale.language &&
-                    !voice.isNetworkConnectionRequired &&
-                    TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features.orEmpty()
+            }
 
             val current = engine.voice
-            if (current != null && local(current) && feminine(current) &&
-                (locale.country.isEmpty() || locale.country == current.locale.country) &&
-                current.quality >= android.speech.tts.Voice.QUALITY_HIGH
-            ) return
-
             val bestLocal = (engine.voices.orEmpty() + listOfNotNull(current))
-                .filter(::local)
+                .filter { isInstalledLocalVoice(it, locale) }
                 .maxWithOrNull(
                     compareBy<android.speech.tts.Voice>(
                         { locale.country.isNotEmpty() && it.locale.country == locale.country },
-                        { feminine(it) },
+                        { isFeminineVoice(it) },
                         { it.quality },
-                        { it == current },
                         { -it.latency },
+                        { it.name },
                     ),
                 )
             if (bestLocal != null) {
@@ -2252,8 +2350,11 @@ class MainActivity : AudioServiceActivity() {
                 .edit().putBoolean(TASK_CLOSED_KEY, true).apply()
         }
         destroySpeech()
+        ttsReady = false
+        drainVoiceLists()
         try {
             activeTtsId = null
+            activeVoicePreviewId = null
             pendingTtsFallback = null
             adaPlayback.clear()
             tts?.stop()

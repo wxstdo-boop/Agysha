@@ -23,7 +23,8 @@ import 'press_scale.dart';
 ///
 /// Регистр держит сама клавиатура (состояние [_shift]): тап по «⇧» делает
 /// СЛЕДУЮЩУЮ букву заглавной и сам гаснет — как на системной панели, где
-/// Shift одноразовый. Раньше во второй строке стоял ВТОРОЙ «стереть»: две
+/// Shift одноразовый. Двойной тап включает Caps Lock; следующий тап
+/// его выключает. Раньше во второй строке стоял ВТОРОЙ «стереть»: две
 /// одинаковые кнопки возврата в одной панели читались ошибкой раскладки, а
 /// заглавную букву набрать было нельзя вообще.
 class InlineKeyboard extends StatefulWidget {
@@ -74,33 +75,20 @@ class InlineKeyboard extends StatefulWidget {
 const _keyCapInset = EdgeInsets.symmetric(horizontal: 0.15, vertical: 4);
 
 Widget Function(BuildContext, double) _keyClick(Color color) {
-  return (_, progress) {
-    final t = Curves.easeOutSine.transform(progress.clamp(0.0, 1.0));
-    return IgnorePointer(
-      child: Padding(
-        padding: _keyCapInset,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(Radii.md),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                color.withValues(alpha: 0.005 * t),
-                color.withValues(alpha: 0.037 * t),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  };
+  final overlay = pressTintOverlay(
+    BorderRadius.circular(Radii.md),
+    color: color,
+    strength: 0.07,
+  );
+  return (context, progress) =>
+      Padding(padding: _keyCapInset, child: overlay(context, progress));
 }
 
 class _InlineKeyboardState extends State<InlineKeyboard>
     with TickerProviderStateMixin {
   /// Регистр включён: следующая буква уйдёт ЗАГЛАВНОЙ, после чего гаснет.
   bool _shift = false;
+  bool _capsLock = false;
   Timer? _shiftTapGuard;
 
   /// Прогресс переключения регистра 0..1: ведёт плавный подъём/опускание букв.
@@ -227,9 +215,21 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   }
 
   void _tapShift() {
-    // Treat two quick touches as one Shift, never as sticky caps lock.
-    if (_shiftTapGuard?.isActive ?? false) return;
-    _setShift(!_shift);
+    if (_capsLock) {
+      _capsLock = false;
+      _shiftTapGuard?.cancel();
+      _setShift(false);
+      return;
+    }
+    if (_shift) {
+      // Only a second quick touch locks the mode. A deliberate later
+      // touch cancels the existing one-shot Shift.
+      _capsLock = _shiftTapGuard?.isActive ?? false;
+      _shiftTapGuard?.cancel();
+      if (!_capsLock) _setShift(false);
+      return;
+    }
+    _setShift(true);
     _shiftTapGuard = Timer(const Duration(milliseconds: 185), () {});
   }
 
@@ -362,6 +362,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     final Widget panel = MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
       child: Container(
+        key: const ValueKey('inline_keyboard_panel'),
         // Бока — минимальные: 11 клавиш в ряду на узком экране упирались
         // в скруглённые углы листа (владелец: «по бокам не влезает»).
         // Вертикаль оставляем воздушной.
@@ -388,10 +389,8 @@ class _InlineKeyboardState extends State<InlineKeyboard>
           // Скруглены ВСЕ углы: панель сидит внутри листа, и нижние углы
           // раньше обрезались о скругление окна.
           borderRadius: BorderRadius.circular(Radii.xl),
-          border: Border(
-            top: BorderSide(
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
-            ),
+          border: Border.all(
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.16),
           ),
         ),
         child: Column(
@@ -535,8 +534,8 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     }
   }
 
-  /// RU → EN → символы → RU. Заглавные по пути сбрасываются: иначе после
-  /// переключения на символы «⇧» оставался нажатым и путал.
+  /// RU → EN → символы → RU. Одноразовый Shift сбрасывается, но
+  /// Caps Lock остаётся включённым до ручного выключения.
   void _cycleLayout() {
     Haptics.select();
     _shiftTapGuard?.cancel();
@@ -546,14 +545,14 @@ class _InlineKeyboardState extends State<InlineKeyboard>
         _KeyboardLayout.en => _KeyboardLayout.symbols,
         _KeyboardLayout.symbols => _KeyboardLayout.ru,
       };
-      _shift = false;
+      _shift = _capsLock;
     });
     final reduceMotion =
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
     // У старого набора больше нет видимых клавиш; в новом регистр сразу
     // соответствует тому, какой символ отдаст тап.
-    _caseAnim.value = 0;
+    _caseAnim.value = _shift ? 1 : 0;
     if (reduceMotion) {
       _layoutAnim.value = 1;
     } else {
@@ -563,11 +562,10 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     }
   }
 
-  /// Отдать букву наружу. Регистр ОДНОРАЗОВЫЙ: заглавная уходит, и «⇧» сам
-  /// гаснет — как на системной панели.
+  /// Одноразовый Shift гаснет после буквы; Caps Lock выключает сам человек.
   void _tap(String ch) {
     final text = _shift ? ch.toUpperCase() : ch;
-    if (_shift && text != ch) {
+    if (_shift && !_capsLock && text != ch) {
       _shiftTapGuard?.cancel();
       _setShift(false);
     }
@@ -764,30 +762,35 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
           children: [
             // Панель уезжает вниз: высота сжимается, а низ клавиш остаётся
             // видимым дольше верха — как у настоящей клавиатуры.
-            if (t > 0.001)
-              ClipRect(
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  heightFactor: t,
-                  child: Opacity(
-                    opacity: t,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
-                      child: IgnorePointer(
-                        ignoring: !widget.open,
-                        child: InlineKeyboard(
-                          keyHeight: widget.keyHeight,
-                          shelfOpen: widget.open,
-                          onChar: widget.onChar,
-                          onBackspace: widget.onBackspace,
-                          onSpace: widget.onSpace,
-                          onCollapse: widget.onCollapse,
+            Offstage(
+              offstage: t <= 0.001,
+              child: TickerMode(
+                enabled: t > 0.001,
+                child: ClipRect(
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    heightFactor: t,
+                    child: Opacity(
+                      opacity: t,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
+                        child: IgnorePointer(
+                          ignoring: !widget.open,
+                          child: InlineKeyboard(
+                            keyHeight: widget.keyHeight,
+                            shelfOpen: widget.open,
+                            onChar: widget.onChar,
+                            onBackspace: widget.onBackspace,
+                            onSpace: widget.onSpace,
+                            onCollapse: widget.onCollapse,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
+            ),
             // Ручка растёт и проявляется навстречу панели — с той же кривой,
             // поэтому сумма высот меняется плавно, без щелчка в конце.
             if (t < 0.999)

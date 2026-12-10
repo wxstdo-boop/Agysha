@@ -193,7 +193,7 @@ void main() {
     });
   });
 
-  testWidgets('нажатие клавиши даёт мягкий, не сплошной блик', (tester) async {
+  testWidgets('нажатие клавиши плавно подсвечивает её фон', (tester) async {
     tester.view.physicalSize = const Size(900, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -272,8 +272,8 @@ void main() {
     final area = (keyRect.width * keyRect.height).round();
     expect(
       changedIn(keyRect, before, pressed, 900),
-      allOf(greaterThan(area ~/ 8), lessThan(area ~/ 3)),
-      reason: 'касание видно, но блик не заливает клавишу целиком',
+      greaterThan(area ~/ 3),
+      reason: 'шляпка нажатой клавиши должна заметно измениться',
     );
     expect(
       changedIn(keyRect, before, released, 900),

@@ -135,8 +135,8 @@ class _AdaRipplePainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            _red.withValues(alpha: 0.34 * fade),
-            _red.withValues(alpha: 0.16 * fade),
+            _red.withValues(alpha: 0.14 * fade),
+            _red.withValues(alpha: 0.065 * fade),
             _red.withValues(alpha: 0),
           ],
           stops: const [0.0, 0.55, 1.0],
@@ -156,7 +156,7 @@ class _AdaRipplePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.4 + 0.8 * (1 - p)
-        ..color = _red.withValues(alpha: 0.30 * fade),
+        ..color = _red.withValues(alpha: 0.11 * fade),
     );
   }
 

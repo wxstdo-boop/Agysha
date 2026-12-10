@@ -671,8 +671,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
 
   /// Мелкий кружок-аватарка (свёрнутое состояние). Тап — развернуть.
   Widget _buildCollapsedCircle(ColorScheme cs, {Key? key}) {
-    return GestureDetector(
-      key: key,
+    final control = GestureDetector(
       behavior: HitTestBehavior.opaque,
       dragStartBehavior: DragStartBehavior.down,
       onTap: () => _setCollapsed(false),
@@ -703,6 +702,11 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
           child: const Center(child: AdaAvatar(size: 30, monochrome: true)),
         ),
       ),
+    );
+    return SmoothTooltip(
+      key: key,
+      message: Translations.t('open', context, 'Open'),
+      child: control,
     );
   }
 
@@ -769,29 +773,35 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                   ),
                 ),
                 // Развернуть в полный чат — плавно.
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: widget.onOpen,
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(
-                      Icons.open_in_full_rounded,
-                      size: 18,
-                      color: cs.onSurfaceVariant,
+                SmoothTooltip(
+                  message: Translations.t('open', context, 'Open'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: widget.onOpen,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.open_in_full_rounded,
+                        size: 18,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
                 // Закрыть окошко (выключить режим) — вместе с системным
                 // окном, иначе оно остаётся висеть поверх экрана.
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => unawaited(disableAdaFloating()),
-                  child: Padding(
-                    padding: const EdgeInsets.all(6),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: cs.onSurfaceVariant,
+                SmoothTooltip(
+                  message: Translations.t('close', context, 'Close'),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => unawaited(disableAdaFloating()),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ),
@@ -988,18 +998,24 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                           ),
                         ),
                       )
-                    : IconButton.filled(
+                    : SmoothTooltip(
                         key: const ValueKey('send'),
-                        onPressed: () {
-                          Haptics.light();
-                          _send();
-                        },
-                        icon: const Icon(Icons.arrow_upward_rounded, size: 17),
-                        style: IconButton.styleFrom(
-                          backgroundColor: cs.primary,
-                          foregroundColor: cs.onPrimary,
-                          minimumSize: const Size(30, 30),
-                          padding: EdgeInsets.zero,
+                        message: Translations.t('forgeRun', context, 'Send'),
+                        child: IconButton.filled(
+                          onPressed: () {
+                            Haptics.light();
+                            _send();
+                          },
+                          icon: const Icon(
+                            Icons.arrow_upward_rounded,
+                            size: 17,
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: cs.primary,
+                            foregroundColor: cs.onPrimary,
+                            minimumSize: const Size(30, 30),
+                            padding: EdgeInsets.zero,
+                          ),
                         ),
                       ),
               ),
