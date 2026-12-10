@@ -8,8 +8,9 @@ import '../services/prefs.dart';
 /// Keep the persisted index space and ordering used by both engines.
 const adaAvatarVariantCount = 120;
 
-/// Neighbouring picks should change a visible trait, not just a fine line.
-int adaPortraitFamily(int index) => index % 10;
+/// Mirror orientation is encoded in the existing saved index so the
+/// call, chat and external overlay always draw the same portrait.
+bool adaPortraitIsMirrored(int index) => index.isOdd;
 
 /// Сохранённый индекс варианта (переживает перезапуск; общий для движков).
 int savedAdaAvatarIndex() => (globalPrefs.getInt('ada_avatar_variant') ?? 0)
@@ -205,7 +206,7 @@ class _AdaPortraitPainter extends CustomPainter {
       ..scale(edge / 100);
     // Варианты меняют направление пробора и геометрию пряди, но сохраняют
     // узнаваемую форму бюста. На 18 dp убираем тонкие штрихи.
-    if (variant.isOdd) {
+    if (adaPortraitIsMirrored(variant)) {
       canvas
         ..translate(100, 0)
         ..scale(-1, 1);

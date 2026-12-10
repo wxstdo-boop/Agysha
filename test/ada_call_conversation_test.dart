@@ -26,6 +26,10 @@ void main() {
           final channel = MethodChannel('com.wetcorp.agysha/$name');
           messenger.setMockMethodCallHandler(channel, (call) async {
             calls.add(call);
+            if (call.method == 'stopSpeaking' &&
+                (call.arguments as Map?)?['gentle'] == true) {
+              await Future<void>.delayed(const Duration(milliseconds: 232));
+            }
             return ['start', 'speak'].contains(call.method) ? true : null;
           });
           addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
@@ -179,6 +183,12 @@ void main() {
             calls.singleWhere((c) => c.method == 'stopSpeaking').arguments,
             {'gentle': true},
           );
+          // While native playback is fading, stay in the current turn and
+          // keep the microphone closed so it doesn't pick up Ada's own tail.
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(overlay.state.value.status, AdaCallStatus.speaking);
+          expect(calls.where((c) => c.method == 'start'), hasLength(1));
+          await tester.pump(const Duration(milliseconds: 35));
           await tester.pump(const Duration(milliseconds: 350));
           expect(calls.where((c) => c.method == 'start'), hasLength(2));
           await voice.debugHandleSpeechCall(

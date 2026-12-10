@@ -591,9 +591,18 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         dimension: size,
         child: Center(
           child: PressScale(
-            pressedScale: 0.95,
-            maxTiltAngle: 0.07,
-            duration: const Duration(milliseconds: 180),
+            key: const ValueKey('ada_call_avatar_press'),
+            enabled:
+                !MediaQuery.disableAnimationsOf(context) &&
+                !MotionPrefs.shouldReduceMotion,
+            pressedScale: 0.965,
+            maxTiltAngle: 0.04,
+            duration: const Duration(milliseconds: 275),
+            releaseDuration: const Duration(milliseconds: 420),
+            // Same curve in both directions keeps the transform continuous
+            // when the user releases halfway into the press.
+            curve: Curves.easeInOutSine,
+            repeatGuard: Duration.zero,
             child: Container(
               key: const ValueKey('ada_call_avatar_ring'),
               padding: const EdgeInsets.all(4),

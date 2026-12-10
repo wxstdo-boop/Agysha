@@ -264,48 +264,18 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton> {
 /// (иначе после удаления истории «проскальзывал» старый ответ).
 int adaChatGeneration = 0;
 
-/// Выбор следующей аватарки без повторов.
-///
-/// Раньше индекс выбирался «самым далёким по оттенку» из случайных 48
-/// попыток. У оттенков шаг 47°, поэтому от варианта A самым далёким почти
-/// всегда оказывался один и тот же B, а от B — снова A: аватарки прыгали
-/// «через раз» по одной паре. Теперь это перетасованная колода: каждый
-/// вариант выпадает ровно один раз за круг, а соседние не повторяют ни
-/// значок, ни (для цветного режима) эмодзи.
+/// Одно кольцо по всем сохранённым вариантам: не нужно хранить или
+/// синхронизировать колоду. Нечётный шаг 13 взаимно прост с 120, поэтому
+/// каждый кадр зеркален предыдущему, а повтор возможен только через круг.
 class AdaAvatarCycler {
-  final math.Random _rng;
-  final List<int> _deck = <int>[];
+  const AdaAvatarCycler();
 
-  AdaAvatarCycler([math.Random? rng]) : _rng = rng ?? math.Random();
-
-  int next(int current) {
-    if (_deck.isEmpty) {
-      _deck.addAll(
-        List<int>.generate(adaAvatarVariantCount, (i) => i)..shuffle(_rng),
-      );
-    }
-    final curFamily = adaPortraitFamily(current);
-    int? chosen;
-    final skipped = <int>[];
-    while (_deck.isNotEmpty) {
-      final idx = _deck.removeLast();
-      if (idx == current || adaPortraitFamily(idx) == curFamily) {
-        skipped.add(idx);
-        continue;
-      }
-      chosen = idx;
-      break;
-    }
-    // Пропущенные (в том числе текущий) возвращаем в колоду, чтобы они
-    // выпали в этом же круге, а не потерялись.
-    _deck.insertAll(0, skipped);
-    return chosen ?? (current + 1) % adaAvatarVariantCount;
-  }
+  int next(int current) => (current + 13) % adaAvatarVariantCount;
 }
 
-final AdaAvatarCycler adaAvatarCycler = AdaAvatarCycler();
+const AdaAvatarCycler adaAvatarCycler = AdaAvatarCycler();
 
-/// Тап по сердечку/значку Ады: следующий вариант из колоды.
+/// Тап по сердечку/значку Ады: следующий вариант в кольце.
 void cycleAdaAvatar() {
   final best = adaAvatarCycler.next(adaAvatarVariant.value);
   setAdaAvatarVariant(best);
@@ -2171,7 +2141,11 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     Haptics.light();
-    // Кнопка звонка не управляет клавиатурой: панель остаётся как была.
+    // Меню выделения живёт в корневом Overlay, то есть поверх звонка.
+    // Закрываем именно меню поля, не меняя текст, выделение и панель ввода.
+    _inputFocus.context
+        ?.findAncestorStateOfType<EditableTextState>()
+        ?.hideToolbar();
     _callSpeechRate = AdaCallHistory.preferredRate;
     _callActive = true;
     _callReplies.clear();
@@ -3419,8 +3393,13 @@ class _AiChatBodyState extends State<_AiChatBody>
                                         autocorrect: false,
                                         // Своё меню: в readOnly-поле
                                         // системное не показывает «Вставить».
-                                        contextMenuBuilder:
-                                            adaInputContextMenuBuilder,
+                                        contextMenuBuilder: (context, editor) =>
+                                            _callActive
+                                            ? const SizedBox.shrink()
+                                            : adaInputContextMenuBuilder(
+                                                context,
+                                                editor,
+                                              ),
                                         scrollPadding: EdgeInsets.zero,
                                         cursorOpacityAnimates: true,
                                         decoration: InputDecoration(
