@@ -1251,6 +1251,7 @@ const Map<String, String> _en = {
   'adaCallRecord': 'Call with Ada',
   'adaCallRatingUp': 'Liked the call',
   'adaCallRatingDown': 'Disliked the call',
+  'adaCall3dSoon': '3D mode · coming soon',
   'adaCallTitle': 'Ada Call',
   'adaCallConnecting': 'Connecting…',
   'adaCallListening': 'Listening…',

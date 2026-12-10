@@ -401,8 +401,10 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                                 ),
                               ),
                             )
-                          else
+                          else ...[
                             _avatarStage(context, avatarSize),
+                            _characterPreviewBadge(context),
+                          ],
                           const SizedBox(height: 8),
                           _status(context, s),
                           _reveal(
@@ -531,6 +533,54 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           ],
         );
       },
+    );
+  }
+
+  Widget _characterPreviewBadge(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return SizedBox(
+      width: double.infinity,
+      child: Center(
+        child: DecoratedBox(
+          key: const ValueKey('ada_call_3d_preview_badge'),
+          decoration: ShapeDecoration(
+            shape: StadiumBorder(
+              side: BorderSide(color: cs.primary.withValues(alpha: 0.26)),
+            ),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color.lerp(
+                  cs.surfaceContainerHigh,
+                  cs.primary,
+                  0.14,
+                )!.withValues(alpha: 0.72),
+                cs.surface.withValues(alpha: 0.42),
+              ],
+            ),
+            shadows: [
+              BoxShadow(
+                color: cs.shadow.withValues(alpha: 0.13),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+            child: Text(
+              Translations.t('adaCall3dSoon', context),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: cs.onSurface,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -742,7 +792,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   Widget _interruptButton(BuildContext context) {
     final tint = Theme.of(context).colorScheme.primary;
     final label = Translations.t('adaCallInterrupt', context);
-    final control = PressScale(
+    return PressScale(
       key: const ValueKey('ada_call_interrupt_press'),
       enabled:
           !MediaQuery.disableAnimationsOf(context) &&
@@ -772,11 +822,6 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         icon: const Icon(Icons.record_voice_over_outlined),
         label: Text(label),
       ),
-    );
-    return SmoothTooltip(
-      message: label,
-      excludeFromSemantics: true,
-      child: control,
     );
   }
 }

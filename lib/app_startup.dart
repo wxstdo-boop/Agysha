@@ -936,7 +936,7 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
       if (msg is Map && msg['cmd'] == 'sync_avatar') {
         final v = msg['variant'];
         if (v is int) {
-          final clamped = v.clamp(0, adaVariants.length - 1);
+          final clamped = v.clamp(0, adaAvatarVariantCount - 1);
           adaAvatarVariant.value = clamped;
           try {
             globalPrefs.setInt('ada_avatar_variant', clamped);

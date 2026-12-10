@@ -32,8 +32,8 @@ void main() {
       final next = cycler.next(current);
       expect(next, isNot(current), reason: 'шаг $step: та же аватарка');
       expect(
-        adaVariants[next].icon,
-        isNot(adaVariants[current].icon),
+        adaPortraitFamily(next),
+        isNot(adaPortraitFamily(current)),
         reason: 'шаг $step: тот же значок в монохроме',
       );
       expect(seen.add(next), isTrue, reason: 'шаг $step: повтор $next');

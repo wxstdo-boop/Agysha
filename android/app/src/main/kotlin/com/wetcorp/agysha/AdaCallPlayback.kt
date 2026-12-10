@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import java.io.File
+import kotlin.concurrent.thread
 
 /** Turn-scoped playback. Never changes the device or music volume. */
 internal class AdaCallPlayback(private val cacheDir: File) {
@@ -15,6 +16,7 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     private var playing = false
     private var gain = 0f
     private var envelope = 0
+    @Volatile private var waveGeneration = 0L
     private var interrupted: (() -> Unit)? = null
 
     /** The engine needs seekable storage, but no readable WAV survives a crash. */
@@ -40,8 +42,48 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     }
 
     /** Returns false when synthesis is pending or this answer uses direct TTS. */
-    fun play(onStarted: () -> Unit, onComplete: (Boolean) -> Unit): Boolean {
+    fun play(softenVoice: Boolean, onStarted: () -> Unit, onComplete: (Boolean) -> Unit): Boolean {
         val audio = wave ?: return false
+        if (!softenVoice) {
+            startPlayback(audio, onStarted, onComplete)
+            return true
+        }
+        val generation = ++waveGeneration
+        // Duplicate before leaving the main thread. The worker must not touch
+        // a turn that has been interrupted or keep its original FD alive.
+        val input = try { audio.dup() } catch (_: Exception) {
+            startPlayback(audio, onStarted, onComplete)
+            return true
+        }
+        val output = try { audio.dup() } catch (_: Exception) {
+            input.close()
+            startPlayback(audio, onStarted, onComplete)
+            return true
+        }
+        thread(name = "ada-voice-tone") {
+            val processed = runCatching {
+                ParcelFileDescriptor.AutoCloseInputStream(input).use { source ->
+                    ParcelFileDescriptor.AutoCloseOutputStream(output).use { destination ->
+                        AdaVoiceTone.soften(source.channel, destination.channel) {
+                            generation != waveGeneration
+                        }
+                    }
+                }
+            }.isSuccess
+            handler.post {
+                if (wave !== audio || generation != waveGeneration) return@post
+                if (processed) startPlayback(audio, onStarted, onComplete)
+                else onComplete(false)
+            }
+        }
+        return true
+    }
+
+    private fun startPlayback(
+        audio: ParcelFileDescriptor,
+        onStarted: () -> Unit,
+        onComplete: (Boolean) -> Unit,
+    ) {
         try {
             val current = MediaPlayer().also { player = it }
             current.setAudioAttributes(
@@ -76,7 +118,6 @@ internal class AdaCallPlayback(private val cacheDir: File) {
         } catch (_: Exception) {
             onComplete(false)
         }
-        return true
     }
 
     /** Fade out only when audible; pending synthesis/prepare stops immediately. */
@@ -95,6 +136,7 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     }
 
     fun clear() {
+        waveGeneration++
         envelope++
         playing = false
         gain = 0f

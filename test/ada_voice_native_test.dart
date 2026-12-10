@@ -32,6 +32,16 @@ void main() {
     expect(activity.contains('UtteranceProgressListener'), isTrue);
   });
 
+  test('нативный звонок смягчает только предпочитаемый офлайн-голос', () {
+    const native = 'android/app/src/main/kotlin/com/wetcorp/agysha/';
+    final activity = read('${native}MainActivity.kt');
+    final playback = read('${native}AdaCallPlayback.kt');
+    expect(activity.contains('softenVoice = ttsSoftVoiceId != null'), isTrue);
+    expect(playback, contains('AdaVoiceTone.soften'));
+    expect(playback, contains('generation != waveGeneration'));
+    expect(activity, contains('else tryDirectTts(fallback)'));
+  });
+
   test('Dart-сервис использует те же имена каналов', () {
     final service = read('lib/services/ada_voice_service.dart');
     expect(service.contains("'com.wetcorp.agysha/speech'"), isTrue);

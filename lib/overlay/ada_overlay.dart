@@ -344,7 +344,7 @@ class _AdaBubbleState extends State<_AdaBubble>
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final index = _variant < 0 ? 0 : _variant % adaVariants.length;
+    final index = _variant < 0 ? 0 : _variant % adaAvatarVariantCount;
     final plate = dark ? cs.surfaceContainerHighest : cs.surfaceContainerLowest;
     return SizedBox(
       width: _windowSize,
@@ -366,12 +366,19 @@ class _AdaBubbleState extends State<_AdaBubble>
                     ? plate
                     : Color.lerp(plate, cs.onSurface, 0.10 * p),
               ),
-              child: Icon(
-                adaVariants[index].icon,
-                size: _bubbleSize * (0.5 - 0.05 * p),
-                color: p <= 0.001
-                    ? cs.onSurface
-                    : Color.lerp(cs.onSurface, cs.onSurfaceVariant, 0.55 * p),
+              child: Center(
+                child: AdaPortraitGlyph(
+                  variantIndex: index,
+                  size: _bubbleSize * (0.63 - 0.05 * p),
+                  relief: false,
+                  color: p <= 0.001
+                      ? cs.onSurface
+                      : Color.lerp(
+                          cs.onSurface,
+                          cs.onSurfaceVariant,
+                          0.55 * p,
+                        )!,
+                ),
               ),
             );
           },

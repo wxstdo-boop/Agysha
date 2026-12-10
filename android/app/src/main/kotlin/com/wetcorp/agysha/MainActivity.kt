@@ -1083,6 +1083,7 @@ class MainActivity : AudioServiceActivity() {
                 completeTts(utteranceId, method, payload)
             } else if (method == "onTtsDone") {
                 val started = adaPlayback.play(
+                    softenVoice = ttsSoftVoiceId != null,
                     onStarted = {
                         if (activeTtsId == utteranceId) {
                             ttsChannel?.invokeMethod("onTtsStarted", null)

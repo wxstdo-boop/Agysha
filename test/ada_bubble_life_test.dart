@@ -31,7 +31,7 @@ void main() {
     expect(src.contains('Border.all'), isFalse);
     expect(src.contains('BoxShadow'), isFalse);
     expect(
-      src.contains('adaVariants[index].icon'),
+      src.contains('AdaPortraitGlyph(') && src.contains('relief: false'),
       isTrue,
       reason: 'значок остаётся глифом варианта Ады, но без цвета',
     );
@@ -114,7 +114,7 @@ void main() {
       reason: 'плита мягко темнеет под пальцем',
     );
     expect(
-      src.contains('_bubbleSize * (0.5 - 0.05 * p)'),
+      src.contains('_bubbleSize * (0.63 - 0.05 * p)'),
       isTrue,
       reason: 'глиф чуть продавливается — отдача видна, рамка не мигает',
     );

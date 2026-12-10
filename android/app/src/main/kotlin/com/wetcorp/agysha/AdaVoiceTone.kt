@@ -1,0 +1,99 @@
+package com.wetcorp.agysha
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.channels.FileChannel
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.roundToInt
+
+/** Small high-shelf cut for the installed Russian voice; no resynthesis or pitch shift. */
+internal object AdaVoiceTone {
+    fun soften(input: FileChannel, output: FileChannel, cancelled: () -> Boolean) {
+        val size = input.size()
+        if (size !in 44..8_388_608) return
+        val header = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
+        if (!read(input, header, 0, 12) || header.getInt(0) != RIFF ||
+            header.getInt(8) != WAVE
+        ) return
+        val end = 8L + (header.getInt(4).toLong() and 0xffffffffL)
+        if (end > size) return
+        var position = 12L
+        var rate = 0
+        var channels = 0
+        // Skip optional metadata and odd-byte RIFF padding, without editing it.
+        while (position + 8 <= end && !cancelled()) {
+            if (!read(input, header, position, 8)) return
+            val tag = header.getInt(0)
+            val length = header.getInt(4).toLong() and 0xffffffffL
+            val start = position + 8
+            if (start + length > end) return
+            when (tag) {
+                FMT -> {
+                    if (length < 16 || !read(input, header, start, 16)) return
+                    channels = header.getShort(2).toInt()
+                    rate = header.getInt(4)
+                    // Leave float, compressed or exceptional OEM output alone.
+                    if (header.getShort(0).toInt() != 1 || channels !in 1..2 ||
+                        rate !in 16_000..96_000 ||
+                        header.getShort(12).toInt() != 2 * channels ||
+                        header.getShort(14).toInt() != 16
+                    ) return
+                }
+                DATA -> {
+                    if (channels != 0 && length % (2 * channels) == 0L) {
+                        process(input, output, start, length, rate, channels, cancelled)
+                    }
+                    return
+                }
+            }
+            position = start + length + (length and 1)
+        }
+    }
+
+    private fun process(
+        input: FileChannel,
+        output: FileChannel,
+        start: Long,
+        length: Long,
+        rate: Int,
+        channels: Int,
+        cancelled: () -> Boolean,
+    ) {
+        val block = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
+        val low = DoubleArray(channels)
+        val blend = 1 - exp(-2 * PI * 3150 / rate)
+        var offset = 0L
+        while (offset < length && !cancelled()) {
+            val count = minOf(block.capacity().toLong(), length - offset).toInt()
+            check(read(input, block, start + offset, count))
+            for (i in 0 until count step 2) {
+                val channel = (i / 2) % channels
+                val sample = block.getShort(i).toDouble()
+                low[channel] += blend * (sample - low[channel])
+                val mixed = sample * 0.79 + low[channel] * 0.21
+                block.putShort(i, mixed.roundToInt().toShort())
+            }
+            var written = 0
+            while (block.hasRemaining()) {
+                val n = output.write(block, start + offset + written)
+                check(n > 0)
+                written += n
+            }
+            offset += count
+        }
+    }
+
+    private fun read(channel: FileChannel, buffer: ByteBuffer, at: Long, length: Int): Boolean {
+        buffer.clear()
+        buffer.limit(length)
+        while (buffer.hasRemaining()) if (channel.read(buffer, at + buffer.position()) <= 0) return false
+        buffer.flip()
+        return true
+    }
+
+    private const val RIFF = 0x46464952
+    private const val WAVE = 0x45564157
+    private const val FMT = 0x20746d66
+    private const val DATA = 0x61746164
+}
