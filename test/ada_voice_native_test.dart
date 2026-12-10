@@ -42,6 +42,24 @@ void main() {
     expect(activity, contains('else tryDirectTts(fallback)'));
   });
 
+  test(
+    'Android finishes one shared fade before acknowledging interruption',
+    () {
+      const native = 'android/app/src/main/kotlin/com/wetcorp/agysha/';
+      final activity = read('${native}MainActivity.kt');
+      final playback = read('${native}AdaCallPlayback.kt');
+      expect(playback, contains('shaper.replace('));
+      expect(playback, contains('/* join = */ true'));
+      expect(
+        playback,
+        contains('Build.VERSION.SDK_INT >= Build.VERSION_CODES.O'),
+      );
+      expect(playback, contains('if (interruptCallbacks.size > 1) return'));
+      expect(playback, contains('callbacks.forEach { it() }'));
+      expect(activity, contains('runCatching { tts?.stop() }'));
+    },
+  );
+
   test('Dart-сервис использует те же имена каналов', () {
     final service = read('lib/services/ada_voice_service.dart');
     expect(service.contains("'com.wetcorp.agysha/speech'"), isTrue);

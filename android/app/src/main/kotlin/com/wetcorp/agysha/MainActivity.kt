@@ -567,7 +567,9 @@ class MainActivity : AudioServiceActivity() {
                     pendingTtsText = null
                     activeTtsId = null
                     pendingTtsFallback = null
-                    tts?.stop()
+                    // OEM TTS may throw while shutting down a direct utterance.
+                    // In that case still release our player and settle Dart.
+                    runCatching { tts?.stop() }
                     if (call.argument<Boolean>("gentle") == true) {
                         adaPlayback.interrupt { result.success(null) }
                     } else {

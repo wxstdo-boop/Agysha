@@ -1,7 +1,10 @@
 package com.wetcorp.agysha
 
+import android.annotation.TargetApi
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.VolumeShaper
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -17,7 +20,8 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     private var gain = 0f
     private var envelope = 0
     @Volatile private var waveGeneration = 0L
-    private var interrupted: (() -> Unit)? = null
+    private var shaper: CallShaper? = null
+    private val interruptCallbacks = mutableListOf<() -> Unit>()
 
     /** The engine needs seekable storage, but no readable WAV survives a crash. */
     fun prepareWave(): ParcelFileDescriptor {
@@ -97,21 +101,44 @@ internal class AdaCallPlayback(private val cacheDir: File) {
             current.setOnPreparedListener {
                 if (player !== current) return@setOnPreparedListener
                 try {
-                    current.setVolume(0.25f, 0.25f)
-                    gain = 0.25f
+                    // Let the audio mixer interpolate sample-by-sample when
+                    // supported; keep a per-player ramp for OEM failures.
+                    shaper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        runCatching { MixerShaper(current) }.getOrNull()
+                    } else {
+                        null
+                    }
+                    if (shaper == null) {
+                        current.setVolume(0.25f, 0.25f)
+                        gain = 0.25f
+                    }
                     current.start()
                     playing = true
-                    fadeTo(current, 1f, 96) {}
+                    val currentShaper = shaper
+                    if (currentShaper != null) {
+                        try {
+                            currentShaper.play()
+                        } catch (_: Exception) {
+                            currentShaper.close()
+                            shaper = null
+                        }
+                    } else {
+                        fadeTo(current, 1f, 96L) {}
+                    }
                     onStarted()
                 } catch (_: Exception) {
                     if (player === current) onComplete(false)
                 }
             }
             current.setOnCompletionListener {
-                if (player === current) onComplete(true)
+                if (player === current) {
+                    if (interruptCallbacks.isNotEmpty()) clear() else onComplete(true)
+                }
             }
             current.setOnErrorListener { _, _, _ ->
-                if (player === current) onComplete(false)
+                if (player === current) {
+                    if (interruptCallbacks.isNotEmpty()) clear() else onComplete(false)
+                }
                 true
             }
             current.prepareAsync()
@@ -128,11 +155,32 @@ internal class AdaCallPlayback(private val cacheDir: File) {
             done()
             return
         }
-        // A second stop must finish the old MethodChannel call too.
-        val previous = interrupted
-        interrupted = done
-        previous?.invoke()
-        fadeTo(current, 0f, 128) { clear() }
+        // Repeated presses wait for the same fade. Acknowledging an earlier
+        // press now would restart the microphone while audio is still playing.
+        interruptCallbacks.add(done)
+        if (interruptCallbacks.size > 1) return
+        val currentShaper = shaper
+        if (currentShaper != null) {
+            try {
+                currentShaper.fadeOut(INTERRUPT_FADE_MS)
+                handler.postDelayed({
+                    if (player === current) clear()
+                }, INTERRUPT_FADE_MS + MIXER_TAIL_MS)
+                return
+            } catch (_: Exception) {
+                val currentVolume = runCatching { currentShaper.volume }.getOrDefault(1f)
+                gain = currentVolume.coerceIn(0f, 1f)
+                // Apply the equivalent amplitude before removing the shaper
+                // so the fallback never bounces back to full volume.
+                if (runCatching { current.setVolume(gain, gain) }.isFailure) {
+                    clear()
+                    return
+                }
+                runCatching { currentShaper.close() }
+                shaper = null
+            }
+        }
+        fadeTo(current, 0f, INTERRUPT_FADE_MS) { clear() }
     }
 
     fun clear() {
@@ -142,22 +190,23 @@ internal class AdaCallPlayback(private val cacheDir: File) {
         gain = 0f
         val current = player
         player = null
+        shaper = null // MediaPlayer.release owns the attached mixer shaper.
         try { current?.release() } catch (_: Exception) {}
         closeWave()
-        val callback = interrupted
-        interrupted = null
-        callback?.invoke()
+        val callbacks = interruptCallbacks.toList()
+        interruptCallbacks.clear()
+        callbacks.forEach { it() }
     }
 
     private fun fadeTo(current: MediaPlayer, target: Float, milliseconds: Long, done: () -> Unit) {
         val generation = ++envelope
         val from = gain
-        val steps = 8
+        val steps = 16
         for (step in 1..steps) {
             handler.postDelayed({
                 if (player !== current || generation != envelope) return@postDelayed
                 val t = step.toFloat() / steps
-                val curve = if (target > from) 1 - (1 - t) * (1 - t) else t
+                val curve = if (target > from) 1 - (1 - t) * (1 - t) else t * t * (3 - 2 * t)
                 gain = from + (target - from) * curve
                 try {
                     current.setVolume(gain, gain)
@@ -168,5 +217,52 @@ internal class AdaCallPlayback(private val cacheDir: File) {
                 if (step == steps) done()
             }, milliseconds * step / steps)
         }
+    }
+
+    // Keep unavailable framework types out of the parent class's runtime
+    // signatures so init/clear are safe even on old Android versions.
+    private interface CallShaper {
+        val volume: Float
+        fun play()
+        fun fadeOut(milliseconds: Long)
+        fun close()
+    }
+
+    @TargetApi(Build.VERSION_CODES.O)
+    private class MixerShaper(player: MediaPlayer) : CallShaper {
+        private val shaper = player.createVolumeShaper(volumeCurve(96L, 0.25f, 1f))
+
+        override val volume: Float get() = shaper.volume
+        override fun play() = shaper.apply(VolumeShaper.Operation.PLAY)
+
+        override fun fadeOut(milliseconds: Long) {
+            shaper.replace(
+                volumeCurve(milliseconds, 1f, 0f),
+                VolumeShaper.Operation.PLAY,
+                /* join = */ true,
+            )
+        }
+
+        override fun close() = shaper.close()
+
+        private fun volumeCurve(milliseconds: Long, from: Float, to: Float) =
+            VolumeShaper.Configuration.Builder()
+                .setDuration(milliseconds)
+                .setCurve(
+                    floatArrayOf(0f, 0.23f, 0.68f, 1f),
+                    floatArrayOf(
+                        from,
+                        from + (to - from) * 0.14f,
+                        from + (to - from) * 0.78f,
+                        to,
+                    ),
+                )
+                .setInterpolatorType(VolumeShaper.Configuration.INTERPOLATOR_TYPE_CUBIC_MONOTONIC)
+                .build()
+    }
+
+    private companion object {
+        const val INTERRUPT_FADE_MS = 208L
+        const val MIXER_TAIL_MS = 24L
     }
 }
