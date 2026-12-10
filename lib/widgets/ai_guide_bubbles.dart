@@ -1037,7 +1037,14 @@ class _PinnedBar extends StatelessWidget {
 /// (режим хранится в prefs). Тап по кнопке «развернуть» плавно открывает
 /// полный чат. Скрывается на PIN-локскрине (приватность «недавних»).
 
-/// A call's permanent chat entry contains no transcript.
+String _adaCallRecordHeading(AiMessage message, BuildContext context) {
+  final seconds = message.callSeconds ?? 0;
+  final minutes = seconds ~/ 60;
+  final time = '$minutes.${(seconds % 60).toString().padLeft(2, '0')}';
+  return "${Translations.t('adaCallRecord', context)} • $time";
+}
+
+/// The latest call's chat entry contains no transcript.
 class _AdaCallRecord extends StatefulWidget {
   const _AdaCallRecord({super.key, required this.message});
 
@@ -1059,9 +1066,6 @@ class _AdaCallRecordState extends State<_AdaCallRecord> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final seconds = widget.message.callSeconds ?? 0;
-    final minutes = seconds ~/ 60;
-    final time = '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
     return Align(
       child: Card(
         color: cs.surfaceContainerHigh,
@@ -1080,8 +1084,7 @@ class _AdaCallRecordState extends State<_AdaCallRecord> {
                     size: 18,
                     color: cs.onSurfaceVariant,
                   ),
-                  Text(Translations.t('adaCallRecord', context)),
-                  Text(time),
+                  Text(_adaCallRecordHeading(widget.message, context)),
                 ],
               ),
               Wrap(
@@ -1114,21 +1117,44 @@ class _AdaCallRecordState extends State<_AdaCallRecord> {
     IconData selectedIcon,
     String label,
   ) {
-    return IconButton(
-      key: ValueKey('ada_call_feedback_$rating'),
-      tooltip: Translations.t(label, context),
-      onPressed: () => unawaited(_rate(rating)),
-      isSelected: _rating == rating,
-      icon: AnimatedSwitcher(
-        duration:
-            MediaQuery.disableAnimationsOf(context) ||
-                MotionPrefs.shouldReduceMotion
-            ? Duration.zero
-            : const Duration(milliseconds: 220),
-        child: Icon(
-          _rating == rating ? selectedIcon : icon,
-          key: ValueKey(_rating == rating),
-          size: 20,
+    final tint = Theme.of(context).colorScheme.primary;
+    final motion =
+        !MediaQuery.disableAnimationsOf(context) &&
+        !MotionPrefs.shouldReduceMotion;
+    return PressScale(
+      key: ValueKey('ada_call_feedback_press_$rating'),
+      enabled: motion,
+      pressedScale: 0.92,
+      maxTiltAngle: 0.12,
+      duration: const Duration(milliseconds: 145),
+      releaseDuration: const Duration(milliseconds: 290),
+      releaseCurve: Curves.easeInOutCubic,
+      child: IconButton(
+        key: ValueKey('ada_call_feedback_$rating'),
+        tooltip: Translations.t(label, context),
+        onPressed: () => unawaited(_rate(rating)),
+        isSelected: _rating == rating,
+        style: ButtonStyle(
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return tint.withValues(alpha: 0.045);
+            }
+            if (states.contains(WidgetState.focused)) {
+              return tint.withValues(alpha: 0.08);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return tint.withValues(alpha: 0.035);
+            }
+            return null;
+          }),
+        ),
+        icon: AnimatedSwitcher(
+          duration: motion ? const Duration(milliseconds: 220) : Duration.zero,
+          child: Icon(
+            _rating == rating ? selectedIcon : icon,
+            key: ValueKey(_rating == rating),
+            size: 20,
+          ),
         ),
       ),
     );

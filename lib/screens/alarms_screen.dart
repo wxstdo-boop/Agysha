@@ -903,8 +903,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                                         // раньше он растворялся при переносе, и владелец
                                         // читал это как «значки теста пропадают».
                                         SizedBox(
-                                          width: 32,
-                                          height: 32,
+                                          width: 28,
+                                          height: 28,
                                           child: SmoothTooltip(
                                             message: Translations.t(
                                               'testAlarm',
@@ -968,7 +968,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                                                     icon: Icon(
                                                       Icons
                                                           .notifications_active_outlined,
-                                                      size: 17,
+                                                      size: 15,
                                                       color: theme
                                                           .colorScheme
                                                           .primary
@@ -981,8 +981,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                                                     padding: EdgeInsets.zero,
                                                     constraints:
                                                         const BoxConstraints(
-                                                          minWidth: 32,
-                                                          minHeight: 32,
+                                                          minWidth: 28,
+                                                          minHeight: 28,
                                                         ),
                                                     style: IconButton.styleFrom(
                                                       tapTargetSize:

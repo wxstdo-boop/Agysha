@@ -121,6 +121,10 @@ void main() {
           await tester.pump(const Duration(seconds: 10));
           expect(overlay.state.value.active, isFalse);
         } else {
+          final callState = overlay.state as ValueNotifier<AdaCallUiState>;
+          callState.value = callState.value.copyWith(
+            startedAt: DateTime.now().subtract(const Duration(seconds: 10)),
+          );
           overlay.onEnd();
         }
         await tester.pumpAndSettle();
@@ -130,6 +134,7 @@ void main() {
         final feedback = find.byKey(const ValueKey('ada_call_feedback_-1'));
         expect(feedback, findsWidgets);
         if (mode == 'system') {
+          expect(find.text('Звонок с Адой • 0.10'), findsOneWidget);
           await tester.ensureVisible(feedback.first);
           await tester.tap(feedback.first);
           await tester.pumpAndSettle();
@@ -165,8 +170,18 @@ void main() {
           await voice.debugHandleTtsCall(const MethodCall('onTtsDone'));
           await tester.pump(const Duration(milliseconds: 400));
           expect(calls.where((c) => c.method == 'start'), hasLength(2));
-          tester.widget<AdaCallOverlay>(find.byType(AdaCallOverlay)).onEnd();
+          final second = tester.widget<AdaCallOverlay>(
+            find.byType(AdaCallOverlay),
+          );
+          final callState = second.state as ValueNotifier<AdaCallUiState>;
+          callState.value = callState.value.copyWith(
+            startedAt: DateTime.now().subtract(const Duration(seconds: 24)),
+          );
+          second.onEnd();
           await tester.pumpAndSettle();
+          expect(find.text('Звонок с Адой • 0.10'), findsNothing);
+          expect(find.text('Звонок с Адой • 0.24'), findsOneWidget);
+          expect(feedback, findsOneWidget);
         }
         navigator.pop();
         await tester.pumpAndSettle();

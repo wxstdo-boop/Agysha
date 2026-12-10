@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -696,119 +697,129 @@ class _AiChatSheetState extends State<_AiChatSheet>
             child: Stack(
               alignment: Alignment.bottomCenter,
               children: [
-                AnimatedScale(
-                  key: const ValueKey('ada_chat_fold_press'),
-                  alignment: Alignment.bottomCenter,
-                  scale: _foldHandleHeld && !MotionPrefs.shouldReduceMotion
-                      ? 0.965
-                      : 1,
-                  duration: MotionPrefs.shouldReduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 230),
-                  curve: Curves.easeInOutCubic,
-                  child: Opacity(
-                    // Ближе к концу складки лист тает: срез не «обрезает» текст.
-                    opacity: (1 - math.pow(foldProgress, 2) * 0.9).clamp(
-                      0.0,
-                      1.0,
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal:
-                            24 * Curves.easeOutCubic.transform(foldProgress),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final fullWidth = constraints.maxWidth;
+                    return TweenAnimationBuilder<double>(
+                      key: const ValueKey('ada_chat_fold_press'),
+                      tween: Tween<double>(
+                        end: _foldHandleHeld && !MotionPrefs.shouldReduceMotion
+                            ? 0.965
+                            : 1,
                       ),
-                      child: ClipRRect(
-                        key: const ValueKey('ada_chat_fold_sheet'),
-                        // Закругление со всех 4 сторон (и снизу тоже, чтобы при опускании срезов не было видно)
-                        borderRadius: BorderRadius.circular(32),
-                        // БЕЗ BackdropFilter: размытие фона пересчитывалось на КАЖДОМ
-                        // кадре выезда/ухода листа и было главной причиной «лаг при входе
-                        // и выходе». Почти непрозрачная заливка с тонкой светлой кромкой
-                        // читается тем же «стеклом», но кадр стоит как обычный контейнер.
-                        child: DecoratedBox(
-                          position: DecorationPosition.foreground,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(32),
-                            border: Border.all(
-                              color: Colors.white.withValues(
-                                alpha: isDark ? 0.18 : 0.45,
-                              ),
-                            ),
+                      duration: MotionPrefs.shouldReduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 230),
+                      curve: Curves.easeInOutCubic,
+                      builder: (context, press, child) {
+                        final foldInset =
+                            24 * Curves.easeOutCubic.transform(foldProgress);
+                        final pressInset =
+                            (fullWidth - 2 * foldInset) * (1 - press) / 2;
+                        return Opacity(
+                          opacity: (1 - math.pow(foldProgress, 2) * 0.9).clamp(
+                            0.0,
+                            1.0,
                           ),
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            heightFactor: (1 - foldProgress).clamp(0.0, 1.0),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 260),
-                              curve: Curves.easeOutCubic,
-                              height: sheetHeight,
-                              decoration: BoxDecoration(
-                                // Заметно прозрачнее: сквозь окно видно разметку экрана.
-                                // Без BackdropFilter — кадр стоит как обычный контейнер.
-                                color: theme.scaffoldBackgroundColor.withValues(
-                                  alpha: isDark ? 0.80 : 0.88,
-                                ),
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    theme.scaffoldBackgroundColor.withValues(
-                                      alpha: isDark ? 0.82 : 0.90,
-                                    ),
-                                    theme.colorScheme.surfaceContainerLow
-                                        .withValues(
-                                          alpha: isDark ? 0.76 : 0.88,
-                                        ),
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(32),
-                              ),
-                              // Отклик на касание: из-под пальца расходится
-                              // полупрозрачная красная капля — «как в теме IT-шника,
-                              // но по-другому»: только круги, без пикселей и скобок.
-                              // Слой лежит ПОВЕРХ содержимого, но касание не
-                              // перехватывает, и обрезается закруглением окна.
-                              child: Stack(
-                                fit: StackFit.passthrough,
-                                children: [
-                                  MediaQuery.removeViewInsets(
-                                    context: context,
-                                    removeBottom: true,
-                                    child: ValueListenableBuilder<bool>(
-                                      valueListenable: aiCollapsing,
-                                      builder: (context, collapsing, child) =>
-                                          AnimatedScale(
-                                            // Уходим в пузырь тем же движением, каким он появляется:
-                                            // сжатие к правому нижнему углу + затухание.
-                                            scale: collapsing ? 0.86 : 1.0,
-                                            alignment: Alignment.bottomRight,
-                                            duration: const Duration(
-                                              milliseconds: 260,
-                                            ),
-                                            curve: Curves.easeInCubic,
-                                            child: AnimatedOpacity(
-                                              opacity: collapsing ? 0.0 : 1.0,
-                                              duration: const Duration(
-                                                milliseconds: 200,
-                                              ),
-                                              curve: Curves.easeInCubic,
-                                              child: child,
-                                            ),
-                                          ),
-                                      child: _AiChatBody(key: _bodyKey),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: foldInset + pressInset,
+                            ),
+                            child: ClipRRect(
+                              key: const ValueKey('ada_chat_fold_sheet'),
+                              borderRadius: BorderRadius.circular(32),
+                              child: DecoratedBox(
+                                position: DecorationPosition.foreground,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(32),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(
+                                      alpha: isDark ? 0.18 : 0.45,
                                     ),
                                   ),
-                                  // Свой слой Ады: чужие темы (IT-шник, кибер,
-                                  // резидент, Новый год) в неё не попадают.
-                                  const Positioned.fill(child: AdaTapRipple()),
-                                ],
+                                ),
+                                // Складывается только маска. Содержимое
+                                // остаётся полноразмерным у нижнего края:
+                                // строки не прыгают и буквы не ужимаются.
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  heightFactor: (1 - foldProgress) * press,
+                                  child: OverflowBox(
+                                    alignment: Alignment.bottomCenter,
+                                    minWidth: fullWidth,
+                                    maxWidth: fullWidth,
+                                    fit: OverflowBoxFit.deferToChild,
+                                    child: child,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
+                        );
+                      },
+                      child: AnimatedContainer(
+                        key: const ValueKey('ada_chat_fold_content'),
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        height: sheetHeight,
+                        decoration: BoxDecoration(
+                          // Заметно прозрачнее: сквозь окно видно разметку экрана.
+                          // Без BackdropFilter — кадр стоит как обычный контейнер.
+                          color: theme.scaffoldBackgroundColor.withValues(
+                            alpha: isDark ? 0.80 : 0.88,
+                          ),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              theme.scaffoldBackgroundColor.withValues(
+                                alpha: isDark ? 0.82 : 0.90,
+                              ),
+                              theme.colorScheme.surfaceContainerLow.withValues(
+                                alpha: isDark ? 0.76 : 0.88,
+                              ),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(32),
+                        ),
+                        // Отклик на касание: из-под пальца расходится
+                        // полупрозрачная красная капля — «как в теме IT-шника,
+                        // но по-другому»: только круги, без пикселей и скобок.
+                        // Слой лежит ПОВЕРХ содержимого, но касание не
+                        // перехватывает, и обрезается закруглением окна.
+                        child: Stack(
+                          fit: StackFit.passthrough,
+                          children: [
+                            MediaQuery.removeViewInsets(
+                              context: context,
+                              removeBottom: true,
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: aiCollapsing,
+                                builder: (context, collapsing, child) => AnimatedScale(
+                                  // Уходим в пузырь тем же движением, каким он появляется:
+                                  // сжатие к правому нижнему углу + затухание.
+                                  scale: collapsing ? 0.86 : 1.0,
+                                  alignment: Alignment.bottomRight,
+                                  duration: const Duration(milliseconds: 260),
+                                  curve: Curves.easeInCubic,
+                                  child: AnimatedOpacity(
+                                    opacity: collapsing ? 0.0 : 1.0,
+                                    duration: const Duration(milliseconds: 200),
+                                    curve: Curves.easeInCubic,
+                                    child: child,
+                                  ),
+                                ),
+                                child: _AiChatBody(key: _bodyKey),
+                              ),
+                            ),
+                            // Свой слой Ады: чужие темы (IT-шник, кибер,
+                            // резидент, Новый год) в неё не попадают.
+                            const Positioned.fill(child: AdaTapRipple()),
+                          ],
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
                 // Зона маркера: тащим вниз — лист складывается; отпустили
                 // выше порога — доезжает до низа и закрывается.
@@ -1400,15 +1411,13 @@ class _AiChatBodyState extends State<_AiChatBody>
       if (epoch != _historyEpoch) return;
       _historySnapshot = raw;
       if (raw != null && raw.isNotEmpty) {
-        final list = jsonDecode(raw) as List;
         final clearedAt = await AiGuideService.chatClearedAtFresh();
         // Отсекаем только то, что старше явной очистки чата. При
         // clearedAt == 0 фильтр по метке выбрасывал ВСЕ старые сообщения
         // без ts — человек выходил из чата и возвращался в пустую ленту.
-        final loaded = list
-            .map((e) => AiMessage.fromJson(e as Map<String, dynamic>))
-            .where((m) => AiGuideService.visibleInChat(m, clearedAt))
-            .toList();
+        final loaded = AiChatStore.parse(
+          raw,
+        ).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList();
         if (mounted && epoch == _historyEpoch) {
           // НЕ заменяем ленту копией с диска: файл может отставать от
           // экрана (запись ещё в очереди, второй движок писал позже).
@@ -2205,6 +2214,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     final started = _callUi.value.startedAt;
     if (started != null) {
       final seconds = DateTime.now().difference(started).inSeconds;
+      _messages.removeWhere((message) => message.isCallSummary);
       _pushMessage(
         AiMessage(
           isUser: false,

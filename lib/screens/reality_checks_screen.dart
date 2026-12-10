@@ -470,15 +470,9 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                       child: Column(
                         children: [
                           CardTitleActions(
-                            text: check.question,
-                            style: StrikeStyle.textStyle(
-                              theme,
-                              fontSize: 19.5,
-                              height: 1.35,
-                            ),
-                            actionWidth: 32,
-                            gap: 12,
                             leading: true,
+                            gap: 8,
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             title: AnimatedStrikeText(
                               text: sanitizeTextForWrap(check.question),
                               style: StrikeStyle.textStyle(
@@ -503,14 +497,14 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                               onTap: () => _doCheck(check),
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 260),
-                                // Ровно как кружок привычки: 32 px, в покое
+                                // Компактные 28 px; в покое
                                 // ПРОЗРАЧНЫЙ (без цветной заливки-«плашки»),
                                 // только тематическая обводка. Раньше здесь
                                 // была залитая primary-подложка 36 px — она
                                 // читалась как отдельный «бейдж» и выбивалась
                                 // из ряда привычек/задач.
-                                width: 32,
-                                height: 32,
+                                width: 28,
+                                height: 28,
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: check.isDoneToday
@@ -542,13 +536,13 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                       ? const Icon(
                                           Icons.check,
                                           key: ValueKey('rc_done_check'),
-                                          size: 23,
+                                          size: 19,
                                           color: Colors.white,
                                         )
                                       : Icon(
                                           check.icon,
                                           key: const ValueKey('rc_icon'),
-                                          size: 23,
+                                          size: 19,
                                           color: theme
                                               .colorScheme
                                               .onSurfaceVariant,

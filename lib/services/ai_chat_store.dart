@@ -25,9 +25,11 @@ class AiChatStore {
     if (raw == null || raw.isEmpty) return [];
     final decoded = jsonDecode(raw);
     if (decoded is! List) return [];
-    return decoded
-        .map((item) => AiMessage.fromJson(item as Map<String, dynamic>))
-        .toList();
+    return keepLatestCallSummary(
+      decoded
+          .map((item) => AiMessage.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
   }
 
   static Future<({List<AiMessage> messages, String? snapshot})> load() async {
@@ -39,7 +41,7 @@ class AiChatStore {
     List<AiMessage> messages,
     String? snapshot,
   ) async {
-    var toSave = messages;
+    var toSave = keepLatestCallSummary(messages);
     if (toSave.length > 1000) {
       toSave = toSave.sublist(toSave.length - 1000);
     }
@@ -62,7 +64,7 @@ class AiChatStore {
     if (incoming.isEmpty && local.isEmpty) return local;
     final seen = {for (final message in incoming) identity(message)};
     final extra = local.where((message) => seen.add(identity(message)));
-    return [...incoming, ...extra];
+    return keepLatestCallSummary([...incoming, ...extra]);
   }
 
   /// Запись истории с ОБЯЗАТЕЛЬНЫМ принятием результата.
@@ -153,7 +155,31 @@ class AiChatStore {
     }
     // Тот же предел, что и в UI: иначе объединение с более длинным файлом
     // отменяло бы обрезку и история росла бесконечно.
-    return out.length > 1000 ? out.sublist(out.length - 1000) : out;
+    final compact = keepLatestCallSummary(out);
+    return compact.length > 1000
+        ? compact.sublist(compact.length - 1000)
+        : compact;
+  }
+
+  /// A summary card is a slot for the latest finished call, not call history.
+  /// Compare timestamps rather than union order: a stale floating window can
+  /// submit the card for a previous call after a new one is already saved.
+  static List<AiMessage> keepLatestCallSummary(List<AiMessage> messages) {
+    var latest = -1;
+    var count = 0;
+    for (var i = 0; i < messages.length; i++) {
+      final message = messages[i];
+      if (!message.isCallSummary) continue;
+      count++;
+      if (latest < 0 || (message.ts ?? -1) >= (messages[latest].ts ?? -1)) {
+        latest = i;
+      }
+    }
+    if (count < 2) return messages;
+    return [
+      for (var i = 0; i < messages.length; i++)
+        if (!messages[i].isCallSummary || i == latest) messages[i],
+    ];
   }
 
   static String identity(AiMessage message) =>

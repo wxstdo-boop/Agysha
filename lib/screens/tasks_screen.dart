@@ -1261,13 +1261,6 @@ class _TasksScreenState extends State<TasksScreen>
                         children: [
                           // Строка заголовка: текст задачи + компактная кнопка редактирования
                           CardTitleActions(
-                            text: task.title,
-                            style: StrikeStyle.textStyle(
-                              theme,
-                              fontSize: 22.5,
-                              height: 1.25,
-                            ),
-                            actionWidth: 32,
                             title: AnimatedStrikeText(
                               text: task.title,
                               style: StrikeStyle.textStyle(
@@ -1301,14 +1294,14 @@ class _TasksScreenState extends State<TasksScreen>
                                 onPressed: () => _editTask(task),
                                 icon: Icon(
                                   Icons.edit_outlined,
-                                  size: 20,
+                                  size: 17,
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),
                                 visualDensity: VisualDensity.compact,
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
-                                  minWidth: 32,
-                                  minHeight: 32,
+                                  minWidth: 28,
+                                  minHeight: 28,
                                 ),
                                 style: IconButton.styleFrom(
                                   tapTargetSize:

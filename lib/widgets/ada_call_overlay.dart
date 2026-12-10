@@ -379,19 +379,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                                     !s.muted &&
                                     s.status == AdaCallStatus.speaking &&
                                     widget.onInterrupt != null
-                                ? OutlinedButton.icon(
-                                    key: const ValueKey('ada_call_interrupt'),
-                                    onPressed: widget.onInterrupt,
-                                    icon: const Icon(
-                                      Icons.record_voice_over_outlined,
-                                    ),
-                                    label: Text(
-                                      Translations.t(
-                                        'adaCallInterrupt',
-                                        context,
-                                      ),
-                                    ),
-                                  )
+                                ? _interruptButton(context)
                                 : null,
                           ),
                           _reveal(
@@ -668,6 +656,41 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           prominent: true,
         ),
       ],
+    );
+  }
+
+  Widget _interruptButton(BuildContext context) {
+    final tint = Theme.of(context).colorScheme.primary;
+    return PressScale(
+      key: const ValueKey('ada_call_interrupt_press'),
+      enabled:
+          !MediaQuery.disableAnimationsOf(context) &&
+          !MotionPrefs.shouldReduceMotion,
+      pressedScale: 0.94,
+      maxTiltAngle: 0.10,
+      duration: const Duration(milliseconds: 145),
+      releaseDuration: const Duration(milliseconds: 290),
+      releaseCurve: Curves.easeInOutCubic,
+      child: OutlinedButton.icon(
+        key: const ValueKey('ada_call_interrupt'),
+        onPressed: widget.onInterrupt,
+        style: ButtonStyle(
+          overlayColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.pressed)) {
+              return tint.withValues(alpha: 0.045);
+            }
+            if (states.contains(WidgetState.focused)) {
+              return tint.withValues(alpha: 0.08);
+            }
+            if (states.contains(WidgetState.hovered)) {
+              return tint.withValues(alpha: 0.035);
+            }
+            return null;
+          }),
+        ),
+        icon: const Icon(Icons.record_voice_over_outlined),
+        label: Text(Translations.t('adaCallInterrupt', context)),
+      ),
     );
   }
 }

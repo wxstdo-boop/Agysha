@@ -182,14 +182,12 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
       final raw = await JsonFile.read(_historyKey);
       _historySnapshot = raw;
       if (raw != null && raw.isNotEmpty) {
-        final list = jsonDecode(raw) as List;
         final clearedAt = await AiGuideService.chatClearedAtFresh();
         // Как и в полном чате: без явной очистки ничего не отбрасываем,
         // иначе сообщения без метки времени пропадали при перезаходе.
-        final loaded = list
-            .map((e) => AiMessage.fromJson(e as Map<String, dynamic>))
-            .where((m) => AiGuideService.visibleInChat(m, clearedAt))
-            .toList();
+        final loaded = AiChatStore.parse(
+          raw,
+        ).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList();
         if (mounted) {
           setState(() {
             _messages
@@ -863,7 +861,9 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                       if (_messages[mi].isCallSummary) {
                         return Padding(
                           padding: const EdgeInsets.all(4),
-                          child: Text(Translations.t('adaCallRecord', context)),
+                          child: Text(
+                            _adaCallRecordHeading(_messages[mi], context),
+                          ),
                         );
                       }
                       return _MiniBubble(
