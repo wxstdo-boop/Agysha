@@ -573,11 +573,66 @@ void main() {
           languageCode: 'ru',
           spokenReply: true,
         ),
-        'Привет! Да, мы в звонке. Агуша распознала твою речь, '
-        'а мой ответ звучит вслух.',
+        'Привет! Да, мы в звонке, твоя фраза дошла. Я слушаю.',
       );
     },
   );
+
+  test('звонок сохраняет характер и только свежие реплики при длинном GET', () {
+    final previous = [
+      for (var i = 0; i < 20; i++)
+        AiMessage(
+          isUser: i.isEven,
+          text: 'старая реплика $i ${List.filled(90, 'слово').join(' ')}',
+        ),
+      AiMessage(isUser: true, text: 'Я выбрала маршрут к озеру.'),
+      AiMessage(isUser: false, text: 'Помню: к озеру.'),
+    ];
+    const current = 'А сколько идти по этому маршруту?';
+    final rich = providerMessagesForTest(current, previous, spokenReply: true);
+    final text = providerMessagesForTest(current, previous, spokenReply: false);
+    final limited = flatPollinationsPromptForTest(
+      current,
+      previous,
+      spokenReply: true,
+    );
+    for (final prompt in [rich.first['content'] as String, limited]) {
+      expect(prompt, contains('заботливая и чуть ехидная цундере'));
+      expect(prompt, contains('не выдавай себя за человека'));
+      expect(prompt, contains('не переспрашивай то, что уже известно'));
+      expect(prompt, isNot(contains('Жирный, курсив и код допустимы')));
+    }
+    expect(text.first['content'], isNot(contains('ехидная цундере')));
+    expect(limited, contains('Я выбрала маршрут к озеру.'));
+    expect(limited, contains('Ада: Помню: к озеру.'));
+    expect(limited, isNot(contains('старая реплика 0 ')));
+    expect(limited, endsWith(current));
+    expect(limited.length, lessThan(2000));
+    expect(rich[rich.length - 2]['content'], 'Помню: к озеру.');
+    for (final (locale, wording) in [
+      ('ru', 'Отвечай на русском'),
+      ('fr', 'Réponds en russe'),
+      ('en', 'Answer in Russian'),
+    ]) {
+      expect(
+        freePromptForTest(current, locale, spokenReply: true),
+        contains(wording),
+      );
+    }
+  });
+
+  test('сокращение промпта звонка не режет символ пополам', () {
+    final text =
+        '${List.filled(179, 'я').join()}'
+        '🎧${List.filled(250, 'а').join()}'
+        '🌙${List.filled(349, 'ю').join()}';
+    final prompt = flatPollinationsPromptForTest(text, [
+      AiMessage(isUser: false, text: '${List.filled(148, 'а').join()}🎧 Мир.'),
+    ], spokenReply: true);
+    expect(() => Uri.encodeComponent(prompt), returnsNormally);
+    expect(prompt, endsWith(List.filled(349, 'ю').join()));
+    expect(prompt.length, lessThan(2000));
+  });
 
   test('промпт Ады учит поддержке и аккуратным спискам', () {
     final p = AiGuideService.systemPrompt('ru');

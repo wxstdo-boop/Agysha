@@ -11,7 +11,15 @@ import 'ada_avatars.dart';
 import 'press_scale.dart';
 import 'smooth_tooltip.dart';
 
-enum AdaCallStatus { connecting, listening, thinking, speaking, muted, error }
+enum AdaCallStatus {
+  connecting,
+  listening,
+  thinking,
+  speaking,
+  muted,
+  paused,
+  error,
+}
 
 /// Состояние голосового звонка. Иммутабельно: чат обновляет его через
 /// [ValueNotifier], поэтому частичные результаты речи не пересобирают ленту
@@ -325,6 +333,8 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         return Translations.t('adaCallSpeaking', context, 'Ада говорит…');
       case AdaCallStatus.muted:
         return Translations.t('adaCallMuted', context, 'Микрофон выключен');
+      case AdaCallStatus.paused:
+        return Translations.t('adaCallPaused', context, 'Звонок на паузе');
       case AdaCallStatus.error:
         return Translations.t('adaCallErrorTitle', context, 'Не получилось');
     }

@@ -327,6 +327,19 @@ String _freePrompt(
       ? userText
       : '${userText.substring(0, 260).trim()} … '
             '${userText.substring(userText.length - 300).trim()}';
+  if (spokenReply) {
+    final turnPrompt = AiGuideService._turnPrompt(
+      spokenReply: true,
+      address: address,
+    );
+    final speechLanguage = switch (languageCode) {
+      'ru' => 'Отвечай на русском.',
+      'fr' => 'Réponds en russe.',
+      _ => 'Answer in Russian.',
+    };
+    return '$turnPrompt Ты Ада, виртуальная собеседница в Agysha. '
+        '$speechLanguage ${AiGuideService._spokenPersona}\n\n$short';
+  }
   final lang = switch (languageCode) {
     'ru' =>
       'Ты Ада, тёплая подружка и проводница по Agysha. Твой создатель — '
@@ -415,6 +428,15 @@ String _pollinationsPrompt(
   return buf.toString();
 }
 
+/// Preserve complete Unicode scalars when cutting a UTF-16 budget. A half
+/// surrogate at the edge would break URI encoding and drop the GET fallback.
+String _voicePromptSlice(String text, int start, int end) {
+  bool lowSurrogate(int code) => code >= 0xDC00 && code <= 0xDFFF;
+  if (start > 0 && lowSurrogate(text.codeUnitAt(start))) start++;
+  if (end < text.length && lowSurrogate(text.codeUnitAt(end))) end--;
+  return text.substring(start, end);
+}
+
 /// Промпт для GET-маршрута Pollinations в ОДНУ строку.
 ///
 /// Критично: перенос строки в пути URL ломает маршрут — сервер отвечает
@@ -431,6 +453,44 @@ String _flatPollinationsPrompt(
   required String? address,
 }) {
   String flat(String s) => AiGuideService.flattenForUrl(s);
+
+  // The text GET fallback has no structured history. Keep a contiguous
+  // tail of recent voice turns instead of dropping it all on long calls.
+  if (spokenReply) {
+    final base = flat(
+      _freePrompt('', languageCode, spokenReply: true, address: address),
+    );
+    const contextHeader = ' · Недавние реплики:';
+    const currentHeader = ' · Текущая реплика: ';
+    final compactUser = flat(userText);
+    final current = compactUser.length <= 560
+        ? compactUser
+        : '${_voicePromptSlice(compactUser, 0, 180).trim()} … '
+              '${_voicePromptSlice(compactUser, compactUser.length - 350, compactUser.length).trim()}';
+    final lines = <String>[];
+    var remaining =
+        1999 -
+        base.length -
+        contextHeader.length -
+        currentHeader.length -
+        current.length;
+    for (final m in history.reversed) {
+      if (lines.length == 6) break;
+      final t = flat(m.text);
+      if (t.isEmpty || m.isCallSummary) continue;
+      final role = m.isUser ? 'Собеседник' : 'Ада';
+      final cap = remaining - ' · $role: '.length;
+      if (cap < 40) break;
+      final cut = cap < 150 ? cap : 150;
+      final line =
+          ' · $role: '
+          '${t.length > cut ? '${_voicePromptSlice(t, 0, cut - 1)}…' : t}';
+      lines.add(line);
+      remaining -= line.length;
+    }
+    return '$base${lines.isEmpty ? '' : contextHeader}'
+        '${lines.reversed.join()}$currentHeader$current';
+  }
 
   var prompt = flat(
     _pollinationsPrompt(

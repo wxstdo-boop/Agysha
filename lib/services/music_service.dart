@@ -8,6 +8,7 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../utils/motion_prefs.dart';
+import 'ada_voice_service.dart';
 import 'notification_service.dart';
 
 /// Режим очереди «своей музыки» профиля.
@@ -95,6 +96,9 @@ class MusicService extends ChangeNotifier {
       _pendingQueueRefresh = false;
       notifyListeners();
     });
+    final callAudio = AdaVoiceService.instance.callAudioEngaged;
+    _callMix.setDucked(callAudio.value, immediate: true);
+    callAudio.addListener(() => _callMix.setDucked(callAudio.value));
     unawaited(_applyLoudnessBoost());
   }
 
@@ -168,6 +172,14 @@ class MusicService extends ChangeNotifier {
   /// Текущий уровень (0…1). Держим сами: `player.volume` может отставать на
   /// кадр, и пауза начинала бы фейд не с фактического уровня.
   double _level = 1;
+  late final _callMix = AdaCallMusicMix(
+    onGainChanged: () =>
+        unawaited(_writeMusicVolume().catchError((Object _) {})),
+  );
+
+  // Only mix our own player; ringtone/alarm and system stream volume are
+  // untouched. Compose this with track fades so neither state cancels the other.
+  Future<void> _writeMusicVolume() => _player.setVolume(_callMix.mix(_level));
 
   /// Играет ли музыка прямо сейчас.
   bool get playing => _playing;
@@ -371,7 +383,7 @@ class MusicService extends ChangeNotifier {
       await _applyLoopMode();
       if (gen != _playGen || !_playing) return false;
       _level = 0;
-      await _player.setVolume(0);
+      await _writeMusicVolume();
       if (gen != _playGen || !_playing) return false;
       unawaited(_player.play());
       await _ramp(0, 1, over: _fadeIn);
@@ -408,7 +420,7 @@ class MusicService extends ChangeNotifier {
       notifyListeners();
       try {
         _level = 0;
-        await _player.setVolume(0);
+        await _writeMusicVolume();
         if (gen != _playGen || !_playing) return false;
         unawaited(_player.play());
         await _ramp(0, 1, over: _fadeIn);
@@ -481,7 +493,7 @@ class MusicService extends ChangeNotifier {
     _level = 1;
     try {
       await _player.stop();
-      await _player.setVolume(1);
+      await _writeMusicVolume();
     } catch (_) {}
     if (_pendingQueueRefresh) {
       _pendingQueueRefresh = false;
@@ -552,7 +564,7 @@ class MusicService extends ChangeNotifier {
     try {
       await _player.seek(Duration.zero, index: index);
       _level = 0;
-      await _player.setVolume(0);
+      await _writeMusicVolume();
       unawaited(_player.play());
       await _ramp(0, 1, over: _fadeIn);
     } catch (_) {
@@ -678,7 +690,7 @@ class MusicService extends ChangeNotifier {
     if (MotionPrefs.shouldReduceMotion || over.inMilliseconds <= 0) {
       _level = target;
       try {
-        await _player.setVolume(target);
+        await _writeMusicVolume();
       } catch (_) {}
       return true;
     }
@@ -698,7 +710,7 @@ class MusicService extends ChangeNotifier {
       final v = (start + (target - start) * (i / steps)).clamp(0.0, 1.0);
       _level = v;
       try {
-        await _player.setVolume(v);
+        await _writeMusicVolume();
       } catch (_) {}
       // Пока шёл `await`, мог начаться новый фейд. Не перетираем его
       // целевой уровень и не сообщаем «доиграл».
@@ -716,5 +728,47 @@ class MusicService extends ChangeNotifier {
       }
     });
     return done.future;
+  }
+}
+
+/// Independent gain for app music under a visible Ada voice call. It never
+/// pauses playback, changes the track, or resets the user's fade position.
+@visibleForTesting
+class AdaCallMusicMix {
+  AdaCallMusicMix({required this.onGainChanged});
+
+  final VoidCallback onGainChanged;
+  static const _duckedGain = 0.18;
+  static const _steps = 8;
+  static const _step = Duration(milliseconds: 24);
+  double _gain = 1;
+  bool _ducked = false;
+  Timer? _timer;
+
+  double mix(double trackGain) => trackGain * _gain;
+
+  void setDucked(bool ducked, {bool immediate = false}) {
+    if (ducked == _ducked) return;
+    _ducked = ducked;
+    _timer?.cancel();
+    _timer = null;
+    final target = ducked ? _duckedGain : 1.0;
+    if (immediate || MotionPrefs.shouldReduceMotion) {
+      _gain = target;
+      onGainChanged();
+      return;
+    }
+    final start = _gain;
+    _timer = Timer.periodic(_step, (timer) {
+      final t = timer.tick / _steps;
+      final curve = t * t * (3 - 2 * t);
+      _gain = start + (target - start) * curve;
+      if (timer.tick == _steps) {
+        timer.cancel();
+        _timer = null;
+        _gain = target;
+      }
+      onGainChanged();
+    });
   }
 }
