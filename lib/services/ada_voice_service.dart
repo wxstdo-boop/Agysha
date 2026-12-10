@@ -80,11 +80,13 @@ class AdaSpeechEvent {
   const AdaSpeechEvent(this.type, {this.text = '', this.code = 0});
 }
 
+enum AdaLocalVoicePack { unavailable, available, installed }
+
 /// Голосовой канал Ады: системное распознавание речи и TTS.
 ///
-/// Работает через нативные `SpeechRecognizer` и `TextToSpeech` (Android).
-/// На других платформах методы — тихие no-op: у приложения нет веб-сборки,
-/// а виджет-тесты не должны трогать платформу.
+/// На Android нативный синтез предпочитает установленный офлайн-голос A
+/// и использует системную офлайн-озвучку как запасную. На других
+/// платформах методы — тихие no-op.
 class AdaVoiceService {
   AdaVoiceService._() {
     _speechChannel.setMethodCallHandler(_onSpeechCall);
@@ -114,6 +116,34 @@ class AdaVoiceService {
 
   bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<AdaLocalVoicePack> voicePackStatus() async {
+    if (!supported) return AdaLocalVoicePack.unavailable;
+    try {
+      return switch (await _ttsChannel.invokeMethod<String>(
+        'voiceAPackStatus',
+      )) {
+        'available' => AdaLocalVoicePack.available,
+        'installed' => AdaLocalVoicePack.installed,
+        _ => AdaLocalVoicePack.unavailable,
+      };
+    } catch (_) {
+      return AdaLocalVoicePack.unavailable;
+    }
+  }
+
+  /// Called only from the explicit Settings download button.
+  Future<bool> installVoicePack() => _changeVoicePack('installVoiceAPack');
+  Future<bool> removeVoicePack() => _changeVoicePack('removeVoiceAPack');
+
+  Future<bool> _changeVoicePack(String method) async {
+    if (!supported) return false;
+    try {
+      return await _ttsChannel.invokeMethod<bool>(method) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<bool> available() async {
     if (!supported) return false;

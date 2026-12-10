@@ -8,7 +8,6 @@
 
 test/accessibility_capability_test.dart | контракт: манифест и screen_reader_config.xml, виджет-тест их не монтирует
 test/ada_bubble_life_test.dart | оверлей Ады и MainActivity: отдельный engine, виджет-тест не монтирует
-test/ada_free_card_test.dart | легаси UI-скан: тексты и вёрстка карточки «бесплатно, без ключа»
 test/ada_over_lock_test.dart | контракт: флаги окна над ключгейрдом в MainActivity.kt и запрет открывать чат поверх PIN в main.dart — виджет-тест натив не монтирует
 test/ada_quick_settings_test.dart | контракт: объявление TileService и намерение запуска в AdaTileService.kt — виджет-тест натив не монтирует
 test/ada_quick_settings_tile_test.dart | контракт: объявление TileService в манифесте, иконка и строки — виджет-тест их не монтирует

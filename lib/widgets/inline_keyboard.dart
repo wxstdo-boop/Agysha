@@ -938,6 +938,7 @@ class _Key extends StatefulWidget {
 
 class _KeyState extends State<_Key> {
   Timer? _hold;
+  final Set<int> _holdPointers = <int>{};
 
   /// Задержка до первого повтора и шаг между повторами: сначала пауза, чтобы
   /// одиночный тап не «строчил», потом — ровное частое стирание.
@@ -950,9 +951,9 @@ class _KeyState extends State<_Key> {
     super.dispose();
   }
 
-  void _startHold() {
-    if (!widget.repeat) return;
-    _hold?.cancel();
+  void _startHold(int pointer) {
+    if (!widget.repeat || !_holdPointers.add(pointer)) return;
+    if (_holdPointers.length > 1) return;
     _hold = Timer(_delay, () {
       _hold = Timer.periodic(_tick, (_) {
         Haptics.select();
@@ -961,7 +962,8 @@ class _KeyState extends State<_Key> {
     });
   }
 
-  void _stopHold() {
+  void _stopHold(int pointer) {
+    if (!_holdPointers.remove(pointer) || _holdPointers.isNotEmpty) return;
     _hold?.cancel();
     _hold = null;
   }
@@ -984,8 +986,9 @@ class _KeyState extends State<_Key> {
           );
     return PressScale(
       pressedScale: 0.925,
-      duration: const Duration(milliseconds: 104),
-      releaseDuration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 84),
+      releaseDuration: const Duration(milliseconds: 168),
+      trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
       minTapProgress: 0.5,
       enableTilt: false,
@@ -1003,15 +1006,15 @@ class _KeyState extends State<_Key> {
       // не дожидаясь отпускания; PressScale двигает только изображение.
       child: Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (_) {
+        onPointerDown: (event) {
           Haptics.select();
           // Свой сочный «ток» на каждую клавишу — слышно, что нажал.
           unawaited(KeySound.tap());
           widget.onTap();
-          _startHold();
+          _startHold(event.pointer);
         },
-        onPointerUp: (_) => _stopHold(),
-        onPointerCancel: (_) => _stopHold(),
+        onPointerUp: (event) => _stopHold(event.pointer),
+        onPointerCancel: (event) => _stopHold(event.pointer),
         // AnimatedContainer: включение регистра и смена раскладки
         // перекрашивают клавишу плавно, а не кадром — вместе с перелётом
         // букв это одно движение.
@@ -1124,8 +1127,9 @@ class _CaseGlyph extends StatelessWidget {
     // съехавшим вниз, а наклон под пальцем двигал сами буквы.
     return PressScale(
       pressedScale: 0.925,
-      duration: const Duration(milliseconds: 104),
-      releaseDuration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 84),
+      releaseDuration: const Duration(milliseconds: 168),
+      trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
       minTapProgress: 0.5,
       enableTilt: false,

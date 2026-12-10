@@ -44,6 +44,7 @@ Builds:
       - .pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
+      - export ORG_GRADLE_PROJECT_agyshaNeuralVoice=false
       - $$flutter$$/bin/flutter build apk --release --dart-define=AGYSHA_NO_SELF_UPDATE=true
     ndk: 28.2.13676358
 
