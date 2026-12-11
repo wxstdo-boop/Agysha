@@ -2,6 +2,14 @@
 
 part of 'ai_guide_service.dart';
 
+String _conversationSystemPrompt(
+  String languageCode, {
+  required bool spokenReply,
+  required String? address,
+}) =>
+    '${AiGuideService._systemPrompt(languageCode, withContext: true, spokenReply: spokenReply, address: address)}'
+    '\n${AdaConversationContext.memoryGuidance}';
+
 List<Map<String, dynamic>> _providerMessages(
   String userText,
   List<AiMessage> history,
@@ -11,9 +19,8 @@ List<Map<String, dynamic>> _providerMessages(
 }) => [
   {
     'role': 'system',
-    'content': AiGuideService._systemPrompt(
+    'content': _conversationSystemPrompt(
       languageCode,
-      withContext: true,
       spokenReply: spokenReply,
       address: address,
     ),
@@ -472,12 +479,17 @@ String _flatPollinationsPrompt(
 }) {
   String flat(String s) => AiGuideService.flattenForUrl(s);
 
-  // The text GET fallback has no structured history. Keep a contiguous
-  // tail of recent voice turns instead of dropping it all on long calls.
-  if (spokenReply) {
-    final base = flat(
-      _freePrompt('', languageCode, spokenReply: true, address: address),
+  // The text GET fallback has no structured history. Preserve a bounded
+  // tail in calls and shared chat, instead of dropping the entire history
+  // when the formatted prompt exceeds the URL budget.
+  final shared = history.any((row) => row is AdaConversationExcerpt);
+  if (spokenReply || shared) {
+    final rawBase = flat(
+      _freePrompt('', languageCode, spokenReply: spokenReply, address: address),
     );
+    final base = shared
+        ? '$rawBase · ${AdaConversationContext.compactMemoryGuidance}'
+        : rawBase;
     const contextHeader = ' · Недавние реплики:';
     const currentHeader = ' · Текущая реплика: ';
     final compactUser = flat(userText);
@@ -1041,9 +1053,8 @@ Future<String> _sendCloudflare(
       {'role': m.isUser ? 'user' : 'assistant', 'content': m.text},
     {'role': 'user', 'content': userText},
   ];
-  final system = AiGuideService._systemPrompt(
+  final system = _conversationSystemPrompt(
     languageCode,
-    withContext: true,
     spokenReply: spokenReply,
     address: address,
   );

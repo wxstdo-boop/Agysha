@@ -1554,7 +1554,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       _seedLastTs();
     });
     _historyCache = List<AiMessage>.of(_messages);
-    _scrollToBottom(animate: false);
+    // Saving/merging history must not interrupt a scroll in progress.
   }
 
   Future<void> _loadPins() async {
@@ -1714,6 +1714,26 @@ class _AiChatBodyState extends State<_AiChatBody>
         _scrollCtrl.jumpTo(0);
       }
     });
+  }
+
+  Future<void> _glideToComposerBeforeSend() async {
+    if (!_scrollCtrl.hasClients || _scrollCtrl.offset <= 1) return;
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _scrollCtrl.jumpTo(0);
+      return;
+    }
+    // A reversed list shifts the old rows when new rows are inserted at
+    // index zero. Move first, with the old rows and keyboard still in place;
+    // then add the message and close the keyboard at the anchored bottom.
+    final duration = Duration(
+      milliseconds: (280 + _scrollCtrl.offset / 9).clamp(280, 460).round(),
+    );
+    await _scrollCtrl.animateTo(
+      0,
+      duration: duration,
+      curve: Curves.easeInOutCubic,
+    );
   }
 
   String _friendlyAiError(Object error) {
@@ -2038,6 +2058,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     // Выключаем звонок сразу, даже пока ждём локальную подготовку.
     setState(() => _preparingSend = true);
     Haptics.light();
+    final glide = keepUserBubble ? null : _glideToComposerBeforeSend();
     // Клавиатуру закрываем после принятия нового сообщения в историю.
     _inputCtrl.clear();
     // Горячий стрик: первое сообщение нового дня растит счётчик. Строку
@@ -2054,14 +2075,21 @@ class _AiChatBodyState extends State<_AiChatBody>
       // Стрик необязателен: сбой локального счётчика не блокирует чат.
       debugPrint('Ada streak: $e');
     }
+    if (glide != null) await glide;
     if (!mounted) return;
     if (gen != adaChatGeneration) {
       setState(() => _preparingSend = false);
       return;
     }
-    final priorMessages = keepUserBubble && _messages.isNotEmpty
-        ? _messages.take(_messages.length - 1).toList()
-        : List<AiMessage>.of(_messages);
+    final retryIndex = keepUserBubble
+        ? _messages.lastIndexWhere((row) => row.isUser && row.text == message)
+        : -1;
+    final currentRow = keepUserBubble
+        ? (retryIndex >= 0 ? _messages[retryIndex] : null)
+        : AiMessage(isUser: true, text: message, ts: _nextTs());
+    final priorMessages = _messages
+        .take(retryIndex >= 0 ? retryIndex : _messages.length)
+        .toList();
     final streakMessage = hotLine;
     final collapseAfterSend = !keepUserBubble && text == null;
     if (collapseAfterSend) _inputFocus.unfocus();
@@ -2070,8 +2098,8 @@ class _AiChatBodyState extends State<_AiChatBody>
       _preparingSend = false;
       // Лимит чата: 1000 сообщений, дальше — стереть и начать новый диалог.
       if (_messages.length >= 1000) _messages.clear();
-      if (!keepUserBubble) {
-        _pushMessage(AiMessage(isUser: true, text: message, ts: _nextTs()));
+      if (!keepUserBubble && currentRow != null) {
+        _pushMessage(currentRow);
       }
       if (streakMessage != null) {
         _pushMessage(
@@ -2083,8 +2111,6 @@ class _AiChatBodyState extends State<_AiChatBody>
       // ленту вверх и читалось как «рефреш дёргает окно».
       if (!keepUserBubble) _error = false;
     });
-    // Возвращаемся к концу только при явной отправке, не при приходе ответа.
-    if (!keepUserBubble) _scrollToBottom();
     _dotsCtrl.repeat();
     _guardDots();
     // Сохраняем ДО сетевого запроса: если окно закроют, фоновый ответ
@@ -2104,6 +2130,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         userText: message,
         history: priorMessages,
         shareConversation: true,
+        beforeTypedTurn: currentRow?.ts,
         languageCode: _lang,
         useWebSearch: _webSearch,
         screenContext: screenCtx,

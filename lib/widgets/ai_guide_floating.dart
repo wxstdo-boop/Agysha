@@ -291,14 +291,13 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
     final hotLine = await AiGuideService.bumpAdaStreak();
     if (!mounted) return;
     final priorMessages = List<AiMessage>.of(_messages);
+    final currentRow = AiMessage(
+      isUser: true,
+      text: message,
+      ts: DateTime.now().millisecondsSinceEpoch,
+    );
     setState(() {
-      _messages.add(
-        AiMessage(
-          isUser: true,
-          text: message,
-          ts: DateTime.now().millisecondsSinceEpoch,
-        ),
-      );
+      _messages.add(currentRow);
       if (hotLine != null) {
         _messages.add(
           AiMessage(
@@ -328,6 +327,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
         userText: message,
         history: priorMessages,
         shareConversation: true,
+        beforeTypedTurn: currentRow.ts,
         languageCode: lang,
         useWebSearch: webSearch,
         screenContext: screenAware

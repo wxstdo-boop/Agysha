@@ -54,7 +54,7 @@ class _SpokenStreamAttempt {
   }
 
   bool _emit(String raw) {
-    final text = AiGuideService._cleanText(raw);
+    final text = AdaCallChannel.ground(AiGuideService._cleanText(raw));
     if (text.isEmpty ||
         AiGuideService._isRefusal(text) ||
         AiGuideService._isNonsense(text) ||
@@ -72,7 +72,9 @@ class _SpokenStreamAttempt {
     if (_needsFullValidation) {
       // Markup later in an otherwise valid reply (e.g. a link) must not
       // swallow the rest of the answer or repeat already audible words.
-      final answer = validatedAnswer.replaceAll(RegExp(r'\s+'), ' ').trim();
+      final answer = AdaCallChannel.ground(
+        validatedAnswer,
+      ).replaceAll(RegExp(r'\s+'), ' ').trim();
       final prefix = spokenPrefix!.replaceAll(RegExp(r'\s+'), ' ');
       if (answer.startsWith('$prefix ')) {
         _emit(answer.substring(prefix.length).trim());

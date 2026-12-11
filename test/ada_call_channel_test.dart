@@ -1,0 +1,78 @@
+import 'dart:convert';
+
+import 'package:agysha/services/ada_call_channel.dart';
+import 'package:agysha/services/ai_guide_service.dart';
+import 'package:agysha/services/prefs.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  test('does not present a voice call as typing or text chat', () {
+    expect(
+      AdaCallChannel.ground(
+        'Мы сейчас общаемся только текстом. '
+        'Ты здесь пишешь мне в текстовом чате. '
+        'Я вижу только текст твоих сообщений, а не голос. '
+        'Я могу отвечать здесь только текстом. '
+        'Я не слышу твой голос в этом чате. Чем помочь?',
+      ),
+      'Мы сейчас в голосовом звонке. Ты говоришь со мной голосом. '
+      'Я получила расшифровку твоей речи. Я отвечаю голосом в нашем звонке. '
+      'Мы в голосовом звонке, твоя фраза дошла. Чем помочь?',
+    );
+  });
+
+  test('preserves quotes, hypothetical instructions and screen text', () {
+    const original =
+        '«Ты пишешь мне в чате». '
+        'Если ты пишешь в чате, укажи имя получателя. '
+        'Я вижу только текст на экране. '
+        'Команда: `Я отвечаю только текстом`.';
+    expect(AdaCallChannel.ground(original), original);
+    const unfinished = 'Пользователь сказал: «Мы сейчас общаемся текстом.';
+    expect(AdaCallChannel.ground(unfinished), unfinished);
+  });
+
+  test('plain call-mode questions answer locally without a provider', () async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+    for (final question in [
+      'Это чат или звонок?',
+      'Ты слышишь мой голос?',
+      'Почему ты думаешь, что я печатаю в чате?',
+      'Я сейчас говорю с тобой голосом.',
+    ]) {
+      final reply = await AiGuideService.send(
+        userText: question,
+        history: [],
+        languageCode: 'ru',
+        spokenReply: true,
+      );
+      expect(reply, contains('мы в звонке'), reason: question);
+    }
+  });
+
+  test('grounding also runs before the first streamed audio chunk', () async {
+    final played = <String>[];
+    final frame = {
+      'choices': [
+        {
+          'delta': {
+            'content':
+                'Мы сейчас общаемся только текстом. '
+                'На Realme проверь громкость.',
+          },
+          'finish_reason': 'stop',
+        },
+      ],
+    };
+    await readAdaSpeechStreamForTest(
+      Stream.value(utf8.encode('data: ${jsonEncode(frame)}\n\n')),
+      played.add,
+    );
+    expect(played, [
+      'Мы сейчас в голосовом звонке.',
+      'На Realme проверь громкость.',
+    ]);
+  });
+}

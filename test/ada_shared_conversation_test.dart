@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:agysha/services/ada_call_history.dart';
+import 'package:agysha/services/ada_conversation_context.dart';
 import 'package:agysha/services/ai_chat_store.dart';
 import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/services/json_file.dart';
@@ -15,6 +16,37 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('recall guard applies only to questions about prior conversation', () {
+    expect(
+      AdaConversationContext.isExplicitRecall('Что я сказал про план?'),
+      isTrue,
+    );
+    expect(
+      AdaConversationContext.isExplicitRecall('О чём мы говорили?'),
+      isTrue,
+    );
+    expect(
+      AdaConversationContext.isExplicitRecall(
+        'А помнишь, что я говорил про озеро?',
+      ),
+      isTrue,
+    );
+    expect(
+      AdaConversationContext.isExplicitRecall(
+        'Что я сказал про план? Поставь будильник на семь.',
+      ),
+      isFalse,
+    );
+    expect(
+      AdaConversationContext.isExplicitRecall('Скажи, что написать в письме.'),
+      isFalse,
+    );
+    expect(
+      AdaConversationContext.isExplicitRecall('Когда поставить будильник?'),
+      isFalse,
+    );
+  });
 
   test(
     'interactive sends share recent turns without promoting voice rows',
@@ -114,9 +146,9 @@ void main() {
               'Captured requests: ${sent.length}; route: ${AiGuideService.providerTrace.value}',
         );
         expect(sent.single.skip(1).map((m) => m['content']), [
-          ordinary.text,
-          '[Ранее в звонке] ${recent.text}',
-          '[Ранее в звонке] ${reply.text}',
+          '[чат] ${ordinary.text}',
+          '[звонок: распознанная речь] ${recent.text}',
+          '[звонок: ответ Ады] ${reply.text}',
           'Что мы обсуждали?',
         ]);
 
@@ -132,9 +164,9 @@ void main() {
           beforeCallTurn: current.ts!,
         );
         expect(sent[1].skip(1).map((m) => m['content']), [
-          ordinary.text,
-          '[Ранее в звонке] ${recent.text}',
-          '[Ранее в звонке] ${reply.text}',
+          '[чат] ${ordinary.text}',
+          '[звонок: распознанная речь] ${recent.text}',
+          '[звонок: ответ Ады] ${reply.text}',
           current.text,
         ]);
 
@@ -146,6 +178,107 @@ void main() {
         expect(sent[2].skip(1).map((m) => m['content']), ['Подскажи маршрут.']);
         expect(await JsonFile.read(AiChatStore.key), typedRaw);
 
+        // A topic named now can retrieve an eligible turn buried beneath the
+        // latest 12 call turns, without mistaking Ada's answer for user speech.
+        final older = AiMessage(
+          isUser: true,
+          text: 'Не Берлин. По Нюрнбергу подал в среду.',
+          ts: now.subtract(const Duration(hours: 7)).millisecondsSinceEpoch,
+        );
+        final wrongSpeaker = AiMessage(
+          isUser: false,
+          text: 'Проверю Нюрнберг завтра.',
+          ts: older.ts! + 1,
+        );
+        final oldExpired = AiMessage(
+          isUser: true,
+          text: 'Нюрнберг: просроченная реплика.',
+          ts: yesterday.millisecondsSinceEpoch,
+        );
+        final typedOtherWindow = AiMessage(
+          isUser: true,
+          text: 'В чате: письмо уже отправлено.',
+          ts: recent.ts! - 1,
+        );
+        final question = AiMessage(
+          isUser: true,
+          text: 'Что я сказал про Нюрнберг?',
+          ts: current.ts! + 10,
+        );
+        final refreshedTyped = jsonEncode([
+          ordinary.toJson(),
+          summary.toJson(),
+          typedOtherWindow.toJson(),
+          question.toJson(),
+        ]);
+        await JsonFile.writeReplacing(AiChatStore.key, refreshedTyped);
+        await JsonFile.writeReplacing(
+          'ada_call_ephemeral_history',
+          jsonEncode([
+            oldExpired.toJson(),
+            older.toJson(),
+            wrongSpeaker.toJson(),
+            for (var i = 0; i < 15; i++)
+              AiMessage(
+                isUser: i.isEven,
+                text: 'Новая реплика $i.',
+                ts: recent.ts! + i,
+              ).toJson(),
+          ]),
+        );
+        await AiGuideService.send(
+          userText: question.text,
+          history: [ordinary, summary],
+          languageCode: 'ru',
+          shareConversation: true,
+          beforeTypedTurn: question.ts!,
+        );
+        final recalled = sent[3];
+        final guide = recalled.first['content'] as String;
+        expect(guide, contains('Не выдавай свои слова за слова пользователя'));
+        expect(guide, contains('распознавание речи может ошибаться'));
+        expect(guide, contains('не можешь подтвердить'));
+        expect(
+          recalled,
+          containsAll([
+            {
+              'role': 'user',
+              'content': '[Ранее; звонок: распознанная речь] ${older.text}',
+            },
+            {
+              'role': 'assistant',
+              'content': '[Ранее; звонок: ответ Ады] ${wrongSpeaker.text}',
+            },
+            {'role': 'user', 'content': '[чат] ${typedOtherWindow.text}'},
+          ]),
+        );
+        expect(
+          recalled.map((m) => m['content']).join(' '),
+          isNot(contains(oldExpired.text)),
+        );
+        expect(
+          recalled.where((m) => m['content'] == question.text),
+          hasLength(1),
+        );
+        expect(recalled.last['content'], question.text);
+        expect(await JsonFile.read(AiChatStore.key), refreshedTyped);
+        final compact = flatPollinationsPromptForTest(
+          question.text,
+          await AdaConversationContext.compose(
+            [ordinary, summary],
+            spokenReply: false,
+            beforeCallTurn: null,
+            beforeTypedTurn: question.ts,
+            userText: question.text,
+          ),
+          spokenReply: false,
+        );
+        expect(compact, contains(older.text));
+        expect(compact, contains('Не путай, кто что сказал'));
+        expect(compact, endsWith(question.text));
+        expect(compact.length, lessThan(2000));
+
+        await JsonFile.writeReplacing(AiChatStore.key, typedRaw);
         await AdaCallHistory.clear();
         await AiGuideService.send(
           userText: 'Что осталось в нашей истории?',
@@ -153,11 +286,22 @@ void main() {
           languageCode: 'ru',
           shareConversation: true,
         );
-        expect(sent[3].skip(1).map((m) => m['content']), [
-          ordinary.text,
+        expect(sent[4].skip(1).map((m) => m['content']), [
+          '[чат] ${ordinary.text}',
           'Что осталось в нашей истории?',
         ]);
         expect(await JsonFile.read(AiChatStore.key), typedRaw);
+        await AiChatStore.clear();
+        final callsBefore = sent.length;
+        final unavailable = await AiGuideService.send(
+          userText: 'Что я сказал в звонке?',
+          history: const [],
+          languageCode: 'ru',
+          shareConversation: true,
+          useWebSearch: true,
+        );
+        expect(unavailable, AdaConversationContext.recallUnavailable);
+        expect(sent.length, callsBefore);
       }, client);
     },
   );
