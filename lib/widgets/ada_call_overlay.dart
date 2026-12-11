@@ -417,13 +417,13 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                           ],
                           const SizedBox(height: 8),
                           _status(context, s),
-                          _reveal(
-                            s.active &&
-                                    !s.muted &&
-                                    s.status == AdaCallStatus.speaking &&
-                                    widget.onInterrupt != null
-                                ? _interruptButton(context)
-                                : null,
+                          _interruptSlot(
+                            context,
+                            visible:
+                                s.active &&
+                                !s.muted &&
+                                s.status == AdaCallStatus.speaking &&
+                                widget.onInterrupt != null,
                           ),
                           _reveal(
                             s.status == AdaCallStatus.error
@@ -805,6 +805,48 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           prominent: true,
         ),
       ],
+    );
+  }
+
+  Widget _interruptSlot(BuildContext context, {required bool visible}) {
+    final reduced =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      key: const ValueKey('ada_call_interrupt_slot'),
+      tween: Tween<double>(end: visible ? 1 : 0),
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 320),
+      curve: Curves.easeInOutCubic,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: ExcludeFocus(
+          excluding: !visible,
+          child: ExcludeSemantics(
+            excluding: !visible,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: _interruptButton(context),
+            ),
+          ),
+        ),
+      ),
+      builder: (context, amount, child) {
+        if (amount == 0) return const SizedBox.shrink();
+        // Keep the same PressScale during exit, and collapse its space in
+        // the same transition. The fade finishes before the lower edge clips
+        // the last sliver of the button; there's no second layout animation.
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: amount,
+            child: Opacity(
+              key: const ValueKey('ada_call_interrupt_opacity'),
+              opacity: ((amount - 0.15) / 0.85).clamp(0, 1),
+              child: child,
+            ),
+          ),
+        );
+      },
     );
   }
 

@@ -186,6 +186,68 @@ void main() {
     expect(tester.widget<Opacity>(glyph).opacity, 1);
   });
 
+  testWidgets('отпускание скрывает кнопку перебивания без скачка высоты', (
+    tester,
+  ) async {
+    final state = ValueNotifier(
+      const AdaCallUiState(active: true, status: AdaCallStatus.speaking),
+    );
+    addTearDown(state.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdaCallOverlay(
+            state: state,
+            onMute: () {},
+            onEnd: () {},
+            onRetry: () {},
+            onInterrupt: () {
+              state.value = state.value.copyWith(
+                status: AdaCallStatus.listening,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    final button = find.byKey(const ValueKey('ada_call_interrupt'));
+    final slot = find.byKey(const ValueKey('ada_call_interrupt_slot'));
+    final fade = find.byKey(const ValueKey('ada_call_interrupt_opacity'));
+    final press = find.byKey(const ValueKey('ada_call_interrupt_press'));
+    final initialHeight = tester.getSize(slot).height;
+    final pressState = tester.state(press);
+    final gesture = await tester.startGesture(tester.getCenter(button));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    await gesture.up();
+    await tester.pump();
+    expect(tester.getSize(slot).height, closeTo(initialHeight, 0.1));
+    expect(button.hitTestable(), findsNothing);
+    await tester.pump(const Duration(milliseconds: 120));
+    final midHeight = tester.getSize(slot).height;
+    expect(midHeight, inExclusiveRange(0, initialHeight));
+    expect(tester.widget<Opacity>(fade).opacity, inExclusiveRange(0, 1));
+    expect(tester.state(press), same(pressState));
+
+    // If Ada starts speaking again mid-fade, the same control resumes
+    // from the current height rather than snapping open or duplicating.
+    state.value = state.value.copyWith(status: AdaCallStatus.speaking);
+    await tester.pump();
+    expect(tester.getSize(slot).height, closeTo(midHeight, 0.1));
+    expect(button, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 340));
+    expect(tester.getSize(slot).height, closeTo(initialHeight, 0.1));
+
+    state.value = state.value.copyWith(status: AdaCallStatus.listening);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.getSize(slot).height, lessThan(initialHeight * 0.1));
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(tester.getSize(slot).height, 0);
+    expect(button, findsNothing);
+  });
+
   testWidgets('кнопка перебивания наклоняется и мягко возвращается', (
     tester,
   ) async {
