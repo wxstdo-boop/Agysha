@@ -53,10 +53,26 @@ internal class TinyVocaRussian private constructor(
         }
         if(pending.isNotEmpty()) sentences.add(pending)
         require(sentences.size in 1..6)
-        return sentences.map { sentence ->
-            val trimmed=sentence.trimEnd()
-            tokenize(if(trimmed.trimEnd('"','\'','»',')').lastOrNull() in ".!?…,;:".toList()) trimmed else "$trimmed.")
-                .copy(prosody = AdaVoiceProsody.forPhrase(trimmed))
+        return sentences.mapIndexed { index, sentence ->
+            val trimmed = sentence.trimEnd()
+            val spoken = if (index == 0) AdaVoiceProsody.withOpeningReaction(trimmed) else trimmed
+            val terminated = if (spoken.trimEnd('"', '\'', '»', ')').lastOrNull() in ".!?…,;:".toList()) {
+                spoken
+            } else {
+                "$spoken."
+            }
+            // An optional reaction must not make an otherwise supported phrase spill
+            // over the bounded token count and switch the caller to system TTS.
+            val rendered = if (spoken != trimmed) {
+                try {
+                    tokenize(terminated).copy(prosody = AdaVoiceProsody.forPhrase(spoken))
+                } catch (_: IllegalArgumentException) {
+                    tokenize(trimmed).copy(prosody = AdaVoiceProsody.forPhrase(trimmed))
+                }
+            } else {
+                tokenize(terminated).copy(prosody = AdaVoiceProsody.forPhrase(spoken))
+            }
+            rendered
         }
     }
 

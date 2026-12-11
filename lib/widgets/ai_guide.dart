@@ -914,6 +914,10 @@ class _AiChatBodyState extends State<_AiChatBody>
   bool _callAppDetached = false;
   bool _callBackgroundReady = false;
   bool _callHeardSpeech = false;
+  bool _callOpeningPending = false;
+  bool _callCheckInAvailable = false;
+  bool _callInitiativeSpeaking = false;
+  Timer? _callInitiativeTimer;
   String? _callSuspendedError;
   String? _callDeferredAnswer;
   Future<String>? _callPendingAnswer;
@@ -1104,6 +1108,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _inputFocus.addListener(_onInputFocus);
     // Голосовой звонок: нативные события распознавания и TTS.
     _voiceSub = AdaVoiceService.instance.events.listen(_onSpeechEvent);
+    AdaVoiceService.instance.level.addListener(_onCallInitiativeMicLevel);
     aiLockScreenVisible.addListener(_syncCallAvailability);
     // Модель могла смениться в мини-окошке (отдельный движок) — тик
     // приходит по мосту, перечитываем лейбл.
@@ -1227,17 +1232,27 @@ class _AiChatBodyState extends State<_AiChatBody>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Inactive also covers the mic permission prompt. Once Android has
     // promoted the call service, Home no longer suspends the microphone.
-    if (state == AppLifecycleState.hidden ||
+    if (state == AppLifecycleState.inactive) {
+      _cancelCallInitiative();
+    } else if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _callAppVisible = false;
+      _callOpeningPending = false;
+      _cancelCallInitiative();
       _callAppDetached = state == AppLifecycleState.detached;
+      if (_callInitiativeSpeaking &&
+          _callBackgroundReady &&
+          !_callAppDetached) {
+        unawaited(_interruptCallSpeech());
+      }
       if (_callAppDetached && _callActive) _stopCallBackground();
       _syncCallAvailability();
     } else if (state == AppLifecycleState.resumed) {
       _callAppDetached = false;
       _callAppVisible = true;
       _syncCallAvailability();
+      _armCallInitiative();
       _refreshScreenPerm();
     }
   }
@@ -1424,6 +1439,8 @@ class _AiChatBodyState extends State<_AiChatBody>
     _chatRouteAnimation?.removeStatusListener(_onChatRouteStatus);
     _syncTimer?.cancel();
     _voiceSub?.cancel();
+    AdaVoiceService.instance.level.removeListener(_onCallInitiativeMicLevel);
+    _cancelCallInitiative();
     aiLockScreenVisible.removeListener(_syncCallAvailability);
     _stashSuspendedCall();
     if (_callActive) _stopCallBackground();
@@ -2207,6 +2224,8 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _suspendCall() {
     if (!_callActive || _callSuspended) return;
     _callSuspended = true;
+    _callOpeningPending = false;
+    _cancelCallInitiative();
     _resetCallContinuousSpeech();
     _callAcceptsRecognizerEvents = false;
     _callListenAttempt++;
@@ -2216,7 +2235,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callResumeLabelTimer = null;
     _callTtsGuard?.cancel();
     _callTtsGuard = null;
-    if (_callAwaitingTts && !_callInterrupting) {
+    if (_callAwaitingTts && !_callInterrupting && !_callInitiativeSpeaking) {
       final answer = _callUi.value.lastAnswer;
       if (answer.isNotEmpty) _callDeferredAnswer = answer;
     }
@@ -2486,6 +2505,8 @@ class _AiChatBodyState extends State<_AiChatBody>
         ?.hideToolbar();
     _callSpeechRate = AdaCallHistory.preferredRate;
     _callActive = true;
+    _callOpeningPending = true;
+    _callCheckInAvailable = true;
     _callReplies.clear();
     _callSession++;
     final started = DateTime.now();
@@ -2523,6 +2544,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       unawaited(_saveHistory());
     }
     _callActive = false;
+    _cancelCallInitiative();
+    _callOpeningPending = false;
+    _callCheckInAvailable = false;
     _resetCallContinuousSpeech();
     _stopCallBackground();
     _callSuspended = false;
@@ -2563,6 +2587,10 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _toggleMute() {
     if (!_callActive || _callSuspended) return;
     Haptics.light();
+    _cancelCallInitiative();
+    if (!_callMuted && _callInitiativeSpeaking) {
+      unawaited(_interruptCallSpeech());
+    }
     _callMuted = !_callMuted;
     final status = _callUi.value.status;
     final inTurn =
@@ -2686,6 +2714,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     if (event.type == AdaSpeechEventType.bargeStarted) {
       if (_callContinuousSpeech && !_callMuted) {
+        _noteCallUserSpeech();
         // The last spoken syllable may have just ended. Keep the confirmed
         // new segment even when there is no longer anything to fade.
         _callVoiceBargeArmed = true;
@@ -2741,12 +2770,17 @@ class _AiChatBodyState extends State<_AiChatBody>
     switch (event.type) {
       case AdaSpeechEventType.ready:
         _setCallStatus(AdaCallStatus.listening);
+        _armCallInitiative();
       case AdaSpeechEventType.speaking:
+        _noteCallUserSpeech();
         _callHeardSpeech = true;
         _callErrorStreak = 0;
         _setCallStatus(AdaCallStatus.listening);
       case AdaSpeechEventType.partial:
-        if (event.text.trim().isNotEmpty) _callHeardSpeech = true;
+        if (event.text.trim().isNotEmpty) {
+          _noteCallUserSpeech();
+          _callHeardSpeech = true;
+        }
         _callErrorStreak = 0;
         if (_callUi.value.partial == event.text &&
             _callUi.value.status == AdaCallStatus.listening) {
@@ -2811,6 +2845,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       _restartListeningSoon();
       return;
     }
+    _noteCallUserSpeech();
     _callRestartTimer?.cancel();
     _callRetryText = null;
     _callUi.value = _callUi.value.copyWith(
@@ -2871,6 +2906,82 @@ class _AiChatBodyState extends State<_AiChatBody>
               context,
               'Не расслышала. Попробуй ещё раз.',
             ),
+    );
+  }
+
+  // A greeting and one context-neutral check-in use the existing call audio
+  // path. They are never sent to a provider or stored as conversation history.
+  bool get _callCanInitiate =>
+      mounted &&
+      _callActive &&
+      _callAppVisible &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      _callRouteVisible &&
+      !aiLockScreenVisible.value &&
+      !_callSuspended &&
+      !_callMuted &&
+      !_busy &&
+      !_callAwaitingTts &&
+      !_callInterrupting &&
+      _callPendingAnswer == null &&
+      _callAcceptsRecognizerEvents &&
+      _callUi.value.status == AdaCallStatus.listening;
+
+  void _cancelCallInitiative() {
+    _callInitiativeTimer?.cancel();
+    _callInitiativeTimer = null;
+  }
+
+  void _noteCallUserSpeech() {
+    _callOpeningPending = false;
+    _cancelCallInitiative();
+  }
+
+  void _onCallInitiativeMicLevel() {
+    // Voice-level evidence usually arrives before results, especially on the
+    // continuous recognizer. Never fire a prompt across those first syllables.
+    if (_callInitiativeTimer == null || !_callCanInitiate) return;
+    if (AdaVoiceService.instance.level.value < 0.12) return;
+    _cancelCallInitiative();
+    _armCallInitiative();
+  }
+
+  void _armCallInitiative() {
+    if (!_callCanInitiate || _callInitiativeTimer != null) return;
+    final opening = _callOpeningPending;
+    if (!opening && (!_callCheckInAvailable || _callReplies.isEmpty)) return;
+    final session = _callSession;
+    _callInitiativeTimer = Timer(
+      opening
+          ? const Duration(milliseconds: 1800)
+          : const Duration(seconds: 35),
+      () {
+        _callInitiativeTimer = null;
+        if (session != _callSession || !_callCanInitiate) return;
+        final voice = AdaVoiceService.instance;
+        if (voice.level.value >= 0.12) {
+          _armCallInitiative();
+          return;
+        }
+        final prompt = switch ((_callLanguage, opening)) {
+          ('fr', true) => 'Salut, je suis là. Par quoi on commence ?',
+          ('fr', false) => 'On reprend, ou tu veux changer de sujet ?',
+          ('en', true) => 'Hey, I’m here. What’s on your mind?',
+          ('en', false) => 'Want to pick up where we left off?',
+          (_, true) => 'Привет, я на связи. С чего начнём?',
+          (_, false) => 'Продолжим с того места или сменим тему?',
+        };
+        _callOpeningPending = false;
+        if (!opening) _callCheckInAvailable = false;
+        _callInitiativeSpeaking = true;
+        _callRestartTimer?.cancel();
+        if (!_callContinuousSpeech) {
+          _callAcceptsRecognizerEvents = false;
+          _callListenAttempt++;
+          unawaited(voice.cancel());
+        }
+        _handleCallAnswer(prompt);
+      },
     );
   }
 
@@ -2974,6 +3085,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callAwaitingTts = false;
     _callInterrupting = false;
     _callHadStreamedAudio = false;
+    _callInitiativeSpeaking = false;
     _callQueuedSpeech.clear();
     _callSpeechSerial++;
   }
@@ -2990,6 +3102,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _finishCallSpeech() {
     if (!_callActive || _callSuspended) return;
     _callHadStreamedAudio = false;
+    _callInitiativeSpeaking = false;
     if (_callContinuousSpeech) {
       unawaited(AdaVoiceService.instance.setReplyPlayback(false));
     }
@@ -3000,6 +3113,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     } else if (_callContinuousSpeech) {
       _callAcceptsRecognizerEvents = true;
       _setCallStatus(AdaCallStatus.listening);
+      _armCallInitiative();
     } else {
       final session = _callSession;
       _callUi.value = _callUi.value.copyWith(
@@ -3048,6 +3162,7 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _setCallError(String message) {
     if (!_callActive) return;
+    _cancelCallInitiative();
     if (_callSuspended) {
       _callSuspendedError = message;
       return;

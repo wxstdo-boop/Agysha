@@ -40,7 +40,9 @@ making the voice louder or changing the speaker. Common call words
 pack starts slowly or fails temporarily, it retries within the same turn
 rather than restating the reply with a different voice. Unsupported input
 and a missing or invalid pack still use the ordinary offline fallback. This does not
-synthesize recorded laughter or read stage directions aloud.
+synthesize recorded laughter or read stage directions aloud. In clear
+moments of relief it can voice a short “фух” with the same model inside
+the phrase, without playing a separate clip.
 
 ## Release/device checks
 
