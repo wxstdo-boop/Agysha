@@ -8,6 +8,7 @@ import '../services/haptics.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import 'ada_avatars.dart';
+import 'ada_space_backdrop.dart';
 import 'press_scale.dart';
 import 'smooth_tooltip.dart';
 
@@ -220,7 +221,7 @@ class AdaCallButton extends StatelessWidget {
 
 /// Оставляет экран в дереве на время затухания, но убирает его из
 /// обработки касаний и чтения экраном сразу после завершения звонка.
-class AdaCallTransition extends StatelessWidget {
+class AdaCallTransition extends StatefulWidget {
   final ValueListenable<AdaCallUiState> state;
   final Widget child;
 
@@ -230,45 +231,108 @@ class AdaCallTransition extends StatelessWidget {
     required this.child,
   });
 
-  // Одинаковая обёртка сохраняет виджет и его кадр при переводе из
-  // currentChild в previousChildren, меняется только доступность.
-  Widget _entry(Widget child, {required bool outgoing}) => IgnorePointer(
-    key: child.key,
-    ignoring: outgoing,
-    child: ExcludeSemantics(excluding: outgoing, child: child),
-  );
+  @override
+  State<AdaCallTransition> createState() => _AdaCallTransitionState();
+}
+
+class _AdaCallTransitionState extends State<AdaCallTransition>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _progress;
+  late final Animation<double> _opacity;
+  late final Animation<Offset> _offset;
+  late bool _active;
+
+  bool get _reduceMotion =>
+      MotionPrefs.shouldReduceMotion || MediaQuery.disableAnimationsOf(context);
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<AdaCallUiState>(
-    valueListenable: state,
-    child: child,
-    builder: (context, call, overlay) => AnimatedSwitcher(
-      duration: MotionPrefs.shouldReduceMotion
-          ? Duration.zero
-          : const Duration(milliseconds: 280),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
-      layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.center,
-        children: [
-          for (final outgoing in previous) _entry(outgoing, outgoing: true),
-          if (current != null) _entry(current, outgoing: false),
-        ],
+  void initState() {
+    super.initState();
+    _active = widget.state.value.active;
+    _progress = AnimationController(
+      vsync: this,
+      value: _active ? 1 : 0,
+      duration: const Duration(milliseconds: 280),
+    )..addStatusListener(_animationStatus);
+    // The same mapping in both directions means a quick reverse starts at
+    // the actual fade/position; neither the layer nor the call screen rekeys.
+    _opacity = _progress.drive(CurveTween(curve: Curves.easeInOutSine));
+    _offset = _opacity.drive(
+      Tween<Offset>(begin: const Offset(0, .018), end: Offset.zero),
+    );
+    widget.state.addListener(_callChanged);
+    MotionPrefs.enabled.addListener(_motionChanged);
+  }
+
+  @override
+  void didUpdateWidget(covariant AdaCallTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state != widget.state) {
+      oldWidget.state.removeListener(_callChanged);
+      widget.state.addListener(_callChanged);
+      _callChanged();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motionChanged();
+  }
+
+  void _animationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && !_active) setState(() {});
+  }
+
+  void _motionChanged() {
+    if (_reduceMotion) _progress.value = _active ? 1 : 0;
+  }
+
+  void _callChanged() {
+    final active = widget.state.value.active;
+    if (active == _active) return; // Listening/thinking updates only the child.
+    setState(() => _active = active);
+    if (_reduceMotion) {
+      _progress.value = active ? 1 : 0;
+    } else if (active) {
+      _progress.forward();
+    } else {
+      _progress.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_callChanged);
+    MotionPrefs.enabled.removeListener(_motionChanged);
+    _progress.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_active && _progress.isDismissed) return const SizedBox.shrink();
+    return IgnorePointer(
+      ignoring: !_active,
+      child: ExcludeSemantics(
+        excluding: !_active,
+        child: FadeTransition(
+          opacity: _opacity,
+          child: SlideTransition(
+            position: _offset,
+            child: RepaintBoundary(child: widget.child),
+          ),
+        ),
       ),
-      child: call.active
-          ? overlay
-          : const SizedBox.shrink(key: ValueKey('ada_call_off')),
-    ),
-  );
+    );
+  }
 }
 
 /// Полноэкранный оверлей звонка. Лежит ПОВЕРХ тела чата, поэтому лента и
 /// поле ввода остаются под ним; звонок закрывается крестиком/красной
 /// трубкой, и разговор остаётся в истории.
-typedef AdaCallCharacterBuilder = Widget Function(
-  BuildContext context,
-  AdaCallStatus status,
-);
+typedef AdaCallCharacterBuilder =
+    Widget Function(BuildContext context, AdaCallStatus status);
 
 class AdaCallOverlay extends StatefulWidget {
   final ValueListenable<AdaCallUiState> state;
@@ -355,7 +419,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
       _endedAt ??= DateTime.now();
     }
     final s = _lastActiveFrame;
-    // Состояние микрофона уже сброшено, но AnimatedSwitcher ещё гасит
+    // Состояние микрофона уже сброшено, но переход ещё гасит
     // предыдущий экран. Рисуем последний кадр вместо пустого контейнера.
     if (s == null) return const SizedBox.shrink();
 
@@ -381,68 +445,76 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             ],
           ),
         ),
-        child: SafeArea(
-          minimum: const EdgeInsets.symmetric(horizontal: 20),
-          child: Column(
-            children: [
-              const SizedBox(height: 12),
-              _topBar(context, s),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final avatarSize = (constraints.maxHeight * 0.48)
-                        .clamp(72.0, 216.0)
-                        .toDouble();
-                    return SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Column(
-                        children: [
-                          if (widget.characterBuilder case final builder?)
-                            SizedBox(
-                              key: const ValueKey('ada_call_character_stage'),
-                              width: double.infinity,
-                              height: (constraints.maxHeight * 0.60).clamp(
-                                72.0,
-                                360.0,
-                              ),
-                              child: ClipRect(
-                                child: IgnorePointer(
-                                  child: RepaintBoundary(
-                                    child: builder(context, s.status),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const AdaSpaceBackdrop(animate: false),
+            SafeArea(
+              minimum: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                children: [
+                  const SizedBox(height: 12),
+                  _topBar(context, s),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final avatarSize = (constraints.maxHeight * 0.48)
+                            .clamp(72.0, 216.0)
+                            .toDouble();
+                        return SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Column(
+                            children: [
+                              if (widget.characterBuilder case final builder?)
+                                SizedBox(
+                                  key: const ValueKey(
+                                    'ada_call_character_stage',
                                   ),
-                                ),
+                                  width: double.infinity,
+                                  height: (constraints.maxHeight * 0.60).clamp(
+                                    72.0,
+                                    360.0,
+                                  ),
+                                  child: ClipRect(
+                                    child: IgnorePointer(
+                                      child: RepaintBoundary(
+                                        child: builder(context, s.status),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else ...[
+                                _avatarStage(context, avatarSize),
+                                _characterPreviewBadge(context),
+                              ],
+                              const SizedBox(height: 8),
+                              _status(context, s),
+                              _interruptSlot(
+                                context,
+                                visible:
+                                    s.active &&
+                                    !s.muted &&
+                                    s.status == AdaCallStatus.speaking &&
+                                    widget.onInterrupt != null,
                               ),
-                            )
-                          else ...[
-                            _avatarStage(context, avatarSize),
-                            _characterPreviewBadge(context),
-                          ],
-                          const SizedBox(height: 8),
-                          _status(context, s),
-                          _interruptSlot(
-                            context,
-                            visible:
-                                s.active &&
-                                !s.muted &&
-                                s.status == AdaCallStatus.speaking &&
-                                widget.onInterrupt != null,
+                              _reveal(
+                                s.status == AdaCallStatus.error
+                                    ? _errorCard(context, s)
+                                    : null,
+                              ),
+                            ],
                           ),
-                          _reveal(
-                            s.status == AdaCallStatus.error
-                                ? _errorCard(context, s)
-                                : null,
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _controls(context, s),
+                  const SizedBox(height: 12),
+                ],
               ),
-              const SizedBox(height: 10),
-              _controls(context, s),
-              const SizedBox(height: 12),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -632,7 +704,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                   ),
                 ],
               ),
-              child: AdaAvatar(size: size * (128 / 216)),
+              child: AdaAvatar(size: size * (128 / 216), dimensional: true),
             ),
           ),
         ),
@@ -734,8 +806,9 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                   )
                 : s.error,
             textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium
-                ?.copyWith(color: cs.onSurface),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: cs.onSurface),
           ),
           PressScale(
             pressedScale: 0.94,

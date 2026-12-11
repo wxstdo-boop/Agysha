@@ -53,26 +53,14 @@ internal class TinyVocaRussian private constructor(
         }
         if(pending.isNotEmpty()) sentences.add(pending)
         require(sentences.size in 1..6)
-        return sentences.mapIndexed { index, sentence ->
-            val trimmed = sentence.trimEnd()
-            val spoken = if (index == 0) AdaVoiceProsody.withOpeningReaction(trimmed) else trimmed
+        return sentences.map { sentence ->
+            val spoken = sentence.trimEnd()
             val terminated = if (spoken.trimEnd('"', '\'', '»', ')').lastOrNull() in ".!?…,;:".toList()) {
                 spoken
             } else {
                 "$spoken."
             }
-            // An optional reaction must not make an otherwise supported phrase spill
-            // over the bounded token count and switch the caller to system TTS.
-            val rendered = if (spoken != trimmed) {
-                try {
-                    tokenize(terminated).copy(prosody = AdaVoiceProsody.forPhrase(spoken))
-                } catch (_: IllegalArgumentException) {
-                    tokenize(trimmed).copy(prosody = AdaVoiceProsody.forPhrase(trimmed))
-                }
-            } else {
-                tokenize(terminated).copy(prosody = AdaVoiceProsody.forPhrase(spoken))
-            }
-            rendered
+            tokenize(terminated).copy(prosody = AdaVoiceProsody.forPhrase(spoken))
         }
     }
 
@@ -195,9 +183,23 @@ internal class TinyVocaRussian private constructor(
             (index > 0 && parts[index] in t.STRESS_ENCLITICS) ||
             (index < parts.lastIndex && parts[index] in t.STRESS_PROCLITICS)
 
+    private fun adjacentWord(
+        text: String,
+        words: List<MatchResult>,
+        index: Int,
+        direction: Int,
+    ): String? {
+        val current = words[index]
+        val adjacent = words.getOrNull(index + direction) ?: return null
+        val (left, right) = if (direction < 0) adjacent to current else current to adjacent
+        val between = text.substring(left.range.last + 1, right.range.first)
+        return adjacent.value.takeIf { between.isNotEmpty() && between.all(Char::isWhitespace) }
+            ?.replace("+", "")
+    }
+
     private fun accentuate(text: String): String {
         val matches = word.findAll(text).toList()
-        val words = matches.map { match ->
+        val words = matches.mapIndexed { matchIndex, match ->
             val w = match.value
             val parts = w.split('-')
             val plain = parts.map { it.replace("+","") }
@@ -205,7 +207,18 @@ internal class TinyVocaRussian private constructor(
             val read = when {
                 '+' in w -> parts
                 whole != null -> whole.split('-')
-                else -> parts.mapIndexed { i,p -> if (isClitic(plain,i)) p else known(p) ?: predict(p) ?: p }
+                else -> parts.mapIndexed { i,p ->
+                    if (isClitic(plain,i)) p else {
+                        val contextual = if (parts.size == 1) {
+                            AdaVoiceText.contextualStress(
+                                p,
+                                adjacentWord(text, matches, matchIndex, -1),
+                                adjacentWord(text, matches, matchIndex, 1),
+                            )
+                        } else null
+                        contextual ?: known(p) ?: predict(p) ?: p
+                    }
+                }
             }
             read.mapIndexed { i,p -> if (isClitic(plain,i)) p.replace("+","") else p.replace("+ё","ё") }
                 .joinToString("-")

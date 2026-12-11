@@ -1,0 +1,58 @@
+package com.wetcorp.agysha.voice
+
+import java.io.File
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/** Host check with the same pinned local model and frontend used by Android. */
+fun main(args: Array<String>) {
+    require(args.size == 3) { "Pass model.onnx, stress.txt.gz and accent.onnx" }
+    TinyVocaRussian.open(File(args[1]), File(args[2])).use { phones ->
+        fun verifyStress(input: String, marked: String) {
+            val actual = phones.tokenize(input)
+            val expected = phones.tokenize(marked)
+            check(actual.tokens.contentEquals(expected.tokens) && actual.stress.contentEquals(expected.stress)) {
+                "Wrong stress in: $input"
+            }
+        }
+        verifyStress("Я поняла.", "Я понял+а.")
+        verifyStress("Она включит.", "Она включ+ит.")
+        verifyStress("Дверной замок.", "Дверной зам+ок.")
+        verifyStress("Королевский замок.", "Королевский з+амок.")
+        verifyStress("Плачу картой.", "Плач+у картой.")
+        verifyStress("Плачу навзрыд.", "Пл+ачу навзрыд.")
+        verifyStress("Это стоит денег.", "Это ст+оит денег.")
+        // Explicit accent overrides automatic collocation rules.
+        val explicit = phones.tokenize("Пл+ачу картой.")
+        check(!explicit.stress.contentEquals(phones.tokenize("Плачу картой.").stress))
+        check(AdaVoiceText.normalize("PIN-код и Wi‑Fi, Bluetooth.") == "пин-к+од и вайф+ай, блют+уз.")
+        check(AdaVoiceText.normalize("Ада, номер 0042.") == "Ада, номер 0042.")
+        check(runCatching { phones.plan("Ада, номер 0042.") }.exceptionOrNull() is IllegalArgumentException)
+
+        val sentence = "Наконец-то получилось."
+        val plan = phones.plan("$sentence Проверим ещё раз.")
+        val plain = phones.tokenize(sentence)
+        check(plan.size == 2 && plan.first().tokens.contentEquals(plain.tokens))
+        check(plan.first().prosody == AdaVoiceProsody.RELIEVED)
+        val neutral = phones.plan("Я слушаю. Расскажи, как прошёл твой день.")
+        TinyVocaVoice.open(File(args[0])).use { voice ->
+            fun verifyPause(utterances: List<TinyVocaVoice.Utterance>) {
+                val lengths = utterances.map { voice.speak(it).size }
+                val flat = voice.speakPlan(utterances) { true }
+                val gap = TinyVocaVoice.SAMPLE_RATE * utterances.first().prosody.pauseAfterMs / 1000
+                check(flat.size == lengths.sum() + gap)
+                val between = flat.copyOfRange(lengths.first(), lengths.first() + gap)
+                check(between.all { it == 0.toShort() })
+                val rms = sqrt(flat.map { it.toDouble() * it }.average())
+                check(rms > 1_000.0)
+                AdaNeuralTone.raisePlaybackLevel(flat, TinyVocaVoice.SAMPLE_RATE) { true }
+                check(flat.maxOf { abs(it.toInt()) } <= 32_767)
+            }
+            verifyPause(plan)
+            verifyPause(neutral)
+            check(runCatching { voice.speakPlan(plan) { false } }.isFailure)
+            check(voice.speakPlan(phones.plan("Помогу с PIN-кодом и Bluetooth.")) { true }.isNotEmpty())
+        }
+    }
+    println("Voice A: exact stress, no spoken sigh token, natural silent pauses, level/cancel, app abbreviations passed.")
+}

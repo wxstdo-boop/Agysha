@@ -34,6 +34,7 @@ import '../overlay/overlay_bridge.dart';
 import 'ada_avatars.dart';
 import 'ada_chat_reveal.dart';
 import 'ada_call_overlay.dart';
+import 'ada_space_backdrop.dart';
 import 'ada_message_meta.dart';
 import '../services/ada_transcript_format.dart';
 import '../services/ada_voice_service.dart';
@@ -148,7 +149,14 @@ class LiveAdaAvatar extends StatelessWidget {
   /// Монхром — для кнопки-Ады на плите: см. [AdaAvatar.monochrome].
   final bool monochrome;
 
-  const LiveAdaAvatar({super.key, required this.size, this.monochrome = false});
+  final bool dimensional;
+
+  const LiveAdaAvatar({
+    super.key,
+    required this.size,
+    this.monochrome = false,
+    this.dimensional = false,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -168,6 +176,7 @@ class LiveAdaAvatar extends StatelessWidget {
           variantIndex: idx,
           size: size,
           monochrome: monochrome,
+          dimensional: dimensional,
           key: ValueKey('live_ada_${size}_${monochrome}_$idx'),
         ),
       ),
@@ -250,7 +259,11 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton> {
               highlightColor: cs.primary.withValues(alpha: 0.045),
               onTap: () => showAiGuideChat(context),
               child: const Center(
-                child: LiveAdaAvatar(size: 26, monochrome: true),
+                child: LiveAdaAvatar(
+                  size: 26,
+                  monochrome: true,
+                  dimensional: true,
+                ),
               ),
             ),
           ),
@@ -1696,7 +1709,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     // Новые сообщения появляются у низа автоматически; animate — плавный
     // возврат к низу, если пользователь листал историю вверх.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scrollCtrl.hasClients) return;
+      if (!mounted || !_scrollCtrl.hasClients || _preparingSend) return;
       final pos = _scrollCtrl.position;
       if (animate) {
         if (pos.pixels > 1) {
@@ -1727,12 +1740,16 @@ class _AiChatBodyState extends State<_AiChatBody>
     // index zero. Move first, with the old rows and keyboard still in place;
     // then add the message and close the keyboard at the anchored bottom.
     final duration = Duration(
-      milliseconds: (280 + _scrollCtrl.offset / 9).clamp(280, 460).round(),
+      milliseconds: (270 + math.sqrt(_scrollCtrl.offset) * 3.8)
+          .clamp(300, 540)
+          .round(),
     );
     await _scrollCtrl.animateTo(
       0,
       duration: duration,
-      curve: Curves.easeInOutCubic,
+      // Starts promptly but decelerates before the bubble is inserted.
+      // No hold in the first third nor sharp final snap into the composer.
+      curve: const Cubic(.22, .12, .23, 1),
     );
   }
 
@@ -3455,6 +3472,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     // (RepaintBoundary + removeViewInsets в _buildMessages).
     return Stack(
       children: [
+        const Positioned.fill(child: AdaSpaceBackdrop()),
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [

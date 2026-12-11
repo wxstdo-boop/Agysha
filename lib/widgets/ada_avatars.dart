@@ -87,6 +87,7 @@ class AdaAvatar extends StatelessWidget {
   final bool themedBackground;
   final bool showRing;
   final bool showGlow;
+  final bool dimensional;
 
   const AdaAvatar({
     super.key,
@@ -96,6 +97,7 @@ class AdaAvatar extends StatelessWidget {
     this.themedBackground = true,
     this.showRing = true,
     this.showGlow = true,
+    this.dimensional = false,
   });
 
   @override
@@ -133,6 +135,12 @@ class AdaAvatar extends StatelessWidget {
     final far = dark ? cs.surfaceContainerLowest : cs.surfaceContainerHighest;
     final accent = monochrome || !themedBackground ? cs.onSurface : cs.primary;
 
+    final portrait = AdaPortraitGlyph(
+      size: size * 0.83,
+      variantIndex: index,
+      color: Color.lerp(cs.onSurface, accent, dimensional ? 0.17 : 0.26)!,
+      relief: showGlow,
+    );
     return Container(
       width: size,
       height: size,
@@ -143,12 +151,24 @@ class AdaAvatar extends StatelessWidget {
           center: const Alignment(-0.45, -0.55),
           radius: 1.15,
           colors: <Color>[
-            Color.lerp(near, accent, dark ? 0.13 : 0.07)!,
+            if (dimensional)
+              Color.lerp(near, Colors.white, dark ? 0.14 : 0.58)!
+            else
+              Color.lerp(near, accent, dark ? 0.13 : 0.07)!,
             near,
-            far,
+            dimensional ? Color.lerp(far, cs.shadow, dark ? .15 : .07)! : far,
           ],
           stops: const [0, 0.46, 1],
         ),
+        boxShadow: dimensional
+            ? [
+                BoxShadow(
+                  color: cs.shadow.withValues(alpha: dark ? .38 : .16),
+                  blurRadius: size * .15,
+                  offset: Offset(0, size * .065),
+                ),
+              ]
+            : null,
         border: showRing
             ? Border.all(
                 color: cs.onSurface.withValues(alpha: dark ? 0.18 : 0.13),
@@ -156,12 +176,31 @@ class AdaAvatar extends StatelessWidget {
               )
             : null,
       ),
-      child: AdaPortraitGlyph(
-        size: size * 0.83,
-        variantIndex: index,
-        color: Color.lerp(cs.onSurface, accent, 0.26)!,
-        relief: showGlow,
-      ),
+      child: dimensional
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: dark ? .11 : .48),
+                      width: size >= 48 ? 1 : .65,
+                    ),
+                    gradient: RadialGradient(
+                      center: const Alignment(-.58, -.72),
+                      radius: .88,
+                      colors: [
+                        Colors.white.withValues(alpha: dark ? .12 : .50),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+                Center(child: portrait),
+              ],
+            )
+          : portrait,
     );
   }
 }
