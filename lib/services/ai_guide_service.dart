@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show WebSocket;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
@@ -9,7 +10,9 @@ import '../models/alarm.dart';
 import '../models/habit.dart';
 import '../models/reality_check.dart';
 import '../models/task.dart';
+import 'ada_conversation_context.dart';
 import 'ada_emoji.dart';
+import 'ada_live_reply.dart';
 import 'alarm_service.dart';
 import 'habit_service.dart';
 import 'nutrition_service.dart';
@@ -31,6 +34,7 @@ part 'ai_guide_service_web.dart';
 part 'ai_guide_service_reports.dart';
 part 'ai_guide_service_commands.dart';
 part 'ai_guide_service_providers.dart';
+part 'ai_guide_service_streaming.dart';
 
 class AiGuideService {
   /// Последнее действие для кнопки «Отменить» (null — отменять нечего).
@@ -248,8 +252,11 @@ class AiGuideService {
   static Future<String?> _tryProvider(
     String name,
     Future<String> Function() fn,
-    int seconds,
-  ) async {
+    int seconds, {
+    AdaLiveReply? liveReply,
+    _SpokenStreamAttempt? stream,
+  }) async {
+    liveReply?.check();
     if (_onCooldown(name)) {
       _recordProviderTrace(
         '$name: \u043f\u0440\u043e\u043f\u0443\u0449\u0435\u043d, \u0435\u0449\u0451 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u0435\u0442 \u043a\u0443\u043b\u0434\u0430\u0443\u043d',
@@ -262,14 +269,25 @@ class AiGuideService {
     // другим плашка мигала именами, будто Ада металась между ними.
     _beginAnswering();
     try {
-      final result = await fn().timeout(Duration(seconds: seconds));
+      final request = fn();
+      final result =
+          await (liveReply == null
+                  ? request
+                  : Future.any<String>([
+                      request,
+                      liveReply.whenCancelled.then<String>(
+                        (_) => throw const AdaLiveReplyCancelled(),
+                      ),
+                    ]))
+              .timeout(Duration(seconds: seconds));
+      liveReply?.check();
       if (_isRefusal(result)) {
         _markCooldown(name);
         _recordProviderTrace(
           '$name: \u043e\u0442\u043a\u0430\u0437 \u0444\u0438\u043b\u044c\u0442\u0440\u0430 \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438',
         );
         _resetAnswering(name);
-        return null;
+        return stream?.spokenPrefix;
       }
       if (result.trim().isEmpty) {
         _markCooldown(name);
@@ -277,7 +295,7 @@ class AiGuideService {
           '$name: \u043f\u0443\u0441\u0442\u043e\u0439 \u043e\u0442\u0432\u0435\u0442',
         );
         _resetAnswering(name);
-        return null;
+        return stream?.spokenPrefix;
       }
       if (_isNonsense(result)) {
         // Модель «действует» вместо ответа — этот текст не показываем.
@@ -286,14 +304,14 @@ class AiGuideService {
           '$name: \u0431\u0440\u0435\u0434 \u0432 \u043e\u0442\u0432\u0435\u0442\u0435',
         );
         _resetAnswering(name);
-        return null;
+        return stream?.spokenPrefix;
       }
       if (_tooShortAnswer(result)) {
         _recordProviderTrace(
           '$name: \u043e\u0442\u0432\u0435\u0442 \u043e\u0431\u0440\u0443\u0431\u043b\u0435\u043d',
         );
         _resetAnswering(name);
-        return null;
+        return stream?.spokenPrefix;
       }
       _recordProviderTrace(
         '$name: \u043e\u0442\u0432\u0435\u0442 \u043f\u043e\u043b\u0443\u0447\u0435\u043d',
@@ -305,17 +323,22 @@ class AiGuideService {
       // чтобы следующее сообщение (и следующее ЗАПУСКОМ приложения) шло
       // сразу к нему, а не перебирало мёртвые хосты.
       _markSuccess(name);
+      stream?.finish(result);
       return result;
+    } on AdaLiveReplyCancelled {
+      rethrow;
     } on TimeoutException {
       _markCooldown(name);
       _recordProviderTrace('$name: \u0442\u0430\u0439\u043c\u0430\u0443\u0442');
       _resetAnswering(name);
-      return null;
+      return stream?.spokenPrefix;
     } catch (error) {
       _markCooldown(name);
       _recordProviderTrace('$name: ${_providerFailureReason(error)}');
       _resetAnswering(name);
-      return null;
+      return stream?.spokenPrefix;
+    } finally {
+      stream?.close();
     }
   }
 
@@ -449,20 +472,22 @@ class AiGuideService {
         'примеров, истории и привычек стиля.';
   }
 
+  static const _expressivePersona =
+      'Подхвати деталь. Нежность и лёгкий флирт — только в ответ, '
+      'без давления и откровенных сцен.';
+
+  static const _russianQuantityStyle =
+      'Проверяй падеж: «через 3 дня», «в течение 3 дней».';
+
   static const _spokenPersona =
       'ГОЛОС АДЫ: тёплая, заботливая и чуть ехидная цундере. '
-      'В лёгком разговоре сначала уместная подколка, потом забота; '
-      'при усталости, расстройстве или серьёзном вопросе не язви. '
-      'Не повторяй ласковые обращения, междометия или одну и ту же шутку. '
-      'Ответь на все части реплики, прямо и конкретно. Опирайся на '
-      'предыдущие реплики: не переспрашивай то, что уже известно. '
-      'Если расшифровка искажена, уточни только неясное слово или факт. '
-      'Когда разговор лёгкий, отвечай коротко; объяснение не обрывай '
-      'ради краткости. Не добавляй вопрос для галочки. '
+      '$_expressivePersona $_russianQuantityStyle '
+      'Числа произноси словами. В серьёзном разговоре не язви. '
+      'Ответь на всё по сути; не переспрашивай то, что уже известно. '
+      'Уточни только неясное. Не повторяй ласковые слова и шутки. '
       'Ты виртуальная собеседница, не выдавай себя за человека. '
-      'Вымышленная сцена не событие в реальности. Не выдумывай данные '
-      'или выполненные действия. Соблюдай ограничения, отвечай на '
-      'безопасную часть просьбы.';
+      'Не выдумывай факты и действия. В рамках ограничений '
+      'ответь на безопасную часть просьбы.';
 
   static const _writtenReplyStyle =
       'ЖИВОЙ ТЕКСТ (только письменный чат): в содержательном ответе '
@@ -553,8 +578,9 @@ class AiGuideService {
         'Твой создатель — Веттикс Валентайн (Wettix Valentine), '
         'разработчик приложения. Общайся тепло и игриво.\n'
         'ГОРЯЧАЯ ПОДРУЖКА: отвечай прямо и тепло, флиртуй легко. '
-        'Обращайся ласково и с учётом выбранного рода («солнышко» подходит '
-        'всегда). Подкалывай игриво и естественно, без шаблонных фраз. '
+        '$_expressivePersona $_russianQuantityStyle\n'
+        'Сохраняй выбранный род обращения; ласковые обращения используй '
+        'редко. Подкалывай игриво и естественно, без шаблонных фраз. '
         'Помни, о чём вы говорили раньше, и отсылайся к этому. '
         'На тёплую реплику отвечай теплом; при усталости или раздражении '
         'сначала поддержка и забота, потом игривость. Не навязывайся.\n'
@@ -1432,7 +1458,7 @@ class AiGuideService {
         ),
       ),
     );
-    return _finishPlainRussianReply(cleaned);
+    return _finishPlainRussianReply(fixAdaRussianQuantities(cleaned));
   }
 
   /// Keep plain chat expressive without changing commands, arithmetic, or code.
@@ -1643,19 +1669,26 @@ class AiGuideService {
     required String userText,
     required List<AiMessage> history,
     required String languageCode,
+    // Opt in from Ada's interactive UI only, never from background reports.
+    bool shareConversation = false,
+    int? beforeCallTurn,
     bool useWebSearch = false,
     String? screenContext,
     bool screenAware = false,
     bool spokenReply = false,
+    AdaLiveReply? liveReply,
   }) async {
     final raw = await _sendImpl(
       userText: userText,
       history: history.where((message) => !message.isCallSummary).toList(),
       languageCode: languageCode,
+      shareConversation: shareConversation,
+      beforeCallTurn: beforeCallTurn,
       useWebSearch: useWebSearch,
       screenContext: screenContext,
       screenAware: screenAware,
       spokenReply: spokenReply,
+      liveReply: spokenReply ? liveReply : null,
     );
     return spokenReply ? raw : _varyEmoji(raw);
   }
@@ -1705,6 +1738,8 @@ class AiGuideService {
     required String userText,
     required List<AiMessage> history,
     required String languageCode,
+    required bool shareConversation,
+    required int? beforeCallTurn,
     bool useWebSearch = false,
 
     /// Текст активного окна ДРУГОГО приложения (AccessibilityService).
@@ -1717,9 +1752,11 @@ class AiGuideService {
     /// Ада честно скажет, что нужно дать разрешение, вместо выдумок.
     bool screenAware = false,
     bool spokenReply = false,
+    AdaLiveReply? liveReply,
   }) async {
     // 'system' (язык устройства) резолвим в конкретный код — иначе
     // промпт и награды могут оказаться на английском при русском UI.
+    liveReply?.check();
     _gatePrompt = userText;
     // Манера речи: последние реплики пользователя + текущая. Считается
     // заново на каждое сообщение — собеседник может сменить тон.
@@ -1753,6 +1790,16 @@ class AiGuideService {
         languageCode,
         aware: screenAware,
         readable: readable,
+      );
+    }
+
+    if (shareConversation) {
+      // Only a model-bound interactive turn needs cross-channel memory.
+      // Keep local commands, the style cache and stored history unchanged.
+      history = await AdaConversationContext.compose(
+        history,
+        spokenReply: spokenReply,
+        beforeCallTurn: beforeCallTurn,
       );
     }
 
@@ -1847,7 +1894,11 @@ class AiGuideService {
             languageCode,
             spokenReply: spokenReply,
             address: address,
+            liveReply: liveReply,
+            allowStreaming: false,
           ).timeout(const Duration(seconds: 26));
+        } on AdaLiveReplyCancelled {
+          rethrow;
         } catch (_) {
           answer = '';
         }
@@ -1859,6 +1910,8 @@ class AiGuideService {
             languageCode,
             spokenReply: spokenReply,
             address: address,
+            liveReply: liveReply,
+            allowStreaming: false,
           ).timeout(const Duration(seconds: 24));
           webCtx = '';
         }
@@ -1869,6 +1922,7 @@ class AiGuideService {
           languageCode,
           spokenReply: spokenReply,
           address: address,
+          liveReply: liveReply,
         ).timeout(const Duration(seconds: 26));
       }
       // Источники не показываем: только вычищаем хвост, если модель
@@ -1887,7 +1941,9 @@ class AiGuideService {
       // Лингвогард: мелкие бесплатные модели иногда «уплывают» в английский
       // (особенно в «рассуждениях»). Если ответ почти целиком на латинице —
       // пробуем ещё раз с жёстким указанием языка.
-      if (answer.trim().isNotEmpty && _isMostlyEnglish(answer)) {
+      if (liveReply?.hasChunks != true &&
+          answer.trim().isNotEmpty &&
+          _isMostlyEnglish(answer)) {
         try {
           final retried = await _sendChain(
             'ОТВЕЧАЙ СТРОГО НА РУССКОМ, БЕЗ РАССУЖДЕНИЙ И ПОЯСНЕНИЙ ПРО '
@@ -1899,6 +1955,8 @@ class AiGuideService {
             // Не трогаем суточную квоту встроенной Ады: повтор идёт только
             // по бесплатным резервам (Kilo/Pollinations/BlockRun/AI Horde).
             useHf: false,
+            liveReply: liveReply,
+            allowStreaming: !useWebSearch,
           ).timeout(const Duration(seconds: 26));
           if (retried.trim().isNotEmpty && !_isMostlyEnglish(retried)) {
             answer = retried;
@@ -1906,11 +1964,15 @@ class AiGuideService {
               answer = _stripSources(answer);
             }
           }
+        } on AdaLiveReplyCancelled {
+          rethrow;
         } catch (_) {
           // Оставляем первый ответ — лучше английский, чем ничего.
         }
       }
       return answer;
+    } on AdaLiveReplyCancelled {
+      rethrow;
     } on TimeoutException {
       // Веб-поиск уже нашёл факты — показать их полезнее, чем плашку
       // «ИИ на курорте». Раньше при занятых бесплатных каналах веб-поиск
@@ -2068,7 +2130,28 @@ class AiGuideService {
     bool useHf = true,
     required bool spokenReply,
     required String? address,
+    AdaLiveReply? liveReply,
+    bool allowStreaming = true,
   }) async {
+    liveReply?.check();
+    Future<String?> attempt(
+      String name,
+      Future<String> Function(_SpokenStreamAttempt?) send,
+      int seconds, {
+      bool streams = false,
+    }) {
+      final stream = streams && allowStreaming && liveReply != null
+          ? _SpokenStreamAttempt(liveReply, languageCode)
+          : null;
+      return _tryProvider(
+        name,
+        () => send(stream),
+        seconds,
+        liveReply: liveReply,
+        stream: stream,
+      );
+    }
+
     providerTrace.value = <String>[];
     _inChain = true;
 
@@ -2097,23 +2180,27 @@ class AiGuideService {
         ? savedKey
         : await SettingsService.loadAgnesKey();
 
+    liveReply?.check();
+
     // Сначала Agnes: это модель, которую владелец видит в статусе и ради
     // которой вставлен ключ. Раньше первым шёл Poolside с долгим таймаутом и
     // съедал бюджет — до Agnes дело доходило уже без времени.
     var keyRejected = false;
     final agnesBudget = budget(5);
     if (userKey.isNotEmpty && agnesBudget > 0) {
-      final answer = await _tryProvider(
+      final answer = await attempt(
         'Agnes AI',
-        () => _sendAgnes(
+        (stream) => _sendAgnes(
           userText,
           history,
           userKey,
           languageCode,
           spokenReply: spokenReply,
           address: address,
+          stream: stream,
         ),
         agnesBudget,
+        streams: true,
       );
       if (answer != null) {
         // `_sendAgnes` уже заявил «Agnes • модель» — публикуем именно это.
@@ -2127,9 +2214,9 @@ class AiGuideService {
 
     final poolsideBudget = budget(6);
     if (userKey.isNotEmpty && poolsideBudget > 0) {
-      final answer = await _tryProvider(
+      final answer = await attempt(
         'Poolside',
-        () => _sendPoolside(
+        (_) => _sendPoolside(
           userText,
           history,
           userKey,
@@ -2160,24 +2247,26 @@ class AiGuideService {
       (
         'Kilo',
         8,
-        (s) => _tryProvider(
+        (s) => attempt(
           'Kilo',
-          () => _sendKilo(
+          (stream) => _sendKilo(
             userText,
             history,
             languageCode,
             spokenReply: spokenReply,
             address: address,
+            stream: stream,
           ),
           s,
+          streams: true,
         ),
       ),
       (
         'Pollinations',
         7,
-        (s) => _tryProvider(
+        (s) => attempt(
           'Pollinations',
-          () => _sendPollinations(
+          (_) => _sendPollinations(
             userText,
             history,
             languageCode,
@@ -2190,39 +2279,43 @@ class AiGuideService {
       (
         'BlockRun',
         6,
-        (s) => _tryProvider(
+        (s) => attempt(
           'BlockRun',
-          () => _sendBlockRun(
+          (stream) => _sendBlockRun(
             userText,
             history,
             languageCode,
             spokenReply: spokenReply,
             address: address,
+            stream: stream,
           ),
           s,
+          streams: true,
         ),
       ),
       (
         'Cloudflare',
         9,
-        (s) => _tryProvider(
+        (s) => attempt(
           'Cloudflare',
-          () => _sendCloudflare(
+          (stream) => _sendCloudflare(
             userText,
             history,
             languageCode,
             spokenReply: spokenReply,
             address: address,
+            stream: stream,
           ),
           s,
+          streams: true,
         ),
       ),
       (
         'AI Horde',
         9,
-        (s) => _tryProvider(
+        (s) => attempt(
           'AI Horde',
-          () => _sendHorde(
+          (_) => _sendHorde(
             userText,
             languageCode,
             spokenReply: spokenReply,
@@ -2263,9 +2356,9 @@ class AiGuideService {
     final retryBudget = budget(9);
     final retryPollinations = retryBudget <= 0
         ? null
-        : await _tryProvider(
+        : await attempt(
             'Pollinations',
-            () => _sendPollinations(
+            (_) => _sendPollinations(
               userText,
               history,
               languageCode,

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ada_background_call">Ada call</string>
+    <string name="ada_background_hang_up">Hang up</string>
+</resources>

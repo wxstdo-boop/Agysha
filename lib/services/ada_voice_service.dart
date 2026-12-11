@@ -70,6 +70,9 @@ enum AdaSpeechEventType {
   ttsStarted,
   ttsDone,
   ttsError,
+  backgroundReady,
+  backgroundLost,
+  backgroundHangUp,
 }
 
 class AdaSpeechEvent {
@@ -109,7 +112,7 @@ class AdaVoiceService {
   /// стороны не чаще ~12 раз в секунду.
   final ValueNotifier<double> level = ValueNotifier<double>(0);
 
-  /// Audio for a user-started call is active only with Ada visible.
+  /// Call audio is active while Ada is visible or Android grants background mic access.
   final ValueNotifier<bool> callAudioEngaged = ValueNotifier<bool>(false);
 
   Stream<AdaSpeechEvent> get events => _events.stream;
@@ -180,6 +183,13 @@ class AdaVoiceService {
     } catch (_) {}
   }
 
+  Future<void> endBackgroundCall() async {
+    if (!supported) return;
+    try {
+      await _speechChannel.invokeMethod<void>('endBackgroundCall');
+    } catch (_) {}
+  }
+
   Future<void> destroy() async {
     if (!supported) return;
     try {
@@ -236,6 +246,12 @@ class AdaVoiceService {
     final text = args['text']?.toString() ?? '';
     final code = (args['code'] as num?)?.toInt() ?? 0;
     switch (type) {
+      case 'backgroundReady':
+        _events.add(const AdaSpeechEvent(AdaSpeechEventType.backgroundReady));
+      case 'backgroundLost':
+        _events.add(const AdaSpeechEvent(AdaSpeechEventType.backgroundLost));
+      case 'backgroundHangUp':
+        _events.add(const AdaSpeechEvent(AdaSpeechEventType.backgroundHangUp));
       case 'ready':
         _events.add(const AdaSpeechEvent(AdaSpeechEventType.ready));
       case 'speaking':

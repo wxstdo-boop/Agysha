@@ -31,8 +31,13 @@ under `voice_a/`.
 - Install explicitly, disconnect internet, call Ada about a simple subject,
   and interrupt mid-phrase. No package download should occur at startup.
 - Check settings after reinstall/upgrade, removal, a corrupt pack, and
-  a network interruption. Locked-screen and background audio policy stays
-  with the call session.
+  a network interruption. Voice A remains an explicit download.
+- On a physical Android device, start a call, press Home, let several pauses
+  pass, then ask a question without reopening the app. Check the call
+  notification, whether the recognizer plays any system tones, and that
+  hang-up stops recording and playback. Repeat with the mic muted and
+  verify no speech is sent. Swiping the app out of Recents ends mic access;
+  the foreground service must not restart itself after that.
 - Listen on a real phone for pronunciation and delay. The Android assembly
   must preserve ONNX Runtime JNI names. The full runtime adds roughly 7 MB
   of compressed ARM64 native code; model files are never bundled in the APK.

@@ -26,7 +26,7 @@ Agysha — Flutter-приложение с нативным Android-слоем. 
   Android: AlarmReceiver · AlarmForegroundService · OverlayService
 ```
 
-Цифры: тестов объявлено 1245, файлов тестов 239, файлов в lib/screens 55, в lib/services 62, в lib/widgets 92.
+Цифры: тестов объявлено 1252, файлов тестов 241, файлов в lib/screens 55, в lib/services 65, в lib/widgets 92.
 
 Счёт ведёт `tool/docs_sync.py`: он считает файлы и тесты по репозиторию и
 обновляет строку выше. Руками эти числа не правятся — иначе они снова
@@ -78,6 +78,12 @@ Agysha — Flutter-приложение с нативным Android-слоем. 
 | `migration.dart` | Обновление формата данных между версиями |
 | `alarm_black_box.dart` | Отладочный журнал срабатываний |
 | `timer_service.dart`, `screen_reader_service.dart`, `haptics.dart`, `new_year_event_service.dart` | Таймер, озвучка для скринридера, тактильный отклик, seasonal-баннер |
+
+В голосовом звонке Ада может озвучивать готовые фразы из потокового ответа
+до завершения запроса. Озвучивание идёт по очереди; кнопка перебивания
+отменяет оставшуюся очередь и поток. Провайдер без потока отвечает как раньше.
+В чате и звонке недавние голосовые реплики используются как контекст, но не
+копируются в постоянную переписку и перестают учитываться через 24 часа.
 
 ### 3. Экраны — `lib/screens/`
 
@@ -174,7 +180,8 @@ PIN там хранится только как PBKDF2-HMAC-SHA-256 verifier с 
 | `MainActivity.kt` | Точка входа, инициализация плагинов, каналов уведомлений, установка APK |
 | `AlarmSchedulerPlugin.kt` | Планирование `setAlarmClock`, манифест догона, `BootReceiver`-мост |
 | `AlarmReceiver.kt` | `BroadcastReceiver` на срабатывание будильника |
-| `AlarmForegroundService.kt` | Удержание процесса, пока звонок играет |
+| `AlarmForegroundService.kt` | Удержание процесса, пока будильник играет |
+| `AdaCallForegroundService.kt` | Фоновый микрофон начатого звонка, уведомление с отбоем |
 | `BootReceiver.kt` | Перепланировка будильников после перезагрузки (из манифеста) |
 | `InstallResultReceiver.kt` | Итог установки из сессии `PackageInstaller` |
 | `ScreenReaderService.kt` | Сервис доступности (чтение экрана) |
@@ -195,7 +202,9 @@ WAKE_LOCK                             разбудить CPU
 RECEIVE_BOOT_COMPLETED                пережить перезагрузку
 POST_NOTIFICATIONS                    уведомления (Android 13+)
 SYSTEM_ALERT_WINDOW                    оверлей Ады
-FOREGROUND_SERVICE (+ specialUse)     процесс во время звонка
+FOREGROUND_SERVICE (+ specialUse)     будильник и оверлей
+RECORD_AUDIO                          микрофон по запросу при начале звонка
+FOREGROUND_SERVICE_MICROPHONE         продолжение начатого звонка в фоне
 REQUEST_IGNORE_BATTERY_OPTIMIZATIONS  не усыплять будильники
 REQUEST_INSTALL_PACKAGES               автообновление
 ENFORCE_UPDATE_OWNERSHIP               доверенное самообновление (API 34+)

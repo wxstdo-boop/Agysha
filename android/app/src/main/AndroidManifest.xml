@@ -41,6 +41,7 @@
     <!-- Музыка профиля играет в foreground-сервисе: трек не обрывается
          при сворачивании, а в шторке висят название и кнопки. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <application
         android:label="@string/app_name"
@@ -98,6 +99,13 @@
         <!-- exported=true обязателен для AlarmReceiver, иначе AlarmManager не сможет
              разбудить процесс через PendingIntent на некоторых прошивках (MIUI/Samsung). -->
         <receiver android:name=".AlarmReceiver" android:exported="true" />
+
+        <!-- Уведомление с отбоем для уже начатого голосового звонка. -->
+        <service
+            android:name=".AdaCallForegroundService"
+            android:exported="false"
+            android:stopWithTask="true"
+            android:foregroundServiceType="microphone" />
 
         <!-- Системный оверлей Ады: компактное мини-окошко чата поверх других
              приложений. Foreground service (specialUse) — плагин

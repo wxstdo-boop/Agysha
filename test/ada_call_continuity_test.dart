@@ -163,4 +163,96 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
     },
   );
+
+  testWidgets(
+    'confirmed Android background call keeps listening through repeated silence',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await initPrefs();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.view.physicalSize = const Size(1290, 2796);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      const speech = MethodChannel('com.wetcorp.agysha/speech');
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(speech, (call) async {
+        calls.add(call.method);
+        return call.method == 'start' ? true : null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(speech, null));
+      final voice = AdaVoiceService.instance;
+      Future<void> emit(String type, {int? code}) =>
+          voice.debugHandleSpeechCall(
+            MethodCall('onSpeech', {'type': type, 'code': ?code}),
+          );
+
+      await tester.pumpWidget(
+        LocaleProvider(
+          locale: const Locale('ru'),
+          child: MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => showAiGuideChat(context),
+                  child: const Text('open Ada'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 350)),
+      );
+      await tester.tap(find.text('open Ada'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(AdaCallButton));
+      await tester.pump();
+      await emit('backgroundReady');
+      await emit('ready');
+      await tester.pump();
+      final ui = tester
+          .widget<AdaCallOverlay>(find.byType(AdaCallOverlay))
+          .state;
+      final startedAt = ui.value.startedAt;
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      expect(ui.value.status, AdaCallStatus.listening);
+      expect(voice.callAudioEngaged.value, isTrue);
+      expect(calls.where((method) => method == 'cancel'), isEmpty);
+
+      for (var i = 0; i < 4; i++) {
+        await emit('error', code: i.isEven ? 6 : 7);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(calls.where((method) => method == 'start'), hasLength(i + 1));
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(calls.where((method) => method == 'start'), hasLength(i + 2));
+        await emit('ready');
+        await tester.pump();
+        expect(ui.value.status, AdaCallStatus.listening);
+        expect(ui.value.startedAt, startedAt);
+      }
+
+      await emit('backgroundHangUp');
+      await tester.pump();
+      expect(ui.value.active, isFalse);
+      expect(voice.callAudioEngaged.value, isFalse);
+      expect(calls, containsAllInOrder(['endBackgroundCall', 'cancel']));
+      for (final state in [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 4));
+    },
+  );
 }

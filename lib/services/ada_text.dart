@@ -411,6 +411,78 @@ String _replaceWholeWords(String text, Map<String, String> map) {
 /// Исправляет частые опечатки Ады («сидю» → «сижу», «прийду» → «приду»).
 String fixAdaTypos(String text) => _replaceWholeWords(text, adaTypos);
 
+/// Repairs generated time quantities only when a nearby phrase fixes the
+/// case. Isolated «3 дней» can be correct, so never replace it globally.
+String fixAdaRussianQuantities(String text) {
+  final protected = RegExp(
+    r'`+[^`]+`+|«[^»]*»|"[^"\r\n]*"|\[[^\]\n]*\]\([^\)\n]*\)|https?://[^\s]+',
+  );
+  final quantity = RegExp(
+    r'(^|[^А-ЯЁа-яё\w/])'
+    r'(через|в течение|на протяжении|не более|не менее|около|после|'
+    r'осталось|остается|остаётся|прошло|на)'
+    r'([ \t\u00a0]+)([0-9]+)([ \t\u00a0]+)'
+    r'(день|дня|дней|час|часа|часов|минуту|минута|минуты|минут|'
+    r'неделю|неделя|недели|недель)(?![А-ЯЁа-яё\w-])',
+    caseSensitive: false,
+  );
+  const units = <List<String>>[
+    ['день', 'день', 'дня', 'дней'],
+    ['час', 'час', 'часа', 'часов'],
+    ['минута', 'минуту', 'минуты', 'минут'],
+    ['неделя', 'неделю', 'недели', 'недель'],
+  ];
+  String repair(String prose) => prose.replaceAllMapped(quantity, (m) {
+    final digits = m[4]!;
+    final lastTwo = int.parse(
+      digits.substring(digits.length < 2 ? 0 : digits.length - 2),
+    );
+    final last = lastTwo % 10;
+    final teen = lastTwo >= 11 && lastTwo <= 14;
+    final singular = !teen && last == 1;
+    final few = !teen && last >= 2 && last <= 4;
+    final unit = m[6]!;
+    final forms = units.firstWhere((row) => row.contains(unit.toLowerCase()));
+    final governing = m[2]!.toLowerCase();
+    // «На 2 день» can be an ordinal; never rewrite it as a duration.
+    if (governing == 'на' && unit.toLowerCase() != forms[3]) return m[0]!;
+    final genitive = const {
+      'в течение',
+      'на протяжении',
+      'не более',
+      'не менее',
+      'около',
+      'после',
+    }.contains(governing);
+    final nominative = const {
+      'осталось',
+      'остается',
+      'остаётся',
+      'прошло',
+    }.contains(governing);
+    final corrected =
+        forms[genitive
+            ? (singular ? 2 : 3)
+            : (singular ? (nominative ? 0 : 1) : (few ? 2 : 3))];
+    final replacement = unit == unit.toUpperCase()
+        ? corrected.toUpperCase()
+        : unit[0] == unit[0].toUpperCase()
+        ? '${corrected[0].toUpperCase()}${corrected.substring(1)}'
+        : corrected;
+    return '${m[1]}${m[2]}${m[3]}$digits${m[5]}$replacement';
+  });
+
+  final out = StringBuffer();
+  var start = 0;
+  for (final m in protected.allMatches(text)) {
+    out.write(repair(text.substring(start, m.start)));
+    out.write(m[0]!);
+    start = m.end;
+  }
+  out.write(repair(text.substring(start)));
+  return out.toString();
+}
+
 /// Заменяет архаизмы и канцелярские слова на живые современные синонимы.
 /// Регистр первой буквы сохраняется, слова внутри других слов не трогаются
 /// («колибри» остаётся «колибри»).

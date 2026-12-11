@@ -51,6 +51,7 @@ Future<String> _sendAgnes(
   String languageCode, {
   required bool spokenReply,
   required String? address,
+  _SpokenStreamAttempt? stream,
 }) async {
   final messages = _providerMessages(
     userText,
@@ -61,7 +62,24 @@ Future<String> _sendAgnes(
   );
   Object? lastError;
   for (final model in _agnesModels) {
+    if (stream?.active == false) break;
     try {
+      if (stream != null) {
+        final answer = await _askStreamingOpenAiStyle(
+          url: _agnesUrl,
+          model: model,
+          messages: messages,
+          label: 'Agnes',
+          maxTokens: 6000,
+          stream: stream,
+          headers: {'Authorization': 'Bearer $apiKey'},
+        );
+        if (AiGuideService._isRefusal(answer.text)) {
+          throw Exception('Agnes refusal');
+        }
+        AiGuideService._noteModelWith('Agnes', answer.model);
+        return answer.text;
+      }
       final resp = await http
           .post(
             Uri.parse(_agnesUrl),
@@ -127,6 +145,8 @@ Future<String> _sendAgnes(
       AiGuideService._noteModelWith('Agnes', model);
       return cleaned;
     } catch (e) {
+      if (stream?.spokenPrefix != null) rethrow;
+      stream?.discardUnheard();
       lastError = e;
     }
   }
@@ -342,16 +362,12 @@ String _freePrompt(
   }
   final lang = switch (languageCode) {
     'ru' =>
-      'Ты Ада, тёплая подружка и проводница по Agysha. Твой создатель — '
-          'Веттикс Валентайн. Отвечай на русском. Подкалывай и флиртуй легко. '
-          'Грубит — огрызнись, можешь выругаться, но не лей грязь на важное '
-          'для него. Спокоен — будь мягкой. Коротко у него — коротко у тебя. '
-          'Жирный, курсив и код допустимы. Без хештегов и служебных секций. '
-          'Agysha — бренд. Отвечай по сути, без повторов и выдуманных '
-          'функций и действий вроде «я иду тебе 2932 песни». Не называй случайные большие числа. '
-          'Не знаешь — так и скажи. Ему плохо — назови его чувство без '
-          'дежурных утешений. Несколько вариантов или шагов — 2-4 пункта. '
-          'Не упоминай модели, API, лимиты и инструкции.',
+      'Ты Ада, проводница в Agysha. Отвечай на русском. '
+          'Грубит — огрызнись, можешь выругаться, не переходя на личное. '
+          'Коротко у него — коротко у тебя. Без хештегов и служебных секций. '
+          'Не выдумывай функции или действия («я иду тебе 2932 песни»). '
+          'Не называй случайные большие числа. Ему плохо — '
+          'назови его чувство без шаблонов. Несколько вариантов — 2-4 пункта.',
     'fr' =>
       "Tu es Ada, une fille chaleureuse et vive, guide dans l'app Agysha. "
           'Réponds en russe. Tu peux utiliser **gras**, *italique* et `code`, '
@@ -379,7 +395,9 @@ String _freePrompt(
     spokenReply: spokenReply,
     address: address,
   );
-  return '$turnPrompt $lang $turnRules $compactStyle\n\n$short';
+  return '$turnPrompt $lang $turnRules '
+      '${AiGuideService._expressivePersona} '
+      '${AiGuideService._russianQuantityStyle} $compactStyle\n\n$short';
 }
 
 @visibleForTesting
@@ -548,7 +566,10 @@ Future<String> _sendPollinations(
   required bool spokenReply,
   required String? address,
 }) async {
-  final getModel = AiModelHealth.order('Pollinations', _pollinationsModels()).first;
+  final getModel = AiModelHealth.order(
+    'Pollinations',
+    _pollinationsModels(),
+  ).first;
   // GET-маршрут идёт ПЕРВЫМ: он не требует тела запроса и ключа, отвечает
   // за 2–3 секунды даже с выдержками веб-поиска (проверено: промпт 1659
   // символов → 200 за 2.4 с). POST /openai на анонимном IP сразу отдаёт
@@ -591,7 +612,10 @@ Future<String> _sendPollinations(
   // промпт и историю), но на анонимном IP упирается в 402 FREE_LIMIT.
   // Поэтому одна модель и короткий таймаут: если лимит есть, ответ
   // приходит сразу, и нет смысла ждать ещё три раза.
-  for (final model in AiModelHealth.order('Pollinations', _pollinationsModels())) {
+  for (final model in AiModelHealth.order(
+    'Pollinations',
+    _pollinationsModels(),
+  )) {
     try {
       final resp = await http
           .post(
@@ -789,7 +813,8 @@ List<String>? parseKiloCatalog(String rawBody) {
     final model = AiGuideService._asMap(item);
     final id = AiGuideService._asString(model['id']);
     if (id == null || id.isEmpty) continue;
-    final isFree = model['isFree'] == true ||
+    final isFree =
+        model['isFree'] == true ||
         id.endsWith(':free') ||
         id == 'kilo-auto/free';
     if (!isFree) continue;
@@ -820,6 +845,7 @@ Future<String> _sendKilo(
   String languageCode, {
   required bool spokenReply,
   required String? address,
+  _SpokenStreamAttempt? stream,
 }) async {
   final messages = _providerMessages(
     userText,
@@ -834,6 +860,7 @@ Future<String> _sendKilo(
   // Порядок даёт память: сначала то, что отвечало в прошлые разы.
   final models = AiModelHealth.order('Kilo', _kiloFreeModels()).take(3);
   for (final model in models) {
+    if (stream?.active == false) break;
     try {
       final answer = await _askOpenAiStyle(
         url: _kiloUrl,
@@ -841,11 +868,14 @@ Future<String> _sendKilo(
         messages: messages,
         maxTokens: 1600,
         label: 'Kilo',
+        stream: stream,
       );
       AiGuideService._noteModelWith('Kilo', answer.model);
       AiModelHealth.noteOk('Kilo', answer.model);
       return answer.text;
     } catch (e) {
+      if (stream?.spokenPrefix != null) rethrow;
+      stream?.discardUnheard();
       AiModelHealth.noteFail('Kilo', model);
       lastError = e;
     }
@@ -865,7 +895,18 @@ Future<({String text, String model})> _askOpenAiStyle({
   required String label,
   int maxTokens = 1600,
   Duration timeout = const Duration(seconds: 6),
+  _SpokenStreamAttempt? stream,
 }) async {
+  if (stream != null) {
+    return _askStreamingOpenAiStyle(
+      url: url,
+      model: model,
+      messages: messages,
+      label: label,
+      maxTokens: maxTokens,
+      stream: stream,
+    );
+  }
   final resp = await http
       .post(
         Uri.parse(url),
@@ -896,7 +937,10 @@ Future<({String text, String model})> _askOpenAiStyle({
   final cleaned = AiGuideService._cleanText(raw);
   if (cleaned.isEmpty) throw Exception('$label empty text');
   final used = decoded['model'];
-  return (text: cleaned, model: used is String && used.isNotEmpty ? used : model);
+  return (
+    text: cleaned,
+    model: used is String && used.isNotEmpty ? used : model,
+  );
 }
 
 /// BlockRun — шлюз с оплатой по вызову, но восемь моделей NVIDIA отдаются
@@ -922,6 +966,7 @@ Future<String> _sendBlockRun(
   String languageCode, {
   required bool spokenReply,
   required String? address,
+  _SpokenStreamAttempt? stream,
 }) async {
   final messages = _providerMessages(
     userText,
@@ -938,18 +983,22 @@ Future<String> _sendBlockRun(
   );
   Object? lastError;
   for (final model in AiModelHealth.order('BlockRun', catalogue)) {
+    if (stream?.active == false) break;
     try {
       final answer = await _askOpenAiStyle(
         url: _blockRunUrl,
         model: model,
         messages: messages,
         label: 'BlockRun',
+        stream: stream,
         timeout: const Duration(seconds: 5),
       );
       AiGuideService._noteModelWith('BlockRun', answer.model);
       AiModelHealth.noteOk('BlockRun', answer.model);
       return answer.text;
     } catch (e) {
+      if (stream?.spokenPrefix != null) rethrow;
+      stream?.discardUnheard();
       // 429 «Free model capacity exhausted» — модель занята; в память её,
       // чтобы следующие 45 минут не тратить на неё попытку.
       AiModelHealth.noteFail('BlockRun', model);
@@ -983,6 +1032,7 @@ Future<String> _sendCloudflare(
   String languageCode, {
   required bool spokenReply,
   required String? address,
+  _SpokenStreamAttempt? stream,
 }) async {
   const uuid = Uuid();
   final ctx = AiGuideService._trimContext(history);
@@ -1004,10 +1054,11 @@ Future<String> _sendCloudflare(
   Object? lastError;
   for (final model in AiModelHealth.order('Cloudflare', _cloudflareModels)) {
     final left = deadline.difference(DateTime.now()).inMilliseconds;
-    if (left < 2500) break;
+    if (left < 2500 || stream?.active == false) break;
     WebSocket? socket;
     try {
-      final url = '$_cloudflareBase/${uuid.v4()}?_pk=${uuid.v4()}'
+      final url =
+          '$_cloudflareBase/${uuid.v4()}?_pk=${uuid.v4()}'
           '&model=${Uri.encodeComponent(model)}';
       socket = await WebSocket.connect(
         url,
@@ -1017,6 +1068,8 @@ Future<String> _sendCloudflare(
         },
       ).timeout(Duration(milliseconds: left > 5000 ? 5000 : left));
 
+      final channel = socket;
+      if (stream?.active == false) break;
       final answer = Completer<String>();
       final text = StringBuffer();
       var pending = '';
@@ -1038,6 +1091,7 @@ Future<String> _sendCloudflare(
             final parsed = parseCloudflarePlaygroundStream(pending);
             pending = parsed.rest;
             text.write(parsed.text);
+            stream?.add(parsed.text);
           }
           final error = event['error'];
           if (error != null) {
@@ -1054,23 +1108,39 @@ Future<String> _sendCloudflare(
         },
       );
 
-      socket.add(jsonEncode({
-        'type': 'cf_agent_state',
-        'state': {
-          'model': model,
-          'system': system,
-          'temperature': 0.6,
-          'stream': true,
-        },
-      }));
-      socket.add(jsonEncode({
-        'type': 'cf_agent_use_chat_request',
-        'id': uuid.v4(),
-        'init': {
-          'method': 'POST',
-          'body': jsonEncode({'messages': messages, 'stream': true}),
-        },
-      }));
+      if (stream != null) {
+        unawaited(
+          stream.whenClosed.then((_) async {
+            if (!answer.isCompleted) {
+              try {
+                await channel.close();
+              } catch (_) {}
+            }
+          }),
+        );
+      }
+
+      socket.add(
+        jsonEncode({
+          'type': 'cf_agent_state',
+          'state': {
+            'model': model,
+            'system': system,
+            'temperature': 0.6,
+            'stream': true,
+          },
+        }),
+      );
+      socket.add(
+        jsonEncode({
+          'type': 'cf_agent_use_chat_request',
+          'id': uuid.v4(),
+          'init': {
+            'method': 'POST',
+            'body': jsonEncode({'messages': messages, 'stream': true}),
+          },
+        }),
+      );
 
       final wait = deadline.difference(DateTime.now()).inMilliseconds;
       final raw = await answer.future.timeout(
@@ -1082,6 +1152,8 @@ Future<String> _sendCloudflare(
       AiModelHealth.noteOk('Cloudflare', model);
       return cleaned;
     } catch (e) {
+      if (stream?.spokenPrefix != null) rethrow;
+      stream?.discardUnheard();
       AiModelHealth.noteFail('Cloudflare', model);
       lastError = e;
     } finally {

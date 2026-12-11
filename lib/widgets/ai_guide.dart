@@ -37,6 +37,7 @@ import 'ada_call_overlay.dart';
 import 'ada_message_meta.dart';
 import '../services/ada_transcript_format.dart';
 import '../services/ada_voice_service.dart';
+import '../services/ada_live_reply.dart';
 import '../utils/snackbar.dart';
 import '../utils/context_menu.dart';
 import '../utils/markdown_text.dart';
@@ -828,6 +829,7 @@ class _SuspendedAdaCall {
     required this.pending,
     required this.pendingText,
     required this.pendingGeneration,
+    required this.liveReply,
   });
 
   final AdaCallUiState ui;
@@ -840,6 +842,7 @@ class _SuspendedAdaCall {
   final Future<String>? pending;
   final String? pendingText;
   final int? pendingGeneration;
+  final AdaLiveReply? liveReply;
 }
 
 _SuspendedAdaCall? _suspendedAdaCall;
@@ -894,12 +897,20 @@ class _AiChatBodyState extends State<_AiChatBody>
   int _callSession = 0;
   int _callListenAttempt = 0;
   bool _callAwaitingTts = false;
+  final _callQueuedSpeech = <String>[];
+  AdaLiveReply? _callLiveReply;
+  bool _callPreferFullAnswer = false;
+  bool _callHadStreamedAudio = false;
+  int _callSpeechSerial = 0;
   String? _callRetryText;
   bool _callSuspended = false;
   bool _callAcceptsRecognizerEvents = false;
   bool _callInterrupting = false;
   bool _callRouteVisible = true;
   bool _callAppVisible = true;
+  bool _callAppDetached = false;
+  bool _callBackgroundReady = false;
+  bool _callHeardSpeech = false;
   String? _callSuspendedError;
   String? _callDeferredAnswer;
   Future<String>? _callPendingAnswer;
@@ -1211,14 +1222,17 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Inactive also covers the microphone permission prompt: it must
-    // not cancel the pending permission result. Hidden/paused stop audio.
+    // Inactive also covers the mic permission prompt. Once Android has
+    // promoted the call service, Home no longer suspends the microphone.
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _callAppVisible = false;
+      _callAppDetached = state == AppLifecycleState.detached;
+      if (_callAppDetached && _callActive) _stopCallBackground();
       _syncCallAvailability();
     } else if (state == AppLifecycleState.resumed) {
+      _callAppDetached = false;
       _callAppVisible = true;
       _syncCallAvailability();
       _refreshScreenPerm();
@@ -1409,6 +1423,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _voiceSub?.cancel();
     aiLockScreenVisible.removeListener(_syncCallAvailability);
     _stashSuspendedCall();
+    if (_callActive) _stopCallBackground();
     _callUi.dispose();
     _clearCtrl.dispose();
     _dotsWatch?.cancel();
@@ -2024,6 +2039,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       setState(() => _preparingSend = false);
       return;
     }
+    final priorMessages = keepUserBubble && _messages.isNotEmpty
+        ? _messages.take(_messages.length - 1).toList()
+        : List<AiMessage>.of(_messages);
     final streakMessage = hotLine;
     final collapseAfterSend = !keepUserBubble && text == null;
     if (collapseAfterSend) _inputFocus.unfocus();
@@ -2064,7 +2082,8 @@ class _AiChatBodyState extends State<_AiChatBody>
           : null;
       final answer = await AiGuideService.send(
         userText: message,
-        history: _messages.take(_messages.length - 1).toList(),
+        history: priorMessages,
+        shareConversation: true,
         languageCode: _lang,
         useWebSearch: _webSearch,
         screenContext: screenCtx,
@@ -2146,7 +2165,10 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _syncCallAvailability() {
     if (!_callActive) return;
-    if (!_callAppVisible || !_callRouteVisible || aiLockScreenVisible.value) {
+    if (_callAppDetached ||
+        (!_callAppVisible && !_callBackgroundReady) ||
+        !_callRouteVisible ||
+        aiLockScreenVisible.value) {
       _suspendCall();
       return;
     }
@@ -2174,6 +2196,11 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!_callMuted) _restartListeningSoon();
   }
 
+  void _stopCallBackground() {
+    _callBackgroundReady = false;
+    unawaited(AdaVoiceService.instance.endBackgroundCall());
+  }
+
   void _suspendCall() {
     if (!_callActive || _callSuspended) return;
     _callSuspended = true;
@@ -2189,8 +2216,8 @@ class _AiChatBodyState extends State<_AiChatBody>
       final answer = _callUi.value.lastAnswer;
       if (answer.isNotEmpty) _callDeferredAnswer = answer;
     }
-    _callAwaitingTts = false;
-    _callInterrupting = false;
+    _clearCallReplyAudio();
+    _callPreferFullAnswer = true;
     final error = _callUi.value.error;
     if (error.isNotEmpty) _callSuspendedError = error;
     final voice = AdaVoiceService.instance;
@@ -2222,6 +2249,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       pending: _callPendingAnswer,
       pendingText: _callPendingText,
       pendingGeneration: _callPendingGeneration,
+      liveReply: _callLiveReply,
     );
     _suspendedAdaCall = snapshot;
     _suspendedAdaExpiry?.cancel();
@@ -2230,6 +2258,7 @@ class _AiChatBodyState extends State<_AiChatBody>
           DateTime.now().difference(snapshot.ui.startedAt!),
       () {
         if (identical(_suspendedAdaCall, snapshot)) {
+          snapshot.liveReply?.cancel();
           _suspendedAdaCall = null;
           _suspendedAdaExpiry = null;
         }
@@ -2259,9 +2288,13 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (pending != null && session.pendingGeneration == adaChatGeneration) {
       _busy = true;
       _callPendingAnswer = pending;
+      _callLiveReply = session.liveReply;
+      _callPreferFullAnswer = true;
       _callPendingText = session.pendingText;
       _callPendingGeneration = session.pendingGeneration;
       unawaited(_resolveCallTurn(pending, _callSession, adaChatGeneration));
+    } else {
+      session.liveReply?.cancel();
     }
   }
 
@@ -2281,19 +2314,53 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _sendCallTurn(String raw, {required bool keepUserBubble}) {
     final message = raw.trim();
     if (!_callActive || _callSuspended || message.isEmpty || _busy) return;
+    AiMessage? userRow;
     if (!keepUserBubble) {
       final row = AiMessage(isUser: true, text: message, ts: _nextTs());
+      userRow = row;
       _callReplies.add(row);
       unawaited(AdaCallHistory.append(row));
+    } else {
+      final last = _callReplies.lastOrNull;
+      if (last != null && last.isUser && last.text == message) userRow = last;
     }
     final now = DateTime.now();
     final history = _callReplies
-        .take(_callReplies.length - 1)
-        .where((m) => AdaCallHistory.visible(m, now))
+        .where((m) => !identical(m, userRow) && AdaCallHistory.visible(m, now))
         .toList();
     final lang = _callLanguage;
     final useWebSearch = _webSearch;
     final screenAware = _screenAware;
+    final session = _callSession;
+    final generation = adaChatGeneration;
+    _callPreferFullAnswer = _callMuted;
+    _callHadStreamedAudio = false;
+    late final AdaLiveReply liveReply;
+    liveReply = AdaLiveReply((chunk) {
+      if (!mounted ||
+          !_callActive ||
+          session != _callSession ||
+          generation != adaChatGeneration ||
+          _callSuspended ||
+          _callPreferFullAnswer ||
+          !identical(liveReply, _callLiveReply)) {
+        return false;
+      }
+      if (_callMuted && !_callHadStreamedAudio) {
+        _callPreferFullAnswer = true;
+        return false;
+      }
+      final previous = _callHadStreamedAudio ? _callUi.value.lastAnswer : '';
+      _callHadStreamedAudio = true;
+      _callUi.value = _callUi.value.copyWith(
+        lastAnswer: previous.isEmpty ? chunk : '$previous $chunk',
+        error: '',
+      );
+      _callQueuedSpeech.add(chunk);
+      _playNextCallChunk();
+      return true;
+    });
+    _callLiveReply = liveReply;
     Future<String> request() async {
       final screenCtx = screenAware
           ? await ScreenReaderService.snapshot().timeout(
@@ -2309,6 +2376,9 @@ class _AiChatBodyState extends State<_AiChatBody>
         screenContext: screenCtx,
         screenAware: screenAware,
         spokenReply: true,
+        shareConversation: true,
+        beforeCallTurn: userRow?.ts,
+        liveReply: liveReply,
       );
     }
 
@@ -2317,8 +2387,8 @@ class _AiChatBodyState extends State<_AiChatBody>
     final pending = request();
     _callPendingAnswer = pending;
     _callPendingText = message;
-    _callPendingGeneration = adaChatGeneration;
-    unawaited(_resolveCallTurn(pending, _callSession, adaChatGeneration));
+    _callPendingGeneration = generation;
+    unawaited(_resolveCallTurn(pending, session, generation));
   }
 
   Future<void> _resolveCallTurn(
@@ -2348,7 +2418,13 @@ class _AiChatBodyState extends State<_AiChatBody>
       final row = AiMessage(isUser: false, text: answer, ts: _nextTs());
       _callReplies.add(row);
       unawaited(AdaCallHistory.append(row));
-      _handleCallAnswer(answer);
+      if (!_callHadStreamedAudio || _callPreferFullAnswer) {
+        _handleCallAnswer(answer);
+      } else {
+        _callUi.value = _callUi.value.copyWith(lastAnswer: answer);
+      }
+    } on AdaLiveReplyCancelled {
+      // The user interrupted. Do not recover with a second provider or error.
     } catch (error) {
       if (!belongs()) return;
       if (generation != adaChatGeneration) {
@@ -2360,9 +2436,18 @@ class _AiChatBodyState extends State<_AiChatBody>
     } finally {
       if (belongs()) {
         _callPendingAnswer = null;
+        _callLiveReply = null;
         _callPendingText = null;
         _callPendingGeneration = null;
         setState(() => _busy = false);
+        if (!_callSuspended &&
+            !_callMuted &&
+            !_callAwaitingTts &&
+            !_callInterrupting &&
+            (_callHadStreamedAudio ||
+                _callUi.value.status == AdaCallStatus.thinking)) {
+          _playNextCallChunk();
+        }
       }
     }
   }
@@ -2433,10 +2518,14 @@ class _AiChatBodyState extends State<_AiChatBody>
       unawaited(_saveHistory());
     }
     _callActive = false;
+    _stopCallBackground();
     _callSuspended = false;
     _callSuspendedError = null;
     _callDeferredAnswer = null;
     if (_callPendingAnswer != null) _busy = false;
+    _callLiveReply?.cancel();
+    _callLiveReply = null;
+    _clearCallReplyAudio();
     _callPendingAnswer = null;
     _callPendingText = null;
     _callPendingGeneration = null;
@@ -2510,6 +2599,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callRestartTimer?.cancel();
     final attempt = ++_callListenAttempt;
     _callAcceptsRecognizerEvents = true;
+    _callHeardSpeech = false;
     AdaVoiceService.instance.level.value = 0;
     final ok = await AdaVoiceService.instance.start(
       languageCode: _callLanguage,
@@ -2534,12 +2624,14 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
   }
 
-  void _restartListeningSoon() {
+  void _restartListeningSoon({
+    Duration delay = const Duration(milliseconds: 260),
+  }) {
     _callRestartTimer?.cancel();
     if (!_callActive || _callSuspended || _callMuted || _callAwaitingTts) {
       return;
     }
-    _callRestartTimer = Timer(const Duration(milliseconds: 260), () {
+    _callRestartTimer = Timer(delay, () {
       if (!_callActive || _callSuspended || _callMuted || _callAwaitingTts) {
         return;
       }
@@ -2555,16 +2647,27 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   void _onSpeechEvent(AdaSpeechEvent event) {
-    if (!_callActive || _callSuspended) return;
+    if (!_callActive) return;
+    if (event.type == AdaSpeechEventType.backgroundHangUp) {
+      _endCall();
+      return;
+    }
+    if (event.type == AdaSpeechEventType.backgroundReady ||
+        event.type == AdaSpeechEventType.backgroundLost) {
+      _callBackgroundReady = event.type == AdaSpeechEventType.backgroundReady;
+      _syncCallAvailability();
+      return;
+    }
+    if (_callSuspended) return;
     if (event.type == AdaSpeechEventType.ttsStarted) {
-      if (_callAwaitingTts && !_callMuted) {
+      if (_callAwaitingTts && !_callInterrupting && !_callMuted) {
         _setCallStatus(AdaCallStatus.speaking);
       }
       return;
     }
     if (event.type == AdaSpeechEventType.ttsDone ||
         event.type == AdaSpeechEventType.ttsError) {
-      _finishCallSpeech();
+      if (!_callInterrupting) _completeCallSpeechChunk();
       return;
     }
     // Запоздалые события распознавателя не должны перебить ответ Ады
@@ -2578,9 +2681,11 @@ class _AiChatBodyState extends State<_AiChatBody>
       case AdaSpeechEventType.ready:
         _setCallStatus(AdaCallStatus.listening);
       case AdaSpeechEventType.speaking:
+        _callHeardSpeech = true;
         _callErrorStreak = 0;
         _setCallStatus(AdaCallStatus.listening);
       case AdaSpeechEventType.partial:
+        if (event.text.trim().isNotEmpty) _callHeardSpeech = true;
         _callErrorStreak = 0;
         if (_callUi.value.partial == event.text &&
             _callUi.value.status == AdaCallStatus.listening) {
@@ -2602,6 +2707,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       case AdaSpeechEventType.ttsStarted:
       case AdaSpeechEventType.ttsDone:
       case AdaSpeechEventType.ttsError:
+      case AdaSpeechEventType.backgroundReady:
+      case AdaSpeechEventType.backgroundLost:
+      case AdaSpeechEventType.backgroundHangUp:
         break;
     }
   }
@@ -2626,9 +2734,17 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _onSpeechError(int code) {
     if (!_callActive || _callMuted) return;
-    // 6 — таймаут тишины, 7 — не расслышала, 5 — клиент, 8 — занято:
-    // это не повод показывать ошибку, просто слушаем снова.
-    if (code == 5 || code == 6 || code == 7 || code == 8) {
+    // Several OEM recognizers close an otherwise healthy session on silence.
+    // Wait a beat before reopening (some engines beep at every start), and
+    // reserve the failure streak for real speech errors / busy clients.
+    if (code == 6 || (code == 7 && !_callHeardSpeech)) {
+      _callErrorStreak = 0;
+      _callAcceptsRecognizerEvents = false;
+      AdaVoiceService.instance.level.value = 0;
+      _restartListeningSoon(delay: const Duration(milliseconds: 350));
+      return;
+    }
+    if (code == 5 || code == 7 || code == 8) {
       _callErrorStreak++;
       if (_callErrorStreak >= 3) {
         _setCallError(
@@ -2679,53 +2795,104 @@ class _AiChatBodyState extends State<_AiChatBody>
       );
       return;
     }
-    _callAwaitingTts = true;
     _callUi.value = _callUi.value.copyWith(
       status: AdaCallStatus.thinking,
       partial: '',
       lastAnswer: answer,
       error: '',
     );
-    unawaited(_speakCallAnswer(answer, _callSession));
+    _callQueuedSpeech.add(answer);
+    _playNextCallChunk();
   }
 
-  Future<void> _speakCallAnswer(String text, int session) async {
+  void _playNextCallChunk() {
+    if (!_callActive ||
+        _callSuspended ||
+        _callAwaitingTts ||
+        _callInterrupting) {
+      return;
+    }
+    if (_callQueuedSpeech.isEmpty) {
+      // A late second sentence is still part of the same spoken turn.
+      // Keep listening off so Ada never hears and submits her own answer.
+      if (_callPendingAnswer == null) {
+        _finishCallSpeech();
+      }
+      return;
+    }
+    _callAwaitingTts = true;
+    final chunk = _callQueuedSpeech.removeAt(0);
+    unawaited(_speakCallAnswer(chunk, _callSession, ++_callSpeechSerial));
+  }
+
+  Future<void> _speakCallAnswer(String text, int session, int serial) async {
+    bool belongs() =>
+        _callActive &&
+        session == _callSession &&
+        serial == _callSpeechSerial &&
+        _callAwaitingTts &&
+        !_callInterrupting;
     _callTtsGuard?.cancel();
     final ms = (text.length * 90 + 6000).clamp(8000, 180000).toInt();
     _callTtsGuard = Timer(Duration(milliseconds: ms), () async {
-      if (session != _callSession || !_callAwaitingTts) return;
+      if (!belongs()) return;
       await AdaVoiceService.instance.stopSpeaking().timeout(
         const Duration(seconds: 1),
         onTimeout: () {},
       );
-      if (session == _callSession) _finishCallSpeech();
+      if (belongs()) _completeCallSpeechChunk();
     });
     final ok = await AdaVoiceService.instance.speak(
       text,
       languageCode: _callLanguage,
       rate: _callSpeechRate,
     );
-    if (_callActive && session == _callSession && !ok) _finishCallSpeech();
+    if (belongs() && !ok) _completeCallSpeechChunk();
   }
 
   Future<void> _interruptCallSpeech() async {
-    if (!_callActive || !_callAwaitingTts || _callMuted) return;
+    if (!_callActive ||
+        _callSuspended ||
+        _callMuted ||
+        _callInterrupting ||
+        (!_callAwaitingTts && !_callHadStreamedAudio)) {
+      return;
+    }
     final session = _callSession;
     _callInterrupting = true;
+    _callLiveReply?.cancel();
+    _callQueuedSpeech.clear();
     _callTtsGuard?.cancel();
     await AdaVoiceService.instance
         .stopSpeaking(gentle: true)
         .timeout(const Duration(seconds: 1), onTimeout: () {});
-    if (!mounted || !_callActive || session != _callSession) return;
+    if (!mounted || !_callActive || session != _callSession || _callSuspended) {
+      return;
+    }
+    _clearCallReplyAudio();
     _finishCallSpeech();
   }
 
-  void _finishCallSpeech() {
-    if (!_callActive || !_callAwaitingTts) return;
+  void _clearCallReplyAudio() {
     _callAwaitingTts = false;
     _callInterrupting = false;
+    _callHadStreamedAudio = false;
+    _callQueuedSpeech.clear();
+    _callSpeechSerial++;
+  }
+
+  void _completeCallSpeechChunk() {
+    if (!_callActive || !_callAwaitingTts) return;
+    _callAwaitingTts = false;
+    _callSpeechSerial++;
     _callTtsGuard?.cancel();
     _callTtsGuard = null;
+    _playNextCallChunk();
+  }
+
+  void _finishCallSpeech() {
+    if (!_callActive || _callSuspended) return;
+    _callHadStreamedAudio = false;
     if (_callMuted) {
       _setCallStatus(AdaCallStatus.muted);
     } else {
