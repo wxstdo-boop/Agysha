@@ -106,8 +106,8 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                         }
                     }
                     val audio = checkNotNull(pcm)
-                    // Preserve Voice A's native tone; no EQ or pitch post-processing.
-                    check(stillCurrent())
+                    AdaNeuralTone.apply(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
+                    AdaNeuralTone.raisePlaybackLevel(audio, ::stillCurrent)
                     TinyVocaVoice.writeWave(out, audio)
                     AdaVoiceOutcome.DONE
                 }

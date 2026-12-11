@@ -2,7 +2,7 @@ package com.wetcorp.agysha.voice
 
 import java.util.Locale
 
-/** Conservative front-end normalizer: pronounce time and the app name; reject unknown constructs. */
+/** Conservative local normalizer: known durations, clocks and app vocabulary only. */
 internal object AdaVoiceText {
     private val callStress = buildMap {
         val markedNouns = listOf(
@@ -41,11 +41,102 @@ internal object AdaVoiceText {
         else if (value % 10 == 0) tens[value / 10]
         else "${tens[value / 10]} ${words[value % 10]}"
 
+    private enum class DurationCase { NOMINATIVE, ACCUSATIVE, GENITIVE }
+
+    private data class DurationUnit(
+        val nominative: String,
+        val paucal: String,
+        val plural: String,
+        val feminineAccusative: String? = null,
+        val genitiveSingular: String = paucal,
+    ) {
+        fun agrees(value: Int, form: String, case: DurationCase): Boolean {
+            val ending = if (value % 100 in 11..14) 0 else value % 10
+            val wanted = when {
+                ending == 1 && case == DurationCase.GENITIVE -> genitiveSingular
+                ending == 1 && case == DurationCase.ACCUSATIVE ->
+                    feminineAccusative ?: nominative
+                ending == 1 -> nominative
+                ending in 2..4 && case != DurationCase.GENITIVE -> paucal
+                else -> plural
+            }
+            return form == wanted
+        }
+    }
+
+    private val durationUnits = listOf(
+        DurationUnit("секунда", "секунды", "секунд", "секунду"),
+        DurationUnit("минута", "минуты", "минут", "минуту"),
+        DurationUnit("неделя", "недели", "недель", "неделю"),
+        DurationUnit("час", "часа", "часов"),
+        DurationUnit("день", "дня", "дней"),
+        DurationUnit("месяц", "месяца", "месяцев"),
+    )
+    private val unitForms = durationUnits.flatMap {
+        listOfNotNull(it.nominative, it.paucal, it.plural, it.feminineAccusative)
+    }.distinct().sortedByDescending { it.length }.joinToString("|")
+    private val duration = Regex(
+        """(?<![\p{L}\p{N}.,/:+−–-])([0-9]{1,2})[ \u00A0\u202F]+($unitForms)(?![\p{L}\p{N}]|[.-][0-9])""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val durationCases = listOf(
+        DurationCase.GENITIVE to Regex(
+            """(?<![\p{L}])(?:в течение|в пределах|после|до|около|больше|меньше|не более|не менее)[ \u00A0\u202F]+$""",
+            RegexOption.IGNORE_CASE,
+        ),
+        DurationCase.ACCUSATIVE to Regex(
+            """(?<![\p{L}])(?:через|за)[ \u00A0\u202F]+$""",
+            RegexOption.IGNORE_CASE,
+        ),
+        DurationCase.NOMINATIVE to Regex(
+            """(?<![\p{L}])(?:остал(?:ся|ась|ось|ись)|прош(?:ёл|ел|ла|ло|ли)|понадоб(?:ится|ятся)|потребу(?:ется|ются))[ \u00A0\u202F]+$""",
+            RegexOption.IGNORE_CASE,
+        ),
+    )
+    private val genitiveWords = listOf(
+        "нуля", "одного", "двух", "трёх", "четырёх", "пяти", "шести", "семи", "восьми", "девяти",
+        "десяти", "одиннадцати", "двенадцати", "тринадцати", "четырнадцати", "пятнадцати",
+        "шестнадцати", "семнадцати", "восемнадцати", "девятнадцати",
+    )
+    private val genitiveTens = listOf("", "", "двадцати", "тридцати", "сорока", "пятидесяти")
+
+    private fun durationNumber(value: Int, unit: DurationUnit, case: DurationCase): String {
+        if (case == DurationCase.GENITIVE) {
+            val final = value % 10
+            val feminineOne = unit.feminineAccusative != null && final == 1
+            if (value < 20) return if (value == 1 && feminineOne) "одной" else genitiveWords[value]
+            val stem = genitiveTens[value / 10]
+            return if (final == 0) stem
+            else "$stem ${if (feminineOne) "одной" else genitiveWords[final]}"
+        }
+
+        if (unit.feminineAccusative == null || value in 11..19 || value % 10 !in 1..2) {
+            return cardinal(value)
+        }
+        val tail = if (value % 10 == 2) "две"
+        else if (case == DurationCase.ACCUSATIVE) "одну" else "одна"
+        return if (value < 20) tail else "${tens[value / 10]} $tail"
+    }
+
+    private fun normalizeDurations(text: String): String = duration.replace(text) { match ->
+        val number = match.groupValues[1]
+        val value = number.toIntOrNull() ?: return@replace match.value
+        if (value !in 0..59 || (number.length > 1 && number.startsWith('0'))) return@replace match.value
+        val before = text.substring(0, match.range.first)
+        val case = durationCases.firstOrNull { (_, marker) -> marker.containsMatchIn(before) }?.first
+            ?: return@replace match.value
+        val originalUnit = match.groupValues[2]
+        val unit = durationUnits.firstOrNull {
+            it.agrees(value, originalUnit.lowercase(Locale.ROOT), case)
+        } ?: return@replace match.value
+        "${durationNumber(value, unit, case)} $originalUnit"
+    }
+
     fun normalize(input: String): String {
         // Bound scans before touching complex regexes; the caller will fall back safely.
         require(input.length in 1..1600)
         val text = appName.replace(input, "Аг+уша")
-        return clock.replace(text) { match ->
+        val withClock = clock.replace(text) { match ->
             val hour = match.groupValues[1].toInt()
             val minute = match.groupValues[2].toInt()
             val before = text.substring(0, match.range.first)
@@ -68,5 +159,6 @@ internal object AdaVoiceText {
                 else -> "$hourText ${cardinal(minute)}"
             }
         }
+        return normalizeDurations(withClock)
     }
 }

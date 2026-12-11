@@ -32,9 +32,12 @@ the built-in media speaker when available, leaves an already selected
 external communication device alone, and releases its route on hang-up.
 It does not change the audio attributes of music or alarms.
 
-Voice A keeps its female model preset and native synthesis settings,
-without pitch, pace or EQ styling (as in 1.6.510). Common call words
-(звоно́к, звонка́, позвони́ть) use explicit stress. If a valid installed
+Voice A keeps its female model preset. The offline synthesizer uses slightly
+different pace, pauses and pitch movement for questions, upbeat reactions
+and softer replies. Tonal balance keeps the same speaker. Voice A playback has up to 3 dB of
+headroom-aware lift per clip, without changing Android or music volume. Common call words
+(звоно́к, звонка́, позвони́ть) use explicit stress. Simple Russian
+durations such as “через 2 минуты” stay on Voice A rather than switching engines. If a valid installed
 pack starts slowly or fails temporarily, it retries within the same turn
 rather than restating the reply with a different voice. Unsupported input
 and a missing or invalid pack still use the ordinary offline fallback. This does not
