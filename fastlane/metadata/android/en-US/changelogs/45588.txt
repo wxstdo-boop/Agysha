@@ -1,0 +1,4 @@
+- ✨ Preserve Voice A expression
+- ✨ Boost quiet playback and avoid common TTS switches
+- ✨ Restore the natural Voice A synthesis defaults
+- ✨ Добавить инициативные реплики и тихие реакции Ады
