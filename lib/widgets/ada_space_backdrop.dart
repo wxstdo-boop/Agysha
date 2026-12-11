@@ -76,6 +76,33 @@ class _AdaConstellationPainter extends CustomPainter {
   final ColorScheme colors;
   final bool dark;
   final Animation<double> reveal;
+
+  // Theme and local unit-space shaders stay unchanged across reveal frames.
+  late final Color _tint = Color.lerp(colors.primary, colors.tertiary, .48)!;
+  late final Color _hot = Color.lerp(_tint, Colors.white, dark ? .51 : .14)!;
+  late final Color _core = Color.lerp(
+    colors.shadow,
+    colors.surfaceContainerLowest,
+    dark ? .09 : .16,
+  )!;
+  late final Shader _holeHalo = RadialGradient(
+    colors: [
+      _tint.withValues(alpha: 0),
+      _tint.withValues(alpha: dark ? .20 : .15),
+      _tint.withValues(alpha: 0),
+    ],
+    stops: const [.42, .63, 1],
+  ).createShader(const Rect.fromLTRB(-1.7, -1.7, 1.7, 1.7));
+  late final Shader _holeRim = LinearGradient(
+    colors: [
+      _tint.withValues(alpha: 0),
+      _hot.withValues(alpha: dark ? .77 : .65),
+      _tint.withValues(alpha: dark ? .32 : .26),
+      _tint.withValues(alpha: 0),
+    ],
+    stops: const [0, .28, .70, 1],
+  ).createShader(const Rect.fromLTRB(-1.72, -1.1, 1.65, 1.1));
+
   static const _nodes = <Offset>[
     Offset(.08, .27),
     Offset(.29, .20),
@@ -136,12 +163,12 @@ class _AdaConstellationPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     final t = reveal.value;
-    final color = Color.lerp(colors.primary, colors.tertiary, .48)!;
+    final color = _tint;
     final light = Color.lerp(colors.onSurface, color, .36)!;
-    final paint = Paint();
+    final paint = Paint()..strokeWidth = 1;
 
     // Two distant galaxy spirals and one small black-hole accretion ring.
-    // Thin paths, no full-screen blur, shaders, layers, or per-frame random.
+    // Thin paths, no full-screen effects, layers, or per-frame random.
     final depth = size.shortestSide;
     _galaxy(
       canvas,
@@ -157,32 +184,6 @@ class _AdaConstellationPainter extends CustomPainter {
       .45,
       color,
     );
-    final hole = _point(const Offset(.79, .19), size);
-    canvas.save();
-    canvas.translate(hole.dx, hole.dy);
-    canvas.rotate(-.43);
-    final radius = depth * .048;
-    paint.color = Color.lerp(
-      colors.surface,
-      colors.shadow,
-      .16,
-    )!.withValues(alpha: .50);
-    canvas.drawCircle(Offset.zero, radius * .78, paint);
-    paint
-      ..color = color.withValues(alpha: dark ? .22 : .17)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset.zero,
-        width: radius * 2.95,
-        height: radius * .95,
-      ),
-      paint,
-    );
-    canvas.restore();
-    paint.style = PaintingStyle.fill;
-
     for (var i = 0; i < _stars.length; i++) {
       final point = _point(_stars[i], size);
       final bright = i % 9 == 0;
@@ -222,6 +223,62 @@ class _AdaConstellationPainter extends CustomPainter {
       paint.color = light.withValues(alpha: dark ? .23 : .19);
       canvas.drawCircle(point, i % 3 == 0 ? 1.9 : 1.25, paint);
     }
+    // Draw the event horizon last so the network never crosses its centre.
+    _blackHole(canvas, _point(const Offset(.79, .19), size), depth * .054);
+  }
+
+  // Unit-radius paths are shared across repaints. Unlike a ringed planet,
+  // the far disk is lensed up over the black centre; the front is pulled
+  // under the rim, so no intact ellipse or straight line bisects the core.
+  static final _lensedDisk = Path()
+    ..moveTo(-1.45, .05)
+    ..cubicTo(-1.08, -.04, -.77, -1.05, -.13, -1.11)
+    ..cubicTo(.49, -1.23, .95, -.57, 1.33, -.08);
+  static final _frontDisk = Path()
+    ..moveTo(-1.72, .12)
+    ..cubicTo(-1.32, .03, -1.22, .39, -.78, .67)
+    ..cubicTo(-.34, 1.01, .42, .94, .81, .55)
+    ..cubicTo(1.13, .25, 1.31, .12, 1.65, -.04);
+  static final _innerCrest = Path()
+    ..moveTo(-.89, .6)
+    ..cubicTo(-.57, .81, -.12, .91, .21, .76)
+    ..cubicTo(.43, .69, .62, .60, .75, .45);
+
+  void _blackHole(Canvas canvas, Offset center, double radius) {
+    final paint = Paint();
+
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.rotate(-.43);
+    canvas.scale(radius);
+    paint.shader = _holeHalo;
+    canvas.drawCircle(Offset.zero, 1.7, paint);
+    paint
+      ..shader = null
+      ..color = _core;
+    canvas.drawCircle(Offset.zero, .78, paint);
+
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = .039
+      ..color = _tint.withValues(alpha: dark ? .48 : .45);
+    canvas.drawCircle(Offset.zero, .80, paint);
+    paint
+      ..strokeWidth = .058
+      ..color = _tint.withValues(alpha: dark ? .38 : .32);
+    canvas.drawPath(_lensedDisk, paint);
+
+    paint
+      ..strokeWidth = .076
+      ..shader = _holeRim;
+    canvas.drawPath(_frontDisk, paint);
+    paint
+      ..shader = null
+      ..strokeWidth = .028
+      ..color = _hot.withValues(alpha: dark ? .58 : .43);
+    canvas.drawPath(_innerCrest, paint);
+    canvas.restore();
   }
 
   void _galaxy(
