@@ -48,6 +48,7 @@ import flutter.overlay.window.flutter_overlay_window.OverlayService
 import java.security.MessageDigest
 import java.io.File
 import java.io.FileOutputStream
+import com.wetcorp.agysha.voice.AdaVoiceOutcome
 import com.wetcorp.agysha.voice.AndroidAdaVoice
 
 class MainActivity : AudioServiceActivity() {
@@ -82,6 +83,8 @@ class MainActivity : AudioServiceActivity() {
     private var priorAdaVolumeStream: Int? = null
     private var adaCallActivityVisible = false
     private var speechRecognizer: SpeechRecognizer? = null
+    private var adaContinuousSpeech: AdaContinuousRecognizer? = null
+    private var adaContinuousRejected = false
     private var speechLanguage = "ru-RU"
     private var speechLastLevelAt = 0L
     private var pendingSpeechStart: (() -> Unit)? = null
@@ -533,20 +536,20 @@ class MainActivity : AudioServiceActivity() {
         )
         speech.setMethodCallHandler { call, result ->
             when (call.method) {
-                "available" -> result.success(
-                    SpeechRecognizer.isRecognitionAvailable(this),
-                )
+                "available" -> result.success(speechAvailable())
                 "start" -> startSpeech(
                     call.argument<String>("language") ?: "ru",
                     result,
                 )
                 "stop" -> {
+                    stopContinuousSpeech()
                     speechRecognizer?.stopListening()
                     result.success(null)
                 }
                 "cancel" -> {
                     pendingSpeechStart = null
                     pendingSpeechDenied = null
+                    stopContinuousSpeech()
                     speechRecognizer?.cancel()
                     result.success(null)
                 }
@@ -554,7 +557,18 @@ class MainActivity : AudioServiceActivity() {
                     setAdaCallAudioRoute(call.argument<Boolean>("active") == true)
                     result.success(null)
                 }
+                "setReplyPlayback" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        adaContinuousSpeech?.setPlayback(
+                            call.argument<Boolean>("active") == true,
+                            call.argument<String>("text").orEmpty(),
+                        )
+                    }
+                    result.success(null)
+                }
                 "endBackgroundCall" -> {
+                    stopContinuousSpeech()
+                    adaContinuousRejected = false
                     setAdaCallAudioRoute(false)
                     AdaCallForegroundService.end(applicationContext, adaCallForegroundOwner)
                     result.success(null)
@@ -872,8 +886,12 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private fun speechAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(this) ||
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
+
     private fun startSpeech(language: String, result: MethodChannel.Result) {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        if (!speechAvailable()) {
             result.success(false)
             sendSpeech("error", code = ERROR_UNAVAILABLE)
             return
@@ -926,6 +944,20 @@ class MainActivity : AudioServiceActivity() {
                 },
             )
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !adaContinuousRejected) {
+            val continuous = adaContinuousSpeech ?: AdaContinuousRecognizer(
+                applicationContext,
+                send = { type, text, level -> sendSpeech(type, text = text, level = level) },
+                fallback = {
+                    adaContinuousRejected = true
+                    sendSpeech("continuousLost")
+                },
+                actualPlaybackDevice = { adaPlayback.confirmedOutputType() },
+            ).also { adaContinuousSpeech = it }
+            if (continuous.start(speechLanguage)) return true
+            adaContinuousRejected = true
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) return false
         return try {
             val recognizer = ensureSpeechRecognizer()
             // Не зовём cancel() перед startListening: на части прошивок он
@@ -1028,7 +1060,15 @@ class MainActivity : AudioServiceActivity() {
         runOnUiThread { speechChannel?.invokeMethod("onSpeech", args) }
     }
 
+    private fun stopContinuousSpeech() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            adaContinuousSpeech?.stop()
+            adaContinuousSpeech = null
+        }
+    }
+
     private fun destroySpeech() {
+        stopContinuousSpeech()
         try {
             speechRecognizer?.destroy()
         } catch (_: Throwable) {}
@@ -1142,24 +1182,23 @@ class MainActivity : AudioServiceActivity() {
         if (isRussianTts(language) && adaVoiceA.downloaded) {
             val id = "ada_local_${++nextTtsId}"
             activeTtsId = id
-            var spoke = false
             if (adaVoiceA.speak(
                     text,
                     onStarted = {
-                        if (activeTtsId == id) {
-                            spoke = true
-                            ttsChannel?.invokeMethod("onTtsStarted", null)
-                        }
+                        if (activeTtsId == id) ttsChannel?.invokeMethod("onTtsStarted", null)
                     },
-                    onDone = { ok ->
+                    onDone = { outcome ->
                         if (activeTtsId == id) {
-                            if (ok) completeTts(id, "onTtsDone", null)
-                            else if (spoke) completeTts(id, "onTtsError", null)
-                            else {
-                                // Unsupported text or invalid pack: never send text off-device.
-                                activeTtsId = null
-                                if (!speakSystemTts(text, language)) {
-                                    ttsChannel?.invokeMethod("onTtsError", null)
+                            when (outcome) {
+                                AdaVoiceOutcome.DONE -> completeTts(id, "onTtsDone", null)
+                                AdaVoiceOutcome.UNAVAILABLE -> completeTts(id, "onTtsError", null)
+                                AdaVoiceOutcome.UNSUPPORTED_TEXT, AdaVoiceOutcome.INVALID_PACK -> {
+                                    // Switch only for a demonstrably unusable pack or input.
+                                    // This fallback is still on-device and never replays speech.
+                                    activeTtsId = null
+                                    if (!speakSystemTts(text, language)) {
+                                        ttsChannel?.invokeMethod("onTtsError", null)
+                                    }
                                 }
                             }
                         }
@@ -1167,6 +1206,7 @@ class MainActivity : AudioServiceActivity() {
                 )
             ) return true
             activeTtsId = null
+            return false
         }
         return speakSystemTts(text, language)
     }

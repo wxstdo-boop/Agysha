@@ -901,6 +901,9 @@ class _AiChatBodyState extends State<_AiChatBody>
   AdaLiveReply? _callLiveReply;
   bool _callPreferFullAnswer = false;
   bool _callHadStreamedAudio = false;
+  bool _callContinuousSpeech = false;
+  bool _callVoiceBargeArmed = false;
+  String? _callBargeFinal;
   int _callSpeechSerial = 0;
   String? _callRetryText;
   bool _callSuspended = false;
@@ -2204,6 +2207,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _suspendCall() {
     if (!_callActive || _callSuspended) return;
     _callSuspended = true;
+    _resetCallContinuousSpeech();
     _callAcceptsRecognizerEvents = false;
     _callListenAttempt++;
     _callRestartTimer?.cancel();
@@ -2440,7 +2444,8 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callPendingText = null;
         _callPendingGeneration = null;
         setState(() => _busy = false);
-        if (!_callSuspended &&
+        if (!_trySendCallBargeFinal() &&
+            !_callSuspended &&
             !_callMuted &&
             !_callAwaitingTts &&
             !_callInterrupting &&
@@ -2518,6 +2523,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       unawaited(_saveHistory());
     }
     _callActive = false;
+    _resetCallContinuousSpeech();
     _stopCallBackground();
     _callSuspended = false;
     _callSuspendedError = null;
@@ -2564,9 +2570,10 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (_callMuted) {
       _callAcceptsRecognizerEvents = false;
       _callListenAttempt++;
-      if (_acceptsSpeech(status)) {
+      if (_callContinuousSpeech || _acceptsSpeech(status)) {
         unawaited(AdaVoiceService.instance.cancel());
       }
+      _resetCallContinuousSpeech();
       AdaVoiceService.instance.level.value = 0;
     }
     _callUi.value = _callUi.value.copyWith(
@@ -2659,6 +2666,43 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     if (_callSuspended) return;
+    if (event.type == AdaSpeechEventType.continuousReady) {
+      if (!_callMuted && _callAcceptsRecognizerEvents) {
+        _callContinuousSpeech = true;
+        _callRestartTimer?.cancel();
+      }
+      return;
+    }
+    if (event.type == AdaSpeechEventType.continuousLost) {
+      _callContinuousSpeech = false;
+      _callVoiceBargeArmed = false;
+      if (!_trySendCallBargeFinal() &&
+          !_busy &&
+          !_callAwaitingTts &&
+          !_callInterrupting) {
+        _restartListeningSoon();
+      }
+      return;
+    }
+    if (event.type == AdaSpeechEventType.bargeStarted) {
+      if (_callContinuousSpeech && !_callMuted) {
+        // The last spoken syllable may have just ended. Keep the confirmed
+        // new segment even when there is no longer anything to fade.
+        _callVoiceBargeArmed = true;
+        if (!_callInterrupting && (_callAwaitingTts || _callHadStreamedAudio)) {
+          unawaited(_interruptCallSpeech());
+        }
+      }
+      return;
+    }
+    if (event.type == AdaSpeechEventType.bargeFinal) {
+      if (_callContinuousSpeech && !_callMuted && _callVoiceBargeArmed) {
+        _callVoiceBargeArmed = false;
+        _callBargeFinal = event.text.trim();
+        _trySendCallBargeFinal();
+      }
+      return;
+    }
     if (event.type == AdaSpeechEventType.ttsStarted) {
       if (_callAwaitingTts && !_callInterrupting && !_callMuted) {
         _setCallStatus(AdaCallStatus.speaking);
@@ -2668,6 +2712,23 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (event.type == AdaSpeechEventType.ttsDone ||
         event.type == AdaSpeechEventType.ttsError) {
       if (!_callInterrupting) _completeCallSpeechChunk();
+      return;
+    }
+    if (event.type == AdaSpeechEventType.finalResult &&
+        _callContinuousSpeech &&
+        !_callMuted &&
+        !_callAwaitingTts &&
+        !_callInterrupting &&
+        _callPendingAnswer != null &&
+        (_callUi.value.status == AdaCallStatus.thinking ||
+            _callUi.value.status == AdaCallStatus.speaking)) {
+      final next = formatAdaCallTranscript(event.text, _callLanguage);
+      if (next.isNotEmpty && next != _callUi.value.lastUser) {
+        // The user resumed speaking while the model was still thinking.
+        // Keep the new completed phrase and cancel only the older response.
+        _callBargeFinal = next;
+        _callLiveReply?.cancel();
+      }
       return;
     }
     // Запоздалые события распознавателя не должны перебить ответ Ады
@@ -2699,6 +2760,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         );
       case AdaSpeechEventType.finalResult:
         _callErrorStreak = 0;
+        _callVoiceBargeArmed = false;
         _onCallFinal(event.text);
       case AdaSpeechEventType.end:
         AdaVoiceService.instance.level.value = 0;
@@ -2710,8 +2772,36 @@ class _AiChatBodyState extends State<_AiChatBody>
       case AdaSpeechEventType.backgroundReady:
       case AdaSpeechEventType.backgroundLost:
       case AdaSpeechEventType.backgroundHangUp:
+      case AdaSpeechEventType.continuousReady:
+      case AdaSpeechEventType.continuousLost:
+      case AdaSpeechEventType.bargeStarted:
+      case AdaSpeechEventType.bargeFinal:
         break;
     }
+  }
+
+  void _resetCallContinuousSpeech() {
+    _callContinuousSpeech = false;
+    _callVoiceBargeArmed = false;
+    _callBargeFinal = null;
+  }
+
+  bool _trySendCallBargeFinal() {
+    final text = _callBargeFinal;
+    if (text == null ||
+        text.isEmpty ||
+        !_callActive ||
+        _callSuspended ||
+        _callMuted ||
+        _callInterrupting ||
+        _callAwaitingTts ||
+        _busy) {
+      return false;
+    }
+    _callBargeFinal = null;
+    _callVoiceBargeArmed = false;
+    _onCallFinal(text);
+    return true;
   }
 
   void _onCallFinal(String raw) {
@@ -2813,10 +2903,12 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     if (_callQueuedSpeech.isEmpty) {
-      // A late second sentence is still part of the same spoken turn.
-      // Keep listening off so Ada never hears and submits her own answer.
+      // Resume the same PCM capture in a quiet gap between generated
+      // sentences. Legacy ASR remains stopped until the whole turn ends.
       if (_callPendingAnswer == null) {
         _finishCallSpeech();
+      } else if (_callContinuousSpeech) {
+        unawaited(AdaVoiceService.instance.setReplyPlayback(false));
       }
       return;
     }
@@ -2842,7 +2934,12 @@ class _AiChatBodyState extends State<_AiChatBody>
       );
       if (belongs()) _completeCallSpeechChunk();
     });
-    final ok = await AdaVoiceService.instance.speak(
+    final voice = AdaVoiceService.instance;
+    if (_callContinuousSpeech) {
+      await voice.setReplyPlayback(true, text: text);
+      if (!belongs()) return;
+    }
+    final ok = await voice.speak(
       text,
       languageCode: _callLanguage,
       rate: _callSpeechRate,
@@ -2893,8 +2990,16 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _finishCallSpeech() {
     if (!_callActive || _callSuspended) return;
     _callHadStreamedAudio = false;
+    if (_callContinuousSpeech) {
+      unawaited(AdaVoiceService.instance.setReplyPlayback(false));
+    }
     if (_callMuted) {
       _setCallStatus(AdaCallStatus.muted);
+    } else if (_trySendCallBargeFinal()) {
+      return;
+    } else if (_callContinuousSpeech) {
+      _callAcceptsRecognizerEvents = true;
+      _setCallStatus(AdaCallStatus.listening);
     } else {
       final session = _callSession;
       _callUi.value = _callUi.value.copyWith(

@@ -76,9 +76,12 @@ class AdaCallForegroundService : Service() {
         val openApp = packageManager.getLaunchIntentForPackage(packageName)?.let { intent ->
             PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
         }
+        // A text heart belongs to the call title, not the monochrome status icon
+        // or the persistent notification-channel name.
+        val heart = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "🤍" else "♥️"
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_ada)
-            .setContentTitle(getString(R.string.ada_background_call))
+            .setContentTitle("${getString(R.string.ada_background_call)} $heart")
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentIntent(openApp)

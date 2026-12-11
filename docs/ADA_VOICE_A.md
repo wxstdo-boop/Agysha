@@ -32,6 +32,16 @@ the built-in media speaker when available, leaves an already selected
 external communication device alone, and releases its route on hang-up.
 It does not change the audio attributes of music or alarms.
 
+Voice A keeps its female model preset. The offline synthesizer uses slightly
+different pace, pauses and pitch movement for questions, upbeat reactions
+and softer replies. Tonal balance adds a small amount of body without
+making the voice louder or changing the speaker. Common call words
+(звоно́к, звонка́, позвони́ть) use explicit stress. If a valid installed
+pack starts slowly or fails temporarily, it retries within the same turn
+rather than restating the reply with a different voice. Unsupported input
+and a missing or invalid pack still use the ordinary offline fallback. This does not
+synthesize recorded laughter or read stage directions aloud.
+
 ## Release/device checks
 
 - Install explicitly, disconnect internet, call Ada about a simple subject,

@@ -73,6 +73,10 @@ enum AdaSpeechEventType {
   backgroundReady,
   backgroundLost,
   backgroundHangUp,
+  continuousReady,
+  continuousLost,
+  bargeStarted,
+  bargeFinal,
 }
 
 class AdaSpeechEvent {
@@ -183,6 +187,16 @@ class AdaVoiceService {
     } catch (_) {}
   }
 
+  Future<void> setReplyPlayback(bool active, {String text = ''}) async {
+    if (!supported) return;
+    try {
+      await _speechChannel.invokeMethod<void>('setReplyPlayback', {
+        'active': active,
+        if (text.isNotEmpty) 'text': prepareAdaSpokenText(text),
+      });
+    } catch (_) {}
+  }
+
   Future<void> setCallAudioEngaged(bool active) async {
     if (callAudioEngaged.value == active) return;
     callAudioEngaged.value = active;
@@ -263,6 +277,14 @@ class AdaVoiceService {
         _events.add(const AdaSpeechEvent(AdaSpeechEventType.backgroundLost));
       case 'backgroundHangUp':
         _events.add(const AdaSpeechEvent(AdaSpeechEventType.backgroundHangUp));
+      case 'continuousReady':
+        _events.add(const AdaSpeechEvent(AdaSpeechEventType.continuousReady));
+      case 'continuousLost':
+        _events.add(const AdaSpeechEvent(AdaSpeechEventType.continuousLost));
+      case 'bargeStarted':
+        _events.add(const AdaSpeechEvent(AdaSpeechEventType.bargeStarted));
+      case 'bargeFinal':
+        _events.add(AdaSpeechEvent(AdaSpeechEventType.bargeFinal, text: text));
       case 'ready':
         _events.add(const AdaSpeechEvent(AdaSpeechEventType.ready));
       case 'speaking':
