@@ -136,6 +136,7 @@ void main() {
         if (spoken) {
           expect(prompt, contains('На шутку реагируй живой фразой'));
           expect(prompt, contains('когда тяжело — мягче'));
+          expect(prompt, contains('сама предложи следующий шаг'));
         }
       }
     }

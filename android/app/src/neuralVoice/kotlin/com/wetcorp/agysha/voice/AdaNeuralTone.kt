@@ -35,6 +35,24 @@ internal object AdaNeuralTone {
         check(active())
     }
 
+    /** One gain for the whole clip: raise quiet lines without clipping or changing timbre. */
+    fun raisePlaybackLevel(pcm: ShortArray, active: () -> Boolean) {
+        var peak = 0
+        for (i in pcm.indices) {
+            if (i % 8192 == 0) check(active())
+            peak = maxOf(peak, abs(pcm[i].toInt()))
+        }
+        if (peak == 0) return
+        val scale = minOf(1.4125375, 32_000.0 / peak).coerceAtLeast(1.0)
+        if (scale > 1.0) {
+            for (i in pcm.indices) {
+                if (i % 8192 == 0) check(active())
+                pcm[i] = (pcm[i] * scale).roundToInt().toShort()
+            }
+        }
+        check(active())
+    }
+
     private fun coefficient(hz: Double, sampleRate: Int): Double =
         1.0 - exp(-2.0 * PI * hz / sampleRate)
 }

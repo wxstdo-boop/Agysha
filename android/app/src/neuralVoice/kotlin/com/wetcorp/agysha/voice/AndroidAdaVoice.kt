@@ -107,6 +107,7 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                     }
                     val audio = checkNotNull(pcm)
                     AdaNeuralTone.apply(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
+                    AdaNeuralTone.raisePlaybackLevel(audio, ::stillCurrent)
                     TinyVocaVoice.writeWave(out, audio)
                     AdaVoiceOutcome.DONE
                 }
