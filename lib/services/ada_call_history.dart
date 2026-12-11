@@ -61,6 +61,20 @@ abstract final class AdaCallHistory {
 
   static Future<void> append(AiMessage message) => _update(append: message);
 
+  /// Read for Ada's interactive context only, not for chat history or sync.
+  /// Rows retained until midnight are no longer visible after 24 hours.
+  static Future<List<AiMessage>> recentForConversation() async {
+    final raw = await JsonFile.read(_key);
+    if (raw == null) return const [];
+    final now = DateTime.now();
+    return [
+      for (final item in jsonDecode(raw) as List<dynamic>)
+        if (item is Map<String, dynamic>)
+          if (AiMessage.fromJson(item) case final row when visible(row, now))
+            row,
+    ];
+  }
+
   static Future<void> clear() async {
     await JsonFile.writeReplacing(_key, '[]');
     for (final key in globalPrefs.getKeys()) {

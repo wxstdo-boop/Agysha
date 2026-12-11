@@ -75,6 +75,8 @@ class MainActivity : AudioServiceActivity() {
     private var ttsChannel: MethodChannel? = null
 
     // Голосовой звонок Аде: системный распознаватель речи и TTS.
+    private val adaCallForegroundOwner = Any()
+    private var adaCallActivityVisible = false
     private var speechRecognizer: SpeechRecognizer? = null
     private var speechLanguage = "ru-RU"
     private var speechLastLevelAt = 0L
@@ -167,7 +169,13 @@ class MainActivity : AudioServiceActivity() {
      * висело бы над блокировкой до следующего запуска. Будильник это не
      * задевает: у него свой флаг и своё снятие (см. clearAlarmWakeFlags).
      */
+    override fun onStart() {
+        super.onStart()
+        adaCallActivityVisible = true
+    }
+
     override fun onStop() {
+        adaCallActivityVisible = false
         super.onStop()
         if (!adaOverLock) return
         adaOverLock = false
@@ -538,6 +546,10 @@ class MainActivity : AudioServiceActivity() {
                     speechRecognizer?.cancel()
                     result.success(null)
                 }
+                "endBackgroundCall" -> {
+                    AdaCallForegroundService.end(applicationContext, adaCallForegroundOwner)
+                    result.success(null)
+                }
                 "destroy" -> {
                     destroySpeech()
                     result.success(null)
@@ -578,13 +590,7 @@ class MainActivity : AudioServiceActivity() {
                     if (!adaVoiceA.remove { result.success(it) }) result.success(false)
                 }
                 "stopSpeaking" -> {
-                    if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
-                    pendingTtsText = null
-                    activeTtsId = null
-                    pendingTtsFallback = null
-                    // OEM TTS may throw while shutting down a direct utterance.
-                    // In that case still release our player and settle Dart.
-                    runCatching { tts?.stop() }
+                    resetTtsPlayback()
                     if (call.argument<Boolean>("gentle") == true) {
                         adaPlayback.interrupt { result.success(null) }
                     } else {
@@ -883,6 +889,20 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun startSpeechInternal(): Boolean {
+        if (adaCallActivityVisible) {
+            AdaCallForegroundService.begin(
+                applicationContext,
+                adaCallForegroundOwner,
+                ready = { sendSpeech("backgroundReady") },
+                lost = { sendSpeech("backgroundLost") },
+                hangUp = {
+                    destroySpeech()
+                    resetTtsPlayback()
+                    adaPlayback.clear()
+                    sendSpeech("backgroundHangUp")
+                },
+            )
+        }
         return try {
             val recognizer = ensureSpeechRecognizer()
             // Не зовём cancel() перед startListening: на части прошивок он
@@ -1006,6 +1026,15 @@ class MainActivity : AudioServiceActivity() {
         pendingSpeechStart = null
         pendingSpeechDenied = null
         if (granted) onGranted?.invoke() else onDenied?.invoke()
+    }
+
+    private fun resetTtsPlayback() {
+        if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
+        pendingTtsText = null
+        activeTtsId = null
+        pendingTtsFallback = null
+        // Some system engines throw during shutdown; release our player anyway.
+        runCatching { tts?.stop() }
     }
 
     private fun prepareTts(language: String) {
@@ -2358,6 +2387,10 @@ class MainActivity : AudioServiceActivity() {
             getSharedPreferences(LIFECYCLE_PREFS, Context.MODE_PRIVATE)
                 .edit().putBoolean(TASK_CLOSED_KEY, true).apply()
         }
+        adaCallActivityVisible = false
+        AdaCallForegroundService.end(applicationContext, adaCallForegroundOwner)
+        pendingSpeechStart = null
+        pendingSpeechDenied = null
         destroySpeech()
         ttsReady = false
         try {

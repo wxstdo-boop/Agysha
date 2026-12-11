@@ -290,6 +290,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
     // истории из файла (иначе сообщение могло мигнуть или потеряться).
     final hotLine = await AiGuideService.bumpAdaStreak();
     if (!mounted) return;
+    final priorMessages = List<AiMessage>.of(_messages);
     setState(() {
       _messages.add(
         AiMessage(
@@ -325,7 +326,8 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
       final webSearch = globalPrefs.getBool('ai_web_search') ?? false;
       final answer = await AiGuideService.send(
         userText: message,
-        history: _messages.take(_messages.length - 1).toList(),
+        history: priorMessages,
+        shareConversation: true,
         languageCode: lang,
         useWebSearch: webSearch,
         screenContext: screenAware

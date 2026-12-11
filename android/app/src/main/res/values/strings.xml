@@ -6,4 +6,6 @@
     <string name="shortcut_ada_long">Открыть чат с Адой</string>
     <string name="shortcut_ada_disabled">Чат с Адой недоступен</string>
     <string name="ada_tile_label">Ада</string>
+    <string name="ada_background_call">Звонок с Адой</string>
+    <string name="ada_background_hang_up">Завершить</string>
 </resources>
