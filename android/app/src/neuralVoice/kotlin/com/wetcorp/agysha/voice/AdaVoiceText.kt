@@ -4,12 +4,19 @@ import java.util.Locale
 
 /** Conservative local normalizer: known durations, clocks and app vocabulary only. */
 internal object AdaVoiceText {
-    private val callStress = buildMap {
+    private val commonStress = buildMap {
         val markedNouns = listOf(
             "звон+ок", "звонк+а", "звонк+у", "звонк+ом", "звонк+е",
             "звонк+и", "звонк+ов", "звонк+ам", "звонк+ами", "звонк+ах",
         )
         markedNouns.forEach { put(it.replace("+", ""), it) }
+        listOf(
+            "понял+а", "начал+а", "принял+а", "занял+а", "облегч+ить",
+            "включ+ишь", "включ+ит", "отключ+ишь", "отключ+ит",
+            "крас+ивее", "крас+ивей", "уд+обнее", "быстр+ее",
+            "удар+ение", "удар+ения", "д+икция", "фон+етика",
+            "проговор+ить", "произн+осит", "произн+осишь", "прозвуч+ит",
+        ).forEach { put(it.replace("+", ""), it) }
         val markedVerbEndings = listOf(
             "+ить", "+ю", "+ишь", "+ит", "+им", "+ите", "+ят",
             "+ил", "+ила", "+ило", "+или", "+и",
@@ -23,7 +30,34 @@ internal object AdaVoiceText {
     }
 
     /** App vocabulary with unambiguous stress; keep explicit user accents intact. */
-    fun stressForWord(lowercaseWord: String): String? = callStress[lowercaseWord]
+    fun stressForWord(lowercaseWord: String): String? = commonStress[lowercaseWord]
+
+    /** Only unambiguous local collocations; other homographs keep the lexicon default. */
+    fun contextualStress(word: String, previous: String?, next: String?): String? = when (word) {
+        "замок" -> when (previous) {
+            "дверной", "навесной", "кодовый" -> "зам+ок"
+            "средневековый", "королевский" -> "з+амок"
+            else -> null
+        }
+        "плачу" -> when (next) {
+            "картой", "наличными", "деньгами" -> "плач+у"
+            "навзрыд" -> "пл+ачу"
+            else -> null
+        }
+        "стоит" -> if (next in listOf("денег", "рублей", "евро")) "ст+оит" else null
+        else -> null
+    }
+
+    private val spokenTerms = mapOf(
+        "pin" to "п+ин",
+        "wi-fi" to "вайф+ай",
+        "wi‑fi" to "вайф+ай",
+        "bluetooth" to "блют+уз",
+    )
+    private val spokenTerm = Regex(
+        """(?<![\p{L}\p{N}/._-])(?:PIN(?:[-‑]код(?:ами|ом|ов|ам|ах|а|у|е|ы)?)?|Wi[-‑]Fi|Bluetooth)(?![\p{L}\p{N}/_-])""",
+        RegexOption.IGNORE_CASE,
+    )
 
     private val appName = Regex("""(?<![\p{L}\p{N}])Agysha(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val clock = Regex("""(?<![\p{L}\p{N}:])(\d{1,2}):([0-5]\d)(?![\p{L}\p{N}:])""")
@@ -135,7 +169,11 @@ internal object AdaVoiceText {
     fun normalize(input: String): String {
         // Bound scans before touching complex regexes; the caller will fall back safely.
         require(input.length in 1..1600)
-        val text = appName.replace(input, "Аг+уша")
+        val text = spokenTerm.replace(appName.replace(input, "Аг+уша")) {
+            val term = it.value.lowercase(Locale.ROOT)
+            if (term.startsWith("pin") && term.length > 3) "пин-к+од" + term.drop(7)
+            else spokenTerms.getValue(term)
+        }
         val withClock = clock.replace(text) { match ->
             val hour = match.groupValues[1].toInt()
             val minute = match.groupValues[2].toInt()

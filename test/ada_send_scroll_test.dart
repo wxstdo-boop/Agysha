@@ -109,6 +109,9 @@ void main() {
         expect(positions[i - 1] - positions[i], lessThan(start / 2));
       }
       expect(scroll.offset, closeTo(0, 1));
+      // Await a complete layout after the scroll future; its last frame can
+      // complete before the new row and keyboard enter that frame's tree.
+      await tester.pump();
       expect(find.text(question, findRichText: true), findsOneWidget);
       expect(
         tester
@@ -116,6 +119,12 @@ void main() {
             .open,
         isFalse,
       );
+      // Once the keyboard and new bubble enter the tree, the anchored
+      // bottom must stay put through the whole follow-up animation.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(scroll.offset, closeTo(0, 1));
+      }
       // Let the real file I/O finish before disposing the fake clock.
       for (var i = 0; i < 10; i++) {
         await tester.runAsync(
