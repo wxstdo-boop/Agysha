@@ -38,7 +38,7 @@ internal class TinyVocaRussian private constructor(
         """^(?:(?i:тыс|млн|млрд|руб|коп|долл|ул|пр|пер|наб|пл|обл|кв|стр|рис|см|им|св|др|г|д|п|т|ч|р|в|с|н)|[А-ЯЁ])\.$"""
     )
 
-    /** Same 200ms phrase boundaries as the chosen reference demo for ordinary dialogue. */
+    /** Preserve each phrase and let its punctuation inform the local voice. */
     @Synchronized
     fun plan(text:String):List<TinyVocaVoice.Utterance> {
         val normalized = AdaVoiceText.normalize(text)
@@ -56,6 +56,7 @@ internal class TinyVocaRussian private constructor(
         return sentences.map { sentence ->
             val trimmed=sentence.trimEnd()
             tokenize(if(trimmed.trimEnd('"','\'','»',')').lastOrNull() in ".!?…,;:".toList()) trimmed else "$trimmed.")
+                .copy(prosody = AdaVoiceProsody.forPhrase(trimmed))
         }
     }
 
@@ -144,6 +145,7 @@ internal class TinyVocaRussian private constructor(
 
     private fun fold(text: String) = text.replace("+","").replace('ё','е')
     private fun known(part: String): String? {
+        AdaVoiceText.stressForWord(part)?.let { return it }
         val rows = dictionary[fold(part)].orEmpty()
         if ('ё' in part) {
             val matching = rows.firstOrNull { it.replace("+","") == part }

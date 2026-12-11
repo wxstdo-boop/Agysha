@@ -1,0 +1,446 @@
+package com.wetcorp.agysha
+
+import android.annotation.SuppressLint
+import android.annotation.TargetApi
+import android.content.Context
+import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.ParcelFileDescriptor
+import android.os.Process
+import android.os.SystemClock
+import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * One user-started on-device session fed by an app-owned PCM microphone.
+ * No recording files, global stream muting, or new remote speech provider.
+ * OEMs need not honor segmented/audio-source extras; unsupported sessions
+ * close the microphone and report a terminal event to the existing fallback.
+ */
+@TargetApi(33)
+internal class AdaContinuousRecognizer(
+    private val context: Context,
+    private val send: (type: String, text: String, level: Float) -> Unit,
+    private val fallback: () -> Unit,
+    private val actualPlaybackDevice: () -> Int?,
+) {
+    private val main = Handler(Looper.getMainLooper())
+    private val audio = context.getSystemService(AudioManager::class.java)
+    private var recognizer: SpeechRecognizer? = null
+    private var capture: Capture? = null
+    private var serial = 0
+    private var ready = false
+    private var starting = false
+    private var barging = false
+    private val bargeGate = AdaVoiceBargeGate()
+    @Volatile private var segmented = false
+    @Volatile private var playback = false
+    private var spokenText = ""
+    private var lastSegmentAt = 0L
+    private var lastSegment = ""
+
+    fun start(language: String): Boolean {
+        if (starting || capture != null) {
+            if (ready) send("ready", "", -1f)
+            return true
+        }
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return false
+        val attempt = ++serial
+        starting = true
+        try {
+            val engine = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            recognizer = engine
+            val intent = recognitionIntent(language)
+            main.postDelayed({
+                if (serial == attempt && !ready) fail(attempt)
+            }, 4_000)
+            engine.checkRecognitionSupport(
+                intent,
+                context.mainExecutor,
+                object : RecognitionSupportCallback {
+                    override fun onSupportResult(support: RecognitionSupport) {
+                        if (serial != attempt) return
+                        val installed = support.installedOnDeviceLanguages
+                        val normalized = language.replace('_', '-')
+                        // A bare installed language tag may cover its region.
+                        val matches = installed.any { tag ->
+                            val current = tag.replace('_', '-')
+                            current.equals(normalized, ignoreCase = true) ||
+                                current.equals(normalized.substringBefore('-'), ignoreCase = true)
+                        }
+                        if (!matches) {
+                            fail(attempt)
+                            return
+                        }
+                        openCapture(engine, intent, attempt)
+                    }
+
+                    override fun onError(error: Int) = fail(attempt)
+                },
+            )
+            return true
+        } catch (_: RuntimeException) {
+            stop()
+            return false
+        }
+    }
+
+    fun setPlayback(active: Boolean, text: String) {
+        if (active && !playback) {
+            spokenText = ""
+            capture?.resetEvidence()
+            bargeGate.reset()
+        }
+        if (active && text.isNotBlank()) spokenText = (spokenText + " " + text).takeLast(900)
+        if (!active && playback && !barging) capture?.maskTail()
+        playback = active
+    }
+
+    fun stop() {
+        serial++
+        starting = false
+        ready = false
+        segmented = false
+        barging = false
+        playback = false
+        spokenText = ""
+        lastSegmentAt = 0L
+        lastSegment = ""
+        bargeGate.reset()
+        val engine = recognizer
+        recognizer = null
+        val oldCapture = capture
+        capture = null
+        oldCapture?.close()
+        runCatching { engine?.cancel() }
+        runCatching { engine?.destroy() }
+    }
+
+    @SuppressLint("MissingPermission") // MainActivity grants RECORD_AUDIO before start.
+    private fun openCapture(engine: SpeechRecognizer, intent: Intent, attempt: Int) {
+        val created = runCatching {
+            Capture(
+                playback = { playback },
+                echoIsolated = { aec -> segmented && isEchoIsolated(aec) },
+                level = { value ->
+                    main.post {
+                        if (serial == attempt && ready && !playback) send("level", "", value)
+                    }
+                },
+                failed = { main.post { fail(attempt) } },
+            )
+        }.getOrNull()
+        if (created == null) {
+            fail(attempt)
+            return
+        }
+        capture = created
+        starting = false
+        try {
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, created.source)
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
+            intent.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
+            engine.setRecognitionListener(listener(attempt))
+            engine.startListening(intent)
+            created.start()
+        } catch (_: RuntimeException) {
+            fail(attempt)
+        }
+    }
+
+    private fun listener(attempt: Int) = object : RecognitionListener {
+        override fun onReadyForSpeech(params: Bundle?) {
+            if (serial != attempt) return
+            markReady()
+        }
+
+        override fun onSegmentResults(results: Bundle) {
+            if (serial != attempt) return
+            markReady()
+            if (!segmented) {
+                segmented = true
+                send("continuousReady", "", -1f)
+            }
+            acceptResults(results, final = true)
+        }
+
+        override fun onPartialResults(results: Bundle?) {
+            if (serial != attempt) return
+            markReady()
+            acceptResults(results, final = false)
+        }
+
+        override fun onResults(results: Bundle?) {
+            if (serial != attempt) return
+            // A plain terminal result means this OEM ignored segmented mode.
+            // Keep the first legitimate turn, then let Dart reopen fallback
+            // only when it is safe to listen again (never during Ada TTS).
+            val text = text(results)
+            if (!playback && text.isNotBlank() && text != lastSegment) {
+                send("final", text, -1f)
+            }
+            fail(attempt)
+        }
+
+        override fun onEndOfSegmentedSession() = fail(attempt)
+        override fun onError(error: Int) = fail(attempt)
+        override fun onBeginningOfSpeech() {}
+        override fun onEndOfSpeech() {}
+        override fun onRmsChanged(rmsdB: Float) {}
+        override fun onBufferReceived(buffer: ByteArray?) {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
+    }
+
+    private fun markReady() {
+        if (ready) return
+        ready = true
+        send("ready", "", -1f)
+    }
+
+    private fun fail(attempt: Int) {
+        if (serial != attempt) return
+        stop()
+        fallback()
+    }
+
+    private fun acceptResults(results: Bundle?, final: Boolean) {
+        val text = text(results)
+        if (text.isBlank()) return
+        val now = SystemClock.elapsedRealtime()
+        val activeCapture = capture ?: return
+        // A provider can ignore the injected source. No overlap event is
+        // trusted unless our recorder actually supplied recent voiced frames.
+        if (playback || barging) {
+            val ageLimit = if (barging && final) 2_000L else 850L
+            if (!segmented ||
+                (!barging && !isEchoIsolated(activeCapture.echoCancellation)) ||
+                now - activeCapture.lastAdmittedVoiceAt > ageLimit
+            ) return
+            val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
+            if (!AdaVoiceBargeGate.plausible(
+                    text, spokenText, confidence, activeCapture.recentVoiceMs,
+                )
+            ) return
+            if (!barging && (final || bargeGate.confirmPartial(text))) {
+                barging = true
+                send("bargeStarted", "", -1f)
+            }
+            if (barging && final) {
+                barging = false
+                bargeGate.reset()
+                lastSegment = text
+                lastSegmentAt = now
+                send("bargeFinal", text, -1f)
+            }
+            return
+        }
+        // No late speaker echo after the protected acoustic tail. Normal
+        // segments that contain fresh user audio pass without a barge gate.
+        if (now < activeCapture.maskUntil && now - activeCapture.lastAdmittedVoiceAt > 450L) return
+        if (!final) send("partial", text, -1f)
+        if (final && !(text == lastSegment && now - lastSegmentAt < 700L)) {
+            lastSegment = text
+            lastSegmentAt = now
+            send("final", text, -1f)
+        }
+    }
+
+    private fun text(results: Bundle?): String = results
+        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+        ?.firstOrNull()
+        ?.trim().orEmpty()
+
+    private fun isEchoIsolated(aec: Boolean): Boolean {
+        val manager = audio ?: return false
+        if (manager.mode != AudioManager.MODE_IN_COMMUNICATION) return false
+        val output = actualPlaybackDevice()
+        if (output == null || manager.communicationDevice?.type != output) return false
+        val route = when (output) {
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AdaVoiceBargeGate.Route.RECEIVER
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET -> AdaVoiceBargeGate.Route.HEADSET
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AdaVoiceBargeGate.Route.SPEAKER
+            else -> AdaVoiceBargeGate.Route.UNKNOWN
+        }
+        return AdaVoiceBargeGate.isolatedRoute(route, aec)
+    }
+
+    private fun recognitionIntent(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+        .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+
+    @SuppressLint("MissingPermission")
+    private class Capture(
+        private val playback: () -> Boolean,
+        private val echoIsolated: (Boolean) -> Boolean,
+        private val level: (Float) -> Unit,
+        private val failed: () -> Unit,
+    ) {
+        private val pipe = ParcelFileDescriptor.createPipe()
+        val source: ParcelFileDescriptor = pipe[0]
+        private val sink = pipe[1]
+        private val recorder: AudioRecord
+        private val aec: AcousticEchoCanceler?
+        val echoCancellation: Boolean
+            get() = runCatching { aec?.enabled == true }.getOrDefault(false)
+        @Volatile private var closed = false
+        @Volatile var lastAdmittedVoiceAt = 0L
+            private set
+        @Volatile var recentVoiceMs = 0L
+            private set
+        @Volatile var maskUntil = 0L
+            private set
+        private var inheritedVoiceMs = 0L
+        @Volatile private var resetAudioEvidence = false
+
+        init {
+            var created: AudioRecord? = null
+            try {
+                val flags = Os.fcntlInt(sink.fileDescriptor, OsConstants.F_GETFL, 0)
+                Os.fcntlInt(sink.fileDescriptor, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
+                val minimum = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                )
+                require(minimum > 0) { "Unsupported PCM microphone rate" }
+                val record = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    maxOf(minimum, FRAME_BYTES * 8),
+                )
+                created = record
+                require(record.state == AudioRecord.STATE_INITIALIZED)
+                recorder = record
+                aec = runCatching {
+                    if (AcousticEchoCanceler.isAvailable()) {
+                        AcousticEchoCanceler.create(record.audioSessionId)?.also { it.enabled = true }
+                    } else null
+                }.getOrNull()
+            } catch (problem: Exception) {
+                runCatching { created?.release() }
+                runCatching { source.close() }
+                runCatching { sink.close() }
+                throw problem
+            }
+        }
+
+        fun start() {
+            recorder.startRecording()
+            check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
+            Thread(::pump, "Ada-call-PCM").apply { isDaemon = true }.start()
+        }
+
+        fun resetEvidence() {
+            resetAudioEvidence = true
+            lastAdmittedVoiceAt = 0
+            recentVoiceMs = 0
+        }
+
+        fun maskTail() {
+            maskUntil = SystemClock.elapsedRealtime() + 180L
+        }
+
+        fun close() {
+            closed = true
+            runCatching { source.close() }
+            runCatching { sink.close() }
+            runCatching { recorder.stop() }
+            runCatching { aec?.release() }
+            runCatching { recorder.release() }
+        }
+
+        private fun pump() {
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
+            val frames = ShortArray(FRAME_BYTES / 2)
+            val pcm = ByteArray(FRAME_BYTES)
+            var lastLevel = 0L
+            try {
+                while (!closed) {
+                    val count = recorder.read(frames, 0, frames.size, AudioRecord.READ_BLOCKING)
+                    if (count < 0) error("Microphone read failed: $count")
+                    if (count == 0) continue
+                    val now = SystemClock.elapsedRealtime()
+                    if (resetAudioEvidence) {
+                        resetAudioEvidence = false
+                        inheritedVoiceMs = 0
+                    }
+                    val allowed = if (playback()) echoIsolated(echoCancellation) else now >= maskUntil
+                    var squares = 0.0
+                    var peak = 0
+                    for (i in 0 until count) {
+                        val sample = if (allowed) frames[i].toInt() else 0
+                        pcm[i * 2] = sample.toByte()
+                        pcm[i * 2 + 1] = (sample shr 8).toByte()
+                        squares += sample.toDouble() * sample
+                        peak = maxOf(peak, abs(sample))
+                    }
+                    val rms = sqrt(squares / count)
+                    // Signal alone cannot trigger barge-in. It only supplies
+                    // independent evidence for a new recognized non-echo phrase.
+                    if (allowed && rms >= 190 && peak >= 450) {
+                        inheritedVoiceMs = minOf(1200L, inheritedVoiceMs + count * 1000L / SAMPLE_RATE)
+                        lastAdmittedVoiceAt = now
+                        recentVoiceMs = inheritedVoiceMs
+                    } else if (now - lastAdmittedVoiceAt > 160) {
+                        inheritedVoiceMs = 0L
+                    }
+                    if (now - lastLevel >= 85) {
+                        lastLevel = now
+                        level((rms / 2400).toFloat().coerceIn(0f, 1f))
+                    }
+                    writeBounded(pcm, count * 2)
+                }
+            } catch (_: Exception) {
+                if (!closed) failed()
+            }
+        }
+
+        private fun writeBounded(pcm: ByteArray, length: Int) {
+            var offset = 0
+            val until = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(2)
+            while (offset < length && !closed) {
+                try {
+                    val written = Os.write(sink.fileDescriptor, pcm, offset, length - offset)
+                    if (written == 0) error("Closed PCM output")
+                    offset += written
+                } catch (e: ErrnoException) {
+                    if (e.errno != OsConstants.EAGAIN && e.errno != OsConstants.EINTR) throw e
+                    if (SystemClock.elapsedRealtime() >= until) error("Recognizer did not read PCM")
+                    Thread.sleep(12)
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val SAMPLE_RATE = 16_000
+        private const val FRAME_BYTES = 640 // 20 ms, mono 16-bit
+    }
+}

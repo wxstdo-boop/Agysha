@@ -4,6 +4,27 @@ import java.util.Locale
 
 /** Conservative front-end normalizer: pronounce time and the app name; reject unknown constructs. */
 internal object AdaVoiceText {
+    private val callStress = buildMap {
+        val markedNouns = listOf(
+            "звон+ок", "звонк+а", "звонк+у", "звонк+ом", "звонк+е",
+            "звонк+и", "звонк+ов", "звонк+ам", "звонк+ами", "звонк+ах",
+        )
+        markedNouns.forEach { put(it.replace("+", ""), it) }
+        val markedVerbEndings = listOf(
+            "+ить", "+ю", "+ишь", "+ит", "+им", "+ите", "+ят",
+            "+ил", "+ила", "+ило", "+или", "+и",
+        )
+        for (prefix in listOf("", "по", "пере")) {
+            for (ending in markedVerbEndings) {
+                val marked = prefix + "звон" + ending
+                put(marked.replace("+", ""), marked)
+            }
+        }
+    }
+
+    /** App vocabulary with unambiguous stress; keep explicit user accents intact. */
+    fun stressForWord(lowercaseWord: String): String? = callStress[lowercaseWord]
+
     private val appName = Regex("""(?<![\p{L}\p{N}])Agysha(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val clock = Regex("""(?<![\p{L}\p{N}:])(\d{1,2}):([0-5]\d)(?![\p{L}\p{N}:])""")
     private val inflectedClockBefore = Regex("""((?<![\p{L}])(?:к|до|после|около|с|от)\s+)$""", RegexOption.IGNORE_CASE)

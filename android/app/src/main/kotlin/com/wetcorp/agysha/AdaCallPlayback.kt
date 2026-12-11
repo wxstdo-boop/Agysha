@@ -16,6 +16,10 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     private var wave: ParcelFileDescriptor? = null
     private var player: MediaPlayer? = null
     private var playing = false
+    @Volatile private var outputDeviceType: Int? = null
+
+    /** Actual playing MediaPlayer route, not the requested communication device. */
+    fun confirmedOutputType(): Int? = outputDeviceType
     private var gain = 0f
     private var envelope = 0
     @Volatile private var waveGeneration = 0L
@@ -108,6 +112,7 @@ internal class AdaCallPlayback(private val cacheDir: File) {
                     }
                     current.start()
                     playing = true
+                    observeOutputRoute(current)
                     val currentShaper = shaper
                     if (currentShaper != null) {
                         try {
@@ -139,6 +144,19 @@ internal class AdaCallPlayback(private val cacheDir: File) {
         } catch (_: Exception) {
             onComplete(false)
         }
+    }
+
+    private fun observeOutputRoute(current: MediaPlayer) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        fun refresh() {
+            if (player === current && playing) {
+                outputDeviceType = runCatching { current.routedDevice?.type }.getOrNull()
+            }
+        }
+        runCatching { current.addOnRoutingChangedListener({ refresh() }, handler) }
+        refresh()
+        // The mixer can publish the initial route after MediaPlayer.start().
+        handler.postDelayed({ refresh() }, 100)
     }
 
     /** Fade out only when audible; pending synthesis/prepare stops immediately. */
@@ -181,6 +199,7 @@ internal class AdaCallPlayback(private val cacheDir: File) {
         waveGeneration++
         envelope++
         playing = false
+        outputDeviceType = null
         gain = 0f
         val current = player
         player = null

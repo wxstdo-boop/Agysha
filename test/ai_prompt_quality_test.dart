@@ -133,6 +133,10 @@ void main() {
         expect(prompt, contains('без давления и откровенных сцен'));
         expect(prompt, contains('через 3 дня'));
         expect(prompt, contains('в течение 3 дней'));
+        if (spoken) {
+          expect(prompt, contains('На шутку реагируй живой фразой'));
+          expect(prompt, contains('когда тяжело — мягче'));
+        }
       }
     }
   });

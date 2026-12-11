@@ -61,11 +61,8 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
         }
     }
 
-    /**
-     * Once accepted, emits start and one completion (unless cancelled). A failed synthesis
-     * calls onDone(false) without logging private text so the caller can use offline TTS.
-     */
-    fun speak(text: String, onStarted: () -> Unit, onDone: (Boolean) -> Unit): Boolean {
+    /** A local turn stays local through a transient failure, including a slow background start. */
+    fun speak(text: String, onStarted: () -> Unit, onDone: (AdaVoiceOutcome) -> Unit): Boolean {
         if (!downloaded || updating.get() || closed.get()) return false
         val turn = generation.incrementAndGet()
         playback.clear()
@@ -79,26 +76,47 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                 // Inference may still finish in native code; do not allow it to play or signal later.
                 generation.incrementAndGet()
                 playback.clear()
-                onDone(false)
+                onDone(AdaVoiceOutcome.UNAVAILABLE)
             }
         }
-        handler.postDelayed(startupTimeout, 5_000L)
+        handler.postDelayed(startupTimeout, STARTUP_TIMEOUT_MS)
         executor.execute {
-            val ok = runCatching {
+            val outcome = runCatching {
                 ParcelFileDescriptor.AutoCloseOutputStream(workerFd).use { out ->
-                    check(stillCurrent())
-                    val (phones, synth) = models()
-                    val sequence = phones.plan(text)
-                    val pcm = synth.speakPlan(sequence, ::stillCurrent)
-                    TinyVocaVoice.writeWave(out, pcm)
+                    // Retry a transient inference/session failure once on the same worker and
+                    // within the same deadline. Never graph an unsupported text or replay audio.
+                    var pcm: ShortArray? = null
+                    for (attempt in 0..1) {
+                        check(stillCurrent())
+                        try {
+                            val (phones, synth) = models()
+                            val sequence = try {
+                                phones.plan(text)
+                            } catch (_: IllegalArgumentException) {
+                                return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
+                            }
+                            pcm = synth.speakPlan(sequence, ::stillCurrent)
+                            break
+                        } catch (_: InvalidVoicePackException) {
+                            closeModels()
+                            return@use AdaVoiceOutcome.INVALID_PACK
+                        } catch (e: Exception) {
+                            if (attempt != 0 || !stillCurrent()) throw e
+                            closeModels()
+                        }
+                    }
+                    val audio = checkNotNull(pcm)
+                    AdaNeuralTone.apply(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
+                    TinyVocaVoice.writeWave(out, audio)
+                    AdaVoiceOutcome.DONE
                 }
-            }.isSuccess
+            }.getOrDefault(AdaVoiceOutcome.UNAVAILABLE)
             handler.post {
                 if (!stillCurrent()) {
                     handler.removeCallbacks(startupTimeout)
                     return@post
                 }
-                if (ok && playback.play(
+                if (outcome == AdaVoiceOutcome.DONE && playback.play(
                         softenVoice = false,
                         onStarted = {
                             handler.removeCallbacks(startupTimeout)
@@ -106,16 +124,22 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                         },
                         onComplete = { success ->
                             handler.removeCallbacks(startupTimeout)
-                            if (stillCurrent()) onDone(success)
+                            if (stillCurrent()) {
+                                onDone(if (success) AdaVoiceOutcome.DONE else AdaVoiceOutcome.UNAVAILABLE)
+                            }
                         },
                     )
                 ) return@post
                 handler.removeCallbacks(startupTimeout)
                 playback.clear()
-                onDone(false)
+                onDone(if (outcome == AdaVoiceOutcome.DONE) AdaVoiceOutcome.UNAVAILABLE else outcome)
             }
         }
         return true
+    }
+
+    private companion object {
+        const val STARTUP_TIMEOUT_MS = 7_000L
     }
 
     private fun models(): Pair<TinyVocaRussian, TinyVocaVoice> {
