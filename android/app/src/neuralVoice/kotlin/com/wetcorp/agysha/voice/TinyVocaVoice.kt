@@ -15,11 +15,7 @@ internal class TinyVocaVoice private constructor(
     private val env: OrtEnvironment,
     private val session: OrtSession,
 ) : Closeable {
-    data class Utterance(
-        val tokens: LongArray,
-        val stress: LongArray,
-        val prosody: AdaVoiceProsody = AdaVoiceProsody.NEUTRAL,
-    ) {
+    data class Utterance(val tokens: LongArray, val stress: LongArray) {
         init {
             require(tokens.size in 3..512 && stress.size == tokens.size)
             require(tokens.first() == 1L && tokens.last() == 2L)
@@ -30,30 +26,27 @@ internal class TinyVocaVoice private constructor(
         }
     }
 
-    /** Fixed voice index 0 is the author's female preset F, shared by all phrase styles. */
+    /** Fixed voice index 0 is the author's female preset F, no pitch/tempo style changes. */
     @Synchronized
     fun speak(utterance: Utterance): ShortArray {
         val n = utterance.tokens.size.toLong()
         OnnxTensor.createTensor(env, LongBuffer.wrap(utterance.tokens), longArrayOf(1, n)).use { tokens ->
             OnnxTensor.createTensor(env, LongBuffer.wrap(utterance.stress), longArrayOf(1, n)).use { stress ->
                 OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(0)), longArrayOf(1)).use { voice ->
-                    val style = utterance.prosody
-                    scalar(style.speed).use { speed ->
-                        scalar(style.pitchShift).use { pitch ->
-                            scalar(style.pitchRange).use { range ->
-                                session.run(
-                                    mapOf("tokens" to tokens, "stress" to stress, "voice" to voice,
-                                        "speed" to speed, "pitch_shift" to pitch, "pitch_range" to range)
-                                ).use { result ->
-                                    val durations = (result.get("durations").get().value as Array<*>).single() as LongArray
-                                    require(durations.size == n.toInt() && durations.all { it >= 0 })
-                                    val frames = durations.sum()
-                                    require(frames in 1..3000)
-                                    val audio = (result.get("audio").get().value as Array<*>).single() as FloatArray
-                                    require(audio.size == frames.toInt() * 256 && audio.all { it.isFinite() })
-                                    return ShortArray(audio.size) { i ->
-                                        (audio[i].coerceIn(-1f, 1f) * 32767).roundToInt().toShort()
-                                    }
+                    OnnxTensor.createTensor(env, FloatBuffer.wrap(floatArrayOf(1f)), longArrayOf(1)).use { one ->
+                        OnnxTensor.createTensor(env, FloatBuffer.wrap(floatArrayOf(0f)), longArrayOf(1)).use { zero ->
+                            session.run(
+                                mapOf("tokens" to tokens, "stress" to stress, "voice" to voice,
+                                    "speed" to one, "pitch_shift" to zero, "pitch_range" to one)
+                            ).use { result ->
+                                val durations = (result.get("durations").get().value as Array<*>).single() as LongArray
+                                require(durations.size == n.toInt() && durations.all { it >= 0 })
+                                val frames = durations.sum()
+                                require(frames in 1..3000)
+                                val audio = (result.get("audio").get().value as Array<*>).single() as FloatArray
+                                require(audio.size == frames.toInt() * 256 && audio.all { it.isFinite() })
+                                return ShortArray(audio.size) { i ->
+                                    (audio[i].coerceIn(-1f, 1f) * 32767).roundToInt().toShort()
                                 }
                             }
                         }
@@ -63,29 +56,24 @@ internal class TinyVocaVoice private constructor(
         }
     }
 
-    private fun scalar(value: Float): OnnxTensor =
-        OnnxTensor.createTensor(env, FloatBuffer.wrap(floatArrayOf(value)), longArrayOf(1))
-
     @Synchronized
-    fun speakPlan(plan: List<Utterance>, active: () -> Boolean): ShortArray {
+    fun speakPlan(plan:List<Utterance>, active:()->Boolean):ShortArray {
         require(plan.size in 1..6)
-        val pauses = plan.mapIndexed { index, utterance ->
-            if (index == plan.lastIndex) 0 else SAMPLE_RATE * utterance.prosody.pauseAfterMs / 1000
-        }
-        var total = pauses.sum()
-        val clips = plan.map {
+        val gap=SAMPLE_RATE/5
+        var total=gap*(plan.size-1)
+        val clips=plan.map {
             check(active())
             speak(it).also { clip ->
-                total += clip.size
-                require(total <= 768_000)
+                total+=clip.size
+                require(total<=768_000)
             }
         }
         check(active())
         return ShortArray(total).also { pcm ->
-            var offset = 0
-            clips.forEachIndexed { index, clip ->
-                clip.copyInto(pcm, offset)
-                offset += clip.size + pauses[index]
+            var offset=0
+            for(clip in clips) {
+                clip.copyInto(pcm,offset)
+                offset+=clip.size+gap
             }
         }
     }
