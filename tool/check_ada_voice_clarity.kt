@@ -49,12 +49,16 @@ fun main(args: Array<String>) {
         val neutral = phones.plan("Я слушаю. Расскажи, как прошёл твой день.")
         TinyVocaVoice.open(File(args[0])).use { voice ->
             fun verifyPause(utterances: List<TinyVocaVoice.Utterance>) {
-                val lengths = utterances.map { voice.speak(it).size }
-                val flat = voice.speakPlan(utterances) { true }
-                val gap = TinyVocaVoice.SAMPLE_RATE * utterances.first().prosody.pauseAfterMs / 1000
-                check(flat.size == lengths.sum() + gap)
-                val between = flat.copyOfRange(lengths.first(), lengths.first() + gap)
-                check(between.all { it == 0.toShort() })
+                val clips = utterances.map { voice.speak(it) }
+                val requested = utterances.map { it.prosody.pauseAfterMs }
+                val flat = TinyVocaVoice.joinPhrases(clips, requested) { true }
+                val maxGap = TinyVocaVoice.SAMPLE_RATE * requested.first() / 1000
+                val gap = flat.size - clips.sumOf { it.size }
+                check(gap in (TinyVocaVoice.SAMPLE_RATE * 24 / 1000) until maxGap)
+                check(flat.copyOfRange(0, clips.first().size).contentEquals(clips.first()))
+                check(flat.copyOfRange(clips.first().size, clips.first().size + gap)
+                    .all { it == 0.toShort() })
+                check(flat.copyOfRange(clips.first().size + gap, flat.size).contentEquals(clips.last()))
                 val rms = sqrt(flat.map { it.toDouble() * it }.average())
                 check(rms > 1_000.0)
                 AdaNeuralTone.raisePlaybackLevel(flat, TinyVocaVoice.SAMPLE_RATE) { true }
@@ -62,6 +66,10 @@ fun main(args: Array<String>) {
             }
             verifyPause(plan)
             verifyPause(neutral)
+            val energetic = ShortArray(4_800) { if (it % 2 == 0) 3_000 else -3_000 }
+            val noNativePadding = TinyVocaVoice.joinPhrases(listOf(energetic, energetic), listOf(195, 195)) { true }
+            check(noNativePadding.size == 2 * energetic.size + TinyVocaVoice.SAMPLE_RATE * 195 / 1000)
+            check(TinyVocaVoice.joinPhrases(listOf(energetic), listOf(195)) { true }.contentEquals(energetic))
             val stressSamples = listOf(
                 "Имей в виду, я дома.",
                 "Ввиду погоды потом позвоню.",

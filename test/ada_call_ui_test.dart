@@ -539,6 +539,90 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('call portrait pivots toward a press and settles on up/cancel', (
+    tester,
+  ) async {
+    final state = ValueNotifier(
+      const AdaCallUiState(active: true, status: AdaCallStatus.listening),
+    );
+    addTearDown(state.dispose);
+    final reducedMotion = ValueNotifier(false);
+    addTearDown(reducedMotion.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<bool>(
+          valueListenable: reducedMotion,
+          builder: (context, reduced, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            child: child!,
+          ),
+          child: Scaffold(
+            body: AdaCallOverlay(
+              state: state,
+              onMute: () {},
+              onEnd: () {},
+              onRetry: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 450));
+    final ring = find.byKey(const ValueKey('ada_call_avatar_ring'));
+    final press = find.byKey(const ValueKey('ada_call_avatar_press'));
+    final matrix = find.descendant(
+      of: press,
+      matching: find.byKey(const ValueKey('press_scale_transform')),
+    );
+    final origin = tester.getCenter(ring);
+    double entry(int row, int column) =>
+        tester.widget<Transform>(matrix).transform.entry(row, column);
+    Future<void> advance(int milliseconds) async {
+      await tester.pump();
+      await tester.pump(Duration(milliseconds: milliseconds));
+    }
+
+    expect(entry(0, 0), 1.0);
+    expect(entry(3, 2), 0.0);
+    final centered = await tester.startGesture(origin);
+    await advance(275);
+    expect(entry(2, 1), greaterThan(0.055));
+    expect(entry(3, 2), greaterThan(0.001));
+    expect(entry(0, 0), closeTo(0.965, 0.001));
+    final heldAngle = entry(2, 1);
+    await centered.up();
+    await advance(95);
+    expect(entry(2, 1), inExclusiveRange(0, heldAngle));
+    expect(entry(0, 0), inExclusiveRange(0.965, 1));
+    await advance(350);
+    expect(entry(0, 0), 1.0);
+    expect(entry(3, 2), 0.0);
+    expect(tester.getCenter(ring), origin);
+
+    final right = await tester.startGesture(
+      origin + Offset(tester.getSize(ring).width * 0.32, 0),
+    );
+    await advance(275);
+    expect(entry(2, 0), lessThan(-0.075));
+    final edgeAngle = entry(2, 0);
+    await right.cancel();
+    await advance(110);
+    expect(entry(2, 0), inExclusiveRange(edgeAngle, 0));
+    await advance(330);
+    expect(entry(2, 0), 0.0);
+    expect(entry(3, 2), 0.0);
+
+    reducedMotion.value = true;
+    await tester.pump();
+    final disabled = await tester.startGesture(origin);
+    await advance(275);
+    expect(entry(0, 0), 1.0);
+    expect(entry(3, 2), 0.0);
+    await disabled.up();
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('статус и таймер мягко меняются без пульса аватарки', (
     tester,
   ) async {
