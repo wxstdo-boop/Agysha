@@ -38,7 +38,7 @@ import kotlin.math.sqrt
 internal class AdaContinuousRecognizer(
     private val context: Context,
     private val send: (type: String, text: String, level: Float) -> Unit,
-    private val fallback: () -> Unit,
+    private val lost: (confirmedSessionMayRecover: Boolean) -> Unit,
     private val actualPlaybackDevice: () -> Int?,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -144,7 +144,7 @@ internal class AdaContinuousRecognizer(
                         if (serial == attempt && ready && !playback) send("level", "", value)
                     }
                 },
-                failed = { main.post { fail(attempt) } },
+                failed = { main.post { fail(attempt, mayRecover = true) } },
             )
         }.getOrNull()
         if (created == null) {
@@ -201,8 +201,14 @@ internal class AdaContinuousRecognizer(
             fail(attempt)
         }
 
-        override fun onEndOfSegmentedSession() = fail(attempt)
-        override fun onError(error: Int) = fail(attempt)
+        override fun onEndOfSegmentedSession() = fail(attempt, mayRecover = true)
+        override fun onError(error: Int) {
+            val transient = error == SpeechRecognizer.ERROR_AUDIO ||
+                error == SpeechRecognizer.ERROR_SERVER ||
+                error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
+                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+            fail(attempt, mayRecover = transient)
+        }
         override fun onBeginningOfSpeech() {}
         override fun onEndOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {}
@@ -216,10 +222,11 @@ internal class AdaContinuousRecognizer(
         send("ready", "", -1f)
     }
 
-    private fun fail(attempt: Int) {
+    private fun fail(attempt: Int, mayRecover: Boolean = false) {
         if (serial != attempt) return
+        val confirmedSessionMayRecover = segmented && mayRecover
         stop()
-        fallback()
+        lost(confirmedSessionMayRecover)
     }
 
     private fun acceptResults(results: Bundle?, final: Boolean) {

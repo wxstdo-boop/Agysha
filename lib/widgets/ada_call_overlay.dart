@@ -265,8 +265,10 @@ class AdaCallTransition extends StatelessWidget {
 /// Полноэкранный оверлей звонка. Лежит ПОВЕРХ тела чата, поэтому лента и
 /// поле ввода остаются под ним; звонок закрывается крестиком/красной
 /// трубкой, и разговор остаётся в истории.
-typedef AdaCallCharacterBuilder =
-    Widget Function(BuildContext context, AdaCallStatus status);
+typedef AdaCallCharacterBuilder = Widget Function(
+  BuildContext context,
+  AdaCallStatus status,
+);
 
 class AdaCallOverlay extends StatefulWidget {
   final ValueListenable<AdaCallUiState> state;
@@ -732,9 +734,8 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                   )
                 : s.error,
             textAlign: TextAlign.center,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: cs.onSurface),
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: cs.onSurface),
           ),
           PressScale(
             pressedScale: 0.94,
@@ -809,12 +810,13 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   }
 
   Widget _interruptSlot(BuildContext context, {required bool visible}) {
+    if (widget.onInterrupt == null) return const SizedBox.shrink();
     final reduced =
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
       key: const ValueKey('ada_call_interrupt_slot'),
-      tween: Tween<double>(end: visible ? 1 : 0),
+      tween: Tween<double>(begin: 0, end: visible ? 1 : 0),
       duration: reduced ? Duration.zero : const Duration(milliseconds: 320),
       curve: Curves.easeInOutCubic,
       child: IgnorePointer(
@@ -830,23 +832,16 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           ),
         ),
       ),
-      builder: (context, amount, child) {
-        if (amount == 0) return const SizedBox.shrink();
-        // Keep the same PressScale during exit, and collapse its space in
-        // the same transition. The fade finishes before the lower edge clips
-        // the last sliver of the button; there's no second layout animation.
-        return ClipRect(
-          child: Align(
-            alignment: Alignment.topCenter,
-            heightFactor: amount,
-            child: Opacity(
-              key: const ValueKey('ada_call_interrupt_opacity'),
-              opacity: ((amount - 0.15) / 0.85).clamp(0, 1),
-              child: child,
-            ),
-          ),
-        );
-      },
+      // Animate the entire pill in a stable slot. Clipping a shrinking slot
+      // cuts the label and the rebound before the fade is done.
+      builder: (context, amount, child) => Opacity(
+        key: const ValueKey('ada_call_interrupt_opacity'),
+        opacity: amount,
+        child: Transform.translate(
+          offset: Offset(0, reduced ? 0 : (1 - amount) * -5),
+          child: child,
+        ),
+      ),
     );
   }
 
