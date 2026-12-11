@@ -680,7 +680,9 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                 !MediaQuery.disableAnimationsOf(context) &&
                 !MotionPrefs.shouldReduceMotion,
             pressedScale: 0.965,
-            maxTiltAngle: 0.04,
+            // Even a centered press should visibly pivot the portrait;
+            // the avatar keeps its existing compression and timing.
+            maxTiltAngle: 0.16,
             duration: const Duration(milliseconds: 275),
             releaseDuration: const Duration(milliseconds: 420),
             // Same curve in both directions keeps the transform continuous

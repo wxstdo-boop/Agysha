@@ -84,10 +84,17 @@ class _AdaConstellationPainter extends CustomPainter {
       dark ? const Color(0xFF9A9A9A) : const Color(0xFF525252);
   Color get _diskHighlight =>
       dark ? const Color(0xFFBBBBBB) : const Color(0xFF3F3F3F);
-  late final Color _core =
-      (dark ? const Color(0xFF101010) : const Color(0xFF858585)).withValues(
-        alpha: dark ? .86 : .68,
-      );
+  // Shade the actual backdrop instead of laying a nearly opaque disk over
+  // it. Black at low alpha can only darken; the feathered edge keeps the
+  // core discreet over both the chat surface and the call gradient.
+  late final Shader _holeCore = RadialGradient(
+    colors: [
+      Colors.black.withValues(alpha: dark ? .15 : .082),
+      Colors.black.withValues(alpha: dark ? .12 : .061),
+      Colors.black.withValues(alpha: 0),
+    ],
+    stops: const [0, .66, 1],
+  ).createShader(const Rect.fromLTRB(-.78, -.78, .78, .78));
   late final Shader _holeHalo = RadialGradient(
     colors: [
       _diskInk.withValues(alpha: 0),
@@ -226,7 +233,7 @@ class _AdaConstellationPainter extends CustomPainter {
       paint.color = light.withValues(alpha: dark ? .23 : .19);
       canvas.drawCircle(point, i % 3 == 0 ? 1.9 : 1.25, paint);
     }
-    // Draw the event horizon last so the network never crosses its centre.
+    // Put the shaded core and delicate rim above the backdrop.
     _blackHole(canvas, _point(const Offset(.79, .19), size), depth * .054);
   }
 
@@ -256,12 +263,11 @@ class _AdaConstellationPainter extends CustomPainter {
     canvas.scale(radius);
     paint.shader = _holeHalo;
     canvas.drawCircle(Offset.zero, 1.7, paint);
-    paint
-      ..shader = null
-      ..color = _core;
+    paint.shader = _holeCore;
     canvas.drawCircle(Offset.zero, .78, paint);
 
     paint
+      ..shader = null
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = .039

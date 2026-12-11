@@ -69,10 +69,7 @@ internal class TinyVocaVoice private constructor(
     @Synchronized
     fun speakPlan(plan: List<Utterance>, active: () -> Boolean): ShortArray {
         require(plan.size in 1..6)
-        val pauses = plan.mapIndexed { index, utterance ->
-            if (index == plan.lastIndex) 0 else SAMPLE_RATE * utterance.prosody.pauseAfterMs / 1000
-        }
-        var total = pauses.sum()
+        var total = 0
         val clips = plan.map {
             check(active())
             speak(it).also { clip ->
@@ -81,13 +78,7 @@ internal class TinyVocaVoice private constructor(
             }
         }
         check(active())
-        return ShortArray(total).also { pcm ->
-            var offset = 0
-            clips.forEachIndexed { index, clip ->
-                clip.copyInto(pcm, offset)
-                offset += clip.size + pauses[index]
-            }
-        }
+        return joinPhrases(clips, plan.map { it.prosody.pauseAfterMs }, active)
     }
 
     @Synchronized
@@ -95,6 +86,48 @@ internal class TinyVocaVoice private constructor(
 
     companion object {
         const val SAMPLE_RATE = 24_000
+        /**
+         * The model already pads every separately rendered phrase with quiet audio.
+         * Count that toward the requested gap instead of paying both pauses.
+         * Only inserted zero samples are reduced; generated PCM is never trimmed.
+         */
+        internal fun joinPhrases(
+            clips: List<ShortArray>,
+            requestedGapMs: List<Int>,
+            active: () -> Boolean,
+        ): ShortArray {
+            require(clips.size in 1..6 && requestedGapMs.size == clips.size)
+            val pauses = IntArray(clips.size)
+            val minimum = SAMPLE_RATE * 24 / 1000
+            for (i in 0 until clips.lastIndex) {
+                val target = SAMPLE_RATE * requestedGapMs[i] / 1000
+                val present = quietEdge(clips[i], leading = false) +
+                    quietEdge(clips[i + 1], leading = true)
+                pauses[i] = (target - present).coerceIn(minOf(minimum, target), target)
+            }
+            val total = clips.sumOf { it.size } + pauses.sum()
+            require(total in 1..768_000)
+            return ShortArray(total).also { pcm ->
+                var offset = 0
+                clips.forEachIndexed { index, clip ->
+                    check(active())
+                    clip.copyInto(pcm, offset)
+                    offset += clip.size + pauses[index]
+                }
+            }
+        }
+
+        private fun quietEdge(pcm: ShortArray, leading: Boolean): Int {
+            val limit = minOf(pcm.size / 4, SAMPLE_RATE / 4)
+            var quiet = 0
+            while (quiet < limit) {
+                val i = if (leading) quiet else pcm.lastIndex - quiet
+                if (pcm[i].toInt() !in -48..48) break
+                quiet++
+            }
+            return quiet
+        }
+
         fun open(weights: File): TinyVocaVoice {
             Pin.requireApproved(weights, Pin.MODEL)
             val env = OrtEnvironment.getEnvironment()
