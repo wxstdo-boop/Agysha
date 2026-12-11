@@ -1,0 +1,1 @@
+- ✨ Smooth the Ada interrupt button release and collapse
