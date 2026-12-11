@@ -190,7 +190,7 @@ void main() {
     tester,
   ) async {
     final state = ValueNotifier(
-      const AdaCallUiState(active: true, status: AdaCallStatus.speaking),
+      const AdaCallUiState(active: true, status: AdaCallStatus.listening),
     );
     addTearDown(state.dispose);
     await tester.pumpWidget(
@@ -217,6 +217,15 @@ void main() {
     final press = find.byKey(const ValueKey('ada_call_interrupt_press'));
     final initialHeight = tester.getSize(slot).height;
     final pressState = tester.state(press);
+    expect(button.hitTestable(), findsNothing);
+    expect(tester.widget<Opacity>(fade).opacity, 0);
+    state.value = state.value.copyWith(status: AdaCallStatus.speaking);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 135));
+    expect(tester.widget<Opacity>(fade).opacity, inExclusiveRange(0, 1));
+    expect(tester.getSize(slot).height, initialHeight);
+    await tester.pump(const Duration(milliseconds: 220));
+    final pillSize = tester.getSize(button);
     final gesture = await tester.startGesture(tester.getCenter(button));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 160));
@@ -225,16 +234,17 @@ void main() {
     expect(tester.getSize(slot).height, closeTo(initialHeight, 0.1));
     expect(button.hitTestable(), findsNothing);
     await tester.pump(const Duration(milliseconds: 120));
-    final midHeight = tester.getSize(slot).height;
-    expect(midHeight, inExclusiveRange(0, initialHeight));
+    expect(tester.getSize(slot).height, initialHeight);
+    expect(tester.getSize(button), pillSize);
     expect(tester.widget<Opacity>(fade).opacity, inExclusiveRange(0, 1));
     expect(tester.state(press), same(pressState));
 
     // If Ada starts speaking again mid-fade, the same control resumes
-    // from the current height rather than snapping open or duplicating.
+    // from its current opacity rather than snapping open or duplicating.
+    final midOpacity = tester.widget<Opacity>(fade).opacity;
     state.value = state.value.copyWith(status: AdaCallStatus.speaking);
     await tester.pump();
-    expect(tester.getSize(slot).height, closeTo(midHeight, 0.1));
+    expect(tester.widget<Opacity>(fade).opacity, closeTo(midOpacity, 0.01));
     expect(button, findsOneWidget);
     await tester.pump(const Duration(milliseconds: 340));
     expect(tester.getSize(slot).height, closeTo(initialHeight, 0.1));
@@ -242,10 +252,11 @@ void main() {
     state.value = state.value.copyWith(status: AdaCallStatus.listening);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(tester.getSize(slot).height, lessThan(initialHeight * 0.1));
+    expect(tester.widget<Opacity>(fade).opacity, lessThan(0.1));
     await tester.pump(const Duration(milliseconds: 30));
-    expect(tester.getSize(slot).height, 0);
-    expect(button, findsNothing);
+    expect(tester.getSize(slot).height, initialHeight);
+    expect(tester.widget<Opacity>(fade).opacity, 0);
+    expect(button.hitTestable(), findsNothing);
   });
 
   testWidgets('кнопка перебивания наклоняется и мягко возвращается', (
@@ -391,9 +402,8 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: TextScaler.linear(1.7)),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(1.7)),
             child: child!,
           ),
           home: LocaleProvider(
@@ -448,9 +458,8 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(1.7)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(1.7)),
           child: child!,
         ),
         home: LocaleProvider(

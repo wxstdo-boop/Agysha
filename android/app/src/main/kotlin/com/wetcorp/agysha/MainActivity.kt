@@ -84,7 +84,7 @@ class MainActivity : AudioServiceActivity() {
     private var adaCallActivityVisible = false
     private var speechRecognizer: SpeechRecognizer? = null
     private var adaContinuousSpeech: AdaContinuousRecognizer? = null
-    private var adaContinuousRejected = false
+    private val adaContinuousRecovery = AdaContinuousRecovery()
     private var speechLanguage = "ru-RU"
     private var speechLastLevelAt = 0L
     private var pendingSpeechStart: (() -> Unit)? = null
@@ -568,7 +568,7 @@ class MainActivity : AudioServiceActivity() {
                 }
                 "endBackgroundCall" -> {
                     stopContinuousSpeech()
-                    adaContinuousRejected = false
+                    adaContinuousRecovery.reset()
                     setAdaCallAudioRoute(false)
                     AdaCallForegroundService.end(applicationContext, adaCallForegroundOwner)
                     result.success(null)
@@ -944,18 +944,20 @@ class MainActivity : AudioServiceActivity() {
                 },
             )
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !adaContinuousRejected) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && adaContinuousRecovery.canTryContinuous) {
             val continuous = adaContinuousSpeech ?: AdaContinuousRecognizer(
                 applicationContext,
                 send = { type, text, level -> sendSpeech(type, text = text, level = level) },
-                fallback = {
-                    adaContinuousRejected = true
+                lost = { confirmedSessionMayRecover ->
+                    adaContinuousRecovery.onLost(confirmedSessionMayRecover)
+                    // Dart restarts only after playback and active turn finish;
+                    // a reconnect must not listen to Ada's own voice.
                     sendSpeech("continuousLost")
                 },
                 actualPlaybackDevice = { adaPlayback.confirmedOutputType() },
             ).also { adaContinuousSpeech = it }
             if (continuous.start(speechLanguage)) return true
-            adaContinuousRejected = true
+            adaContinuousRecovery.onLost(false)
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) return false
         return try {
