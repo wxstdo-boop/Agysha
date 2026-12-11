@@ -2180,7 +2180,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     _callSuspended = false;
-    AdaVoiceService.instance.callAudioEngaged.value = true;
+    unawaited(AdaVoiceService.instance.setCallAudioEngaged(true));
     final error = _callSuspendedError;
     _callSuspendedError = null;
     if (error != null) {
@@ -2221,7 +2221,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     final error = _callUi.value.error;
     if (error.isNotEmpty) _callSuspendedError = error;
     final voice = AdaVoiceService.instance;
-    voice.callAudioEngaged.value = false;
+    unawaited(voice.setCallAudioEngaged(false));
     unawaited(voice.cancel());
     unawaited(voice.stopSpeaking());
     voice.level.value = 0;
@@ -2485,7 +2485,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callSession++;
     final started = DateTime.now();
     _armCallLimit(started);
-    AdaVoiceService.instance.callAudioEngaged.value = true;
+    unawaited(AdaVoiceService.instance.setCallAudioEngaged(true));
     _callMuted = false;
     _callRetryText = null;
     _callErrorStreak = 0;
@@ -2531,7 +2531,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callPendingGeneration = null;
     _callAcceptsRecognizerEvents = false;
     _callInterrupting = false;
-    AdaVoiceService.instance.callAudioEngaged.value = false;
+    unawaited(AdaVoiceService.instance.setCallAudioEngaged(false));
     _callReplies.clear();
     _callSession++;
     _callListenAttempt++;

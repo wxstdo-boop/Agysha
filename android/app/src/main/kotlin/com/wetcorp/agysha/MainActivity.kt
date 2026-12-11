@@ -11,7 +11,7 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
-import android.media.AudioAttributes
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -76,6 +76,10 @@ class MainActivity : AudioServiceActivity() {
 
     // Голосовой звонок Аде: системный распознаватель речи и TTS.
     private val adaCallForegroundOwner = Any()
+    private val adaCallAudioRoute = lazy {
+        getSystemService(AudioManager::class.java)?.let(::AdaCallAudioRoute)
+    }
+    private var priorAdaVolumeStream: Int? = null
     private var adaCallActivityVisible = false
     private var speechRecognizer: SpeechRecognizer? = null
     private var speechLanguage = "ru-RU"
@@ -546,7 +550,12 @@ class MainActivity : AudioServiceActivity() {
                     speechRecognizer?.cancel()
                     result.success(null)
                 }
+                "setCallAudioRouteActive" -> {
+                    setAdaCallAudioRoute(call.argument<Boolean>("active") == true)
+                    result.success(null)
+                }
                 "endBackgroundCall" -> {
+                    setAdaCallAudioRoute(false)
                     AdaCallForegroundService.end(applicationContext, adaCallForegroundOwner)
                     result.success(null)
                 }
@@ -888,6 +897,19 @@ class MainActivity : AudioServiceActivity() {
         )
     }
 
+    private fun setAdaCallAudioRoute(active: Boolean) {
+        if (active) {
+            if (priorAdaVolumeStream == null && adaCallAudioRoute.value?.begin() == true) {
+                priorAdaVolumeStream = volumeControlStream
+                volumeControlStream = AudioManager.STREAM_VOICE_CALL
+            }
+        } else {
+            if (adaCallAudioRoute.isInitialized()) adaCallAudioRoute.value?.end()
+            priorAdaVolumeStream?.let { volumeControlStream = it }
+            priorAdaVolumeStream = null
+        }
+    }
+
     private fun startSpeechInternal(): Boolean {
         if (adaCallActivityVisible) {
             AdaCallForegroundService.begin(
@@ -899,6 +921,7 @@ class MainActivity : AudioServiceActivity() {
                     destroySpeech()
                     resetTtsPlayback()
                     adaPlayback.clear()
+                    setAdaCallAudioRoute(false)
                     sendSpeech("backgroundHangUp")
                 },
             )
@@ -1056,12 +1079,7 @@ class MainActivity : AudioServiceActivity() {
                     ttsReady = true
                     ttsFailed = false
                     try {
-                        tts?.setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .build(),
-                        )
+                        tts?.setAudioAttributes(AdaCallAudioRoute.speechAttributes())
                         tts?.setPitch(1.01f)
                         tts?.setSpeechRate(0.98f)
                     } catch (_: Throwable) {}
@@ -2388,6 +2406,7 @@ class MainActivity : AudioServiceActivity() {
                 .edit().putBoolean(TASK_CLOSED_KEY, true).apply()
         }
         adaCallActivityVisible = false
+        setAdaCallAudioRoute(false)
         AdaCallForegroundService.end(applicationContext, adaCallForegroundOwner)
         pendingSpeechStart = null
         pendingSpeechDenied = null

@@ -4,6 +4,7 @@
     <!-- Голосовой звонок Аде: системное распознавание речи. Разрешение
          спрашиваем в момент старта звонка, а не на входе в приложение. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <!-- Установка скачанного APK (автообновление). Android 8+ покажет
          системный экран подтверждения — это и есть «предложение установить». -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>

@@ -176,8 +176,12 @@ void main() {
       final messenger = tester.binding.defaultBinaryMessenger;
       const speech = MethodChannel('com.wetcorp.agysha/speech');
       final calls = <String>[];
+      final callRoutes = <bool>[];
       messenger.setMockMethodCallHandler(speech, (call) async {
         calls.add(call.method);
+        if (call.method == 'setCallAudioRouteActive') {
+          callRoutes.add(call.arguments['active'] as bool);
+        }
         return call.method == 'start' ? true : null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(speech, null));
@@ -222,6 +226,8 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       await tester.pump();
       expect(ui.value.status, AdaCallStatus.listening);
+      expect(callRoutes, [true], reason: 'background preserves the call route');
+      expect(calls, containsAllInOrder(['setCallAudioRouteActive', 'start']));
       expect(voice.callAudioEngaged.value, isTrue);
       expect(calls.where((method) => method == 'cancel'), isEmpty);
 
@@ -242,6 +248,7 @@ void main() {
       await tester.pump();
       expect(ui.value.active, isFalse);
       expect(voice.callAudioEngaged.value, isFalse);
+      expect(callRoutes, [true, false], reason: 'hang-up restores media route');
       expect(calls, containsAllInOrder(['endBackgroundCall', 'cancel']));
       for (final state in [
         AppLifecycleState.hidden,
