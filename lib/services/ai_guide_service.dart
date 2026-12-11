@@ -10,6 +10,7 @@ import '../models/alarm.dart';
 import '../models/habit.dart';
 import '../models/reality_check.dart';
 import '../models/task.dart';
+import 'ada_call_channel.dart';
 import 'ada_conversation_context.dart';
 import 'ada_emoji.dart';
 import 'ada_live_reply.dart';
@@ -430,9 +431,11 @@ class AiGuideService {
 
   static final _callCheckIn = RegExp(
     r'^(?:(привет|приветик|здравствуй)[ ,.!]+)?(?:ада[ ,:]+)?'
-    r'(?:я говорю (?:с тобой )?голосом|я с тобой говорю голосом|'
-    r'(?:ты )?меня слышишь|слышишь меня|слышно меня|'
-    r'(?:ты )?слышишь,? что я говорю(?: голосом)?)'
+    r'(?:я (?:сейчас )?говорю (?:с тобой )?голосом|я с тобой (?:говорю|разговариваю) голосом|'
+    r'(?:ты )?меня слышишь|слышишь меня|слышно меня|(?:ты )?слышишь мой голос|'
+    r'(?:ты )?слышишь,? что я говорю(?: голосом)?|'
+    r'(?:мы (?:сейчас )?в звонке|это (?:голосовой )?(?:звонок или чат|чат или звонок))|'
+    r'почему ты (?:говоришь|думаешь),? что я (?:пишу|печатаю)(?: текстом| в чате)?)'
     r'(?:[.!?, ]+(?:ты )?меня слышишь)?[.!?… ]*$',
     caseSensitive: false,
   );
@@ -460,8 +463,9 @@ class AiGuideService {
     final mode = spokenReply
         ? 'Сейчас идёт голосовой звонок: человек говорит вслух. Приложение '
               'распознаёт его речь, и ты получаешь расшифровку, а ответ '
-              'озвучивается. Это не переписка. При проверке связи скажи, '
-              'что речь распознана; не говори, что человек печатает, '
+              'озвучивается. Это не переписка, даже если в истории есть чат. '
+              'При проверке связи скажи, что речь распознана; не говори, '
+              'что человек печатает, '
               'и не утверждай, что получаешь звук напрямую. Говори живыми '
               'фразами без эмодзи, списков, ремарок, разметки или ссылок.'
         : 'Сейчас письменный чат. Не утверждай, что слышишь микрофон, '
@@ -1183,14 +1187,18 @@ class AiGuideService {
     for (var i = cut - 1; i >= 0 && budget > 0; i--) {
       final text = history[i].text.replaceAll(RegExp(r'\s+'), ' ').trim();
       if (text.isEmpty) continue;
-      final head = history[i].isUser ? '— он: ' : '— ты: ';
-      final body = text.length > 140 ? '${text.substring(0, 140)}…' : text;
+      final head = history[i].isUser ? '— Собеседник: ' : '— Ада: ';
+      final body = text.length > 140
+          ? '${_voicePromptSlice(text, 0, 140)}…'
+          : text;
       final line = '$head$body';
       lines.add(line);
       budget -= line.length + 1;
     }
     if (lines.isEmpty) return history.sublist(cut);
-    final digest = StringBuffer('Память о начале разговора (сжато):\n');
+    final digest = StringBuffer(
+      'Память о начале разговора (обрезанные выдержки, не полные цитаты):\n',
+    );
     for (final line in lines.reversed) {
       digest.writeln(line);
     }
@@ -1674,6 +1682,7 @@ class AiGuideService {
     // Opt in from Ada's interactive UI only, never from background reports.
     bool shareConversation = false,
     int? beforeCallTurn,
+    int? beforeTypedTurn,
     bool useWebSearch = false,
     String? screenContext,
     bool screenAware = false,
@@ -1686,13 +1695,14 @@ class AiGuideService {
       languageCode: languageCode,
       shareConversation: shareConversation,
       beforeCallTurn: beforeCallTurn,
+      beforeTypedTurn: beforeTypedTurn,
       useWebSearch: useWebSearch,
       screenContext: screenContext,
       screenAware: screenAware,
       spokenReply: spokenReply,
       liveReply: spokenReply ? liveReply : null,
     );
-    return spokenReply ? raw : _varyEmoji(raw);
+    return spokenReply ? AdaCallChannel.ground(raw) : _varyEmoji(raw);
   }
 
   /// Смайлики последних ответов. Двенадцать — примерно «вчерашняя» память:
@@ -1742,6 +1752,7 @@ class AiGuideService {
     required String languageCode,
     required bool shareConversation,
     required int? beforeCallTurn,
+    required int? beforeTypedTurn,
     bool useWebSearch = false,
 
     /// Текст активного окна ДРУГОГО приложения (AccessibilityService).
@@ -1795,6 +1806,8 @@ class AiGuideService {
       );
     }
 
+    final recallOnly =
+        shareConversation && AdaConversationContext.isExplicitRecall(userText);
     if (shareConversation) {
       // Only a model-bound interactive turn needs cross-channel memory.
       // Keep local commands, the style cache and stored history unchanged.
@@ -1802,7 +1815,12 @@ class AiGuideService {
         history,
         spokenReply: spokenReply,
         beforeCallTurn: beforeCallTurn,
+        beforeTypedTurn: beforeTypedTurn,
+        userText: userText,
       );
+      if (recallOnly && history.isEmpty) {
+        return AdaConversationContext.recallUnavailable;
+      }
     }
 
     // 0.5 Реальный веб-поиск: если включён — «роем» интернет (Bing +
@@ -1810,7 +1828,7 @@ class AiGuideService {
     // чтобы Ада отвечала по свежим данным, а не по своим знаниям.
     var effectiveText = userText;
     var webCtx = '';
-    if (useWebSearch) {
+    if (useWebSearch && !recallOnly) {
       try {
         // Поиск не должен съедать бюджет ответа: 7 с на выдачу, иначе
         // Ада «думает» полминуты и выглядит сломанной.
@@ -1896,6 +1914,7 @@ class AiGuideService {
             languageCode,
             spokenReply: spokenReply,
             address: address,
+            allowHistoryless: !recallOnly,
             liveReply: liveReply,
             allowStreaming: false,
           ).timeout(const Duration(seconds: 26));
@@ -1912,6 +1931,7 @@ class AiGuideService {
             languageCode,
             spokenReply: spokenReply,
             address: address,
+            allowHistoryless: !recallOnly,
             liveReply: liveReply,
             allowStreaming: false,
           ).timeout(const Duration(seconds: 24));
@@ -1924,6 +1944,7 @@ class AiGuideService {
           languageCode,
           spokenReply: spokenReply,
           address: address,
+          allowHistoryless: !recallOnly,
           liveReply: liveReply,
         ).timeout(const Duration(seconds: 26));
       }
@@ -1954,6 +1975,7 @@ class AiGuideService {
             languageCode,
             spokenReply: spokenReply,
             address: address,
+            allowHistoryless: !recallOnly,
             // Не трогаем суточную квоту встроенной Ады: повтор идёт только
             // по бесплатным резервам (Kilo/Pollinations/BlockRun/AI Horde).
             useHf: false,
@@ -1979,9 +2001,15 @@ class AiGuideService {
       // Веб-поиск уже нашёл факты — показать их полезнее, чем плашку
       // «ИИ на курорте». Раньше при занятых бесплатных каналах веб-поиск
       // выглядел полностью сломанным.
+      if (recallOnly && liveReply?.hasChunks != true) {
+        return AdaConversationContext.recallUnavailable;
+      }
       if (webCtx.isNotEmpty) return _webDigest(webCtx);
       throw Exception('timeout');
     } catch (_) {
+      if (recallOnly && liveReply?.hasChunks != true) {
+        return AdaConversationContext.recallUnavailable;
+      }
       if (webCtx.isNotEmpty) return _webDigest(webCtx);
       rethrow;
     } finally {
@@ -2134,6 +2162,7 @@ class AiGuideService {
     required String? address,
     AdaLiveReply? liveReply,
     bool allowStreaming = true,
+    bool allowHistoryless = true,
   }) async {
     liveReply?.check();
     Future<String?> attempt(
@@ -2312,20 +2341,21 @@ class AiGuideService {
           streams: true,
         ),
       ),
-      (
-        'AI Horde',
-        9,
-        (s) => attempt(
+      if (allowHistoryless)
+        (
           'AI Horde',
-          (_) => _sendHorde(
-            userText,
-            languageCode,
-            spokenReply: spokenReply,
-            address: address,
+          9,
+          (s) => attempt(
+            'AI Horde',
+            (_) => _sendHorde(
+              userText,
+              languageCode,
+              spokenReply: spokenReply,
+              address: address,
+            ),
+            s,
           ),
-          s,
         ),
-      ),
     ];
     // Живой канал прошлого ответа — первым в очереди.
     if (_lastGoodChannel.isNotEmpty) {

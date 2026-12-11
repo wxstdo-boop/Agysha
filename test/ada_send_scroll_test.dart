@@ -1,0 +1,130 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/prefs.dart';
+import 'package:agysha/widgets/ai_guide.dart';
+import 'package:agysha/widgets/inline_keyboard.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets(
+    'Отправка из истории ведёт одним плавным движением к новым сообщениям',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await initPrefs();
+      tester.view.physicalSize = const Size(1290, 2796);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final directory = Directory.systemTemp.createTempSync('ada_send_scroll');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('plugins.flutter.io/path_provider');
+      messenger.setMockMethodCallHandler(channel, (_) async => directory.path);
+      JsonFile.resetForTesting();
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        JsonFile.resetForTesting();
+        directory.deleteSync(recursive: true);
+      });
+      await tester.runAsync(() async {
+        JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 7));
+        await JsonFile.writeReplacing(
+          'ai_chat_history',
+          jsonEncode(
+            List.generate(
+              40,
+              (i) => {
+                'isUser': i.isEven,
+                'text': 'Сообщение из истории номер $i',
+                'ts': i + 1,
+              },
+            ),
+          ),
+        );
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => showAiGuideChat(context),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final latest = find.text(
+        'Сообщение из истории номер 39',
+        findRichText: true,
+      );
+      for (var i = 0; i < 30 && latest.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      await tester.pumpAndSettle();
+      expect(latest, findsOneWidget);
+      final list = find.byWidgetPredicate(
+        (w) => w is ListView && w.reverse && w.controller != null,
+      );
+      final scroll = tester.widget<ListView>(list).controller!;
+      expect(scroll.position.maxScrollExtent, greaterThan(900));
+      scroll.jumpTo(860);
+      await tester.pump();
+      final input = tester.widget<TextField>(find.byType(TextField).last);
+      const question = 'Ты видишь мой экран?';
+      input.controller!.text = question;
+      await tester.pump();
+      final start = scroll.offset;
+      await tester.tap(find.byKey(const ValueKey('send_arrow')));
+      await tester.pump();
+      expect(scroll.offset, closeTo(start, 1));
+      expect(
+        tester
+            .widget<InlineKeyboardShelf>(find.byType(InlineKeyboardShelf))
+            .open,
+        isTrue,
+      );
+      final positions = <double>[scroll.offset];
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 45));
+        positions.add(scroll.offset);
+      }
+      expect(
+        positions.where((x) => x > 10 && x < start - 10).length,
+        greaterThan(3),
+      );
+      for (var i = 1; i < positions.length; i++) {
+        expect(positions[i], lessThanOrEqualTo(positions[i - 1] + 1));
+        expect(positions[i - 1] - positions[i], lessThan(start / 2));
+      }
+      expect(scroll.offset, closeTo(0, 1));
+      expect(find.text(question, findRichText: true), findsOneWidget);
+      expect(
+        tester
+            .widget<InlineKeyboardShelf>(find.byType(InlineKeyboardShelf))
+            .open,
+        isFalse,
+      );
+      // Let the real file I/O finish before disposing the fake clock.
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 4));
+    },
+  );
+}
