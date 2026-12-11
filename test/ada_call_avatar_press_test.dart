@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,8 +43,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
-  double scaleOf(WidgetTester tester) =>
-      tester.widget<Transform>(transform).transform.entry(0, 0);
+  double scaleOf(WidgetTester tester) {
+    final matrix = tester.widget<Transform>(transform).transform;
+    // PressScale composes S * R: the X row norm recovers scale without
+    // counting tilt's foreshortening. The Z axis itself is not scaled.
+    final x = matrix.entry(0, 0);
+    final y = matrix.entry(0, 1);
+    final z = matrix.entry(0, 2);
+    return math.sqrt(x * x + y * y + z * z);
+  }
 
   testWidgets('call portrait eases in and releases without a size jump', (
     tester,
