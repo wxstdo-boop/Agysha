@@ -10,6 +10,13 @@ internal object AdaVoiceText {
             "звонк+и", "звонк+ов", "звонк+ам", "звонк+ами", "звонк+ах",
         )
         markedNouns.forEach { put(it.replace("+", ""), it) }
+        // The preposition can lose its lexical stress naturally in a phrase,
+        // but the frontend must never choose the first vowel when marked.
+        put("ввиду", "ввид+у")
+        // The generic lexicon also contains colloquial «свекла́».
+        for (ending in listOf("а", "ы", "е", "у", "ой", "ою", "ам", "ами", "ах")) {
+            put("свекл" + ending, "свёкл" + ending)
+        }
         listOf(
             "понял+а", "начал+а", "принял+а", "занял+а", "облегч+ить",
             "включ+ишь", "включ+ит", "отключ+ишь", "отключ+ит",
@@ -32,8 +39,16 @@ internal object AdaVoiceText {
     /** App vocabulary with unambiguous stress; keep explicit user accents intact. */
     fun stressForWord(lowercaseWord: String): String? = commonStress[lowercaseWord]
 
+    private val smallCounts = setOf("два", "три", "четыре")
+    private val pluralHouseVerbs = setOf("разрушили", "снесли")
+    private val sweatVerbs = setOf("пахнет", "пахло", "пропахла")
+
     /** Only unambiguous local collocations; other homographs keep the lexicon default. */
     fun contextualStress(word: String, previous: String?, next: String?): String? = when (word) {
+        "виду" -> if (previous == "в") "вид+у" else null
+        "часа" -> if (previous in smallCounts || previous == "полтора") "час+а" else null
+        "дома" -> if (previous in pluralHouseVerbs && next == null) "дом+а" else null
+        "потом" -> if (previous in sweatVerbs && next == null) "п+отом" else null
         "замок" -> when (previous) {
             "дверной", "навесной", "кодовый" -> "зам+ок"
             "средневековый", "королевский" -> "з+амок"

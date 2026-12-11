@@ -79,26 +79,29 @@ class _AdaConstellationPainter extends CustomPainter {
 
   // Theme and local unit-space shaders stay unchanged across reveal frames.
   late final Color _tint = Color.lerp(colors.primary, colors.tertiary, .48)!;
-  late final Color _hot = Color.lerp(_tint, Colors.white, dark ? .51 : .14)!;
-  late final Color _core = Color.lerp(
-    colors.shadow,
-    colors.surfaceContainerLowest,
-    dark ? .09 : .16,
-  )!;
+  // Keep the black hole in neutral ink, even in a strongly tinted theme.
+  Color get _diskInk =>
+      dark ? const Color(0xFF9A9A9A) : const Color(0xFF525252);
+  Color get _diskHighlight =>
+      dark ? const Color(0xFFBBBBBB) : const Color(0xFF3F3F3F);
+  late final Color _core =
+      (dark ? const Color(0xFF101010) : const Color(0xFF858585)).withValues(
+        alpha: dark ? .86 : .68,
+      );
   late final Shader _holeHalo = RadialGradient(
     colors: [
-      _tint.withValues(alpha: 0),
-      _tint.withValues(alpha: dark ? .20 : .15),
-      _tint.withValues(alpha: 0),
+      _diskInk.withValues(alpha: 0),
+      _diskInk.withValues(alpha: dark ? .065 : .043),
+      _diskInk.withValues(alpha: 0),
     ],
     stops: const [.42, .63, 1],
   ).createShader(const Rect.fromLTRB(-1.7, -1.7, 1.7, 1.7));
   late final Shader _holeRim = LinearGradient(
     colors: [
-      _tint.withValues(alpha: 0),
-      _hot.withValues(alpha: dark ? .77 : .65),
-      _tint.withValues(alpha: dark ? .32 : .26),
-      _tint.withValues(alpha: 0),
+      _diskInk.withValues(alpha: 0),
+      _diskHighlight.withValues(alpha: dark ? .31 : .28),
+      _diskInk.withValues(alpha: dark ? .14 : .12),
+      _diskInk.withValues(alpha: 0),
     ],
     stops: const [0, .28, .70, 1],
   ).createShader(const Rect.fromLTRB(-1.72, -1.1, 1.65, 1.1));
@@ -262,11 +265,11 @@ class _AdaConstellationPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeWidth = .039
-      ..color = _tint.withValues(alpha: dark ? .48 : .45);
+      ..color = _diskInk.withValues(alpha: dark ? .25 : .21);
     canvas.drawCircle(Offset.zero, .80, paint);
     paint
       ..strokeWidth = .058
-      ..color = _tint.withValues(alpha: dark ? .38 : .32);
+      ..color = _diskInk.withValues(alpha: dark ? .21 : .17);
     canvas.drawPath(_lensedDisk, paint);
 
     paint
@@ -276,7 +279,7 @@ class _AdaConstellationPainter extends CustomPainter {
     paint
       ..shader = null
       ..strokeWidth = .028
-      ..color = _hot.withValues(alpha: dark ? .58 : .43);
+      ..color = _diskHighlight.withValues(alpha: dark ? .24 : .22);
     canvas.drawPath(_innerCrest, paint);
     canvas.restore();
   }
