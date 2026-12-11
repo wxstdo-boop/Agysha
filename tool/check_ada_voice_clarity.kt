@@ -16,6 +16,18 @@ fun main(args: Array<String>) {
             }
         }
         verifyStress("Я поняла.", "Я понял+а.")
+        verifyStress("Ввиду погоды останусь дома.", "Ввид+у погоды останусь д+ома.")
+        verifyStress("Имей в виду, я дома.", "Имей в вид+у, я д+ома.")
+        verifyStress("Что ты имела в виду?", "Что ты имела в вид+у?")
+        verifyStress("Догадалась по виду.", "Догадалась по в+иду.")
+        verifyStress("Построили три дома.", "Построили три д+ома.")
+        verifyStress("После пожара снесли дома.", "После пожара снесли дом+а.")
+        verifyStress("Мои туфли стоят дома.", "Мои туфли стоят д+ома.")
+        verifyStress("Через два часа.", "Через два час+а.")
+        verifyStress("До часа всё готово.", "До ч+аса всё готово.")
+        verifyStress("Потом расскажу.", "Пот+ом расскажу.")
+        verifyStress("Рубашка пахнет потом.", "Рубашка пахнет п+отом.")
+        verifyStress("Свекла уже готова.", "Свёкла уже готова.")
         verifyStress("Она включит.", "Она включ+ит.")
         verifyStress("Дверной замок.", "Дверной зам+ок.")
         verifyStress("Королевский замок.", "Королевский з+амок.")
@@ -50,6 +62,16 @@ fun main(args: Array<String>) {
             }
             verifyPause(plan)
             verifyPause(neutral)
+            val stressSamples = listOf(
+                "Имей в виду, я дома.",
+                "Ввиду погоды потом позвоню.",
+                "Построили три дома.",
+                "Свекла уже готова.",
+            )
+            for (text in stressSamples) {
+                val pcm = voice.speakPlan(phones.plan(text)) { true }
+                check(pcm.isNotEmpty() && pcm.any { abs(it.toInt()) > 1_000 })
+            }
             check(runCatching { voice.speakPlan(plan) { false } }.isFailure)
             check(voice.speakPlan(phones.plan("Помогу с PIN-кодом и Bluetooth.")) { true }.isNotEmpty())
         }
