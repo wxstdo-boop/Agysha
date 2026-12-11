@@ -26,6 +26,12 @@ and the stress classifier (MIT). [Training dataset](https://huggingface.co/datas
 CC BY 4.0. All model and runtime notices are in the GitHub APK assets
 under `voice_a/`.
 
+During an active Android call, both voice A and system TTS use the
+voice-communication audio profile. The call prefers the phone receiver over
+the built-in media speaker when available, leaves an already selected
+external communication device alone, and releases its route on hang-up.
+It does not change the audio attributes of music or alarms.
+
 ## Release/device checks
 
 - Install explicitly, disconnect internet, call Ada about a simple subject,
@@ -38,6 +44,9 @@ under `voice_a/`.
   hang-up stops recording and playback. Repeat with the mic muted and
   verify no speech is sent. Swiping the app out of Recents ends mic access;
   the foreground service must not restart itself after that.
+- On a phone with an earpiece, test A and system TTS: use the volume buttons
+  during speech, then hang up and confirm music uses the regular speaker
+  again. Repeat with a headset already selected and with the app backgrounded.
 - Listen on a real phone for pronunciation and delay. The Android assembly
   must preserve ONNX Runtime JNI names. The full runtime adds roughly 7 MB
   of compressed ARM64 native code; model files are never bundled in the APK.

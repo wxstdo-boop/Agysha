@@ -183,6 +183,17 @@ class AdaVoiceService {
     } catch (_) {}
   }
 
+  Future<void> setCallAudioEngaged(bool active) async {
+    if (callAudioEngaged.value == active) return;
+    callAudioEngaged.value = active;
+    if (!supported) return;
+    try {
+      await _speechChannel.invokeMethod<void>('setCallAudioRouteActive', {
+        'active': active,
+      });
+    } catch (_) {}
+  }
+
   Future<void> endBackgroundCall() async {
     if (!supported) return;
     try {

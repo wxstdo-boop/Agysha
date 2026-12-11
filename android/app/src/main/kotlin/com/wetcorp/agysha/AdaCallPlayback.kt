@@ -1,7 +1,6 @@
 package com.wetcorp.agysha
 
 import android.annotation.TargetApi
-import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.VolumeShaper
 import android.os.Build
@@ -90,12 +89,7 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     ) {
         try {
             val current = MediaPlayer().also { player = it }
-            current.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build(),
-            )
+            current.setAudioAttributes(AdaCallAudioRoute.speechAttributes())
             current.setDataSource(audio.fileDescriptor, 0, audio.statSize)
             closeWave()
             current.setOnPreparedListener {
