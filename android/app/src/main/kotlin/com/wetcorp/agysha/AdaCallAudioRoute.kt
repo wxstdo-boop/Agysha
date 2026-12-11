@@ -1,15 +1,28 @@
 package com.wetcorp.agysha
 
+import android.annotation.TargetApi
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 
 /** Owns only the communication route requested by Ada during an active call. */
 internal class AdaCallAudioRoute(private val audio: AudioManager) {
     private var active = false
-    private var selectedEarpiece = false
+    private var requestedDeviceId: Int? = null
+    private var watchingDevices = false
+    private val handler = Handler(Looper.getMainLooper())
+    private val refresh = Runnable {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) updateCommunicationDevice()
+    }
+    private val devices = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = devicesChanged()
+        override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) = devicesChanged()
+    }
     private var previousLegacySpeaker: Boolean? = null
 
     @Suppress("DEPRECATION")
@@ -21,13 +34,9 @@ internal class AdaCallAudioRoute(private val audio: AudioManager) {
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             active = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val current = audio.communicationDevice?.type
-                if (current == null || current == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
-                    val receiver = audio.availableCommunicationDevices.firstOrNull {
-                        it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
-                    }
-                    if (receiver != null) selectedEarpiece = audio.setCommunicationDevice(receiver)
-                }
+                audio.registerAudioDeviceCallback(devices, handler)
+                watchingDevices = true
+                devicesChanged()
             } else if (
                 !audio.isBluetoothScoOn &&
                 !audio.isWiredHeadsetOn &&
@@ -46,13 +55,53 @@ internal class AdaCallAudioRoute(private val audio: AudioManager) {
         }
     }
 
+    private fun devicesChanged() {
+        if (!active || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        handler.removeCallbacks(refresh)
+        refresh.run()
+        // Some Bluetooth stacks announce a media device before its call
+        // profile becomes selectable. Retry briefly, never poll for the call.
+        for (delay in longArrayOf(120, 450, 1200)) handler.postDelayed(refresh, delay)
+    }
+
+    @TargetApi(Build.VERSION_CODES.S)
+    private fun updateCommunicationDevice() {
+        if (!active) return
+        try {
+            if (audio.mode != AudioManager.MODE_IN_COMMUNICATION) return
+            val available = audio.availableCommunicationDevices.filter { it.isSink }
+            val current = audio.communicationDevice
+            if (current != null &&
+                isHeadset(current.type) && available.any { it.id == current.id }
+            ) return
+            val next = available.firstOrNull { isHeadset(it.type) }
+                ?: available.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+                ?: return
+            if (next.id != current?.id && next.id != requestedDeviceId &&
+                audio.setCommunicationDevice(next)
+            ) {
+                requestedDeviceId = next.id
+            }
+        } catch (e: RuntimeException) {
+            // OEM routing failure must not disconnect the call, restart the
+            // voice engine or bypass Android's available-device policy.
+            Log.w(TAG, "Cannot update Ada call audio route", e)
+        }
+    }
+
     @Suppress("DEPRECATION")
     fun end() {
         if (!active) return
-        val clearDevice = selectedEarpiece
+        val clearDevice = requestedDeviceId != null
         val restoreLegacySpeaker = previousLegacySpeaker
         active = false
-        selectedEarpiece = false
+        requestedDeviceId = null
+        handler.removeCallbacks(refresh)
+        if (watchingDevices) {
+            watchingDevices = false
+            runCatching { audio.unregisterAudioDeviceCallback(devices) }
+                .onFailure { Log.w(TAG, "Cannot unregister Ada call device callback", it) }
+        }
         previousLegacySpeaker = null
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -73,6 +122,17 @@ internal class AdaCallAudioRoute(private val audio: AudioManager) {
 
     companion object {
         private const val TAG = "AgyshaAdaAudio"
+
+        private fun isHeadset(type: Int): Boolean = when (type) {
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLE_HEADSET,
+            AudioDeviceInfo.TYPE_HEARING_AID -> true
+            else -> false
+        }
 
         /** Both pre-rendered voice A and the system TTS fallback use call volume. */
         fun speechAttributes(): AudioAttributes = AudioAttributes.Builder()

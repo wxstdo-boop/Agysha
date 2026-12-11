@@ -27,10 +27,12 @@ CC BY 4.0. All model and runtime notices are in the GitHub APK assets
 under `voice_a/`.
 
 During an active Android call, both voice A and system TTS use the
-voice-communication audio profile. The call prefers the phone receiver over
-the built-in media speaker when available, leaves an already selected
-external communication device alone, and releases its route on hang-up.
-It does not change the audio attributes of music or alarms.
+voice-communication audio profile. On Android 12 and later, Ada uses a
+connected call-capable headset if available, including one connected after
+the call starts. It keeps an already active headset and returns to the phone
+receiver on disconnect if no other eligible headset remains. Bluetooth
+media-only outputs are not selected as call devices. The call releases
+its route on hang-up and does not change music or alarm audio attributes.
 
 Voice A keeps its female model preset. The offline synthesizer uses slightly
 different pace, pauses and pitch movement for questions, upbeat reactions
@@ -60,6 +62,8 @@ the phrase, without playing a separate clip.
 - On a phone with an earpiece, test A and system TTS: use the volume buttons
   during speech, then hang up and confirm music uses the regular speaker
   again. Repeat with a headset already selected and with the app backgrounded.
+  Play a long Ada reply, connect a call-capable Bluetooth or USB/wired
+  headset mid-reply, then disconnect it; the same call should continue.
 - Listen on a real phone for pronunciation and delay. The Android assembly
   must preserve ONNX Runtime JNI names. The full runtime adds roughly 7 MB
   of compressed ARM64 native code; model files are never bundled in the APK.
