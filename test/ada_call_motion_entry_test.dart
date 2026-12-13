@@ -57,9 +57,11 @@ void main() {
     final touchLayer = find.byType(AdaTapRipple);
     final touchElement = tester.element(touchLayer);
     expect(find.ancestor(of: startCall, matching: touchLayer), findsOneWidget);
+    final handle = find.byKey(const ValueKey('ada_chat_fold_handle'));
+    expect(find.ancestor(of: handle, matching: touchLayer), findsOneWidget);
     expect(
       Theme.of(tester.element(startCall)).splashFactory,
-      same(NoSplash.splashFactory),
+      same(Theme.of(tester.element(fab)).splashFactory),
     );
     final overlay = find.byType(AdaCallOverlay);
     final hangUp = find.byIcon(Icons.call_end_rounded);
