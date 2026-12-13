@@ -110,83 +110,77 @@ class AdaCallButton extends StatelessWidget {
         enableTilt: false,
         pressedScale: 0.90,
         duration: const Duration(milliseconds: 160),
-        child: Material(
-          color: Colors.transparent,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: enabled
-                ? () {
-                    Haptics.light();
-                    onTap();
-                  }
-                : null,
-            splashColor: cs.primary.withValues(alpha: 0.085),
-            highlightColor: cs.primary.withValues(alpha: 0.045),
-            // Both channels keep their current painted value when the
-            // target changes mid-frame without adding a separate call badge.
-            child: TweenAnimationBuilder<Offset>(
-              tween: Tween<Offset>(
-                end: Offset(enabled ? 1 : 0, active ? 1 : 0),
+        child: TweenAnimationBuilder<Offset>(
+          // Keep the glass underneath the ink, as on the in-call controls.
+          tween: Tween<Offset>(end: Offset(enabled ? 1 : 0, active ? 1 : 0)),
+          duration: duration,
+          curve: Curves.easeInOutSine,
+          builder: (context, painted, glyph) => DecoratedBox(
+            key: const ValueKey('ada_call_button_glass'),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(
+                    cs.surfaceContainer,
+                    cs.surfaceContainerHigh,
+                    painted.dx,
+                  )!,
+                  Color.lerp(
+                    cs.surfaceContainerLow,
+                    cs.surfaceContainerHighest,
+                    painted.dx,
+                  )!,
+                ],
               ),
-              duration: duration,
-              curve: Curves.easeInOutSine,
-              builder: (context, painted, glyph) => Container(
-                key: const ValueKey('ada_call_button_glass'),
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Color.lerp(
-                        cs.surfaceContainer,
-                        cs.surfaceContainerHigh,
-                        painted.dx,
-                      )!,
-                      Color.lerp(
-                        cs.surfaceContainerLow,
-                        cs.surfaceContainerHighest,
-                        painted.dx,
-                      )!,
-                    ],
+              border: Border.all(
+                color: Color.lerp(
+                  cs.onSurface.withValues(alpha: 0.12),
+                  cs.primary.withValues(alpha: 0.40 + 0.45 * painted.dy),
+                  painted.dx,
+                )!,
+                width: 1.3,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: cs.primary.withValues(
+                    alpha: (dark ? 0.16 : 0.12) * painted.dx,
                   ),
-                  border: Border.all(
-                    color: Color.lerp(
-                      cs.onSurface.withValues(alpha: 0.12),
-                      cs.primary.withValues(alpha: 0.40 + 0.45 * painted.dy),
-                      painted.dx,
-                    )!,
-                    width: 1.3,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: cs.primary.withValues(
-                        alpha: (dark ? 0.16 : 0.12) * painted.dx,
-                      ),
-                      blurRadius: 10,
-                      offset: const Offset(0, 3),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: SizedBox.square(
+              dimension: 48,
+              child: Material(
+                color: Colors.transparent,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  splashColor: cs.primary.withValues(alpha: 0.085),
+                  highlightColor: cs.primary.withValues(alpha: 0.045),
+                  onTap: enabled
+                      ? () {
+                          Haptics.light();
+                          onTap();
+                        }
+                      : null,
+                  child: Center(
+                    child: Opacity(
+                      key: const ValueKey('ada_call_button_glyph'),
+                      opacity: 0.38 + 0.62 * painted.dx,
+                      child: glyph,
                     ),
-                  ],
-                ),
-                child: Center(
-                  child: Opacity(
-                    key: const ValueKey('ada_call_button_glyph'),
-                    opacity: 0.38 + 0.62 * painted.dx,
-                    child: glyph,
                   ),
                 ),
-              ),
-              child: Icon(
-                Icons.phone_in_talk_rounded,
-                size: 24,
-                color: cs.primary,
               ),
             ),
           ),
+          child: Icon(Icons.phone_in_talk_rounded, size: 24, color: cs.primary),
         ),
       ),
     );
@@ -848,9 +842,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             duration: const Duration(milliseconds: 180),
             child: TextButton(
               onPressed: widget.onRetry,
-              child: Text(
-                Translations.t('adaCallRetry', context, 'Повторить'),
-              ),
+              child: Text(Translations.t('adaCallRetry', context, 'Повторить')),
             ),
           ),
         ],

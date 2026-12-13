@@ -1044,7 +1044,7 @@ const Map<String, String> _en = {
   // New Year 2027 event: one santa hat gifted every day
   'nyEventTitle': 'A hat every day',
   'nyEventBody': 'Hats collected: {1}',
-  'nyEventFinalDay': 'Happy New Year! All 12 hats collected!',
+  'nyEventFinalDay': 'Happy New Year!',
   'nyMarkBtn': 'Claim',
   'nyMarkedBtn': 'Received',
   'nyGiftHint': 'Day 12 unlocks a gift: the Polar set',

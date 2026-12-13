@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -13,11 +12,11 @@ import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../l10n/locale_provider.dart';
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../services/music_service.dart';
-import '../services/phonk_filter.dart';
+import '../services/profile_archive_music.dart';
+import '../services/profile_music_titles.dart';
 import '../services/new_year_event_service.dart';
 import '../services/profile_service.dart';
 import '../services/score_service.dart';
@@ -455,14 +454,11 @@ class _ProfileScreenState extends State<ProfileScreen>
           '${soundsDir.path}/profile_${DateTime.now().microsecondsSinceEpoch}.$ext';
       await File(newPath).writeAsBytes(bytes);
       if (!mounted) return;
-      // Название берём из отпечатка: разные звуки получают РАЗНЫЕ имена (а
-      // не имя файла вроде «record_2024_05_11»), а служба сама добавит
-      // номер, если имя всё же совпало с уже занятым.
-      final title = _freshSongTitle(
-        _service.tracks.map((t) => t.title).toSet(),
-        context,
-        seed: fingerprint,
-      );
+      final title = profileSourceTrackTitle(picked.name) ??
+          freshProfileTrackTitle(
+            _service.tracks.map((t) => t.title),
+            seed: fingerprint,
+          );
       final added = await _service.addTrack(
         path: newPath,
         title: title,
@@ -499,143 +495,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     }
   }
 
-  /// Запросы к archive.org. Перебираем по очереди, пока не найдём трек.
-  /// Порядок перебора задан не случайно: сначала жанры, потом имена тех, чей
-  /// фонк/хардтек знают все. Это заметно точнее общего слова «phonk», где в
-  /// топе выдачи висят чужие сборники и самодельные нарезки.
-  /// Запросы к archive.org. Кириллические и «хардтековые» варианты стоят
-  /// здесь не для красоты: русский хардтек и фонк с вокалом лежат под своими
-  /// словами, и по одному латинскому «phonk» их не видно.
-  static const List<String> _phonkQueries = [
-    'phonk AND mediatype:audio AND format:(MP3)',
-    'hardtekk AND mediatype:audio AND format:(MP3)',
-    'hardtek AND mediatype:audio AND format:(MP3)',
-    'хардтек AND mediatype:audio AND format:(MP3)',
-    'фонк AND mediatype:audio AND format:(MP3)',
-    'drift phonk AND mediatype:audio AND format:(MP3)',
-    'russian phonk AND mediatype:audio AND format:(MP3)',
-    'русский фонк AND mediatype:audio AND format:(MP3)',
-    'kordhell AND mediatype:audio AND format:(MP3)',
-    'dvrst AND mediatype:audio AND format:(MP3)',
-    'lxst cxntury AND mediatype:audio AND format:(MP3)',
-    'moondeity AND mediatype:audio AND format:(MP3)',
-    'pharmacist AND mediatype:audio AND format:(MP3)',
-    'sxmpra AND mediatype:audio AND format:(MP3)',
-    'gosteff AND mediatype:audio AND format:(MP3)',
-    'brazilian phonk AND mediatype:audio AND format:(MP3)',
-    'memphis phonk AND mediatype:audio AND format:(MP3)',
-    'phonk bass AND mediatype:audio AND format:(MP3)',
-    'night drive phonk AND mediatype:audio AND format:(MP3)',
-  ];
-
-  /// Скачивает один небольшой mp3-трек с archive.org.
-  ///
-  /// Ограничения по длительности и размеру отсекают подкасты, лекции и
-  /// многолетние сборники, а проверка названия — всё, что просто «audio»
-  /// попалось в выдаче. Возвращает null, если вменяемого трека нет.
-  Future<({List<int> bytes, String identifier})?> _downloadPhonkFromArchive(
-    Set<String> existingFingerprints,
-  ) async {
-    // 32 секунды: поиск + метаданные + скачивание одного трека. На 14
-    // секундах загрузка часто не успевала, и вместо музыки включался
-    // синтезированный «запасной» трек.
-    final deadline = DateTime.now().add(const Duration(seconds: 32));
-    final queries = [..._phonkQueries]..shuffle();
-    for (final q in queries) {
-      if (DateTime.now().isAfter(deadline)) break;
-      final searchUri = Uri.https('archive.org', '/advancedsearch.php', {
-        'q': q,
-        'fl[]': ['identifier', 'title', 'creator'],
-        'sort[]': 'downloads desc',
-        'rows': '80',
-        'output': 'json',
-      });
-      final searchRes = await http
-          .get(searchUri)
-          .timeout(const Duration(seconds: 8));
-      if (searchRes.statusCode != 200) continue;
-      final data = json.decode(searchRes.body) as Map<String, dynamic>;
-      final docs = (data['response']?['docs'] as List<dynamic>?) ?? const [];
-      // Жанр ищем по названию, идентификатору и автору. Фонк с вокалом часто
-      // называется просто словами песни — такие треки раньше отсекались все
-      // до одного. Чужие жанры, миксы и сборники по-прежнему не проходят.
-      final onGenre = <dynamic>[];
-      for (final d in docs) {
-        final id = d['identifier']?.toString() ?? '';
-        if (id.isEmpty) continue;
-        final title = d['title']?.toString() ?? '';
-        final creator = (d['creator'] is List)
-            ? (d['creator'] as List).join(' ')
-            : (d['creator']?.toString() ?? '');
-        if (acceptsPhonkCandidate(title, id, creator: creator)) {
-          onGenre.add(d);
-        }
-      }
-      onGenre.shuffle();
-      if (onGenre.isEmpty) continue;
-      final ordered = onGenre;
-
-      for (final doc in ordered.take(12)) {
-        if (DateTime.now().isAfter(deadline)) break;
-        final id = doc['identifier'].toString();
-        final metaUri = Uri.parse('https://archive.org/metadata/$id/files');
-        final metaRes = await http
-            .get(metaUri)
-            .timeout(const Duration(seconds: 6));
-        if (metaRes.statusCode != 200) continue;
-        final metaData = json.decode(metaRes.body) as Map<String, dynamic>;
-        final files =
-            (metaData['result'] as List<dynamic>?) ??
-            (metaData['files'] as List<dynamic>?) ??
-            const [];
-        final audio = files.where((f) {
-          final name = (f['name']?.toString() ?? '').toLowerCase();
-          if (!name.endsWith('.mp3')) return false;
-          final size = int.tryParse('${f['size'] ?? ''}') ?? 0;
-          final length = double.tryParse('${f['length']}') ?? 0;
-          // Трек, а не подкаст и не часовой микс: 1–7 минут и до 7 МБ.
-          return size > 300000 &&
-              size < 7000000 &&
-              length >= 60 &&
-              length <= 420;
-        }).toList();
-        if (audio.isEmpty) continue;
-        // Больше трёх mp3 — это альбом, EP или архив чужих записей. Раньше
-        // из такого набора брался самый короткий файл, и в подборку попадал
-        // случайный кусок чужого релиза.
-        if (audio.length > 3) continue;
-        // Берём файл, в имени которого есть фонк-слово, иначе самый длинный
-        // (он точнее похож на полноценный трек, а не на интро).
-        audio.sort((a, b) {
-          final an = a['name'].toString().toLowerCase();
-          final bn = b['name'].toString().toLowerCase();
-          final ap = looksLikePhonk(an) ? 1 : 0;
-          final bp = looksLikePhonk(bn) ? 1 : 0;
-          if (ap != bp) return bp - ap;
-          return (double.tryParse('${b['length']}') ?? 0).compareTo(
-            double.tryParse('${a['length']}') ?? 0,
-          );
-        });
-        final file = audio.first;
-        final fileName = Uri.encodeComponent(file['name'].toString());
-        final dlUri = Uri.parse('https://archive.org/download/$id/$fileName');
-        final dlRes = await http
-            .get(dlUri)
-            .timeout(const Duration(seconds: 18));
-        if (dlRes.statusCode != 200 || dlRes.bodyBytes.length < 200000) {
-          continue;
-        }
-        final fp = await _fingerprintAsync(dlRes.bodyBytes);
-        if (existingFingerprints.contains(fp) ||
-            _service.hasTrackWithFingerprint(fp)) {
-          continue;
-        }
-        return (bytes: dlRes.bodyBytes, identifier: id);
-      }
-    }
-    return null;
-  }
-
   /// Поиск и добавление отборного Drift Phonk бэнгера из интернета прямо по кнопке
   Future<void> _searchAndAddHardtekkInline() async {
     if (_isSearchingHardtekk) return;
@@ -650,67 +509,46 @@ class _ProfileScreenState extends State<ProfileScreen>
     setState(() => _isSearchingHardtekk = true);
     Haptics.light();
 
-    // Локаль снимаем до первого await: ниже идёт сеть, а обращаться к
-    // context через async-разрыв нельзя.
-    final langCode = LocaleProvider.of(context).languageCode;
     try {
-      final existingTitles = _service.tracks
-          .map((t) => t.title.toLowerCase().trim())
-          .toSet();
       final existingFingerprints = _service.tracks
           .map((t) => t.fingerprint)
           .where((f) => f.isNotEmpty)
           .toSet();
 
-      // Название берём из общего пула «как назвал бы человек»: свободная
-      // строка, а когда пул исчерпан — пара строк, но всё равно без повторов.
-      String title = _freshSongTitle(
-        existingTitles,
-        context,
-        seed: 'phonk_${DateTime.now().microsecondsSinceEpoch}',
-      );
-
       final dir = await getApplicationDocumentsDirectory();
       final soundsDir = Directory('${dir.path}/sounds');
       await soundsDir.create(recursive: true);
 
-      List<int>? downloadedBytes;
-      String fileExt = 'wav';
-      String trackId = 'phonk_net_${DateTime.now().millisecondsSinceEpoch}';
-
-      // 1. Свежий фонк из интернета. Берём только настоящие короткие треки,
-      // а не случайный файл из чужой коллекции.
+      final client = http.Client();
+      final ArchiveTrack? online;
       try {
-        final found = await _downloadPhonkFromArchive(existingFingerprints);
-        if (found != null) {
-          downloadedBytes = found.bytes;
-          fileExt = 'mp3';
-          trackId = 'phonk_web_${found.identifier}';
-        }
-      } catch (_) {
-        // Оффлайн или сетевая задержка — мягкий fallback
+        online = await findArchiveProfileTrack(
+          client,
+          fingerprint: _fingerprintAsync,
+          containsFingerprint: (fp) =>
+              existingFingerprints.contains(fp) || _service.hasTrackWithFingerprint(fp),
+        );
+      } finally {
+        client.close();
       }
-
-      // 2. Если из сети скачать не удалось (оффлайн), используем премиальный процедурный генератор
-      List<int> finalAudioBytes = const <int>[];
-      String fingerprint = '';
-
-      if (downloadedBytes != null) {
-        finalAudioBytes = downloadedBytes;
-        fingerprint = await _fingerprintAsync(finalAudioBytes);
-      } else {
+      if (!mounted) return;
+      final fileExt = online == null ? 'wav' : 'mp3';
+      final trackId = online == null
+          ? 'phonk_net_${DateTime.now().millisecondsSinceEpoch}'
+          : 'phonk_web_${online.identifier}';
+      List<int> finalAudioBytes = online?.bytes ?? const [];
+      String fingerprint = online?.fingerprint ?? '';
+      if (online == null) {
         if (!mounted) return;
         _PhonkItem? catalogCandidate;
         for (final item in _PhonkCatalog.items) {
           final itemWav = await _synthWavAsync(bpm: item.bpm, seed: item.seed);
           final itemFp = await _fingerprintAsync(itemWav);
-          if (!existingTitles.contains(item.title.toLowerCase().trim()) &&
-              !existingFingerprints.contains(itemFp) &&
+          if (!existingFingerprints.contains(itemFp) &&
               !_service.hasTrackWithFingerprint(itemFp)) {
             catalogCandidate = item;
             finalAudioBytes = itemWav;
             fingerprint = itemFp;
-            title = Translations.tFor(langCode, item.titleKey, item.title);
             break;
           }
         }
@@ -745,6 +583,11 @@ class _ProfileScreenState extends State<ProfileScreen>
         }
       }
 
+      if (!mounted) return;
+      final title = online?.title ?? freshProfileTrackTitle(
+        _service.tracks.map((t) => t.title),
+        seed: fingerprint,
+      );
       final filePath = '${soundsDir.path}/${trackId}_$fingerprint.$fileExt';
       final file = File(filePath);
       await file.writeAsBytes(finalAudioBytes);
@@ -771,7 +614,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       Haptics.heavy();
       if (!mounted) return;
       _toast(
-        downloadedBytes != null
+        online != null
             ? Translations.t(
                 'trackFoundOnline',
                 context,

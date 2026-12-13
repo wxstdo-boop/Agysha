@@ -878,43 +878,43 @@ class _SendButtonState extends State<_SendButton>
       enableTilt: false,
       pressedScale: 0.90,
       duration: const Duration(milliseconds: 160),
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          splashColor: Colors.white.withValues(alpha: 0.085),
-          highlightColor: Colors.white.withValues(alpha: 0.045),
-          onTap: widget.busy
-              ? null
-              : () {
-                  Haptics.light();
-                  widget.onTap();
-                },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  cs.primary,
-                  Color.lerp(cs.primary, cs.secondary, 0.6) ?? cs.secondary,
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: cs.primary.withValues(alpha: 0.35),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                  spreadRadius: 1,
-                ),
-              ],
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              cs.primary,
+              Color.lerp(cs.primary, cs.secondary, 0.6) ?? cs.secondary,
+            ],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: cs.primary.withValues(alpha: 0.35),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+              spreadRadius: 1,
             ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            splashColor: Colors.white.withValues(alpha: 0.24),
+            highlightColor: Colors.white.withValues(alpha: 0.12),
+            onTap: widget.busy
+                ? null
+                : () {
+                    Haptics.light();
+                    widget.onTap();
+                  },
             // Плавный переход иконок: стрелка ↔ сплеш-спиннер.
             // Без RotationTransition (на слабом GPU поворот при каждой смене
             // «дёргал» переход) — мягкий scale + fade, без overshoot.

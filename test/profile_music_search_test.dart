@@ -1,0 +1,104 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:agysha/services/profile_archive_music.dart';
+import 'package:agysha/services/profile_music_titles.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+
+void main() {
+  test('generated names stay distinct through the 499-track limit', () {
+    final used = <String>{};
+    for (var n = 0; n < 499; n++) {
+      final title = freshProfileTrackTitle(used, seed: 'same file hash');
+      expect(title, matches(RegExp(r'^[A-Za-z ]+$')));
+      expect(used.add(title.toLowerCase()), isTrue);
+    }
+    expect(profileSourceTrackTitle('The Last Circuit.mp3'), 'The Last Circuit');
+    expect(profileSourceTrackTitle('Ночной город.mp3'), 'Ночной город');
+    for (final name in ['record_2024_05_11.wav', 'Track 01.mp3', 'audio.m4a']) {
+      expect(profileSourceTrackTitle(name), isNull);
+    }
+  });
+
+  test(
+    'search recovers, rejects fake audio and duplicates, keeps title',
+    () async {
+      http.Response payload(Object value) => http.Response(
+        jsonEncode(value),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'},
+      );
+      final order = <Uri>[];
+      final client = MockClient((req) async {
+        final uri = req.url;
+        order.add(uri);
+        if (uri.path == '/advancedsearch.php') {
+          final query = uri.queryParameters['q']!;
+          if (query.startsWith('bad')) return http.Response('{', 200);
+          return payload({
+            'response': {
+              'docs': [
+                for (final id in ['missing', 'html', 'dup', 'matched'])
+                  {'identifier': id, 'title': 'Night Drift Phonk'},
+              ],
+            },
+          });
+        }
+        final id = uri.pathSegments[1];
+        if (uri.path.startsWith('/metadata/')) {
+          if (id == 'missing') {
+            throw http.ClientException('missing endpoint', uri);
+          }
+          return payload({
+            'result': [
+              {
+                'name': 'set/Dark #1.mp3',
+                'title': 'Chase the Skyline',
+                'length': '2:30',
+                'size': 450000,
+              },
+            ],
+          });
+        }
+        if (id == 'html') {
+          return http.Response(
+            'not audio',
+            200,
+            headers: {'content-type': 'text/html'},
+          );
+        }
+        final bytes = Uint8List(350000)
+          ..setAll(0, [0x49, 0x44, 0x33, id == 'dup' ? 1 : 2]);
+        return http.Response.bytes(bytes, 200);
+      });
+      addTearDown(client.close);
+
+      final match = await findArchiveProfileTrack(
+        client,
+        queries: ['bad', 'phonk'],
+        fingerprint: (bytes) async => '${bytes[3]}',
+        containsFingerprint: (fp) => fp == '1',
+      );
+      expect(match?.identifier, 'matched');
+      expect(match?.title, 'Chase the Skyline');
+      expect(match?.fingerprint, '2');
+      expect(order.last.pathSegments.last, 'Dark #1.mp3');
+    },
+  );
+
+  test('no acceptable candidate is not an online result', () async {
+    final client = MockClient((_) async => http.Response('offline', 503));
+    addTearDown(client.close);
+    expect(
+      await findArchiveProfileTrack(
+        client,
+        queries: ['phonk'],
+        fingerprint: (_) async => fail('no files downloaded'),
+        containsFingerprint: (_) => false,
+      ),
+      isNull,
+    );
+  });
+}

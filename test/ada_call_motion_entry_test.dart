@@ -63,6 +63,41 @@ void main() {
       Theme.of(tester.element(startCall)).splashFactory,
       same(Theme.of(tester.element(fab)).splashFactory),
     );
+    // Ink must be on the button's round Material above the painted glass,
+    // otherwise the gradients cover the highlight despite its nonzero alpha.
+    for (final (label, icon, strength) in [
+      ('call', find.byIcon(Icons.phone_in_talk_rounded), 0.045),
+      ('send', find.byKey(const ValueKey('send_arrow')), 0.12),
+    ]) {
+      final ink = find.ancestor(of: icon, matching: find.byType(InkWell)).first;
+      final material = find
+          .ancestor(
+            of: ink,
+            matching: find.byWidgetPredicate(
+              (w) => w is Material && w.shape is CircleBorder,
+            ),
+          )
+          .first;
+      expect(tester.widget<Material>(material).clipBehavior, Clip.antiAlias);
+      expect(
+        tester.widget<InkWell>(ink).highlightColor!.a,
+        closeTo(strength, .001),
+        reason: label,
+      );
+      final glass = find.ancestor(
+        of: material,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              (w is DecoratedBox &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration as BoxDecoration).gradient != null) ||
+              (w is AnimatedContainer &&
+                  w.decoration is BoxDecoration &&
+                  (w.decoration as BoxDecoration).gradient != null),
+        ),
+      );
+      expect(glass, findsWidgets, reason: label);
+    }
     final overlay = find.byType(AdaCallOverlay);
     final hangUp = find.byIcon(Icons.call_end_rounded);
     final transition = find.descendant(

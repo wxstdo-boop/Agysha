@@ -596,8 +596,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
   }
 
   Widget _card(BuildContext context, ColorScheme cs, bool isDark) {
-    final day = _previewDay ?? NewYearEventService().currentDay;
-    final isFinalDay = day == _kTotalHats;
+    final complete = _previewDay == null && _hatsReal >= _kTotalHats;
     final marked = _previewDay == null && _marked;
     final textMain = cs.onSurface;
     final textSub = isDark
@@ -713,7 +712,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          _EventIcon(isFinalDay: isFinalDay, glow: accent),
+                          _EventIcon(isFinalDay: complete, glow: accent),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -781,29 +780,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                                           isDark: isDark,
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
-                                      SizedBox(
-                                        width: 14,
-                                        child: AnimatedOpacity(
-                                          opacity: isFinalDay ? 1 : 0,
-                                          duration: const Duration(
-                                            milliseconds: 300,
-                                          ),
-                                          curve: Curves.easeOutCubic,
-                                          child: AnimatedScale(
-                                            scale: isFinalDay ? 1 : 0.5,
-                                            duration: const Duration(
-                                              milliseconds: 300,
-                                            ),
-                                            curve: Curves.easeOutBack,
-                                            child: Icon(
-                                              Icons.celebration_rounded,
-                                              size: 13,
-                                              color: accent,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
+                                      const SizedBox(width: 8),
                                       Expanded(
                                         child: AnimatedBuilder(
                                           animation: _hatsCtrl,
@@ -817,7 +794,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                                               context,
                                             ),
                                             shown: _hatsShown,
-                                            isFinalDay: isFinalDay,
+                                            isFinalDay: complete,
                                             // Разряды под самое большое
                                             // число ивента: строка не дышит
                                             // на «9 → 10» и не ужимается.
@@ -1087,9 +1064,7 @@ class _EventIcon extends StatelessWidget {
                 scale: isFinalDay ? 1 : 0.4,
                 duration: const Duration(milliseconds: 300),
                 curve: Curves.easeOutBack,
-                // Финальный день — та же хлопнушка, что и в подписи: два
-                // «искры-маркёра» разного смысла в одном окне выглядели
-                // случайным набором значков.
+                // Единственная отметка завершения рядом с медальоном.
                 child: Icon(Icons.celebration_rounded, size: 15, color: glow),
               ),
             ),

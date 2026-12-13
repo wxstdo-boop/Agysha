@@ -44,7 +44,8 @@ void main() {
     final key = text == 'CLASSIFIED'
         ? 'classified_badge_typing'
         : 'classified_name_typing';
-    return tester.widget<TypingText>(find.byKey(ValueKey(key))).progress;
+    final typing = tester.widget<TypingText>(find.byKey(ValueKey(key)));
+    return typing.animation?.value ?? typing.progress;
   }
 
   void expectNoMix(WidgetTester tester) {
@@ -118,6 +119,33 @@ void main() {
     // Чётное число тапов из видимого имени — снова имя.
     expect(progressOf(tester, 'Agysha'), 0.0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ранний разворот сохраняет темп и не пересобирает глифы', (
+    tester,
+  ) async {
+    await pumpTitle(tester);
+    final title = find.byType(AnimatedBlurTitle);
+    final name = find.byKey(const ValueKey('classified_name_typing'));
+    final badge = find.byKey(const ValueKey('classified_badge_typing'));
+    final nameBefore = tester.widget<TypingText>(name);
+    final badgeBefore = tester.widget<TypingText>(badge);
+
+    await tester.tap(title);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 105));
+    expect(progressOf(tester, 'Agysha'), closeTo(0.25, 0.01));
+    expect(tester.widget<TypingText>(name), same(nameBefore));
+    expect(tester.widget<TypingText>(badge), same(badgeBefore));
+
+    await tester.tap(title);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 27));
+    expect(progressOf(tester, 'Agysha'), closeTo(0.127, 0.02));
+    await tester.pump(const Duration(milliseconds: 29));
+    expect(progressOf(tester, 'Agysha'), 0.0);
+    expect(progressOf(tester, 'CLASSIFIED'), 0.0);
+    expectNoMix(tester);
   });
 
   testWidgets('при «убрать анимации» переключение мгновенное', (tester) async {

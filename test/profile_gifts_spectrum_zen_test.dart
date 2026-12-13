@@ -25,14 +25,14 @@ void main() {
     tmpDir = await Directory.systemTemp.createTemp('agysha_gift_test');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (call) async => tmpDir.path,
-    );
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          (call) async => tmpDir.path,
+        );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
-      const MethodChannel('com.wetcorp.agysha/haptics'),
-      (call) async => null,
-    );
+          const MethodChannel('com.wetcorp.agysha/haptics'),
+          (call) async => null,
+        );
     await ProfileService().load();
   });
 
@@ -55,16 +55,19 @@ void main() {
       expect(service.prestigeTitle, 'Night City Legend');
     });
 
-    test('ProfileService loads initial showcase and toggles favorite', () async {
-      final service = ProfileService();
-      expect(service.gifts.isNotEmpty, isTrue);
+    test(
+      'ProfileService loads initial showcase and toggles favorite',
+      () async {
+        final service = ProfileService();
+        expect(service.gifts.isNotEmpty, isTrue);
 
-      final firstGift = service.gifts.first;
-      final initialFav = firstGift.isFavorite;
+        final firstGift = service.gifts.first;
+        final initialFav = firstGift.isFavorite;
 
-      await service.toggleGiftFavorite(firstGift.id);
-      expect(service.gifts.first.isFavorite, !initialFav);
-    });
+        await service.toggleGiftFavorite(firstGift.id);
+        expect(service.gifts.first.isFavorite, !initialFav);
+      },
+    );
 
     testWidgets('GiftCard3D renders rarity, serial and title', (tester) async {
       final testGift = ProfileGift(
@@ -81,9 +84,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: Center(
-              child: GiftCard3D(gift: testGift),
-            ),
+            body: Center(child: GiftCard3D(gift: testGift)),
           ),
         ),
       );
@@ -95,7 +96,9 @@ void main() {
       expect(find.text('+10% к бодрости'), findsOneWidget);
     });
 
-    testWidgets('AudioSpectrumRing renders around child without errors', (tester) async {
+    testWidgets('AudioSpectrumRing renders around child without errors', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -114,26 +117,63 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('ProfileScreen renders header with spectrum, prestige title and gifts shelf', (tester) async {
-      tester.view.physicalSize = const Size(1200, 2400);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() => tester.view.resetPhysicalSize());
+    testWidgets(
+      'ProfileScreen renders header with spectrum, prestige title and gifts shelf',
+      (tester) async {
+        tester.view.physicalSize = const Size(1200, 2400);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() => tester.view.resetPhysicalSize());
+
+        await tester.pumpWidget(
+          const LocaleProvider(
+            locale: Locale('ru'),
+            child: MaterialApp(home: ProfileScreen()),
+          ),
+        );
+        await tester.pump(const Duration(milliseconds: 200));
+
+        expect(find.byType(AudioSpectrumRing), findsOneWidget);
+        expect(find.textContaining('Дзен:'), findsNothing);
+        expect(find.text('Cyberpunk 2077 Legend'), findsOneWidget);
+        expect(find.text('Коллекция артефактов'), findsOneWidget);
+        expect(find.byType(GiftCard3D), findsWidgets);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('prestige picker scrolls to the new titles on a phone', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
         const LocaleProvider(
           locale: Locale('ru'),
-          child: MaterialApp(
-            home: ProfileScreen(),
-          ),
+          child: MaterialApp(home: ProfileScreen()),
         ),
       );
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('Cyberpunk 2077 Legend'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
 
-      expect(find.byType(AudioSpectrumRing), findsOneWidget);
-      expect(find.textContaining('Дзен:'), findsNothing);
-      expect(find.text('Cyberpunk 2077 Legend'), findsOneWidget);
-      expect(find.text('Коллекция артефактов'), findsOneWidget);
-      expect(find.byType(GiftCard3D), findsWidgets);
+      final list = find.byKey(const ValueKey('profile_prestige_list'));
+      final scroll = find.descendant(
+        of: list,
+        matching: find.byType(Scrollable),
+      );
+      final title = find.text('За чёрным стеклом');
+      expect(list, findsOneWidget);
+      expect(title, findsNothing); // Off-screen rows are not built eagerly.
+      await tester.scrollUntilVisible(title, 175, scrollable: scroll);
+      await tester.tap(title);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(list, findsNothing);
+      expect(ProfileService().prestigeTitle, 'За чёрным стеклом');
       expect(tester.takeException(), isNull);
     });
   });

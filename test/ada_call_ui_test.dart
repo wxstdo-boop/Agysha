@@ -157,7 +157,7 @@ void main() {
         .first;
     double opacityOf(Finder target) => tester.widget<Opacity>(target).opacity;
     BoxDecoration decorationOf() =>
-        tester.widget<Container>(glass).decoration! as BoxDecoration;
+        tester.widget<DecoratedBox>(glass).decoration as BoxDecoration;
     final available = decorationOf();
     expect(opacityOf(glyph), 1);
     state.value = (enabled: false, active: false);
