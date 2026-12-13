@@ -11,16 +11,26 @@ internal class AdaVoiceBargeGate {
         fun confirmedIsolatedRoute(actual: Route, communication: Route, aec: Boolean): Boolean =
             actual == communication && isolatedRoute(actual, aec)
 
-        // A scheduled reply does not imply audio is being rendered. A
-        // possibly audible output (including unobservable direct TTS) needs
-        // positively confirmed isolation; an acoustic tail is never speech.
+        // A scheduled reply is not necessarily audible. During actual output
+        // feed PCM only over a positively confirmed isolated route. This also
+        // lets the injected stream produce its *first* segmented result while
+        // Ada greets; withholding the frames would make confirmation circular.
         fun canAdmitFrame(
-            segmented: Boolean,
             outputMayBeAudible: Boolean,
             inAcousticTail: Boolean,
             isolated: Boolean,
-        ): Boolean = !inAcousticTail &&
-            (!outputMayBeAudible || (segmented && isolated))
+        ): Boolean = !inAcousticTail && (!outputMayBeAudible || isolated)
+
+        // Admission alone never authorizes callbacks. In particular an OEM
+        // recognizer may ignore EXTRA_AUDIO_SOURCE and emit its own partials.
+        fun hasBargeEvidence(
+            segmented: Boolean,
+            isBarging: Boolean,
+            mayCaptureNow: Boolean,
+            voiceAgeMs: Long,
+            final: Boolean,
+        ): Boolean = segmented && (isBarging || mayCaptureNow) &&
+            voiceAgeMs in 0..(if (isBarging && final) 2_000L else 850L)
 
         private val token = Regex("[\\p{L}\\p{N}]+")
         private val shortInterrupts = setOf(

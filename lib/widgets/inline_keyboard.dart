@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/rendering.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -1020,11 +1021,12 @@ class _KeyState extends State<_Key> {
       child: Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (event) {
-          Haptics.select();
-          // Свой сочный «ток» на каждую клавишу — слышно, что нажал.
-          unawaited(KeySound.tap());
+          if ((event.buttons & kPrimaryButton) == 0) return;
+          // Commit input before scheduling platform sound/haptic feedback.
           widget.onTap();
           _startHold(event.pointer);
+          Haptics.select();
+          unawaited(KeySound.tap());
         },
         onPointerUp: (event) => _stopHold(event.pointer),
         onPointerCancel: (event) => _stopHold(event.pointer),

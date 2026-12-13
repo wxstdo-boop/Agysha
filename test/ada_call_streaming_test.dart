@@ -185,7 +185,8 @@ void main() {
         expect(jsonDecode(request.body)['stream'], isTrue);
         const first = 'Сначала проверь кабель.';
         const second = 'Потом перезагрузи компьютер.';
-        response.add(_frame('$first Потом пе'));
+        response.add(_frame('Слышу тебя чисто, связь ста'));
+        response.add(_frame('бильная. $first Потом пе'));
         await tester.pump();
         List<String> spoken() => [
           for (final c in calls)

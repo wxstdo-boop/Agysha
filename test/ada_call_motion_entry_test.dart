@@ -3,6 +3,7 @@ import 'package:agysha/services/settings_service.dart';
 import 'package:agysha/widgets/ada_avatars.dart';
 import 'package:agysha/widgets/ada_call_overlay.dart';
 import 'package:agysha/widgets/ada_space_backdrop.dart';
+import 'package:agysha/widgets/ada_tap_ripple.dart';
 import 'package:agysha/widgets/ai_guide.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,13 @@ void main() {
     );
 
     final startCall = find.byType(AdaCallButton);
+    final touchLayer = find.byType(AdaTapRipple);
+    final touchElement = tester.element(touchLayer);
+    expect(find.ancestor(of: startCall, matching: touchLayer), findsOneWidget);
+    expect(
+      Theme.of(tester.element(startCall)).splashFactory,
+      same(NoSplash.splashFactory),
+    );
     final overlay = find.byType(AdaCallOverlay);
     final hangUp = find.byIcon(Icons.call_end_rounded);
     final transition = find.descendant(
@@ -70,6 +78,8 @@ void main() {
     final enteringOpacity = opacity();
     expect(enteringOpacity, inExclusiveRange(0, .5));
     expect(find.byType(AdaSpaceBackdrop), findsNWidgets(2));
+    expect(find.ancestor(of: overlay, matching: touchLayer), findsOneWidget);
+    expect(tester.element(touchLayer), same(touchElement));
     final inCall = tester.widget<AdaAvatar>(
       find.descendant(of: overlay, matching: find.byType(AdaAvatar)),
     );

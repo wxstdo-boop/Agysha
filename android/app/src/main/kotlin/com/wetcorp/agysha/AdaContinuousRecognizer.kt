@@ -279,10 +279,15 @@ internal class AdaContinuousRecognizer(
             // Terminal results may mirror the preceding segmented callback,
             // but an identical utterance in a later reply is a new turn.
             if (final && !barging && text == lastSegment && now - lastSegmentAt < 700L) return
-            val ageLimit = if (barging && final) 2_000L else 850L
-            if (!segmented ||
-                (!barging && !canAdmitFrame(now) { activeCapture.echoCancellation }) ||
-                now - activeCapture.lastAdmittedVoiceAt > ageLimit
+            val voiceAge = activeCapture.lastAdmittedVoiceAt
+                .takeIf { it > 0L }?.let { now - it } ?: -1L
+            if (!AdaVoiceBargeGate.hasBargeEvidence(
+                    segmented = segmented,
+                    isBarging = barging,
+                    mayCaptureNow = barging || canAdmitFrame(now) { activeCapture.echoCancellation },
+                    voiceAgeMs = voiceAge,
+                    final = final,
+                )
             ) {
                 if (!barging) bargeGate.reset()
                 return
@@ -292,9 +297,8 @@ internal class AdaContinuousRecognizer(
             val accepted = if (final) {
                 AdaVoiceBargeGate.plausible(text, spokenText, confidence, voiced)
             } else {
-                val age = now - activeCapture.lastAdmittedVoiceAt
-                !barging && (AdaVoiceBargeGate.fastStop(text, spokenText, confidence, voiced, age) ||
-                    AdaVoiceBargeGate.fastPhrase(text, spokenText, confidence, voiced, age) ||
+                !barging && (AdaVoiceBargeGate.fastStop(text, spokenText, confidence, voiced, voiceAge) ||
+                    AdaVoiceBargeGate.fastPhrase(text, spokenText, confidence, voiced, voiceAge) ||
                     bargeGate.confirmPartial(text, spokenText, confidence, voiced, now))
             }
             if (!accepted) return
@@ -358,10 +362,9 @@ internal class AdaContinuousRecognizer(
     private fun canAdmitFrame(now: Long, aec: () -> Boolean): Boolean {
         val audible = outputMayBeAudible()
         return AdaVoiceBargeGate.canAdmitFrame(
-            segmented = segmented,
             outputMayBeAudible = audible,
             inAcousticTail = inAcousticTail(now),
-            isolated = audible && segmented && isEchoIsolated(aec()),
+            isolated = audible && isEchoIsolated(aec()),
         )
     }
 

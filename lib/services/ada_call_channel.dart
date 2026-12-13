@@ -28,6 +28,39 @@ abstract final class AdaCallChannel {
   static final _quoted = RegExp(
     r'«[^»]*(?:»|$)|“[^”]*(?:”|$)|"[^"\n]*(?:"|$)|`+[^`]*`+',
   );
+  // These are claims about Ada's own microphone/connection, not diagnostics
+  // about someone else's connection. The app supplies no such measurements.
+  static const _hearingClaim =
+      r'(?:я\s+)?(?:слышу|слышно)\s+(?:тебя|вас)\s+'
+      r'(?:очень\s+)?(?:чисто|ч[её]тко|отлично|прекрасно|хорошо|без помех)';
+  static const _connectionClaim =
+      r'(?:у нас\s+)?связь\s+(?:у нас\s+)?(?:стабильн(?:а|ая)|'
+      r'отличн(?:ая|о)|хорошая|чистая|без помех)';
+  static final _statusFiller = RegExp(
+    r'(?:^|(?<=[.!?…])|(?<=\n)|(?<=[,;]))[ \t]*'
+    r'(?:да,?\s+)?'
+    '(?:$_hearingClaim(?:'
+    r'\s*(?:[,;–—]|и)?\s+'
+    '$_connectionClaim)?|$_connectionClaim)'
+    r'(?=[ \t]*(?:[,;.!?…]|$))[ \t]*(?:[,;.!?…]+[ \t]*)?',
+    caseSensitive: false,
+  );
+
+  static String withoutStatusFiller(String text) =>
+      _outsideQuotes(text, (plain) {
+        // Removing one clause may expose another at the start of the same line.
+        while (true) {
+          final next = plain.replaceAllMapped(_statusFiller, (match) {
+            if (match.start > 0 && !',;\n'.contains(plain[match.start - 1])) {
+              return ' ';
+            }
+            return '';
+          });
+          if (next == plain) return next;
+          plain = next;
+        }
+      }).trim();
+
   // Keep hypothetical clauses such as «если ты пишешь в чате» intact.
   static const _start = r'(^|[.!?…]\s+|\n+)((?:да,\s+|нет,\s+)?)(';
   static final _corrections = <(RegExp, String)>[
@@ -104,6 +137,13 @@ abstract final class AdaCallChannel {
       return plain;
     }
 
+    return _outsideQuotes(text, correctProse);
+  }
+
+  static String _outsideQuotes(
+    String text,
+    String Function(String) correctProse,
+  ) {
     final out = StringBuffer();
     var start = 0;
     for (final quote in _quoted.allMatches(text)) {

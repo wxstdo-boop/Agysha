@@ -272,7 +272,7 @@ class AiGuideService {
     _beginAnswering();
     try {
       final request = fn();
-      final result =
+      final raw =
           await (liveReply == null
                   ? request
                   : Future.any<String>([
@@ -283,6 +283,7 @@ class AiGuideService {
                     ]))
               .timeout(Duration(seconds: seconds));
       liveReply?.check();
+      final result = AdaCallChannel.withoutStatusFiller(raw);
       if (_isRefusal(result)) {
         _markCooldown(name);
         _recordProviderTrace(
@@ -433,20 +434,31 @@ class AiGuideService {
   static final _callCheckIn = RegExp(
     r'^(?:(привет|приветик|здравствуй)[ ,.!]+)?(?:ада[ ,:]+)?'
     r'(?:я (?:сейчас )?говорю (?:с тобой )?голосом|я с тобой (?:говорю|разговариваю) голосом|'
-    r'(?:ты )?меня слышишь|слышишь меня|слышно меня|(?:ты )?слышишь мой голос|'
+    r'(?<audio>(?:ты )?меня слышишь|слышишь меня|слышно меня|(?:ты )?слышишь мой голос|'
     r'(?:ты )?слышишь,? что я говорю(?: голосом)?|'
+    r'как (?:меня слышно|слышно меня)|(?:слышно|слышишь) (?:меня )?(?:хорошо|чисто|ч[её]тко)|'
+    r'(?:у нас )?связь (?:в порядке|стабильна)|как (?:у нас )?связь)|'
     r'(?:мы (?:сейчас )?в звонке|это (?:голосовой )?(?:звонок или чат|чат или звонок))|'
     r'почему ты (?:говоришь|думаешь),? что я (?:пишу|печатаю)(?: текстом| в чате)?)'
     r'(?:[.!?, ]+(?:ты )?меня слышишь)?[.!?… ]*$',
     caseSensitive: false,
   );
 
-  static String? _acknowledgeCallCheck(String text) {
+  static String? _acknowledgeCallCheck(
+    String text, {
+    required bool spokenReply,
+  }) {
     final match = _callCheckIn.firstMatch(text.trim());
     if (match == null) return null;
     final hello = match[1] == null ? '' : 'Привет! ';
+    if (!spokenReply) {
+      return match.namedGroup('audio') == null
+          ? null
+          : '$hello' 'Текст дошёл. В чате я не получаю звук с микрофона.';
+    }
     return '$hello'
-        'Да, мы в звонке, твоя фраза дошла. Я слушаю.';
+        'Да, мы в звонке. Последняя фраза распозналась, '
+        'а качество звука и стабильность связи я не измеряю.';
   }
 
   static String _addressRule(String? address) => switch (address) {
@@ -472,6 +484,8 @@ class AiGuideService {
         : 'Сейчас письменный чат. Не утверждай, что слышишь микрофон, '
               'если получила только текст.';
     return 'РЕЖИМ ЭТОЙ РЕПЛИКИ: $mode '
+        'Отвечай по сути, без дежурного подтверждения приёма. '
+        'Не оценивай звук и связь без данных. '
         'ОБРАЩЕНИЕ: ${_addressRule(address)} '
         'О себе Ада всегда говорит в женском роде. Это правило важнее '
         'примеров, истории и привычек стиля.';
@@ -1789,10 +1803,8 @@ class AiGuideService {
       interactive: shareConversation || spokenReply,
     );
     if (addressResponse != null) return addressResponse;
-    if (spokenReply) {
-      final checkIn = _acknowledgeCallCheck(userText);
-      if (checkIn != null) return checkIn;
-    }
+    final checkIn = _acknowledgeCallCheck(userText, spokenReply: spokenReply);
+    if (checkIn != null) return checkIn;
     var address = _readAddressPreference();
 
     // 0. Локальный парсер команд — мгновенно, оффлайн, без лимита.

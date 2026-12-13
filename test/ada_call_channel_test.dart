@@ -93,12 +93,46 @@ void main() {
     expect(AdaCallChannel.ground(unfinished), unfinished);
   });
 
+  test('discards canned reception and connection claims but keeps content', () {
+    for (final (raw, expected) in [
+      (
+        'Да, слышу тебя чисто связь стабильная. Проверь кабель.',
+        'Проверь кабель.',
+      ),
+      ('Слышу тебя чётко, связь стабильна!', ''),
+      (
+        'Я слышу тебя хорошо. Связь у нас стабильная. Проверь кабель.',
+        'Проверь кабель.',
+      ),
+      (
+        'Проверь кабель. Слышу тебя чисто. Потом перезапусти.',
+        'Проверь кабель. Потом перезапусти.',
+      ),
+      (
+        'Если связь стабильная, проблема не в сети.',
+        'Если связь стабильная, проблема не в сети.',
+      ),
+      (
+        'Он сказал: «Слышу тебя чисто, связь стабильная».',
+        'Он сказал: «Слышу тебя чисто, связь стабильная».',
+      ),
+      (
+        'Проверь, стабильно ли соединение.',
+        'Проверь, стабильно ли соединение.',
+      ),
+    ]) {
+      expect(AdaCallChannel.withoutStatusFiller(raw), expected, reason: raw);
+    }
+  });
+
   test('plain call-mode questions answer locally without a provider', () async {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
     for (final question in [
       'Это чат или звонок?',
       'Ты слышишь мой голос?',
+      'Как меня слышно?',
+      'Связь стабильна?',
       'Почему ты думаешь, что я печатаю в чате?',
       'Я сейчас говорю с тобой голосом.',
     ]) {
@@ -109,8 +143,26 @@ void main() {
         spokenReply: true,
       );
       expect(reply, contains('мы в звонке'), reason: question);
+      expect(reply, contains('фраза распозналась'), reason: question);
+      expect(reply, contains('не измеряю'), reason: question);
     }
   });
+
+  test(
+    'audio check in written chat does not claim microphone access',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      await initPrefs();
+      final reply = await AiGuideService.send(
+        userText: 'Ада, как меня слышно?',
+        history: [],
+        languageCode: 'ru',
+        shareConversation: true,
+      );
+      expect(reply, startsWith('Текст дошёл.'));
+      expect(reply, contains('не получаю звук с микрофона'));
+    },
+  );
 
   test('grounding also runs before the first streamed audio chunk', () async {
     final played = <String>[];

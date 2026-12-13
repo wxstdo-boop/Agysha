@@ -507,7 +507,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     _dragged = false;
     _pointerDown = true;
     // Наклон включается своим каналом — и гаснет он тоже плавно.
-    _tiltFade.forward();
+    if (widget.enableTilt) _tiltFade.forward();
     // Первое касание: угол можно поставить сразу — вход всё равно ведёт
     // кривая _tiltFade (0 → 1 за 150 мс), поэтому рывка нет. Если же
     // элемент ещё гасит прошлый наклон, ведём новую цель тикером: иначе
@@ -659,7 +659,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           _tintCtrl.stop();
           _tintCtrl.value = 0;
         } else if (_ctrl.value > 0) {
-          _tiltFade.forward();
+          if (widget.enableTilt) _tiltFade.forward();
           // Свайп отменили, палец всё ещё на карточке — рампа тона
           // продолжается с того значения, на котором её заморозили.
           // Стартуем после кадра: `forward()` синхронно оповещает
