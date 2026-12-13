@@ -678,11 +678,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
         // кадре отставал: вход в чат с клавиатурой «дёргался».
         child: Padding(
           padding: EdgeInsets.fromLTRB(12, 0, 12, 8 + keyboard),
-          child: Theme(
-            data: theme.copyWith(
-              splashFactory: NoSplash.splashFactory,
-              highlightColor: Colors.transparent,
-            ),
+          child: AdaTapRipple(
             child: Stack(
               alignment: Alignment.bottomCenter,
               children: [
@@ -790,11 +786,7 @@ class _AiChatSheetState extends State<_AiChatSheet>
                                 child: child,
                               ),
                             ),
-                            child: AdaTapRipple(
-                              // Один и тот же слой поверх чата и звонка.
-                              // За пределами скруглённого листа блик не рисуем.
-                              child: _AiChatBody(key: _bodyKey),
-                            ),
+                            child: _AiChatBody(key: _bodyKey),
                           ),
                         ),
                       ),
@@ -1864,6 +1856,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                 // друг на друга и слипались во вспышки. Остаётся ровный
                 // highlight под пальцем.
                 splashFactory: NoSplash.splashFactory,
+                highlightColor: cs.primary.withValues(alpha: 0.045),
                 onTap: () {
                   Haptics.light();
                   setState(() {
@@ -1990,7 +1983,10 @@ class _AiChatBodyState extends State<_AiChatBody>
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               customBorder: const CircleBorder(),
-              // Общий AdaTapRipple уже рисует блик под пальцем.
+              // Без splash по той же причине, что у веб-поиска: быстрые
+              // тапы давали наложенные круги-вспышки.
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: cs.primary.withValues(alpha: 0.045),
               onTap: () => _toggleScreenAware(context),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 340),
@@ -3481,6 +3477,8 @@ class _AiChatBodyState extends State<_AiChatBody>
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               customBorder: const CircleBorder(),
+              splashColor: cs.primary.withValues(alpha: 0.085),
+              highlightColor: cs.primary.withValues(alpha: 0.045),
               onTap: onTap,
               child: Padding(
                 padding: const EdgeInsets.all(7),
@@ -3546,6 +3544,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
                           customBorder: const CircleBorder(),
+                          splashColor: cs.primary.withValues(alpha: 0.085),
+                          highlightColor: cs.primary.withValues(alpha: 0.045),
                           onTap: _cycleAvatar,
                           child: Padding(
                             padding: const EdgeInsets.all(2),
@@ -4110,57 +4110,64 @@ class _AiChatBodyState extends State<_AiChatBody>
                               clipBehavior: Clip.hardEdge,
                               child: Stack(
                                 children: [
-                                  // Редактор сам рисует буквы уже в первом
-                                  // кадре; отдельный TextPainter больше не
-                                  // раскладывает весь черновик на каждом тапе.
-                                  SmoothCaret(
-                                    builder: (context, caret) => TextField(
-                                      scrollController: caret,
-                                      cursorColor: cs.primary,
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        height: 1.4,
-                                        color: cs.onSurface,
-                                      ),
-                                      magnifierConfiguration:
-                                          TextMagnifierConfiguration.disabled,
-                                      controller: _inputCtrl,
-                                      focusNode: _inputFocus,
-                                      // Ввод идёт своей панелью, поэтому системный
-                                      // IME не поднимается: поле остаётся только
-                                      // кареткой и выделением.
-                                      readOnly: true,
-                                      showCursor: true,
-                                      onTap: _expandKeyboard,
-                                      textInputAction: TextInputAction.send,
-                                      onSubmitted: (_) => _send(),
-                                      minLines: 1,
-                                      maxLines: 4,
-                                      maxLength: 13000,
-                                      inputFormatters: [WideDashFormatter()],
-                                      spellCheckConfiguration:
-                                          SpellCheckConfiguration.disabled(),
-                                      enableSuggestions: false,
-                                      autocorrect: false,
-                                      // Своё меню: в readOnly-поле
-                                      // системное не показывает «Вставить».
-                                      contextMenuBuilder: (context, editor) =>
-                                          _callActive
-                                          ? const SizedBox.shrink()
-                                          : adaInputContextMenuBuilder(
-                                              context,
-                                              editor,
-                                            ),
-                                      scrollPadding: EdgeInsets.zero,
-                                      cursorOpacityAnimates: true,
-                                      decoration: InputDecoration(
-                                        counterText: '',
-                                        border: InputBorder.none,
-                                        contentPadding:
-                                            const EdgeInsets.symmetric(
-                                              horizontal: 18,
-                                              vertical: 12,
-                                            ),
+                                  // Каждую букву рисует SmoothTyping: она проявляется
+                                  // из пустоты и плавно гаснет при стирании. Само поле
+                                  // ниже — обычный редактор системной клавиатуры: оно
+                                  // отвечает за каретку, выделение и ввод.
+                                  SmoothTyping(
+                                    controller: _inputCtrl,
+                                    initialOpacity: 0.68,
+                                    duration: const Duration(milliseconds: 115),
+                                    cursorColor: cs.primary,
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      height: 1.4,
+                                      color: cs.onSurface,
+                                    ),
+                                    builder: (style) => SmoothCaret(
+                                      builder: (context, caret) => TextField(
+                                        scrollController: caret,
+                                        style: style,
+                                        magnifierConfiguration:
+                                            TextMagnifierConfiguration.disabled,
+                                        controller: _inputCtrl,
+                                        focusNode: _inputFocus,
+                                        // Ввод идёт своей панелью, поэтому системный
+                                        // IME не поднимается: поле остаётся только
+                                        // кареткой и выделением.
+                                        readOnly: true,
+                                        showCursor: true,
+                                        onTap: _expandKeyboard,
+                                        textInputAction: TextInputAction.send,
+                                        onSubmitted: (_) => _send(),
+                                        minLines: 1,
+                                        maxLines: 4,
+                                        maxLength: 13000,
+                                        inputFormatters: [WideDashFormatter()],
+                                        spellCheckConfiguration:
+                                            SpellCheckConfiguration.disabled(),
+                                        enableSuggestions: false,
+                                        autocorrect: false,
+                                        // Своё меню: в readOnly-поле
+                                        // системное не показывает «Вставить».
+                                        contextMenuBuilder: (context, editor) =>
+                                            _callActive
+                                            ? const SizedBox.shrink()
+                                            : adaInputContextMenuBuilder(
+                                                context,
+                                                editor,
+                                              ),
+                                        scrollPadding: EdgeInsets.zero,
+                                        cursorOpacityAnimates: true,
+                                        decoration: InputDecoration(
+                                          counterText: '',
+                                          border: InputBorder.none,
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 18,
+                                                vertical: 12,
+                                              ),
+                                        ),
                                       ),
                                     ),
                                   ),

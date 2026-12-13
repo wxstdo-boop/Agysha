@@ -32,12 +32,10 @@ void main() {
     await tester.pumpAndSettle();
     final keyboard = find.byType(InlineKeyboard);
     final input = tester.widget<TextField>(find.byType(TextField).last);
-    expect(
-      find.byType(SmoothTyping),
-      findsNothing,
-      reason: 'single native editable paint; no per-letter layout or fade',
-    );
-    expect(input.style?.color?.a, 1);
+    final typing = tester.widget<SmoothTyping>(find.byType(SmoothTyping).last);
+    expect(typing.controller, same(input.controller));
+    expect(typing.initialOpacity, 0.68);
+    expect(typing.duration, const Duration(milliseconds: 115));
 
     Finder key(String glyph) => find
         .ancestor(
@@ -99,7 +97,9 @@ void main() {
     expect(capAlpha(), closeTo(0, 0.001));
     final partial = await tester.startGesture(left, pointer: 21);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 35));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(scale(), lessThan(0.991));
+    await tester.pump(const Duration(milliseconds: 16));
     final inAlpha = capAlpha();
     final inScale = scale();
     expect(inAlpha, inExclusiveRange(0.005, 0.04));

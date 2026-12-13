@@ -7,6 +7,7 @@ import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ada_call_overlay.dart';
 import 'package:agysha/widgets/ada_space_backdrop.dart';
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/widgets/smooth_tooltip.dart';
 
 /// Вид звонка: кнопка рядом с отправкой и оверлей с живым статусом,
@@ -953,7 +954,17 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Разреши доступ к микрофону.'), findsOneWidget);
-    await tester.tap(find.text('Повторить'));
+    final retry = find.widgetWithText(TextButton, 'Повторить');
+    expect(retry, findsOneWidget);
+    expect(
+      find.ancestor(of: retry, matching: find.byType(SmoothTooltip)),
+      findsNothing,
+    );
+    expect(
+      find.ancestor(of: retry, matching: find.byType(PressScale)),
+      findsOneWidget,
+    );
+    await tester.tap(retry);
     await tester.pump(const Duration(milliseconds: 100));
     expect(retried, 1);
 

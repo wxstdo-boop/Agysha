@@ -1000,7 +1000,7 @@ class _KeyState extends State<_Key> {
           );
     return PressScale(
       pressedScale: 0.925,
-      duration: const Duration(milliseconds: 84),
+      duration: const Duration(milliseconds: 68),
       releaseDuration: const Duration(milliseconds: 168),
       trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
@@ -1144,7 +1144,7 @@ class _CaseGlyph extends StatelessWidget {
     // съехавшим вниз, а наклон под пальцем двигал сами буквы.
     return PressScale(
       pressedScale: 0.925,
-      duration: const Duration(milliseconds: 84),
+      duration: const Duration(milliseconds: 68),
       releaseDuration: const Duration(milliseconds: 168),
       trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,

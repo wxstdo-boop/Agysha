@@ -846,14 +846,10 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             pressedScale: 0.94,
             maxTiltAngle: 0.07,
             duration: const Duration(milliseconds: 180),
-            child: SmoothTooltip(
-              message: Translations.t('adaCallRetry', context, 'Повторить'),
-              excludeFromSemantics: true,
-              child: TextButton(
-                onPressed: widget.onRetry,
-                child: Text(
-                  Translations.t('adaCallRetry', context, 'Повторить'),
-                ),
+            child: TextButton(
+              onPressed: widget.onRetry,
+              child: Text(
+                Translations.t('adaCallRetry', context, 'Повторить'),
               ),
             ),
           ),
