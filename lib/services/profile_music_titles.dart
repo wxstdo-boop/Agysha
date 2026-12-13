@@ -1,4 +1,4 @@
-/// Stable, English names for tracks with no meaningful source title.
+/// Stable English profile names, independent of the source file title.
 const _intros = [
   'No Saints in',
   'Dead Air over',

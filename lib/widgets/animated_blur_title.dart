@@ -49,8 +49,8 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   /// при частых тапах буквы просто идут обратно, и два слоя никогда не
   /// оказываются видимыми одновременно.
   late AnimationController _controller;
-  late final Animation<double> _eraseAnimation;
-  late final Animation<double> _badgeAnimation;
+  late final _TitlePhase _eraseAnimation;
+  late final _TitlePhase _badgeAnimation;
   bool _hidden = false;
 
   @override
@@ -62,16 +62,14 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       vsync: this,
       value: _hidden ? 1.0 : 0.0,
     );
-    _eraseAnimation = _controller.drive(
-      CurveTween(curve: const Interval(0, _nameEnd)),
-    );
-    _badgeAnimation = _controller.drive(
-      CurveTween(curve: const Interval(_nameEnd, 1)),
-    );
+    _eraseAnimation = _TitlePhase(_controller, const Interval(0, _nameEnd));
+    _badgeAnimation = _TitlePhase(_controller, const Interval(_nameEnd, 1));
   }
 
   @override
   void dispose() {
+    _eraseAnimation.dispose();
+    _badgeAnimation.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -80,7 +78,8 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     Haptics.heavy();
     _hidden = !_hidden;
     globalPrefs.setBool('title_blurred', _hidden);
-    if (MotionPrefs.shouldReduceMotion) {
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
       _controller.value = _hidden ? 1.0 : 0.0;
     } else {
       final remaining = _hidden
@@ -149,6 +148,47 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         ),
       ),
     );
+  }
+}
+
+/// A clamped phase is silent while the other word is moving. Animation.drive
+/// forwards every parent tick even when the interval's value hasn't changed.
+class _TitlePhase extends Animation<double> {
+  _TitlePhase(this.parent, this.curve) {
+    _listeners = ValueNotifier(value);
+    parent.addListener(_notifyChanged);
+  }
+
+  final Animation<double> parent;
+  final Curve curve;
+  late final ValueNotifier<double> _listeners;
+
+  @override
+  double get value => curve.transform(parent.value);
+
+  @override
+  AnimationStatus get status => parent.status;
+
+  void _notifyChanged() => _listeners.value = value;
+
+  @override
+  void addListener(VoidCallback listener) => _listeners.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) =>
+      _listeners.removeListener(listener);
+
+  @override
+  void addStatusListener(AnimationStatusListener listener) =>
+      parent.addStatusListener(listener);
+
+  @override
+  void removeStatusListener(AnimationStatusListener listener) =>
+      parent.removeStatusListener(listener);
+
+  void dispose() {
+    parent.removeListener(_notifyChanged);
+    _listeners.dispose();
   }
 }
 

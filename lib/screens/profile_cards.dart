@@ -425,18 +425,11 @@ extension _ProfileCards on _ProfileScreenState {
         backgroundColor: Colors.transparent,
         sheetAnimationStyle: _sheetStyle(),
         builder: (ctx) {
-          final rowHeight = math.max(
-            48.0,
-            MediaQuery.textScalerOf(ctx).scale(16) + 24,
-          );
           return Container(
-            height: MediaQuery.sizeOf(ctx).height * 0.62,
-            padding: const EdgeInsets.fromLTRB(
-              Spacing.lg,
-              Spacing.sm,
-              Spacing.lg,
-              0,
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.62,
             ),
+            padding: const EdgeInsets.all(Spacing.lg),
             decoration: BoxDecoration(
               color: dark ? const Color(0xFF12121C) : cs.surface,
               borderRadius: const BorderRadius.vertical(
@@ -450,6 +443,7 @@ extension _ProfileCards on _ProfileScreenState {
             child: SafeArea(
               top: false,
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Center(
@@ -475,58 +469,126 @@ extension _ProfileCards on _ProfileScreenState {
                   ),
                   const SizedBox(height: Spacing.sm),
                   Expanded(
-                    child: ListView.builder(
-                      key: const ValueKey('profile_prestige_list'),
-                      primary: false,
-                      padding: const EdgeInsets.only(bottom: Spacing.sm),
-                      itemExtent: rowHeight,
-                      itemCount: _prestigeTitles.length,
-                      addAutomaticKeepAlives: false,
-                      itemBuilder: (_, index) {
-                        final title = _prestigeTitles[index];
-                        final isSelected = selected == title;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 3),
-                          child: Semantics(
-                            selected: isSelected,
-                            child: Material(
-                              color: isSelected
-                                  ? BrandColors.red.withValues(alpha: 0.18)
-                                  : cs.surfaceContainerHighest.withValues(
-                                      alpha: 0.38,
-                                    ),
-                              shape: const StadiumBorder(),
-                              clipBehavior: Clip.antiAlias,
-                              child: InkWell(
-                                onTap: () {
-                                  unawaited(Haptics.select());
-                                  Navigator.of(ctx).pop(title);
-                                },
-                                customBorder: const StadiumBorder(),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Expanded(
-                                        child: Text(
-                                          title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: theme.textTheme.bodyMedium,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Measure the legacy pills once per available width.
+                        // Scrolling only builds and paints nearby rows.
+                        final baseStyle = DefaultTextStyle.of(context).style;
+                        TextStyle chipStyle(bool isSelected) => TextStyle(
+                          fontSize: 12,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.w500,
+                          color: isSelected ? Colors.white : cs.onSurface,
+                        );
+                        final painter = TextPainter(
+                          textDirection: Directionality.of(context),
+                          textScaler: MediaQuery.textScalerOf(context),
+                          locale: Localizations.maybeLocaleOf(context),
+                        );
+                        final rows = <List<String>>[[]];
+                        var rowWidth = 0.0;
+                        try {
+                          for (final t in _prestigeTitles) {
+                            final chosen = selected == t;
+                            painter.text = TextSpan(
+                              text: t,
+                              style: baseStyle.merge(chipStyle(chosen)),
+                            );
+                            painter.layout();
+                            // The old Container includes its border in padding.
+                            final width =
+                                (painter.width + 28 + (chosen ? 2.8 : 2))
+                                    .clamp(0.0, constraints.maxWidth)
+                                    .toDouble();
+                            final gap = rows.last.isEmpty ? 0.0 : Spacing.xs;
+                            if (rows.last.isNotEmpty &&
+                                rowWidth + gap + width > constraints.maxWidth) {
+                              rows.add([]);
+                              rowWidth = 0;
+                            }
+                            rowWidth +=
+                                (rows.last.isEmpty ? 0 : Spacing.xs) + width;
+                            rows.last.add(t);
+                          }
+                        } finally {
+                          painter.dispose();
+                        }
+                        return ListView.builder(
+                          key: const ValueKey('profile_prestige_list'),
+                          primary: false,
+                          scrollCacheExtent: const ScrollCacheExtent.pixels(64),
+                          padding: const EdgeInsets.only(bottom: Spacing.sm),
+                          itemCount: rows.length,
+                          addAutomaticKeepAlives: false,
+                          itemBuilder: (_, index) => Padding(
+                            padding: EdgeInsets.only(
+                              bottom: index == rows.length - 1 ? 0 : Spacing.xs,
+                            ),
+                            child: Wrap(
+                              spacing: Spacing.xs,
+                              runSpacing: Spacing.xs,
+                              children: [
+                                for (final t in rows[index])
+                                  PressScale(
+                                    pressedScale: 0.94,
+                                    child: Semantics(
+                                      button: true,
+                                      selected: selected == t,
+                                      child: GestureDetector(
+                                        onTap: () {
+                                          unawaited(Haptics.select());
+                                          Navigator.of(ctx).pop(t);
+                                        },
+                                        child: AnimatedContainer(
+                                          duration: const Duration(
+                                            milliseconds: 220,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 8,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: selected == t
+                                                ? BrandColors.red
+                                                : cs.surfaceContainerHighest
+                                                      .withValues(alpha: 0.4),
+                                            borderRadius: BorderRadius.circular(
+                                              Radii.pill,
+                                            ),
+                                            border: Border.all(
+                                              color: selected == t
+                                                  ? BrandColors.red
+                                                  : cs.outline.withValues(
+                                                      alpha: 0.25,
+                                                    ),
+                                              width: selected == t ? 1.4 : 1,
+                                            ),
+                                            boxShadow: selected == t
+                                                ? [
+                                                    BoxShadow(
+                                                      color: BrandColors.red
+                                                          .withValues(
+                                                            alpha: 0.35,
+                                                          ),
+                                                      blurRadius: 8,
+                                                      offset: const Offset(
+                                                        0,
+                                                        2,
+                                                      ),
+                                                    ),
+                                                  ]
+                                                : null,
+                                          ),
+                                          child: Text(
+                                            t,
+                                            style: chipStyle(selected == t),
+                                          ),
                                         ),
                                       ),
-                                      if (isSelected)
-                                        const Icon(
-                                          Icons.check_rounded,
-                                          color: BrandColors.red,
-                                          size: 18,
-                                        ),
-                                    ],
+                                    ),
                                   ),
-                                ),
-                              ),
+                              ],
                             ),
                           ),
                         );

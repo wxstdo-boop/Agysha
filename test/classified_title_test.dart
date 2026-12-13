@@ -148,6 +148,46 @@ void main() {
     expectNoMix(tester);
   });
 
+  testWidgets('обратный переход не будит скрытый слой на каждом кадре', (
+    tester,
+  ) async {
+    globalPrefs.setBool('title_blurred', true);
+    await pumpTitle(tester);
+    final title = find.byType(AnimatedBlurTitle);
+    final name = tester
+        .widget<TypingText>(
+          find.byKey(const ValueKey('classified_name_typing')),
+        )
+        .animation!;
+    final badge = tester
+        .widget<TypingText>(
+          find.byKey(const ValueKey('classified_badge_typing')),
+        )
+        .animation!;
+    var nameTicks = 0;
+    var badgeTicks = 0;
+    name.addListener(() => nameTicks++);
+    badge.addListener(() => badgeTicks++);
+
+    await tester.tap(title);
+    await tester.pump();
+    for (var i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(nameTicks, 0);
+    expect(badgeTicks, greaterThan(0));
+    await tester.pump(const Duration(milliseconds: 48));
+    final lastBadgeTick = badgeTicks;
+    for (var i = 0; i < 14; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expectNoMix(tester);
+    }
+    expect(badgeTicks, lastBadgeTick);
+    expect(nameTicks, greaterThan(0));
+    expect(name.value, 0);
+    expect(badge.value, 0);
+  });
+
   testWidgets('при «убрать анимации» переключение мгновенное', (tester) async {
     MotionPrefs.enabled.value = true;
     await pumpTitle(tester);
