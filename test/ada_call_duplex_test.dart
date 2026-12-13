@@ -9,7 +9,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  for (final scenario in ['voice', 'voiceBackground', 'mute', 'fallback']) {
+  for (final scenario in [
+    'voice',
+    'voiceBackground',
+    'voiceStop',
+    'mute',
+    'fallback',
+  ]) {
     testWidgets('confirmed Android continuous capture: $scenario', (
       tester,
     ) async {
@@ -30,7 +36,7 @@ void main() {
           calls.add(call);
           if (call.method == 'stopSpeaking' &&
               (call.arguments as Map?)?['gentle'] == true) {
-            await Future<void>.delayed(const Duration(milliseconds: 230));
+            await Future<void>.delayed(const Duration(milliseconds: 152));
           }
           return ['start', 'speak'].contains(call.method) ? true : null;
         });
@@ -96,17 +102,23 @@ void main() {
         }
         expect(playbackState.single.arguments['active'], true);
         await speech('bargeStarted');
-        await speech('bargeFinal', 'Ты меня слышишь?');
+        final stopOnly = scenario == 'voiceStop';
+        await speech('bargeFinal', stopOnly ? '' : 'Ты меня слышишь?');
         expect(count('stopSpeaking'), 1);
         expect(
           count('speak'),
           1,
           reason: 'wait for gentle fade, not recognition',
         );
-        await tester.pump(const Duration(milliseconds: 240));
-        expect(count('speak'), 2);
-        expect(overlay.state.value.lastUser, 'Ты меня слышишь?');
-        await voice.debugHandleTtsCall(const MethodCall('onTtsDone'));
+        await tester.pump(const Duration(milliseconds: 160));
+        if (stopOnly) {
+          expect(count('speak'), 1, reason: 'exact stop is not a new prompt');
+          expect(overlay.state.value.status, AdaCallStatus.listening);
+        } else {
+          expect(count('speak'), 2);
+          expect(overlay.state.value.lastUser, 'Ты меня слышишь?');
+          await voice.debugHandleTtsCall(const MethodCall('onTtsDone'));
+        }
         await tester.pump(const Duration(milliseconds: 400));
         expect(count('start'), 1, reason: 'never restart a live recorder');
         expect(playbackState.last.arguments['active'], false);
