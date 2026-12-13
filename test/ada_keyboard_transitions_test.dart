@@ -1,3 +1,6 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:agysha/widgets/inline_keyboard.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,7 +15,7 @@ void main() {
         home: Scaffold(
           body: Center(
             child: SizedBox(
-              width: 300,
+              width: 360,
               child: InlineKeyboardShelf(
                 open: true,
                 wideLetters: wide,
@@ -35,12 +38,57 @@ void main() {
       of: key,
       matching: find.byKey(const ValueKey('ada_wide_keyboard_letter')),
     );
+    Future<({int width, int height})> rasterInk() async {
+      final layer = find
+          .ancestor(of: key, matching: find.byType(RepaintBoundary))
+          .first;
+      final boundary = tester.renderObject<RenderRepaintBoundary>(layer);
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 3);
+        try {
+          final pixels = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          var minX = image.width, minY = image.height, maxX = -1, maxY = -1;
+          for (var y = 0; y < image.height; y++) {
+            for (var x = 0; x < image.width; x++) {
+              final i = (y * image.width + x) * 4;
+              if (pixels.getUint8(i + 3) < 225 ||
+                  pixels.getUint8(i) > 85 ||
+                  pixels.getUint8(i + 1) > 85 ||
+                  pixels.getUint8(i + 2) > 85) {
+                continue;
+              }
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+            }
+          }
+          return (width: maxX - minX + 1, height: maxY - minY + 1);
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
     await keyboard(wide: false);
     final oldTarget = tester.getRect(pressTarget);
+    final oldInk = tester.getRect(key);
     expect(wideGlyph, findsNothing);
+    final oldPixels = await rasterInk();
+    expect(oldPixels.width, greaterThan(0));
 
     await keyboard(wide: true);
-    expect(tester.widget<Transform>(wideGlyph).transform.entry(0, 0), 1.08);
+    expect(wideGlyph, findsOneWidget);
+    final ink = tester.getRect(key);
+    expect(ink.width, greaterThan(oldInk.width * 1.10));
+    expect(ink.height, closeTo(oldInk.height, .001));
+    expect(ink.left, greaterThan(oldTarget.left));
+    expect(ink.right, lessThan(oldTarget.right));
+    final newPixels = await rasterInk();
+    expect(newPixels.width, greaterThan(oldPixels.width * 1.08));
+    expect(newPixels.height, closeTo(oldPixels.height, 1));
     expect(tester.getRect(pressTarget), oldTarget);
     await tester.tapAt(oldTarget.centerRight - const Offset(1, 0));
     expect(typed, ['ш']);

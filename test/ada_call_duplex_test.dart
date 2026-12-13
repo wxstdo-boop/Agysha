@@ -13,6 +13,8 @@ void main() {
     'voice',
     'voiceBackground',
     'voiceStop',
+    'voiceBeforePlayback',
+    'greetingBeforeFirstSegment',
     'mute',
     'fallback',
   ]) {
@@ -75,17 +77,48 @@ void main() {
         await tester.pump();
       }
 
+      final greeting = scenario == 'greetingBeforeFirstSegment';
+      if (greeting) await speech('continuousCaptureReady');
       await speech('ready');
-      if (scenario != 'fallback') await speech('continuousReady');
-      await speech('final', 'Ты видишь мой экран?');
+      if (greeting) {
+        // The OEM says its microphone is ready before the first segmented
+        // result. Playing the first greeting must not cancel that recorder.
+        await tester.pump(const Duration(milliseconds: 1850));
+        await tester.pump();
+      } else {
+        if (scenario != 'fallback') await speech('continuousReady');
+        await speech('final', 'Ты видишь мой экран?');
+      }
       expect(count('speak'), 1);
       expect(count('start'), 1);
-      await voice.debugHandleTtsCall(const MethodCall('onTtsStarted'));
-      await tester.pump();
-      expect(overlay.state.value.status, AdaCallStatus.speaking);
+      final beforePlayback = scenario == 'voiceBeforePlayback';
+      if (!beforePlayback) {
+        await voice.debugHandleTtsCall(const MethodCall('onTtsStarted'));
+        await tester.pump();
+      }
+      expect(
+        overlay.state.value.status,
+        beforePlayback ? AdaCallStatus.thinking : AdaCallStatus.speaking,
+      );
       final playbackState = calls.where((c) => c.method == 'setReplyPlayback');
 
-      if (scenario.startsWith('voice')) {
+      if (greeting) {
+        expect(count('cancel'), 0);
+        expect(playbackState.single.arguments['active'], true);
+        await speech('bargeStarted');
+        expect(count('stopSpeaking'), 0, reason: 'segmentation still unproven');
+        await speech('continuousReady');
+        await speech('bargeStarted');
+        await speech('bargeFinal', 'Ты меня слышишь?');
+        expect(count('stopSpeaking'), 1);
+        await tester.pump(const Duration(milliseconds: 160));
+        expect(count('speak'), 2);
+        expect(overlay.state.value.lastUser, 'Ты меня слышишь?');
+        await voice.debugHandleTtsCall(const MethodCall('onTtsDone'));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(count('start'), 1, reason: 'first greeting keeps the recorder');
+        expect(overlay.state.value.status, AdaCallStatus.listening);
+      } else if (scenario.startsWith('voice')) {
         final inBackground = scenario == 'voiceBackground';
         if (inBackground) {
           await speech('backgroundReady');

@@ -41,7 +41,7 @@ internal class TinyVocaRussian private constructor(
     /** Preserve each phrase and let its punctuation inform the local voice. */
     @Synchronized
     fun plan(text:String):List<TinyVocaVoice.Utterance> {
-        val normalized = AdaVoiceText.normalize(text)
+        val normalized = AdaVoiceText.markSplitGreetings(AdaVoiceText.normalize(text))
         val sentences=mutableListOf<String>()
         var pending=""
         for(piece in sentenceEnd.split(normalized.trim())) {
@@ -209,10 +209,17 @@ internal class TinyVocaRussian private constructor(
                 whole != null -> whole.split('-')
                 else -> parts.mapIndexed { i,p ->
                     if (isClitic(plain,i)) p else {
-                        val contextual = if (parts.size == 1) {
+                        val previous = if (parts.size == 1) adjacentWord(text, matches, matchIndex, -1) else null
+                        val contextual = if (p == "здорово" && parts.size == 1) {
+                            AdaVoiceText.stressZdorovo(
+                                text.subSequence(0, match.range.first),
+                                text.subSequence(match.range.last + 1, text.length),
+                                previous,
+                            )
+                        } else if (parts.size == 1) {
                             AdaVoiceText.contextualStress(
                                 p,
-                                adjacentWord(text, matches, matchIndex, -1),
+                                previous,
                                 adjacentWord(text, matches, matchIndex, 1),
                             )
                         } else null

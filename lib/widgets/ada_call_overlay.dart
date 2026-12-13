@@ -467,7 +467,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           key: _callCanvasKey,
           fit: StackFit.expand,
           children: [
-            const AdaSpaceBackdrop(animate: false),
+            const AdaSpaceBackdrop(animate: false, drawBlackHole: false),
             AdaCallStarLinks(anchors: _starAnchors),
             SafeArea(
               minimum: const EdgeInsets.symmetric(horizontal: 20),
@@ -540,6 +540,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                 ],
               ),
             ),
+            const AdaCallBlackHole(),
           ],
         ),
       ),

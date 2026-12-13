@@ -915,6 +915,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   AdaLiveReply? _callLiveReply;
   bool _callPreferFullAnswer = false;
   bool _callHadStreamedAudio = false;
+  bool _callNativeCapture = false;
   bool _callContinuousSpeech = false;
   bool _callVoiceBargeArmed = false;
   String? _callBargeFinal;
@@ -2644,7 +2645,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (_callMuted) {
       _callAcceptsRecognizerEvents = false;
       _callListenAttempt++;
-      if (_callContinuousSpeech || _acceptsSpeech(status)) {
+      if (_callNativeCapture || _acceptsSpeech(status)) {
         unawaited(AdaVoiceService.instance.cancel());
       }
       _resetCallContinuousSpeech();
@@ -2740,14 +2741,19 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     if (_callSuspended) return;
-    if (event.type == AdaSpeechEventType.continuousReady) {
+    if (event.type == AdaSpeechEventType.continuousCaptureReady ||
+        event.type == AdaSpeechEventType.continuousReady) {
       if (!_callMuted && _callAcceptsRecognizerEvents) {
-        _callContinuousSpeech = true;
+        _callNativeCapture = true;
+        if (event.type == AdaSpeechEventType.continuousReady) {
+          _callContinuousSpeech = true;
+        }
         _callRestartTimer?.cancel();
       }
       return;
     }
     if (event.type == AdaSpeechEventType.continuousLost) {
+      _callNativeCapture = false;
       _callContinuousSpeech = false;
       _callVoiceBargeArmed = false;
       if (!_trySendCallBargeFinal() &&
@@ -2799,10 +2805,14 @@ class _AiChatBodyState extends State<_AiChatBody>
             _callUi.value.status == AdaCallStatus.speaking)) {
       final next = formatAdaCallTranscript(event.text, _callLanguage);
       if (next.isNotEmpty && next != _callUi.value.lastUser) {
-        // The user resumed speaking while the model was still thinking.
-        // Keep the new completed phrase and cancel only the older response.
-        _callBargeFinal = next;
-        _callLiveReply?.cancel();
+        // A stop while the model thinks is call control, not a new message.
+        // Detach the old request immediately so no late provider completion
+        // can speak after the caller has taken the floor.
+        final stopOnly = _bareCallStop.hasMatch(next);
+        _callBargeFinal = stopOnly ? null : next;
+        _detachPendingCallReply();
+        _clearCallReplyAudio();
+        _finishCallSpeech();
       }
       return;
     }
@@ -2852,6 +2862,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       case AdaSpeechEventType.backgroundReady:
       case AdaSpeechEventType.backgroundLost:
       case AdaSpeechEventType.backgroundHangUp:
+      case AdaSpeechEventType.continuousCaptureReady:
       case AdaSpeechEventType.continuousReady:
       case AdaSpeechEventType.continuousLost:
       case AdaSpeechEventType.bargeStarted:
@@ -2861,6 +2872,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   void _resetCallContinuousSpeech() {
+    _callNativeCapture = false;
     _callContinuousSpeech = false;
     _callVoiceBargeArmed = false;
     _callBargeFinal = null;
@@ -3020,7 +3032,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         if (!opening) _callCheckInAvailable = false;
         _callInitiativeSpeaking = true;
         _callRestartTimer?.cancel();
-        if (!_callContinuousSpeech) {
+        if (!_callNativeCapture) {
           _callAcceptsRecognizerEvents = false;
           _callListenAttempt++;
           unawaited(voice.cancel());
@@ -3063,7 +3075,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       // sentences. Legacy ASR remains stopped until the whole turn ends.
       if (_callPendingAnswer == null) {
         _finishCallSpeech();
-      } else if (_callContinuousSpeech) {
+      } else if (_callNativeCapture) {
         unawaited(AdaVoiceService.instance.setReplyPlayback(false));
       }
       return;
@@ -3091,7 +3103,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       if (belongs()) _completeCallSpeechChunk();
     });
     final voice = AdaVoiceService.instance;
-    if (_callContinuousSpeech) {
+    if (_callNativeCapture) {
       await voice.setReplyPlayback(true, text: text);
       if (!belongs()) return;
     }
@@ -3101,6 +3113,22 @@ class _AiChatBodyState extends State<_AiChatBody>
       rate: _callSpeechRate,
     );
     if (belongs() && !ok) _completeCallSpeechChunk();
+  }
+
+  static final _bareCallStop = RegExp(
+    r'^[^\p{L}\p{N}]*(?:стоп|stop)[^\p{L}\p{N}]*$',
+    caseSensitive: false,
+    unicode: true,
+  );
+
+  void _detachPendingCallReply() {
+    _callLiveReply?.cancel();
+    _callLiveReply = null;
+    if (_callPendingAnswer == null) return;
+    _callPendingAnswer = null;
+    _callPendingText = null;
+    _callPendingGeneration = null;
+    setState(() => _busy = false);
   }
 
   Future<void> _interruptCallSpeech() async {
@@ -3113,7 +3141,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     final session = _callSession;
     _callInterrupting = true;
-    _callLiveReply?.cancel();
+    _detachPendingCallReply();
     _callQueuedSpeech.clear();
     _callTtsGuard?.cancel();
     await AdaVoiceService.instance
@@ -3148,14 +3176,14 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!_callActive || _callSuspended) return;
     _callHadStreamedAudio = false;
     _callInitiativeSpeaking = false;
-    if (_callContinuousSpeech) {
+    if (_callNativeCapture) {
       unawaited(AdaVoiceService.instance.setReplyPlayback(false));
     }
     if (_callMuted) {
       _setCallStatus(AdaCallStatus.muted);
     } else if (_trySendCallBargeFinal()) {
       return;
-    } else if (_callContinuousSpeech) {
+    } else if (_callNativeCapture) {
       _callAcceptsRecognizerEvents = true;
       _setCallStatus(AdaCallStatus.listening);
       _armCallInitiative();
@@ -3473,7 +3501,10 @@ class _AiChatBodyState extends State<_AiChatBody>
     // (RepaintBoundary + removeViewInsets в _buildMessages).
     return Stack(
       children: [
-        const Positioned.fill(child: AdaSpaceBackdrop()),
+        // The entire sheet already enters with motion. Holding the star
+        // field static avoids repainting it for 2.2 s, including when a call
+        // is opened immediately and its own transition overlaps the sheet.
+        const Positioned.fill(child: AdaSpaceBackdrop(animate: false)),
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [

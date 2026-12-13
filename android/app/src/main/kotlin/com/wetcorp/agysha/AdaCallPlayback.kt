@@ -7,15 +7,23 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import java.io.File
 import kotlin.concurrent.thread
 
 /** Turn-scoped playback. Never changes the device or music volume. */
-internal class AdaCallPlayback(private val cacheDir: File) {
+internal class AdaCallPlayback(
+    private val cacheDir: File,
+    private val beforeAudible: () -> Unit,
+) {
     private val handler = Handler(Looper.getMainLooper())
     private var wave: ParcelFileDescriptor? = null
     private var player: MediaPlayer? = null
-    private var playing = false
+    @Volatile private var playing = false
+    @Volatile private var acousticTailUntil = 0L
+
+    fun mayBeAudible(): Boolean = playing
+    fun inAcousticTail(now: Long): Boolean = now < acousticTailUntil
     @Volatile private var outputDeviceType: Int? = null
 
     /** Actual playing MediaPlayer route, not the requested communication device. */
@@ -110,8 +118,11 @@ internal class AdaCallPlayback(private val cacheDir: File) {
                         current.setVolume(0.25f, 0.25f)
                         gain = 0.25f
                     }
-                    current.start()
+                    // Publish before start, when a route can still be unknown.
+                    // The capture pump must never see this window as silent.
+                    beforeAudible()
                     playing = true
+                    current.start()
                     observeOutputRoute(current)
                     val currentShaper = shaper
                     if (currentShaper != null) {
@@ -198,13 +209,15 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     fun clear() {
         waveGeneration++
         envelope++
-        playing = false
+        val wasPlaying = playing
         outputDeviceType = null
         gain = 0f
         val current = player
         player = null
         shaper = null // MediaPlayer.release owns the attached mixer shaper.
-        try { current?.release() } catch (_: Exception) {}
+        val released = runCatching { current?.release() }.isSuccess
+        if (wasPlaying) acousticTailUntil = SystemClock.elapsedRealtime() + ACOUSTIC_TAIL_MS
+        if (released && current != null) playing = false
         closeWave()
         val callbacks = interruptCallbacks.toList()
         interruptCallbacks.clear()
@@ -275,6 +288,7 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     }
 
     private companion object {
+        const val ACOUSTIC_TAIL_MS = 180L
         const val INTERRUPT_FADE_MS = 128L
         const val MIXER_TAIL_MS = 24L
     }

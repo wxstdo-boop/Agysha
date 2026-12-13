@@ -3,7 +3,9 @@ part of 'ai_guide_service.dart';
 /// Holds only finalized sentences. Once a provider has spoken, a network
 /// error keeps that prefix instead of playing an unrelated fallback answer.
 class _SpokenStreamAttempt {
-  _SpokenStreamAttempt(this.reply, this.languageCode);
+  _SpokenStreamAttempt(this.reply, this.languageCode, this.address);
+
+  final String? address;
 
   final AdaLiveReply reply;
   final String languageCode;
@@ -13,7 +15,7 @@ class _SpokenStreamAttempt {
   bool _needsFullValidation = false;
   static final _boundary = RegExp(r'[.!?…]+[»”")]*\s+(?=\S)');
   static final _structured = RegExp(
-    r'[<>{}\x60\[\]#*_]|(?:https?://|www\.)|'
+    r'[<>{}\x60\[\]#*_«»“”„"]|(?:https?://|www\.)|'
     r'^\s*(?:thinking|thoughts?|reasoning|analysis|размышления|рассуждения)\s*:',
     caseSensitive: false,
   );
@@ -54,7 +56,10 @@ class _SpokenStreamAttempt {
   }
 
   bool _emit(String raw) {
-    final text = AdaCallChannel.ground(AiGuideService._cleanText(raw));
+    final text = AdaAddress.repairReply(
+      AdaCallChannel.ground(AiGuideService._cleanText(raw)),
+      address,
+    );
     if (text.isEmpty ||
         AiGuideService._isRefusal(text) ||
         AiGuideService._isNonsense(text) ||
@@ -72,8 +77,9 @@ class _SpokenStreamAttempt {
     if (_needsFullValidation) {
       // Markup later in an otherwise valid reply (e.g. a link) must not
       // swallow the rest of the answer or repeat already audible words.
-      final answer = AdaCallChannel.ground(
-        validatedAnswer,
+      final answer = AdaAddress.repairReply(
+        AdaCallChannel.ground(validatedAnswer),
+        address,
       ).replaceAll(RegExp(r'\s+'), ' ').trim();
       final prefix = spokenPrefix!.replaceAll(RegExp(r'\s+'), ' ');
       if (answer.startsWith('$prefix ')) {
@@ -236,14 +242,16 @@ Future<({String text, String model})> _readOpenAiSpeechStream(
 @visibleForTesting
 Future<String> readAdaSpeechStreamForTest(
   Stream<List<int>> body,
-  void Function(String) onChunk,
-) async {
+  void Function(String) onChunk, {
+  String? address,
+}) async {
   final attempt = _SpokenStreamAttempt(
     AdaLiveReply((chunk) {
       onChunk(chunk);
       return true;
     }),
     'ru',
+    address,
   );
   try {
     final reply = await _readOpenAiSpeechStream(

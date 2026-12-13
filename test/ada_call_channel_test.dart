@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:agysha/services/ada_address.dart';
 import 'package:agysha/services/ada_call_channel.dart';
 import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/services/prefs.dart';
@@ -17,6 +18,53 @@ void main() {
       expect(phrases.last, phrases.first);
     }
     expect(AdaCallChannel.opening('other', 2), AdaCallChannel.opening('ru', 2));
+  });
+
+  test('локально меняет только обращение к собеседнице', () {
+    const raw =
+        'Милый, ты был прав. Ты справился! '
+        'Привет, **дорогой**! Папа был прав. '
+        'Он сказал: «Милый, ты готов?»; код: `ты готов`.';
+    expect(
+      AdaAddress.repairReply(raw, 'feminine'),
+      'Милая, ты была права. Ты справилась! '
+      'Привет, **дорогая**! Папа был прав. '
+      'Он сказал: «Милый, ты готов?»; код: `ты готов`.',
+    );
+    expect(AdaAddress.repairReply(raw, 'neutral'), raw);
+    expect(AdaAddress.repairReply(raw, null), raw);
+    expect(
+      AdaAddress.repairReply('Милая, ты готова?', 'masculine'),
+      'Милый, ты готов?',
+    );
+    expect(
+      AdaAddress.repairReply('Это дорогой подарок.', 'feminine'),
+      'Это дорогой подарок.',
+    );
+    expect(AdaAddress.statedPreference('Я девушка?'), isNull);
+    expect(AdaAddress.statedPreference('Я не девушка.'), isNull);
+    expect(
+      AdaAddress.statedPreference('Подруга говорит: «Я девушка».'),
+      isNull,
+    );
+  });
+
+  test('неверное обращение исправляется до синтеза первой фразы', () async {
+    final played = <String>[];
+    final frame = {
+      'choices': [
+        {
+          'delta': {'content': 'Милый, ты был прав. Очень вовремя ты написал.'},
+          'finish_reason': 'stop',
+        },
+      ],
+    };
+    await readAdaSpeechStreamForTest(
+      Stream.value(utf8.encode('data: ${jsonEncode(frame)}\n\n')),
+      played.add,
+      address: 'feminine',
+    );
+    expect(played, ['Милая, ты была права.', 'Очень вовремя ты написала.']);
   });
 
   test('does not present a voice call as typing or text chat', () {

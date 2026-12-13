@@ -45,6 +45,14 @@ void main() {
     final second = key('ц');
     final r1 = tester.getRect(first);
     final r2 = tester.getRect(second);
+    final glyph = find.descendant(of: keyboard, matching: find.text('й')).first;
+    final ink = tester.getRect(glyph);
+    final natural = tester.getSize(glyph);
+    expect(ink.width / natural.width, inInclusiveRange(1.06, 1.181));
+    expect(ink.height, closeTo(natural.height, .001));
+    expect(ink.left, greaterThan(r1.left));
+    expect(ink.right, lessThan(r1.right));
+
     final left = Offset(r1.right - 1, r1.center.dy);
     final right = Offset(r2.left + 1, r2.center.dy);
 

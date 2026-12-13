@@ -17,6 +17,14 @@ fun main() {
         check(!confirmedIsolatedRoute(speaker, headset, aec = true))
         check(!confirmedIsolatedRoute(headset, speaker, aec = true))
         check(!confirmedIsolatedRoute(unknown, headset, aec = true))
+        // TTS inference on speaker is quiet; observing mixer/direct queued
+        // output or acoustic tail still blocks an unisolated microphone.
+        check(canAdmitFrame(true, false, false, false))
+        check(canAdmitFrame(false, false, false, false)) // initial quiet user turn
+        check(!canAdmitFrame(true, true, false, false)) // speaker/direct unknown
+        check(!canAdmitFrame(false, true, false, true)) // no proven injected PCM yet
+        check(!canAdmitFrame(true, false, true, false)) // previous audible drain
+        check(canAdmitFrame(true, true, false, true)) // actual isolated output
         val answer = "Сначала проверь кабель. Потом перезагрузи компьютер."
         check(!plausible("потом перезагрузи компьютер", answer, .99f, 600))
         check(!plausible("Перезагрузи компьютер потом проверь быстро", answer, .99f, 600))
