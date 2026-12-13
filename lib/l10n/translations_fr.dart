@@ -1096,7 +1096,7 @@ const Map<String, String> _fr = {
   // Nouvel An 2027 — un chapeau offert chaque jour
   'nyEventTitle': 'Un chapeau chaque jour',
   'nyEventBody': 'Chapeaux collectés : {1}',
-  'nyEventFinalDay': 'Bonne année ! Les 12 chapeaux sont collectés !',
+  'nyEventFinalDay': 'Bonne année !',
   'nyMarkBtn': 'Récupérer',
   'nyMarkedBtn': 'Reçu',
   'nyGiftHint': 'Le jour 12 ouvre un cadeau : le set Polaire',

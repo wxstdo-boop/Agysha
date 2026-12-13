@@ -43,12 +43,14 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   /// Стирание 420 мс + набор 220 мс — те же длительности, что у
   /// `SmoothTyping` в полях ввода.
   static const Duration _letterMotion = Duration(milliseconds: 640);
+  static const double _nameEnd = 420 / 640;
 
   /// 0 — видно имя, 1 — виден бейдж `CLASSIFIED`. Одно числовое состояние:
   /// при частых тапах буквы просто идут обратно, и два слоя никогда не
   /// оказываются видимыми одновременно.
   late AnimationController _controller;
   late final Animation<double> _eraseAnimation;
+  late final Animation<double> _badgeAnimation;
   bool _hidden = false;
 
   @override
@@ -61,7 +63,10 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       value: _hidden ? 1.0 : 0.0,
     );
     _eraseAnimation = _controller.drive(
-      CurveTween(curve: const _EraseFractionCurve()),
+      CurveTween(curve: const Interval(0, _nameEnd)),
+    );
+    _badgeAnimation = _controller.drive(
+      CurveTween(curve: const Interval(_nameEnd, 1)),
     );
   }
 
@@ -73,20 +78,20 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
 
   void _toggle() {
     Haptics.heavy();
-    setState(() => _hidden = !_hidden);
+    _hidden = !_hidden;
     globalPrefs.setBool('title_blurred', _hidden);
     if (MotionPrefs.shouldReduceMotion) {
       _controller.value = _hidden ? 1.0 : 0.0;
     } else {
-      // `animateTo`, а не `forward/reverse`: повторный тап меняет только
-      // цель, поэтому буквы идут обратно с текущего места. Темп задаёт
-      // `TypingText`: стирание 420 мс, набор 220 мс.
+      final remaining = _hidden
+          ? 1 - _controller.value
+          : _ReverseLetterCurve.timeline(_controller.value);
       _controller.animateTo(
         _hidden ? 1.0 : 0.0,
-        duration: _letterMotion,
-        // На скрытие имя стирается 420 мс, бейдж набирается 220 мс. На
-        // возврате наоборот: бейдж стирается 420 мс, имя набирается 220 мс.
-        curve: _hidden ? Curves.linear : const _ReverseLetterCurve(),
+        duration: _letterMotion * remaining,
+        // A reversal starts at the current phase and keeps its tempo;
+        // it does not apply the full transition curve to a partial move.
+        curve: _hidden ? Curves.linear : _ReverseLetterCurve(_controller.value),
       );
     }
   }
@@ -107,7 +112,8 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         onTap: _toggle,
         behavior: HitTestBehavior.opaque,
         child: _ClassifiedReveal(
-          reveal: _controller,
+          erase: _eraseAnimation,
+          type: _badgeAnimation,
           // Имя строится ОДИН раз на смену текста, а не в каждом кадре
           // стирания/набора. `TypingText` и кружок сами слушают `_controller`
           // внутри, поэтому тяжёлое дерево заголовка не пересобирается 60 раз
@@ -146,31 +152,25 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   }
 }
 
-/// Доля стёртого имени: 0 — имя целое, 1 — стёрто. До 420/640 контроллер
-/// ещё не трогает имя — сначала уходит бейдж, поэтому при обратном движении
-/// имя не начинает набираться раньше времени.
-class _EraseFractionCurve extends Curve {
-  const _EraseFractionCurve();
-
-  static const double _eraseEnd = 420 / 640;
-
-  @override
-  double transformInternal(double t) => (t / _eraseEnd).clamp(0.0, 1.0);
-}
-
-/// Кривая возврата из CLASSIFIED: первые 420 мс уходят на стирание бейджа,
-/// последние 220 мс — на набор имени. Без неё при обратном движении
-/// длительности менялись местами (набор шёл медленнее стирания).
+/// Converts a forward reveal position to the remaining reverse time:
+/// hiding the badge takes 420 ms, typing the name takes 220 ms.
 class _ReverseLetterCurve extends Curve {
-  const _ReverseLetterCurve();
+  const _ReverseLetterCurve(this.start);
 
-  static const double _eraseEnd = 420 / 640;
+  final double start;
+  static const double _nameEnd = _AnimatedBlurTitleState._nameEnd;
+
+  static double timeline(double value) => value <= _nameEnd
+      ? value * (1 - _nameEnd) / _nameEnd
+      : (1 - _nameEnd) + (value - _nameEnd) * _nameEnd / (1 - _nameEnd);
+
+  static double _position(double value) => value <= 1 - _nameEnd
+      ? value * _nameEnd / (1 - _nameEnd)
+      : _nameEnd + (value - (1 - _nameEnd)) * (1 - _nameEnd) / _nameEnd;
 
   @override
-  double transformInternal(double t) {
-    if (t <= _eraseEnd) return (1 - _eraseEnd) * (t / _eraseEnd);
-    return (1 - _eraseEnd) + _eraseEnd * ((t - _eraseEnd) / (1 - _eraseEnd));
-  }
+  double transformInternal(double t) =>
+      1 - _position(timeline(start) * (1 - t)) / start;
 }
 
 /// «Засекретка» по буквам: имя стирается справа налево, затем набирается
@@ -180,51 +180,49 @@ class _ReverseLetterCurve extends Curve {
 /// Оба слоя остаются в дереве: они держат ширину шапки, иначе при уходе в
 /// CLASSIFIED заголовок схлопывался бы и кружок онлайна прыгал.
 class _ClassifiedReveal extends StatelessWidget {
-  final Animation<double> reveal;
+  final Animation<double> erase;
+  final Animation<double> type;
   final Widget name;
 
-  const _ClassifiedReveal({required this.reveal, required this.name});
-
-  /// Стирание 420 мс и набор 220 мс от общих 640 мс.
-  static const double _eraseEnd = 420 / 640;
+  const _ClassifiedReveal({
+    required this.erase,
+    required this.type,
+    required this.name,
+  });
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: reveal,
-      builder: (context, _) {
-        final value = reveal.value.clamp(0.0, 1.0);
-        final erase = (value / _eraseEnd).clamp(0.0, 1.0);
-        final type = ((value - _eraseEnd) / (1 - _eraseEnd)).clamp(0.0, 1.0);
-        return Stack(
-          alignment: Alignment.centerLeft,
-          children: [
-            ExcludeSemantics(excluding: erase > 0.5, child: name),
-            ExcludeSemantics(
-              excluding: type < 0.5,
-              child: IgnorePointer(child: _ClassifiedBadge(typeProgress: type)),
-            ),
-          ],
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.centerLeft,
+    children: [
+      AnimatedBuilder(
+        animation: erase,
+        child: name,
+        builder: (_, child) =>
+            ExcludeSemantics(excluding: erase.value > 0.5, child: child),
+      ),
+      AnimatedBuilder(
+        animation: type,
+        child: IgnorePointer(child: _ClassifiedBadge(animation: type)),
+        builder: (_, child) =>
+            ExcludeSemantics(excluding: type.value < 0.5, child: child),
+      ),
+    ],
+  );
 }
 
 /// Полупрозрачный бейдж «CLASSIFIED»: без свечения, сканлайнов и цветных
 /// двойников. Один тон темы, тонкая кромка и тихая алая точка.
 class _ClassifiedBadge extends StatelessWidget {
   /// 0 — бейдж ещё не появился, 1 — набран полностью.
-  final double typeProgress;
+  final Animation<double> animation;
 
-  const _ClassifiedBadge({required this.typeProgress});
+  const _ClassifiedBadge({required this.animation});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    final visible = typeProgress.clamp(0.0, 1.0);
     final textStyle = TextStyle(
       fontSize: 9.5,
       height: 1.0,
@@ -233,56 +231,78 @@ class _ClassifiedBadge extends StatelessWidget {
       fontFamily: 'monospace',
       color: cs.onSurfaceVariant.withValues(alpha: 0.78),
     );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest.withValues(
-          alpha: (dark ? 0.30 : 0.44) * visible,
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _ClassifiedBadgePainter(
+          animation: animation,
+          fill: cs.surfaceContainerHighest.withValues(alpha: dark ? .30 : .44),
+          edge: cs.outlineVariant.withValues(alpha: dark ? .32 : .46),
         ),
-        borderRadius: BorderRadius.circular(7),
-        border: Border.all(
-          color: cs.outlineVariant.withValues(
-            alpha: (dark ? 0.32 : 0.46) * visible,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8.8, vertical: 3.8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(width: 8.5),
+              // Constant width prevents the badge jumping during the reveal.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: TypingText(
+                    key: const ValueKey('classified_badge_typing'),
+                    text: 'CLASSIFIED',
+                    style: textStyle,
+                    animation: animation,
+                    erase: false,
+                  ),
+                ),
+              ),
+            ],
           ),
-          width: 0.8,
         ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Opacity(
-            opacity: visible,
-            child: Container(
-              width: 3.5,
-              height: 3.5,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: BrandColors.red.withValues(alpha: 0.45),
-              ),
-            ),
-          ),
-          const SizedBox(width: 5),
-          // Ширина текста постоянна (TypingText меряет полную строку),
-          // поэтому бейдж не дёргается, пока буквы набираются. На узкой
-          // шапке (320 px) `FittedBox` мягко ужимает надпись, иначе
-          // `CustomPaint` выходил за `Row` и давал overflow.
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: TypingText(
-                key: const ValueKey('classified_badge_typing'),
-                text: 'CLASSIFIED',
-                style: textStyle,
-                progress: typeProgress,
-                erase: false,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
+}
+
+class _ClassifiedBadgePainter extends CustomPainter {
+  _ClassifiedBadgePainter({
+    required this.animation,
+    required this.fill,
+    required this.edge,
+  }) : super(repaint: animation);
+
+  final Animation<double> animation;
+  final Color fill;
+  final Color edge;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final opacity = Curves.easeInOutSine.transform(animation.value);
+    if (opacity == 0) return;
+    final shape = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(7),
+    );
+    final paint = Paint()..color = fill.withValues(alpha: fill.a * opacity);
+    canvas.drawRRect(shape, paint);
+    paint
+      ..color = edge.withValues(alpha: edge.a * opacity)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .8;
+    canvas.drawRRect(shape.deflate(.4), paint);
+    paint
+      ..style = PaintingStyle.fill
+      ..color = BrandColors.red.withValues(alpha: .45 * opacity);
+    canvas.drawCircle(Offset(10.55, size.height / 2), 1.75, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClassifiedBadgePainter oldDelegate) =>
+      oldDelegate.animation != animation ||
+      oldDelegate.fill != fill ||
+      oldDelegate.edge != edge;
 }
 
 /// Заголовок с кружком онлайна ВНИЗУ, справа от последней буквы.
@@ -424,34 +444,26 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                   ),
                   child: KeyedSubtree(
                     key: ValueKey(widget.text),
-                    child: RepaintBoundary(
-                      child: AnimatedBuilder(
-                        animation: widget.erase,
-                        builder: (context, _) => TypingText(
-                          key: const ValueKey('classified_name_typing'),
-                          text: widget.text,
-                          style: _effective!,
-                          progress: widget.erase.value.clamp(0.0, 1.0),
-                          erase: true,
-                        ),
-                      ),
+                    child: TypingText(
+                      key: const ValueKey('classified_name_typing'),
+                      text: widget.text,
+                      style: _effective!,
+                      animation: widget.erase,
+                      erase: true,
                     ),
                   ),
                 ),
               ),
               if (metrics.lastGlyph != null)
                 Positioned.fill(
-                  child: AnimatedBuilder(
-                    animation: widget.erase,
-                    builder: (context, _) => IgnorePointer(
-                      child: Opacity(
-                        opacity: (1 - widget.erase.value).clamp(0.0, 1.0),
-                        child: CustomPaint(
-                          painter: _DotTailPainter(
-                            from: metrics.tailFrom.translate(0, metrics.padTop),
-                            to: metrics.tailTo.translate(0, metrics.padTop),
-                            color: Theme.of(context).colorScheme.onSurface,
-                          ),
+                  child: IgnorePointer(
+                    child: FadeTransition(
+                      opacity: ReverseAnimation(widget.erase),
+                      child: CustomPaint(
+                        painter: _DotTailPainter(
+                          from: metrics.tailFrom.translate(0, metrics.padTop),
+                          to: metrics.tailTo.translate(0, metrics.padTop),
+                          color: Theme.of(context).colorScheme.onSurface,
                         ),
                       ),
                     ),
@@ -463,12 +475,13 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                   top: metrics.dotCy - metrics.tapHalf + metrics.padTop,
                   child: AnimatedBuilder(
                     animation: widget.erase,
-                    builder: (context, _) => IgnorePointer(
+                    child: FadeTransition(
+                      opacity: ReverseAnimation(widget.erase),
+                      child: OnlineDot(onTap: widget.onDotTap),
+                    ),
+                    builder: (_, child) => IgnorePointer(
                       ignoring: widget.erase.value > 0.5,
-                      child: Opacity(
-                        opacity: (1 - widget.erase.value).clamp(0.0, 1.0),
-                        child: OnlineDot(onTap: widget.onDotTap),
-                      ),
+                      child: child,
                     ),
                   ),
                 ),

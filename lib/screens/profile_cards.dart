@@ -395,136 +395,158 @@ extension _ProfileCards on _ProfileScreenState {
     'Неоновый призрак',
     'Мастер дзена',
     'Хранитель рассвета',
+    'Нулевой протокол',
+    'Тень мегаполиса',
+    'Режим «Фантом»',
+    'Вне эфира',
+    'Архивариус ночи',
+    'Неоновый след',
+    'Пульс под бетоном',
+    'Смотритель границы',
+    'Тихий сигнал',
+    'Последний маяк',
+    'Код «Полночь»',
+    'За чёрным стеклом',
   ];
 
-  void _showPrestigeTitlePicker() async {
-    Haptics.select();
-    // Клавиатуру гасим ДО шторки. Иначе после выбора статуса шторка
-    // закрывается, фокус возвращается на поле имени — и клавиатура всплывает
-    // сама, хотя человек её не звал.
+  Future<void> _showPrestigeTitlePicker() async {
+    if (_isPrestigePickerOpen) return;
+    unawaited(Haptics.select());
     FocusManager.instance.primaryFocus?.unfocus();
     refreshUi(() => _isPrestigePickerOpen = true);
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      sheetAnimationStyle: _sheetStyle(),
-      builder: (ctx) {
-        return Container(
-          padding: const EdgeInsets.all(Spacing.lg),
-          decoration: BoxDecoration(
-            color: dark ? const Color(0xFF12121C) : theme.colorScheme.surface,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border.all(
-              color: BrandColors.red.withValues(alpha: 0.35),
-              width: 1.2,
+    final selected = _service.prestigeTitle;
+    try {
+      final picked = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        sheetAnimationStyle: _sheetStyle(),
+        builder: (ctx) {
+          final rowHeight = math.max(
+            48.0,
+            MediaQuery.textScalerOf(ctx).scale(16) + 24,
+          );
+          return Container(
+            height: MediaQuery.sizeOf(ctx).height * 0.62,
+            padding: const EdgeInsets.fromLTRB(
+              Spacing.lg,
+              Spacing.sm,
+              Spacing.lg,
+              0,
             ),
-          ),
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 38,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.22,
+            decoration: BoxDecoration(
+              color: dark ? const Color(0xFF12121C) : cs.surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(24),
+              ),
+              border: Border.all(
+                color: BrandColors.red.withValues(alpha: 0.35),
+                width: 1.2,
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: cs.onSurface.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(2),
                       ),
-                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                ),
-                const SizedBox(height: Spacing.md),
-                Text(
-                  Translations.t(
-                    'profilePrestigeTitle',
-                    context,
-                    'Престижный титул профиля',
+                  const SizedBox(height: Spacing.md),
+                  Text(
+                    Translations.t(
+                      'profilePrestigeTitle',
+                      ctx,
+                      'Престижный титул профиля',
+                    ),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: Weights.bold,
+                    ),
                   ),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: Weights.bold,
-                  ),
-                ),
-                const SizedBox(height: Spacing.sm),
-                Wrap(
-                  spacing: Spacing.xs,
-                  runSpacing: Spacing.xs,
-                  children: _prestigeTitles.map((t) {
-                    final isSelected = _service.prestigeTitle == t;
-                    return PressScale(
-                      pressedScale: 0.94,
-                      child: GestureDetector(
-                        onTap: () async {
-                          await Haptics.select();
-                          await _service.setPrestigeTitle(t);
-                          if (mounted) refreshUi(() {});
-                          if (ctx.mounted) Navigator.of(ctx).pop();
-                        },
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? BrandColors.red
-                                : theme.colorScheme.surfaceContainerHighest
-                                      .withValues(alpha: 0.4),
-                            borderRadius: BorderRadius.circular(Radii.pill),
-                            border: Border.all(
+                  const SizedBox(height: Spacing.sm),
+                  Expanded(
+                    child: ListView.builder(
+                      key: const ValueKey('profile_prestige_list'),
+                      primary: false,
+                      padding: const EdgeInsets.only(bottom: Spacing.sm),
+                      itemExtent: rowHeight,
+                      itemCount: _prestigeTitles.length,
+                      addAutomaticKeepAlives: false,
+                      itemBuilder: (_, index) {
+                        final title = _prestigeTitles[index];
+                        final isSelected = selected == title;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 3),
+                          child: Semantics(
+                            selected: isSelected,
+                            child: Material(
                               color: isSelected
-                                  ? BrandColors.red
-                                  : theme.colorScheme.outline.withValues(
-                                      alpha: 0.25,
+                                  ? BrandColors.red.withValues(alpha: 0.18)
+                                  : cs.surfaceContainerHighest.withValues(
+                                      alpha: 0.38,
                                     ),
-                              width: isSelected ? 1.4 : 1.0,
-                            ),
-                            boxShadow: isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: BrandColors.red.withValues(
-                                        alpha: 0.35,
+                              shape: const StadiumBorder(),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () {
+                                  unawaited(Haptics.select());
+                                  Navigator.of(ctx).pop(title);
+                                },
+                                customBorder: const StadiumBorder(),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.bodyMedium,
+                                        ),
                                       ),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
-                          ),
-                          child: Text(
-                            t,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? Colors.white
-                                  : theme.colorScheme.onSurface,
+                                      if (isSelected)
+                                        const Icon(
+                                          Icons.check_rounded,
+                                          color: BrandColors.red,
+                                          size: 18,
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
-    );
-    if (mounted) {
-      refreshUi(() => _isPrestigePickerOpen = false);
+          );
+        },
+      );
+      if (!mounted || picked == null || picked == selected) return;
+      await _service.setPrestigeTitle(picked);
+    } finally {
+      if (mounted) {
+        refreshUi(() => _isPrestigePickerOpen = false);
+        FocusManager.instance.primaryFocus?.unfocus();
+      }
     }
-    // Страховка на случай, если фокус всё же вернулся к полю имени.
-    FocusManager.instance.primaryFocus?.unfocus();
   }
 
   Widget _giftsCard(ThemeData theme) {

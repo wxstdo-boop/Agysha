@@ -21,6 +21,9 @@ class TypingText extends StatefulWidget {
   final TextStyle style;
   final double progress;
 
+  /// Optional paint-only driver. The static progress is used without it.
+  final Animation<double>? animation;
+
   /// `true` — стирание (0 → 1), `false` — набор (0 → 1).
   final bool erase;
 
@@ -28,7 +31,8 @@ class TypingText extends StatefulWidget {
     super.key,
     required this.text,
     required this.style,
-    required this.progress,
+    this.progress = 0.0,
+    this.animation,
     required this.erase,
   });
 
@@ -99,7 +103,8 @@ class _TypingTextState extends State<TypingText> {
           size: layout.size,
           painter: _TypingTextPainter(
             layout: layout,
-            progress: widget.progress.clamp(0.0, 1.0),
+            staticProgress: widget.progress,
+            animation: widget.animation,
             erase: widget.erase,
           ),
         ),
@@ -216,56 +221,40 @@ class _TypingLayout {
 
 class _TypingTextPainter extends CustomPainter {
   final _TypingLayout layout;
-  final double progress;
+  final double staticProgress;
+  final Animation<double>? animation;
   final bool erase;
 
   static const double _stagger = 0.008;
   static const double _maxDrift = 16.0;
   static final Paint _atlasPaint = Paint()..filterQuality = FilterQuality.none;
 
-  const _TypingTextPainter({
+  _TypingTextPainter({
     required this.layout,
-    required this.progress,
+    required this.staticProgress,
+    required this.animation,
     required this.erase,
-  });
+  }) : super(repaint: animation);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (layout.offsets.isEmpty || (erase && progress >= 1.0)) return;
+    final progress = (animation?.value ?? staticProgress).clamp(0.0, 1.0);
+    if (layout.offsets.isEmpty || (erase ? progress == 1.0 : progress == 0.0)) {
+      return;
+    }
     final length = layout.offsets.length;
-    final fade = erase ? 1.0 - progress : progress;
-    if (fade <= 0.004) return;
     final base = layout.full.text!.style!.color ?? const Color(0xFF000000);
 
     final transforms = <RSTransform>[];
     final rects = <Rect>[];
     final colors = <Color>[];
-    // Хвост, как в старом по-буквенном варианте: при самом начале набора и
-    // самом конце стирания все буквы уже почти прозрачны. Рисуем их одним
-    // уровнем без сдвига, чтобы не плодить разные альфы на пустом месте.
-    final tail = math.min(0.45, math.max(0.06, length * _stagger + 0.02));
-    if ((!erase && progress < tail) || (erase && progress > 1.0 - tail)) {
-      for (var i = 0; i < length; i++) {
-        transforms.add(
-          RSTransform.fromComponents(
-            rotation: 0,
-            scale: 1 / layout.pixelRatio,
-            anchorX: 0,
-            anchorY: 0,
-            translateX: layout.offsets[i].dx - _TypingLayout._pad,
-            translateY: layout.offsets[i].dy - _TypingLayout._pad,
-          ),
-        );
-        rects.add(layout.rects[i]);
-        colors.add(base.withValues(alpha: base.a * fade));
-      }
-      _draw(canvas, transforms, rects, colors);
-      return;
-    }
-
+    // Keep the same formula through the whole wave. A separate end shortcut
+    // used to move the remaining letters back to their original offsets and
+    // switch their opacity together in one frame.
     for (var i = 0; i < length; i++) {
-      final local = _localProgress(i, length);
-      final alpha = erase ? 1.0 - local : local;
+      final local = _localProgress(i, length, progress);
+      final eased = Curves.easeInOutSine.transform(local);
+      final alpha = erase ? 1.0 - eased : eased;
       if (alpha <= 0.004) continue;
       final drift = erase
           ? -math.min(
@@ -275,7 +264,7 @@ class _TypingTextPainter extends CustomPainter {
                     layout.rects[i].width / layout.pixelRatio * 0.8,
                   ),
                 ) *
-                Curves.easeOutCubic.transform(local)
+                Curves.easeInOutSine.transform(local)
           : 0.0;
       transforms.add(
         RSTransform.fromComponents(
@@ -313,7 +302,7 @@ class _TypingTextPainter extends CustomPainter {
 
   /// Задержка волны: при стирании первой гаснет правая буква, при наборе
   /// первой появляется левая. Полное прохождение укладывается в progress=1.
-  double _localProgress(int index, int length) {
+  double _localProgress(int index, int length, double progress) {
     final span = 1.0 + math.max(0, length - 1) * _stagger;
     final delay = erase ? (length - 1 - index) * _stagger : index * _stagger;
     return (progress * span - delay).clamp(0.0, 1.0);
@@ -322,6 +311,7 @@ class _TypingTextPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _TypingTextPainter oldDelegate) =>
       oldDelegate.layout != layout ||
-      oldDelegate.progress != progress ||
+      oldDelegate.staticProgress != staticProgress ||
+      oldDelegate.animation != animation ||
       oldDelegate.erase != erase;
 }

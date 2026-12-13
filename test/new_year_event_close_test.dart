@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/new_year_event_service.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/new_year_event_banner.dart';
 
@@ -43,6 +45,61 @@ void main() {
     try {
       await tmpDir.delete(recursive: true);
     } catch (_) {}
+  });
+
+  testWidgets('финальная шапка: один значок, без повторного счётчика', (
+    tester,
+  ) async {
+    Future<void> showAt(int hats) async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        await NewYearEventService().reset();
+        await NewYearEventService().fillTo(hats);
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: LocaleProvider(
+              locale: Locale('ru'),
+              child: Scaffold(body: NewYearEventBanner()),
+            ),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 35));
+      });
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle(const Duration(milliseconds: 160));
+    }
+
+    final victory = find.byIcon(Icons.celebration_rounded);
+    final wish = find.text('С Новым годом!');
+    await showAt(11);
+    expect(wish, findsNothing);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(of: victory, matching: find.byType(AnimatedOpacity))
+                .first,
+          )
+          .opacity,
+      0,
+    );
+
+    await showAt(12);
+    expect(victory, findsOneWidget);
+    expect(wish, findsOneWidget);
+    expect(find.textContaining('Все 12 шапок собраны'), findsNothing);
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find
+                .ancestor(of: victory, matching: find.byType(AnimatedOpacity))
+                .first,
+          )
+          .opacity,
+      1,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('системный «назад» уходит мягким выходом, а не кадром', (
