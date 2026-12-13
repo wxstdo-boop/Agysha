@@ -8,6 +8,7 @@ import 'completion_log_service.dart';
 import 'habit_service.dart';
 import 'json_file.dart';
 import 'prefs.dart';
+import 'profile_music_titles.dart';
 import 'score_service.dart';
 import 'task_service.dart';
 
@@ -432,18 +433,26 @@ class ProfileService extends ChangeNotifier {
 
   /// Добавить трек в подборку. Возвращает `false`, если места нет ИЛИ такой
   /// звук уже в подборке (сравнение по отпечатку содержимого).
+  /// Без явной подписи присваивает уникальное английское имя вне зависимости
+  /// от того, откуда взялся файл: локальный выбор, поиск или генератор.
   Future<bool> addTrack({
     required String path,
-    required String title,
+    String? title,
     String fingerprint = '',
   }) async {
     if (_tracks.length >= maxTracks) return false;
     if (hasTrackWithFingerprint(fingerprint)) return false;
+    final displayTitle = title == null
+        ? freshProfileTrackTitle(
+            _tracks.map((track) => track.title),
+            seed: fingerprint.isEmpty ? path : fingerprint,
+          )
+        : uniqueTitle(title);
     _tracks.add(
       MusicTrack(
         id: 't${DateTime.now().microsecondsSinceEpoch}',
         path: path,
-        title: uniqueTitle(title),
+        title: displayTitle,
         addedAt: DateTime.now().millisecondsSinceEpoch,
         fingerprint: fingerprint,
       ),

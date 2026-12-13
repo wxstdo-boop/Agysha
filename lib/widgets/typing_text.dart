@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -229,6 +230,19 @@ class _TypingTextPainter extends CustomPainter {
   static const double _maxDrift = 16.0;
   static final Paint _atlasPaint = Paint()..filterQuality = FilterQuality.none;
 
+  // Fixed glyph geometry: drawRawAtlas reuses these buffers instead of
+  // rebuilding the matrices, rectangles and colors on each reverse frame.
+  late final Float32List _transforms = Float32List(layout.rects.length * 4);
+  late final Int32List _colors = Int32List(layout.rects.length);
+  late final Float32List _rects = Float32List.fromList([
+    for (final rect in layout.rects) ...[
+      rect.left,
+      rect.top,
+      rect.right,
+      rect.bottom,
+    ],
+  ]);
+
   _TypingTextPainter({
     required this.layout,
     required this.staticProgress,
@@ -245,55 +259,32 @@ class _TypingTextPainter extends CustomPainter {
     final length = layout.offsets.length;
     final base = layout.full.text!.style!.color ?? const Color(0xFF000000);
 
-    final transforms = <RSTransform>[];
-    final rects = <Rect>[];
-    final colors = <Color>[];
-    // Keep the same formula through the whole wave. A separate end shortcut
-    // used to move the remaining letters back to their original offsets and
-    // switch their opacity together in one frame.
+    final scale = 1 / layout.pixelRatio;
     for (var i = 0; i < length; i++) {
       final local = _localProgress(i, length, progress);
       final eased = Curves.easeInOutSine.transform(local);
       final alpha = erase ? 1.0 - eased : eased;
-      if (alpha <= 0.004) continue;
       final drift = erase
           ? -math.min(
                   _maxDrift,
-                  math.max(
-                    4.0,
-                    layout.rects[i].width / layout.pixelRatio * 0.8,
-                  ),
+                  math.max(4.0, layout.rects[i].width * scale * 0.8),
                 ) *
-                Curves.easeInOutSine.transform(local)
+                eased
           : 0.0;
-      transforms.add(
-        RSTransform.fromComponents(
-          rotation: 0,
-          scale: 1 / layout.pixelRatio,
-          anchorX: 0,
-          anchorY: 0,
-          translateX: layout.offsets[i].dx + drift - _TypingLayout._pad,
-          translateY: layout.offsets[i].dy - _TypingLayout._pad,
-        ),
-      );
-      rects.add(layout.rects[i]);
-      colors.add(base.withValues(alpha: base.a * alpha));
+      final at = i * 4;
+      _transforms[at] = scale;
+      _transforms[at + 2] = layout.offsets[i].dx + drift - _TypingLayout._pad;
+      _transforms[at + 3] = layout.offsets[i].dy - _TypingLayout._pad;
+      _colors[i] = alpha <= 0.004
+          ? 0
+          : (base.toARGB32() & 0x00ffffff) |
+                ((base.a * alpha * 255).round() << 24);
     }
-    if (transforms.isEmpty) return;
-    _draw(canvas, transforms, rects, colors);
-  }
-
-  void _draw(
-    Canvas canvas,
-    List<RSTransform> transforms,
-    List<Rect> rects,
-    List<Color> colors,
-  ) {
-    canvas.drawAtlas(
+    canvas.drawRawAtlas(
       layout.atlas,
-      transforms,
-      rects,
-      colors,
+      _transforms,
+      _rects,
+      _colors,
       BlendMode.modulate,
       null,
       _atlasPaint,

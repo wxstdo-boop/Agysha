@@ -144,7 +144,7 @@ void main() {
     testWidgets('prestige picker scrolls to the new titles on a phone', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(390, 740);
+      tester.view.physicalSize = const Size(390, 590);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -167,6 +167,24 @@ void main() {
       );
       final title = find.text('За чёрным стеклом');
       expect(list, findsOneWidget);
+      final firstChip = find
+          .ancestor(
+            of: find.descendant(
+              of: list,
+              matching: find.text('Cyberpunk 2077 Legend'),
+            ),
+            matching: find.byType(AnimatedContainer),
+          )
+          .first;
+      final decoration =
+          tester.widget<AnimatedContainer>(firstChip).decoration!
+              as BoxDecoration;
+      expect(decoration.borderRadius, isA<BorderRadius>());
+      expect(decoration.boxShadow, isNotEmpty);
+      expect(
+        tester.getSize(firstChip).width,
+        lessThan(tester.getSize(list).width),
+      );
       expect(title, findsNothing); // Off-screen rows are not built eagerly.
       await tester.scrollUntilVisible(title, 175, scrollable: scroll);
       await tester.tap(title);

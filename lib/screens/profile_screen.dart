@@ -16,7 +16,6 @@ import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../services/music_service.dart';
 import '../services/profile_archive_music.dart';
-import '../services/profile_music_titles.dart';
 import '../services/new_year_event_service.dart';
 import '../services/profile_service.dart';
 import '../services/score_service.dart';
@@ -454,14 +453,8 @@ class _ProfileScreenState extends State<ProfileScreen>
           '${soundsDir.path}/profile_${DateTime.now().microsecondsSinceEpoch}.$ext';
       await File(newPath).writeAsBytes(bytes);
       if (!mounted) return;
-      final title = profileSourceTrackTitle(picked.name) ??
-          freshProfileTrackTitle(
-            _service.tracks.map((t) => t.title),
-            seed: fingerprint,
-          );
       final added = await _service.addTrack(
         path: newPath,
-        title: title,
         fingerprint: fingerprint,
       );
       if (!mounted) return;
@@ -584,17 +577,12 @@ class _ProfileScreenState extends State<ProfileScreen>
       }
 
       if (!mounted) return;
-      final title = online?.title ?? freshProfileTrackTitle(
-        _service.tracks.map((t) => t.title),
-        seed: fingerprint,
-      );
       final filePath = '${soundsDir.path}/${trackId}_$fingerprint.$fileExt';
       final file = File(filePath);
       await file.writeAsBytes(finalAudioBytes);
 
       final added = await _service.addTrack(
         path: filePath,
-        title: title,
         fingerprint: fingerprint,
       );
       if (!added) {
@@ -605,26 +593,24 @@ class _ProfileScreenState extends State<ProfileScreen>
       final fresh = _service.tracks
           .where((t) => t.path == filePath)
           .firstOrNull;
-      if (fresh != null) {
-        _newTrackIds.add(fresh.id);
-        Future.delayed(const Duration(milliseconds: 760), () {
-          if (mounted) setState(() => _newTrackIds.remove(fresh.id));
-        });
-      }
+      if (!mounted || fresh == null) return;
+      _newTrackIds.add(fresh.id);
+      Future.delayed(const Duration(milliseconds: 760), () {
+        if (mounted) setState(() => _newTrackIds.remove(fresh.id));
+      });
       Haptics.heavy();
-      if (!mounted) return;
       _toast(
         online != null
             ? Translations.t(
                 'trackFoundOnline',
                 context,
                 '«{title}» найден в сети и добавлен в профиль! 🏎️💨',
-              ).replaceAll('{title}', title)
+              ).replaceAll('{title}', fresh.title)
             : Translations.t(
                 'trackAdded',
                 context,
                 '«{title}» добавлен в профиль! 🏎️💨',
-              ).replaceAll('{title}', title),
+              ).replaceAll('{title}', fresh.title),
         icon: Icons.music_note_rounded,
       );
     } catch (_) {
