@@ -1,0 +1,3 @@
+- ✨ Improve Ada call input and device handoff recovery
+- ✨ Preserve Voice A peaks during audio conversion
+- ✨ Refine Ada’s connected cosmic backdrop
