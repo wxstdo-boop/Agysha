@@ -77,9 +77,10 @@ internal class AdaCallAudioRoute(private val audio: AudioManager) {
             val next = available.firstOrNull { isHeadset(it.type) }
                 ?: available.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
                 ?: return
-            if (next.id != current?.id && next.id != requestedDeviceId &&
-                audio.setCommunicationDevice(next)
-            ) {
+            // The API acknowledges a request, not the physical route. If
+            // the active route still differs, the scheduled bounded retries
+            // must also work for the same requested ID (e.g. SCO wakes late).
+            if (next.id != current?.id && audio.setCommunicationDevice(next)) {
                 requestedDeviceId = next.id
             }
         } catch (e: RuntimeException) {
