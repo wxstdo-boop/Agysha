@@ -24,6 +24,13 @@ fun main(args: Array<String>) {
             }
         }
         verifyStress("Я поняла.", "Я понял+а.")
+        verifyStress("С начала недели.", "С нач+ала недели.")
+        verifyStress("С самого начала понятно.", "С самого нач+ала понятно.")
+        verifyStress("Я начала разговор.", "Я начал+а разговор.")
+        verifyStress("Она жила рядом.", "Она жил+а рядом.")
+        verifyStress("Медная жила.", "Медная ж+ила.")
+        verifyStress("Я пекла хлеб.", "Я пекл+а хлеб.")
+        verifyStress("Вышла из пекла.", "Вышла из п+екла.")
         verifyStress("Ввиду погоды останусь дома.", "Ввид+у погоды останусь д+ома.")
         verifyStress("Имей в виду, я дома.", "Имей в вид+у, я д+ома.")
         verifyStress("Что ты имела в виду?", "Что ты имела в вид+у?")
@@ -48,6 +55,18 @@ fun main(args: Array<String>) {
         check(AdaVoiceText.normalize("PIN-код и Wi‑Fi, Bluetooth.") == "пин-к+од и вайф+ай, блют+уз.")
         check(AdaVoiceText.normalize("Ада, номер 0042.") == "Ада, номер 0042.")
         check(runCatching { phones.plan("Ада, номер 0042.") }.exceptionOrNull() is IllegalArgumentException)
+
+        // Formatting shouldn't switch a Russian reply to an unrelated system voice.
+        val decorated = phones.plan("• **Я слушаю** 😊.")
+        val plainReply = phones.plan("Я слушаю.")
+        check(decorated.single().tokens.contentEquals(plainReply.single().tokens))
+        check(decorated.single().stress.contentEquals(plainReply.single().stress))
+        check(AdaVoiceText.normalize("3D, APK и Realme.") == "три-д+э, А-пэ-к+а и Р+илми.")
+        check(phones.plan("3D пока нет. APK можно открыть на Realme.").size == 2)
+        check(runCatching { phones.plan("Проверь https://example.com/Realme.") }.exceptionOrNull() is IllegalArgumentException)
+        check(runCatching { phones.plan("Счёт 3+5.") }.exceptionOrNull() is IllegalArgumentException)
+        check(runCatching { phones.plan("Три ✖ два ➕ один.") }.exceptionOrNull() is IllegalArgumentException)
+        check(AdaVoiceText.normalize("Три ✖️ два ➗ один.") == "Три ✖️ два ➗ один.")
 
         val sentence = "Наконец-то получилось."
         val plan = phones.plan("$sentence Проверим ещё раз.")
@@ -83,6 +102,10 @@ fun main(args: Array<String>) {
                 "Ввиду погоды потом позвоню.",
                 "Построили три дома.",
                 "Свекла уже готова.",
+                "С самого начала было так.",
+                "Я начала разговор.",
+                "• **Я слушаю** 😊.",
+                "APK можно открыть на Realme.",
             )
             for (text in stressSamples) {
                 val pcm = voice.speakPlan(phones.plan(text)) { true }

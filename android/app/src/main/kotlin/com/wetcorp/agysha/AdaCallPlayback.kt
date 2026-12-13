@@ -275,7 +275,7 @@ internal class AdaCallPlayback(private val cacheDir: File) {
     }
 
     private companion object {
-        const val INTERRUPT_FADE_MS = 208L
+        const val INTERRUPT_FADE_MS = 128L
         const val MIXER_TAIL_MS = 24L
     }
 }

@@ -191,7 +191,14 @@ internal class AdaContinuousRecognizer(
 
         override fun onResults(results: Bundle?) {
             if (serial != attempt) return
-            // A plain terminal result means this OEM ignored segmented mode.
+            if (segmented) {
+                // Some providers terminate after having confirmed segmentation.
+                // Keep that terminal overlap under the same evidence/echo gate.
+                if (text(results) != lastSegment) acceptResults(results, final = true)
+                fail(attempt, mayRecover = true)
+                return
+            }
+            // Without a prior segment this OEM did not confirm segmented mode.
             // Keep the first legitimate turn, then let Dart reopen fallback
             // only when it is safe to listen again (never during Ada TTS).
             val text = text(results)
@@ -245,13 +252,22 @@ internal class AdaContinuousRecognizer(
             if (!segmented ||
                 (!barging && !isEchoIsolated(activeCapture.echoCancellation)) ||
                 now - activeCapture.lastAdmittedVoiceAt > ageLimit
-            ) return
+            ) {
+                if (!barging) bargeGate.reset()
+                return
+            }
             val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
-            if (!AdaVoiceBargeGate.plausible(
-                    text, spokenText, confidence, activeCapture.recentVoiceMs,
-                )
-            ) return
-            if (!barging && (final || bargeGate.confirmPartial(text))) {
+            val voiced = activeCapture.recentVoiceMs
+            val accepted = if (final) {
+                AdaVoiceBargeGate.plausible(text, spokenText, confidence, voiced)
+            } else {
+                !barging && (AdaVoiceBargeGate.fastStop(
+                    text, spokenText, confidence, voiced,
+                    now - activeCapture.lastAdmittedVoiceAt,
+                ) || bargeGate.confirmPartial(text, spokenText, confidence, voiced, now))
+            }
+            if (!accepted) return
+            if (!barging) {
                 barging = true
                 armBargeExpiry()
                 send("bargeStarted", "", -1f)
@@ -260,7 +276,8 @@ internal class AdaContinuousRecognizer(
                 endBarge()
                 lastSegment = text
                 lastSegmentAt = now
-                send("bargeFinal", text, -1f)
+                val nextTurn = if (AdaVoiceBargeGate.isExplicitStop(text)) "" else text
+                send("bargeFinal", nextTurn, -1f)
             }
             return
         }

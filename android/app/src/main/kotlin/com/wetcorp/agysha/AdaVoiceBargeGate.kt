@@ -16,6 +16,21 @@ internal class AdaVoiceBargeGate {
         private fun words(text: String): List<String> =
             token.findAll(text.lowercase().replace('ё', 'е')).map { it.value }.toList()
 
+        private val explicitStopWords = setOf("стоп", "stop")
+        fun isExplicitStop(text: String): Boolean =
+            words(text).singleOrNull() in explicitStopWords
+
+        fun fastStop(
+            candidate: String,
+            spoken: String,
+            confidence: Float?,
+            uninterruptedVoiceMs: Long,
+            voiceAgeMs: Long,
+        ): Boolean = isExplicitStop(candidate) &&
+            confidence != null && confidence in .90f..1f &&
+            uninterruptedVoiceMs >= 200 && voiceAgeMs in 0..250 &&
+            plausible(candidate, spoken, confidence, uninterruptedVoiceMs)
+
         fun plausible(
             candidate: String,
             spoken: String,
@@ -39,18 +54,33 @@ internal class AdaVoiceBargeGate {
     }
 
     private var previousPartial: List<String> = emptyList()
+    private var previousPartialAt: Long? = null
 
-    fun confirmPartial(text: String): Boolean {
+    fun confirmPartial(
+        text: String,
+        spoken: String,
+        confidence: Float?,
+        uninterruptedVoiceMs: Long,
+        now: Long,
+    ): Boolean {
+        if (!plausible(text, spoken, confidence, uninterruptedVoiceMs)) {
+            reset()
+            return false
+        }
         val next = words(text)
-        val sharesStart = previousPartial.isNotEmpty() &&
-            next.take(previousPartial.size) == previousPartial
+        val precedingAt = previousPartialAt
+        val sharesStart = precedingAt != null && now - precedingAt in 0..550 &&
+            previousPartial.isNotEmpty() && next.take(previousPartial.size) == previousPartial
         previousPartial = next
-        // Single partial callbacks are often recognizer guesses; require the
-        // next partial to preserve the same words before fading playback.
-        return sharesStart && next.size >= 2
+        previousPartialAt = now
+        // A single ASR update can be a guess. Two close and independently
+        // plausible updates may confirm an isolated “stop”; no need to wait
+        // for the recognizer to finalize it after its silence timeout.
+        return sharesStart
     }
 
     fun reset() {
         previousPartial = emptyList()
+        previousPartialAt = null
     }
 }

@@ -39,6 +39,11 @@ internal object AdaVoiceText {
     /** App vocabulary with unambiguous stress; keep explicit user accents intact. */
     fun stressForWord(lowercaseWord: String): String? = commonStress[lowercaseWord]
 
+    private val beginningNounContexts = setOf(
+        "с", "от", "до", "после", "около", "для",
+        "самого", "этого", "любого", "нового",
+        "основные", "первые",
+    )
     private val smallCounts = setOf("два", "три", "четыре")
     private val pluralHouseVerbs = setOf("разрушили", "снесли")
     private val sweatVerbs = setOf("пахнет", "пахло", "пропахла")
@@ -46,6 +51,19 @@ internal object AdaVoiceText {
     /** Only unambiguous local collocations; other homographs keep the lexicon default. */
     fun contextualStress(word: String, previous: String?, next: String?): String? = when (word) {
         "виду" -> if (previous == "в") "вид+у" else null
+        // The feminine verb «начала́» is the default in replies, but not
+        // after a preposition/adjective in «с (самого) нача́ла».
+        "начала" -> if (previous in beginningNounContexts) "нач+ала" else null
+        "жила" -> when (previous) {
+            "я", "ты", "она", "кто" -> "жил+а"
+            "медная", "алюминиевая", "кабельная" -> "ж+ила"
+            else -> null
+        }
+        "пекла" -> when (previous) {
+            "я", "ты", "она", "кто" -> "пекл+а"
+            "из", "до" -> "п+екла"
+            else -> null
+        }
         "часа" -> if (previous in smallCounts || previous == "полтора") "час+а" else null
         "дома" -> if (previous in pluralHouseVerbs && next == null) "дом+а" else null
         "потом" -> if (previous in sweatVerbs && next == null) "п+отом" else null
@@ -68,12 +86,23 @@ internal object AdaVoiceText {
         "wi-fi" to "вайф+ай",
         "wi‑fi" to "вайф+ай",
         "bluetooth" to "блют+уз",
+        "3d" to "три-д+э",
+        "apk" to "а-пэ-к+а",
+        "realme" to "р+илми",
     )
     private val spokenTerm = Regex(
-        """(?<![\p{L}\p{N}/._-])(?:PIN(?:[-‑]код(?:ами|ом|ов|ам|ах|а|у|е|ы)?)?|Wi[-‑]Fi|Bluetooth)(?![\p{L}\p{N}/_-])""",
+        """(?<![\p{L}\p{N}/._-])(?:PIN(?:[-‑]код(?:ами|ом|ов|ам|ах|а|у|е|ы)?)?|Wi[-‑]Fi|Bluetooth|3D|APK|Realme)(?![\p{L}\p{N}/_-])""",
         RegexOption.IGNORE_CASE,
     )
 
+    // Chat decorations are visual only. Drop matched markers and ordinary
+    // emoji, never unrecognized words, numbers, URLs, or mathematical signs.
+    private val emphasis = Regex("""(?<![\p{L}\p{N}*])(\*\*|\*)([А-Яа-яЁё][^*\r\n]*?)\1(?![\p{L}\p{N}*])""")
+    private val listMarker = Regex("""(?m)^[ \t]*[•*-][ \t]+(?=[А-Яа-яЁё*])""")
+    private val pictograph = Regex(
+        """[\x{1F300}-\x{1F6FF}\x{1F900}-\x{1FAFF}\u2600\u2639\u263A\u2665\u2728\u2764\u2B50](?:\uFE0F|[\x{1F3FB}-\x{1F3FF}])?""" +
+            """(?:\u200D[\x{1F300}-\x{1F6FF}\x{1F900}-\x{1FAFF}\u2600\u2639\u263A\u2665\u2728\u2764\u2B50](?:\uFE0F|[\x{1F3FB}-\x{1F3FF}])?)*""",
+    )
     private val appName = Regex("""(?<![\p{L}\p{N}])Agysha(?![\p{L}\p{N}])""", RegexOption.IGNORE_CASE)
     private val clock = Regex("""(?<![\p{L}\p{N}:])(\d{1,2}):([0-5]\d)(?![\p{L}\p{N}:])""")
     private val inflectedClockBefore = Regex("""((?<![\p{L}])(?:к|до|после|около|с|от)\s+)$""", RegexOption.IGNORE_CASE)
@@ -184,10 +213,22 @@ internal object AdaVoiceText {
     fun normalize(input: String): String {
         // Bound scans before touching complex regexes; the caller will fall back safely.
         require(input.length in 1..1600)
-        val text = spokenTerm.replace(appName.replace(input, "Аг+уша")) {
+        // Do not mistake literal symbols inside code for decoration.
+        val decorated = if ('`' in input || "://" in input) input else {
+            pictograph.replace(emphasis.replace(listMarker.replace(input, ""), "$2"), " ")
+                .replace(Regex("[ \\t]+"), " ")
+                .replace(Regex("[ \\t]+(?=[,.!?;:…])"), "")
+                .trim()
+        }
+        val text = spokenTerm.replace(appName.replace(decorated, "Аг+уша")) {
             val term = it.value.lowercase(Locale.ROOT)
             if (term.startsWith("pin") && term.length > 3) "пин-к+од" + term.drop(7)
-            else spokenTerms.getValue(term)
+            else {
+                val spoken = spokenTerms.getValue(term)
+                if (term in setOf("apk", "realme") && it.value.first().isUpperCase()) {
+                    spoken.replaceFirstChar { c -> c.uppercaseChar() }
+                } else spoken
+            }
         }
         val withClock = clock.replace(text) { match ->
             val hour = match.groupValues[1].toInt()

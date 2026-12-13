@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/motion_prefs.dart';
@@ -113,15 +114,6 @@ class _AdaConstellationPainter extends CustomPainter {
     stops: const [0, .28, .70, 1],
   ).createShader(const Rect.fromLTRB(-1.72, -1.1, 1.65, 1.1));
 
-  // Soft translucent light, not a tinted wash over the entire conversation.
-  late final Shader _milkyGlow = RadialGradient(
-    colors: [
-      _tint.withValues(alpha: dark ? .073 : .043),
-      _tint.withValues(alpha: dark ? .034 : .022),
-      _tint.withValues(alpha: 0),
-    ],
-    stops: const [0, .48, 1],
-  ).createShader(const Rect.fromLTRB(-1, -1, 1, 1));
   late final Shader _galaxyGlow = RadialGradient(
     colors: [
       Color.lerp(
@@ -217,41 +209,6 @@ class _AdaConstellationPainter extends CustomPainter {
     (Offset(.75, .96), 17),
     (Offset(.96, .82), 18),
   ];
-  static final _milkyDust = _milkyDustCoordinates();
-  static const _milkyPockets = [
-    (.07, .16),
-    (.20, .19),
-    (.31, .17),
-    (.43, .22),
-    (.56, .19),
-    (.69, .24),
-    (.82, .18),
-    (.95, .15),
-  ];
-
-  // One soft continuous band with a slight bend. Scatter is sampled once
-  // around its spine, more concentrated towards the inner ribbon.
-  static Offset _milkySpine(double u) {
-    final v = 1 - u;
-    return Offset(
-      -.08 + u * 1.16,
-      .98 * v * v * v +
-          3 * .79 * u * v * v +
-          3 * .75 * u * u * v +
-          .40 * u * u * u,
-    );
-  }
-
-  static List<(Offset, bool)> _milkyDustCoordinates() {
-    final random = math.Random(825);
-    return List.generate(48, (i) {
-      final spine = _milkySpine((i + random.nextDouble()) / 48);
-      final drift = random.nextDouble() + random.nextDouble() - 1;
-      final side = drift * (i.isEven ? .057 : .103);
-      return (spine + Offset(side * .42, side), i % 8 == 3);
-    }, growable: false);
-  }
-
   static final _stars = _starCoordinates();
 
   static List<Offset> _starCoordinates() {
@@ -266,9 +223,23 @@ class _AdaConstellationPainter extends CustomPainter {
   Offset _point(Offset normalized, Size size) =>
       Offset(normalized.dx * size.width, normalized.dy * size.height);
 
+  Size? _projectedSize;
+  late List<Offset> _projectedNodes;
+  late List<Offset> _projectedAnchors;
+  late List<Offset> _projectedStars;
+
+  void _project(Size size) {
+    if (size == _projectedSize) return;
+    _projectedSize = size;
+    _projectedNodes = [for (final node in _nodes) _point(node, size)];
+    _projectedAnchors = [for (final (at, _) in _anchors) _point(at, size)];
+    _projectedStars = [for (final star in _stars) _point(star, size)];
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
+    _project(size);
     final t = reveal.value;
     final color = _tint;
     final light = Color.lerp(colors.onSurface, color, .36)!;
@@ -277,11 +248,10 @@ class _AdaConstellationPainter extends CustomPainter {
     // Local translucent shaders and fixed geometry only: no blur pass,
     // extra ticker, offscreen layer, or per-frame random.
     final depth = size.shortestSide;
-    _milkyWay(canvas, size, light, paint);
     _galaxy(canvas, _point(const Offset(.19, .32), size), depth * .16, -.55);
     _galaxy(canvas, _point(const Offset(.85, .72), size), depth * .12, .45);
     for (var i = 0; i < _stars.length; i++) {
-      final point = _point(_stars[i], size);
+      final point = _projectedStars[i];
       paint.color = light.withValues(alpha: i % 6 == 0 ? .16 : .097);
       canvas.drawCircle(point, .58, paint);
     }
@@ -291,8 +261,8 @@ class _AdaConstellationPainter extends CustomPainter {
       _link(
         canvas,
         paint,
-        _point(_nodes[a], size),
-        _point(_nodes[b], size),
+        _projectedNodes[a],
+        _projectedNodes[b],
         color,
         light,
         delay: i / (_links.length + 4),
@@ -301,12 +271,12 @@ class _AdaConstellationPainter extends CustomPainter {
       );
     }
     for (var i = 0; i < _anchors.length; i++) {
-      final (at, node) = _anchors[i];
-      final point = _point(at, size);
+      final (_, node) = _anchors[i];
+      final point = _projectedAnchors[i];
       _link(
         canvas,
         paint,
-        _point(_nodes[node], size),
+        _projectedNodes[node],
         point,
         color,
         light,
@@ -331,7 +301,7 @@ class _AdaConstellationPainter extends CustomPainter {
       canvas.drawCircle(point, 1.08, paint);
     }
     for (var i = 0; i < _nodes.length; i++) {
-      final point = _point(_nodes[i], size);
+      final point = _projectedNodes[i];
       paint.color = light.withValues(alpha: dark ? .23 : .19);
       canvas.drawCircle(point, i % 3 == 0 ? 1.9 : 1.25, paint);
     }
@@ -354,7 +324,8 @@ class _AdaConstellationPainter extends CustomPainter {
   static final _innerCrest = Path()
     ..moveTo(-.89, .6)
     ..cubicTo(-.57, .81, -.12, .91, .21, .76)
-    ..cubicTo(.43, .69, .62, .60, .75, .45);
+    ..cubicTo(.50, .68, .69, .57, .81, .45)
+    ..cubicTo(.96, .29, 1.08, .23, 1.25, .16);
 
   void _blackHole(Canvas canvas, Offset center, double radius) {
     final paint = Paint();
@@ -385,9 +356,8 @@ class _AdaConstellationPainter extends CustomPainter {
       ..shader = _holeRim;
     canvas.drawPath(_frontDisk, paint);
     paint
-      ..shader = null
-      ..strokeWidth = .028
-      ..color = _diskHighlight.withValues(alpha: dark ? .24 : .22);
+      ..shader = _holeRim
+      ..strokeWidth = .035;
     canvas.drawPath(_innerCrest, paint);
     canvas.restore();
   }
@@ -403,38 +373,20 @@ class _AdaConstellationPainter extends CustomPainter {
     required double delay,
     required bool quiet,
   }) {
-    final phase = Curves.easeOutCubic.transform((t * 1.88 - delay).clamp(0, 1));
+    final phase = t >= 1
+        ? 1.0
+        : Curves.easeOutCubic.transform((t * 1.88 - delay).clamp(0, 1));
     if (phase <= 0) return;
-    final tip = Offset.lerp(start, end, phase)!;
+    final tip = phase == 1 ? end : Offset.lerp(start, end, phase)!;
     paint
-      ..strokeWidth = quiet ? .65 : .75
+      ..strokeWidth = quiet ? .82 : .95
       ..color = ink.withValues(
-        alpha: quiet ? (dark ? .145 : .125) : (dark ? .19 : .15),
+        alpha: quiet ? (dark ? .17 : .14) : (dark ? .23 : .18),
       );
     canvas.drawLine(start, tip, paint);
     if (phase < 1) {
       paint.color = light.withValues(alpha: phase * (1 - phase) * 1.23);
       canvas.drawCircle(tip, quiet ? 1.28 : 1.65, paint);
-    }
-  }
-
-  void _milkyWay(Canvas canvas, Size size, Color light, Paint paint) {
-    final fan = size.shortestSide;
-    paint.shader = _milkyGlow;
-    for (final (u, width) in _milkyPockets) {
-      final point = _point(_milkySpine(u), size);
-      final radius = width * fan;
-      canvas.save();
-      canvas.translate(point.dx, point.dy);
-      canvas.rotate(-.30 - u * .36);
-      canvas.scale(radius * 1.65, radius * (.53 + u * .16));
-      canvas.drawCircle(Offset.zero, 1, paint);
-      canvas.restore();
-    }
-    paint.shader = null;
-    for (final (at, bright) in _milkyDust) {
-      paint.color = light.withValues(alpha: bright ? .19 : .084);
-      canvas.drawCircle(_point(at, size), bright ? .98 : .53, paint);
     }
   }
 
@@ -485,4 +437,73 @@ class _AdaConstellationPainter extends CustomPainter {
       oldDelegate.colors != colors ||
       oldDelegate.dark != dark ||
       oldDelegate.reveal != reveal;
+}
+
+/// Widget bounds in the call Stack's coordinate space. This decorative layer
+/// is independent of the static backdrop and repaints only as anchors move.
+typedef AdaCallStarAnchors = ({Rect avatar, Rect mic, Rect hangup});
+
+class AdaCallStarLinks extends StatelessWidget {
+  const AdaCallStarLinks({super.key, required this.anchors});
+
+  final ValueListenable<AdaCallStarAnchors?> anchors;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _AdaCallStarLinkPainter(
+            anchors,
+            Theme.of(context).colorScheme,
+          ),
+          child: const SizedBox.expand(),
+        ),
+      ),
+    ),
+  );
+}
+
+class _AdaCallStarLinkPainter extends CustomPainter {
+  _AdaCallStarLinkPainter(this.anchors, this.colors) : super(repaint: anchors);
+
+  final ValueListenable<AdaCallStarAnchors?> anchors;
+  final ColorScheme colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final a = anchors.value;
+    if (a == null || size.isEmpty) return;
+    final ink = Color.lerp(colors.onSurface, colors.primary, .65)!;
+    final dark = colors.brightness == Brightness.dark;
+    final line = Paint()
+      ..color = ink.withValues(alpha: dark ? .29 : .23)
+      ..strokeWidth = .94
+      ..strokeCap = StrokeCap.round;
+    final star = Paint()..color = ink.withValues(alpha: dark ? .57 : .49);
+    for (final (button, side) in [(a.mic, -1.0), (a.hangup, 1.0)]) {
+      final delta = button.center - a.avatar.center;
+      if (delta.dy <= 4) continue;
+      final startDirection = Offset(side * .68, .7332);
+      final start =
+          a.avatar.center + startDirection * (a.avatar.size.shortestSide / 2);
+      final approach = Offset(-side * .42, .9075);
+      final end = button.center - approach * (button.size.shortestSide / 2);
+      if (end.dy - start.dy < 8) continue;
+      final elbow = Offset(
+        start.dx + side * (size.width * .07).clamp(14.0, 34.0),
+        start.dy + (end.dy - start.dy) * .32,
+      );
+      final lower = Offset.lerp(elbow, end, .59)! + Offset(side * 8, 0);
+      canvas.drawLine(start, elbow, line);
+      canvas.drawLine(elbow, lower, line);
+      canvas.drawLine(lower, end, line);
+      canvas.drawCircle(elbow, 1.55, star);
+      canvas.drawCircle(lower, 1.1, star);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdaCallStarLinkPainter oldDelegate) =>
+      oldDelegate.anchors != anchors || oldDelegate.colors != colors;
 }
