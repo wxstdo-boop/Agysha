@@ -16,8 +16,8 @@ RepoType: git
 Repo: https://github.com/wxstdo-boop/Agysha.git
 
 Builds:
-  - versionName: 1.6.527
-    versionCode: 45603
+  - versionName: 1.6.528
+    versionCode: 45604
     commit: 28e38f48d45fcc65c034b0466cd634f5a3f09878
     output: build/app/outputs/flutter-apk/app-release.apk
     srclibs:
@@ -51,5 +51,5 @@ Builds:
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+\+[0-9]+$
 UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
-CurrentVersion: 1.6.527
-CurrentVersionCode: 45603
+CurrentVersion: 1.6.528
+CurrentVersionCode: 45604
