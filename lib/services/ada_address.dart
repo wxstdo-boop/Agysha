@@ -82,18 +82,18 @@ abstract final class AdaAddress {
 
   static final _vocative = RegExp(
     r'(^|[.!?…]\s+|\n\s*|[,—]\s+|(?:привет|приветик|доброе утро|'
-            r'добрый вечер|спасибо|да|нет|ну|пока)\s+)'
-            r'(\*\*|_)?(' +
-        _forms(_vocativePairs).join('|') +
-        r')(\*\*|_)?(?=\s*[,!.?…]|\s*$)',
+    r'добрый вечер|спасибо|да|нет|ну|пока)\s+)'
+    r'(\*\*|_)?('
+    '${_forms(_vocativePairs).join('|')}'
+    r')(\*\*|_)?(?=\s*[,!.?…]|\s*$)',
     caseSensitive: false,
   );
   static final _was = RegExp(r'(?<=\s)бы(?:л|ла)(?=\s)', caseSensitive: false);
   static final _predicate = RegExp(
     r'(^|[^а-яёa-z0-9_])((?:это )?ты\s+(?:(?:уже|всё-таки|действительно|'
-            r'тоже|была|был|снова|всё ещё)\s+)?)(' +
-        _forms(_predicatePairs).join('|') +
-        r')(?![а-яёa-z0-9_])',
+    r'тоже|была|был|снова|всё ещё)\s+)?)('
+    '${_forms(_predicatePairs).join('|')}'
+    r')(?![а-яёa-z0-9_])',
     caseSensitive: false,
   );
 
