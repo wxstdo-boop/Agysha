@@ -8,6 +8,7 @@ import java.io.File
 import java.io.OutputStream
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Experimental offline voice A. Own on a dedicated worker; no microphone, storage writes or network. */
@@ -50,10 +51,8 @@ internal class TinyVocaVoice private constructor(
                                     val frames = durations.sum()
                                     require(frames in 1..3000)
                                     val audio = (result.get("audio").get().value as Array<*>).single() as FloatArray
-                                    require(audio.size == frames.toInt() * 256 && audio.all { it.isFinite() })
-                                    return ShortArray(audio.size) { i ->
-                                        (audio[i].coerceIn(-1f, 1f) * 32767).roundToInt().toShort()
-                                    }
+                                    require(audio.size == frames.toInt() * 256)
+                                    return modelPcm16(audio)
                                 }
                             }
                         }
@@ -86,6 +85,24 @@ internal class TinyVocaVoice private constructor(
 
     companion object {
         const val SAMPLE_RATE = 24_000
+
+        /** The vocoder can briefly overshoot full scale. Avoid flattening those crests on
+         * conversion: scale the whole phrase only when needed, with no timbre/pitch filter.
+         * The playback leveler still handles listening level and headroom after this step.
+         */
+        internal fun modelPcm16(audio: FloatArray): ShortArray {
+            var peak = 1f
+            for (sample in audio) {
+                require(sample.isFinite())
+                peak = maxOf(peak, abs(sample))
+            }
+            if (peak == 1f) {
+                return ShortArray(audio.size) { (audio[it] * 32767).roundToInt().toShort() }
+            }
+            val scale = 32767.0 / peak
+            return ShortArray(audio.size) { (audio[it] * scale).roundToInt().toShort() }
+        }
+
         /**
          * The model already pads every separately rendered phrase with quiet audio.
          * Count that toward the requested gap instead of paying both pauses.
