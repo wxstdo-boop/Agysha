@@ -47,6 +47,23 @@ fun main(args: Array<String>) {
         verifyStress("У меня было много дорог.", "У меня было много дор+ог.")
         verifyStress("Этот коридор уже соседнего.", "Этот коридор +уже соседнего.")
         verifyStress("Мне уже лучше.", "Мне уж+е лучше.")
+        verifyStress("Здорово, Ада!", "Здор+ово, Ада!")
+        verifyStress("Здорово, дружище!", "Здор+ово, дружище!")
+        verifyStress("Здорово, как дела?", "Здор+ово, как дела?")
+        verifyStress("Здорово!", "Зд+орово!")
+        verifyStress("Здорово, как ты это сделала!", "Зд+орово, как ты это сделала!")
+        verifyStress("Здорово, Ада, что ты позвонила!", "Зд+орово, Ада, что ты позвонила!")
+        verifyStress("Это здорово!", "Это зд+орово!")
+        verifyStress("Как здорово получилось!", "Как зд+орово получилось!")
+        verifyStress("Животное здорово.", "Животное здор+ово.")
+        verifyStress("Врач сказал, что сердце здорово.", "Врач сказал, что сердце здор+ово.")
+        verifyStress("Здоро́во!", "Здор+ово!")
+        verifyStress("Здо́рово, Ада!", "Зд+орово, Ада!")
+        verifyStress("Животное здорово прыгнуло.", "Животное зд+орово прыгнуло.")
+        val beforeGreetingPause = phones.plan("Здорово! Как дела?").first()
+        val explicitlyStressedGreeting = phones.tokenize("Здор+ово!")
+        check(beforeGreetingPause.tokens.contentEquals(explicitlyStressedGreeting.tokens))
+        check(beforeGreetingPause.stress.contentEquals(explicitlyStressedGreeting.stress))
         verifyStress("Я поняла.", "Я понял+а.")
         verifyStress("С начала недели.", "С нач+ала недели.")
         verifyStress("С самого начала понятно.", "С самого нач+ала понятно.")
@@ -126,6 +143,8 @@ fun main(args: Array<String>) {
                 "Ввиду погоды потом позвоню.",
                 "Построили три дома.",
                 "Свекла уже готова.",
+                "Здорово, Ада! Как дела?",
+                "Здорово, как об этом рассказали.",
                 "С самого начала было так.",
                 "Этот коридор уже соседнего.",
                 "Ты мне очень дорог.",

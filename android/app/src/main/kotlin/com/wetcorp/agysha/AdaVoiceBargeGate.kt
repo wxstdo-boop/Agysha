@@ -11,6 +11,17 @@ internal class AdaVoiceBargeGate {
         fun confirmedIsolatedRoute(actual: Route, communication: Route, aec: Boolean): Boolean =
             actual == communication && isolatedRoute(actual, aec)
 
+        // A scheduled reply does not imply audio is being rendered. A
+        // possibly audible output (including unobservable direct TTS) needs
+        // positively confirmed isolation; an acoustic tail is never speech.
+        fun canAdmitFrame(
+            segmented: Boolean,
+            outputMayBeAudible: Boolean,
+            inAcousticTail: Boolean,
+            isolated: Boolean,
+        ): Boolean = !inAcousticTail &&
+            (!outputMayBeAudible || (segmented && isolated))
+
         private val token = Regex("[\\p{L}\\p{N}]+")
         private val shortInterrupts = setOf(
             "стоп", "подожди", "погоди", "секунду", "stop", "wait", "attends",

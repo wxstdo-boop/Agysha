@@ -40,6 +40,17 @@ void main() {
     await tester.tap(fab);
     await tester.pumpAndSettle();
     expect(find.byType(AdaSpaceBackdrop), findsOneWidget);
+    final chatPaint = tester.widget<CustomPaint>(
+      find.descendant(
+        of: find.byType(AdaSpaceBackdrop),
+        matching: find.byType(CustomPaint),
+      ),
+    );
+    expect(chatPaint.isComplex, isTrue);
+    expect(
+      tester.widget<AdaSpaceBackdrop>(find.byType(AdaSpaceBackdrop)).animate,
+      isFalse,
+    );
 
     final startCall = find.byType(AdaCallButton);
     final overlay = find.byType(AdaCallOverlay);
@@ -79,6 +90,37 @@ void main() {
     expect(opacity(), inExclusiveRange(0, enteringOpacity));
     await tester.pump(const Duration(milliseconds: 300));
     expect(overlay, findsNothing);
+    // Back in via the real call button. The decorative hole belongs to
+    // this screen and tilts on touch without ending the conversation.
+    await tester.tap(startCall);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    final hole = find.byKey(const ValueKey('ada_call_black_hole_press'));
+    final holePaintTransform = find.descendant(
+      of: hole,
+      matching: find.byKey(const ValueKey('press_scale_transform')),
+    );
+    Matrix4 tilt() => tester.widget<Transform>(holePaintTransform).transform;
+    expect(tilt().isIdentity(), isTrue);
+    final holeBounds = tester.getRect(hole);
+    final bite = await tester.startGesture(
+      holeBounds.center +
+          Offset(holeBounds.width * .26, -.12 * holeBounds.height),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 190));
+    expect(tilt().entry(0, 0), lessThan(.97));
+    expect(tilt().entry(3, 2), isNot(0));
+    await bite.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 430));
+    expect(tilt().isIdentity(), isTrue);
+    expect(overlay, findsOneWidget);
+    await tester.tap(hangUp);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 310));
+    expect(overlay, findsNothing);
+
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 4));

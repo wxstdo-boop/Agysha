@@ -10,6 +10,7 @@ import '../models/alarm.dart';
 import '../models/habit.dart';
 import '../models/reality_check.dart';
 import '../models/task.dart';
+import 'ada_address.dart';
 import 'ada_call_channel.dart';
 import 'ada_conversation_context.dart';
 import 'ada_emoji.dart';
@@ -371,26 +372,6 @@ class AiGuideService {
   }
 
   static const _addressPreferenceKey = 'ada_address_grammar';
-  static final _addressRequest = RegExp(
-    r'^(?:(?:привет|ада|слушай|пожалуйста|давай|теперь)[ ,.!:]+)*'
-    r'(?:можешь[ ,]+)?(?:запомни[ ,:]+(?:что[ ,]+)?)?'
-    r'(?:(?:называй|называть|назови|зови) меня|'
-    r'(?:обращайся|обращаться|говори) (?:ко )?мне|'
-    r'(?:говори|пиши) (?:про меня|обо мне)|'
-    r'(?:используй|выбирай) для меня)'
-    r'(?:\s*,?\s*пожалуйста,?)?\s+(?:в\s+)?'
-    r'(?:(женском|мужском|нейтральном)\s+роде|'
-    r'(женский|мужской|нейтральный)\s+род|нейтрально)'
-    r'(?:[ ,]+пожалуйста)?[.!?… ]*$',
-    caseSensitive: false,
-  );
-  static final _addressReset = RegExp(
-    r'^(?:ада[ ,]+)?(?:сбрось|забудь) '
-    r'(?:мо[йё] )?(?:род обращения|настройку рода обращения)'
-    r'(?:[ ,]+пожалуйста)?[.!?… ]*$',
-    caseSensitive: false,
-  );
-
   static String? _readAddressPreference() {
     try {
       return globalPrefs.getString(_addressPreferenceKey);
@@ -399,25 +380,25 @@ class AiGuideService {
     }
   }
 
-  /// A small local preference, not an inference from names, voice or quotes.
-  static Future<String?> _applyAddressRequest(String userText) async {
-    final text = userText.trim().toLowerCase().replaceAll(
-      RegExp(r'[ \t]+'),
-      ' ',
-    );
-    final match = _addressRequest.firstMatch(text);
-    final reset = _addressReset.hasMatch(text);
-    if (match == null && !reset) return null;
-    final value = switch (match?[1] ?? match?[2]) {
-      'женском' || 'женский' => 'feminine',
-      'мужском' || 'мужской' => 'masculine',
-      _ => 'neutral',
-    };
+  /// Keep an explicitly selected address separate from a model's memory.
+  /// A neutral sentinel on reset prevents old history restoring the choice.
+  static Future<String?> _applyAddressRequest(
+    String userText, {
+    required bool interactive,
+  }) async {
+    final reset = AdaAddress.isReset(userText);
+    final current = _readAddressPreference();
+    final value = reset
+        ? 'neutral'
+        : AdaAddress.explicitPreference(userText) ??
+              (interactive && current == null
+                  ? AdaAddress.statedPreference(userText)
+                  : null);
+    if (value == null) return null;
     try {
-      final saved = reset
-          ? await globalPrefs.remove(_addressPreferenceKey)
-          : await globalPrefs.setString(_addressPreferenceKey, value);
-      if (!saved) return 'Не получилось сохранить обращение. Попробуй ещё раз.';
+      if (!await globalPrefs.setString(_addressPreferenceKey, value)) {
+        return 'Не получилось сохранить обращение. Попробуй ещё раз.';
+      }
     } catch (_) {
       return 'Не получилось сохранить обращение. Попробуй ещё раз.';
     }
@@ -427,6 +408,26 @@ class AiGuideService {
       'masculine' => 'Поняла. Буду обращаться к тебе в мужском роде.',
       _ => 'Поняла. Буду обращаться к тебе нейтрально.',
     };
+  }
+
+  /// Recover a prior unrecognized explicit turn without trusting Ada's own
+  /// messages or overriding a current local choice. History may be reordered
+  /// for relevance when retrieved, so use timestamps when available.
+  @visibleForTesting
+  static String? addressFromHistory(List<AiMessage> history) {
+    String? stated;
+    final candidates = history.reversed
+        .where((m) => m.isUser && !m.isCallSummary)
+        .toList();
+    final dated = candidates.where((m) => m.ts != null).toList()
+      ..sort((a, b) => b.ts!.compareTo(a.ts!));
+    for (final m in [...dated, ...candidates.where((m) => m.ts == null)]) {
+      if (AdaAddress.isReset(m.text)) return 'neutral';
+      final explicit = AdaAddress.explicitPreference(m.text);
+      if (explicit != null) return explicit;
+      stated ??= AdaAddress.statedPreference(m.text);
+    }
+    return stated;
   }
 
   static final _callCheckIn = RegExp(
@@ -1702,7 +1703,10 @@ class AiGuideService {
       spokenReply: spokenReply,
       liveReply: spokenReply ? liveReply : null,
     );
-    return spokenReply ? AdaCallChannel.ground(raw) : _varyEmoji(raw);
+    final corrected = AdaAddress.repairReply(raw, _readAddressPreference());
+    return spokenReply
+        ? AdaCallChannel.ground(corrected)
+        : _varyEmoji(corrected);
   }
 
   /// Смайлики последних ответов. Двенадцать — примерно «вчерашняя» память:
@@ -1780,13 +1784,16 @@ class AiGuideService {
     if (languageCode == 'system') {
       languageCode = await SettingsService.resolveLanguageCode();
     }
-    final addressResponse = await _applyAddressRequest(userText);
+    final addressResponse = await _applyAddressRequest(
+      userText,
+      interactive: shareConversation || spokenReply,
+    );
     if (addressResponse != null) return addressResponse;
     if (spokenReply) {
       final checkIn = _acknowledgeCallCheck(userText);
       if (checkIn != null) return checkIn;
     }
-    final address = _readAddressPreference();
+    var address = _readAddressPreference();
 
     // 0. Локальный парсер команд — мгновенно, оффлайн, без лимита.
     //    Распознаёт явные «создай/запиши/удали …» и выполняет сам.
@@ -1820,6 +1827,23 @@ class AiGuideService {
       );
       if (recallOnly && history.isEmpty) {
         return AdaConversationContext.recallUnavailable;
+      }
+    }
+
+    if (shareConversation && address == null) {
+      address = addressFromHistory(history);
+      if (address != null) {
+        try {
+          // A concurrent explicit request is always more recent.
+          final current = _readAddressPreference();
+          if (current != null) {
+            address = current;
+          } else {
+            await globalPrefs.setString(_addressPreferenceKey, address);
+          }
+        } catch (_) {
+          // Preserve this turn's address even if the storage is unavailable.
+        }
       }
     }
 
@@ -2172,7 +2196,7 @@ class AiGuideService {
       bool streams = false,
     }) {
       final stream = streams && allowStreaming && liveReply != null
-          ? _SpokenStreamAttempt(liveReply, languageCode)
+          ? _SpokenStreamAttempt(liveReply, languageCode, address)
           : null;
       return _tryProvider(
         name,

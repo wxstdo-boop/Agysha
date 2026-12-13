@@ -49,6 +49,29 @@ internal object AdaVoiceText {
     private val sweatVerbs = setOf("пахнет", "пахло", "пропахла")
     private val widthNouns = setOf("проход", "коридор", "дверь", "дорога", "улица", "тропа", "дорожка")
     private val widthComparisons = setOf("соседнего", "соседней", "прежнего", "прежней")
+    private val healthyNeuters = setOf("животное", "сердце", "тело", "существо")
+    private val greetingContext = Regex(
+        """^\s*[,!]\s*[«"—]?\s*(?:""" +
+            """(?:ада|агуша|дружище|ребята|друзья)(?:\s*[,!]\s*как\s+(?:дела|ты)\s*\?|\s*(?:[.!?…]|$))|""" +
+            """как\s+(?:дела|ты)\s*\?)""",
+    )
+    private val greetingClauseStart = Regex("""(?:^|[.!?…])\s*[«"—]?\s*$""")
+    private val splitGreeting = Regex(
+        """((?:^|[.!?…])\s*[«"—]?\s*)здорово(?=!\s+как\s+(?:дела|ты)\s*\?)""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** Keep an unambiguous salutation together when the parser sees two sentences. */
+    fun markSplitGreetings(text: String): String = splitGreeting.replace(text) { match ->
+        val original = match.value.substring(match.groupValues[1].length)
+        match.groupValues[1] + original.substring(0, 4) + "+" + original.substring(4)
+    }
+
+    /** Spoken greeting is «здоро́во»; praise is «здо́рово». */
+    fun stressZdorovo(before: CharSequence, after: CharSequence, previous: String?): String =
+        if ((previous in healthyNeuters && after.trimStart().firstOrNull().let { it == null || it in ".!?,…" }) ||
+            (greetingClauseStart.containsMatchIn(before) && greetingContext.containsMatchIn(after))
+        ) "здор+ово" else "зд+орово"
 
     /** Only unambiguous local collocations; other homographs keep the lexicon default. */
     fun contextualStress(word: String, previous: String?, next: String?): String? = when (word) {

@@ -73,6 +73,7 @@ enum AdaSpeechEventType {
   backgroundReady,
   backgroundLost,
   backgroundHangUp,
+  continuousCaptureReady,
   continuousReady,
   continuousLost,
   bargeStarted,
@@ -277,6 +278,10 @@ class AdaVoiceService {
         _events.add(const AdaSpeechEvent(AdaSpeechEventType.backgroundLost));
       case 'backgroundHangUp':
         _events.add(const AdaSpeechEvent(AdaSpeechEventType.backgroundHangUp));
+      case 'continuousCaptureReady':
+        _events.add(
+          const AdaSpeechEvent(AdaSpeechEventType.continuousCaptureReady),
+        );
       case 'continuousReady':
         _events.add(const AdaSpeechEvent(AdaSpeechEventType.continuousReady));
       case 'continuousLost':

@@ -40,6 +40,8 @@ internal class AdaContinuousRecognizer(
     private val send: (type: String, text: String, level: Float) -> Unit,
     private val lost: (confirmedSessionMayRecover: Boolean) -> Unit,
     private val actualPlaybackDevice: () -> Int?,
+    private val outputMayBeAudible: () -> Boolean,
+    private val inAcousticTail: (Long) -> Boolean,
 ) {
     private val main = Handler(Looper.getMainLooper())
     private val audio = context.getSystemService(AudioManager::class.java)
@@ -54,6 +56,7 @@ internal class AdaContinuousRecognizer(
     @Volatile private var segmented = false
     @Volatile private var playback = false
     private var spokenText = ""
+    private var preparedText = ""
     private var lastSegmentAt = 0L
     private var lastSegment = ""
 
@@ -93,7 +96,17 @@ internal class AdaContinuousRecognizer(
                         openCapture(engine, intent, attempt)
                     }
 
-                    override fun onError(error: Int) = fail(attempt)
+                    override fun onError(error: Int) {
+                        if (serial != attempt || !starting) return
+                        // Some installed on-device engines implement capture
+                        // but not the support query. Probe the same local-only
+                        // engine; segmentation still needs actual callbacks.
+                        if (error == SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT) {
+                            openCapture(engine, intent, attempt)
+                        } else {
+                            fail(attempt)
+                        }
+                    }
                 },
             )
             return true
@@ -109,9 +122,18 @@ internal class AdaContinuousRecognizer(
             capture?.resetEvidence()
             bargeGate.reset()
         }
-        if (active && text.isNotBlank()) spokenText = (spokenText + " " + text).takeLast(900)
+        preparedText = if (active) text else ""
         if (!active && playback && !barging) capture?.maskTail()
         playback = active
+    }
+
+    /** Called on the callback thread before a local or direct utterance can play. */
+    fun beforeAudible() {
+        if (!playback || preparedText.isBlank()) return
+        // Future TTS words are not echo. Keep the guard against text from
+        // actual output, including previous audible chunks of the same turn.
+        spokenText = (spokenText + " " + preparedText).takeLast(900)
+        preparedText = ""
     }
 
     fun stop() {
@@ -122,6 +144,7 @@ internal class AdaContinuousRecognizer(
         endBarge()
         playback = false
         spokenText = ""
+        preparedText = ""
         lastSegmentAt = 0L
         lastSegment = ""
         val engine = recognizer
@@ -137,8 +160,7 @@ internal class AdaContinuousRecognizer(
     private fun openCapture(engine: SpeechRecognizer, intent: Intent, attempt: Int) {
         val created = runCatching {
             Capture(
-                playback = { playback },
-                echoIsolated = { aec -> segmented && isEchoIsolated(aec) },
+                mayCapture = ::canAdmitFrame,
                 level = { value ->
                     main.post {
                         if (serial == attempt && ready && !playback) send("level", "", value)
@@ -232,6 +254,10 @@ internal class AdaContinuousRecognizer(
     private fun markReady() {
         if (ready) return
         ready = true
+        // Capture is connected, but the provider has not necessarily emitted
+        // its first segment. Keep it through the greeting without declaring
+        // actual overlap/segmentation safe.
+        send("continuousCaptureReady", "", -1f)
         send("ready", "", -1f)
     }
 
@@ -255,7 +281,7 @@ internal class AdaContinuousRecognizer(
             if (final && !barging && text == lastSegment && now - lastSegmentAt < 700L) return
             val ageLimit = if (barging && final) 2_000L else 850L
             if (!segmented ||
-                (!barging && !isEchoIsolated(activeCapture.echoCancellation)) ||
+                (!barging && !canAdmitFrame(now) { activeCapture.echoCancellation }) ||
                 now - activeCapture.lastAdmittedVoiceAt > ageLimit
             ) {
                 if (!barging) bargeGate.reset()
@@ -329,6 +355,16 @@ internal class AdaContinuousRecognizer(
         ?.firstOrNull()
         ?.trim().orEmpty()
 
+    private fun canAdmitFrame(now: Long, aec: () -> Boolean): Boolean {
+        val audible = outputMayBeAudible()
+        return AdaVoiceBargeGate.canAdmitFrame(
+            segmented = segmented,
+            outputMayBeAudible = audible,
+            inAcousticTail = inAcousticTail(now),
+            isolated = audible && segmented && isEchoIsolated(aec()),
+        )
+    }
+
     private fun isEchoIsolated(aec: Boolean): Boolean {
         val manager = audio ?: return false
         if (manager.mode != AudioManager.MODE_IN_COMMUNICATION) return false
@@ -364,8 +400,7 @@ internal class AdaContinuousRecognizer(
 
     @SuppressLint("MissingPermission")
     private class Capture(
-        private val playback: () -> Boolean,
-        private val echoIsolated: (Boolean) -> Boolean,
+        private val mayCapture: (Long, () -> Boolean) -> Boolean,
         private val level: (Float) -> Unit,
         private val failed: () -> Unit,
     ) {
@@ -382,6 +417,7 @@ internal class AdaContinuousRecognizer(
         @Volatile var recentVoiceMs = 0L
             private set
         @Volatile private var maskUntil = 0L
+        private val hasEchoCancellation = { echoCancellation }
         private var inheritedVoiceMs = 0L
         @Volatile private var resetAudioEvidence = false
 
@@ -455,6 +491,10 @@ internal class AdaContinuousRecognizer(
             var lastLevel = 0L
             try {
                 while (!closed) {
+                    // Sample both sides of this PCM block. Do not admit a block
+                    // that straddles the mixer opening or acoustic release.
+                    val before = SystemClock.elapsedRealtime()
+                    val allowedBeforeRead = before >= maskUntil && mayCapture(before, hasEchoCancellation)
                     val count = recorder.read(frames, 0, frames.size, AudioRecord.READ_BLOCKING)
                     if (count < 0) error("Microphone read failed: $count")
                     if (count == 0) continue
@@ -463,7 +503,7 @@ internal class AdaContinuousRecognizer(
                         resetAudioEvidence = false
                         inheritedVoiceMs = 0
                     }
-                    val allowed = if (playback()) echoIsolated(echoCancellation) else now >= maskUntil
+                    val allowed = allowedBeforeRead && now >= maskUntil && mayCapture(now, hasEchoCancellation)
                     var squares = 0.0
                     var peak = 0
                     for (i in 0 until count) {

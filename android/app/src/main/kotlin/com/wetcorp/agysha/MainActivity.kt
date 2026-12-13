@@ -99,7 +99,17 @@ class MainActivity : AudioServiceActivity() {
     private var ttsSoftVoiceId: String? = null
     private var nextTtsId = 0L
     private var activeTtsId: String? = null
-    private val adaPlayback by lazy { AdaCallPlayback(cacheDir) }
+    // Direct system speak has no MediaPlayer route to inspect. Protect the
+    // microphone from queue time, not only after its asynchronous onStart.
+    @Volatile private var directTtsMayBeAudible = false
+    @Volatile private var directTtsTailUntil = 0L
+    private val adaPlayback by lazy {
+        AdaCallPlayback(cacheDir) { noteAdaAudible() }
+    }
+
+    private fun noteAdaAudible() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) adaContinuousSpeech?.beforeAudible()
+    }
     private val adaVoiceADelegate = lazy { AndroidAdaVoice(applicationContext, adaPlayback) }
     private val adaVoiceA by adaVoiceADelegate
     private var pendingTtsFallback: String? = null
@@ -958,7 +968,11 @@ class MainActivity : AudioServiceActivity() {
                     // a reconnect must not listen to Ada's own voice.
                     sendSpeech("continuousLost")
                 },
-                actualPlaybackDevice = { adaPlayback.confirmedOutputType() },
+                actualPlaybackDevice = {
+                    if (directTtsMayBeAudible) null else adaPlayback.confirmedOutputType()
+                },
+                outputMayBeAudible = { directTtsMayBeAudible || adaPlayback.mayBeAudible() },
+                inAcousticTail = { now -> now < directTtsTailUntil || adaPlayback.inAcousticTail(now) },
             ).also { adaContinuousSpeech = it }
             if (continuous.start(speechLanguage)) return true
             adaContinuousRecovery.onLost(false)
@@ -1097,13 +1111,20 @@ class MainActivity : AudioServiceActivity() {
         if (granted) onGranted?.invoke() else onDenied?.invoke()
     }
 
+    private fun finishDirectTts() {
+        if (directTtsMayBeAudible) {
+            directTtsTailUntil = android.os.SystemClock.elapsedRealtime() + 180L
+            directTtsMayBeAudible = false
+        }
+    }
+
     private fun resetTtsPlayback() {
         if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
         pendingTtsText = null
         activeTtsId = null
         pendingTtsFallback = null
-        // Some system engines throw during shutdown; release our player anyway.
-        runCatching { tts?.stop() }
+        // On failed stop keep direct output fail-closed until acknowledged.
+        runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
     }
 
     private fun prepareTts(language: String) {
@@ -1183,7 +1204,7 @@ class MainActivity : AudioServiceActivity() {
         pendingTtsText = null
         activeTtsId = null
         pendingTtsFallback = null
-        runCatching { tts?.stop() }
+        runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
         if (isRussianTts(language) && adaVoiceA.downloaded) {
             val id = "ada_local_${++nextTtsId}"
@@ -1261,6 +1282,7 @@ class MainActivity : AudioServiceActivity() {
 
     private fun completeTts(id: String, method: String, payload: Int?) {
         if (activeTtsId != id) return
+        finishDirectTts()
         activeTtsId = null
         pendingTtsFallback = null
         adaPlayback.clear()
@@ -1303,6 +1325,8 @@ class MainActivity : AudioServiceActivity() {
                 // late error from it cannot end the replacement utterance.
                 return doTtsSpeak(text, useEnvelope = false)
             }
+            noteAdaAudible()
+            directTtsMayBeAudible = true
             engine.speak(
                 text,
                 TextToSpeech.QUEUE_FLUSH,
@@ -1313,7 +1337,10 @@ class MainActivity : AudioServiceActivity() {
             Log.w("AgyshaTts", "speak failed", t)
             false
         }
-        if (!accepted && activeTtsId == id) activeTtsId = null
+        if (!accepted && activeTtsId == id) {
+            finishDirectTts()
+            activeTtsId = null
+        }
         return accepted
     }
 

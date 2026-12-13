@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -1252,19 +1255,79 @@ class _CaseGlyph extends StatelessWidget {
       ),
     );
     if (!wide) return label;
-    // Leave room for the painted overhang. On very narrow layouts the
-    // lettering scales down inside its own cap, never into its neighbor.
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 1.5),
-        child: Transform.scale(
-          key: const ValueKey('ada_wide_keyboard_letter'),
-          scaleX: 1.08,
-          transformHitTests: false,
-          child: label,
-        ),
-      ),
+    return _WideGlyph(
+      key: const ValueKey('ada_wide_keyboard_letter'),
+      child: label,
     );
   }
+}
+
+/// Reserve the actual painted width inside the cap, not an approximate
+/// overhang around a FittedBox (which used to shrink the entire glyph again).
+class _WideGlyph extends SingleChildRenderObjectWidget {
+  const _WideGlyph({super.key, required super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWideGlyph();
+}
+
+class _RenderWideGlyph extends RenderProxyBox {
+  static const _stretch = 1.18;
+  static const _edge = 0.6;
+  Matrix4 _paintMatrix = Matrix4.identity();
+
+  BoxConstraints _glyphConstraints(BoxConstraints outer) =>
+      const BoxConstraints().copyWith(maxHeight: outer.maxHeight);
+
+  double _paintWidth(double naturalWidth, BoxConstraints outer) => math.min(
+    naturalWidth * _stretch,
+    math.max(0, outer.maxWidth - 2 * _edge),
+  );
+
+  Size _fit(Size natural, BoxConstraints outer) =>
+      outer.constrain(Size(_paintWidth(natural.width, outer), natural.height));
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final glyph = child;
+    if (glyph == null) return constraints.smallest;
+    return _fit(
+      glyph.getDryLayout(_glyphConstraints(constraints)),
+      constraints,
+    );
+  }
+
+  @override
+  void performLayout() {
+    final glyph = child;
+    if (glyph == null) {
+      size = constraints.smallest;
+      return;
+    }
+    glyph.layout(_glyphConstraints(constraints), parentUsesSize: true);
+    final natural = glyph.size;
+    size = _fit(natural, constraints);
+    final painted = _paintWidth(natural.width, constraints);
+    _paintMatrix = Matrix4.translationValues(
+      (size.width - painted) * .5,
+      (size.height - natural.height) * .5,
+      0,
+    )..scaleByDouble(natural.width > 0 ? painted / natural.width : 1, 1, 1, 1);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final glyph = child;
+    if (glyph == null || size.isEmpty) return;
+    context.pushTransform(
+      needsCompositing,
+      offset,
+      _paintMatrix,
+      (context, offset) => context.paintChild(glyph, offset),
+    );
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) =>
+      transform.multiply(_paintMatrix);
 }

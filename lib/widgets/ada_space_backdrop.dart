@@ -4,13 +4,19 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/motion_prefs.dart';
+import 'press_scale.dart';
 
 /// Quiet decorative layer, isolated from the composer and message list.
 /// The constellation draws itself once; steady chat needs no animation frames.
 class AdaSpaceBackdrop extends StatefulWidget {
-  const AdaSpaceBackdrop({super.key, this.animate = true});
+  const AdaSpaceBackdrop({
+    super.key,
+    this.animate = true,
+    this.drawBlackHole = true,
+  });
 
   final bool animate;
+  final bool drawBlackHole;
 
   @override
   State<AdaSpaceBackdrop> createState() => _AdaSpaceBackdropState();
@@ -18,18 +24,19 @@ class AdaSpaceBackdrop extends StatefulWidget {
 
 class _AdaSpaceBackdropState extends State<AdaSpaceBackdrop>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _reveal = AnimationController(
+  AnimationController? _controller;
+  AnimationController get _reveal => _controller ??= AnimationController(
     vsync: MotionPrefs.ambient(this),
     duration: const Duration(milliseconds: 2200),
   );
 
   void _syncMotion() {
-    if (!widget.animate ||
-        MotionPrefs.shouldReduceMotion ||
+    if (!widget.animate) return;
+    if (MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context) ||
         !TickerMode.valuesOf(context).enabled) {
       _reveal.value = 1;
-    } else if (_reveal.isDismissed) {
+    } else if (!_reveal.isCompleted && !_reveal.isAnimating) {
       _reveal.forward();
     }
   }
@@ -47,9 +54,21 @@ class _AdaSpaceBackdropState extends State<AdaSpaceBackdrop>
   }
 
   @override
+  void didUpdateWidget(covariant AdaSpaceBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animate != oldWidget.animate) {
+      if (widget.animate) {
+        _syncMotion();
+      } else {
+        _controller?.stop();
+      }
+    }
+  }
+
+  @override
   void dispose() {
     MotionPrefs.enabled.removeListener(_syncMotion);
-    _reveal.dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -61,8 +80,10 @@ class _AdaSpaceBackdropState extends State<AdaSpaceBackdrop>
           painter: _AdaConstellationPainter(
             Theme.of(context).colorScheme,
             Theme.of(context).brightness == Brightness.dark,
-            _reveal,
+            widget.animate ? _reveal : const AlwaysStoppedAnimation(1.0),
+            widget.drawBlackHole,
           ),
+          isComplex: !widget.animate,
           child: const SizedBox.expand(),
         ),
       ),
@@ -71,49 +92,20 @@ class _AdaSpaceBackdropState extends State<AdaSpaceBackdrop>
 }
 
 class _AdaConstellationPainter extends CustomPainter {
-  _AdaConstellationPainter(this.colors, this.dark, this.reveal)
-    : super(repaint: reveal);
+  _AdaConstellationPainter(
+    this.colors,
+    this.dark,
+    this.reveal,
+    this.drawBlackHole,
+  ) : super(repaint: reveal);
 
   final ColorScheme colors;
   final bool dark;
   final Animation<double> reveal;
+  final bool drawBlackHole;
 
   // Theme and local unit-space shaders stay unchanged across reveal frames.
   late final Color _tint = Color.lerp(colors.primary, colors.tertiary, .48)!;
-  // Keep the black hole in neutral ink, even in a strongly tinted theme.
-  Color get _diskInk =>
-      dark ? const Color(0xFF9A9A9A) : const Color(0xFF525252);
-  Color get _diskHighlight =>
-      dark ? const Color(0xFFBBBBBB) : const Color(0xFF3F3F3F);
-  // Shade the actual backdrop instead of laying a nearly opaque disk over
-  // it. Black at low alpha can only darken; the feathered edge keeps the
-  // core discreet over both the chat surface and the call gradient.
-  late final Shader _holeCore = RadialGradient(
-    colors: [
-      Colors.black.withValues(alpha: dark ? .15 : .082),
-      Colors.black.withValues(alpha: dark ? .12 : .061),
-      Colors.black.withValues(alpha: 0),
-    ],
-    stops: const [0, .66, 1],
-  ).createShader(const Rect.fromLTRB(-.78, -.78, .78, .78));
-  late final Shader _holeHalo = RadialGradient(
-    colors: [
-      _diskInk.withValues(alpha: 0),
-      _diskInk.withValues(alpha: dark ? .065 : .043),
-      _diskInk.withValues(alpha: 0),
-    ],
-    stops: const [.42, .63, 1],
-  ).createShader(const Rect.fromLTRB(-1.7, -1.7, 1.7, 1.7));
-  late final Shader _holeRim = LinearGradient(
-    colors: [
-      _diskInk.withValues(alpha: 0),
-      _diskHighlight.withValues(alpha: dark ? .31 : .28),
-      _diskInk.withValues(alpha: dark ? .14 : .12),
-      _diskInk.withValues(alpha: 0),
-    ],
-    stops: const [0, .28, .70, 1],
-  ).createShader(const Rect.fromLTRB(-1.72, -1.1, 1.65, 1.1));
-
   static const _nodes = <Offset>[
     Offset(.08, .27),
     Offset(.29, .20),
@@ -222,7 +214,6 @@ class _AdaConstellationPainter extends CustomPainter {
 
     // Local translucent shaders and fixed geometry only: no blur pass,
     // extra ticker, offscreen layer, or per-frame random.
-    final depth = size.shortestSide;
     for (var i = 0; i < _stars.length; i++) {
       final point = _projectedStars[i];
       paint.color = light.withValues(alpha: i % 6 == 0 ? .16 : .097);
@@ -279,8 +270,95 @@ class _AdaConstellationPainter extends CustomPainter {
       canvas.drawCircle(point, i % 3 == 0 ? 1.9 : 1.25, paint);
     }
     // Put the shaded core and delicate rim above the backdrop.
-    _blackHole(canvas, _point(const Offset(.79, .19), size), depth * .054);
+    if (drawBlackHole) {
+      _blackHole.paintAt(
+        canvas,
+        _blackHoleCenter(size),
+        _blackHoleRadius(size),
+      );
+    }
   }
+
+  late final _blackHole = _AdaBlackHolePainter(dark);
+
+  void _link(
+    Canvas canvas,
+    Paint paint,
+    Offset start,
+    Offset end,
+    Color ink,
+    Color light, {
+    required double t,
+    required double delay,
+    required bool quiet,
+  }) {
+    final phase = t >= 1
+        ? 1.0
+        : Curves.easeOutCubic.transform((t * 1.88 - delay).clamp(0, 1));
+    if (phase <= 0) return;
+    final tip = phase == 1 ? end : Offset.lerp(start, end, phase)!;
+    paint
+      ..strokeWidth = quiet ? .82 : .95
+      ..color = ink.withValues(
+        alpha: quiet ? (dark ? .17 : .14) : (dark ? .23 : .18),
+      );
+    canvas.drawLine(start, tip, paint);
+    if (phase < 1) {
+      paint.color = light.withValues(alpha: phase * (1 - phase) * 1.23);
+      canvas.drawCircle(tip, quiet ? 1.28 : 1.65, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdaConstellationPainter oldDelegate) =>
+      oldDelegate.colors != colors ||
+      oldDelegate.dark != dark ||
+      oldDelegate.drawBlackHole != drawBlackHole ||
+      oldDelegate.reveal != reveal;
+}
+
+Offset _blackHoleCenter(Size size) =>
+    Offset(size.width * .79, size.height * .19);
+double _blackHoleRadius(Size size) => size.shortestSide * .054;
+
+class _AdaBlackHolePainter extends CustomPainter {
+  _AdaBlackHolePainter(this.dark);
+
+  final bool dark;
+
+  // Keep the black hole in neutral ink, even in a strongly tinted theme.
+  Color get _diskInk =>
+      dark ? const Color(0xFF9A9A9A) : const Color(0xFF525252);
+  Color get _diskHighlight =>
+      dark ? const Color(0xFFBBBBBB) : const Color(0xFF3F3F3F);
+  // Shade the actual backdrop instead of laying a nearly opaque disk over
+  // it. Black at low alpha can only darken; the feathered edge keeps the
+  // core discreet over both the chat surface and the call gradient.
+  late final Shader _holeCore = RadialGradient(
+    colors: [
+      Colors.black.withValues(alpha: dark ? .15 : .082),
+      Colors.black.withValues(alpha: dark ? .12 : .061),
+      Colors.black.withValues(alpha: 0),
+    ],
+    stops: const [0, .66, 1],
+  ).createShader(const Rect.fromLTRB(-.78, -.78, .78, .78));
+  late final Shader _holeHalo = RadialGradient(
+    colors: [
+      _diskInk.withValues(alpha: 0),
+      _diskInk.withValues(alpha: dark ? .065 : .043),
+      _diskInk.withValues(alpha: 0),
+    ],
+    stops: const [.42, .63, 1],
+  ).createShader(const Rect.fromLTRB(-1.7, -1.7, 1.7, 1.7));
+  late final Shader _holeRim = LinearGradient(
+    colors: [
+      _diskInk.withValues(alpha: 0),
+      _diskHighlight.withValues(alpha: dark ? .31 : .28),
+      _diskInk.withValues(alpha: dark ? .14 : .12),
+      _diskInk.withValues(alpha: 0),
+    ],
+    stops: const [0, .28, .70, 1],
+  ).createShader(const Rect.fromLTRB(-1.72, -1.1, 1.65, 1.1));
 
   // Unit-radius paths are shared across repaints. Unlike a ringed planet,
   // the far disk is lensed up over the black centre; the front is pulled
@@ -300,7 +378,7 @@ class _AdaConstellationPainter extends CustomPainter {
     ..cubicTo(.50, .68, .69, .57, .81, .45)
     ..cubicTo(.96, .29, 1.08, .23, 1.25, .16);
 
-  void _blackHole(Canvas canvas, Offset center, double radius) {
+  void paintAt(Canvas canvas, Offset center, double radius) {
     final paint = Paint();
 
     canvas.save();
@@ -335,39 +413,69 @@ class _AdaConstellationPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _link(
-    Canvas canvas,
-    Paint paint,
-    Offset start,
-    Offset end,
-    Color ink,
-    Color light, {
-    required double t,
-    required double delay,
-    required bool quiet,
-  }) {
-    final phase = t >= 1
-        ? 1.0
-        : Curves.easeOutCubic.transform((t * 1.88 - delay).clamp(0, 1));
-    if (phase <= 0) return;
-    final tip = phase == 1 ? end : Offset.lerp(start, end, phase)!;
-    paint
-      ..strokeWidth = quiet ? .82 : .95
-      ..color = ink.withValues(
-        alpha: quiet ? (dark ? .17 : .14) : (dark ? .23 : .18),
-      );
-    canvas.drawLine(start, tip, paint);
-    if (phase < 1) {
-      paint.color = light.withValues(alpha: phase * (1 - phase) * 1.23);
-      canvas.drawCircle(tip, quiet ? 1.28 : 1.65, paint);
-    }
-  }
+  @override
+  void paint(Canvas canvas, Size size) =>
+      paintAt(canvas, size.center(Offset.zero), size.shortestSide / 3.6);
+
+  // The press listener can observe a touch without blocking an
+  // underlying control where the decorative ring overlaps on narrow layouts.
+  @override
+  bool hitTest(Offset position) => false;
 
   @override
-  bool shouldRepaint(covariant _AdaConstellationPainter oldDelegate) =>
-      oldDelegate.colors != colors ||
-      oldDelegate.dark != dark ||
-      oldDelegate.reveal != reveal;
+  bool shouldRepaint(covariant _AdaBlackHolePainter oldDelegate) =>
+      oldDelegate.dark != dark;
+}
+
+/// Stays separate from the star field, so pressing it never repaints the
+/// whole screen. Unpainted areas of this layer route to the call as before.
+class AdaCallBlackHole extends StatelessWidget {
+  const AdaCallBlackHole({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ExcludeSemantics(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final size = constraints.biggest;
+          final center = _blackHoleCenter(size);
+          final diameter = _blackHoleRadius(size) * 3.6;
+          final target = math.max(48.0, diameter);
+          return Stack(
+            children: [
+              Positioned(
+                left: center.dx - target / 2,
+                top: center.dy - target / 2,
+                width: target,
+                height: target,
+                child: PressScale(
+                  key: const ValueKey('ada_call_black_hole_press'),
+                  enabled:
+                      !MediaQuery.disableAnimationsOf(context) &&
+                      !MotionPrefs.shouldReduceMotion,
+                  pressedScale: .94,
+                  maxTiltAngle: .18,
+                  duration: const Duration(milliseconds: 190),
+                  releaseDuration: const Duration(milliseconds: 370),
+                  curve: Curves.easeInOutSine,
+                  repeatGuard: Duration.zero,
+                  child: Center(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        size: Size.square(diameter),
+                        painter: _AdaBlackHolePainter(dark),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// Widget bounds in the call Stack's coordinate space. This decorative layer

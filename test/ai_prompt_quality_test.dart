@@ -607,9 +607,46 @@ void main() {
         'Поняла, сбросила прежнее обращение.',
       );
       expect(AiGuideService.systemPrompt('ru'), contains('Не угадывай род'));
-      expect(globalPrefs.containsKey('ada_address_grammar'), isFalse);
+      expect(globalPrefs.getString('ada_address_grammar'), 'neutral');
     },
   );
+
+  test('самоописание сохраняется без сети и не отменяет явный выбор', () async {
+    Future<String> sendAddress(String text, {bool call = false}) =>
+        AiGuideService.send(
+          userText: text,
+          history: [],
+          languageCode: 'ru',
+          shareConversation: true,
+          spokenReply: call,
+        );
+    expect(
+      await sendAddress('Ада, я девушка.', call: true),
+      'Поняла. Буду обращаться к тебе в женском роде.',
+    );
+    expect(AiGuideService.systemPrompt('ru'), contains('ты готова'));
+    expect(
+      await sendAddress('Можешь называть меня в мужском роде?'),
+      'Поняла. Буду обращаться к тебе в мужском роде.',
+    );
+    expect(globalPrefs.getString('ada_address_grammar'), 'masculine');
+  });
+
+  test('восстанавливает из истории только обращение самого пользователя', () {
+    final history = [
+      AiMessage(isUser: true, text: 'Ада, я девушка.', ts: 5),
+      AiMessage(isUser: false, text: 'Называй меня в мужском роде.', ts: 11),
+      AiMessage(isUser: true, text: '«Я парень», сказал герой.', ts: 17),
+    ];
+    expect(AiGuideService.addressFromHistory(history), 'feminine');
+    expect(
+      AiGuideService.addressFromHistory([
+        AiMessage(isUser: true, text: 'Сбрось род обращения!', ts: 22),
+        ...history,
+      ]),
+      'neutral',
+    );
+  });
 
   test(
     'обычная проверка связи подтверждает голос без сети и без сырых аудио',
