@@ -125,8 +125,7 @@ class AdaCallButton extends StatelessWidget {
             splashColor: cs.primary.withValues(alpha: 0.085),
             highlightColor: cs.primary.withValues(alpha: 0.045),
             // Both channels keep their current painted value when the
-            // target changes mid-frame. The badge never swaps children while
-            // preparation gives way to sending, or when a call ends.
+            // target changes mid-frame without adding a separate call badge.
             child: TweenAnimationBuilder<Offset>(
               tween: Tween<Offset>(
                 end: Offset(enabled ? 1 : 0, active ? 1 : 0),
@@ -173,37 +172,12 @@ class AdaCallButton extends StatelessWidget {
                     ),
                   ],
                 ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Opacity(
-                      key: const ValueKey('ada_call_button_glyph'),
-                      opacity: 0.38 + 0.62 * painted.dx,
-                      child: glyph,
-                    ),
-                    Positioned(
-                      top: 9,
-                      right: 9,
-                      child: Opacity(
-                        key: const ValueKey('ada_call_button_active_dot'),
-                        opacity: painted.dy,
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: BrandColors.red,
-                            boxShadow: [
-                              BoxShadow(
-                                color: BrandColors.red.withValues(alpha: 0.55),
-                                blurRadius: 5,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
+                child: Center(
+                  child: Opacity(
+                    key: const ValueKey('ada_call_button_glyph'),
+                    opacity: 0.38 + 0.62 * painted.dx,
+                    child: glyph,
+                  ),
                 ),
               ),
               child: Icon(
@@ -359,6 +333,42 @@ class AdaCallOverlay extends StatefulWidget {
 class _AdaCallOverlayState extends State<AdaCallOverlay> {
   AdaCallUiState? _lastActiveFrame;
   DateTime? _endedAt;
+  final _callCanvasKey = GlobalKey();
+  final _starAvatarKey = GlobalKey();
+  final _avatarViewportKey = GlobalKey();
+  final _starMicKey = GlobalKey();
+  final _starHangupKey = GlobalKey();
+  final _starAnchors = ValueNotifier<AdaCallStarAnchors?>(null);
+  bool _anchorReadScheduled = false;
+
+  void _scheduleAnchorRead() {
+    if (_anchorReadScheduled) return;
+    _anchorReadScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _anchorReadScheduled = false;
+      if (!mounted) return;
+      final canvas = _callCanvasKey.currentContext?.findRenderObject();
+      if (canvas is! RenderBox || !canvas.attached || !canvas.hasSize) return;
+      Rect? bounds(GlobalKey key) {
+        final box = key.currentContext?.findRenderObject();
+        if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+        return box.localToGlobal(Offset.zero, ancestor: canvas) & box.size;
+      }
+
+      final avatar = bounds(_starAvatarKey);
+      final viewport = bounds(_avatarViewportKey);
+      final mic = bounds(_starMicKey);
+      final hangup = bounds(_starHangupKey);
+      _starAnchors.value =
+          avatar == null ||
+              viewport == null ||
+              !viewport.contains(avatar.bottomCenter - const Offset(0, 1)) ||
+              mic == null ||
+              hangup == null
+          ? null
+          : (avatar: avatar, mic: mic, hangup: hangup);
+    });
+  }
 
   @override
   void initState() {
@@ -380,6 +390,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   void dispose() {
     widget.state.removeListener(_onState);
     MotionPrefs.enabled.removeListener(_onState);
+    _starAnchors.dispose();
     super.dispose();
   }
 
@@ -422,6 +433,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     // Состояние микрофона уже сброшено, но переход ещё гасит
     // предыдущий экран. Рисуем последний кадр вместо пустого контейнера.
     if (s == null) return const SizedBox.shrink();
+    _scheduleAnchorRead();
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -446,9 +458,11 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           ),
         ),
         child: Stack(
+          key: _callCanvasKey,
           fit: StackFit.expand,
           children: [
             const AdaSpaceBackdrop(animate: false),
+            AdaCallStarLinks(anchors: _starAnchors),
             SafeArea(
               minimum: const EdgeInsets.symmetric(horizontal: 20),
               child: Column(
@@ -458,51 +472,57 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) {
+                        _scheduleAnchorRead();
                         final avatarSize = (constraints.maxHeight * 0.48)
                             .clamp(72.0, 216.0)
                             .toDouble();
-                        return SingleChildScrollView(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Column(
-                            children: [
-                              if (widget.characterBuilder case final builder?)
-                                SizedBox(
-                                  key: const ValueKey(
-                                    'ada_call_character_stage',
-                                  ),
-                                  width: double.infinity,
-                                  height: (constraints.maxHeight * 0.60).clamp(
-                                    72.0,
-                                    360.0,
-                                  ),
-                                  child: ClipRect(
-                                    child: IgnorePointer(
-                                      child: RepaintBoundary(
-                                        child: builder(context, s.status),
+                        return NotificationListener<ScrollNotification>(
+                          onNotification: (_) {
+                            _scheduleAnchorRead();
+                            return false;
+                          },
+                          child: SingleChildScrollView(
+                            key: _avatarViewportKey,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Column(
+                              children: [
+                                if (widget.characterBuilder case final builder?)
+                                  SizedBox(
+                                    key: const ValueKey(
+                                      'ada_call_character_stage',
+                                    ),
+                                    width: double.infinity,
+                                    height: (constraints.maxHeight * 0.60)
+                                        .clamp(72.0, 360.0),
+                                    child: ClipRect(
+                                      child: IgnorePointer(
+                                        child: RepaintBoundary(
+                                          child: builder(context, s.status),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                )
-                              else ...[
-                                _avatarStage(context, avatarSize),
-                                _characterPreviewBadge(context),
+                                  )
+                                else ...[
+                                  _avatarStage(context, avatarSize),
+                                  _characterPreviewBadge(context),
+                                ],
+                                const SizedBox(height: 8),
+                                _status(context, s),
+                                _interruptSlot(
+                                  context,
+                                  visible:
+                                      s.active &&
+                                      !s.muted &&
+                                      s.status == AdaCallStatus.speaking &&
+                                      widget.onInterrupt != null,
+                                ),
+                                _reveal(
+                                  s.status == AdaCallStatus.error
+                                      ? _errorCard(context, s)
+                                      : null,
+                                ),
                               ],
-                              const SizedBox(height: 8),
-                              _status(context, s),
-                              _interruptSlot(
-                                context,
-                                visible:
-                                    s.active &&
-                                    !s.muted &&
-                                    s.status == AdaCallStatus.speaking &&
-                                    widget.onInterrupt != null,
-                              ),
-                              _reveal(
-                                s.status == AdaCallStatus.error
-                                    ? _errorCard(context, s)
-                                    : null,
-                              ),
-                            ],
+                            ),
                           ),
                         );
                       },
@@ -689,24 +709,27 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             // when the user releases halfway into the press.
             curve: Curves.easeInOutSine,
             repeatGuard: Duration.zero,
-            child: Container(
-              key: const ValueKey('ada_call_avatar_ring'),
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  width: 1.2,
-                  color: cs.primary.withValues(alpha: 0.34),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: cs.primary.withValues(alpha: 0.09),
-                    blurRadius: 16,
-                    spreadRadius: 2,
+            child: KeyedSubtree(
+              key: _starAvatarKey,
+              child: Container(
+                key: const ValueKey('ada_call_avatar_ring'),
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    width: 1.2,
+                    color: cs.primary.withValues(alpha: 0.34),
                   ),
-                ],
+                  boxShadow: [
+                    BoxShadow(
+                      color: cs.primary.withValues(alpha: 0.09),
+                      blurRadius: 16,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
+                child: AdaAvatar(size: size * (128 / 216), dimensional: true),
               ),
-              child: AdaAvatar(size: size * (128 / 216), dimensional: true),
             ),
           ),
         ),
@@ -839,6 +862,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _GlassControl(
+          key: _starMicKey,
           icon: s.muted ? Icons.mic_off_rounded : Icons.mic_rounded,
           label: s.muted
               ? Translations.t('adaCallUnmute', context, 'Включить микрофон')
@@ -863,6 +887,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         ),
         const SizedBox(width: 22),
         _GlassControl(
+          key: _starHangupKey,
           icon: Icons.call_end_rounded,
           label: Translations.t('adaCallEnd', context, 'Завершить звонок'),
           tint: BrandColors.red,
@@ -1083,6 +1108,7 @@ class _GlassControl extends StatelessWidget {
   final bool prominent;
 
   const _GlassControl({
+    super.key,
     required this.icon,
     required this.label,
     required this.tint,

@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ada_call_overlay.dart';
+import 'package:agysha/widgets/ada_space_backdrop.dart';
 import 'package:agysha/widgets/smooth_tooltip.dart';
 
 /// Вид звонка: кнопка рядом с отправкой и оверлей с живым статусом,
@@ -137,23 +138,20 @@ void main() {
     expect(tester.widget<Semantics>(control).properties.enabled, isTrue);
     expect(opacityOf(glyph), intermediate);
     expect(decorationOf(), glassDuring);
-    expect(opacityOf(dot), 0);
+    expect(dot, findsNothing);
     await tester.pump(const Duration(milliseconds: 200));
     expect(opacityOf(glyph), inExclusiveRange(intermediate, 1.0));
-    expect(opacityOf(dot), inExclusiveRange(0.0, 1.0));
     await tester.tap(button);
     await tester.pump(const Duration(milliseconds: 210));
     expect(taps, 1);
     expect(opacityOf(glyph), 1);
-    expect(opacityOf(dot), 1);
+    expect(dot, findsNothing);
     state.value = (enabled: false, active: false);
     await tester.pump();
-    expect(opacityOf(dot), 1);
     await tester.pump(const Duration(milliseconds: 200));
-    expect(opacityOf(dot), inExclusiveRange(0.0, 1.0));
     await tester.pump(const Duration(milliseconds: 210));
     expect(opacityOf(glyph), closeTo(0.38, 0.001));
-    expect(opacityOf(dot), 0);
+    expect(dot, findsNothing);
   });
 
   testWidgets('кнопка звонка уважает системное отключение анимации', (
@@ -402,8 +400,9 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(1.7)),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(1.7)),
             child: child!,
           ),
           home: LocaleProvider(
@@ -441,6 +440,70 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('звёздные ветви привязаны к аватару и обоим органам звонка', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852) * 2;
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final state = ValueNotifier(
+      const AdaCallUiState(active: true, status: AdaCallStatus.listening),
+    );
+    addTearDown(state.dispose);
+    var muteTaps = 0;
+    var endTaps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdaCallOverlay(
+            state: state,
+            onMute: () => muteTaps++,
+            onEnd: () => endTaps++,
+            onRetry: () {},
+          ),
+        ),
+      ),
+    );
+    final layer = find.byType(AdaCallStarLinks);
+    final avatar = find.byKey(const ValueKey('ada_call_avatar_ring'));
+    final mic = find.byIcon(Icons.mic_rounded);
+    final hangup = find.byIcon(Icons.call_end_rounded);
+
+    void checkAnchors() {
+      final links = tester.widget<AdaCallStarLinks>(layer);
+      final a = links.anchors.value!;
+      final origin = tester.getTopLeft(layer);
+      expect(a.avatar.shift(origin).center, tester.getCenter(avatar));
+      expect(a.mic.shift(origin).center, tester.getCenter(mic));
+      expect(a.hangup.shift(origin).center, tester.getCenter(hangup));
+      final canvas = TestRecordingCanvas();
+      final paint = tester
+          .widget<CustomPaint>(
+            find.descendant(of: layer, matching: find.byType(CustomPaint)),
+          )
+          .painter!;
+      paint.paint(canvas, tester.getSize(layer));
+      expect(
+        canvas.invocations.where(
+          (call) => call.invocation.memberName == #drawLine,
+        ),
+        hasLength(6),
+      );
+    }
+
+    await tester.pump();
+    checkAnchors();
+    tester.view.physicalSize = const Size(342, 690) * 2;
+    await tester.pump();
+    await tester.pump();
+    checkAnchors();
+    await tester.tap(mic);
+    await tester.tap(hangup);
+    expect(muteTaps, 1);
+    expect(endTaps, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('длинное название звонка не обрезается на узком экране', (
     tester,
   ) async {
@@ -458,8 +521,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context)
-              .copyWith(textScaler: TextScaler.linear(1.7)),
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(1.7)),
           child: child!,
         ),
         home: LocaleProvider(
