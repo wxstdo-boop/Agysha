@@ -7,6 +7,14 @@ import kotlin.math.sqrt
 /** Host check with the same pinned local model and frontend used by Android. */
 fun main(args: Array<String>) {
     require(args.size == 3) { "Pass model.onnx, stress.txt.gz and accent.onnx" }
+    val nominal = floatArrayOf(0f, 0.125f, -0.75f, 1f, -1f)
+    check(TinyVocaVoice.modelPcm16(nominal).contentEquals(shortArrayOf(0, 4096, -24575, 32767, -32767)))
+    val over = TinyVocaVoice.modelPcm16(floatArrayOf(0f, 0.55f, 1.10f, 1.20f, -0.60f, -1.05f))
+    check(over.contentEquals(shortArrayOf(0, 15018, 30036, 32767, -16383, -28671))) {
+        "Over-range model peaks must keep unequal crests with a single scale: ${over.toList()}"
+    }
+    check(runCatching { TinyVocaVoice.modelPcm16(floatArrayOf(Float.NaN)) }.isFailure)
+    check(runCatching { TinyVocaVoice.modelPcm16(floatArrayOf(Float.NEGATIVE_INFINITY)) }.isFailure)
     TinyVocaRussian.open(File(args[1]), File(args[2])).use { phones ->
         fun verifyStress(input: String, marked: String) {
             val actual = phones.tokenize(input)

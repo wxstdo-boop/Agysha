@@ -49,6 +49,7 @@ internal class AdaContinuousRecognizer(
     private var ready = false
     private var starting = false
     private var barging = false
+    private var bargeExpiry: Runnable? = null
     private val bargeGate = AdaVoiceBargeGate()
     @Volatile private var segmented = false
     @Volatile private var playback = false
@@ -118,12 +119,11 @@ internal class AdaContinuousRecognizer(
         starting = false
         ready = false
         segmented = false
-        barging = false
+        endBarge()
         playback = false
         spokenText = ""
         lastSegmentAt = 0L
         lastSegment = ""
-        bargeGate.reset()
         val engine = recognizer
         recognizer = null
         val oldCapture = capture
@@ -195,7 +195,9 @@ internal class AdaContinuousRecognizer(
             // Keep the first legitimate turn, then let Dart reopen fallback
             // only when it is safe to listen again (never during Ada TTS).
             val text = text(results)
-            if (!playback && text.isNotBlank() && text != lastSegment) {
+            if (!playback && text.isNotBlank() && text != lastSegment &&
+                capture?.blocksLateEcho(SystemClock.elapsedRealtime()) == false
+            ) {
                 send("final", text, -1f)
             }
             fail(attempt)
@@ -206,7 +208,9 @@ internal class AdaContinuousRecognizer(
             val transient = error == SpeechRecognizer.ERROR_AUDIO ||
                 error == SpeechRecognizer.ERROR_SERVER ||
                 error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
-                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                error == SpeechRecognizer.ERROR_NO_MATCH
             fail(attempt, mayRecover = transient)
         }
         override fun onBeginningOfSpeech() {}
@@ -249,11 +253,11 @@ internal class AdaContinuousRecognizer(
             ) return
             if (!barging && (final || bargeGate.confirmPartial(text))) {
                 barging = true
+                armBargeExpiry()
                 send("bargeStarted", "", -1f)
             }
             if (barging && final) {
-                barging = false
-                bargeGate.reset()
+                endBarge()
                 lastSegment = text
                 lastSegmentAt = now
                 send("bargeFinal", text, -1f)
@@ -262,13 +266,40 @@ internal class AdaContinuousRecognizer(
         }
         // No late speaker echo after the protected acoustic tail. Normal
         // segments that contain fresh user audio pass without a barge gate.
-        if (now < activeCapture.maskUntil && now - activeCapture.lastAdmittedVoiceAt > 450L) return
+        if (activeCapture.blocksLateEcho(now)) return
         if (!final) send("partial", text, -1f)
         if (final && !(text == lastSegment && now - lastSegmentAt < 700L)) {
             lastSegment = text
             lastSegmentAt = now
             send("final", text, -1f)
         }
+    }
+
+    private fun armBargeExpiry() {
+        bargeExpiry?.let(main::removeCallbacks)
+        val expiry = object : Runnable {
+            override fun run() {
+                if (bargeExpiry !== this || !barging) return
+                val lastVoice = capture?.lastAdmittedVoiceAt ?: 0L
+                val age = SystemClock.elapsedRealtime() - lastVoice
+                if (age >= BARGE_FINAL_TIMEOUT_MS) {
+                    // Providers may emit several partials but no final after
+                    // a pause. Don't trap the next normal turn in barge mode.
+                    endBarge()
+                } else {
+                    main.postDelayed(this, BARGE_FINAL_TIMEOUT_MS - age)
+                }
+            }
+        }
+        bargeExpiry = expiry
+        main.postDelayed(expiry, BARGE_FINAL_TIMEOUT_MS)
+    }
+
+    private fun endBarge() {
+        bargeExpiry?.let(main::removeCallbacks)
+        bargeExpiry = null
+        barging = false
+        bargeGate.reset()
     }
 
     private fun text(results: Bundle?): String = results
@@ -321,8 +352,7 @@ internal class AdaContinuousRecognizer(
             private set
         @Volatile var recentVoiceMs = 0L
             private set
-        @Volatile var maskUntil = 0L
-            private set
+        @Volatile private var maskUntil = 0L
         private var inheritedVoiceMs = 0L
         @Volatile private var resetAudioEvidence = false
 
@@ -372,6 +402,12 @@ internal class AdaContinuousRecognizer(
 
         fun maskTail() {
             maskUntil = SystemClock.elapsedRealtime() + 180L
+            resetEvidence()
+        }
+
+        fun blocksLateEcho(now: Long): Boolean {
+            val tail = maskUntil
+            return tail > 0L && now < tail + 350L && lastAdmittedVoiceAt < tail
         }
 
         fun close() {
@@ -447,6 +483,7 @@ internal class AdaContinuousRecognizer(
     }
 
     companion object {
+        private const val BARGE_FINAL_TIMEOUT_MS = 2_000L
         private const val SAMPLE_RATE = 16_000
         private const val FRAME_BYTES = 640 // 20 ms, mono 16-bit
     }

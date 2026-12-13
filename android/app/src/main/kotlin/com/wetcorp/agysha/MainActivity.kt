@@ -567,7 +567,9 @@ class MainActivity : AudioServiceActivity() {
                     result.success(null)
                 }
                 "endBackgroundCall" -> {
-                    stopContinuousSpeech()
+                    pendingSpeechStart = null
+                    pendingSpeechDenied = null
+                    destroySpeech()
                     adaContinuousRecovery.reset()
                     setAdaCallAudioRoute(false)
                     AdaCallForegroundService.end(applicationContext, adaCallForegroundOwner)
@@ -903,7 +905,9 @@ class MainActivity : AudioServiceActivity() {
             result.success(startSpeechInternal())
             return
         }
-        pendingSpeechStart = { startSpeechInternal() }
+        pendingSpeechStart = {
+            if (!startSpeechInternal()) sendSpeech("error", code = ERROR_UNAVAILABLE)
+        }
         pendingSpeechDenied = {
             sendSpeech("error", code = ERROR_PERMISSION)
         }
