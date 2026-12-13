@@ -194,7 +194,9 @@ internal class AdaContinuousRecognizer(
             if (segmented) {
                 // Some providers terminate after having confirmed segmentation.
                 // Keep that terminal overlap under the same evidence/echo gate.
-                if (text(results) != lastSegment) acceptResults(results, final = true)
+                if (barging || playback || text(results) != lastSegment) {
+                    acceptResults(results, final = true)
+                }
                 fail(attempt, mayRecover = true)
                 return
             }
@@ -248,6 +250,9 @@ internal class AdaContinuousRecognizer(
         // A provider can ignore the injected source. No overlap event is
         // trusted unless our recorder actually supplied recent voiced frames.
         if (playback || barging) {
+            // Terminal results may mirror the preceding segmented callback,
+            // but an identical utterance in a later reply is a new turn.
+            if (final && !barging && text == lastSegment && now - lastSegmentAt < 700L) return
             val ageLimit = if (barging && final) 2_000L else 850L
             if (!segmented ||
                 (!barging && !isEchoIsolated(activeCapture.echoCancellation)) ||
@@ -261,10 +266,10 @@ internal class AdaContinuousRecognizer(
             val accepted = if (final) {
                 AdaVoiceBargeGate.plausible(text, spokenText, confidence, voiced)
             } else {
-                !barging && (AdaVoiceBargeGate.fastStop(
-                    text, spokenText, confidence, voiced,
-                    now - activeCapture.lastAdmittedVoiceAt,
-                ) || bargeGate.confirmPartial(text, spokenText, confidence, voiced, now))
+                val age = now - activeCapture.lastAdmittedVoiceAt
+                !barging && (AdaVoiceBargeGate.fastStop(text, spokenText, confidence, voiced, age) ||
+                    AdaVoiceBargeGate.fastPhrase(text, spokenText, confidence, voiced, age) ||
+                    bargeGate.confirmPartial(text, spokenText, confidence, voiced, now))
             }
             if (!accepted) return
             if (!barging) {
@@ -327,19 +332,26 @@ internal class AdaContinuousRecognizer(
     private fun isEchoIsolated(aec: Boolean): Boolean {
         val manager = audio ?: return false
         if (manager.mode != AudioManager.MODE_IN_COMMUNICATION) return false
-        val output = actualPlaybackDevice()
-        if (output == null || manager.communicationDevice?.type != output) return false
-        val route = when (output) {
-            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AdaVoiceBargeGate.Route.RECEIVER
-            AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_USB_HEADSET,
-            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
-            AudioDeviceInfo.TYPE_BLE_HEADSET -> AdaVoiceBargeGate.Route.HEADSET
-            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AdaVoiceBargeGate.Route.SPEAKER
-            else -> AdaVoiceBargeGate.Route.UNKNOWN
-        }
-        return AdaVoiceBargeGate.isolatedRoute(route, aec)
+        // A wired/USB endpoint may be reported as a headset by the mixer
+        // and as headphones by the communication manager. Both must still
+        // independently confirm an isolated endpoint; never trust a request
+        // for a headset when playback is really routed to the loudspeaker.
+        return AdaVoiceBargeGate.confirmedIsolatedRoute(
+            describeRoute(actualPlaybackDevice()),
+            describeRoute(manager.communicationDevice?.type),
+            aec,
+        )
+    }
+
+    private fun describeRoute(type: Int?): AdaVoiceBargeGate.Route = when (type) {
+        AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> AdaVoiceBargeGate.Route.RECEIVER
+        AudioDeviceInfo.TYPE_WIRED_HEADSET,
+        AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+        AudioDeviceInfo.TYPE_USB_HEADSET,
+        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+        AudioDeviceInfo.TYPE_BLE_HEADSET -> AdaVoiceBargeGate.Route.HEADSET
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> AdaVoiceBargeGate.Route.SPEAKER
+        else -> AdaVoiceBargeGate.Route.UNKNOWN
     }
 
     private fun recognitionIntent(language: String) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)

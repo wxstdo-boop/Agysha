@@ -1,6 +1,30 @@
 /// Ground only unambiguous claims about the current call. A model sees a
 /// transcript, but the person speaks and hears audio in the app.
 abstract final class AdaCallChannel {
+  static const _openings = {
+    'ru': [
+      'Привет, я на связи. С чего начнём?',
+      'Привет! Я здесь. Что у тебя нового?',
+      'Я на связи. Ну что, поболтаем?',
+      'Привет! Рассказывай, что у тебя на уме.',
+    ],
+    'en': [
+      'Hey, I’m here. What’s on your mind?',
+      'Hi! I’m listening. What’s new?',
+      'Hey! Where should we start?',
+    ],
+    'fr': [
+      'Salut, je suis là. Par quoi on commence ?',
+      'Coucou ! Je t’écoute. Quoi de neuf ?',
+      'Salut ! Tu veux me raconter quelque chose ?',
+    ],
+  };
+
+  static String opening(String language, int index) {
+    final variants = _openings[language] ?? _openings['ru']!;
+    return variants[index % variants.length];
+  }
+
   static final _quoted = RegExp(
     r'«[^»]*(?:»|$)|“[^”]*(?:”|$)|"[^"\n]*(?:"|$)|`+[^`]*`+',
   );

@@ -7,6 +7,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('call greetings rotate in each supported language', () {
+    for (final (language, count) in [('ru', 4), ('en', 3), ('fr', 3)]) {
+      final phrases = List.generate(
+        count + 1,
+        (index) => AdaCallChannel.opening(language, index),
+      );
+      expect(phrases.take(count).toSet(), hasLength(count));
+      expect(phrases.last, phrases.first);
+    }
+    expect(AdaCallChannel.opening('other', 2), AdaCallChannel.opening('ru', 2));
+  });
+
   test('does not present a voice call as typing or text chat', () {
     expect(
       AdaCallChannel.ground(

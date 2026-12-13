@@ -37,7 +37,7 @@ internal object AdaNeuralTone {
         if (spokenSamples == 0) return
         val rms = sqrt(spokenEnergy / spokenSamples)
         val makeup = (TARGET_RMS / rms).coerceIn(1.0, MAX_GAIN)
-        if (makeup <= 1.0) return
+        if (makeup <= 1.0 && peaks.all { it <= HEADROOM }) return
 
         // At each boundary respect both neighbours' peaks. Interpolation means
         // every sample in a block also respects its limit, without hard clipping.
@@ -47,8 +47,11 @@ internal object AdaNeuralTone {
             minOf(makeup, HEADROOM / maxOf(1, left, right))
         }
         val stepSeconds = blockSize.toDouble() / sampleRate
-        val attack = exp(-stepSeconds / 0.007)
-        val release = exp(-stepSeconds / 0.062)
+        // Smooth gain across several pitch cycles around peaks. A very short
+        // attack imposed a near-6 dB moving envelope on otherwise unchanged
+        // model PCM, changing syllable dynamics near peaks.
+        val attack = exp(-stepSeconds / 0.020)
+        val release = exp(-stepSeconds / 0.075)
         // Audio has already been rendered locally: look ahead rather than delay
         // playback or wait for peaks to distort. A slower release avoids pumping.
         for (i in count - 1 downTo 0) {

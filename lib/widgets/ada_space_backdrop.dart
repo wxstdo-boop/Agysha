@@ -114,31 +114,6 @@ class _AdaConstellationPainter extends CustomPainter {
     stops: const [0, .28, .70, 1],
   ).createShader(const Rect.fromLTRB(-1.72, -1.1, 1.65, 1.1));
 
-  late final Shader _galaxyGlow = RadialGradient(
-    colors: [
-      Color.lerp(
-        colors.onSurface,
-        _tint,
-        .58,
-      )!.withValues(alpha: dark ? .20 : .12),
-      _tint.withValues(alpha: dark ? .067 : .045),
-      _tint.withValues(alpha: 0),
-    ],
-    stops: const [0, .28, 1],
-  ).createShader(const Rect.fromLTRB(-1, -1, 1, 1));
-  late final Shader _spiralInk = RadialGradient(
-    colors: [
-      Color.lerp(
-        colors.onSurface,
-        _tint,
-        .48,
-      )!.withValues(alpha: dark ? .32 : .25),
-      _tint.withValues(alpha: dark ? .25 : .21),
-      _tint.withValues(alpha: 0),
-    ],
-    stops: const [0, .42, 1],
-  ).createShader(const Rect.fromLTRB(-1, -1, 1, 1));
-
   static const _nodes = <Offset>[
     Offset(.08, .27),
     Offset(.29, .20),
@@ -248,8 +223,6 @@ class _AdaConstellationPainter extends CustomPainter {
     // Local translucent shaders and fixed geometry only: no blur pass,
     // extra ticker, offscreen layer, or per-frame random.
     final depth = size.shortestSide;
-    _galaxy(canvas, _point(const Offset(.19, .32), size), depth * .16, -.55);
-    _galaxy(canvas, _point(const Offset(.85, .72), size), depth * .12, .45);
     for (var i = 0; i < _stars.length; i++) {
       final point = _projectedStars[i];
       paint.color = light.withValues(alpha: i % 6 == 0 ? .16 : .097);
@@ -388,48 +361,6 @@ class _AdaConstellationPainter extends CustomPainter {
       paint.color = light.withValues(alpha: phase * (1 - phase) * 1.23);
       canvas.drawCircle(tip, quiet ? 1.28 : 1.65, paint);
     }
-  }
-
-  static final _spiralArms = _spiralGeometry();
-
-  static List<Path> _spiralGeometry() => List.generate(2, (arm) {
-    final path = Path();
-    for (var i = 0; i <= 32; i++) {
-      final progress = i / 32;
-      final theta = progress * 5.85 + arm * math.pi + .19;
-      final r = .11 + math.pow(progress, 1.35) * .88;
-      final x = math.cos(theta) * r;
-      final y = math.sin(theta) * r;
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
-    }
-    return path;
-  }, growable: false);
-
-  void _galaxy(Canvas canvas, Offset center, double radius, double tilt) {
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate(tilt);
-    canvas.scale(radius, radius * .57);
-    final paint = Paint()..shader = _galaxyGlow;
-    canvas.drawCircle(Offset.zero, 1, paint);
-
-    paint
-      ..shader = _spiralInk
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = .082;
-    for (final arm in _spiralArms) {
-      canvas.drawPath(arm, paint);
-    }
-    paint
-      ..shader = _galaxyGlow
-      ..style = PaintingStyle.fill;
-    canvas.drawOval(const Rect.fromLTRB(-.12, -.10, .12, .10), paint);
-    canvas.restore();
   }
 
   @override

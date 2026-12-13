@@ -8,6 +8,9 @@ internal class AdaVoiceBargeGate {
         fun isolatedRoute(route: Route, aec: Boolean): Boolean =
             route == Route.HEADSET || (route == Route.RECEIVER && aec)
 
+        fun confirmedIsolatedRoute(actual: Route, communication: Route, aec: Boolean): Boolean =
+            actual == communication && isolatedRoute(actual, aec)
+
         private val token = Regex("[\\p{L}\\p{N}]+")
         private val shortInterrupts = setOf(
             "стоп", "подожди", "погоди", "секунду", "stop", "wait", "attends",
@@ -31,6 +34,22 @@ internal class AdaVoiceBargeGate {
             uninterruptedVoiceMs >= 200 && voiceAgeMs in 0..250 &&
             plausible(candidate, spoken, confidence, uninterruptedVoiceMs)
 
+        /**
+         * A recent, confidently recognized novel phrase can yield without
+         * waiting for silence or for a provider to emit a second partial.
+         * Capture only calls this when the actual output route is isolated.
+         */
+        fun fastPhrase(
+            candidate: String,
+            spoken: String,
+            confidence: Float?,
+            uninterruptedVoiceMs: Long,
+            voiceAgeMs: Long,
+        ): Boolean = confidence != null && confidence in .90f..1f &&
+            uninterruptedVoiceMs >= 240 && voiceAgeMs in 0..250 &&
+            words(candidate).let { it.size >= 2 && it.sumOf(String::length) >= 8 } &&
+            plausible(candidate, spoken, confidence, uninterruptedVoiceMs)
+
         fun plausible(
             candidate: String,
             spoken: String,
@@ -47,8 +66,17 @@ internal class AdaVoiceBargeGate {
             // Reject a suffix, a reordered echo, and almost entirely repeated
             // punctuation-free speaker words. Novel short commands are allowed.
             if (heard.count { it in echo } * 5 >= heard.size * 4) return false
-            if (heard.size == 1) return heard.single() in shortInterrupts &&
-                uninterruptedVoiceMs >= 160
+            if (heard.size == 1) {
+                val word = heard.single()
+                return if (word in shortInterrupts) {
+                    uninterruptedVoiceMs >= 160
+                } else {
+                    // “Нет” or “ладно” is a natural interruption too. Grant
+                    // a single novel word only with strong independent evidence.
+                    word.length >= 3 && uninterruptedVoiceMs >= 220 &&
+                        confidence != null && confidence in .88f..1f
+                }
+            }
             return heard.joinToString("").length >= 5
         }
     }

@@ -47,6 +47,8 @@ internal object AdaVoiceText {
     private val smallCounts = setOf("два", "три", "четыре")
     private val pluralHouseVerbs = setOf("разрушили", "снесли")
     private val sweatVerbs = setOf("пахнет", "пахло", "пропахла")
+    private val widthNouns = setOf("проход", "коридор", "дверь", "дорога", "улица", "тропа", "дорожка")
+    private val widthComparisons = setOf("соседнего", "соседней", "прежнего", "прежней")
 
     /** Only unambiguous local collocations; other homographs keep the lexicon default. */
     fun contextualStress(word: String, previous: String?, next: String?): String? = when (word) {
@@ -64,6 +66,11 @@ internal object AdaVoiceText {
             "из", "до" -> "п+екла"
             else -> null
         }
+        "дорог" -> when (previous) {
+            "мне", "тебе", "нам", "вам", "очень", "особенно" -> "д+орог"
+            else -> null
+        }
+        "уже" -> if (previous in widthNouns && next in widthComparisons) "+уже" else null
         "часа" -> if (previous in smallCounts || previous == "полтора") "час+а" else null
         "дома" -> if (previous in pluralHouseVerbs && next == null) "дом+а" else null
         "потом" -> if (previous in sweatVerbs && next == null) "п+отом" else null
