@@ -19,12 +19,18 @@ fun main() {
         check(!confirmedIsolatedRoute(unknown, headset, aec = true))
         // TTS inference on speaker is quiet; observing mixer/direct queued
         // output or acoustic tail still blocks an unisolated microphone.
-        check(canAdmitFrame(true, false, false, false))
-        check(canAdmitFrame(false, false, false, false)) // initial quiet user turn
-        check(!canAdmitFrame(true, true, false, false)) // speaker/direct unknown
-        check(!canAdmitFrame(false, true, false, true)) // no proven injected PCM yet
-        check(!canAdmitFrame(true, false, true, false)) // previous audible drain
-        check(canAdmitFrame(true, true, false, true)) // actual isolated output
+        check(canAdmitFrame(false, false, false)) // initial quiet user turn
+        check(!canAdmitFrame(true, false, false)) // speaker/direct unknown
+        check(!canAdmitFrame(false, true, false)) // previous audible drain
+        check(canAdmitFrame(true, false, true)) // isolated, even before first segment
+        check(!canAdmitFrame(true, true, true)) // isolated but still in tail
+        check(!hasBargeEvidence(false, false, true, 95, false)) // no trusted partial
+        check(!hasBargeEvidence(false, false, true, 95, true)) // legacy onResults
+        check(hasBargeEvidence(true, false, true, 95, true)) // real first segment
+        check(!hasBargeEvidence(true, false, true, -1, true)) // no admitted PCM
+        check(!hasBargeEvidence(true, false, true, 851, true)) // stale voiced PCM
+        check(!hasBargeEvidence(true, false, false, 95, true)) // route lost
+        check(hasBargeEvidence(true, true, false, 1_500, true)) // in-flight final
         val answer = "Сначала проверь кабель. Потом перезагрузи компьютер."
         check(!plausible("потом перезагрузи компьютер", answer, .99f, 600))
         check(!plausible("Перезагрузи компьютер потом проверь быстро", answer, .99f, 600))

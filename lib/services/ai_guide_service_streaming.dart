@@ -40,7 +40,13 @@ class _SpokenStreamAttempt {
     while (_pending.isNotEmpty) {
       RegExpMatch? cut;
       for (final boundary in _boundary.allMatches(_pending)) {
-        final piece = _pending.substring(0, boundary.end).trim();
+        final piece = AdaCallChannel.withoutStatusFiller(
+          _pending.substring(0, boundary.end).trim(),
+        );
+        if (piece.isEmpty) {
+          cut = boundary;
+          break;
+        }
         if (_abbreviation.hasMatch(piece)) continue;
         if (_spoken.isEmpty && AiGuideService._tooShortAnswer(piece)) continue;
         if (!_emit(piece)) {
@@ -57,7 +63,9 @@ class _SpokenStreamAttempt {
 
   bool _emit(String raw) {
     final text = AdaAddress.repairReply(
-      AdaCallChannel.ground(AiGuideService._cleanText(raw)),
+      AdaCallChannel.ground(
+        AdaCallChannel.withoutStatusFiller(AiGuideService._cleanText(raw)),
+      ),
       address,
     );
     if (text.isEmpty ||

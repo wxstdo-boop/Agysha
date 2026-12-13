@@ -32,8 +32,12 @@ void main() {
     await tester.pumpAndSettle();
     final keyboard = find.byType(InlineKeyboard);
     final input = tester.widget<TextField>(find.byType(TextField).last);
-    final typing = tester.widget<SmoothTyping>(find.byType(SmoothTyping).last);
-    expect(typing.initialOpacity, greaterThan(0.5));
+    expect(
+      find.byType(SmoothTyping),
+      findsNothing,
+      reason: 'single native editable paint; no per-letter layout or fade',
+    );
+    expect(input.style?.color?.a, 1);
 
     Finder key(String glyph) => find
         .ancestor(
