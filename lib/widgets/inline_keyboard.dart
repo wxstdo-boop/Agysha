@@ -53,6 +53,9 @@ class InlineKeyboard extends StatefulWidget {
   /// Высота одной клавиши.
   final double keyHeight;
 
+  /// Widen painted letters without changing key caps or hit targets.
+  final bool wideLetters;
+
   const InlineKeyboard({
     super.key,
     required this.onChar,
@@ -64,6 +67,7 @@ class InlineKeyboard extends StatefulWidget {
     this.onCollapse,
     this.shelfOpen,
     this.keyHeight = 46,
+    this.wideLetters = false,
   });
 
   @override
@@ -609,6 +613,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
             child: _CaseGlyph(
               lower: c,
               upper: c.toUpperCase(),
+              wide: widget.wideLetters && c != c.toUpperCase(),
               animation: _caseCurve,
               ink: ink,
               height: height,
@@ -713,6 +718,9 @@ class InlineKeyboardShelf extends StatefulWidget {
 
   final double keyHeight;
 
+  /// Widen painted letters without changing key caps or hit targets.
+  final bool wideLetters;
+
   const InlineKeyboardShelf({
     super.key,
     required this.open,
@@ -722,6 +730,7 @@ class InlineKeyboardShelf extends StatefulWidget {
     required this.onBackspace,
     required this.onSpace,
     this.keyHeight = 46,
+    this.wideLetters = false,
   });
 
   @override
@@ -783,6 +792,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
                           ignoring: !widget.open,
                           child: InlineKeyboard(
                             keyHeight: widget.keyHeight,
+                            wideLetters: widget.wideLetters,
                             shelfOpen: widget.open,
                             onChar: widget.onChar,
                             onBackspace: widget.onBackspace,
@@ -1104,6 +1114,7 @@ class _KeyState extends State<_Key> {
 class _CaseGlyph extends StatelessWidget {
   final String lower;
   final String upper;
+  final bool wide;
   final Animation<double> animation;
   final Animation<double>? ink;
   final double height;
@@ -1113,6 +1124,7 @@ class _CaseGlyph extends StatelessWidget {
   const _CaseGlyph({
     required this.lower,
     required this.upper,
+    required this.wide,
     required this.animation,
     this.ink,
     required this.height,
@@ -1224,18 +1236,35 @@ class _CaseGlyph extends StatelessWidget {
           );
   }
 
-  Widget _glyph(String ch) => Text(
-    ch,
-    style: theme.textTheme.titleMedium?.copyWith(
-      // Крупнее системного titleMedium: буква занимает половину шляпки и
-      // читается с ходу. Было 22 — владелец сказал, что клавиши «скукожились
-      // и уменьшились»: вернули крупный размер, на котором он работал раньше.
-      fontSize: 26,
-      // Тот же вес, что у «пробела» и «стереть»: буквы больше не выглядят
-      // тоньше служебных клавиш.
-      fontWeight: Weights.semibold,
-      letterSpacing: 0.2,
-      color: theme.colorScheme.onSurface,
-    ),
-  );
+  Widget _glyph(String ch) {
+    final label = Text(
+      ch,
+      style: theme.textTheme.titleMedium?.copyWith(
+        // Крупнее системного titleMedium: буква занимает половину шляпки и
+        // читается с ходу. Было 22 — владелец сказал, что клавиши «скукожились
+        // и уменьшились»: вернули крупный размер, на котором он работал раньше.
+        fontSize: 26,
+        // Тот же вес, что у «пробела» и «стереть»: буквы больше не выглядят
+        // тоньше служебных клавиш.
+        fontWeight: Weights.semibold,
+        letterSpacing: 0.2,
+        color: theme.colorScheme.onSurface,
+      ),
+    );
+    if (!wide) return label;
+    // Leave room for the painted overhang. On very narrow layouts the
+    // lettering scales down inside its own cap, never into its neighbor.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 1.5),
+        child: Transform.scale(
+          key: const ValueKey('ada_wide_keyboard_letter'),
+          scaleX: 1.08,
+          transformHitTests: false,
+          child: label,
+        ),
+      ),
+    );
+  }
 }

@@ -93,6 +93,18 @@ void main() {
           await ttsDone();
           await tester.pump(const Duration(seconds: 45));
           expect(spoken(), hasLength(1), reason: 'do not nag an idle caller');
+          overlay.onEnd();
+          await tester.pumpAndSettle();
+          await tester.tap(find.byType(AdaCallButton));
+          await tester.pump();
+          await speech('ready');
+          await speech('continuousReady');
+          await tester.pump(const Duration(milliseconds: 1800));
+          expect(spoken(), [
+            'Привет, я на связи. С чего начнём?',
+            'Привет! Я здесь. Что у тебя нового?',
+          ]);
+          await ttsDone();
         case 'userFirst':
           await tester.pump(const Duration(milliseconds: 1000));
           voice.level.value = 0.26;

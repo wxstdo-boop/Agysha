@@ -226,13 +226,14 @@ class _AdaCallTransitionState extends State<AdaCallTransition>
     _progress = AnimationController(
       vsync: this,
       value: _active ? 1 : 0,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 330),
+      reverseDuration: const Duration(milliseconds: 290),
     )..addStatusListener(_animationStatus);
     // The same mapping in both directions means a quick reverse starts at
     // the actual fade/position; neither the layer nor the call screen rekeys.
     _opacity = _progress.drive(CurveTween(curve: Curves.easeInOutSine));
     _offset = _opacity.drive(
-      Tween<Offset>(begin: const Offset(0, .018), end: Offset.zero),
+      Tween<Offset>(begin: const Offset(0, .010), end: Offset.zero),
     );
     widget.state.addListener(_callChanged);
     MotionPrefs.enabled.addListener(_motionChanged);
@@ -294,7 +295,12 @@ class _AdaCallTransitionState extends State<AdaCallTransition>
           opacity: _opacity,
           child: SlideTransition(
             position: _offset,
-            child: RepaintBoundary(child: widget.child),
+            child: TickerMode(
+              // Keep the last frame for fade-out, without ticking the
+              // portrait/composer affordances behind a departing layer.
+              enabled: _active,
+              child: RepaintBoundary(child: widget.child),
+            ),
           ),
         ),
       ),
@@ -1160,8 +1166,14 @@ class _GlassControl extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               customBorder: const CircleBorder(),
-              splashColor: tint.withValues(alpha: 0.085),
-              highlightColor: tint.withValues(alpha: 0.045),
+              // Red over red is almost invisible. Keep the same circular
+              // touch feedback but light up the red glass under the finger.
+              splashColor: prominent
+                  ? Colors.white.withValues(alpha: 0.24)
+                  : tint.withValues(alpha: 0.085),
+              highlightColor: prominent
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : tint.withValues(alpha: 0.045),
               onTap: () {
                 if (prominent) {
                   Haptics.medium();

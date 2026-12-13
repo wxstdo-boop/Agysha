@@ -20,6 +20,7 @@ import 'section_pill.dart';
 import 'stagger_in.dart';
 import '../l10n/locale_provider.dart';
 import '../l10n/translations.dart';
+import '../services/ada_call_channel.dart';
 import '../services/ada_call_history.dart';
 import '../services/ai_guide_service.dart';
 import '../services/ai_chat_store.dart';
@@ -927,6 +928,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   bool _callAppDetached = false;
   bool _callBackgroundReady = false;
   bool _callHeardSpeech = false;
+  static int _nextCallOpening = 0;
   bool _callOpeningPending = false;
   bool _callCheckInAvailable = false;
   bool _callInitiativeSpeaking = false;
@@ -3007,14 +3009,13 @@ class _AiChatBodyState extends State<_AiChatBody>
           _armCallInitiative();
           return;
         }
-        final prompt = switch ((_callLanguage, opening)) {
-          ('fr', true) => 'Salut, je suis là. Par quoi on commence ?',
-          ('fr', false) => 'On reprend, ou tu veux changer de sujet ?',
-          ('en', true) => 'Hey, I’m here. What’s on your mind?',
-          ('en', false) => 'Want to pick up where we left off?',
-          (_, true) => 'Привет, я на связи. С чего начнём?',
-          (_, false) => 'Продолжим с того места или сменим тему?',
-        };
+        final prompt = opening
+            ? AdaCallChannel.opening(_callLanguage, _nextCallOpening++)
+            : switch (_callLanguage) {
+                'fr' => 'On reprend, ou tu veux changer de sujet ?',
+                'en' => 'Want to pick up where we left off?',
+                _ => 'Продолжим с того места или сменим тему?',
+              };
         _callOpeningPending = false;
         if (!opening) _callCheckInAvailable = false;
         _callInitiativeSpeaking = true;
@@ -4215,6 +4216,7 @@ class _AiChatBodyState extends State<_AiChatBody>
               // наверняка, а буква внутри — читаться крупно (владелец:
               // «скукожил клавиши и уменьшил»).
               keyHeight: 60,
+              wideLetters: true,
             ),
           ],
         ),

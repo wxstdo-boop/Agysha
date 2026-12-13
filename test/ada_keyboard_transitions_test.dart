@@ -3,6 +3,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('шире только буквы Ады, размер и края клавиш не меняются', (
+    tester,
+  ) async {
+    final typed = <String>[];
+    Future<void> keyboard({required bool wide}) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 300,
+              child: InlineKeyboardShelf(
+                open: true,
+                wideLetters: wide,
+                onCollapse: () {},
+                onExpand: () {},
+                onChar: typed.add,
+                onBackspace: () {},
+                onSpace: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final key = find.text('ш');
+    final pressTarget = find
+        .ancestor(of: key, matching: find.byType(Listener))
+        .first;
+    final wideGlyph = find.ancestor(
+      of: key,
+      matching: find.byKey(const ValueKey('ada_wide_keyboard_letter')),
+    );
+    await keyboard(wide: false);
+    final oldTarget = tester.getRect(pressTarget);
+    expect(wideGlyph, findsNothing);
+
+    await keyboard(wide: true);
+    expect(tester.widget<Transform>(wideGlyph).transform.entry(0, 0), 1.08);
+    expect(tester.getRect(pressTarget), oldTarget);
+    await tester.tapAt(oldTarget.centerRight - const Offset(1, 0));
+    expect(typed, ['ш']);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('быстрая смена RU, EN и символов не оставляет старые ряды', (
     tester,
   ) async {

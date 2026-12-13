@@ -17,6 +17,45 @@ void main() {
     await initPrefs();
   });
 
+  testWidgets('на красном отбое заметный светлый отклик касания', (
+    tester,
+  ) async {
+    final state = ValueNotifier(
+      const AdaCallUiState(active: true, status: AdaCallStatus.listening),
+    );
+    addTearDown(state.dispose);
+    var hangups = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AdaCallOverlay(
+            state: state,
+            onEnd: () => hangups++,
+            onMute: () {},
+            onRetry: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    InkWell ink(IconData icon) => tester.widget(
+      find.ancestor(of: find.byIcon(icon), matching: find.byType(InkWell)),
+    );
+    final hangup = ink(Icons.call_end_rounded);
+    final mic = ink(Icons.mic_rounded);
+    expect(hangup.splashColor!.withValues(alpha: 1), Colors.white);
+    expect(hangup.splashColor!.a, greaterThan(mic.splashColor!.a));
+    expect(hangup.highlightColor!.a, greaterThan(mic.highlightColor!.a));
+    final button = find.byIcon(Icons.call_end_rounded);
+    final cancelled = await tester.startGesture(tester.getCenter(button));
+    await tester.pump(const Duration(milliseconds: 60));
+    await cancelled.cancel();
+    await tester.pumpAndSettle();
+    expect(hangups, 0);
+    await tester.tap(button);
+    expect(hangups, 1);
+  });
+
   testWidgets('кнопка звонка рисует свой глиф и отдаёт тап', (tester) async {
     var taps = 0;
     await tester.pumpWidget(

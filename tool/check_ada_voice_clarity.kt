@@ -15,6 +15,26 @@ fun main(args: Array<String>) {
     }
     check(runCatching { TinyVocaVoice.modelPcm16(floatArrayOf(Float.NaN)) }.isFailure)
     check(runCatching { TinyVocaVoice.modelPcm16(floatArrayOf(Float.NEGATIVE_INFINITY)) }.isFailure)
+    val rate = TinyVocaVoice.SAMPLE_RATE
+    val steady = ShortArray(rate / 3) { 4_000 }
+    steady[steady.size / 2] = 31_000
+    AdaNeuralTone.raisePlaybackLevel(steady, rate) { true }
+    // A one-sample crest must not halve the surrounding syllable over one
+    // short pitch period, while preserving the original headroom ceiling.
+    val riseLimit = (1 until steady.size).filter {
+        it != steady.size / 2 && it != steady.size / 2 + 1
+    }.maxOf { abs(steady[it] - steady[it - 1]) }
+    check(riseLimit in 1..13) { "Fast makeup envelope around crest: $riseLimit" }
+    check(steady.maxOf { abs(it.toInt()) } <= 30_800)
+    check(steady.first() > 7_000 && steady.last() > 7_000)
+
+    // Even when a loud utterance needs no makeup, do not bypass the ceiling.
+    val loud = ShortArray(rate / 3) { 18_000 }
+    loud[loud.size / 2] = 32_500
+    AdaNeuralTone.raisePlaybackLevel(loud, rate) { true }
+    check(loud.maxOf { abs(it.toInt()) } <= 30_800)
+    check(loud.first() >= 17_750 && loud.last() >= 17_750)
+
     TinyVocaRussian.open(File(args[1]), File(args[2])).use { phones ->
         fun verifyStress(input: String, marked: String) {
             val actual = phones.tokenize(input)
@@ -23,6 +43,10 @@ fun main(args: Array<String>) {
                 "Wrong stress in: $input"
             }
         }
+        verifyStress("Ты мне очень дорог.", "Ты мне очень д+орог.")
+        verifyStress("У меня было много дорог.", "У меня было много дор+ог.")
+        verifyStress("Этот коридор уже соседнего.", "Этот коридор +уже соседнего.")
+        verifyStress("Мне уже лучше.", "Мне уж+е лучше.")
         verifyStress("Я поняла.", "Я понял+а.")
         verifyStress("С начала недели.", "С нач+ала недели.")
         verifyStress("С самого начала понятно.", "С самого нач+ала понятно.")
@@ -103,6 +127,8 @@ fun main(args: Array<String>) {
                 "Построили три дома.",
                 "Свекла уже готова.",
                 "С самого начала было так.",
+                "Этот коридор уже соседнего.",
+                "Ты мне очень дорог.",
                 "Я начала разговор.",
                 "• **Я слушаю** 😊.",
                 "APK можно открыть на Realme.",

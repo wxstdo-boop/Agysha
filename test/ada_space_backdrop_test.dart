@@ -44,6 +44,11 @@ void main() {
       expect(connects(pt(.67, .92), pt(.75, .96)), isTrue);
       expect(connects(pt(.91, .88), pt(.96, .82)), isTrue);
 
+      // Три кривые принадлежат диску чёрной дыры. Спиралей и их
+      // эллиптических ядер больше не должно быть ни на одной теме.
+      expect(calls.where((call) => call.memberName == #drawPath), hasLength(3));
+      expect(calls.any((call) => call.memberName == #drawOval), isFalse);
+
       // Мягкие слои не вводят дорогой полноэкранный offscreen pass.
       expect(calls.any((call) => call.memberName == #saveLayer), isFalse);
       expect(canvas.getSaveCount(), 0);

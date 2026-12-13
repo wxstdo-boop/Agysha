@@ -8,6 +8,15 @@ fun main() {
         check(!isolatedRoute(AdaVoiceBargeGate.Route.RECEIVER, aec = false))
         check(isolatedRoute(AdaVoiceBargeGate.Route.RECEIVER, aec = true))
         check(isolatedRoute(AdaVoiceBargeGate.Route.HEADSET, aec = false))
+        val headset = AdaVoiceBargeGate.Route.HEADSET
+        val speaker = AdaVoiceBargeGate.Route.SPEAKER
+        val receiver = AdaVoiceBargeGate.Route.RECEIVER
+        val unknown = AdaVoiceBargeGate.Route.UNKNOWN
+        check(confirmedIsolatedRoute(headset, headset, aec = false))
+        check(confirmedIsolatedRoute(receiver, receiver, aec = true))
+        check(!confirmedIsolatedRoute(speaker, headset, aec = true))
+        check(!confirmedIsolatedRoute(headset, speaker, aec = true))
+        check(!confirmedIsolatedRoute(unknown, headset, aec = true))
         val answer = "Сначала проверь кабель. Потом перезагрузи компьютер."
         check(!plausible("потом перезагрузи компьютер", answer, .99f, 600))
         check(!plausible("Перезагрузи компьютер потом проверь быстро", answer, .99f, 600))
@@ -25,6 +34,16 @@ fun main() {
         check(!fastStop("стоп", answer, .99f, 199, 80))
         check(!fastStop("стоп", answer, .99f, 220, 251))
         check(!fastStop("подожди", answer, .99f, 220, 80))
+        check(plausible("Нет!", answer, .95f, 230))
+        check(!plausible("нет", answer, null, 260))
+        check(!plausible("нет", answer, .95f, 180))
+        check(!plausible("нет", "Нет, сейчас уже поздно", .95f, 320))
+        check(fastPhrase("Лучше расскажи", answer, .94f, 245, 100))
+        check(!fastPhrase("Лучше расскажи", answer, null, 245, 100))
+        check(!fastPhrase("Лучше расскажи", answer, .94f, 180, 100))
+        check(!fastPhrase("Лучше расскажи", answer, .94f, 245, 300))
+        check(!fastPhrase("Перезагрузи компьютер", answer, .99f, 350, 50))
+        check(!fastPhrase("а вот", answer, .99f, 350, 50))
         check(!isExplicitStop("Стоп, включи будильник"))
     }
     val gate = AdaVoiceBargeGate()

@@ -129,14 +129,16 @@ void main() {
         freePromptForTest('Улыбнись', 'ru', spokenReply: spoken),
       ]) {
         expect(prompt, contains('Подхвати деталь'));
-        expect(prompt, contains('лёгкий флирт — только в ответ'));
+        if (!spoken) {
+          expect(prompt, contains('лёгкий флирт — только в ответ'));
+        }
         expect(prompt, contains('без давления и откровенных сцен'));
         expect(prompt, contains('через 3 дня'));
         expect(prompt, contains('в течение 3 дней'));
         if (spoken) {
-          expect(prompt, contains('На шутку реагируй живой фразой'));
+          expect(prompt, contains('на шутку ответь с юмором'));
           expect(prompt, contains('когда тяжело — мягче'));
-          expect(prompt, contains('сама предложи следующий шаг'));
+          expect(prompt, contains('один конкретный следующий шаг'));
         }
       }
     }
@@ -643,12 +645,14 @@ void main() {
       spokenReply: true,
     );
     for (final prompt in [rich.first['content'] as String, limited]) {
-      expect(prompt, contains('заботливая и чуть ехидная цундере'));
+      expect(prompt, contains('тёплая, внимательная, с живой реакцией'));
+      expect(prompt, contains('обрадуйся конкретной детали'));
+      expect(prompt, contains('один конкретный следующий шаг'));
       expect(prompt, contains('не выдавай себя за человека'));
       expect(prompt, contains('не переспрашивай то, что уже известно'));
       expect(prompt, isNot(contains('Жирный, курсив и код допустимы')));
     }
-    expect(text.first['content'], isNot(contains('ехидная цундере')));
+    expect(text.first['content'], isNot(contains('ГОЛОС АДЫ:')));
     expect(limited, contains('Я выбрала маршрут к озеру.'));
     expect(limited, contains('Ада: Помню: к озеру.'));
     expect(limited, isNot(contains('старая реплика 0 ')));
