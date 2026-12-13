@@ -1,0 +1,3 @@
+- ✨ Keep Voice A on formatted replies and fix contextual Russian stress
+- ✨ React to short Live interruptions with a quicker fade
+- ✨ Refine Ada’s call constellation and controls
