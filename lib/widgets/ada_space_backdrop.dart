@@ -113,6 +113,40 @@ class _AdaConstellationPainter extends CustomPainter {
     stops: const [0, .28, .70, 1],
   ).createShader(const Rect.fromLTRB(-1.72, -1.1, 1.65, 1.1));
 
+  // Soft translucent light, not a tinted wash over the entire conversation.
+  late final Shader _milkyGlow = RadialGradient(
+    colors: [
+      _tint.withValues(alpha: dark ? .073 : .043),
+      _tint.withValues(alpha: dark ? .034 : .022),
+      _tint.withValues(alpha: 0),
+    ],
+    stops: const [0, .48, 1],
+  ).createShader(const Rect.fromLTRB(-1, -1, 1, 1));
+  late final Shader _galaxyGlow = RadialGradient(
+    colors: [
+      Color.lerp(
+        colors.onSurface,
+        _tint,
+        .58,
+      )!.withValues(alpha: dark ? .20 : .12),
+      _tint.withValues(alpha: dark ? .067 : .045),
+      _tint.withValues(alpha: 0),
+    ],
+    stops: const [0, .28, 1],
+  ).createShader(const Rect.fromLTRB(-1, -1, 1, 1));
+  late final Shader _spiralInk = RadialGradient(
+    colors: [
+      Color.lerp(
+        colors.onSurface,
+        _tint,
+        .48,
+      )!.withValues(alpha: dark ? .32 : .25),
+      _tint.withValues(alpha: dark ? .25 : .21),
+      _tint.withValues(alpha: 0),
+    ],
+    stops: const [0, .42, 1],
+  ).createShader(const Rect.fromLTRB(-1, -1, 1, 1));
+
   static const _nodes = <Offset>[
     Offset(.08, .27),
     Offset(.29, .20),
@@ -129,6 +163,12 @@ class _AdaConstellationPainter extends CustomPainter {
     Offset(.79, .79),
     Offset(.48, .85),
     Offset(.18, .80),
+    // The branches taper into the bottom of the field rather than ending
+    // above it. Keep links modest here, around the composer and call actions.
+    Offset(.08, .89),
+    Offset(.31, .93),
+    Offset(.67, .92),
+    Offset(.91, .88),
   ];
   static const _links = <(int, int)>[
     (0, 1),
@@ -154,7 +194,64 @@ class _AdaConstellationPainter extends CustomPainter {
     (10, 12),
     (11, 12),
     (12, 13),
+    (14, 15),
+    (14, 16),
+    (15, 16),
+    (13, 16),
+    (13, 17),
+    (12, 17),
+    (12, 18),
+    (17, 18),
   ];
+
+  // The prominent sparkles are part of the constellation. The fainter,
+  // distant dust is intentionally unlinked so the network stays legible.
+  static const _anchors = <(Offset, int)>[
+    (Offset(.14, .22), 0),
+    (Offset(.50, .22), 2),
+    (Offset(.92, .37), 4),
+    (Offset(.22, .58), 8),
+    (Offset(.69, .56), 10),
+    (Offset(.05, .73), 14),
+    (Offset(.40, .97), 16),
+    (Offset(.75, .96), 17),
+    (Offset(.96, .82), 18),
+  ];
+  static final _milkyDust = _milkyDustCoordinates();
+  static const _milkyPockets = [
+    (.07, .16),
+    (.20, .19),
+    (.31, .17),
+    (.43, .22),
+    (.56, .19),
+    (.69, .24),
+    (.82, .18),
+    (.95, .15),
+  ];
+
+  // One soft continuous band with a slight bend. Scatter is sampled once
+  // around its spine, more concentrated towards the inner ribbon.
+  static Offset _milkySpine(double u) {
+    final v = 1 - u;
+    return Offset(
+      -.08 + u * 1.16,
+      .98 * v * v * v +
+          3 * .79 * u * v * v +
+          3 * .75 * u * u * v +
+          .40 * u * u * u,
+    );
+  }
+
+  static List<(Offset, bool)> _milkyDustCoordinates() {
+    final random = math.Random(825);
+    return List.generate(48, (i) {
+      final spine = _milkySpine((i + random.nextDouble()) / 48);
+      final drift = random.nextDouble() + random.nextDouble() - 1;
+      final side = drift * (i.isEven ? .057 : .103);
+      return (spine + Offset(side * .42, side), i % 8 == 3);
+    }, growable: false);
+  }
+
   static final _stars = _starCoordinates();
 
   static List<Offset> _starCoordinates() {
@@ -177,56 +274,61 @@ class _AdaConstellationPainter extends CustomPainter {
     final light = Color.lerp(colors.onSurface, color, .36)!;
     final paint = Paint()..strokeWidth = 1;
 
-    // Two distant galaxy spirals and one small black-hole accretion ring.
-    // Thin paths, no full-screen effects, layers, or per-frame random.
+    // Local translucent shaders and fixed geometry only: no blur pass,
+    // extra ticker, offscreen layer, or per-frame random.
     final depth = size.shortestSide;
-    _galaxy(
-      canvas,
-      _point(const Offset(.19, .32), size),
-      depth * .14,
-      -.55,
-      color,
-    );
-    _galaxy(
-      canvas,
-      _point(const Offset(.85, .72), size),
-      depth * .10,
-      .45,
-      color,
-    );
+    _milkyWay(canvas, size, light, paint);
+    _galaxy(canvas, _point(const Offset(.19, .32), size), depth * .16, -.55);
+    _galaxy(canvas, _point(const Offset(.85, .72), size), depth * .12, .45);
     for (var i = 0; i < _stars.length; i++) {
       final point = _point(_stars[i], size);
-      final bright = i % 9 == 0;
-      paint.color = light.withValues(alpha: bright ? .24 : .13);
-      canvas.drawCircle(point, bright ? 1.15 : .62, paint);
-      if (bright) {
-        canvas.drawLine(
-          point - const Offset(2.4, 0),
-          point + const Offset(2.4, 0),
-          paint,
-        );
-        canvas.drawLine(
-          point - const Offset(0, 2.4),
-          point + const Offset(0, 2.4),
-          paint,
-        );
-      }
+      paint.color = light.withValues(alpha: i % 6 == 0 ? .16 : .097);
+      canvas.drawCircle(point, .58, paint);
     }
 
-    paint.strokeWidth = .75;
     for (var i = 0; i < _links.length; i++) {
       final (a, b) = _links[i];
-      final start = _point(_nodes[a], size);
-      final end = _point(_nodes[b], size);
-      final phase = Curves.easeOutCubic.transform(
-        (t * 1.8 - i / 27).clamp(0, 1),
+      _link(
+        canvas,
+        paint,
+        _point(_nodes[a], size),
+        _point(_nodes[b], size),
+        color,
+        light,
+        delay: i / (_links.length + 4),
+        t: t,
+        quiet: i >= 23,
       );
-      paint.color = color.withValues(alpha: dark ? .19 : .15);
-      canvas.drawLine(start, Offset.lerp(start, end, phase)!, paint);
-      if (phase > 0 && phase < 1) {
-        paint.color = light.withValues(alpha: phase * (1 - phase) * 1.35);
-        canvas.drawCircle(Offset.lerp(start, end, phase)!, 1.65, paint);
-      }
+    }
+    for (var i = 0; i < _anchors.length; i++) {
+      final (at, node) = _anchors[i];
+      final point = _point(at, size);
+      _link(
+        canvas,
+        paint,
+        _point(_nodes[node], size),
+        point,
+        color,
+        light,
+        delay: .27 + i * .052,
+        t: t,
+        quiet: true,
+      );
+      paint
+        ..strokeWidth = .73
+        ..color = light.withValues(alpha: dark ? .22 : .17);
+      canvas.drawLine(
+        point - const Offset(2.15, 0),
+        point + const Offset(2.15, 0),
+        paint,
+      );
+      canvas.drawLine(
+        point - const Offset(0, 2.15),
+        point + const Offset(0, 2.15),
+        paint,
+      );
+      paint.color = light.withValues(alpha: dark ? .33 : .24);
+      canvas.drawCircle(point, 1.08, paint);
     }
     for (var i = 0; i < _nodes.length; i++) {
       final point = _point(_nodes[i], size);
@@ -290,38 +392,91 @@ class _AdaConstellationPainter extends CustomPainter {
     canvas.restore();
   }
 
-  void _galaxy(
+  void _link(
     Canvas canvas,
-    Offset center,
-    double radius,
-    double tilt,
-    Color color,
-  ) {
+    Paint paint,
+    Offset start,
+    Offset end,
+    Color ink,
+    Color light, {
+    required double t,
+    required double delay,
+    required bool quiet,
+  }) {
+    final phase = Curves.easeOutCubic.transform((t * 1.88 - delay).clamp(0, 1));
+    if (phase <= 0) return;
+    final tip = Offset.lerp(start, end, phase)!;
+    paint
+      ..strokeWidth = quiet ? .65 : .75
+      ..color = ink.withValues(
+        alpha: quiet ? (dark ? .145 : .125) : (dark ? .19 : .15),
+      );
+    canvas.drawLine(start, tip, paint);
+    if (phase < 1) {
+      paint.color = light.withValues(alpha: phase * (1 - phase) * 1.23);
+      canvas.drawCircle(tip, quiet ? 1.28 : 1.65, paint);
+    }
+  }
+
+  void _milkyWay(Canvas canvas, Size size, Color light, Paint paint) {
+    final fan = size.shortestSide;
+    paint.shader = _milkyGlow;
+    for (final (u, width) in _milkyPockets) {
+      final point = _point(_milkySpine(u), size);
+      final radius = width * fan;
+      canvas.save();
+      canvas.translate(point.dx, point.dy);
+      canvas.rotate(-.30 - u * .36);
+      canvas.scale(radius * 1.65, radius * (.53 + u * .16));
+      canvas.drawCircle(Offset.zero, 1, paint);
+      canvas.restore();
+    }
+    paint.shader = null;
+    for (final (at, bright) in _milkyDust) {
+      paint.color = light.withValues(alpha: bright ? .19 : .084);
+      canvas.drawCircle(_point(at, size), bright ? .98 : .53, paint);
+    }
+  }
+
+  static final _spiralArms = _spiralGeometry();
+
+  static List<Path> _spiralGeometry() => List.generate(2, (arm) {
+    final path = Path();
+    for (var i = 0; i <= 32; i++) {
+      final progress = i / 32;
+      final theta = progress * 5.85 + arm * math.pi + .19;
+      final r = .11 + math.pow(progress, 1.35) * .88;
+      final x = math.cos(theta) * r;
+      final y = math.sin(theta) * r;
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+    return path;
+  }, growable: false);
+
+  void _galaxy(Canvas canvas, Offset center, double radius, double tilt) {
     canvas.save();
     canvas.translate(center.dx, center.dy);
     canvas.rotate(tilt);
-    canvas.scale(1, .52);
-    final paint = Paint()
-      ..color = color.withValues(alpha: dark ? .18 : .14)
-      ..strokeWidth = 1.05
+    canvas.scale(radius, radius * .57);
+    final paint = Paint()..shader = _galaxyGlow;
+    canvas.drawCircle(Offset.zero, 1, paint);
+
+    paint
+      ..shader = _spiralInk
+      ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    for (var arm = 0; arm < 2; arm++) {
-      final path = Path();
-      for (var i = 0; i <= 24; i++) {
-        final phase = i / 24;
-        final angle = phase * 4.7 + arm * math.pi;
-        final distance = radius * (.05 + phase * .95);
-        final dx = math.cos(angle) * distance;
-        final dy = math.sin(angle) * distance;
-        if (i == 0) {
-          path.moveTo(dx, dy);
-        } else {
-          path.lineTo(dx, dy);
-        }
-      }
-      canvas.drawPath(path, paint);
+      ..strokeWidth = .082;
+    for (final arm in _spiralArms) {
+      canvas.drawPath(arm, paint);
     }
+    paint
+      ..shader = _galaxyGlow
+      ..style = PaintingStyle.fill;
+    canvas.drawOval(const Rect.fromLTRB(-.12, -.10, .12, .10), paint);
     canvas.restore();
   }
 
