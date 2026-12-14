@@ -51,6 +51,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final title = find.text('Chrono Crystal');
+    final titleBefore = tester.renderObject(title).getTransformTo(null);
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(GiftCard3D)),
     );
@@ -68,6 +70,10 @@ void main() {
     // на полном отклонении — и набираться плавно, кадрами.
     expect(angle, greaterThan(0.10), reason: 'поворот по Y, рад');
     expect(angle, lessThan(0.30), reason: 'наклон не выворачивает карточку');
+    expect(
+      tester.renderObject(title).getTransformTo(null).storage,
+      orderedEquals(titleBefore.storage),
+    );
 
     await gesture.up();
     await tester.pumpAndSettle();

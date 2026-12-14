@@ -11,7 +11,6 @@ import 'package:agysha/services/profile_service.dart';
 import 'package:agysha/utils/motion_prefs.dart';
 import 'package:agysha/widgets/animated_blur_title.dart';
 import 'package:agysha/widgets/online_dot.dart';
-import 'package:agysha/widgets/typing_text.dart';
 
 /// Шапка «CLASSIFIED»: смена должна идти мягкой последовательной сменой, а не глитчем,
 /// и не дёргать ширину заголовка (кружок онлайна не должен прыгать).
@@ -44,8 +43,8 @@ void main() {
     final key = text == 'CLASSIFIED'
         ? 'classified_badge_typing'
         : 'classified_name_typing';
-    final typing = tester.widget<TypingText>(find.byKey(ValueKey(key)));
-    return typing.animation?.value ?? typing.progress;
+    final fade = tester.widget<FadeTransition>(find.byKey(ValueKey(key)));
+    return text == 'CLASSIFIED' ? fade.opacity.value : 1 - fade.opacity.value;
   }
 
   void expectNoMix(WidgetTester tester) {
@@ -55,9 +54,7 @@ void main() {
     expect(name >= 0.999 || badge <= 0.001, isTrue);
   }
 
-  testWidgets('имя стирается по буквам, затем набирается CLASSIFIED', (
-    tester,
-  ) async {
+  testWidgets('имя гаснет, затем проявляется CLASSIFIED', (tester) async {
     await pumpTitle(tester);
     final before = tester.getSize(find.byType(AnimatedBlurTitle));
     expect(progressOf(tester, 'Agysha'), 0.0);
@@ -84,7 +81,7 @@ void main() {
     expect(after.width, closeTo(before.width, 0.5));
   });
 
-  testWidgets('обратно бейдж стирается, имя набирается', (tester) async {
+  testWidgets('обратно бейдж гаснет, имя проявляется', (tester) async {
     await pumpTitle(tester);
     await tester.tap(find.byType(AnimatedBlurTitle));
     await tester.pump();
@@ -149,15 +146,15 @@ void main() {
     final title = find.byType(AnimatedBlurTitle);
     final name = find.byKey(const ValueKey('classified_name_typing'));
     final badge = find.byKey(const ValueKey('classified_badge_typing'));
-    final nameBefore = tester.widget<TypingText>(name);
-    final badgeBefore = tester.widget<TypingText>(badge);
+    final nameBefore = tester.widget<FadeTransition>(name);
+    final badgeBefore = tester.widget<FadeTransition>(badge);
 
     await tester.tap(title);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 105));
     expect(progressOf(tester, 'Agysha'), closeTo(0.25, 0.01));
-    expect(tester.widget<TypingText>(name), same(nameBefore));
-    expect(tester.widget<TypingText>(badge), same(badgeBefore));
+    expect(tester.widget<FadeTransition>(name), same(nameBefore));
+    expect(tester.widget<FadeTransition>(badge), same(badgeBefore));
 
     await tester.tap(title);
     await tester.pump();
@@ -176,15 +173,15 @@ void main() {
     await pumpTitle(tester);
     final title = find.byType(AnimatedBlurTitle);
     final name = tester
-        .widget<TypingText>(
+        .widget<FadeTransition>(
           find.byKey(const ValueKey('classified_name_typing')),
         )
-        .animation!;
+        .opacity;
     final badge = tester
-        .widget<TypingText>(
+        .widget<FadeTransition>(
           find.byKey(const ValueKey('classified_badge_typing')),
         )
-        .animation!;
+        .opacity;
     var nameTicks = 0;
     var badgeTicks = 0;
     name.addListener(() => nameTicks++);
@@ -205,7 +202,7 @@ void main() {
     }
     expect(badgeTicks, lastBadgeTick);
     expect(nameTicks, greaterThan(0));
-    expect(name.value, 0);
+    expect(name.value, 1);
     expect(badge.value, 0);
   });
 
@@ -295,7 +292,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 260));
 
       final typed = find.byWidgetPredicate(
-        (widget) => widget is TypingText && widget.text == 'Classified',
+        (widget) => widget is Text && widget.data == 'Classified',
       );
       // Масштаб заставлял GPU фильтровать глифы — при смене имени заголовок
       // расплывался. Теперь только прозрачность.
@@ -315,13 +312,14 @@ void main() {
 
       double opacityOf(String text) {
         final typed = find.byWidgetPredicate(
-          (widget) => widget is TypingText && widget.text == text,
+          (widget) => widget is Text && widget.data == text,
         );
         if (typed.evaluate().isEmpty) return 0;
         double? opacity;
         typed.evaluate().first.visitAncestorElements((element) {
           final widget = element.widget;
-          if (widget is FadeTransition) {
+          if (widget is FadeTransition &&
+              widget.key != const ValueKey('classified_name_typing')) {
             opacity = widget.opacity.value;
             return false;
           }

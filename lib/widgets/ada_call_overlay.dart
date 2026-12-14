@@ -838,6 +838,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             ).textTheme.bodyMedium?.copyWith(color: cs.onSurface),
           ),
           PressScale(
+            stableLabel: true,
             pressedScale: 0.94,
             maxTiltAngle: 0.07,
             duration: const Duration(milliseconds: 180),
@@ -946,6 +947,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     final label = Translations.t('adaCallInterrupt', context);
     return PressScale(
       key: const ValueKey('ada_call_interrupt_press'),
+      stableLabel: true,
       enabled:
           !MediaQuery.disableAnimationsOf(context) &&
           !MotionPrefs.shouldReduceMotion,

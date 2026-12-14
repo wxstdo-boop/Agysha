@@ -165,11 +165,17 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 350));
+      final profileTitle = tester.element(
+        find.text(ProfileService.defaultPrestigeTitle),
+      );
+      expect(TickerMode.valuesOf(profileTitle).enabled, isTrue);
       await tester.tap(find.text(ProfileService.defaultPrestigeTitle));
       await tester.pump();
       final sheetTitle = find.text('Престижный титул профиля');
       await tester.pump(const Duration(milliseconds: 120));
       final openingY = tester.getTopLeft(sheetTitle).dy;
+      expect(TickerMode.valuesOf(profileTitle).enabled, isFalse);
+      expect(TickerMode.valuesOf(tester.element(sheetTitle)).enabled, isTrue);
       await tester.pump(const Duration(milliseconds: 500));
       expect(tester.getTopLeft(sheetTitle).dy, lessThan(openingY));
 
@@ -213,6 +219,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(list, findsNothing);
       expect(ProfileService().prestigeTitle, 'Автор маршрута');
+      await tester.pump();
+      expect(
+        TickerMode.valuesOf(
+          tester.element(find.byType(ListView).first),
+        ).enabled,
+        isTrue,
+      );
       expect(tester.takeException(), isNull);
     });
   });

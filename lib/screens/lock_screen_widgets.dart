@@ -1420,50 +1420,57 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
                 );
                 matrix.rotateZ(-angle);
               }
-              return Transform(
-                transform: matrix,
-                alignment: Alignment.center,
-                transformHitTests: false,
-                child: SizedBox(
-                  width: 80,
-                  height: 80,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(26),
-                      border: Border.all(color: outline, width: 1.2),
-                      boxShadow: [
-                        // Мягкий подъём под обводкой: клавиша «стеклянная», а
-                        // не плоский квадрат. Тень статична (без blur-фильтра
-                        // на кадр) и не спорит с наклоном.
-                        BoxShadow(
-                          color: cs.shadow.withValues(
-                            alpha: isDark ? 0.22 : 0.10,
+              return SizedBox(
+                width: 80,
+                height: 80,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Transform(
+                      transform: matrix,
+                      alignment: Alignment.center,
+                      transformHitTests: false,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(26),
+                          border: Border.all(color: outline, width: 1.2),
+                          boxShadow: [
+                            // Мягкий подъём под обводкой: клавиша «стеклянная», а
+                            // не плоский квадрат. Тень статична (без blur-фильтра
+                            // на кадр) и не спорит с наклоном.
+                            BoxShadow(
+                              color: cs.shadow.withValues(
+                                alpha: isDark ? 0.22 : 0.10,
+                              ),
+                              blurRadius: 10,
+                              offset: const Offset(0, 3),
+                            ),
+                          ],
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              cs.surfaceContainerHighest.withValues(
+                                alpha: isDark ? 0.14 : 0.30,
+                              ),
+                              cs.surface.withValues(
+                                alpha: isDark ? 0.05 : 0.14,
+                              ),
+                            ],
                           ),
-                          blurRadius: 10,
-                          offset: const Offset(0, 3),
                         ),
-                      ],
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          cs.surfaceContainerHighest.withValues(
-                            alpha: isDark ? 0.14 : 0.30,
+                        child: CustomPaint(
+                          painter: _SplatHighlightPainter(
+                            t: t,
+                            spread: spread,
+                            color: pigment,
+                            seed: widget.seed,
                           ),
-                          cs.surface.withValues(alpha: isDark ? 0.05 : 0.14),
-                        ],
+                        ),
                       ),
                     ),
-                    child: CustomPaint(
-                      painter: _SplatHighlightPainter(
-                        t: t,
-                        spread: spread,
-                        color: pigment,
-                        seed: widget.seed,
-                      ),
-                      child: Center(child: widget.child),
-                    ),
-                  ),
+                    Center(child: widget.child),
+                  ],
                 ),
               );
             },
