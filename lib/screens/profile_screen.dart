@@ -1684,7 +1684,15 @@ class _ProfileScreenState extends State<ProfileScreen>
         // `setState` из тех же уведомлений. Каждое изменение (очки, трек,
         // подарок) собирало весь видимый экран ДВАЖДЫ. Теперь одна точка —
         // `setState` с микротаск-склейкой ниже.
-        body: _profileList(theme),
+        // The modal scrim already separates the profile visually. Pause
+        // its decorative tickers during the picker so it can spend frames
+        // moving the sheet, not repainting the avatar and title underneath.
+        body: ValueListenableBuilder<bool>(
+          valueListenable: _isPrestigePickerOpen,
+          child: _profileList(theme),
+          builder: (_, pickerOpen, child) =>
+              TickerMode(enabled: !pickerOpen, child: child!),
+        ),
       ),
     );
   }

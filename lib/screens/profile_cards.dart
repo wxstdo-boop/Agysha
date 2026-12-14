@@ -430,12 +430,7 @@ extension _ProfileCards on _ProfileScreenState {
         backgroundColor: Colors.transparent,
         sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
             ? AnimationStyle.noAnimation
-            : const AnimationStyle(
-                curve: Curves.easeInOutCubic,
-                duration: Duration(milliseconds: 380),
-                reverseCurve: Curves.easeInOutCubic,
-                reverseDuration: Duration(milliseconds: 320),
-              ),
+            : _sheetStyle(),
         builder: (ctx) {
           pickerRoute = ModalRoute.of<String>(ctx);
           final sheet = Container(
@@ -544,6 +539,7 @@ extension _ProfileCards on _ProfileScreenState {
                               children: [
                                 for (final t in rows[index])
                                   PressScale(
+                                    stableLabel: true,
                                     pressedScale: 0.94,
                                     child: Semantics(
                                       button: true,

@@ -10,7 +10,6 @@ import '../services/profile_service.dart';
 import '../utils/design_tokens.dart';
 import 'online_dot.dart';
 import 'press_scale.dart';
-import 'typing_text.dart';
 
 /// Заголовок шапки главного экрана: «Agysha» или короткое имя юзера.
 ///
@@ -22,12 +21,9 @@ import 'typing_text.dart';
 /// Имя в профиле можно сменить на лету: заголовок меняется плавным
 /// кросс-фейдом со сдвигом, без масштаба — глифы не расплываются.
 ///
-/// Тап по заголовку прячет имя ПО БУКВАМ: буквы гаснут справа налево и
-/// мягко уезжают влево, затем так же набирается `CLASSIFIED`. Повторный тап
-/// стирает бейдж и набирает имя обратно — тем же темпом, что и в полях
-/// ввода. Состояние живёт в prefs (`title_blurred`), поэтому переживает
-/// перезапуск. Частые тапы не смешивают надписи: пока имя не стёрто, бейдж
-/// ещё не начинает появляться.
+/// Тап плавно гасит имя и показывает `CLASSIFIED`; повторный — наоборот.
+/// На экране никогда не накладываются два текста. Состояние сохраняется
+/// в prefs (`title_blurred`) и переживает перезапуск.
 class AnimatedBlurTitle extends StatefulWidget {
   /// Тап по кружку онлайна — открыть профиль.
   final VoidCallback? onOnlineTap;
@@ -46,7 +42,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   static const double _nameEnd = 420 / 640;
 
   /// 0 — видно имя, 1 — виден бейдж `CLASSIFIED`. Одно числовое состояние:
-  /// при частых тапах буквы просто идут обратно, и два слоя никогда не
+  /// при частых тапах прозрачность просто идёт обратно, и два слоя никогда не
   /// оказываются видимыми одновременно.
   late AnimationController _controller;
   late final _TitlePhase _eraseAnimation;
@@ -104,6 +100,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       letterSpacing: -0.8,
     );
     return PressScale(
+      stableLabel: true,
       pressedScale: 0.95,
       duration: const Duration(milliseconds: 320),
       releaseDuration: const Duration(milliseconds: 440),
@@ -113,10 +110,9 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         child: _ClassifiedReveal(
           erase: _eraseAnimation,
           type: _badgeAnimation,
-          // Имя строится ОДИН раз на смену текста, а не в каждом кадре
-          // стирания/набора. `TypingText` и кружок сами слушают `_controller`
-          // внутри, поэтому тяжёлое дерево заголовка не пересобирается 60 раз
-          // в секунду.
+          // Keep the text paragraph mounted and animate only its opacity.
+          // Rasterizing and moving individual glyphs kept submitting a
+          // changing atlas every frame, including the final name frame.
           name: FittedBox(
             fit: BoxFit.scaleDown,
             child: AnimatedBuilder(
@@ -221,8 +217,8 @@ class _ReverseLetterCurve extends Curve {
   }
 }
 
-/// «Засекретка» по буквам: имя стирается справа налево, затем набирается
-/// `CLASSIFIED`; при повторном тапе — наоборот. В любой момент виден ровно
+/// «Засекретка»: имя гаснет, затем проявляется `CLASSIFIED`; при
+/// повторном тапе — наоборот. В любой момент виден не более чем
 /// один слой: пока имя не стёрто до конца, бейдж ещё не начинает появляться.
 ///
 /// Оба слоя остаются в дереве: они держат ширину шапки, иначе при уходе в
@@ -356,12 +352,10 @@ class _ClassifiedBadge extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: TypingText(
+                  child: FadeTransition(
                     key: const ValueKey('classified_badge_typing'),
-                    text: 'CLASSIFIED',
-                    style: textStyle,
-                    animation: animation,
-                    erase: false,
+                    opacity: animation,
+                    child: Text('CLASSIFIED', style: textStyle, maxLines: 1),
                   ),
                 ),
               ),
@@ -551,12 +545,10 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                   ),
                   child: KeyedSubtree(
                     key: ValueKey(widget.text),
-                    child: TypingText(
+                    child: FadeTransition(
                       key: const ValueKey('classified_name_typing'),
-                      text: widget.text,
-                      style: _effective!,
-                      animation: widget.erase,
-                      erase: true,
+                      opacity: ReverseAnimation(widget.erase),
+                      child: Text(widget.text, style: _effective!, maxLines: 1),
                     ),
                   ),
                 ),

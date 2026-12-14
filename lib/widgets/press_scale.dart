@@ -62,6 +62,10 @@ class PressScale extends StatefulWidget {
   /// Projective tilt for artwork only, never for a surface with labels.
   final bool artworkPerspective;
 
+  /// Keep the label on the same pixel grid throughout the press.
+  /// Use for labels that cannot tolerate transform sampling on Android.
+  final bool stableLabel;
+
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
   /// текстовым ячейкам (таблетка разделов): там боковой сдвиг читался как
@@ -126,6 +130,7 @@ class PressScale extends StatefulWidget {
     this.pressedOpacity = 1.0,
     this.enableTilt = true,
     this.artworkPerspective = false,
+    this.stableLabel = false,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -795,6 +800,42 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
             !MotionPrefs.shouldReduceMotion &&
             tiltFade > 0.001 &&
             currentTilt != Offset.zero;
+        if (widget.stableLabel) {
+          // Animate the light, not glyphs. Even a fractional uniform scale
+          // can resample thin strokes while the control moves.
+          final intensity = (0.055 * v + (tiltActive ? 0.075 * tiltFade : 0))
+              .clamp(0.0, 0.14);
+          final direction = currentTilt == Offset.zero
+              ? Alignment.topCenter
+              : Alignment(currentTilt.dx, currentTilt.dy);
+          return Stack(
+            fit: StackFit.passthrough,
+            children: [
+              content,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('press_scale_label_light'),
+                    decoration: BoxDecoration(
+                      borderRadius:
+                          widget.pressTintRadius ?? BorderRadius.circular(20),
+                      gradient: LinearGradient(
+                        begin: direction,
+                        end: Alignment(-direction.x, -direction.y),
+                        colors: [
+                          Theme.of(
+                            context,
+                          ).colorScheme.onSurface.withValues(alpha: intensity),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        }
         final tiltMatrix = Matrix4.identity();
         if (tiltActive) {
           // Угол зависит ТОЛЬКО от силы наклона (tiltFade), а не от прогресса

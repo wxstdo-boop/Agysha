@@ -16,7 +16,6 @@ import 'package:agysha/services/profile_service.dart';
 import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/animated_blur_title.dart';
 import 'package:agysha/widgets/inline_keyboard.dart';
-import 'package:agysha/widgets/typing_text.dart';
 import 'package:agysha/widgets/online_dot.dart';
 import 'package:agysha/widgets/profile_avatar.dart';
 import 'package:agysha/widgets/smooth_typing.dart';
@@ -154,7 +153,7 @@ void main() {
     // последней буквы, но поднят над строкой, чтобы не налезать на букву.
     final dotCenter = tester.getCenter(find.byType(OnlineDot));
     final titleCenter = tester.getCenter(
-      find.byWidgetPredicate((w) => w is TypingText && w.text == 'Agysha'),
+      find.byWidgetPredicate((w) => w is Text && w.data == 'Agysha'),
     );
     expect(
       (dotCenter.dy - titleCenter.dy).abs(),
@@ -196,11 +195,11 @@ void main() {
       await tester.pump();
 
       expect(
-        find.byWidgetPredicate((w) => w is TypingText && w.text == 'Гончар'),
+        find.byWidgetPredicate((w) => w is Text && w.data == 'Гончар'),
         findsOneWidget,
       );
       expect(
-        find.byWidgetPredicate((w) => w is TypingText && w.text == 'Agysha'),
+        find.byWidgetPredicate((w) => w is Text && w.data == 'Agysha'),
         findsNothing,
       );
       // Кружок онлайна остаётся — он висит над последней буквой имени.

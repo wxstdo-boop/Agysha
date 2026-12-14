@@ -12,7 +12,6 @@ import 'package:agysha/services/json_file.dart';
 import 'package:agysha/main.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/animated_blur_title.dart';
-import 'package:agysha/widgets/typing_text.dart';
 import 'package:agysha/widgets/music_pulse_ring.dart';
 import 'package:agysha/widgets/online_dot.dart';
 import 'package:agysha/widgets/press_scale.dart';
@@ -219,7 +218,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 900));
     final dot = tester.getCenter(find.byType(OnlineDot));
     final title = tester.getRect(
-      find.byWidgetPredicate((w) => w is TypingText && w.text == 'Агуша'),
+      find.byWidgetPredicate((w) => w is Text && w.data == 'Агуша'),
     );
     expect(
       dot.dx,

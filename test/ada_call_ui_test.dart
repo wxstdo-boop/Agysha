@@ -297,7 +297,7 @@ void main() {
     expect(button.hitTestable(), findsNothing);
   });
 
-  testWidgets('кнопка перебивания наклоняется и мягко возвращается', (
+  testWidgets('кнопка перебивания меняет блик, но не двигает надпись', (
     tester,
   ) async {
     final state = ValueNotifier(
@@ -332,34 +332,38 @@ void main() {
         isNot(contains('Перебить Аду')),
       ),
     );
-    final tactile = find.byKey(const ValueKey('ada_call_interrupt_press'));
-    final transform = find.descendant(
-      of: tactile,
-      matching: find.byKey(const ValueKey('press_scale_transform')),
+    final feedback = find.descendant(
+      of: find.byKey(const ValueKey('ada_call_interrupt_press')),
+      matching: find.byKey(const ValueKey('press_scale_label_light')),
     );
-    expect(tester.widget<Transform>(transform).transform.entry(0, 0), 1.0);
+    final label = find.text('Перебить Аду');
+    Matrix4 position() => tester.renderObject(label).getTransformTo(null);
+    double intensity() {
+      final box =
+          tester.widget<DecoratedBox>(feedback).decoration as BoxDecoration;
+      return (box.gradient! as LinearGradient).colors.first.a;
+    }
+
+    final before = position();
+    expect(intensity(), 0);
     final gesture = await tester.startGesture(
       tester.getCenter(button) + const Offset(12, -6),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 160));
-    final pressed = tester.widget<Transform>(transform).transform;
-    expect(pressed.entry(0, 0), lessThan(0.98));
-    expect(pressed.entry(0, 2).abs(), greaterThan(0.005));
-    expect(pressed.entry(3, 2), 0);
+    final pressed = intensity();
+    expect(pressed, greaterThan(0.04));
+    expect(position().storage, orderedEquals(before.storage));
     expect(interruptions, 0);
 
     await gesture.up();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 110));
     expect(interruptions, 1);
-    final rebounding = tester.widget<Transform>(transform).transform;
-    expect(rebounding.entry(0, 0), greaterThan(pressed.entry(0, 0)));
-    expect(rebounding.entry(0, 0), lessThan(1.0));
+    expect(intensity(), inExclusiveRange(0, pressed));
+    expect(position().storage, orderedEquals(before.storage));
     await tester.pump(const Duration(milliseconds: 280));
-    final settled = tester.widget<Transform>(transform).transform;
-    expect(settled.entry(0, 0), 1.0);
-    expect(settled.entry(3, 2), 0.0);
+    expect(intensity(), 0);
   });
 
   testWidgets('звонок показывает статус, но не выводит карточки реплик', (

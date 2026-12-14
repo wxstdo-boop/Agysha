@@ -132,6 +132,25 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: LockScreen(isSetting: true)),
     );
+    final third = find.byKey(const ValueKey('pin_digit_3'));
+    final label = find.descendant(of: third, matching: find.text('3'));
+    final plate = find.descendant(of: third, matching: find.byType(Transform));
+    final initial = tester.renderObject(label).getTransformTo(null);
+    final finger = await tester.startGesture(
+      tester.getCenter(third) + const Offset(23, 16),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(
+      tester.widgetList<Transform>(plate).any((w) => !w.transform.isIdentity()),
+      isTrue,
+    );
+    expect(
+      tester.renderObject(label).getTransformTo(null).storage,
+      orderedEquals(initial.storage),
+    );
+    await finger.cancel();
+    await tester.pump(const Duration(milliseconds: 420));
     final key = find.byKey(const ValueKey('pin_digit_2'));
     final rect = tester.getRect(key);
     // Outer corner is inside the 80dp tile, but outside its 26dp rounding.
