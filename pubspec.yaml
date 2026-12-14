@@ -41,7 +41,7 @@ dependencies:
   crypto: ^3.0.8
   flutter_secure_storage: ^11.2.0
   shared_preferences: ^2.5.0
-  uuid: ^4.5.1
+  uuid: ^4.7.0
   audioplayers: ^6.1.0
   # Подписка на аудиоустройства для «Шумоподавления»: по ней видно, вставили
   # наушники или вынули. Пакет и так приезжал транзитивно (just_audio), здесь
