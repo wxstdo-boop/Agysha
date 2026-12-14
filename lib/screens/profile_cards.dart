@@ -361,10 +361,14 @@ extension _ProfileCards on _ProfileScreenState {
                             ),
                           ),
                           const SizedBox(width: 4),
-                          AnimatedRotation(
-                            turns: _isPrestigePickerOpen ? 0.5 : 0.0,
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutCubic,
+                          ValueListenableBuilder<bool>(
+                            valueListenable: _isPrestigePickerOpen,
+                            builder: (_, open, child) => AnimatedRotation(
+                              turns: open ? 0.5 : 0.0,
+                              duration: const Duration(milliseconds: 260),
+                              curve: Curves.easeInOutCubic,
+                              child: child,
+                            ),
                             child: Icon(
                               Icons.keyboard_arrow_down_rounded,
                               size: 16,
@@ -387,45 +391,54 @@ extension _ProfileCards on _ProfileScreenState {
   }
 
   static const List<String> _prestigeTitles = [
-    'Cyberpunk 2077 Legend',
-    'Night City Legend',
+    ProfileService.defaultPrestigeTitle,
     'Самурай сна',
-    'Повелитель времени',
-    'Кибер-ранняя пташка',
-    'Неоновый призрак',
     'Мастер дзена',
     'Хранитель рассвета',
     'Нулевой протокол',
-    'Тень мегаполиса',
-    'Режим «Фантом»',
     'Вне эфира',
-    'Архивариус ночи',
-    'Неоновый след',
-    'Пульс под бетоном',
-    'Смотритель границы',
-    'Тихий сигнал',
-    'Последний маяк',
-    'Код «Полночь»',
     'За чёрным стеклом',
+    'Хранитель времени',
+    'Архивариус снов',
+    'Куратор артефактов',
+    'Собиратель созвездий',
+    'Дежурный по ночи',
+    'Настройщик частот',
+    'Командир фокуса',
+    'Навигатор привычек',
+    'Ночной селектор',
+    'Проверка реальности',
+    'Смотритель границы',
+    'Последний маяк',
+    'Автор маршрута',
   ];
 
   Future<void> _showPrestigeTitlePicker() async {
-    if (_isPrestigePickerOpen) return;
+    if (_isPrestigePickerOpen.value) return;
     unawaited(Haptics.select());
     FocusManager.instance.primaryFocus?.unfocus();
-    refreshUi(() => _isPrestigePickerOpen = true);
+    _isPrestigePickerOpen.value = true;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final selected = _service.prestigeTitle;
+    TransitionRoute<String>? pickerRoute;
     try {
       final picked = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        sheetAnimationStyle: _sheetStyle(),
+        sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+            ? AnimationStyle.noAnimation
+            : const AnimationStyle(
+                curve: Curves.easeInOutCubic,
+                duration: Duration(milliseconds: 380),
+                reverseCurve: Curves.easeInOutCubic,
+                reverseDuration: Duration(milliseconds: 320),
+              ),
         builder: (ctx) {
-          return Container(
+          pickerRoute = ModalRoute.of<String>(ctx);
+          final sheet = Container(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(ctx).height * 0.62,
             ),
@@ -599,13 +612,17 @@ extension _ProfileCards on _ProfileScreenState {
               ),
             ),
           );
+          return RepaintBoundary(child: sheet);
         },
       );
+      // The pop result arrives while the sheet is still sliding out. Do not
+      // start the profile title animation or rebuild the screen in that frame.
+      await pickerRoute?.completed;
       if (!mounted || picked == null || picked == selected) return;
       await _service.setPrestigeTitle(picked);
     } finally {
       if (mounted) {
-        refreshUi(() => _isPrestigePickerOpen = false);
+        _isPrestigePickerOpen.value = false;
         FocusManager.instance.primaryFocus?.unfocus();
       }
     }

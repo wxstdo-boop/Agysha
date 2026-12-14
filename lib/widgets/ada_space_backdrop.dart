@@ -451,6 +451,7 @@ class AdaCallBlackHole extends StatelessWidget {
                 height: target,
                 child: PressScale(
                   key: const ValueKey('ada_call_black_hole_press'),
+                  artworkPerspective: true,
                   enabled:
                       !MediaQuery.disableAnimationsOf(context) &&
                       !MotionPrefs.shouldReduceMotion,

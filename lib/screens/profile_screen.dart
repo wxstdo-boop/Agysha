@@ -141,7 +141,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   final Set<String> _newTrackIds = {};
   bool _isSearchingHardtekk = false;
 
-  bool _isPrestigePickerOpen = false;
+  final _isPrestigePickerOpen = ValueNotifier(false);
 
   /// Едет ли полоса артефактов: пока да, карточки не наклоняются.
 
@@ -236,6 +236,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     _nameCtrl.dispose();
     _hintCtrl.dispose();
     _scrollCtrl.dispose();
+    _isPrestigePickerOpen.dispose();
     super.dispose();
   }
 
@@ -455,6 +456,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       if (!mounted) return;
       final added = await _service.addTrack(
         path: newPath,
+        sourceFilename: picked.name.trim().isEmpty ? srcPath : picked.name,
         fingerprint: fingerprint,
       );
       if (!mounted) return;
@@ -531,6 +533,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           : 'phonk_web_${online.identifier}';
       List<int> finalAudioBytes = online?.bytes ?? const [];
       String fingerprint = online?.fingerprint ?? '';
+      String? generatedTitle;
       if (online == null) {
         if (!mounted) return;
         _PhonkItem? catalogCandidate;
@@ -540,6 +543,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           if (!existingFingerprints.contains(itemFp) &&
               !_service.hasTrackWithFingerprint(itemFp)) {
             catalogCandidate = item;
+            generatedTitle = item.title;
             finalAudioBytes = itemWav;
             fingerprint = itemFp;
             break;
@@ -547,6 +551,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         }
         if (catalogCandidate == null) {
           final uniqueCounter = _service.tracks.length + 1;
+          generatedTitle = 'Phonk Session $uniqueCounter';
           final mode = uniqueCounter % 4;
           final double chosenBpm = [156.0, 142.0, 148.0, 158.0][mode];
           final altSeed =
@@ -583,6 +588,8 @@ class _ProfileScreenState extends State<ProfileScreen>
 
       final added = await _service.addTrack(
         path: filePath,
+        sourceFilename: online?.filename,
+        generatedTitle: generatedTitle,
         fingerprint: fingerprint,
       );
       if (!added) {

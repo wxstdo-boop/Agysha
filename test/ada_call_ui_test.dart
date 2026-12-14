@@ -345,7 +345,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 160));
     final pressed = tester.widget<Transform>(transform).transform;
     expect(pressed.entry(0, 0), lessThan(0.98));
-    expect(pressed.entry(3, 2).abs(), greaterThan(0.0001));
+    expect(pressed.entry(0, 2).abs(), greaterThan(0.005));
+    expect(pressed.entry(3, 2), 0);
     expect(interruptions, 0);
 
     await gesture.up();

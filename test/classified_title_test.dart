@@ -105,6 +105,27 @@ void main() {
     expect(progressOf(tester, 'CLASSIFIED'), 0.0);
   });
 
+  testWidgets('возвращающееся имя замедляется перед последним кадром', (
+    tester,
+  ) async {
+    await pumpTitle(tester);
+    final title = find.byType(AnimatedBlurTitle);
+    await tester.tap(title);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+
+    await tester.tap(title);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final earlier = progressOf(tester, 'Agysha');
+    await tester.pump(const Duration(milliseconds: 20));
+    final later = progressOf(tester, 'Agysha');
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(progressOf(tester, 'Agysha'), 0.0);
+    expect(later, greaterThan(0.0));
+    expect(later, lessThan((earlier - later) * 0.75));
+  });
+
   testWidgets('частые тапы не смешивают имя и CLASSIFIED', (tester) async {
     await pumpTitle(tester);
     // Шесть тапов подряд в разных фазах: смена цели на лету не должна

@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,7 +46,7 @@ void main() {
   group('Profile Gifts, Audio Spectrum & Zen Clicker', () {
     test('ProfileService manages prestigeTitle and zenKarma', () async {
       final service = ProfileService();
-      expect(service.prestigeTitle, 'Cyberpunk 2077 Legend');
+      expect(service.prestigeTitle, ProfileService.defaultPrestigeTitle);
       expect(service.zenKarma, 0);
 
       await service.incrementZenKarma(5);
@@ -53,6 +54,14 @@ void main() {
 
       await service.setPrestigeTitle('Night City Legend');
       expect(service.prestigeTitle, 'Night City Legend');
+    });
+
+    test('existing titles removed from the picker remain saved', () async {
+      final service = ProfileService();
+      const legacy = 'Cyberpunk 2077 Legend';
+      await service.setPrestigeTitle(legacy);
+      await service.load();
+      expect(service.prestigeTitle, legacy);
     });
 
     test(
@@ -134,7 +143,7 @@ void main() {
 
         expect(find.byType(AudioSpectrumRing), findsOneWidget);
         expect(find.textContaining('Дзен:'), findsNothing);
-        expect(find.text('Cyberpunk 2077 Legend'), findsOneWidget);
+        expect(find.text(ProfileService.defaultPrestigeTitle), findsOneWidget);
         expect(find.text('Коллекция артефактов'), findsOneWidget);
         expect(find.byType(GiftCard3D), findsWidgets);
         expect(tester.takeException(), isNull);
@@ -156,22 +165,27 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 350));
-      await tester.tap(find.text('Cyberpunk 2077 Legend'));
+      await tester.tap(find.text(ProfileService.defaultPrestigeTitle));
       await tester.pump();
+      final sheetTitle = find.text('Престижный титул профиля');
+      await tester.pump(const Duration(milliseconds: 120));
+      final openingY = tester.getTopLeft(sheetTitle).dy;
       await tester.pump(const Duration(milliseconds: 500));
+      expect(tester.getTopLeft(sheetTitle).dy, lessThan(openingY));
 
       final list = find.byKey(const ValueKey('profile_prestige_list'));
       final scroll = find.descendant(
         of: list,
         matching: find.byType(Scrollable),
       );
-      final title = find.text('За чёрным стеклом');
+      final title = find.text('Автор маршрута');
       expect(list, findsOneWidget);
+      expect(find.text('Cyberpunk 2077 Legend'), findsNothing);
       final firstChip = find
           .ancestor(
             of: find.descendant(
               of: list,
-              matching: find.text('Cyberpunk 2077 Legend'),
+              matching: find.text(ProfileService.defaultPrestigeTitle),
             ),
             matching: find.byType(AnimatedContainer),
           )
@@ -189,9 +203,16 @@ void main() {
       await tester.scrollUntilVisible(title, 175, scrollable: scroll);
       await tester.tap(title);
       await tester.pump();
+      final closingY = tester.getTopLeft(sheetTitle).dy;
+      await tester.pump(const Duration(milliseconds: 130));
+      expect(tester.getTopLeft(sheetTitle).dy, greaterThan(closingY));
+      expect(
+        ProfileService().prestigeTitle,
+        ProfileService.defaultPrestigeTitle,
+      );
       await tester.pump(const Duration(milliseconds: 500));
       expect(list, findsNothing);
-      expect(ProfileService().prestigeTitle, 'За чёрным стеклом');
+      expect(ProfileService().prestigeTitle, 'Автор маршрута');
       expect(tester.takeException(), isNull);
     });
   });

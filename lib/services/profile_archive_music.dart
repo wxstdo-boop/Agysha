@@ -4,12 +4,11 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 import 'phonk_filter.dart';
-import 'profile_music_titles.dart';
 
 typedef ArchiveTrack = ({
   Uint8List bytes,
   String identifier,
-  String? title,
+  String filename,
   String fingerprint,
 });
 
@@ -110,9 +109,8 @@ Future<ArchiveTrack?> findArchiveProfileTrack(
                 (looksLikePhonk('${a['name']}') ? 1 : 0);
             return kind != 0
                 ? kind
-                : _seconds(
-                    '${b['length']}',
-                  ).compareTo(_seconds('${a['length']}'));
+                : _seconds('${b['length']}')
+                      .compareTo(_seconds('${a['length']}'));
           });
       if (paths.isEmpty || paths.length > 3) continue;
       for (final file in paths) {
@@ -129,17 +127,7 @@ Future<ArchiveTrack?> findArchiveProfileTrack(
         if (bytes == null) continue;
         final fp = await fingerprint(bytes);
         if (containsFingerprint(fp)) continue;
-        return (
-          bytes: bytes,
-          identifier: id,
-          title:
-              profileSourceTrackTitle(file['title']?.toString()) ??
-              (paths.length == 1
-                  ? profileSourceTrackTitle(candidate['title']?.toString())
-                  : null) ??
-              profileSourceTrackTitle(name.split('/').last),
-          fingerprint: fp,
-        );
+        return (bytes: bytes, identifier: id, filename: name, fingerprint: fp);
       }
     }
   }

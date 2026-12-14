@@ -209,8 +209,16 @@ class _ReverseLetterCurve extends Curve {
       : _nameEnd + (value - (1 - _nameEnd)) * (1 - _nameEnd) / _nameEnd;
 
   @override
-  double transformInternal(double t) =>
-      1 - _position(timeline(start) * (1 - t)) / start;
+  double transformInternal(double t) {
+    final remaining = timeline(start) * (1 - t);
+    final phaseStart = math.min(60 / 640, timeline(start) * .4);
+    if (remaining >= phaseStart) return 1 - _position(remaining) / start;
+    final u = 1 - remaining / phaseStart;
+    // Keep unit velocity as we enter the short settling phase, then settle to
+    // zero at the visible endpoint instead of stopping a linear ramp.
+    final eased = u + u * u * (1 - u);
+    return 1 - _position(phaseStart * (1 - eased)) / start;
+  }
 }
 
 /// «Засекретка» по буквам: имя стирается справа налево, затем набирается
@@ -234,20 +242,79 @@ class _ClassifiedReveal extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     alignment: Alignment.centerLeft,
     children: [
-      AnimatedBuilder(
+      _TitleGate(
         animation: erase,
+        below: false,
+        builder: (closed, child) =>
+            ExcludeSemantics(excluding: closed, child: child),
         child: name,
-        builder: (_, child) =>
-            ExcludeSemantics(excluding: erase.value > 0.5, child: child),
       ),
-      AnimatedBuilder(
+      _TitleGate(
         animation: type,
+        below: true,
+        builder: (closed, child) =>
+            ExcludeSemantics(excluding: closed, child: child),
         child: IgnorePointer(child: _ClassifiedBadge(animation: type)),
-        builder: (_, child) =>
-            ExcludeSemantics(excluding: type.value < 0.5, child: child),
       ),
     ],
   );
+}
+
+/// Semantics and hit-test state changes at one threshold; the visual
+/// animation continues in paint without rebuilding wrappers on every tick.
+class _TitleGate extends StatefulWidget {
+  const _TitleGate({
+    required this.animation,
+    required this.below,
+    required this.builder,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final bool below;
+  final Widget Function(bool, Widget) builder;
+  final Widget child;
+
+  @override
+  State<_TitleGate> createState() => _TitleGateState();
+}
+
+class _TitleGateState extends State<_TitleGate> {
+  late bool _closed;
+
+  bool _readGate() =>
+      widget.below ? widget.animation.value < .5 : widget.animation.value > .5;
+
+  void _updateGate() {
+    final value = _readGate();
+    if (value != _closed) setState(() => _closed = value);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _closed = _readGate();
+    widget.animation.addListener(_updateGate);
+  }
+
+  @override
+  void didUpdateWidget(covariant _TitleGate oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      oldWidget.animation.removeListener(_updateGate);
+      widget.animation.addListener(_updateGate);
+    }
+    _closed = _readGate();
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeListener(_updateGate);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_closed, widget.child);
 }
 
 /// Полупрозрачный бейдж «CLASSIFIED»: без свечения, сканлайнов и цветных
@@ -513,16 +580,15 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                 Positioned(
                   left: metrics.dotCx - metrics.tapHalf,
                   top: metrics.dotCy - metrics.tapHalf + metrics.padTop,
-                  child: AnimatedBuilder(
+                  child: _TitleGate(
                     animation: widget.erase,
+                    below: false,
                     child: FadeTransition(
                       opacity: ReverseAnimation(widget.erase),
                       child: OnlineDot(onTap: widget.onDotTap),
                     ),
-                    builder: (_, child) => IgnorePointer(
-                      ignoring: widget.erase.value > 0.5,
-                      child: child,
-                    ),
+                    builder: (closed, child) =>
+                        IgnorePointer(ignoring: closed, child: child),
                   ),
                 ),
             ],

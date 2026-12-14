@@ -15,7 +15,7 @@ import 'press_scale.dart';
 /// Интерактивная 3D-карточка коллекционного NFT-артефакта в стиле Cyberpunk / Telegram Gifts.
 ///
 /// Особенности:
-/// - Тактильный 3D-тилт по матрице перспективной глубины
+/// - Тактильный 3D-наклон со стабильным масштабом подписей
 /// - Кроваво-голографический перелив (specular blood-holo foil shine)
 /// - Четкое разделение серийного номера и кровавой звездочки талисмана (без наездов)
 /// - Плавное открытие детального окна с отдачей кнопок при нажатии
@@ -429,23 +429,10 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
               final tiltX = -currentTilt.dy * 0.30;
               final tiltY = currentTilt.dx * 0.30;
 
-              // Перспектива стоит постоянно. При нулевом наклоне такая
-              // матрица рисует ровно те же пиксели, что и единичная, но
-              // переключения «плоско ↔ перспектива» на старте нажатия
-              // больше нет — фон карточки не прыгает.
-              final transform = Matrix4.identity()
-                ..setEntry(3, 2, 0.0012)
-                ..rotateX(tiltX)
-                ..rotateY(tiltY);
-
-              // Transform держим всегда, даже с единичной матрицей: раньше
-              // при возврате карточка меняла поддерево (Transform → child),
-              // и перелив пересоздавался — отсюда мигание фона.
-              //
-              // Растрового кэша ВНУТРИ поворота нет: с ним матрица каждый
-              // кадр сэмплировала готовую текстуру, и под наклоном шрифт
-              // покрывался полосами. Карточку от соседей защищает граница
-              // в [PressScale] — она снаружи Transform.
+              // Keep the transform mounted through release. Use the same
+              // affine projection for titles and serials as other cards.
+              final transform = Matrix4.identity();
+              applyLabelSafeTilt(transform, tiltX, tiltY);
               return Transform(
                 key: const ValueKey('gift_tilt_transform'),
                 transform: transform,
@@ -1965,12 +1952,11 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
               : _index.toDouble();
           final t = (page - i).clamp(-1.0, 1.0);
           final depth = 1 - t.abs() * 0.10;
-          final transform = Matrix4.identity()
-            ..setEntry(3, 2, 0.0014)
-            // 40°, а не 58°: на большом угле верх страницы уходил под
-            // полоску-ручку и обрезался о фон окна.
-            ..rotateY(t * (math.pi / 4.5))
-            ..scaleByDouble(depth, depth, 1, 1);
+          final transform = Matrix4.identity();
+          // Keep the cube turn and depth cue without squeezing type at the
+          // hinge more than it is at the far edge.
+          applyLabelSafeTilt(transform, 0, t * (math.pi / 4.5));
+          transform.scaleByDouble(depth, depth, 1, 1);
           return Transform(
             alignment: t < 0 ? Alignment.centerRight : Alignment.centerLeft,
             transform: transform,

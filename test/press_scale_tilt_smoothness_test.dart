@@ -137,7 +137,9 @@ void main() {
       // Свой State на каждый замер: иначе второй замер попадает под
       // repeatGuard первого (он считает реальный DateTime) и наклон
       // вообще не включается — сравнение выходило с нулём.
-      await tester.pumpWidget(host(KeyedSubtree(key: UniqueKey(), child: child)));
+      await tester.pumpWidget(
+        host(KeyedSubtree(key: UniqueKey(), child: child)),
+      );
       await tester.pump();
       final rect = tester.getRect(find.byType(PressScale));
       final gesture = await tester.startGesture(
@@ -185,9 +187,7 @@ void main() {
     ];
   }
 
-  testWidgets('наклон разворачивает карточку в объёме (перспектива)', (
-    tester,
-  ) async {
+  testWidgets('наклон работает, но не коробит текст на краях', (tester) async {
     await tester.pumpWidget(host(card()));
     await tester.pump();
     final rect = tester.getRect(find.byType(PressScale));
@@ -201,7 +201,8 @@ void main() {
     final m = tester
         .widget<Transform>(find.byKey(const ValueKey('press_scale_transform')))
         .transform;
-    expect(m.entry(3, 2), isNot(0), reason: 'в матрице нет перспективы');
+    expect(tiltOf(tester), greaterThan(0.05));
+    expect([m.entry(3, 0), m.entry(3, 1), m.entry(3, 2)], [0, 0, 0]);
 
     final hx = rect.width / 2, hy = rect.height / 2;
     final topL = project(m, -hx, -hy), topR = project(m, hx, -hy);
@@ -213,13 +214,13 @@ void main() {
 
     expect(
       botW,
-      greaterThan(topW * 1.02),
-      reason: 'нижний (под пальцем) край должен быть крупнее верхнего',
+      closeTo(topW, 1e-8),
+      reason: 'масштаб штрихов не зависит от вертикального положения',
     );
     expect(
       rightH,
-      greaterThan(leftH * 1.02),
-      reason: 'правый (под пальцем) край должен быть крупнее левого',
+      closeTo(leftH, 1e-8),
+      reason: 'масштаб штрихов не зависит от горизонтального положения',
     );
 
     await gesture.up();
