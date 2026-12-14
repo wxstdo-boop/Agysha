@@ -16,8 +16,12 @@ void main() {
     expect(src.contains('maxTiltAngle: 0.18'), isTrue);
     expect(src.contains('enableTilt: true'), isTrue);
     // Раунд «желейного» ПИНа усилил амплитуду (было 0.21/0.44).
-    expect(src.contains('rotateX(-aim.dy * 0.24 * tilt)'), isTrue);
-    expect(src.contains('rotateY(aim.dx * 0.50 * tilt)'), isTrue);
+    final pinTilt = RegExp(
+      r'applyLabelSafeTilt\(\s*matrix,\s*-aim\.dy \* 0\.24 \* tilt,\s*'
+      r'aim\.dx \* 0\.50 \* tilt,\s*\)',
+    );
+    expect(src, matches(pinTilt));
+    expect(src, isNot(contains('matrix.setEntry(3, 2,')));
     // Наклон сглаживается ОДНИМ фильтром на событие касания: двойное
     // сглаживание (ещё и в билдере) заставляло клавишу отставать и ползти
     // ступеньками — владелец видел дёрганье.

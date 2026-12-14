@@ -64,23 +64,32 @@ void main() {
   });
 
   group('3D-наклон без мыла', () {
-    Future<Matrix4> matrixWhilePressed(WidgetTester tester, Size size) async {
+    Future<Matrix4> matrixWhilePressed(
+      WidgetTester tester,
+      Size size, {
+      required bool artwork,
+    }) async {
       await tester.pumpWidget(
         wrap(
           Center(
             child: PressScale(
               enableTilt: true,
+              artworkPerspective: artwork,
               maxTiltAngle: 0.35,
               child: SizedBox.fromSize(
                 size: size,
-                child: const ColoredBox(color: Color(0xFF2266CC)),
+                child: artwork
+                    ? const ColoredBox(color: Color(0xFF2266CC))
+                    : const Center(child: Text('Проверка текста')),
               ),
             ),
           ),
         ),
       );
       final center = tester.getCenter(find.byType(PressScale));
-      final gesture = await tester.startGesture(center + const Offset(6, 6));
+      final gesture = await tester.startGesture(
+        center + Offset(size.width * 0.20, size.height * 0.18),
+      );
       for (var i = 0; i < 8; i++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
@@ -98,30 +107,28 @@ void main() {
       return matrix;
     }
 
-    testWidgets('наклон объёмный: перспектива мягкая, без «мыла»', (
+    testWidgets('у рисунка мягкая перспектива, у текста ровный масштаб', (
       tester,
     ) async {
-      {
-        final matrix = await matrixWhilePressed(tester, const Size(300, 200));
-        // Без перспективы поворот — это сжатие по одной стороне, и наклон
-        // читался плоским («не ощущается»). Перспектива нужна, но мелкая:
-        // край крупнеет на проценты, а не в разы, иначе Impeller мылит
-        // глифы под наклоном.
-        expect(
-          matrix.storage[11],
-          greaterThan(0.0),
-          reason: 'без перспективы наклон выглядит плоским сжатием',
-        );
-        expect(
-          matrix.storage[11],
-          lessThan(0.004),
-          reason: 'слишком глубокая перспектива — текст «плывёт»',
-        );
-        final tilt = matrix.entry(1, 2).abs() > matrix.entry(0, 2).abs()
-            ? matrix.entry(1, 2).abs()
-            : matrix.entry(0, 2).abs();
-        expect(tilt, greaterThan(0.03), reason: 'наклон должен читаться');
-      }
+      const size = Size(300, 200);
+      final artwork = await matrixWhilePressed(tester, size, artwork: true);
+      expect(artwork.entry(3, 2), inExclusiveRange(0, 0.004));
+
+      final label = await matrixWhilePressed(tester, size, artwork: false);
+      expect(
+        [label.entry(3, 0), label.entry(3, 1), label.entry(3, 2)],
+        [0, 0, 0],
+      );
+      // Tilt and press are both present, not disabled to fix the text.
+      expect([
+        label.entry(1, 2).abs(),
+        label.entry(0, 2).abs(),
+      ], anyElement(greaterThan(0.03)));
+      expect(label.entry(0, 0), lessThan(0.99));
+      expect([
+        label.entry(0, 1).abs(),
+        label.entry(1, 0).abs(),
+      ], anyElement(greaterThan(0.003)));
     });
   });
 
