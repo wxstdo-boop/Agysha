@@ -74,6 +74,8 @@ void main() {
           Center(
             child: PressScale(
               enableTilt: true,
+              // Each projection is a fresh control, not a rapid repeat tap.
+              key: ValueKey(artwork),
               artworkPerspective: artwork,
               maxTiltAngle: 0.35,
               child: SizedBox.fromSize(
