@@ -8,9 +8,22 @@ import '../utils/motion_prefs.dart';
 import '../utils/spring_math.dart';
 import 'swipe_to_delete.dart' show SwipeToDeleteScope;
 
+/// Tilt a flat UI surface without giving its glyphs a different scale or
+/// sampling footprint at each position. The rotation still foreshortens the
+/// plane, and a small directional shear preserves the tactile cue even on
+/// nearly flat angles. The matrix's last row stays affine.
+void applyLabelSafeTilt(Matrix4 matrix, double pitch, double yaw) {
+  matrix
+    ..rotateX(pitch)
+    ..rotateY(yaw);
+  matrix
+    ..setEntry(0, 1, matrix.entry(0, 1) + 0.14 * math.sin(yaw))
+    ..setEntry(1, 0, matrix.entry(1, 0) - 0.14 * math.sin(pitch));
+}
+
 /// Плавная отдача «вдавливания» и тактильного 3D-наклона для карточек и кнопок:
 /// при зажатии элемент мягко уменьшается до [pressedScale] и элегантно наклоняется
-/// в сторону пальца по матрице трехмерной перспективы, а при отпускании так же
+/// в сторону пальца, а при отпускании так же
 /// плавно пружинит в исходное состояние.
 ///
 /// Обёртка не перехватывает тапы: она только слушает нажатие/движение/отпускание
@@ -45,6 +58,9 @@ class PressScale extends StatefulWidget {
 
   /// Включён ли тактильный 3D-наклон карточки по направлению касания.
   final bool enableTilt;
+
+  /// Projective tilt for artwork only, never for a surface with labels.
+  final bool artworkPerspective;
 
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
@@ -109,6 +125,7 @@ class PressScale extends StatefulWidget {
     this.enabled = true,
     this.pressedOpacity = 1.0,
     this.enableTilt = true,
+    this.artworkPerspective = false,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -253,11 +270,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     return sign * damped;
   }
 
-  /// Наклон с ОЧЕНЬ мягкой projective-перспективой (см. [_perspectiveEntry]).
-  /// Без неё `rotateX/rotateY` — просто сжатие по одной стороне: карточка
-  /// «плющилась», и наклон читался как кривой рендер, а не как объём. Глубина
-  /// взята маленькой (край крупнеет на ~6% в полном наклоне), чтобы глифы
-  /// не «плыли» при растеризации под перспективой.
   @override
   void initState() {
     super.initState();
@@ -386,8 +398,10 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // хватает, чтобы фон «выезжал» за плашку и текст по краям «поплыл».
     // Одна и та же доля на любой размер: карточка и квадрат 80 px
     // разворачиваются одинаково, без раздувания угла у мелких.
-    final maxSide = math.max(size.width, size.height);
-    _perspectiveEntry = (0.35 / maxSide).clamp(0.0006, 0.0035);
+    if (widget.artworkPerspective) {
+      final maxSide = math.max(size.width, size.height);
+      _perspectiveEntry = (0.35 / maxSide).clamp(0.0006, 0.0035);
+    }
     final floorTilt = _minTilt;
     final rawNx = (pos.dx / size.width - 0.5) * 2.0;
     final rawNy = (pos.dy / size.height - 0.5) * 2.0;
@@ -788,12 +802,14 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           final angle = widget.maxTiltAngle * _globalTilt * tiltFade;
           final tiltX = -currentTilt.dy * angle;
           final tiltY = widget.tiltDepthOnly ? 0.0 : currentTilt.dx * angle;
-          // Перспектива (строка 3 матрицы): дальний от пальца край уходит
-          // вглубь, ближний — на зрителя. Именно она превращает «сжатие»
-          // в настоящий разворот в объёме.
-          tiltMatrix.setEntry(3, 2, _perspectiveEntry);
-          tiltMatrix.rotateX(tiltX);
-          tiltMatrix.rotateY(tiltY);
+          if (widget.artworkPerspective) {
+            tiltMatrix
+              ..setEntry(3, 2, _perspectiveEntry)
+              ..rotateX(tiltX)
+              ..rotateY(tiltY);
+          } else {
+            applyLabelSafeTilt(tiltMatrix, tiltX, tiltY);
+          }
         }
 
         // Один Transform на всё: вдавливание и наклон в одной матрице.

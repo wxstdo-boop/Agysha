@@ -697,6 +697,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         child: Center(
           child: PressScale(
             key: const ValueKey('ada_call_avatar_press'),
+            artworkPerspective: true,
             enabled:
                 !MediaQuery.disableAnimationsOf(context) &&
                 !MotionPrefs.shouldReduceMotion,

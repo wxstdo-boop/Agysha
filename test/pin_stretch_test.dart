@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Клавиши ПИН должны «мыльно» тянуться за пальцем, как на Realme.
 /// Раньше растяжение умножалось на медленный наклон (tilt): за время тапа
@@ -39,9 +41,18 @@ void main() {
     );
   });
 
-  test('наклон клавиши заметен и мягок', () {
-    expect(src.contains('matrix.rotateX(-aim.dy * 0.24 * tilt)'), isTrue);
-    expect(src.contains('matrix.rotateY(aim.dx * 0.50 * tilt)'), isTrue);
+  test('наклон клавиши читается и не растягивает цифру по краям', () {
+    final matrix = Matrix4.identity();
+    applyLabelSafeTilt(matrix, -0.24, 0.50);
+    expect(matrix.entry(1, 2).abs(), greaterThan(0.20));
+    expect(matrix.entry(0, 2).abs(), greaterThan(0.40));
+    // The effect has bounded directional shear, not only compression.
+    expect(matrix.entry(0, 1).abs(), inExclusiveRange(0.04, 0.09));
+    expect(matrix.entry(1, 0).abs(), inExclusiveRange(0.04, 0.2));
+    expect(
+      [matrix.entry(3, 0), matrix.entry(3, 1), matrix.entry(3, 2)],
+      [0, 0, 0],
+    );
   });
 
   test('в центре клавиши остаётся лёгкая отдача', () {

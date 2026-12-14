@@ -8,22 +8,28 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
-  test('generated names stay distinct through the 499-track limit', () {
+  test('filename stems preserve literal names without audio extensions', () {
+    expect(profileMusicFileStem('set/Dark #1.mp3'), 'Dark #1');
+    expect(profileMusicFileStem(r'C:\Songs\Ночь.v2.FLAC'), 'Ночь.v2');
+    expect(profileMusicFileStem('Track 01.mp3'), 'Track 01');
+    expect(profileMusicFileStem('.ogg'), isNull);
+  });
+
+  test('track decorations stay distinct through the 499-track limit', () {
     final used = <String>{};
     for (var n = 0; n < 499; n++) {
-      final title = freshProfileTrackTitle(used, seed: 'same file hash');
-      expect(title, matches(RegExp(r'^[A-Za-z ]+$')));
-      expect(used.add(title.toLowerCase()), isTrue);
-    }
-    expect(profileSourceTrackTitle('The Last Circuit.mp3'), 'The Last Circuit');
-    expect(profileSourceTrackTitle('Ночной город.mp3'), 'Ночной город');
-    for (final name in ['record_2024_05_11.wav', 'Track 01.mp3', 'audio.m4a']) {
-      expect(profileSourceTrackTitle(name), isNull);
+      final title = profileMusicTitleWithEmoji(
+        'Same File',
+        used,
+        seed: 'same file hash',
+      );
+      expect(title, startsWith('Same File  '));
+      expect(used.add(title), isTrue);
     }
   });
 
   test(
-    'search recovers, rejects fake audio and duplicates, keeps title',
+    'search recovers, rejects fake audio and duplicates, keeps source filename',
     () async {
       http.Response payload(Object value) => http.Response(
         jsonEncode(value),
@@ -82,7 +88,7 @@ void main() {
         containsFingerprint: (fp) => fp == '1',
       );
       expect(match?.identifier, 'matched');
-      expect(match?.title, 'Chase the Skyline');
+      expect(match?.filename, 'set/Dark #1.mp3');
       expect(match?.fingerprint, '2');
       expect(order.last.pathSegments.last, 'Dark #1.mp3');
     },

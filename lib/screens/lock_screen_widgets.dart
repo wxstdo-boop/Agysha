@@ -1367,12 +1367,13 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
               final aim = _tilt.value;
               final matrix = Matrix4.identity();
               if (tilt > 0.001) {
-                matrix.setEntry(3, 2, 0.0020);
-                // Вертикальный наклон слабее горизонтального, чтобы клавиша
-                // не «проваливалась» вниз, но общая амплитуда заметно
-                // сочнее: владелец просил «чуть больше» на ПИН-экране.
-                matrix.rotateX(-aim.dy * 0.24 * tilt);
-                matrix.rotateY(aim.dx * 0.50 * tilt);
+                // Keep the number on an affine plane: perspective changes
+                // the scale of its strokes on opposite sides of the key.
+                applyLabelSafeTilt(
+                  matrix,
+                  -aim.dy * 0.24 * tilt,
+                  aim.dx * 0.50 * tilt,
+                );
               }
               final scale = 1 - 0.175 * press * (1 - lift);
               matrix.scaleByDouble(scale, scale, 1.0, 1.0);

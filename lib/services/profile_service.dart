@@ -151,7 +151,8 @@ class ProfileService extends ChangeNotifier {
   String _name = '';
   int _avatarIndex = 0;
   final List<MusicTrack> _tracks = [];
-  String _prestigeTitle = 'Cyberpunk 2077 Legend';
+  static const defaultPrestigeTitle = 'Night City Legend';
+  String _prestigeTitle = defaultPrestigeTitle;
   int _zenKarma = 0;
   final List<ProfileGift> _gifts = [];
 
@@ -164,7 +165,7 @@ class ProfileService extends ChangeNotifier {
   String get name => _name;
   int get avatarIndex => _avatarIndex;
   String get prestigeTitle =>
-      _prestigeTitle.trim().isEmpty ? 'Cyberpunk 2077 Legend' : _prestigeTitle;
+      _prestigeTitle.trim().isEmpty ? defaultPrestigeTitle : _prestigeTitle;
   int get zenKarma => _zenKarma;
 
   /// Предел избранных артефактов-талисманов (до 5 штук, парящих вокруг карточки).
@@ -235,7 +236,7 @@ class ProfileService extends ChangeNotifier {
     _tracks.clear();
     _avatarImagePath = null;
     _friends.clear();
-    _prestigeTitle = 'Cyberpunk 2077 Legend';
+    _prestigeTitle = defaultPrestigeTitle;
     _zenKarma = 0;
     _gifts
       ..clear()
@@ -245,7 +246,7 @@ class ProfileService extends ChangeNotifier {
         final map = jsonDecode(raw) as Map<String, dynamic>;
         _name = (map['name'] ?? '').toString();
         _avatarIndex = (map['avatar'] as num?)?.toInt() ?? 0;
-        _prestigeTitle = (map['prestigeTitle'] ?? 'Cyberpunk 2077 Legend')
+        _prestigeTitle = (map['prestigeTitle'] ?? defaultPrestigeTitle)
             .toString();
         _zenKarma = (map['zenKarma'] as num?)?.toInt() ?? 0;
         final rawGifts = (map['gifts'] as List?) ?? const [];
@@ -433,17 +434,23 @@ class ProfileService extends ChangeNotifier {
 
   /// Добавить трек в подборку. Возвращает `false`, если места нет ИЛИ такой
   /// звук уже в подборке (сравнение по отпечатку содержимого).
-  /// Без явной подписи присваивает уникальное английское имя вне зависимости
-  /// от того, откуда взялся файл: локальный выбор, поиск или генератор.
+  /// Пользовательская подпись сохраняется; иначе берём имя исходного файла
+  /// без расширения и добавляем эмодзи.
   Future<bool> addTrack({
     required String path,
     String? title,
+    String? sourceFilename,
+    String? generatedTitle,
     String fingerprint = '',
   }) async {
     if (_tracks.length >= maxTracks) return false;
     if (hasTrackWithFingerprint(fingerprint)) return false;
     final displayTitle = title == null
-        ? freshProfileTrackTitle(
+        ? profileMusicTitleWithEmoji(
+            profileMusicFileStem(sourceFilename) ??
+                generatedTitle ??
+                profileMusicFileStem(path) ??
+                'Track',
             _tracks.map((track) => track.title),
             seed: fingerprint.isEmpty ? path : fingerprint,
           )

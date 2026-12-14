@@ -25,8 +25,7 @@ void main() {
     ),
   );
 
-  /// Углы наклона из матрицы. Перспектива (entry(3, 2)) включена всегда,
-  /// поэтому «плоскость» проверяем именно по повороту, а не по всей матрице.
+  /// Амплитуда поворота не зависит от общего масштаба нажатия.
   Offset tiltOf(WidgetTester tester) {
     final m = tester
         .widget<Transform>(find.byKey(const ValueKey('gift_tilt_transform')))
