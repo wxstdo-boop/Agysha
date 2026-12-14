@@ -423,8 +423,9 @@ extension _ProfileCards on _ProfileScreenState {
     final dark = theme.brightness == Brightness.dark;
     final selected = _service.prestigeTitle;
     TransitionRoute<String>? pickerRoute;
+    String? picked;
     try {
-      final picked = await showModalBottomSheet<String>(
+      picked = await showModalBottomSheet<String>(
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
@@ -614,14 +615,15 @@ extension _ProfileCards on _ProfileScreenState {
       // The pop result arrives while the sheet is still sliding out. Do not
       // start the profile title animation or rebuild the screen in that frame.
       await pickerRoute?.completed;
-      if (!mounted || picked == null || picked == selected) return;
-      await _service.setPrestigeTitle(picked);
     } finally {
       if (mounted) {
         _isPrestigePickerOpen.value = false;
         FocusManager.instance.primaryFocus?.unfocus();
       }
     }
+    // Restore the background as soon as the sheet leaves, not after disk I/O.
+    if (!mounted || picked == null || picked == selected) return;
+    await _service.setPrestigeTitle(picked);
   }
 
   Widget _giftsCard(ThemeData theme) {
