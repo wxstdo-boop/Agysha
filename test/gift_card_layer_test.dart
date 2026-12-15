@@ -57,7 +57,7 @@ void main() {
       tester.getCenter(find.byType(GiftCard3D)),
     );
     for (var i = 0; i < 3; i++) {
-      await gesture.moveBy(const Offset(14, 0));
+      await gesture.moveBy(const Offset(14, 7));
       await tester.pump(const Duration(milliseconds: 16));
     }
 
@@ -71,12 +71,25 @@ void main() {
     // на полном отклонении — и набираться плавно, кадрами.
     expect(angle, greaterThan(0.10), reason: 'поворот по Y, рад');
     expect(angle, lessThan(0.30), reason: 'наклон не выворачивает карточку');
+    final titleAfter = tester.renderObject(title).getTransformTo(null).storage;
+    for (var i = 0; i < titleAfter.length; i++) {
+      if (i != 12 && i != 13) expect(titleAfter[i], titleBefore.storage[i]);
+    }
+    final shift = Offset(
+      titleAfter[12] - titleBefore.storage[12],
+      titleAfter[13] - titleBefore.storage[13],
+    );
+    expect(shift, isNot(Offset.zero));
+    final dpr = tester.view.devicePixelRatio;
+    for (final v in [shift.dx, shift.dy]) {
+      expect(v * dpr, closeTo((v * dpr).round(), 1e-6));
+    }
+
+    await gesture.up();
+    await tester.pumpAndSettle();
     expect(
       tester.renderObject(title).getTransformTo(null).storage,
       orderedEquals(titleBefore.storage),
     );
-
-    await gesture.up();
-    await tester.pumpAndSettle();
   });
 }

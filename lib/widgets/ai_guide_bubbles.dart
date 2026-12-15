@@ -483,26 +483,26 @@ class _TypingIndicator extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // «Сочиняю» — плавно дышит непрерывной синусоидой без мигания.
-                // Строка собрана один раз (`child`) и лишь её прозрачность
-                // едет за анимацией: иначе каждый кадр создавался новый Text
-                // со своим TextStyle, и текст пере-раскладывался.
+                // Keep the text opaque and animate its tint, not visibility.
                 AnimatedBuilder(
                   animation: animation,
                   builder: (context, child) {
                     final wave =
                         0.5 + 0.5 * math.sin(animation.value * 2 * math.pi);
-                    final pulse = 0.78 + 0.22 * wave;
-                    return Opacity(opacity: pulse, child: child);
+                    return DefaultTextStyle.merge(
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color.lerp(
+                          cs.onSurfaceVariant,
+                          cs.error,
+                          0.25 + 0.55 * wave,
+                        ),
+                      ),
+                      child: child!,
+                    );
                   },
-                  child: Text(
-                    Translations.t('aiComposing', context),
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: cs.onSurfaceVariant,
-                    ),
-                  ),
+                  child: Text(Translations.t('aiComposing', context)),
                 ),
                 const SizedBox(height: 7),
                 Row(

@@ -247,19 +247,48 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     final dark = theme.brightness == Brightness.dark;
     final rarity = widget.gift.rarity;
 
+    final motion = Listenable.merge([_resetController, _tiltNotifier]);
+    Matrix4 pose() {
+      final tilt = _resetController.isAnimating ? _tiltAnimation.value : _tilt;
+      return Matrix4.identity()
+        ..setEntry(3, 2, 0.0012)
+        ..rotateX(-tilt.dy * 0.30)
+        ..rotateY(tilt.dx * 0.30);
+    }
+
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    double snap(double value) => (value * dpr).roundToDouble() / dpr;
+
+    // Follow the plane's projected anchor without feeding the glyphs into
+    // the perspective transform. Whole physical pixels preserve their edges.
+    Widget anchored(Alignment anchor, Widget child) {
+      final p = Offset(
+        anchor.x * widget.width / 2,
+        anchor.y * widget.height / 2,
+      );
+      return AnimatedBuilder(
+        animation: motion,
+        child: child,
+        builder: (context, child) {
+          final m = pose();
+          final w = m.entry(3, 0) * p.dx + m.entry(3, 1) * p.dy + 1;
+          return Transform.translate(
+            offset: Offset(
+              snap((m.entry(0, 0) * p.dx + m.entry(0, 1) * p.dy) / w - p.dx),
+              snap((m.entry(1, 0) * p.dx + m.entry(1, 1) * p.dy) / w - p.dy),
+            ),
+            child: child,
+          );
+        },
+      );
+    }
+
     final chrome = AnimatedBuilder(
-      animation: Listenable.merge([_resetController, _tiltNotifier]),
+      animation: motion,
       builder: (context, child) {
-        final tilt = _resetController.isAnimating
-            ? _tiltAnimation.value
-            : _tilt;
-        final matrix = Matrix4.identity()
-          ..setEntry(3, 2, 0.0012)
-          ..rotateX(-tilt.dy * 0.30)
-          ..rotateY(tilt.dx * 0.30);
         return Transform(
           key: const ValueKey('gift_tilt_transform'),
-          transform: matrix,
+          transform: pose(),
           alignment: Alignment.center,
           transformHitTests: false,
           child: child,
@@ -340,93 +369,105 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: rarity.color.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(Radii.xs),
-                            border: Border.all(
-                              color: rarity.color.withValues(alpha: 0.45),
-                              width: 0.8,
+                        child: anchored(
+                          const Alignment(-.7, -.82),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
                             ),
-                          ),
-                          child: Text(
-                            rarity.labelRu.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              color: rarity.color,
-                              letterSpacing: 0.6,
+                            decoration: BoxDecoration(
+                              color: rarity.color.withValues(alpha: 0.18),
+                              borderRadius: BorderRadius.circular(Radii.xs),
+                              border: Border.all(
+                                color: rarity.color.withValues(alpha: 0.45),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Text(
+                              rarity.labelRu.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                                color: rarity.color,
+                                letterSpacing: 0.6,
+                              ),
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 4),
                       // Номер и кровавая звездочка рядом
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.gift.isFavorite) ...[
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 14,
-                              color: BrandColors.red,
+                      anchored(
+                        const Alignment(.7, -.82),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (widget.gift.isFavorite) ...[
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 14,
+                                color: BrandColors.red,
+                              ),
+                              const SizedBox(width: 2),
+                            ],
+                            Text(
+                              '#${widget.gift.serialNumber.toString().padLeft(4, '0')}',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontFamily: 'monospace',
+                                fontWeight: FontWeight.w700,
+                                color: widget.gift.isFavorite
+                                    ? BrandColors.red
+                                    : theme.colorScheme.onSurface.withValues(
+                                        alpha: 0.60,
+                                      ),
+                              ),
                             ),
-                            const SizedBox(width: 2),
                           ],
-                          Text(
-                            '#${widget.gift.serialNumber.toString().padLeft(4, '0')}',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.w700,
-                              color: widget.gift.isFavorite
-                                  ? BrandColors.red
-                                  : theme.colorScheme.onSurface.withValues(
-                                      alpha: 0.60,
-                                    ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
                   const Spacer(),
                   // Название артефакта
-                  Text(
-                    Translations.t(
-                      'giftTitle_${widget.gift.id}',
-                      context,
-                      widget.gift.title,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                  anchored(
+                    const Alignment(-.55, .76),
+                    Text(
+                      Translations.t(
+                        'giftTitle_${widget.gift.id}',
+                        context,
+                        widget.gift.title,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 2),
                   // Бафф/эффект
-                  Text(
-                    Translations.t(
-                      'giftBuff_${widget.gift.id}',
-                      context,
-                      widget.gift.buffText,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: widget.gift.isFavorite
-                          ? BrandColors.red
-                          : theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
+                  anchored(
+                    const Alignment(-.55, .76),
+                    Text(
+                      Translations.t(
+                        'giftBuff_${widget.gift.id}',
+                        context,
+                        widget.gift.buffText,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: widget.gift.isFavorite
+                            ? BrandColors.red
+                            : theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],

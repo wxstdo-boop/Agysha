@@ -727,10 +727,7 @@ class _SectionPillState extends State<SectionPill>
                       button: true,
                       selected: isSelected,
                       label: label,
-                      // Отдача оборачивает ВСЮ ячейку раздела, а не один текст:
-                      // под пальцем мягко сжимается и фоновая подсветка (рябь
-                      // InkWell + подложка отдачи), а не только буквы. Раньше
-                      // фон оставался на месте и нажатие читалось «наполовину».
+                      // Animate press chrome without resampling the label.
                       child: PressScale(
                         enabled: !_dragging && !fading,
                         // Лёгкое уменьшение под пальцем: владелец просил
@@ -770,7 +767,7 @@ class _SectionPillState extends State<SectionPill>
                         duration: const Duration(milliseconds: 240),
                         releaseDuration: const Duration(milliseconds: 320),
                         releaseCurve: Curves.easeOutCubic,
-                        child: Material(
+                        stationaryForeground: Material(
                           type: MaterialType.transparency,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(18),
@@ -816,6 +813,7 @@ class _SectionPillState extends State<SectionPill>
                             ),
                           ),
                         ),
+                        child: const SizedBox.expand(),
                       ),
                     ),
                   );

@@ -66,6 +66,10 @@ class PressScale extends StatefulWidget {
   /// Use for labels that cannot tolerate transform sampling on Android.
   final bool stableLabel;
 
+  /// Optional untransformed interactive foreground. It defines the size and
+  /// hit targets; [child] becomes chrome painted behind it.
+  final Widget? stationaryForeground;
+
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
   /// текстовым ячейкам (таблетка разделов): там боковой сдвиг читался как
@@ -131,6 +135,7 @@ class PressScale extends StatefulWidget {
     this.enableTilt = true,
     this.artworkPerspective = false,
     this.stableLabel = false,
+    this.stationaryForeground,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -892,7 +897,18 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       onPointerMove: _move,
       onPointerUp: _up,
       onPointerCancel: _cancel,
-      child: RepaintBoundary(child: pressed),
+      child: RepaintBoundary(
+        child: widget.stationaryForeground == null
+            ? pressed
+            : Stack(
+                fit: StackFit.passthrough,
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned.fill(child: IgnorePointer(child: pressed)),
+                  widget.stationaryForeground!,
+                ],
+              ),
+      ),
     );
   }
 }

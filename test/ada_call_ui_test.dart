@@ -297,7 +297,7 @@ void main() {
     expect(button.hitTestable(), findsNothing);
   });
 
-  testWidgets('кнопка перебивания меняет блик, но не двигает надпись', (
+  testWidgets('кнопка перебивания наклоняет и сжимает фон, но не надпись', (
     tester,
   ) async {
     final state = ValueNotifier(
@@ -334,25 +334,22 @@ void main() {
     );
     final feedback = find.descendant(
       of: find.byKey(const ValueKey('ada_call_interrupt_press')),
-      matching: find.byKey(const ValueKey('press_scale_label_light')),
+      matching: find.byKey(const ValueKey('press_scale_transform')),
     );
     final label = find.text('Перебить Аду');
     Matrix4 position() => tester.renderObject(label).getTransformTo(null);
-    double intensity() {
-      final box =
-          tester.widget<DecoratedBox>(feedback).decoration as BoxDecoration;
-      return (box.gradient! as LinearGradient).colors.first.a;
-    }
+    Matrix4 chrome() => tester.widget<Transform>(feedback).transform;
 
     final before = position();
-    expect(intensity(), 0);
+    expect(chrome().entry(0, 0), 1);
     final gesture = await tester.startGesture(
       tester.getCenter(button) + const Offset(12, -6),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 160));
-    final pressed = intensity();
-    expect(pressed, greaterThan(0.04));
+    final pressed = chrome().entry(0, 0);
+    expect(pressed, lessThan(0.98));
+    expect(chrome().entry(3, 2).abs(), greaterThan(0.0001));
     expect(position().storage, orderedEquals(before.storage));
     expect(interruptions, 0);
 
@@ -360,10 +357,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 110));
     expect(interruptions, 1);
-    expect(intensity(), inExclusiveRange(0, pressed));
+    expect(chrome().entry(0, 0), inExclusiveRange(pressed, 1));
     expect(position().storage, orderedEquals(before.storage));
     await tester.pump(const Duration(milliseconds: 280));
-    expect(intensity(), 0);
+    expect(chrome().entry(0, 0), 1);
   });
 
   testWidgets('звонок показывает статус, но не выводит карточки реплик', (

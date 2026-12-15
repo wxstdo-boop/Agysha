@@ -146,6 +146,14 @@ void main() {
     final title = find.byType(AnimatedBlurTitle);
     final name = find.byKey(const ValueKey('classified_name_typing'));
     final badge = find.byKey(const ValueKey('classified_badge_typing'));
+    final scan = find.descendant(
+      of: name,
+      matching: find.byKey(const ValueKey('classified_scan_clip')),
+    );
+    final scanSize = tester.getSize(scan);
+    double clipWidth() =>
+        tester.widget<ClipRect>(scan).clipper!.getClip(scanSize).width;
+    final fullWidth = clipWidth();
     final nameBefore = tester.widget<FadeTransition>(name);
     final badgeBefore = tester.widget<FadeTransition>(badge);
 
@@ -153,6 +161,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 105));
     expect(progressOf(tester, 'Agysha'), closeTo(0.25, 0.01));
+    expect(tester.getSize(scan), scanSize);
+    expect(clipWidth(), lessThan(fullWidth));
     expect(tester.widget<FadeTransition>(name), same(nameBefore));
     expect(tester.widget<FadeTransition>(badge), same(badgeBefore));
 
@@ -163,6 +173,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 29));
     expect(progressOf(tester, 'Agysha'), 0.0);
     expect(progressOf(tester, 'CLASSIFIED'), 0.0);
+    expect(clipWidth(), fullWidth);
     expectNoMix(tester);
   });
 
