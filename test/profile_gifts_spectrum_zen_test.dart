@@ -187,27 +187,51 @@ void main() {
       final title = find.text('Автор маршрута');
       expect(list, findsOneWidget);
       expect(find.text('Cyberpunk 2077 Legend'), findsNothing);
-      final firstChip = find
-          .ancestor(
-            of: find.descendant(
-              of: list,
-              matching: find.text(ProfileService.defaultPrestigeTitle),
-            ),
-            matching: find.byType(AnimatedContainer),
-          )
-          .first;
+      final firstChip = find.byKey(
+        const ValueKey(
+          'prestige_chrome_${ProfileService.defaultPrestigeTitle}',
+        ),
+      );
       final decoration =
-          tester.widget<AnimatedContainer>(firstChip).decoration!
-              as BoxDecoration;
+          tester.widget<DecoratedBox>(firstChip).decoration as BoxDecoration;
       expect(decoration.borderRadius, isA<BorderRadius>());
       expect(decoration.boxShadow, isNotEmpty);
       expect(
         tester.getSize(firstChip).width,
         lessThan(tester.getSize(list).width),
       );
+      final chipText = find.descendant(
+        of: list,
+        matching: find.text(ProfileService.defaultPrestigeTitle),
+      );
+      final textTransform = tester
+          .renderObject(chipText)
+          .getTransformTo(null)
+          .storage
+          .toList();
+      final chromeBefore = tester
+          .renderObject(firstChip)
+          .getTransformTo(null)
+          .storage
+          .toList();
+      final touch = await tester.startGesture(
+        tester.getCenter(firstChip) + const Offset(20, 6),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(
+        tester.renderObject(chipText).getTransformTo(null).storage,
+        orderedEquals(textTransform),
+      );
+      expect(
+        tester.renderObject(firstChip).getTransformTo(null).storage,
+        isNot(orderedEquals(chromeBefore)),
+      );
+      await touch.cancel();
+      await tester.pumpAndSettle();
       expect(title, findsNothing); // Off-screen rows are not built eagerly.
       await tester.scrollUntilVisible(title, 175, scrollable: scroll);
-      await tester.tap(title);
+      await tester.tapAt(tester.getCenter(title));
       await tester.pump();
       final closingY = tester.getTopLeft(sheetTitle).dy;
       await tester.pump(const Duration(milliseconds: 130));
@@ -221,9 +245,8 @@ void main() {
       expect(ProfileService().prestigeTitle, 'Автор маршрута');
       await tester.pump();
       expect(
-        TickerMode.valuesOf(
-          tester.element(find.byType(ListView).first),
-        ).enabled,
+        TickerMode.valuesOf(tester.element(find.byType(ListView).first))
+            .enabled,
         isTrue,
       );
       expect(tester.takeException(), isNull);

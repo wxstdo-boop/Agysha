@@ -243,7 +243,11 @@ class _ClassifiedReveal extends StatelessWidget {
         below: false,
         builder: (closed, child) =>
             ExcludeSemantics(excluding: closed, child: child),
-        child: name,
+        child: FadeTransition(
+          key: const ValueKey('classified_name_typing'),
+          opacity: ReverseAnimation(erase),
+          child: RepaintBoundary(child: name),
+        ),
       ),
       _TitleGate(
         animation: type,
@@ -355,7 +359,9 @@ class _ClassifiedBadge extends StatelessWidget {
                   child: FadeTransition(
                     key: const ValueKey('classified_badge_typing'),
                     opacity: animation,
-                    child: Text('CLASSIFIED', style: textStyle, maxLines: 1),
+                    child: RepaintBoundary(
+                      child: Text('CLASSIFIED', style: textStyle, maxLines: 1),
+                    ),
                   ),
                 ),
               ),
@@ -545,25 +551,18 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                   ),
                   child: KeyedSubtree(
                     key: ValueKey(widget.text),
-                    child: FadeTransition(
-                      key: const ValueKey('classified_name_typing'),
-                      opacity: ReverseAnimation(widget.erase),
-                      child: Text(widget.text, style: _effective!, maxLines: 1),
-                    ),
+                    child: Text(widget.text, style: _effective!, maxLines: 1),
                   ),
                 ),
               ),
               if (metrics.lastGlyph != null)
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: FadeTransition(
-                      opacity: ReverseAnimation(widget.erase),
-                      child: CustomPaint(
-                        painter: _DotTailPainter(
-                          from: metrics.tailFrom.translate(0, metrics.padTop),
-                          to: metrics.tailTo.translate(0, metrics.padTop),
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
+                    child: CustomPaint(
+                      painter: _DotTailPainter(
+                        from: metrics.tailFrom.translate(0, metrics.padTop),
+                        to: metrics.tailTo.translate(0, metrics.padTop),
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
                   ),
@@ -575,10 +574,7 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                   child: _TitleGate(
                     animation: widget.erase,
                     below: false,
-                    child: FadeTransition(
-                      opacity: ReverseAnimation(widget.erase),
-                      child: OnlineDot(onTap: widget.onDotTap),
-                    ),
+                    child: OnlineDot(onTap: widget.onDotTap),
                     builder: (closed, child) =>
                         IgnorePointer(ignoring: closed, child: child),
                   ),

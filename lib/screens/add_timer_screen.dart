@@ -1,9 +1,13 @@
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:material_ui/material_ui.dart';
+
+import '../widgets/agysha_confirm_dialog.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/rolling_text.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip, SmoothTooltip;
+
 import 'package:uuid/uuid.dart';
+
 import '../models/app_timer.dart';
 import '../services/haptics.dart';
 import '../services/timer_service.dart';
@@ -289,6 +293,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
         ),
         child: const Icon(Icons.delete, color: Colors.white),
       ),
+      confirmDismiss: (_) => showAgyshaDeleteConfirm(context),
       onDismissed: (_) {
         setState(() {
           _availableSounds.remove(s);

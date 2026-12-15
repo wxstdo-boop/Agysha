@@ -18,7 +18,9 @@ import 'package:agysha/services/settings_service.dart';
 import 'package:agysha/services/timer_service.dart';
 import 'package:agysha/utils/motion_prefs.dart';
 import 'package:agysha/utils/perf_prefs.dart';
+
 import 'source_scope.dart';
+
 import 'package:agysha/widgets/premium_empty_state.dart';
 import 'package:agysha/widgets/press_scale.dart';
 
@@ -322,6 +324,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 300));
 
+    expect(find.text('Вы уверены, что хотите удалить?'), findsOneWidget);
+    expect(find.text('Действие нельзя отменить.'), findsOneWidget);
     expect(find.text('Отмена'), findsOneWidget);
     expect(find.text('Удалить'), findsWidgets);
 

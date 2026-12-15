@@ -23,9 +23,9 @@ void main() {
       );
       expect(
         plan,
-        'Задачи: «Уборка», «Стрижка» и «30 объектов для тестов».\n'
-        'Привычки: «Гуляй с BIBINT», «К стене» и «LarafCOSPeditVN».\n'
-        'Будильники: 07:15, 05:25, 22:40 и ещё 3.',
+        'Из открытых задач: «Уборка», «Стрижка» и «30 объектов для тестов».\n'
+        'Из привычек на сегодня: «Гуляй с BIBINT», «К стене» и «LarafCOSPeditVN».\n'
+        'Будильники заведены на 07:15, 05:25, 22:40 и ещё 3.',
       );
     });
 
@@ -61,16 +61,42 @@ void main() {
       );
       expect(
         plan,
-        'Задачи: «Уборка», «Стрижка» и «30 объектов для тестов».\n'
-        'Привычки: «Гуляй с BIBINT», «К стене» и «LarafCOSPeditVN».\n'
+        'Из открытых задач: «Уборка», «Стрижка» и «30 объектов для тестов».\n'
+        'Из привычек на сегодня: «Гуляй с BIBINT», «К стене» и «LarafCOSPeditVN».\n'
         'Будильники выключены: 07:15, 05:25, 22:40 и ещё 7.',
       );
     });
 
-    test('пусто — пустая строка, а не «Задачи: .»', () {
+    test('пустые и непустые планы и итоги не выдумывают дела', () {
       expect(
-        adaMorningPlan(ru: true, tasks: const [], habits: const [], alarmTimes: const []),
+        adaMorningPlan(
+          ru: true,
+          tasks: const [],
+          habits: const [],
+          alarmTimes: const [],
+        ),
         '',
+      );
+      for (final (count, expected) in const [
+        (1, 'Осталась одна задача.'),
+        (2, 'В списке ещё 2 задачи.'),
+        (5, 'В списке ещё 5 задач.'),
+        (11, 'В списке ещё 11 задач.'),
+        (21, 'В списке ещё 21 задача.'),
+      ]) {
+        expect(
+          adaRussianEveningReview(
+            done: 1,
+            total: 3,
+            left: count,
+            hasTasks: true,
+          ),
+          contains('Сегодня по привычкам: 1 из 3. $expected'),
+        );
+      }
+      expect(
+        adaRussianEveningReview(done: 0, total: 0, left: 0, hasTasks: false),
+        '🌙 Вечерний разбор\n\nКак прошёл твой день?',
       );
     });
 
@@ -82,7 +108,10 @@ void main() {
         habits: const [],
         alarmTimes: const [],
       );
-      expect(plan, 'Задачи: «Задача 1», «Задача 2», «Задача 3» и ещё 27.');
+      expect(
+        plan,
+        'Из открытых задач: «Задача 1», «Задача 2», «Задача 3» и ещё 27.',
+      );
     });
   });
 
@@ -102,7 +131,10 @@ void main() {
     test('служебные слова внутри фразы — со строчной', () {
       expect(lowerStrayCapitals('Уборка И Стрижка'), 'Уборка и Стрижка');
       expect(lowerStrayCapitals('Гуляй С BIBINT'), 'Гуляй с BIBINT');
-      expect(lowerStrayCapitals('К стене И LarafCOSPeditVN'), 'К стене и LarafCOSPeditVN');
+      expect(
+        lowerStrayCapitals('К стене И LarafCOSPeditVN'),
+        'К стене и LarafCOSPeditVN',
+      );
     });
 
     test('начало предложения заглавную сохраняет', () {
@@ -112,7 +144,10 @@ void main() {
 
     test('уже взятое в кавычки не оборачивается второй раз', () {
       expect(
-        quoteKnownNames('Сделай «Уборку» и «Стрижку».', const ['Уборка', 'Стрижка']),
+        quoteKnownNames('Сделай «Уборку» и «Стрижку».', const [
+          'Уборка',
+          'Стрижка',
+        ]),
         'Сделай «Уборку» и «Стрижку».',
       );
     });

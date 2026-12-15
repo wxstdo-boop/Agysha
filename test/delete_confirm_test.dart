@@ -9,7 +9,6 @@ import 'package:agysha/widgets/agysha_confirm_dialog.dart';
 void main() {
   Future<void> open(
     WidgetTester tester, {
-    String? item,
     Locale locale = const Locale('ru'),
   }) async {
     await tester.pumpWidget(
@@ -19,7 +18,7 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => showAgyshaDeleteConfirm(context, item: item),
+                onPressed: () => showAgyshaDeleteConfirm(context),
                 child: const Text('open'),
               ),
             ),
@@ -34,14 +33,14 @@ void main() {
   testWidgets('один вопрос удаления и одна строка-предупреждение', (
     tester,
   ) async {
-    await open(tester, item: 'Привычка');
+    await open(tester);
 
     expect(
       find.text('Вы уверены, что хотите удалить?'),
       findsOneWidget,
       reason: 'на всех свайпах один и тот же вопрос',
     );
-    expect(find.textContaining('«Привычка»'), findsOneWidget);
+    expect(find.textContaining('«'), findsNothing);
     expect(find.textContaining('Действие нельзя отменить.'), findsOneWidget);
     expect(find.text('Удалить'), findsOneWidget);
   });
@@ -53,7 +52,7 @@ void main() {
   });
 
   testWidgets('английская локаль не оставляет русский текст', (tester) async {
-    await open(tester, item: 'Habit', locale: const Locale('en'));
+    await open(tester, locale: const Locale('en'));
     expect(find.text('Are you sure you want to delete this?'), findsOneWidget);
     expect(find.textContaining('This cannot be undone.'), findsOneWidget);
   });
@@ -65,6 +64,7 @@ void main() {
       'lib/screens/alarms_screen.dart',
       'lib/screens/reality_checks_screen.dart',
       'lib/screens/nutrition_screen.dart',
+      'lib/screens/add_timer_screen.dart',
     ];
     for (final path in screens) {
       final src = File(path).readAsStringSync();

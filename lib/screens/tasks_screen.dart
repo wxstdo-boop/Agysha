@@ -338,18 +338,16 @@ class _TasksScreenState extends State<TasksScreen>
       );
       return;
     }
-    final result = await Navigator.of(
-      context,
-    ).push<Task>(slideUpRoute(const AddTaskScreen()));
+    final result = await Navigator.of(context)
+        .push<Task>(slideUpRoute(const AddTaskScreen()));
     if (result != null) {
       await _service.add(result);
     }
   }
 
   void _editTask(Task task) async {
-    final result = await Navigator.of(
-      context,
-    ).push<Task>(slideUpRoute(AddTaskScreen(existing: task)));
+    final result = await Navigator.of(context)
+        .push<Task>(slideUpRoute(AddTaskScreen(existing: task)));
     if (result != null) {
       await _service.update(result);
     }
@@ -1101,8 +1099,7 @@ class _TasksScreenState extends State<TasksScreen>
       // отступ 8 (как у привычек и будильников), по бокам она стоит в общей
       // сетке 16 — фон не должен вылезать за неё.
       inset: const EdgeInsets.only(bottom: 8),
-      confirmDismiss: (_) async =>
-          await showAgyshaDeleteConfirm(context, item: task.title),
+      confirmDismiss: (_) async => await showAgyshaDeleteConfirm(context),
       onDismissed: (_) => _service.remove(task.id),
       child: PressScale(
         pressedScale: 0.985,

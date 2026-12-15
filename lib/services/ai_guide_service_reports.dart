@@ -110,9 +110,7 @@ Future<String> _morningReportTextImpl(String languageCode) async {
   if (languageCode == 'system') {
     languageCode = await SettingsService.resolveLanguageCode();
   }
-  // v2: отчёты до правки писались без кавычек и с чужим регистром в
-  // названиях — сегодняшний кэш пересобираем, а не показываем старый.
-  final cacheKey = 'ada_report_morning_v2_$localDayKey()';
+  final cacheKey = 'ada_report_morning_v3_${languageCode}_${localDayKey()}';
   final cached = globalPrefs.getString(cacheKey);
   if (cached != null && cached.trim().isNotEmpty) return cached;
   final text = await _morningReportBody(languageCode);
@@ -132,8 +130,11 @@ Future<String> _morningReportBody(String languageCode) async {
   final habits = HabitService().habits;
   final alarms = AlarmService().alarms;
   final ru = languageCode == 'ru';
-  final taskNames = tasks.map((t) => t.title).toList();
-  final habitNames = habits.map((h) => h.name).toList();
+  final taskNames = tasks.where((t) => !t.done).map((t) => t.title).toList();
+  final habitNames = habits
+      .where((h) => h.isDueToday && !h.doneToday)
+      .map((h) => h.name)
+      .toList();
   final alarmTimes = alarms
       .where((a) => a.enabled)
       .map((a) => formatHmValues(a.time.hour, a.time.minute))
@@ -152,6 +153,11 @@ Future<String> _morningReportBody(String languageCode) async {
     alarmTimes: alarmTimes,
     disabledAlarmTimes: disabledAlarmTimes,
   );
+  if (ru) {
+    return plan.isEmpty
+        ? 'Доброе утро! ☀️ Сегодня пока ничего не запланировано.'
+        : 'Доброе утро! ☀️\n\n$plan';
+  }
   final names = [...taskNames, ...habitNames];
   try {
     final raw = await AiGuideService.send(
@@ -187,11 +193,9 @@ Future<String> _morningReportBody(String languageCode) async {
     // ИИ недоступен — ниже оффлайн-шаблон.
   }
   if (plan.isEmpty) {
-    return ru
-        ? 'Доброе утро! ☀️ Пока ничего не запланировано — добавь первую задачу или привычку!'
-        : 'Good morning! ☀️ Nothing planned yet — add your first task or habit!';
+    return 'Good morning! ☀️ Nothing planned yet — add your first task or habit!';
   }
-  return ru ? 'Доброе утро! ☀️\n\n$plan' : 'Good morning! ☀️\n\n$plan';
+  return 'Good morning! ☀️\n\n$plan';
 }
 
 /// План на сегодня для утреннего отчёта. Названия — ДОСЛОВНО и в кавычках,
@@ -210,14 +214,14 @@ String adaMorningPlan({
   if (tasks.isNotEmpty) {
     lines.add(
       ru
-          ? 'Задачи: ${quotedList(tasks, limit: limit)}.'
+          ? 'Из открытых задач: ${quotedList(tasks, limit: limit)}.'
           : 'Tasks: ${quotedList(tasks, limit: limit, conjunction: and)}.',
     );
   }
   if (habits.isNotEmpty) {
     lines.add(
       ru
-          ? 'Привычки: ${quotedList(habits, limit: limit)}.'
+          ? 'Из привычек на сегодня: ${quotedList(habits, limit: limit)}.'
           : 'Habits: ${quotedList(habits, limit: limit, conjunction: and)}.',
     );
   }
@@ -243,7 +247,7 @@ String adaMorningPlan({
       final rest = alarmTimes.length - 3;
       lines.add(
         ru
-            ? 'Будильники: $shown${rest > 0 ? ' $and ещё $rest' : ''}.'
+            ? 'Будильники заведены на $shown${rest > 0 ? ' $and ещё $rest' : ''}.'
             : 'Alarms: $shown${rest > 0 ? ' $and $rest more' : ''}.',
       );
     }
@@ -257,7 +261,7 @@ Future<String> _eveningReportTextImpl(String languageCode) async {
   if (languageCode == 'system') {
     languageCode = await SettingsService.resolveLanguageCode();
   }
-  final cacheKey = 'ada_report_evening_v2_$localDayKey()';
+  final cacheKey = 'ada_report_evening_v3_${languageCode}_${localDayKey()}';
   final cached = globalPrefs.getString(cacheKey);
   if (cached != null && cached.trim().isNotEmpty) return cached;
   final text = await _eveningReportBody(languageCode);
@@ -274,6 +278,14 @@ Future<String> _eveningReportBody(String languageCode) async {
   final ru = languageCode == 'ru';
   final done = habits.where((h) => h.doneToday).length;
   final left = tasks.where((t) => !t.done).length;
+  if (ru) {
+    return adaRussianEveningReview(
+      done: done,
+      total: habits.where((h) => h.isDueToday || h.doneToday).length,
+      left: left,
+      hasTasks: tasks.isNotEmpty,
+    );
+  }
   // Живой текст от ИИ.
   try {
     final ctx = StringBuffer();
@@ -306,25 +318,37 @@ Future<String> _eveningReportBody(String languageCode) async {
   } catch (_) {
     // ИИ недоступен — ниже шаблон.
   }
-  // Оффлайн-шаблон.
-  final buf = StringBuffer(ru ? 'Вечерний разбор 🌙 ' : 'Evening review 🌙 ');
-  if (habits.isNotEmpty) {
-    buf.write(
-      ru
-          ? 'выполнено $done из ${habits.length} '
-                '${pluralRu(habits.length, 'привычки', 'привычек', 'привычек')}. '
-          : '$done of ${habits.length} habits done. ',
-    );
-  }
-  if (left > 0) {
-    buf.write(
-      ru
-          ? 'Осталось $left ${pluralRu(left, 'задача', 'задачи', 'задач')}. '
-          : '$left tasks left. ',
-    );
-  }
-  buf.write(ru ? 'Как прошёл твой день?' : 'How was your day?');
+  final buf = StringBuffer('Evening review 🌙 ');
+  if (habits.isNotEmpty) buf.write('$done of ${habits.length} habits done. ');
+  if (left > 0) buf.write('$left tasks left. ');
+  buf.write('How was your day?');
   return buf.toString();
+}
+
+/// Builds the Russian review from local facts rather than a model paraphrase.
+String adaRussianEveningReview({
+  required int done,
+  required int total,
+  required int left,
+  required bool hasTasks,
+}) {
+  final facts = [
+    if (total > 0)
+      done == total
+          ? 'Все привычки на сегодня отмечены.'
+          : 'Сегодня по привычкам: $done из $total.',
+    if (left == 1)
+      'Осталась одна задача.'
+    else if (left > 1)
+      'В списке ещё $left ${pluralRu(left, 'задача', 'задачи', 'задач')}.'
+    else if (hasTasks)
+      'Все задачи закрыты.',
+  ];
+  return [
+    '🌙 Вечерний разбор',
+    if (facts.isNotEmpty) facts.join(' '),
+    'Как прошёл твой день?',
+  ].join('\n\n');
 }
 
 /// Награды Ады: одноразовые поздравления за достижения.

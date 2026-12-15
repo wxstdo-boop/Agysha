@@ -215,9 +215,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       );
       return;
     }
-    final result = await Navigator.of(
-      context,
-    ).push<Alarm>(slideUpRoute(const AddAlarmScreen()));
+    final result = await Navigator.of(context)
+        .push<Alarm>(slideUpRoute(const AddAlarmScreen()));
     if (result != null) {
       await _service.add(result);
       if (result.enabled) {
@@ -245,9 +244,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
   }
 
   void _editAlarm(Alarm alarm) async {
-    final result = await Navigator.of(
-      context,
-    ).push<Alarm>(slideUpRoute(AddAlarmScreen(existing: alarm)));
+    final result = await Navigator.of(context)
+        .push<Alarm>(slideUpRoute(AddAlarmScreen(existing: alarm)));
     if (result != null) {
       await _service.update(result);
       await notificationService.cancelAlarm(result.id);
@@ -282,9 +280,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       );
       return;
     }
-    final result = await Navigator.of(
-      context,
-    ).push<AppTimer>(slideUpRoute(const AddTimerScreen()));
+    final result = await Navigator.of(context)
+        .push<AppTimer>(slideUpRoute(const AddTimerScreen()));
     if (result != null) {
       _timerSvc.add(result);
       // Таймер сохраняем всегда, а перерисовку — только если экран ещё жив:
@@ -294,9 +291,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
   }
 
   void _editTimer(AppTimer timer) async {
-    final result = await Navigator.of(
-      context,
-    ).push<AppTimer>(slideUpRoute(AddTimerScreen(existing: timer)));
+    final result = await Navigator.of(context)
+        .push<AppTimer>(slideUpRoute(AddTimerScreen(existing: timer)));
     if (result != null) _timerSvc.update(result);
   }
 
@@ -735,8 +731,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           // Фон удаления = границы карточки: у неё margin снизу 8 (зазор
           // между будильниками). Без этого красная плашка выше карточки.
           inset: const EdgeInsets.only(bottom: 8),
-          confirmDismiss: (_) async =>
-              await showAgyshaDeleteConfirm(context, item: alarm.timeLabel),
+          confirmDismiss: (_) async => await showAgyshaDeleteConfirm(context),
           onDismissed: (_) async {
             await notificationService.cancelAlarm(alarm.id);
             await AlarmScheduler.stopRingingAlarm(alarm.id.hashCode);
@@ -828,9 +823,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                                   // 54 × .9 leaves breathing room inside the
                                   // 56 dp slot even when the thumb is pressed.
                                   scale: 0.9,
-                                  activeColor: Theme.of(
-                                    context,
-                                  ).colorScheme.primary,
+                                  activeColor: Theme.of(context)
+                                      .colorScheme
+                                      .primary,
                                   semanticLabel:
                                       '${Translations.t('alarms', context)} ${alarm.timeLabel}',
                                   value: alarm.enabled,
@@ -1191,10 +1186,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       // читалась «шире карточки».
       inset: const EdgeInsets.symmetric(vertical: 4),
       confirmDismiss: (_) async {
-        final ok = await showAgyshaDeleteConfirm(
-          context,
-          item: timer.displayLabel,
-        );
+        final ok = await showAgyshaDeleteConfirm(context);
         // Последний таймер: пустой текст подкладываем ДО начала схлопывания,
         // иначе секция ужимается до нуля, а потом вырастает до текста —
         // контент под ней проваливается вниз и возвращается.
