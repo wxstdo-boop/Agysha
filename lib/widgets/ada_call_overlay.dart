@@ -943,11 +943,12 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   }
 
   Widget _interruptButton(BuildContext context) {
-    final tint = Theme.of(context).colorScheme.primary;
+    final cs = Theme.of(context).colorScheme;
+    final tint = cs.primary;
     final label = Translations.t('adaCallInterrupt', context);
     return PressScale(
       key: const ValueKey('ada_call_interrupt_press'),
-      stableLabel: true,
+      artworkPerspective: true,
       enabled:
           !MediaQuery.disableAnimationsOf(context) &&
           !MotionPrefs.shouldReduceMotion,
@@ -956,10 +957,13 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
       duration: const Duration(milliseconds: 145),
       releaseDuration: const Duration(milliseconds: 290),
       releaseCurve: Curves.easeInOutCubic,
-      child: OutlinedButton.icon(
+      stationaryForeground: OutlinedButton.icon(
         key: const ValueKey('ada_call_interrupt'),
         onPressed: widget.onInterrupt,
         style: ButtonStyle(
+          side: const WidgetStatePropertyAll(BorderSide.none),
+          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
           overlayColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.pressed)) {
               return tint.withValues(alpha: 0.045);
@@ -975,6 +979,22 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         ),
         icon: const Icon(Icons.record_voice_over_outlined),
         label: Text(label),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: StadiumBorder(side: BorderSide(color: cs.outline)),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color.alphaBlend(tint.withValues(alpha: .13), cs.surface),
+                cs.surface,
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

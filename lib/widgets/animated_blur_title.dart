@@ -246,7 +246,10 @@ class _ClassifiedReveal extends StatelessWidget {
         child: FadeTransition(
           key: const ValueKey('classified_name_typing'),
           opacity: ReverseAnimation(erase),
-          child: RepaintBoundary(child: name),
+          child: _TitleScan(
+            visibility: ReverseAnimation(erase),
+            child: RepaintBoundary(child: name),
+          ),
         ),
       ),
       _TitleGate(
@@ -258,6 +261,69 @@ class _ClassifiedReveal extends StatelessWidget {
       ),
     ],
   );
+}
+
+/// Reveal native glyphs with a paint-only scan, never a stretched texture.
+class _TitleScan extends StatelessWidget {
+  const _TitleScan({required this.visibility, required this.child});
+
+  final Animation<double> visibility;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    foregroundPainter: _TitleScanEdge(visibility),
+    child: ClipRect(
+      key: const ValueKey('classified_scan_clip'),
+      clipBehavior: Clip.hardEdge,
+      clipper: _TitleScanClip(visibility),
+      child: child,
+    ),
+  );
+}
+
+class _TitleScanClip extends CustomClipper<Rect> {
+  _TitleScanClip(this.visibility) : super(reclip: visibility);
+
+  final Animation<double> visibility;
+
+  @override
+  Rect getClip(Size size) {
+    // Restore italic overhang and the indicator halo at rest.
+    const bleed = 4.0;
+    final edge = (size.width + 2 * bleed) * visibility.value - bleed;
+    return Rect.fromLTRB(-bleed, -bleed, edge, size.height + bleed);
+  }
+
+  @override
+  bool shouldReclip(_TitleScanClip oldClipper) =>
+      oldClipper.visibility != visibility;
+}
+
+class _TitleScanEdge extends CustomPainter {
+  _TitleScanEdge(this.visibility) : super(repaint: visibility);
+
+  final Animation<double> visibility;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = visibility.value;
+    if (p <= 0 || p >= 1 || size.isEmpty) return;
+    final x = ((size.width + 8) * p - 4).clamp(0.0, size.width).toDouble();
+    final paint = Paint()
+      ..color = BrandColors.red.withValues(alpha: .68 * math.sin(math.pi * p))
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(x, size.height * .18),
+      Offset(x, size.height * .82),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TitleScanEdge oldDelegate) =>
+      oldDelegate.visibility != visibility;
 }
 
 /// Semantics and hit-test state changes at one threshold; the visual
@@ -360,7 +426,14 @@ class _ClassifiedBadge extends StatelessWidget {
                     key: const ValueKey('classified_badge_typing'),
                     opacity: animation,
                     child: RepaintBoundary(
-                      child: Text('CLASSIFIED', style: textStyle, maxLines: 1),
+                      child: _TitleScan(
+                        visibility: animation,
+                        child: Text(
+                          'CLASSIFIED',
+                          style: textStyle,
+                          maxLines: 1,
+                        ),
+                      ),
                     ),
                   ),
                 ),

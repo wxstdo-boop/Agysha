@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/section_pill.dart';
+import 'package:agysha/widgets/press_scale.dart';
 
 /// Таблетка разделов: постоянной подложки-камня больше нет, а мягкая
 /// красная плашка вспыхивает ТОЛЬКО под пальцем и обязана вспыхивать
@@ -175,44 +176,20 @@ void main() {
 
     // Держим палец на подписи все кадры, пока идёт отдача нажатия.
     final gesture = await tester.startGesture(tester.getCenter(label));
-    var widest = 0.0;
-    var narrowest = double.infinity;
-    var minCenterX = double.infinity;
-    var maxCenterX = 0.0;
+    final chrome = find.descendant(
+      of: find.ancestor(of: label, matching: find.byType(PressScale)).first,
+      matching: find.byKey(const ValueKey('press_scale_transform')),
+    );
+    final restChrome = tester.widget<Transform>(chrome).transform.clone();
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      final r = tester.getRect(label);
-      widest = r.width > widest ? r.width : widest;
-      narrowest = r.width < narrowest ? r.width : narrowest;
-      if (r.center.dx < minCenterX) minCenterX = r.center.dx;
-      if (r.center.dx > maxCenterX) maxCenterX = r.center.dx;
+      expect(tester.getRect(label), rest);
     }
+    final pressedChrome = tester.widget<Transform>(chrome).transform;
+    expect(pressedChrome.entry(0, 0), lessThan(0.98));
     await gesture.up();
     await tester.pumpAndSettle();
-
-    // Отдача-сжатие есть (владелец просил отклик пальцем), но небольшая:
-    // подпись не должна читаться «сменившей кегль».
-    final shrink = widest - narrowest;
-    expect(
-      shrink,
-      greaterThan(rest.width * 0.01),
-      reason: 'подпись должна заметно отзываться на нажатие',
-    );
-    expect(
-      shrink,
-      lessThan(rest.width * 0.10),
-      reason: 'сжатие остаётся мягким, а не «скукоживанием»',
-    );
-    // Сжатие идёт из центра: подпись не съезжает ни влево, ни вправо.
-    expect(
-      (maxCenterX - minCenterX).abs(),
-      lessThan(1.0),
-      reason: 'подпись не должна съезжать вбок при нажатии',
-    );
-    expect(
-      (minCenterX - rest.center.dx).abs(),
-      lessThan(1.0),
-      reason: 'центр подписи остаётся на месте',
-    );
+    expect(tester.getRect(label), rest);
+    expect(tester.widget<Transform>(chrome).transform, restChrome);
   });
 }
