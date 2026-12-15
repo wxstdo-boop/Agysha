@@ -393,21 +393,18 @@ extension _ProfileCards on _ProfileScreenState {
   static const List<String> _prestigeTitles = [
     ProfileService.defaultPrestigeTitle,
     'Самурай сна',
-    'Мастер дзена',
     'Хранитель рассвета',
     'Нулевой протокол',
     'Вне эфира',
     'За чёрным стеклом',
-    'Хранитель времени',
     'Архивариус снов',
     'Куратор артефактов',
     'Собиратель созвездий',
-    'Дежурный по ночи',
-    'Настройщик частот',
+    'На своей частоте',
     'Командир фокуса',
     'Навигатор привычек',
     'Ночной селектор',
-    'Проверка реальности',
+    'Якорь реальности',
     'Смотритель границы',
     'Последний маяк',
     'Автор маршрута',
@@ -505,11 +502,9 @@ extension _ProfileCards on _ProfileScreenState {
                               style: baseStyle.merge(chipStyle(chosen)),
                             );
                             painter.layout();
-                            // The old Container includes its border in padding.
-                            final width =
-                                (painter.width + 28 + (chosen ? 2.8 : 2))
-                                    .clamp(0.0, constraints.maxWidth)
-                                    .toDouble();
+                            final width = (painter.width + 28)
+                                .clamp(0.0, constraints.maxWidth)
+                                .toDouble();
                             final gap = rows.last.isEmpty ? 0.0 : Spacing.xs;
                             if (rows.last.isNotEmpty &&
                                 rowWidth + gap + width > constraints.maxWidth) {
@@ -539,62 +534,87 @@ extension _ProfileCards on _ProfileScreenState {
                               runSpacing: Spacing.xs,
                               children: [
                                 for (final t in rows[index])
-                                  PressScale(
-                                    stableLabel: true,
-                                    pressedScale: 0.94,
-                                    child: Semantics(
-                                      button: true,
-                                      selected: selected == t,
-                                      child: GestureDetector(
-                                        onTap: () {
-                                          unawaited(Haptics.select());
-                                          Navigator.of(ctx).pop(t);
-                                        },
-                                        child: AnimatedContainer(
-                                          duration: const Duration(
-                                            milliseconds: 220,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 8,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: selected == t
-                                                ? BrandColors.red
-                                                : cs.surfaceContainerHighest
-                                                      .withValues(alpha: 0.4),
-                                            borderRadius: BorderRadius.circular(
-                                              Radii.pill,
-                                            ),
-                                            border: Border.all(
-                                              color: selected == t
-                                                  ? BrandColors.red
-                                                  : cs.outline.withValues(
-                                                      alpha: 0.25,
-                                                    ),
-                                              width: selected == t ? 1.4 : 1,
-                                            ),
-                                            boxShadow: selected == t
-                                                ? [
-                                                    BoxShadow(
-                                                      color: BrandColors.red
-                                                          .withValues(
-                                                            alpha: 0.35,
-                                                          ),
-                                                      blurRadius: 8,
-                                                      offset: const Offset(
-                                                        0,
-                                                        2,
+                                  Semantics(
+                                    button: true,
+                                    selected: selected == t,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: () {
+                                        unawaited(Haptics.select());
+                                        Navigator.of(ctx).pop(t);
+                                      },
+                                      child: Stack(
+                                        children: [
+                                          Positioned.fill(
+                                            child: PressScale(
+                                              artworkPerspective: true,
+                                              pressedScale: 0.94,
+                                              pressOverlay: pressTintOverlay(
+                                                BorderRadius.circular(
+                                                  Radii.pill,
+                                                ),
+                                                color: cs.onSurface,
+                                              ),
+                                              child: DecoratedBox(
+                                                key: ValueKey(
+                                                  'prestige_chrome_$t',
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: selected == t
+                                                      ? BrandColors.red
+                                                      : cs.surfaceContainerHighest
+                                                            .withValues(
+                                                              alpha: 0.48,
+                                                            ),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        Radii.pill,
                                                       ),
-                                                    ),
-                                                  ]
-                                                : null,
+                                                  border: Border.all(
+                                                    color: selected == t
+                                                        ? BrandColors.red
+                                                        : cs.outline.withValues(
+                                                            alpha: 0.28,
+                                                          ),
+                                                    width: selected == t
+                                                        ? 1.4
+                                                        : 1,
+                                                  ),
+                                                  boxShadow: selected == t
+                                                      ? [
+                                                          BoxShadow(
+                                                            color: BrandColors
+                                                                .red
+                                                                .withValues(
+                                                                  alpha: 0.35,
+                                                                ),
+                                                            blurRadius: 8,
+                                                            offset:
+                                                                const Offset(
+                                                                  0,
+                                                                  2,
+                                                                ),
+                                                          ),
+                                                        ]
+                                                      : null,
+                                                ),
+                                              ),
+                                            ),
                                           ),
-                                          child: Text(
-                                            t,
-                                            style: chipStyle(selected == t),
+                                          IgnorePointer(
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 14,
+                                                    vertical: 8,
+                                                  ),
+                                              child: Text(
+                                                t,
+                                                style: chipStyle(selected == t),
+                                              ),
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ),
                                     ),
                                   ),

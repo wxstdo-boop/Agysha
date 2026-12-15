@@ -337,9 +337,8 @@ class _HabitsScreenState extends State<HabitsScreen>
       );
       return;
     }
-    final result = await Navigator.of(
-      context,
-    ).push<Habit>(slideUpRoute(const AddHabitScreen()));
+    final result = await Navigator.of(context)
+        .push<Habit>(slideUpRoute(const AddHabitScreen()));
     if (result != null) await _persist(() => _service.add(result));
   }
 
@@ -366,9 +365,8 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 
   void _editHabit(Habit habit) async {
-    final result = await Navigator.of(
-      context,
-    ).push<Habit>(slideUpRoute(AddHabitScreen(existing: habit)));
+    final result = await Navigator.of(context)
+        .push<Habit>(slideUpRoute(AddHabitScreen(existing: habit)));
     if (result != null) await _persist(() => _service.update(result));
   }
 
@@ -1249,7 +1247,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       // Фон удаления = границы карточки (у неё margin снизу 8, см. Card ниже).
       inset: const EdgeInsets.only(bottom: 8),
       confirmDismiss: (_) async =>
-          await showAgyshaDeleteConfirm(context, item: habit.name) ?? false,
+          await showAgyshaDeleteConfirm(context) ?? false,
       onDismissed: (_) => _service.remove(habit.id),
       child: PressScale(
         pressedScale: 0.985,

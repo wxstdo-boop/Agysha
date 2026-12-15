@@ -64,6 +64,7 @@ void main() {
     final m = tester
         .widget<Transform>(find.byKey(const ValueKey('gift_tilt_transform')))
         .transform;
+    expect(m.entry(3, 2), isNonZero);
     final angle = m.entry(0, 2).abs();
     // Владелец: прежние ~0.5 рад «слишком сильные», карточка заваливалась за
     // край плашки. Наклон должен читаться, но оставаться в пределах 0.30 рад

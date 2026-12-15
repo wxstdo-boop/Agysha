@@ -185,9 +185,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
       );
       return;
     }
-    final result = await Navigator.of(
-      context,
-    ).push<RealityCheck>(slideUpRoute(const AddRealityCheckScreen()));
+    final result = await Navigator.of(context)
+        .push<RealityCheck>(slideUpRoute(const AddRealityCheckScreen()));
     if (result != null) {
       _service.add(result);
       _scheduleReminders();
@@ -436,7 +435,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
               // Фон удаления = границы карточки (стандартный margin [Card] 4 px).
               inset: const EdgeInsets.all(4),
               confirmDismiss: (_) async =>
-                  await showAgyshaDeleteConfirm(context, item: check.question),
+                  await showAgyshaDeleteConfirm(context),
               onDismissed: (_) async {
                 await _service.remove(check.id);
                 _scheduleReminders();
