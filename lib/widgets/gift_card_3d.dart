@@ -1977,45 +1977,50 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
     return gift.id == _gift.id && _fav ? BrandColors.red : gift.rarity.color;
   }
 
-  /// Страница карусели с «кубическим» поворотом. Угол считается по живому
-  /// смещению контроллера, поэтому страница поворачивается ровно за пальцем,
-  /// а не догоняет его анимацией.
-  Widget _cube(BuildContext context, int i) {
-    // Была граница растра ПОД поворотом: страница кэшировалась текстурой и
-    // при листании «кубом» шрифт сэмплировался — полосы. Теперь страница
-    // рисуется заново под матрицей, но изолирована от соседних страниц.
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _pages,
-        child: Padding(
-          padding: const EdgeInsets.only(top: _cubePad),
-          child: _page(context, widget.gifts[i]),
-        ),
-        builder: (context, built) {
-          final page = _pages.hasClients && _pages.position.haveDimensions
-              ? (_pages.page ?? _index.toDouble())
-              : _index.toDouble();
-          final t = (page - i).clamp(-1.0, 1.0);
-          final depth = 1 - t.abs() * 0.10;
-          final transform = Matrix4.identity();
-          // Keep the cube turn and depth cue without squeezing type at the
-          // hinge more than it is at the far edge.
-          applyLabelSafeTilt(transform, 0, t * (math.pi / 4.5));
-          transform.scaleByDouble(depth, depth, 1, 1);
-          return Transform(
-            alignment: t < 0 ? Alignment.centerRight : Alignment.centerLeft,
-            transform: transform,
-            child: Opacity(
-              opacity: (1 - t.abs() * 0.55).clamp(0.0, 1.0),
-              child: built,
-            ),
-          );
-        },
-      ),
-    );
-  }
+  // Keep the carousel's live cube motion on the artwork. Titles, rarity and
+  // descriptions travel with the PageView, not through its perspective matrix.
+  Widget _cube(BuildContext context, int index) => RepaintBoundary(
+    child: Padding(
+      padding: const EdgeInsets.only(top: _cubePad),
+      child: _page(context, widget.gifts[index], pageIndex: index),
+    ),
+  );
 
-  Widget _page(BuildContext context, ProfileGift gift) {
+  Widget _cubeArtwork(int index, Widget artwork) => AnimatedBuilder(
+    animation: _pages,
+    child: artwork,
+    builder: (context, child) {
+      final page = _pages.hasClients && _pages.position.haveDimensions
+          ? (_pages.page ?? _index.toDouble())
+          : _index.toDouble();
+      final t =
+          MotionPrefs.shouldReduceMotion ||
+              (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+          ? 0.0
+          : (page - index).clamp(-1.0, 1.0);
+      final transform = Matrix4.identity();
+      if (t != 0) {
+        final depth = 1 - t.abs() * .10;
+        transform
+          ..setEntry(3, 2, .0012)
+          ..rotateY(t * (math.pi / 4.5))
+          ..scaleByDouble(depth, depth, 1, 1);
+      }
+      return Transform(
+        key: const ValueKey('gift_details_artwork_tilt'),
+        alignment: Alignment.center,
+        transform: transform,
+        transformHitTests: false,
+        child: child,
+      );
+    },
+  );
+
+  Widget _page(
+    BuildContext context,
+    ProfileGift gift, {
+    required int pageIndex,
+  }) {
     final theme = Theme.of(context);
     final rarity = gift.rarity;
     final fav = gift.id == _gift.id ? _fav : gift.isFavorite;
@@ -2025,24 +2030,28 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
       children: [
         // Сам значок в окне артефакта живой, как и карточка в списке:
         // мягко уходит под палец и слегка наклоняется вслед за ним.
-        PressScale(
-          pressedScale: 0.94,
-          enableTilt: true,
-          maxTiltAngle: 0.22,
-          tiltDepthOnly: false,
-          duration: const Duration(milliseconds: 140),
-          releaseDuration: const Duration(milliseconds: 340),
-          child: TweenAnimationBuilder<Color?>(
-            duration: const Duration(milliseconds: 360),
-            curve: Curves.easeInOutCubic,
-            tween: ColorTween(end: accent),
-            builder: (context, animColor, _) => ArtifactEmblem(
-              giftId: gift.id,
-              icon: gift.icon,
-              color: rarity.color,
-              isFavorite: fav,
-              activeColorOverride: animColor,
-              size: 92,
+        _cubeArtwork(
+          pageIndex,
+          PressScale(
+            pressedScale: 0.94,
+            enableTilt: true,
+            artworkPerspective: true,
+            maxTiltAngle: 0.22,
+            tiltDepthOnly: false,
+            duration: const Duration(milliseconds: 140),
+            releaseDuration: const Duration(milliseconds: 340),
+            child: TweenAnimationBuilder<Color?>(
+              duration: const Duration(milliseconds: 360),
+              curve: Curves.easeInOutCubic,
+              tween: ColorTween(end: accent),
+              builder: (context, animColor, _) => ArtifactEmblem(
+                giftId: gift.id,
+                icon: gift.icon,
+                color: rarity.color,
+                isFavorite: fav,
+                activeColorOverride: animColor,
+                size: 92,
+              ),
             ),
           ),
         ),

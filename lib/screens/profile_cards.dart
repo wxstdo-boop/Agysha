@@ -1360,13 +1360,16 @@ extension _ProfileCards on _ProfileScreenState {
   }) {
     final cs = theme.colorScheme;
     return PressScale(
-      // Строка друга мягко уменьшается под пальцем и так же плавно
-      // возвращается: зажатие карточки читается как нажатие.
-      pressedScale: 0.97,
-      duration: const Duration(milliseconds: 180),
-      releaseDuration: const Duration(milliseconds: 320),
+      // Press the row surface, not the name and score drawn above it.
+      pressedScale: 0.94,
+      duration: const Duration(milliseconds: 145),
+      releaseDuration: const Duration(milliseconds: 280),
+      artworkPerspective: true,
+      pressTint: cs.onSurface,
+      pressTintStrength: 0.15,
+      pressTintRadius: BorderRadius.circular(Radii.sm),
       enabled: !isMe,
-      child: InkWell(
+      stationaryForeground: InkWell(
         borderRadius: BorderRadius.circular(Radii.sm),
         onTap: isMe ? null : () => _editFriend(f),
         child: Padding(
@@ -1422,6 +1425,7 @@ extension _ProfileCards on _ProfileScreenState {
           ),
         ),
       ),
+      child: const SizedBox.expand(),
     );
   }
 

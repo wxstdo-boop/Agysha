@@ -186,10 +186,24 @@ void main() {
       expect(tester.getRect(label), rest);
     }
     final pressedChrome = tester.widget<Transform>(chrome).transform;
-    expect(pressedChrome.entry(0, 0), lessThan(0.98));
+    expect(pressedChrome.entry(0, 0), lessThan(0.92));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.getRect(label), rest);
+    expect(tester.widget<Transform>(chrome).transform, restChrome);
+
+    // A down/up in the same frame used to be practically invisible.
+    final previousTap = sectionTabTap.value;
+    await tester.tapAt(tester.getCenter(label));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 35));
+    expect(
+      tester.widget<Transform>(chrome).transform.entry(0, 0),
+      lessThan(0.96),
+    );
+    expect(sectionTabTap.value, previousTap + 1);
+    expect(tester.getRect(label), rest);
+    await tester.pumpAndSettle();
     expect(tester.widget<Transform>(chrome).transform, restChrome);
   });
 }

@@ -730,42 +730,42 @@ class _SectionPillState extends State<SectionPill>
                       // Animate press chrome without resampling the label.
                       child: PressScale(
                         enabled: !_dragging && !fading,
-                        // Лёгкое уменьшение под пальцем: владелец просил
-                        // отдачу-сжатие, а не только красную плашку. 0.955 —
-                        // около 1.5 px на ячейке: палец чувствует отклик,
-                        // а подпись не читается «съёхавшейся» (прежние 0.965
-                        // на четырёх разделах выглядели как смена кегля).
-                        pressedScale: 0.955,
-                        // Отдача под пальцем: мягкая красная плашка на всю
-                        // ячейку раздела. Она живёт ТОЛЬКО пока палец лежит
-                        // (PressScale ведёт её кривой 220 мс) и растворяется
-                        // следом за отпусканием. Постоянной подложки нет.
+                        // The shell compresses visibly even on a quick tap;
+                        // its label, icon and hit target stay on the pixel grid.
+                        pressedScale: 0.90,
+                        minTapProgress: 0.46,
                         pressTint: const Color(0xFFFF453A),
-                        pressTintStrength: dark ? 0.13 : 0.10,
+                        pressTintStrength: dark ? 0.21 : 0.15,
                         pressTintRadius: BorderRadius.circular(18),
+                        pressOverlay: (context, amount) => DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: const Color(0xFFFF453A).withValues(
+                                alpha: (dark ? 0.33 : 0.26) * amount,
+                              ),
+                            ),
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.10 * amount),
+                                Colors.transparent,
+                                const Color(
+                                  0xFFFF453A,
+                                ).withValues(alpha: 0.15 * amount),
+                              ],
+                            ),
+                          ),
+                        ),
                         enableTilt: true,
-                        // Наклон ячейки — только в глубину: боковой поворот
-                        // на узкой ячейке читался как «разделы скукоживаются,
-                        // съезжают влево и возвращаются». Глубина остаётся,
-                        // отдача под пальцем та же.
+                        artworkPerspective: true,
                         tiltDepthOnly: true,
-                        maxTiltAngle: 0.07,
-                        // Быстрые повторные тапы должны снова показывать
-                        // отдачу: общий для кнопок 150-мс повторный мёртвый
-                        // интервал здесь читался как «подложка пропала после
-                        // пары нажатий».
+                        maxTiltAngle: 0.09,
                         repeatGuard: Duration.zero,
-                        // Если pointer-up потеряется при быстрых тапах и
-                        // переключениях, плашка снимется сама: раньше она
-                        // иногда «заедала» нажатой навсегда.
                         maxPressDuration: const Duration(milliseconds: 1600),
-                        // Вдавливание 240 мс, возврат 320 мс. Возврат был
-                        // 760 мс (ради медленного растворения плашки), но с
-                        // масштабом это читалось «съёжилась и долго
-                        // расползается»: пружина отдачи обязана вернуться
-                        // быстрее, чем палец успевает оторваться.
-                        duration: const Duration(milliseconds: 240),
-                        releaseDuration: const Duration(milliseconds: 320),
+                        duration: const Duration(milliseconds: 110),
+                        releaseDuration: const Duration(milliseconds: 245),
                         releaseCurve: Curves.easeOutCubic,
                         stationaryForeground: Material(
                           type: MaterialType.transparency,
