@@ -104,6 +104,7 @@ class _Card extends StatelessWidget {
       enableTilt: tilt,
       artworkPerspective: true,
       pressedScale: 0.955,
+      pressedOpacity: 0.96,
       duration: const Duration(milliseconds: 155),
       releaseDuration: const Duration(milliseconds: 290),
       maxTiltAngle: 0.15,
