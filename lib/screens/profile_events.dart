@@ -52,66 +52,64 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Material, а не просто DecoratedBox: ListTile внутри карточки рисует
-    // чернильные волны на ближайшем Material, и без него они были бы
-    // «спрятаны» фоном карточки (Flutter ругается assertion'ом).
-    final card = Material(
+    final radius = BorderRadius.circular(Radii.xl);
+    final decoration = BoxDecoration(
       color: theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(Radii.xl),
-      clipBehavior: Clip.antiAlias,
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.xl),
-          border: Border.all(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-        ),
-        padding: const EdgeInsets.all(Spacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (title != null)
-              Row(
-                children: [
-                  if (badge != null) ...[
-                    badge!,
-                    const SizedBox(width: Spacing.xs),
-                  ] else if (icon != null) ...[
-                    Icon(icon, size: 18, color: theme.colorScheme.primary),
-                    const SizedBox(width: Spacing.xs),
-                  ],
-                  Expanded(
-                    child: Text(
-                      title!,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: Weights.semibold,
+      borderRadius: radius,
+      border: Border.all(
+        color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
+      ),
+    );
+    // Keep an ink surface for ListTile without putting text or ink under the
+    // animated transform. Only the painted shell changes shape.
+    final card = ClipRRect(
+      borderRadius: radius,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.all(Spacing.md),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (title != null)
+                Row(
+                  children: [
+                    if (badge != null) ...[
+                      badge!,
+                      const SizedBox(width: Spacing.xs),
+                    ] else if (icon != null) ...[
+                      Icon(icon, size: 18, color: theme.colorScheme.primary),
+                      const SizedBox(width: Spacing.xs),
+                    ],
+                    Expanded(
+                      child: Text(
+                        title!,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: Weights.semibold,
+                        ),
                       ),
                     ),
-                  ),
-                  ?trailing,
-                ],
-              ),
-            if (title != null) const SizedBox(height: Spacing.xs),
-            child,
-          ],
+                    ?trailing,
+                  ],
+                ),
+              if (title != null) const SizedBox(height: Spacing.xs),
+              child,
+            ],
+          ),
         ),
       ),
     );
-    if (!pressable) return card;
-    // Мягкое вдавливание и тактильный 3D-наклон карточки
-    // Вдавливание + тот же наклон за пальцем, что у карточек-артефактов:
-    // без наклона кнопки ивента выпадали из общего языка экрана.
+    if (!pressable) return DecoratedBox(decoration: decoration, child: card);
     return PressScale(
       enableTilt: tilt,
-      pressedScale: 0.975,
-      duration: const Duration(milliseconds: 220),
-      releaseDuration: const Duration(milliseconds: 320),
-      pressedOpacity: 0.96,
-      maxTiltAngle: 0.12,
-      pressTint: theme.colorScheme.primary,
-      pressTintStrength: 0.07,
-      pressTintRadius: BorderRadius.circular(Radii.md),
-      child: card,
+      artworkPerspective: true,
+      pressedScale: 0.955,
+      duration: const Duration(milliseconds: 155),
+      releaseDuration: const Duration(milliseconds: 290),
+      maxTiltAngle: 0.15,
+      pressOverlay: pressTintOverlay(radius, color: theme.colorScheme.primary),
+      stationaryForeground: card,
+      child: DecoratedBox(decoration: decoration),
     );
   }
 }

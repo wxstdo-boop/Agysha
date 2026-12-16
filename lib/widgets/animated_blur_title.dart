@@ -9,7 +9,6 @@ import '../services/prefs.dart';
 import '../services/profile_service.dart';
 import '../utils/design_tokens.dart';
 import 'online_dot.dart';
-import 'press_scale.dart';
 
 /// Заголовок шапки главного экрана: «Agysha» или короткое имя юзера.
 ///
@@ -35,7 +34,7 @@ class AnimatedBlurTitle extends StatefulWidget {
 }
 
 class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// Стирание 420 мс + набор 220 мс — те же длительности, что у
   /// `SmoothTyping` в полях ввода.
   static const Duration _letterMotion = Duration(milliseconds: 640);
@@ -48,10 +47,16 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   late final _TitlePhase _eraseAnimation;
   late final _TitlePhase _badgeAnimation;
   bool _hidden = false;
+  late final AnimationController _pressTrace;
 
   @override
   void initState() {
     super.initState();
+    _pressTrace = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 185),
+      reverseDuration: const Duration(milliseconds: 310),
+    );
     _hidden = globalPrefs.getBool('title_blurred') ?? false;
     _controller = AnimationController(
       duration: _letterMotion,
@@ -67,7 +72,21 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     _eraseAnimation.dispose();
     _badgeAnimation.dispose();
     _controller.dispose();
+    _pressTrace.dispose();
     super.dispose();
+  }
+
+  void _setPressed(bool pressed) {
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _pressTrace.value = 0;
+      return;
+    }
+    if (pressed) {
+      _pressTrace.forward();
+    } else {
+      _pressTrace.reverse();
+    }
   }
 
   void _toggle() {
@@ -99,14 +118,15 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       fontStyle: FontStyle.italic,
       letterSpacing: -0.8,
     );
-    return PressScale(
-      stableLabel: true,
-      pressedScale: 0.95,
-      duration: const Duration(milliseconds: 320),
-      releaseDuration: const Duration(milliseconds: 440),
-      child: GestureDetector(
-        onTap: _toggle,
-        behavior: HitTestBehavior.opaque,
+    return GestureDetector(
+      onTap: _toggle,
+      onTapDown: (_) => _setPressed(true),
+      onTapUp: (_) => _setPressed(false),
+      onTapCancel: () => _setPressed(false),
+      behavior: HitTestBehavior.opaque,
+      child: CustomPaint(
+        key: const ValueKey('home_title_press_trace'),
+        foregroundPainter: _TitlePressTrace(_pressTrace),
         child: _ClassifiedReveal(
           erase: _eraseAnimation,
           type: _badgeAnimation,
@@ -145,6 +165,37 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       ),
     );
   }
+}
+
+// A short hand-drawn stroke instead of a filled press surface. Paint only:
+// keeping the name subtree untouched also keeps the online dot in place.
+class _TitlePressTrace extends CustomPainter {
+  _TitlePressTrace(this.progress) : super(repaint: progress);
+
+  final Animation<double> progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress.value <= 0 || size.isEmpty) return;
+    final amount = Curves.easeInOutSine.transform(progress.value);
+    final length = math.min(44.0, size.width * .42) * amount;
+    final x = 1.0 + (1 - amount) * 4;
+    final y = size.height - 1;
+    canvas.drawPath(
+      Path()
+        ..moveTo(x, y)
+        ..quadraticBezierTo(x + length * .35, y + 1.2, x + length, y - 2),
+      Paint()
+        ..color = BrandColors.red.withValues(alpha: .72 * amount)
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TitlePressTrace oldDelegate) =>
+      oldDelegate.progress != progress;
 }
 
 /// A clamped phase is silent while the other word is moving. Animation.drive
@@ -291,7 +342,8 @@ class _TitleScanClip extends CustomClipper<Rect> {
   Rect getClip(Size size) {
     // Restore italic overhang and the indicator halo at rest.
     const bleed = 4.0;
-    final edge = (size.width + 2 * bleed) * visibility.value - bleed;
+    final travel = Curves.easeInOutSine.transform(visibility.value);
+    final edge = (size.width + 2 * bleed) * travel - bleed;
     return Rect.fromLTRB(-bleed, -bleed, edge, size.height + bleed);
   }
 
@@ -309,15 +361,19 @@ class _TitleScanEdge extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final p = visibility.value;
     if (p <= 0 || p >= 1 || size.isEmpty) return;
-    final x = ((size.width + 8) * p - 4).clamp(0.0, size.width).toDouble();
+    final travel = Curves.easeInOutSine.transform(p);
+    final x = ((size.width + 8) * travel - 4).clamp(0.0, size.width).toDouble();
     final paint = Paint()
       ..color = BrandColors.red.withValues(alpha: .68 * math.sin(math.pi * p))
       ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(x, size.height * .18),
-      Offset(x, size.height * .82),
-      paint,
+    final y = size.height - 1;
+    canvas.drawPath(
+      Path()
+        ..moveTo(math.max(0.0, x - 11 * math.sin(math.pi * p)), y)
+        ..lineTo(math.max(0.0, x - 2), y)
+        ..lineTo(x, y - 3.2),
+      paint..style = PaintingStyle.stroke,
     );
   }
 

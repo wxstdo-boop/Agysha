@@ -86,6 +86,20 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
 
+    final tilt = find.byKey(const ValueKey('gift_details_artwork_tilt'));
+    expect(tilt, findsOneWidget);
+    expect(
+      find.descendant(of: tilt, matching: find.byType(ArtifactEmblem)),
+      findsOneWidget,
+    );
+    for (final text in ['Compact Relic', 'Короткое описание']) {
+      expect(find.text(text), findsOneWidget);
+      expect(
+        find.descendant(of: tilt, matching: find.text(text)),
+        findsNothing,
+      );
+    }
+
     final page = tester.getRect(find.byType(PageView));
     final panel = tester.getRect(
       find
