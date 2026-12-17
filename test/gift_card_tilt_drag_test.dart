@@ -41,6 +41,7 @@ void main() {
 
     final title = find.text('Chrono Crystal');
     final rest = tester.getRect(title);
+    final titleSize = tester.getSize(title);
     final center = tester.getCenter(find.byType(GiftCard3D));
     final gesture = await tester.startGesture(center);
     await tester.pump(const Duration(milliseconds: 32));
@@ -52,7 +53,8 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 150));
     final compressed = tester.getRect(title);
-    expect(compressed.size, rest.size);
+    expect(tester.getSize(title), titleSize);
+    expect(compressed.width / rest.width, closeTo(0.953, 0.001));
     expect(
       (compressed.center.dy - center.dy).abs(),
       lessThan((rest.center.dy - center.dy).abs()),

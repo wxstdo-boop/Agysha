@@ -15,7 +15,7 @@ import 'press_scale.dart';
 /// Интерактивная 3D-карточка коллекционного NFT-артефакта в стиле Cyberpunk / Telegram Gifts.
 ///
 /// Особенности:
-/// - Тактильный 3D-наклон со стабильным масштабом подписей
+/// - Тактильный 3D-наклон всей карточки вместе с подписями
 /// - Кроваво-голографический перелив (specular blood-holo foil shine)
 /// - Четкое разделение серийного номера и кровавой звездочки талисмана (без наездов)
 /// - Плавное открытие детального окна с отдачей кнопок при нажатии
@@ -120,7 +120,11 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   /// Второе слагаемое и есть та приятная отдача: карточка откликается на
   /// сдвиг в сторону, даже если палец лежит на самой середине.
   void _updateTiltFromPos(Offset localPosition, {bool snap = false}) {
-    if (!widget.tiltEnabled || MotionPrefs.shouldReduceMotion) return;
+    if (!widget.tiltEnabled ||
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
     _resetController.stop();
     final rawDx = (localPosition.dx / widget.width - 0.5) * 2.0;
     final rawDy = (localPosition.dy / widget.height - 0.5) * 2.0;
@@ -261,65 +265,47 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     final dark = theme.brightness == Brightness.dark;
     final rarity = widget.gift.rarity;
 
-    final motion = Listenable.merge([
-      _resetController,
-      _tiltNotifier,
-      _pressController,
-    ]);
-    Matrix4 pose() {
-      final tilt = _resetController.isAnimating ? _tiltAnimation.value : _tilt;
-      final depth =
-          1 - .047 * Curves.easeOutCubic.transform(_pressController.value);
-      return Matrix4.identity()
-        ..setEntry(3, 2, 0.0012)
-        ..rotateX(-tilt.dy * 0.30)
-        ..rotateY(tilt.dx * 0.30)
-        ..scaleByDouble(depth, depth, 1, 1);
-    }
-
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    double snap(double value) => (value * dpr).roundToDouble() / dpr;
-
-    // Follow the plane's projected anchor without feeding the glyphs into
-    // the perspective transform. Whole physical pixels preserve their edges.
-    Widget anchored(Alignment anchor, Widget child) {
-      final p = Offset(
-        anchor.x * widget.width / 2,
-        anchor.y * widget.height / 2,
-      );
-      return AnimatedBuilder(
-        animation: motion,
-        child: child,
-        builder: (context, child) {
-          final m = pose();
-          final w = m.entry(3, 0) * p.dx + m.entry(3, 1) * p.dy + 1;
-          return Transform.translate(
-            offset: Offset(
-              snap((m.entry(0, 0) * p.dx + m.entry(0, 1) * p.dy) / w - p.dx),
-              snap((m.entry(1, 0) * p.dx + m.entry(1, 1) * p.dy) / w - p.dy),
-            ),
-            child: child,
-          );
-        },
-      );
-    }
-
-    final chrome = AnimatedBuilder(
-      animation: motion,
+    final radius = BorderRadius.circular(Radii.lg);
+    final reduceMotion =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final cardContent = AnimatedBuilder(
+      animation: Listenable.merge([
+        _resetController,
+        _tiltNotifier,
+        _pressController,
+      ]),
       builder: (context, child) {
+        final transform = Matrix4.identity();
+        if (!reduceMotion) {
+          final tilt = _resetController.isAnimating
+              ? _tiltAnimation.value
+              : _tilt;
+          final depth =
+              1 - .047 * Curves.easeOutCubic.transform(_pressController.value);
+          applyLabelSafeTilt(
+            transform,
+            -tilt.dy * 0.30,
+            tilt.dx * 0.30,
+            oblique: true,
+          );
+          transform.scaleByDouble(depth, depth, 1, 1);
+        }
         return Transform(
           key: const ValueKey('gift_tilt_transform'),
-          transform: pose(),
+          transform: transform,
           alignment: Alignment.center,
           transformHitTests: false,
           child: child,
         );
       },
       child: AnimatedContainer(
+        width: widget.width,
+        height: widget.height,
         duration: const Duration(milliseconds: 320),
         curve: Curves.easeInOutCubic,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(Radii.lg),
+          borderRadius: radius,
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -343,38 +329,21 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
             ),
           ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.lg),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _foilLayer(),
-              Align(
-                alignment: const Alignment(0, -0.14),
-                child: ArtifactEmblem(
-                  giftId: widget.gift.id,
-                  icon: widget.gift.icon,
-                  color: rarity.color,
-                  isFavorite: widget.gift.isFavorite,
-                  size: 68,
-                ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            ClipRRect(borderRadius: radius, child: _foilLayer()),
+            Align(
+              alignment: const Alignment(0, -0.14),
+              child: ArtifactEmblem(
+                giftId: widget.gift.id,
+                icon: widget.gift.icon,
+                color: rarity.color,
+                isFavorite: widget.gift.isFavorite,
+                size: 68,
               ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    // Titles and serials are siblings of the tilting shell, not its children.
-    final cardContent = SizedBox(
-      width: widget.width,
-      height: widget.height,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Positioned.fill(child: chrome),
-          IgnorePointer(
-            child: Padding(
+            ),
+            Padding(
               padding: const EdgeInsets.all(Spacing.sm),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -384,112 +353,100 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Flexible(
-                        child: anchored(
-                          const Alignment(-.7, -.82),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: rarity.color.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(Radii.xs),
+                            border: Border.all(
+                              color: rarity.color.withValues(alpha: 0.45),
+                              width: 0.8,
                             ),
-                            decoration: BoxDecoration(
-                              color: rarity.color.withValues(alpha: 0.18),
-                              borderRadius: BorderRadius.circular(Radii.xs),
-                              border: Border.all(
-                                color: rarity.color.withValues(alpha: 0.45),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Text(
-                              rarity.labelRu.toUpperCase(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                                color: rarity.color,
-                                letterSpacing: 0.6,
-                              ),
+                          ),
+                          child: Text(
+                            rarity.labelRu.toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 9,
+                              fontWeight: FontWeight.w700,
+                              color: rarity.color,
+                              letterSpacing: 0.6,
                             ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 4),
                       // Номер и кровавая звездочка рядом
-                      anchored(
-                        const Alignment(.7, -.82),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (widget.gift.isFavorite) ...[
-                              const Icon(
-                                Icons.star_rounded,
-                                size: 14,
-                                color: BrandColors.red,
-                              ),
-                              const SizedBox(width: 2),
-                            ],
-                            Text(
-                              '#${widget.gift.serialNumber.toString().padLeft(4, '0')}',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontFamily: 'monospace',
-                                fontWeight: FontWeight.w700,
-                                color: widget.gift.isFavorite
-                                    ? BrandColors.red
-                                    : theme.colorScheme.onSurface.withValues(
-                                        alpha: 0.60,
-                                      ),
-                              ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (widget.gift.isFavorite) ...[
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 14,
+                              color: BrandColors.red,
                             ),
+                            const SizedBox(width: 2),
                           ],
-                        ),
+                          Text(
+                            '#${widget.gift.serialNumber.toString().padLeft(4, '0')}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w700,
+                              color: widget.gift.isFavorite
+                                  ? BrandColors.red
+                                  : theme.colorScheme.onSurface.withValues(
+                                      alpha: 0.60,
+                                    ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
                   const Spacer(),
                   // Название артефакта
-                  anchored(
-                    const Alignment(-.55, .76),
-                    Text(
-                      Translations.t(
-                        'giftTitle_${widget.gift.id}',
-                        context,
-                        widget.gift.title,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  Text(
+                    Translations.t(
+                      'giftTitle_${widget.gift.id}',
+                      context,
+                      widget.gift.title,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 2),
                   // Бафф/эффект
-                  anchored(
-                    const Alignment(-.55, .76),
-                    Text(
-                      Translations.t(
-                        'giftBuff_${widget.gift.id}',
-                        context,
-                        widget.gift.buffText,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: widget.gift.isFavorite
-                            ? BrandColors.red
-                            : theme.colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  Text(
+                    Translations.t(
+                      'giftBuff_${widget.gift.id}',
+                      context,
+                      widget.gift.buffText,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: widget.gift.isFavorite
+                          ? BrandColors.red
+                          : theme.colorScheme.primary,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
 
@@ -1622,7 +1579,7 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
   /// артефактами перетекает вместе с пальцем, поэтому куб не дёргается.
   static const double _emblem = 92;
   static const double _gaps = 12 + 6 + 16;
-  static const double _panelPad = 14;
+  static const double _panelPad = 15;
   static const double _panelInner = 8;
   static const double _buffIcon = 16;
   static const double _buffGap = 6;
@@ -1727,7 +1684,6 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
         title +
         _rarityRowHeight(context, width) +
         panel +
-        2 +
         // Только сверху: снизу страница обязана совпадать с рамкой
         // описания, иначе под ней остаётся пустая полоса.
         _cubePad;
@@ -1841,7 +1797,12 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
                               ? const PageScrollPhysics()
                               : const NeverScrollableScrollPhysics(),
                           onPageChanged: _onPageChanged,
-                          itemBuilder: (context, i) => _cube(context, i),
+                          itemBuilder: (context, i) => _cube(
+                            context,
+                            i,
+                            contentW,
+                            heights[i] - _cubePad,
+                          ),
                         ),
                       );
                     },
@@ -1992,70 +1953,53 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
     return gift.id == _gift.id && _fav ? BrandColors.red : gift.rarity.color;
   }
 
-  // One swipe drives the shared page drift and the perspective of its
-  // surfaces. Labels keep native sizing and never enter a perspective matrix.
-  Widget _cube(BuildContext context, int index) => RepaintBoundary(
-    child: Padding(
-      padding: const EdgeInsets.only(top: _cubePad),
-      child: _cubeLayer(
-        index,
-        // A taller neighbor may enter before the shared viewport has grown.
-        // Layout it at its own height and let PageView clip the excess.
-        OverflowBox(
-          alignment: Alignment.topCenter,
-          minHeight: 0,
-          maxHeight: double.infinity,
-          child: _page(context, widget.gifts[index], pageIndex: index),
+  Widget _cube(BuildContext context, int index, double width, double height) =>
+      RepaintBoundary(
+        child: Padding(
+          padding: const EdgeInsets.only(top: _cubePad),
+          child: OverflowBox(
+            alignment: Alignment.topCenter,
+            minHeight: 0,
+            maxHeight: double.infinity,
+            child: AnimatedBuilder(
+              animation: _pages,
+              child: _page(context, widget.gifts[index]),
+              builder: (context, child) {
+                final page = _pages.hasClients && _pages.position.haveDimensions
+                    ? (_pages.page ?? _index.toDouble())
+                    : _index.toDouble();
+                final t =
+                    MotionPrefs.shouldReduceMotion ||
+                        MediaQuery.disableAnimationsOf(context)
+                    ? 0.0
+                    : (page - index).clamp(-1.0, 1.0);
+                final transform = Matrix4.identity();
+                if (t != 0) {
+                  applyLabelSafeTilt(transform, 0, t * 0.68, oblique: true);
+                  // Keep the tilted corners inside the page without adding
+                  // vertical space when the carousel is settled.
+                  final projectedHeight =
+                      height + width * transform.entry(1, 0).abs();
+                  final depth = math.min(
+                    1 - t.abs() * 0.08,
+                    height / projectedHeight,
+                  );
+                  transform.scaleByDouble(depth, depth, 1, 1);
+                }
+                return Transform(
+                  key: const ValueKey('gift_details_page_tilt'),
+                  alignment: Alignment.center,
+                  transform: transform,
+                  transformHitTests: false,
+                  child: child,
+                );
+              },
+            ),
+          ),
         ),
-        key: const ValueKey('gift_details_page_drift'),
-        perspective: false,
-      ),
-    ),
-  );
-
-  Widget _cubeLayer(
-    int index,
-    Widget layer, {
-    required Key key,
-    bool perspective = true,
-  }) => AnimatedBuilder(
-    animation: _pages,
-    child: layer,
-    builder: (context, child) {
-      final page = _pages.hasClients && _pages.position.haveDimensions
-          ? (_pages.page ?? _index.toDouble())
-          : _index.toDouble();
-      final t =
-          MotionPrefs.shouldReduceMotion ||
-              MediaQuery.disableAnimationsOf(context)
-          ? 0.0
-          : (page - index).clamp(-1.0, 1.0);
-      final transform = Matrix4.identity();
-      if (t != 0 && perspective) {
-        final depth = 1 - t.abs() * .08;
-        transform
-          ..setEntry(3, 2, .0012)
-          ..rotateY(t * (math.pi / 4.5))
-          ..scaleByDouble(depth, depth, 1, 1);
-      } else if (t != 0) {
-        final dpr = MediaQuery.devicePixelRatioOf(context);
-        transform.setTranslationRaw((t * 13 * dpr).roundToDouble() / dpr, 0, 0);
-      }
-      return Transform(
-        key: key,
-        alignment: Alignment.center,
-        transform: transform,
-        transformHitTests: false,
-        child: child,
       );
-    },
-  );
 
-  Widget _page(
-    BuildContext context,
-    ProfileGift gift, {
-    required int pageIndex,
-  }) {
+  Widget _page(BuildContext context, ProfileGift gift) {
     final theme = Theme.of(context);
     final rarity = gift.rarity;
     final fav = gift.id == _gift.id ? _fav : gift.isFavorite;
@@ -2065,31 +2009,27 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
       children: [
         // Сам значок в окне артефакта живой, как и карточка в списке:
         // мягко уходит под палец и слегка наклоняется вслед за ним.
-        _cubeLayer(
-          pageIndex,
-          PressScale(
-            pressedScale: 0.94,
-            enableTilt: true,
-            artworkPerspective: true,
-            maxTiltAngle: 0.22,
-            tiltDepthOnly: false,
-            duration: const Duration(milliseconds: 140),
-            releaseDuration: const Duration(milliseconds: 340),
-            child: TweenAnimationBuilder<Color?>(
-              duration: const Duration(milliseconds: 360),
-              curve: Curves.easeInOutCubic,
-              tween: ColorTween(end: accent),
-              builder: (context, animColor, _) => ArtifactEmblem(
-                giftId: gift.id,
-                icon: gift.icon,
-                color: rarity.color,
-                isFavorite: fav,
-                activeColorOverride: animColor,
-                size: 92,
-              ),
+        PressScale(
+          pressedScale: 0.94,
+          enableTilt: true,
+          artworkPerspective: true,
+          maxTiltAngle: 0.22,
+          tiltDepthOnly: false,
+          duration: const Duration(milliseconds: 140),
+          releaseDuration: const Duration(milliseconds: 340),
+          child: TweenAnimationBuilder<Color?>(
+            duration: const Duration(milliseconds: 360),
+            curve: Curves.easeInOutCubic,
+            tween: ColorTween(end: accent),
+            builder: (context, animColor, _) => ArtifactEmblem(
+              giftId: gift.id,
+              icon: gift.icon,
+              color: rarity.color,
+              isFavorite: fav,
+              activeColorOverride: animColor,
+              size: 92,
             ),
           ),
-          key: const ValueKey('gift_details_artwork_tilt'),
         ),
         const SizedBox(height: 12),
         Text(
@@ -2154,70 +2094,54 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
         SizedBox(
           key: const ValueKey('gift_details_description'),
           width: double.infinity,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: _cubeLayer(
-                    pageIndex,
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surfaceContainerHighest
-                            .withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: accent.withValues(alpha: 0.18),
-                        ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: accent.withValues(alpha: 0.18)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(_panelPad),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    Translations.t(
+                      'giftDesc_${gift.id}',
+                      context,
+                      gift.description,
+                    ),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.88,
                       ),
                     ),
-                    key: const ValueKey('gift_details_panel_tilt'),
                   ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.all(15),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      Translations.t(
-                        'giftDesc_${gift.id}',
-                        context,
-                        gift.description,
-                      ),
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.4,
-                        color: theme.colorScheme.onSurface.withValues(
-                          alpha: 0.88,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Icon(Icons.bolt_rounded, size: 16, color: accent),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            Translations.t(
-                              'giftBuff_${gift.id}',
-                              context,
-                              gift.buffText,
-                            ),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: accent,
-                            ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(Icons.bolt_rounded, size: 16, color: accent),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          Translations.t(
+                            'giftBuff_${gift.id}',
+                            context,
+                            gift.buffText,
+                          ),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: accent,
                           ),
                         ),
-                      ],
-                    ),
-                  ],
-                ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ],

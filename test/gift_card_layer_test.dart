@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _gift = ProfileGift(
-  id: 'chrono_crystal',
+  id: 'test_tilt_crystal',
   title: 'Chrono Crystal',
   description: 'Кристалл времени',
   icon: Icons.diamond,
@@ -64,25 +64,23 @@ void main() {
     final m = tester
         .widget<Transform>(find.byKey(const ValueKey('gift_tilt_transform')))
         .transform;
-    expect(m.entry(3, 2), isNonZero);
+    expect(m.entry(3, 2), 0);
     final angle = m.entry(0, 2).abs();
     // Владелец: прежние ~0.5 рад «слишком сильные», карточка заваливалась за
     // край плашки. Наклон должен читаться, но оставаться в пределах 0.30 рад
     // на полном отклонении — и набираться плавно, кадрами.
     expect(angle, greaterThan(0.10), reason: 'поворот по Y, рад');
     expect(angle, lessThan(0.30), reason: 'наклон не выворачивает карточку');
-    final titleAfter = tester.renderObject(title).getTransformTo(null).storage;
-    for (var i = 0; i < titleAfter.length; i++) {
-      if (i != 12 && i != 13) expect(titleAfter[i], titleBefore.storage[i]);
-    }
-    final shift = Offset(
-      titleAfter[12] - titleBefore.storage[12],
-      titleAfter[13] - titleBefore.storage[13],
-    );
-    expect(shift, isNot(Offset.zero));
-    final dpr = tester.view.devicePixelRatio;
-    for (final v in [shift.dx, shift.dy]) {
-      expect(v * dpr, closeTo((v * dpr).round(), 1e-6));
+    for (final content in [
+      title,
+      find.text('ЛЕГЕНДАРНЫЙ'),
+      find.text('#0007'),
+      find.text('+время'),
+      find.byType(ArtifactEmblem),
+    ]) {
+      final visual = tester.renderObject(content).getTransformTo(null);
+      expect(visual.entry(1, 0).abs(), greaterThan(0.025));
+      expect(visual.storage.take(12), orderedEquals(m.storage.take(12)));
     }
 
     await gesture.up();

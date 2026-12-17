@@ -11,6 +11,7 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
 import 'package:agysha/widgets/audio_spectrum_ring.dart';
 import 'package:agysha/widgets/gift_card_3d.dart';
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/screens/profile_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -146,6 +147,24 @@ void main() {
         expect(find.text(ProfileService.defaultPrestigeTitle), findsOneWidget);
         expect(find.text('Коллекция артефактов'), findsOneWidget);
         expect(find.byType(GiftCard3D), findsWidgets);
+
+        final heading = find.text('Твоя музыка');
+        final card = find
+            .ancestor(of: heading, matching: find.byType(PressScale))
+            .first;
+        final bounds = tester.getRect(card);
+        final gesture = await tester.startGesture(
+          Offset(bounds.left + bounds.width * .8, bounds.top + 16),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 180));
+        final tilt = tester.renderObject(heading).getTransformTo(null);
+        expect(tilt.entry(1, 0).abs(), greaterThan(0.03));
+        expect(tilt.entry(3, 0), 0);
+        expect(tilt.entry(3, 1), 0);
+        expect(tester.widget<PressScale>(card).pressOverlay, isNull);
+        await gesture.cancel();
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       },
     );
@@ -204,36 +223,22 @@ void main() {
         of: list,
         matching: find.text(ProfileService.defaultPrestigeTitle),
       );
-      final textTransform = tester
-          .renderObject(chipText)
-          .getTransformTo(null)
-          .storage
-          .toList();
-      final chromeBefore = tester
-          .renderObject(firstChip)
-          .getTransformTo(null)
-          .storage
-          .toList();
+      final textSize = tester.getSize(chipText);
       final touch = await tester.startGesture(
         tester.getCenter(firstChip) + const Offset(20, 6),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
-      final carriedText = tester
-          .renderObject(chipText)
-          .getTransformTo(null)
-          .storage;
-      expect(carriedText.take(12), orderedEquals(textTransform.take(12)));
-      expect(
-        carriedText.skip(12),
-        isNot(orderedEquals(textTransform.skip(12))),
-      );
-      expect(
-        tester.renderObject(firstChip).getTransformTo(null).storage,
-        isNot(orderedEquals(chromeBefore)),
-      );
+      final label = tester.renderObject(chipText).getTransformTo(null);
+      final surface = tester.renderObject(firstChip).getTransformTo(null);
+      expect(label.entry(1, 0).abs(), greaterThan(0.01));
+      expect(label.entry(3, 0), 0);
+      expect(label.entry(3, 1), 0);
+      expect(label.storage.take(12), orderedEquals(surface.storage.take(12)));
+      expect(tester.getSize(chipText), textSize);
       await touch.cancel();
       await tester.pumpAndSettle();
+      expect(tester.renderObject(chipText).getTransformTo(null).entry(1, 0), 0);
       expect(title, findsNothing); // Off-screen rows are not built eagerly.
       await tester.scrollUntilVisible(title, 175, scrollable: scroll);
       await tester.tapAt(tester.getCenter(title));

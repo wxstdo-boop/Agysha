@@ -544,24 +544,9 @@ extension _ProfileCards on _ProfileScreenState {
                                         Navigator.of(ctx).pop(t);
                                       },
                                       child: PressScale(
-                                        artworkPerspective: true,
-                                        foregroundFollowsTilt: true,
-                                        maxTiltAngle: 0.21,
+                                        obliqueTilt: true,
+                                        maxTiltAngle: 0.27,
                                         pressedScale: 0.93,
-                                        pressOverlay: pressTintOverlay(
-                                          BorderRadius.circular(Radii.pill),
-                                          color: cs.onSurface,
-                                        ),
-                                        stationaryForeground: Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 8,
-                                          ),
-                                          child: Text(
-                                            t,
-                                            style: chipStyle(selected == t),
-                                          ),
-                                        ),
                                         child: DecoratedBox(
                                           key: ValueKey('prestige_chrome_$t'),
                                           decoration: BoxDecoration(
@@ -595,6 +580,16 @@ extension _ProfileCards on _ProfileScreenState {
                                                     ),
                                                   ]
                                                 : null,
+                                          ),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 14,
+                                              vertical: 8,
+                                            ),
+                                            child: Text(
+                                              t,
+                                              style: chipStyle(selected == t),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -631,6 +626,8 @@ extension _ProfileCards on _ProfileScreenState {
   Widget _giftsCard(ThemeData theme) {
     final gifts = _service.gifts;
     return _Card(
+      // Каждая NFT-карточка сама отвечает на касание внутри коллекции.
+      pressable: false,
       title: Translations.t(
         'profileArtifactsTitle',
         context,
@@ -1342,74 +1339,71 @@ extension _ProfileCards on _ProfileScreenState {
   }) {
     final cs = theme.colorScheme;
     return PressScale(
-      // Press the row surface, not the name and score drawn above it.
       pressedScale: 0.94,
       duration: const Duration(milliseconds: 145),
       releaseDuration: const Duration(milliseconds: 280),
-      artworkPerspective: true,
-      maxTiltAngle: 0.21,
-      foregroundFollowsTilt: true,
-      pressTint: cs.onSurface,
-      pressTintStrength: 0.15,
-      pressTintRadius: BorderRadius.circular(Radii.sm),
+      obliqueTilt: true,
+      maxTiltAngle: 0.27,
       enabled: !isMe,
-      stationaryForeground: InkWell(
-        borderRadius: BorderRadius.circular(Radii.sm),
-        onTap: isMe ? null : () => _editFriend(f),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 22,
-                child: Text(
-                  '$rank',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: rank <= 3 ? cs.primary : cs.onSurfaceVariant,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(Radii.sm),
+          onTap: isMe ? null : () => _editFriend(f),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: Text(
+                    '$rank',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: rank <= 3 ? cs.primary : cs.onSurfaceVariant,
+                      fontWeight: Weights.bold,
+                    ),
+                  ),
+                ),
+                ProfileAvatar(
+                  index: f.colorIndex,
+                  size: 36,
+                  // Своя аватарка из галереи — и в строке «Я» рейтинга, и у
+                  // друзей: картинка приходит в самой строке (`f.imagePath`),
+                  // поэтому после выбора она сразу и плавно встаёт на место
+                  // сгенерированного варианта.
+                  imagePath: f.imagePath,
+                ),
+                const SizedBox(width: Spacing.sm),
+                Expanded(
+                  child: Text(
+                    f.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: isMe ? Weights.bold : Weights.regular,
+                    ),
+                  ),
+                ),
+                // Очки меняются ПО БУКВАМ, тем же приёмом, что и поле «Очки
+                // рейтинга» ([SmoothTyping]): изменившаяся цифра проявляется из
+                // прозрачного, старая мягко гаснет. Раньше здесь «докатывался»
+                // барабан `AnimatedCounter` — при правке счёта он читался грубым
+                // подменом. `sample` держит ширину, чтобы при «99 → 100» строка
+                // не дёргалась по горизонтали.
+                SmoothDigits(
+                  value: f.score,
+                  sample: '0000',
+                  alignment: Alignment.centerRight,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: cs.primary,
                     fontWeight: Weights.bold,
                   ),
                 ),
-              ),
-              ProfileAvatar(
-                index: f.colorIndex,
-                size: 36,
-                // Своя аватарка из галереи — и в строке «Я» рейтинга, и у
-                // друзей: картинка приходит в самой строке (`f.imagePath`),
-                // поэтому после выбора она сразу и плавно встаёт на место
-                // сгенерированного варианта.
-                imagePath: f.imagePath,
-              ),
-              const SizedBox(width: Spacing.sm),
-              Expanded(
-                child: Text(
-                  f.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    fontWeight: isMe ? Weights.bold : Weights.regular,
-                  ),
-                ),
-              ),
-              // Очки меняются ПО БУКВАМ, тем же приёмом, что и поле «Очки
-              // рейтинга» ([SmoothTyping]): изменившаяся цифра проявляется из
-              // прозрачного, старая мягко гаснет. Раньше здесь «докатывался»
-              // барабан `AnimatedCounter` — при правке счёта он читался грубым
-              // подменом. `sample` держит ширину, чтобы при «99 → 100» строка
-              // не дёргалась по горизонтали.
-              SmoothDigits(
-                value: f.score,
-                sample: '0000',
-                alignment: Alignment.centerRight,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: cs.primary,
-                  fontWeight: Weights.bold,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-      child: const SizedBox.expand(),
     );
   }
 

@@ -12,11 +12,29 @@ import 'swipe_to_delete.dart' show SwipeToDeleteScope;
 /// sampling footprint at each position. The rotation still foreshortens the
 /// plane, and a small directional shear preserves the tactile cue even on
 /// nearly flat angles. The matrix's last row stays affine.
-void applyLabelSafeTilt(Matrix4 matrix, double pitch, double yaw) {
+void applyLabelSafeTilt(
+  Matrix4 matrix,
+  double pitch,
+  double yaw, {
+  bool oblique = false,
+}) {
+  if (oblique) {
+    // Project the rotated plane's depth onto the screen axes. In particular,
+    // a horizontal drag tips the baseline while keeping each line straight.
+    matrix
+      ..rotateY(yaw)
+      ..rotateX(pitch);
+    for (var axis = 0; axis < 2; axis++) {
+      final depth = matrix.entry(2, axis);
+      matrix
+        ..setEntry(0, axis, matrix.entry(0, axis) - 0.18 * depth)
+        ..setEntry(1, axis, matrix.entry(1, axis) + 0.32 * depth);
+    }
+    return;
+  }
   matrix
     ..rotateX(pitch)
-    ..rotateY(yaw);
-  matrix
+    ..rotateY(yaw)
     ..setEntry(0, 1, matrix.entry(0, 1) + 0.14 * math.sin(yaw))
     ..setEntry(1, 0, matrix.entry(1, 0) - 0.14 * math.sin(pitch));
 }
@@ -62,6 +80,9 @@ class PressScale extends StatefulWidget {
   /// Projective tilt for artwork only, never for a surface with labels.
   final bool artworkPerspective;
 
+  /// Oblique affine projection for surfaces whose labels tilt with them.
+  final bool obliqueTilt;
+
   /// Keep the label on the same pixel grid throughout the press.
   /// Use for labels that cannot tolerate transform sampling on Android.
   final bool stableLabel;
@@ -69,11 +90,6 @@ class PressScale extends StatefulWidget {
   /// Optional untransformed interactive foreground. It defines the size and
   /// hit targets; [child] becomes chrome painted behind it.
   final Widget? stationaryForeground;
-
-  /// Carry the foreground along the rotating surface at native glyph size.
-  /// Only whole-device-pixel translation reaches text; the shell owns the
-  /// perspective matrix. Pointer and semantic layout remain unchanged.
-  final bool foregroundFollowsTilt;
 
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
@@ -139,9 +155,9 @@ class PressScale extends StatefulWidget {
     this.pressedOpacity = 1.0,
     this.enableTilt = true,
     this.artworkPerspective = false,
+    this.obliqueTilt = false,
     this.stableLabel = false,
     this.stationaryForeground,
-    this.foregroundFollowsTilt = false,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -860,7 +876,12 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
               ..rotateX(tiltX)
               ..rotateY(tiltY);
           } else {
-            applyLabelSafeTilt(tiltMatrix, tiltX, tiltY);
+            applyLabelSafeTilt(
+              tiltMatrix,
+              tiltX,
+              tiltY,
+              oblique: widget.obliqueTilt,
+            );
           }
         }
 
@@ -891,39 +912,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       ),
     );
 
-    final foreground = widget.stationaryForeground;
-    final carriedForeground =
-        foreground == null || !widget.foregroundFollowsTilt
-        ? foreground
-        : AnimatedBuilder(
-            animation: Listenable.merge([_tiltFade, _tiltNotifier, _swipeAnim]),
-            child: foreground,
-            builder: (context, child) {
-              final reduce =
-                  MotionPrefs.shouldReduceMotion ||
-                  (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
-              final tilt = _tiltNotifier.value;
-              final depth = reduce || !widget.enableTilt
-                  ? 0.0
-                  : _tiltFadeAnim.value *
-                        _swipeAnim.value *
-                        widget.maxTiltAngle *
-                        _globalTilt *
-                        16;
-              final dpr = MediaQuery.devicePixelRatioOf(context);
-              double snap(double value) => (value * dpr).roundToDouble() / dpr;
-              return Transform.translate(
-                key: const ValueKey('press_scale_carried_foreground'),
-                offset: Offset(
-                  widget.tiltDepthOnly ? 0 : snap(-tilt.dx * depth),
-                  snap(-tilt.dy * depth),
-                ),
-                transformHitTests: false,
-                child: child,
-              );
-            },
-          );
-
     // Граница растра — СНАРУЖИ Transform, а не вокруг содержимого.
     // Внутри она превращала карточку в готовую текстуру, и перспективная
     // матрица каждый кадр СЭМПЛИРОВАЛА её: текст под наклоном мылился и
@@ -944,7 +932,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(child: IgnorePointer(child: pressed)),
-                  carriedForeground!,
+                  widget.stationaryForeground!,
                 ],
               ),
       ),

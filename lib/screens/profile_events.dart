@@ -60,8 +60,7 @@ class _Card extends StatelessWidget {
         color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5),
       ),
     );
-    // Keep an ink surface for ListTile without putting text or ink under the
-    // animated transform. Only the painted shell changes shape.
+    // ListTile and InkWell paint their ink on the card's own Material.
     final card = ClipRRect(
       borderRadius: radius,
       child: Material(
@@ -99,19 +98,25 @@ class _Card extends StatelessWidget {
         ),
       ),
     );
-    if (!pressable) return DecoratedBox(decoration: decoration, child: card);
+    final surface = DecoratedBox(decoration: decoration, child: card);
+    if (!pressable) return surface;
+    if (!tilt) {
+      return PressScale(
+        enableTilt: false,
+        pressedScale: 0.955,
+        duration: const Duration(milliseconds: 155),
+        releaseDuration: const Duration(milliseconds: 290),
+        stationaryForeground: card,
+        child: DecoratedBox(decoration: decoration),
+      );
+    }
     return PressScale(
-      enableTilt: tilt,
-      artworkPerspective: true,
+      obliqueTilt: true,
       pressedScale: 0.955,
-      pressedOpacity: 0.96,
       duration: const Duration(milliseconds: 155),
       releaseDuration: const Duration(milliseconds: 290),
-      maxTiltAngle: 0.22,
-      foregroundFollowsTilt: true,
-      pressOverlay: pressTintOverlay(radius, color: theme.colorScheme.primary),
-      stationaryForeground: card,
-      child: DecoratedBox(decoration: decoration),
+      maxTiltAngle: 0.28,
+      child: surface,
     );
   }
 }
