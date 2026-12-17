@@ -88,6 +88,16 @@ void main() {
 
     final tilt = find.byKey(const ValueKey('gift_details_artwork_tilt'));
     expect(tilt, findsOneWidget);
+    final panelTilt = find.byKey(const ValueKey('gift_details_panel_tilt'));
+    final drift = find.byKey(const ValueKey('gift_details_page_drift'));
+    expect(panelTilt, findsOneWidget);
+    expect(find.descendant(of: drift, matching: panelTilt), findsOneWidget);
+    expect(find.descendant(of: drift, matching: tilt), findsOneWidget);
+    expect(
+      find.descendant(of: panelTilt, matching: find.text('Короткое описание')),
+      findsNothing,
+    );
+
     expect(
       find.descendant(of: tilt, matching: find.byType(ArtifactEmblem)),
       findsOneWidget,
@@ -105,7 +115,7 @@ void main() {
       find
           .ancestor(
             of: find.text('Короткое описание'),
-            matching: find.byType(Container),
+            matching: find.byKey(const ValueKey('gift_details_description')),
           )
           .first,
     );
@@ -148,6 +158,21 @@ void main() {
     tester.view.physicalSize = const Size(1080, 1920);
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
+
+    await tester.runAsync(
+      () => ProfileService().addGift(
+        const ProfileGift(
+          id: 'next_relic',
+          title: 'Next Relic',
+          description: 'Второй артефакт',
+          icon: Icons.star_outline,
+          rarity: GiftRarity.rare,
+          serialNumber: 8,
+          unlockedAt: 1700000001,
+          buffText: '+2',
+        ),
+      ),
+    );
 
     await tester.pumpWidget(
       MaterialApp(
@@ -196,5 +221,29 @@ void main() {
           '${serial.right - page.right} px',
     );
     expect(serial.left, greaterThanOrEqualTo(page.left));
+
+    final title = find.text('Next Relic');
+    final rest = tester.getSize(title);
+    final controller = tester
+        .widget<PageView>(find.byType(PageView))
+        .controller!;
+    controller.jumpTo(controller.position.viewportDimension * .34);
+    await tester.pump();
+    expect(tester.getSize(title), rest);
+
+    final current = find.ancestor(
+      of: title,
+      matching: find.byKey(const ValueKey('gift_details_page_drift')),
+    );
+    final drift = tester.widget<Transform>(current).transform;
+    expect(drift.entry(0, 0), 1);
+    expect(drift.entry(0, 3).abs(), greaterThan(0));
+    expect((drift.entry(0, 3) * 3) % 1, closeTo(0, 0.0001));
+    Transform layer(String key) => tester.widget<Transform>(
+      find.descendant(of: current, matching: find.byKey(ValueKey(key))),
+    );
+    final panel = layer('gift_details_panel_tilt').transform;
+    expect(panel.entry(0, 2).abs(), greaterThan(.1));
+    expect(panel, layer('gift_details_artwork_tilt').transform);
   });
 }

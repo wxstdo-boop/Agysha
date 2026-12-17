@@ -146,34 +146,34 @@ void main() {
     final title = find.byType(AnimatedBlurTitle);
     final name = find.byKey(const ValueKey('classified_name_typing'));
     final badge = find.byKey(const ValueKey('classified_badge_typing'));
-    final scan = find.descendant(
-      of: name,
-      matching: find.byKey(const ValueKey('classified_scan_clip')),
-    );
-    final scanSize = tester.getSize(scan);
-    double clipWidth() =>
-        tester.widget<ClipRect>(scan).clipper!.getClip(scanSize).width;
-    final fullWidth = clipWidth();
+    final nameRect = tester.getRect(name);
+    final badgeRect = tester.getRect(badge);
+    final hold = await tester.startGesture(tester.getCenter(title));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(progressOf(tester, 'Agysha'), 0.0);
+    expect(find.byKey(const ValueKey('home_title_press_trace')), findsNothing);
+    expect(find.byKey(const ValueKey('classified_scan_clip')), findsNothing);
+    await hold.cancel();
     final nameBefore = tester.widget<FadeTransition>(name);
     final badgeBefore = tester.widget<FadeTransition>(badge);
 
     await tester.tap(title);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 105));
-    expect(progressOf(tester, 'Agysha'), closeTo(0.25, 0.01));
-    expect(tester.getSize(scan), scanSize);
-    expect(clipWidth(), lessThan(fullWidth));
+    expect(progressOf(tester, 'Agysha'), closeTo(0.146, 0.01));
+    expect(tester.getRect(name), nameRect);
+    expect(tester.getRect(badge), badgeRect);
     expect(tester.widget<FadeTransition>(name), same(nameBefore));
     expect(tester.widget<FadeTransition>(badge), same(badgeBefore));
 
     await tester.tap(title);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 27));
-    expect(progressOf(tester, 'Agysha'), closeTo(0.127, 0.02));
+    expect(progressOf(tester, 'Agysha'), closeTo(0.039, 0.012));
     await tester.pump(const Duration(milliseconds: 29));
     expect(progressOf(tester, 'Agysha'), 0.0);
     expect(progressOf(tester, 'CLASSIFIED'), 0.0);
-    expect(clipWidth(), fullWidth);
+    expect(tester.getRect(name), nameRect);
     expectNoMix(tester);
   });
 

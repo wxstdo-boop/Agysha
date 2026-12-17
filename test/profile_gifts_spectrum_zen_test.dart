@@ -219,9 +219,14 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
+      final carriedText = tester
+          .renderObject(chipText)
+          .getTransformTo(null)
+          .storage;
+      expect(carriedText.take(12), orderedEquals(textTransform.take(12)));
       expect(
-        tester.renderObject(chipText).getTransformTo(null).storage,
-        orderedEquals(textTransform),
+        carriedText.skip(12),
+        isNot(orderedEquals(textTransform.skip(12))),
       );
       expect(
         tester.renderObject(firstChip).getTransformTo(null).storage,
@@ -245,8 +250,9 @@ void main() {
       expect(ProfileService().prestigeTitle, 'Автор маршрута');
       await tester.pump();
       expect(
-        TickerMode.valuesOf(tester.element(find.byType(ListView).first))
-            .enabled,
+        TickerMode.valuesOf(
+          tester.element(find.byType(ListView).first),
+        ).enabled,
         isTrue,
       );
       expect(tester.takeException(), isNull);
