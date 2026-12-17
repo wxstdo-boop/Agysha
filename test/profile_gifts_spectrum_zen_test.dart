@@ -147,27 +147,47 @@ void main() {
         expect(find.text(ProfileService.defaultPrestigeTitle), findsOneWidget);
         expect(find.text('Коллекция артефактов'), findsOneWidget);
         expect(find.byType(GiftCard3D), findsWidgets);
-
-        final heading = find.text('Твоя музыка');
-        final card = find
-            .ancestor(of: heading, matching: find.byType(PressScale))
-            .first;
-        final bounds = tester.getRect(card);
-        final gesture = await tester.startGesture(
-          Offset(bounds.left + bounds.width * .8, bounds.top + 16),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 180));
-        final tilt = tester.renderObject(heading).getTransformTo(null);
-        expect(tilt.entry(1, 0).abs(), greaterThan(0.03));
-        expect(tilt.entry(3, 0), 0);
-        expect(tilt.entry(3, 1), 0);
-        expect(tester.widget<PressScale>(card).pressOverlay, isNull);
-        await gesture.cancel();
-        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('profile music card and heading tilt together on press', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        const LocaleProvider(
+          locale: Locale('ru'),
+          child: MaterialApp(home: ProfileScreen()),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      final heading = find.text('Твоя музыка');
+      final card = find
+          .ancestor(of: heading, matching: find.byType(PressScale))
+          .first;
+      final bounds = tester.getRect(card);
+      final gesture = await tester.startGesture(
+        Offset(bounds.left + bounds.width * .8, bounds.top + 16),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+      final tilt = tester.renderObject(heading).getTransformTo(null);
+      expect(tilt.entry(1, 0).abs(), greaterThan(0.03));
+      expect(tilt.entry(0, 0), lessThan(0.99));
+      expect(tilt.entry(3, 0), 0);
+      expect(tilt.entry(3, 1), 0);
+      final fade = find
+          .ancestor(of: heading, matching: find.byType(Opacity))
+          .first;
+      expect(tester.widget<Opacity>(fade).opacity, closeTo(0.96, 0.002));
+      expect(tester.widget<PressScale>(card).pressOverlay, isNull);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('prestige picker scrolls to the new titles on a phone', (
       tester,

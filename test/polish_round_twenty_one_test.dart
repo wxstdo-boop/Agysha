@@ -7,7 +7,6 @@ import 'source_scope.dart';
 /// и питание.
 ///
 /// Каждая проверка закрывает конкретную жалобу владельца:
-///  * у всех карточек профиля — мягкая отдача «вдавливанием»;
 ///  * кнопка «Добавить друга» — отдельная кнопка под полями;
 ///  * окно события входит дольше, содержимое догоняет плавно, каскад шапок
 ///    не стартует поверх входа;
@@ -32,28 +31,6 @@ void main() {
   String code(String path) => read(
     path,
   ).split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
-
-  test('профиль: карточки отзываются вдавливанием, музыка — тоже', () {
-    final src = code('lib/screens/profile_screen.dart');
-    final card = src.substring(
-      src.indexOf('class _Card extends StatelessWidget'),
-    );
-    expect(
-      card.contains('PressScale('),
-      isTrue,
-      reason: 'карточка профиля обязана оборачиваться в PressScale',
-    );
-    expect(
-      card.contains('pressedOpacity'),
-      isTrue,
-      reason: 'крупной карточке мало масштаба — нужна и просадка плотности',
-    );
-    expect(
-      src.contains('pressable: false'),
-      isFalse,
-      reason: 'карточка музыки отдаёт нажатием вместе с остальными',
-    );
-  });
 
   test('строка трека: порядок подборки меняется рядом с корзиной', () {
     final src = code('lib/screens/profile_tracks.dart');
