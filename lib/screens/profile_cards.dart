@@ -543,78 +543,60 @@ extension _ProfileCards on _ProfileScreenState {
                                         unawaited(Haptics.select());
                                         Navigator.of(ctx).pop(t);
                                       },
-                                      child: Stack(
-                                        children: [
-                                          Positioned.fill(
-                                            child: PressScale(
-                                              artworkPerspective: true,
-                                              pressedScale: 0.94,
-                                              pressOverlay: pressTintOverlay(
-                                                BorderRadius.circular(
-                                                  Radii.pill,
-                                                ),
-                                                color: cs.onSurface,
-                                              ),
-                                              child: DecoratedBox(
-                                                key: ValueKey(
-                                                  'prestige_chrome_$t',
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: selected == t
-                                                      ? BrandColors.red
-                                                      : cs.surfaceContainerHighest
-                                                            .withValues(
-                                                              alpha: 0.48,
-                                                            ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        Radii.pill,
+                                      child: PressScale(
+                                        artworkPerspective: true,
+                                        foregroundFollowsTilt: true,
+                                        maxTiltAngle: 0.21,
+                                        pressedScale: 0.93,
+                                        pressOverlay: pressTintOverlay(
+                                          BorderRadius.circular(Radii.pill),
+                                          color: cs.onSurface,
+                                        ),
+                                        stationaryForeground: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 14,
+                                            vertical: 8,
+                                          ),
+                                          child: Text(
+                                            t,
+                                            style: chipStyle(selected == t),
+                                          ),
+                                        ),
+                                        child: DecoratedBox(
+                                          key: ValueKey('prestige_chrome_$t'),
+                                          decoration: BoxDecoration(
+                                            color: selected == t
+                                                ? BrandColors.red
+                                                : cs.surfaceContainerHighest
+                                                      .withValues(alpha: 0.48),
+                                            borderRadius: BorderRadius.circular(
+                                              Radii.pill,
+                                            ),
+                                            border: Border.all(
+                                              color: selected == t
+                                                  ? BrandColors.red
+                                                  : cs.outline.withValues(
+                                                      alpha: 0.28,
+                                                    ),
+                                              width: selected == t ? 1.4 : 1,
+                                            ),
+                                            boxShadow: selected == t
+                                                ? [
+                                                    BoxShadow(
+                                                      color: BrandColors.red
+                                                          .withValues(
+                                                            alpha: 0.35,
+                                                          ),
+                                                      blurRadius: 8,
+                                                      offset: const Offset(
+                                                        0,
+                                                        2,
                                                       ),
-                                                  border: Border.all(
-                                                    color: selected == t
-                                                        ? BrandColors.red
-                                                        : cs.outline.withValues(
-                                                            alpha: 0.28,
-                                                          ),
-                                                    width: selected == t
-                                                        ? 1.4
-                                                        : 1,
-                                                  ),
-                                                  boxShadow: selected == t
-                                                      ? [
-                                                          BoxShadow(
-                                                            color: BrandColors
-                                                                .red
-                                                                .withValues(
-                                                                  alpha: 0.35,
-                                                                ),
-                                                            blurRadius: 8,
-                                                            offset:
-                                                                const Offset(
-                                                                  0,
-                                                                  2,
-                                                                ),
-                                                          ),
-                                                        ]
-                                                      : null,
-                                                ),
-                                              ),
-                                            ),
+                                                    ),
+                                                  ]
+                                                : null,
                                           ),
-                                          IgnorePointer(
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 14,
-                                                    vertical: 8,
-                                                  ),
-                                              child: Text(
-                                                t,
-                                                style: chipStyle(selected == t),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1365,6 +1347,8 @@ extension _ProfileCards on _ProfileScreenState {
       duration: const Duration(milliseconds: 145),
       releaseDuration: const Duration(milliseconds: 280),
       artworkPerspective: true,
+      maxTiltAngle: 0.21,
+      foregroundFollowsTilt: true,
       pressTint: cs.onSurface,
       pressTintStrength: 0.15,
       pressTintRadius: BorderRadius.circular(Radii.sm),

@@ -39,6 +39,8 @@ void main() {
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
 
+    final title = find.text('Chrono Crystal');
+    final rest = tester.getRect(title);
     final center = tester.getCenter(find.byType(GiftCard3D));
     final gesture = await tester.startGesture(center);
     await tester.pump(const Duration(milliseconds: 32));
@@ -47,6 +49,18 @@ void main() {
       lessThan(0.005),
       reason: 'палец по центру — карточка стоит ровно',
     );
+
+    await tester.pump(const Duration(milliseconds: 150));
+    final compressed = tester.getRect(title);
+    expect(compressed.size, rest.size);
+    expect(
+      (compressed.center.dy - center.dy).abs(),
+      lessThan((rest.center.dy - center.dy).abs()),
+    );
+    final shell = tester.widget<Transform>(
+      find.byKey(const ValueKey('gift_tilt_transform')),
+    );
+    expect(shell.transform.entry(0, 0), lessThan(0.96));
 
     // 10 px вправо: меньше порога прокрутки полосы (16 px), поэтому это
     // ещё наклон, а не листание.

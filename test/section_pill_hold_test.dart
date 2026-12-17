@@ -186,7 +186,7 @@ void main() {
       expect(tester.getRect(label), rest);
     }
     final pressedChrome = tester.widget<Transform>(chrome).transform;
-    expect(pressedChrome.entry(0, 0), lessThan(0.92));
+    expect(pressedChrome.entry(0, 0), lessThan(0.88));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.getRect(label), rest);

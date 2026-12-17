@@ -732,10 +732,10 @@ class _SectionPillState extends State<SectionPill>
                         enabled: !_dragging && !fading,
                         // The shell compresses visibly even on a quick tap;
                         // its label, icon and hit target stay on the pixel grid.
-                        pressedScale: 0.90,
-                        minTapProgress: 0.46,
+                        pressedScale: 0.86,
+                        minTapProgress: 0.52,
                         pressTint: const Color(0xFFFF453A),
-                        pressTintStrength: dark ? 0.21 : 0.15,
+                        pressTintStrength: dark ? 0.16 : 0.12,
                         pressTintRadius: BorderRadius.circular(18),
                         pressOverlay: (context, amount) => DecoratedBox(
                           decoration: BoxDecoration(
@@ -761,11 +761,11 @@ class _SectionPillState extends State<SectionPill>
                         enableTilt: true,
                         artworkPerspective: true,
                         tiltDepthOnly: true,
-                        maxTiltAngle: 0.09,
+                        maxTiltAngle: 0.17,
                         repeatGuard: Duration.zero,
                         maxPressDuration: const Duration(milliseconds: 1600),
-                        duration: const Duration(milliseconds: 110),
-                        releaseDuration: const Duration(milliseconds: 245),
+                        duration: const Duration(milliseconds: 170),
+                        releaseDuration: const Duration(milliseconds: 345),
                         releaseCurve: Curves.easeOutCubic,
                         stationaryForeground: Material(
                           type: MaterialType.transparency,

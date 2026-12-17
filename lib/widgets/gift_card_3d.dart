@@ -52,6 +52,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   late Animation<Offset> _tiltAnimation;
 
   Offset _tilt = Offset.zero;
+  late final AnimationController _pressController;
   final ValueNotifier<Offset> _tiltNotifier = ValueNotifier<Offset>(
     Offset.zero,
   );
@@ -72,6 +73,11 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _pressController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 150),
+      reverseDuration: const Duration(milliseconds: 440),
+    );
     _resetController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 720),
@@ -94,6 +100,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     _tiltTicker?.dispose();
     _tiltNotifier.dispose();
     _resetController.dispose();
+    _pressController.dispose();
     super.dispose();
   }
 
@@ -170,6 +177,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
 
   /// Мгновенно поставить карточку ровно (без анимации возврата).
   void _flattenNow() {
+    _pressController.reset();
     _resetController.stop();
     _tiltTicker?.stop();
     _lastTiltTick = Duration.zero;
@@ -180,6 +188,11 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   }
 
   void _onPointerDown(PointerDownEvent event) {
+    if (widget.tiltEnabled &&
+        !MotionPrefs.shouldReduceMotion &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _pressController.forward();
+    }
     _downPos = event.localPosition;
     _updateTiltFromPos(event.localPosition, snap: true);
   }
@@ -192,6 +205,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   }
 
   void _onPointerUp() {
+    _pressController.reverse();
     _downPos = null;
     _resetTilt();
   }
@@ -247,13 +261,20 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     final dark = theme.brightness == Brightness.dark;
     final rarity = widget.gift.rarity;
 
-    final motion = Listenable.merge([_resetController, _tiltNotifier]);
+    final motion = Listenable.merge([
+      _resetController,
+      _tiltNotifier,
+      _pressController,
+    ]);
     Matrix4 pose() {
       final tilt = _resetController.isAnimating ? _tiltAnimation.value : _tilt;
+      final depth =
+          1 - .047 * Curves.easeOutCubic.transform(_pressController.value);
       return Matrix4.identity()
         ..setEntry(3, 2, 0.0012)
         ..rotateX(-tilt.dy * 0.30)
-        ..rotateY(tilt.dx * 0.30);
+        ..rotateY(tilt.dx * 0.30)
+        ..scaleByDouble(depth, depth, 1, 1);
     }
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
@@ -351,13 +372,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Positioned.fill(
-            child: PressScale(
-              enableTilt: false,
-              pressedScale: 0.965,
-              child: chrome,
-            ),
-          ),
+          Positioned.fill(child: chrome),
           IgnorePointer(
             child: Padding(
               padding: const EdgeInsets.all(Spacing.sm),
@@ -1977,37 +1992,57 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
     return gift.id == _gift.id && _fav ? BrandColors.red : gift.rarity.color;
   }
 
-  // Keep the carousel's live cube motion on the artwork. Titles, rarity and
-  // descriptions travel with the PageView, not through its perspective matrix.
+  // One swipe drives the shared page drift and the perspective of its
+  // surfaces. Labels keep native sizing and never enter a perspective matrix.
   Widget _cube(BuildContext context, int index) => RepaintBoundary(
     child: Padding(
       padding: const EdgeInsets.only(top: _cubePad),
-      child: _page(context, widget.gifts[index], pageIndex: index),
+      child: _cubeLayer(
+        index,
+        // A taller neighbor may enter before the shared viewport has grown.
+        // Layout it at its own height and let PageView clip the excess.
+        OverflowBox(
+          alignment: Alignment.topCenter,
+          minHeight: 0,
+          maxHeight: double.infinity,
+          child: _page(context, widget.gifts[index], pageIndex: index),
+        ),
+        key: const ValueKey('gift_details_page_drift'),
+        perspective: false,
+      ),
     ),
   );
 
-  Widget _cubeArtwork(int index, Widget artwork) => AnimatedBuilder(
+  Widget _cubeLayer(
+    int index,
+    Widget layer, {
+    required Key key,
+    bool perspective = true,
+  }) => AnimatedBuilder(
     animation: _pages,
-    child: artwork,
+    child: layer,
     builder: (context, child) {
       final page = _pages.hasClients && _pages.position.haveDimensions
           ? (_pages.page ?? _index.toDouble())
           : _index.toDouble();
       final t =
           MotionPrefs.shouldReduceMotion ||
-              (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+              MediaQuery.disableAnimationsOf(context)
           ? 0.0
           : (page - index).clamp(-1.0, 1.0);
       final transform = Matrix4.identity();
-      if (t != 0) {
-        final depth = 1 - t.abs() * .10;
+      if (t != 0 && perspective) {
+        final depth = 1 - t.abs() * .08;
         transform
           ..setEntry(3, 2, .0012)
           ..rotateY(t * (math.pi / 4.5))
           ..scaleByDouble(depth, depth, 1, 1);
+      } else if (t != 0) {
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        transform.setTranslationRaw((t * 13 * dpr).roundToDouble() / dpr, 0, 0);
       }
       return Transform(
-        key: const ValueKey('gift_details_artwork_tilt'),
+        key: key,
         alignment: Alignment.center,
         transform: transform,
         transformHitTests: false,
@@ -2030,7 +2065,7 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
       children: [
         // Сам значок в окне артефакта живой, как и карточка в списке:
         // мягко уходит под палец и слегка наклоняется вслед за ним.
-        _cubeArtwork(
+        _cubeLayer(
           pageIndex,
           PressScale(
             pressedScale: 0.94,
@@ -2054,6 +2089,7 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
               ),
             ),
           ),
+          key: const ValueKey('gift_details_artwork_tilt'),
         ),
         const SizedBox(height: 12),
         Text(
@@ -2115,51 +2151,71 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
         const SizedBox(height: 16),
         // Рамка описания обнимает текст: раньше здесь стоял `Expanded`, и у
         // коротких артефактов внутри рамки оставалась пустая полоса.
-        Container(
+        SizedBox(
+          key: const ValueKey('gift_details_description'),
           width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHighest.withValues(
-              alpha: 0.35,
-            ),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: accent.withValues(alpha: 0.18)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Stack(
             children: [
-              Text(
-                Translations.t(
-                  'giftDesc_${gift.id}',
-                  context,
-                  gift.description,
-                ),
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: theme.colorScheme.onSurface.withValues(alpha: 0.88),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(Icons.bolt_rounded, size: 16, color: accent),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      Translations.t(
-                        'giftBuff_${gift.id}',
-                        context,
-                        gift.buffText,
-                      ),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: accent,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: _cubeLayer(
+                    pageIndex,
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.18),
+                        ),
                       ),
                     ),
+                    key: const ValueKey('gift_details_panel_tilt'),
                   ),
-                ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      Translations.t(
+                        'giftDesc_${gift.id}',
+                        context,
+                        gift.description,
+                      ),
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 1.4,
+                        color: theme.colorScheme.onSurface.withValues(
+                          alpha: 0.88,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Icon(Icons.bolt_rounded, size: 16, color: accent),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            Translations.t(
+                              'giftBuff_${gift.id}',
+                              context,
+                              gift.buffText,
+                            ),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

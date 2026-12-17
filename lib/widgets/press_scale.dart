@@ -70,6 +70,11 @@ class PressScale extends StatefulWidget {
   /// hit targets; [child] becomes chrome painted behind it.
   final Widget? stationaryForeground;
 
+  /// Carry the foreground along the rotating surface at native glyph size.
+  /// Only whole-device-pixel translation reaches text; the shell owns the
+  /// perspective matrix. Pointer and semantic layout remain unchanged.
+  final bool foregroundFollowsTilt;
+
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
   /// текстовым ячейкам (таблетка разделов): там боковой сдвиг читался как
@@ -136,6 +141,7 @@ class PressScale extends StatefulWidget {
     this.artworkPerspective = false,
     this.stableLabel = false,
     this.stationaryForeground,
+    this.foregroundFollowsTilt = false,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -885,6 +891,39 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       ),
     );
 
+    final foreground = widget.stationaryForeground;
+    final carriedForeground =
+        foreground == null || !widget.foregroundFollowsTilt
+        ? foreground
+        : AnimatedBuilder(
+            animation: Listenable.merge([_tiltFade, _tiltNotifier, _swipeAnim]),
+            child: foreground,
+            builder: (context, child) {
+              final reduce =
+                  MotionPrefs.shouldReduceMotion ||
+                  (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
+              final tilt = _tiltNotifier.value;
+              final depth = reduce || !widget.enableTilt
+                  ? 0.0
+                  : _tiltFadeAnim.value *
+                        _swipeAnim.value *
+                        widget.maxTiltAngle *
+                        _globalTilt *
+                        16;
+              final dpr = MediaQuery.devicePixelRatioOf(context);
+              double snap(double value) => (value * dpr).roundToDouble() / dpr;
+              return Transform.translate(
+                key: const ValueKey('press_scale_carried_foreground'),
+                offset: Offset(
+                  widget.tiltDepthOnly ? 0 : snap(-tilt.dx * depth),
+                  snap(-tilt.dy * depth),
+                ),
+                transformHitTests: false,
+                child: child,
+              );
+            },
+          );
+
     // Граница растра — СНАРУЖИ Transform, а не вокруг содержимого.
     // Внутри она превращала карточку в готовую текстуру, и перспективная
     // матрица каждый кадр СЭМПЛИРОВАЛА её: текст под наклоном мылился и
@@ -905,7 +944,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
                 clipBehavior: Clip.none,
                 children: [
                   Positioned.fill(child: IgnorePointer(child: pressed)),
-                  widget.stationaryForeground!,
+                  carriedForeground!,
                 ],
               ),
       ),
