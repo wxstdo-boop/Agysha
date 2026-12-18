@@ -126,7 +126,16 @@ class _InlineKeyboardState extends State<InlineKeyboard>
 
   /// Сколько панель уехала вниз за ручку. Пока палец ведёт ручку, панель
   /// идёт за ним кадр в кадр; отпустил — доезжает либо обратно, либо вниз.
-  double _drag = 0;
+  final _drag = ValueNotifier<double>(0);
+  double _pull = 0;
+
+  // Keep the uncompressed distance so reversing retraces the same path.
+  double _resisted(double distance) {
+    if (distance < 0) return distance / (1 - distance / 32);
+    const free = 96.0;
+    final extra = distance - free;
+    return extra <= 0 ? distance : free + extra / (1 + extra / 108);
+  }
 
   /// До этой величины тянем — панель возвращается; дальше — уезжает.
   static const double _collapseThreshold = 34;
@@ -144,9 +153,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
         )
         ..addListener(() {
           final t = Curves.easeOutCubic.transform(_settleAnim.value);
-          setState(
-            () => _drag = _settleFrom + (_settleTarget - _settleFrom) * t,
-          );
+          _drag.value = _settleFrom + (_settleTarget - _settleFrom) * t;
         })
         ..addStatusListener((status) {
           if (status != AnimationStatus.completed || !_closing) return;
@@ -172,8 +179,8 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     _settleAnim.stop();
     if (MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
-      _drag = 0;
-    } else if (_drag > 0) {
+      _drag.value = 0;
+    } else if (_drag.value != 0) {
       _settleTo(0);
     }
   }
@@ -184,18 +191,29 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     _caseAnim.dispose();
     _layoutAnim.dispose();
     _settleAnim.dispose();
+    _drag.dispose();
     super.dispose();
   }
 
   /// Ручка под пальцем: панель идёт за ним, без рывков и «догоняний».
   void _onHandleDrag(double dy) {
-    if (_settleAnim.isAnimating) _settleAnim.stop();
-    setState(() => _drag = (_drag + dy).clamp(0.0, _offscreen));
+    if (_settleAnim.isAnimating) {
+      _settleAnim.stop();
+      _closing = false;
+      final d = _drag.value;
+      _pull = d < 0
+          ? d / (1 + d / 32)
+          : d <= 96
+          ? d
+          : 96 + (d - 96) / (1 - (d - 96) / 108);
+    }
+    _pull += dy;
+    _drag.value = _resisted(_pull);
   }
 
   /// Отпустили ручку: короткий доезд — вниз и закрыть либо назад на место.
   void _onHandleRelease() {
-    if (_drag > _collapseThreshold) {
+    if (_drag.value > _collapseThreshold) {
       _closing = true;
       _settleTo(_offscreen);
     } else {
@@ -210,8 +228,10 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   }
 
   void _settleTo(double target) {
-    _settleFrom = _drag;
-    _settleTarget = target;
+    _pull = 0;
+    _settleFrom = _drag.value;
+    _settleTarget = _closing ? math.max(target, _settleFrom + 12) : target;
+    _settleAnim.duration = Duration(milliseconds: _closing ? 180 : 340);
     _settleAnim.forward(from: 0);
   }
 
@@ -503,10 +523,24 @@ class _InlineKeyboardState extends State<InlineKeyboard>
         ),
       ),
     );
-    final out = 1 - (_drag / (_offscreen * 1.25)).clamp(0.0, 1.0);
-    return Opacity(
-      opacity: out,
-      child: Transform.translate(offset: Offset(0, _drag), child: panel),
+    return ValueListenableBuilder<double>(
+      valueListenable: _drag,
+      child: RepaintBoundary(child: panel),
+      builder: (_, d, child) {
+        final stretch = d < 0 ? -d : math.max(0.0, d - 96) * .32;
+        return Opacity(
+          opacity: 1 - (d / 212).clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, math.max(0.0, d)),
+            child: Transform.scale(
+              alignment: d < 0 ? Alignment.bottomCenter : Alignment.topCenter,
+              scaleY: 1 + stretch / (5 * widget.keyHeight + 50),
+              scaleX: 1,
+              child: child,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -808,6 +842,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
               child: TickerMode(
                 enabled: t > 0.001,
                 child: ClipRect(
+                  clipBehavior: t == 1 ? Clip.none : Clip.hardEdge,
                   child: Align(
                     alignment: Alignment.bottomCenter,
                     heightFactor: t,

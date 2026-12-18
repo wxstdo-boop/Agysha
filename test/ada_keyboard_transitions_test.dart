@@ -6,6 +6,54 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('ручка упруго тянется за оба края и возвращается без скачка', (
+    tester,
+  ) async {
+    var closed = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: InlineKeyboardShelf(
+              open: true,
+              onCollapse: () => closed++,
+              onExpand: () {},
+              onChar: (_) {},
+              onBackspace: () {},
+              onSpace: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final panel = find.byKey(const ValueKey('inline_keyboard_panel'));
+    double top() => tester.getTopLeft(panel).dy;
+    final start = top();
+    final finger = await tester.startGesture(
+      tester.getRect(panel).topCenter + const Offset(0, 12),
+    );
+    Future<void> move(double dy) async {
+      await finger.moveBy(Offset(0, dy));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+
+    await move(-25);
+    await move(-50);
+    final first = top();
+    expect(first, lessThan(start));
+    await move(-50);
+    expect(first - top(), inExclusiveRange(0, start - first));
+    await move(300);
+    final down = top();
+    await move(80);
+    expect(top() - down, inExclusiveRange(0, 80));
+    await move(-380);
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(top(), closeTo(start, .01));
+    expect(closed, 0);
+  });
+
   testWidgets('шире только буквы Ады, размер и края клавиш не меняются', (
     tester,
   ) async {
