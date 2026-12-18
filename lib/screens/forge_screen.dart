@@ -1230,7 +1230,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
           // при касании, как у остальных плашек. Listener не забирает тап у
           // TextField, поэтому ввод и выделение работают как раньше.
           child: PressScale(
-            pressedScale: 0.985,
+            pressedScale: 0.963,
+            softTilt: true,
+            curve: Curves.easeInOutSine,
             enableTilt: true,
             duration: const Duration(milliseconds: 140),
             releaseDuration: const Duration(milliseconds: 380),
@@ -1401,7 +1403,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
   Widget _tokenCard(ThemeData theme, ColorScheme cs, Color accent) {
     return RepaintBoundary(
       child: PressScale(
-        pressedScale: 0.985,
+        pressedScale: 0.963,
+        softTilt: true,
+        curve: Curves.easeInOutSine,
         enableTilt: true,
         duration: const Duration(milliseconds: 140),
         releaseDuration: const Duration(milliseconds: 220),

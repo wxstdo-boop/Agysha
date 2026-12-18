@@ -1250,7 +1250,9 @@ class _HabitsScreenState extends State<HabitsScreen>
           await showAgyshaDeleteConfirm(context) ?? false,
       onDismissed: (_) => _service.remove(habit.id),
       child: PressScale(
-        pressedScale: 0.985,
+        pressedScale: 0.963,
+        softTilt: true,
+        curve: Curves.easeInOutSine,
         // Та же плавная отдача фона, что у карточек будильников: мягкий
         // мягкий тинт под пальцем, а не «вспышка» карточки.
         // Наклон у карточек задач и привычек включается тем же флагом, что

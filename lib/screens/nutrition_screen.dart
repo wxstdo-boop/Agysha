@@ -1536,7 +1536,9 @@ class _NutritionScreenState extends State<NutritionScreen>
                         );
                       },
                       child: PressScale(
-                        pressedScale: 0.985,
+                        pressedScale: 0.963,
+                        softTilt: true,
+                        curve: Curves.easeInOutSine,
                         child: Card(
                           elevation: 0,
                           margin: EdgeInsets.zero,

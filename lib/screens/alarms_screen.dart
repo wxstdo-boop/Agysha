@@ -748,7 +748,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             // вдавленной, при подъёме она «глотала» свой фон — тень и
             // затемнение оставались под пальцем, а прокси приходил чистым.
             enabled: !_reordering,
-            pressedScale: 0.975,
+            pressedScale: 0.963,
+            softTilt: true,
+            curve: Curves.easeInOutSine,
             enableTilt: true,
             // Альфа берётся от того же прогресса нажатия, что и вдавливание,
             // через PressTintBehind внутри Card: тон набегает под пальцем,
@@ -1206,7 +1208,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
         // «Вдавливание» и 3D-наклон — как у карточек будильников, привычек
         // и задач. Раньше наклон жил только на блоке текста внутри карточки:
         // нажимаешь на правый край таймера — карточка не отзывается вовсе.
-        pressedScale: 0.975,
+        pressedScale: 0.963,
+        softTilt: true,
+        curve: Curves.easeInOutSine,
         enableTilt: true,
         duration: const Duration(milliseconds: 200),
         releaseDuration: const Duration(milliseconds: 320),

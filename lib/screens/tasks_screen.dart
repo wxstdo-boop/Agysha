@@ -1102,7 +1102,9 @@ class _TasksScreenState extends State<TasksScreen>
       confirmDismiss: (_) async => await showAgyshaDeleteConfirm(context),
       onDismissed: (_) => _service.remove(task.id),
       child: PressScale(
-        pressedScale: 0.985,
+        pressedScale: 0.963,
+        softTilt: true,
+        curve: Curves.easeInOutSine,
         // Та же плавная отдача фона, что у карточек будильников: мягкий
         // мягкий тинт под пальцем, а не «вспышка» карточки.
         // Наклон у карточек задач и привычек включается тем же флагом, что

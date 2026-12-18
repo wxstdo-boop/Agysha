@@ -26,6 +26,41 @@ void applySurfaceTilt(Matrix4 matrix, double pitch, double yaw) {
     ..rotateX(pitch);
 }
 
+/// Smooth radial resistance: unit slope near zero, no hard stop or jump
+/// in velocity at the sides or corners.
+Offset cushionTilt(Offset raw) {
+  final r2 = raw.distanceSquared;
+  return raw / math.sqrt(math.sqrt(1 + r2 * r2));
+}
+
+/// Orthographic tilt keeps the text on the same plane. Press along the
+/// surface normal, then flex the two axes without shearing the baseline.
+void applyBubbleTilt(
+  Matrix4 matrix,
+  double pitch,
+  double yaw,
+  Offset aim,
+  double flex, {
+  double roll = .14,
+  double relief = 5,
+}) {
+  matrix
+    ..rotateZ(-roll * yaw - .018 * pitch)
+    ..rotateY(yaw)
+    ..rotateX(pitch)
+    ..setTranslationRaw(
+      relief * matrix.entry(0, 2),
+      relief * matrix.entry(1, 2),
+      0,
+    )
+    ..scaleByDouble(
+      1 + flex * (aim.dx.abs() - .45 * aim.dy.abs()),
+      1 + flex * (aim.dy.abs() - .45 * aim.dx.abs()),
+      1,
+      1,
+    );
+}
+
 /// A lighter version of the PIN key's directional stretch for larger surfaces.
 void applyPressStretch(Matrix4 matrix, Offset direction, double amount) {
   final length = direction.distance;
@@ -257,40 +292,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// нажатии, и карточка резко выпрямлялась посреди касания.
   static const double _dragSlop = 36.0;
 
-  /// Минимальная сила наклона при зажатии. Палец почти всегда лежит
-  /// серединой небольшой кнопки, и наклон там выходил почти нулевым: у
-  /// «Сохранить» 3D «не ощущался». Направление по-прежнему задаёт палец,
-  /// а амплитуда не проваливается ниже этого значения. 0.42, а не 0.72:
-  /// при большом пороге любое касание давало почти полный угол, и карточка
-  /// «щёлкала» в наклон вместо того, чтобы мягко ехать за пальцем.
-  static const double _minTilt = 0.42;
-
-  /// Общий множитель амплитуды. Владелец просил «приятнее и плавнее», а не
-  /// сильнее: углы сжимаются здесь одним коэффициентом, поэтому карточки,
-  /// кнопки и таблетки наклоняются на одну и ту же долю мягче.
-  ///
-  /// 1.0 вместо 1.24: предыдущий раунд усиливал наклон, и владелец ответил,
-  /// что от него «аж фон заезжает за фон». Объём теперь даёт только
-  /// перспектива, одинаковая в долях размера, — без раздувания угла.
-  static const double _globalTilt = 1.0;
-
-  /// Наклон для нажатия ровно по центру, где направления от пальца нет
-  /// (сдвиг от точки касания нулевой): верх элемента уходит от пальца, низ
-  /// поднимается — «вдавливание» читается и без смещения руки.
-  static const Offset _centerTilt = Offset(0.0, -1.0);
-
-  /// Мягкое асимптотическое сглаживание к границе наклона:
-  /// в пределах карточки (abs <= 0.90) угол передаётся 1:1 без срезания,
-  /// а у границы и за её пределами плавно и упруго амортизирует (soft rubber-band cushion).
-  static double _softClamp(double u) {
-    final abs = u.abs();
-    if (abs <= 0.90) return u;
-    final sign = u.isNegative ? -1.0 : 1.0;
-    final excess = abs - 0.90;
-    final damped = 0.90 + 0.25 * (1.0 - math.exp(-excess / 0.50));
-    return sign * damped;
-  }
-
   @override
   void initState() {
     super.initState();
@@ -326,8 +327,8 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     _tiltFade =
         AnimationController(
           vsync: this,
-          duration: Duration(milliseconds: widget.softTilt ? 220 : 150),
-          reverseDuration: Duration(milliseconds: widget.softTilt ? 460 : 300),
+          duration: Duration(milliseconds: widget.softTilt ? 215 : 175),
+          reverseDuration: Duration(milliseconds: widget.softTilt ? 440 : 350),
         )..addStatusListener((status) {
           if (status != AnimationStatus.dismissed) return;
           // Наклон уже невидим (сила 0) — можно обнулить углы без рывка.
@@ -340,8 +341,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // въезжать. Выход — та же симметричная кривая: угол плавно истаивает.
     _tiltFadeAnim = CurvedAnimation(
       parent: _tiltFade,
-      curve: Curves.easeInOutCubic,
-      reverseCurve: Curves.easeInOutCubic,
+      curve: Curves.easeInOutSine,
     );
   }
 
@@ -416,7 +416,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       final maxSide = math.max(size.width, size.height);
       _perspectiveEntry = (0.35 / maxSide).clamp(0.0006, 0.0035);
     }
-    final floorTilt = _minTilt;
     final rawNx = (pos.dx / size.width - 0.5) * 2.0;
     final rawNy = (pos.dy / size.height - 0.5) * 2.0;
     // Плюс «потяг» за пальцем от точки нажатия: кнопка отзывается наклоном
@@ -426,38 +425,17 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     final dragNy = start == null
         ? 0.0
         : (pos.dy - start.dy) / size.height * 2.0;
-    final target = Offset(
-      _softClamp(rawNx * 0.92 + dragNx * 0.45),
-      _softClamp(rawNy * 0.92 + dragNy * 0.45),
-    );
-    // Держим наклон заметным и в центре элемента (см. [_minTilt]).
-    final len = target.distance;
-    final Offset floored;
-    if (widget.softTilt) {
-      // Continuous through the centre, with a circular limit at the corners.
-      final bias = math.max(0.0, 1 - len / floorTilt);
-      floored = target / math.max(1.0, len) + _centerTilt * (0.18 * bias);
-    } else if (len >= floorTilt) {
-      floored = target;
-    } else {
-      // У самого центра направления от пальца нет: подмешиваем «вдавливание»
-      // тем сильнее, чем ближе касание к середине, — иначе случайные 1–2 px
-      // раздувались бы до полной амплитуды в случайную сторону.
-      final t = (len / floorTilt).clamp(0.0, 1.0);
-      final dir = (target / math.max(len, 1e-6)) * t + _centerTilt * (1.0 - t);
-      final dl = dir.distance;
-      floored = dl > 1e-6 ? dir * (floorTilt / dl) : _centerTilt * floorTilt;
-    }
-    // Мёртвая зона: дрожание руки в 1–2 px больше не дёргает карточку —
-    // от этого «плясали» тексты под пальцем.
-    // Зона 0.003, а не 0.006: крупный шаг цели потом читался ступеньками —
-    // наклон шёл к пальцу рывками по 0.006 нормы.
-    if (smooth && (floored - _tiltTarget).distance < 0.003) return;
-    _tiltTarget = floored;
+    final raw = Offset(rawNx * .92 + dragNx * .34, rawNy * .92 + dragNy * .34);
+    // Fade the centre press continuously. Normalizing tiny displacements
+    // to a minimum angle made the surface flip when crossing the centre.
+    final bias = .40 * math.exp(-5 * raw.distanceSquared);
+    final target = cushionTilt(raw - Offset(0, bias));
+    if (smooth && (target - _tiltTarget).distance < 0.003) return;
+    _tiltTarget = target;
     if (!smooth) {
       _tiltTicker.stop();
       _tiltVelocity = Offset.zero;
-      _tilt = floored;
+      _tilt = target;
       _tiltNotifier.value = _tilt;
       return;
     }
@@ -541,7 +519,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Наклон включается своим каналом — и гаснет он тоже плавно.
     if (widget.enableTilt) _tiltFade.forward();
     // Первое касание: угол можно поставить сразу — вход всё равно ведёт
-    // кривая _tiltFade (0 → 1 за 150 мс), поэтому рывка нет. Если же
+    // кривая _tiltFade (0 → 1), поэтому рывка нет. Если же
     // элемент ещё гасит прошлый наклон, ведём новую цель тикером: иначе
     // направление перескочило бы кадром на уже видимом угле.
     _updateTilt(e.localPosition, smooth: _tiltFade.value > 0.01);
@@ -572,7 +550,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   }
 
   void _move(PointerMoveEvent e) {
-    if (!mounted || !widget.enabled) return;
+    if (!mounted || !widget.enabled || !_pointerDown) return;
     // Палец поехал — это прокрутка или перетаскивание, а не нажатие:
     // гасим наклон и больше не ведём его, иначе карточка «заедает»
     // в кривом положении до конца движения и дёргает ленту.
@@ -807,7 +785,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         final tiltFade = _tiltFadeAnim.value;
         // «Оптимизация» наклон больше не выключает: это отклик на палец,
         // а не декоративный цикл. Дорогой перспективный слой поднимается
-        // только пока палец на элементе (150 мс вход / 300 мс выход).
+        // только пока палец на элементе.
         final tiltActive =
             widget.enableTilt &&
             !MotionPrefs.shouldReduceMotion &&
@@ -818,7 +796,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         if (tiltActive) {
           // Угол зависит ТОЛЬКО от силы наклона (tiltFade), а не от прогресса
           // нажатия: свайп гасит нажатие мгновенно, но наклон уходит плавно.
-          final angle = widget.maxTiltAngle * _globalTilt * tiltFade;
+          final angle = widget.maxTiltAngle * tiltFade;
           final tiltX = -currentTilt.dy * angle;
           final tiltY = widget.tiltDepthOnly ? 0.0 : currentTilt.dx * angle;
           if (widget.artworkPerspective) {
@@ -827,10 +805,21 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
               ..rotateX(tiltX)
               ..rotateY(tiltY);
           } else {
-            applySurfaceTilt(tiltMatrix, tiltX, tiltY);
-            if (widget.softTilt) {
-              applyPressStretch(tiltMatrix, currentTilt, 0.024 * tiltFade * v);
-            }
+            final limit = widget.softTilt ? .18 : .155;
+            final yaw = widget.tiltDepthOnly
+                ? 0.0
+                : currentTilt.dx *
+                      math.min(limit, widget.maxTiltAngle) *
+                      tiltFade;
+            applyBubbleTilt(
+              tiltMatrix,
+              tiltX,
+              yaw,
+              currentTilt,
+              (widget.softTilt ? .035 : .019) * tiltFade * v,
+              roll: widget.softTilt ? .17 : .115,
+              relief: widget.softTilt ? 9 : 4,
+            );
           }
         }
 
