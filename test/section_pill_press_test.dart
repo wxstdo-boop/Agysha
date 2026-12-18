@@ -10,6 +10,7 @@ import 'package:agysha/services/reality_check_service.dart';
 import 'package:agysha/services/sounds.dart';
 import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/section_pill.dart';
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,18 +90,23 @@ void main() {
         .first,
   );
 
-  /// Наибольшая альфа красной подложки отдачи в дереве (0 — плашки нет).
-  double redTintAlpha(WidgetTester tester) {
-    var maxAlpha = 0.0;
-    for (final element in find.byType(DecoratedBox).evaluate()) {
-      final decoration = (element.widget as DecoratedBox).decoration;
+  double tintAlpha(WidgetTester tester) {
+    final cells = find.descendant(
+      of: find.byType(SectionPill),
+      matching: find.byType(PressScale),
+    );
+    final boxes = find.descendant(
+      of: cells,
+      matching: find.byType(DecoratedBox),
+    );
+    var best = 0.0;
+    for (final box in tester.widgetList<DecoratedBox>(boxes)) {
+      final decoration = box.decoration;
       if (decoration is! BoxDecoration) continue;
-      final color = decoration.color;
-      if (color == null) continue;
-      if ((color.toARGB32() & 0x00FFFFFF) != 0xFF453A) continue;
-      if (color.a > maxAlpha) maxAlpha = color.a;
+      final opacity = decoration.color?.a ?? 0;
+      if (opacity > best) best = opacity;
     }
-    return maxAlpha;
+    return best;
   }
 
   Future<void> tapCell(WidgetTester tester, String label) async {
@@ -143,13 +149,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
     }
     expect(
-      redTintAlpha(tester),
+      tintAlpha(tester),
       lessThan(0.005),
       reason: 'подложка отдачи гаснет вместе с отпусканием, а не висит',
     );
   });
 
-  testWidgets('серия быстрых тапов не оставляет плашку залитой', (tester) async {
+  testWidgets('серия быстрых тапов не оставляет плашку залитой', (
+    tester,
+  ) async {
     await mountHome(tester);
     for (var round = 0; round < 5; round++) {
       for (final label in ['Привычки', 'Задачи', 'Будильники']) {
@@ -160,7 +168,7 @@ void main() {
     for (var i = 0; i < 120; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(redTintAlpha(tester), lessThan(0.005));
+    expect(tintAlpha(tester), lessThan(0.005));
   });
 
   testWidgets('тап по разделу даёт ровно один клик при включённых звуках', (

@@ -4,15 +4,8 @@ import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/section_pill.dart';
 import 'package:agysha/widgets/press_scale.dart';
 
-/// Таблетка разделов: постоянной подложки-камня больше нет, а мягкая
-/// красная плашка вспыхивает ТОЛЬКО под пальцем и обязана вспыхивать
-/// снова при каждом повторном нажатии.
-///
-/// Раньше камень с постоянной заливкой конкурировал с текстом и на Impeller
-/// терялся кадром при серии быстрых тапов — это и читалось как «подложка
-/// пропала после пары нажатий». Теперь подложку рисует PressScale-отдача
-/// (`pressTint`), у таблеток она без мёртвого интервала (`repeatGuard`
-/// нулевой), поэтому второй и третий тап вспыхивают так же, как первый.
+/// Выделение раздела остаётся на панели, а дополнительная отдача
+/// под пальцем плавно гаснет при отпускании и отмене.
 void main() {
   setUp(() {
     sectionCurrentIndex.value = 0;
@@ -36,38 +29,31 @@ void main() {
     await tester.pump();
   }
 
-  /// Максимальная альфа красной отдачи среди подложек таблетки.
   double tintAlpha(WidgetTester tester) {
+    final cells = find.descendant(
+      of: find.byType(SectionPill),
+      matching: find.byType(PressScale),
+    );
+    final boxes = find.descendant(
+      of: cells,
+      matching: find.byType(DecoratedBox),
+    );
     var best = 0.0;
-    for (final box in tester.widgetList<DecoratedBox>(
-      find.descendant(
-        of: find.byType(SectionPill),
-        matching: find.byType(DecoratedBox),
-      ),
-    )) {
-      final deco = box.decoration;
-      if (deco is! BoxDecoration) continue;
-      final color = deco.color;
-      if (color == null) continue;
-      // Отдача — ровно 0xFFFF453A с переменной альфой.
-      if ((color.r - Color(0xFFFF453A).r).abs() > 0.001) continue;
-      if ((color.g - Color(0xFFFF453A).g).abs() > 0.001) continue;
-      if ((color.b - Color(0xFFFF453A).b).abs() > 0.001) continue;
-      if (color.a > best) best = color.a;
+    for (final box in tester.widgetList<DecoratedBox>(boxes)) {
+      final decoration = box.decoration;
+      if (decoration is! BoxDecoration) continue;
+      final opacity = decoration.color?.a ?? 0;
+      if (opacity > best) best = opacity;
     }
     return best;
   }
 
-  testWidgets('в покое постоянной подложки под разделами нет', (tester) async {
+  testWidgets('в покое виден один индикатор без следов нажатия', (
+    tester,
+  ) async {
     await pumpPill(tester);
     await tester.pumpAndSettle();
-    expect(
-      find.byWidgetPredicate(
-        (w) => w.runtimeType.toString() == '_SectionStone',
-      ),
-      findsNothing,
-      reason: 'постоянный камень удалён — разделы это просто текст',
-    );
+    expect(find.byKey(const ValueKey('section_selection')), findsOneWidget);
     expect(tintAlpha(tester), lessThan(0.01));
   });
 
@@ -75,18 +61,23 @@ void main() {
     tester,
   ) async {
     await pumpPill(tester);
-    final gesture = await tester.startGesture(
-      tester.getCenter(find.byType(SectionPill)),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    final selection = find.byKey(const ValueKey('section_selection'));
+    final start = tester.getCenter(selection);
+    final target = tester.getCenter(find.text('Задачи').first);
+    final gesture = await tester.startGesture(target);
+    for (var i = 0; i < 26; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getCenter(selection).dx, closeTo(target.dx, 1));
+    expect(sectionCurrentIndex.value, 0);
     expect(
       tintAlpha(tester),
       greaterThan(0.02),
-      reason: 'под пальцем обязана быть мягкая красная подложка',
+      reason: 'под пальцем обязана быть мягкая подложка',
     );
-    await gesture.up();
+    await gesture.cancel();
     await tester.pumpAndSettle();
+    expect(tester.getCenter(selection), start);
     expect(
       tintAlpha(tester),
       lessThan(0.01),
@@ -175,7 +166,9 @@ void main() {
     final rest = tester.getRect(label);
 
     // Держим палец на подписи все кадры, пока идёт отдача нажатия.
-    final gesture = await tester.startGesture(tester.getCenter(label));
+    final gesture = await tester.startGesture(
+      tester.getCenter(label) + const Offset(8, 0),
+    );
     final chrome = find.descendant(
       of: find.ancestor(of: label, matching: find.byType(PressScale)).first,
       matching: find.byKey(const ValueKey('press_scale_transform')),

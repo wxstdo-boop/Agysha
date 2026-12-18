@@ -47,11 +47,13 @@ void main() {
     await AlarmService().load();
     await HabitService().load();
     await TaskService().load();
-    await Future<void>.delayed(const Duration(milliseconds: 80));
+    await JsonFile.read('reality_check_data');
   });
 
   tearDown(() async {
     RealityCheckService().setEnabled(true);
+    // Queue behind the asynchronous settings write before deleting the sandbox.
+    await JsonFile.read('reality_check_data');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),

@@ -59,7 +59,7 @@ void main() {
   test('системный масштаб шрифта учитывается', () {
     // Широкая ячейка: на 371 dp кегль уже упирается в нижнюю границу 11 и
     // разницы между масштабами не видно.
-    const wide = 600.0;
+    const wide = 450.0;
     final normal = sectionPillFittedSize(
       labels: labels,
       count: labels.length,

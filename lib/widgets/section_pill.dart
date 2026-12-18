@@ -5,36 +5,20 @@ import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../services/reality_check_service.dart';
 import '../services/sounds.dart';
-import '../widgets/animated_fab_row.dart' show sectionPillVisible;
+import '../utils/motion_prefs.dart';
 import '../widgets/icons/agysha_icons.dart';
 import '../widgets/press_scale.dart';
 
-/// Занимаемая таблеткой высота (отступы 4 + капсула 54 + отступ 6).
-/// Таблетка лежит в Stack НАД PageView, поэтому каждый экран-раздел
-/// резервирует столько же сверху своего скролла: тогда в покое список
-/// начинается под таблеткой, а при прокрутке уходит ПОД стекло.
-const double kSectionPillSlotHeight = 64;
+const double kSectionTopInset = 8;
+const double kSectionDockHeight = 64;
+const double kSectionRefreshEdgeOffset = 0;
 
-/// edgeOffset для RefreshIndicator разделов: кружок (40 px) в покое стоит
-/// нижним краем вытягивания под капсулой, а при потягивании ВЫЕЗЖАЕТ ИЗ-ПОД
-/// таблетки, а не появляется за ней.
-///
-/// Позиция круга в Material: низ = edgeOffset + sizeFactor*(displacement+40).
-/// При sizeFactor=1 верх круга = edgeOffset + displacement (40) — поэтому
-/// edgeOffset = 58 (низ капсулы) - 40 = 18. Увеличили на 6 px, чтобы кружок
-/// не налезал на обводку капсулы и не выглядел «слишком высоко».
-const double kSectionRefreshEdgeOffset = kSectionPillSlotHeight - 6 - 34;
+/// Leave the end of each scrollable above the bottom navigation.
+double sectionBottomInset(BuildContext context) =>
+    MediaQuery.paddingOf(context).bottom + kSectionDockHeight + 24;
 
-/// Верхний «запретный пояс» для плавающего окошка Ады: статус-бар + шапка +
-/// таблетка разделов.
-///
-/// Окошко Ады — always-on-top поверхность (на Android системный оверлей, на
-/// web слой поверх всех экранов), поэтому оно затирает таблетку и её
-/// «Полезные/Вредные»: при перетаскивании вверх Ада «залезала» на категории.
-/// Пояс считает её НУЛЕВОЙ верхней границей — выше окошко не пускаем ни
-/// драгом, ни дрейфом.
 double adaTopKeepout(double statusBarHeight) =>
-    statusBarHeight + kToolbarHeight + kSectionPillSlotHeight;
+    statusBarHeight + kToolbarHeight;
 
 /// Непрерывный знак величины: у нуля проходит через НОЛЬ, а не
 /// перескакивает −1→1 кадром.
@@ -166,86 +150,26 @@ List<SectionIconBuilder> sectionIconsFor(BuildContext context) {
   return sectionIconBuilders.sublist(0, count);
 }
 
-/// Обёртка таблетки: плавно убирает её вверх при прокрутке вниз и
-/// возвращает при долистывании до верха.
-///
-/// Слушает [sectionPillVisible] (его пишет [FabScrollListener] каждого
-/// раздела). Скрытие — мягкий подъём + затухание, а не резкое исчезновение:
-/// таблетка «уезжает» вверх вместе с контентом, поэтому прокрутка читается
-/// одним движением. Обратно приезжает тем же путём — «закрывается в скролле»
-/// и раскрывается симметрично.
-///
-/// Сдвиг идёт по Transform, а не по высоте слота: layout не пересобирается,
-/// скролл-контент разделов не дёргается. Когда таблетка скрыта, она не
-/// ловит касания — жест уходит списку.
-class SectionPillHost extends StatefulWidget {
+/// Enter once from the left. Scrolling the list only hides the FABs.
+class SectionPillHost extends StatelessWidget {
   const SectionPillHost({super.key});
 
   @override
-  State<SectionPillHost> createState() => _SectionPillHostState();
-}
-
-class _SectionPillHostState extends State<SectionPillHost>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 320),
-    value: 1,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    sectionPillVisible.addListener(_sync);
-    _sync();
-  }
-
-  @override
-  void dispose() {
-    sectionPillVisible.removeListener(_sync);
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _sync() {
-    if (!mounted) return;
-    if (sectionPillVisible.value) {
-      _ctrl.forward();
-    } else {
-      _ctrl.reverse();
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, child) {
-        final t = Curves.easeOutCubic.transform(_ctrl.value);
-        // Таблетка ОСТАЁТСЯ в дереве и держит высоту слота: контент разделов
-        // не перекладывается, а список, живущий под ней, не «прыгает» при
-        // возврате. При opacity 0 Flutter не рисует ребёнка вовсе
-        // (RenderOpacity выходит до paint), так что скрытая таблетка
-        // бесплатна по GPU.
-        return IgnorePointer(
-          ignoring: t < 0.5,
-          child: Opacity(
-            opacity: t,
-            child: Transform.translate(
-              offset: Offset(0, -(1 - t) * kSectionPillSlotHeight),
-              child: child,
-            ),
-          ),
-        );
-      },
+    final reduce =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: reduce ? 1.0 : 0.0, end: 1.0),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      builder: (_, t, child) =>
+          FractionalTranslation(translation: Offset(t - 1, 0), child: child),
       child: const RepaintBoundary(child: SectionPill()),
     );
   }
 }
 
-/// Единая объемная капсула разделов. Названия доступны только в тултипах
-/// (показываются НАД таблеткой — иначе прячутся за пальцем), визуально —
-/// только иконки в гео-фигурах.
 class SectionPill extends StatefulWidget {
   const SectionPill({super.key});
 
@@ -299,6 +223,15 @@ class _SectionPillState extends State<SectionPill>
   /// Идёт ли тяга пальцем по таблетке.
   bool _dragging = false;
 
+  // Preview a held tab without changing the page until the tap is confirmed.
+  // On drag or cancellation blend back to the spring-driven page position.
+  late final AnimationController _preview = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+    reverseDuration: const Duration(milliseconds: 300),
+  );
+  int _previewIndex = 0;
+
   /// Кегль подписей, уже подобранный под ширину ячейки, и ключ состава
   /// подписей, под который он подобран.
   ///
@@ -321,6 +254,7 @@ class _SectionPillState extends State<SectionPill>
   /// TweenAnimationBuilder догонял цель с лагом 180–230 мс и перестартовывал
   /// на каждом кадре у самого края, отчего камень «мигал и скакал».
   double _edgePull = 0;
+  double _releasePull = 0;
 
   /// «Расслабление» после отпускания: один контроллер, 220 мс, easeOut.
   /// Никаких Timer'ов и второго setState.
@@ -328,7 +262,6 @@ class _SectionPillState extends State<SectionPill>
 
   /// Куда палец увёл камень (дробная страница).
   double _dragPage = 0;
-  double _dragGrabOffset = 0;
 
   /// Последняя «принятая» X-координата пальца (px по дорожке). Дедзона:
   /// микросдвиги меньше [_dragDeadzone] игнорируются, поэтому дрожание руки
@@ -355,7 +288,7 @@ class _SectionPillState extends State<SectionPill>
   /// вовсе, а короткий жест отпускается как зажатие: раздел остаётся тот же.
   double _dragTravel = 0;
   bool _dragEngaged = false;
-  static const double _dragEngage = 20.0;
+  static const double _dragEngage = 8.0;
 
   /// Тяга за край, вынесенная в notifier: у самого края рельса страница уже
   /// упёрлась в предел, [sectionDragPage] перестаёт меняться — и без этого
@@ -370,23 +303,10 @@ class _SectionPillState extends State<SectionPill>
     super.initState();
     // Четвёртый раздел «Проверки» появляется/исчезает сразу по тумблеру.
     RealityCheckService().addListener(_onRcChanged);
-    _edgeSettle =
-        AnimationController(
-          vsync: this,
-          // 320 мс: гармоничный возврат растяжки на краях, синхронный с доводкой разделов
-          duration: const Duration(milliseconds: 320),
-        )..addStatusListener((status) {
-          // Сбрасываем захваченную тягу ТОЛЬКО когда «расслабление» реально
-          // отыграно (completed) или отменено (dismissed).
-          //
-          // `_releasePull = 0` ВНЕ условия срабатывал бы на КАЖДОЙ смене
-          // статуса, включая `forward`, а `forward` наступает ровно в кадр
-          // отпускания (см. _startEdgeSettle): захваченная тяга обнулилась бы
-          // мгновенно, и форма камня в тот же кадр схлопнулась бы с полной
-          // растяжки до одной волны — резкий возврат формы при отпускании.
-          if (status == AnimationStatus.completed ||
-              status == AnimationStatus.dismissed) {}
-        });
+    _edgeSettle = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
   }
 
   /// Тап по подписи приходит в момент, когда жестовая арена могла уронить
@@ -399,6 +319,7 @@ class _SectionPillState extends State<SectionPill>
       sectionDragPage.value = null;
     }
     _edgePull = 0;
+    _releasePull = 0;
     if (_edgePullNotifier.value != 0) _edgePullNotifier.value = 0;
     if (_edgeSettle.value != 0) {
       _edgeSettle
@@ -410,6 +331,7 @@ class _SectionPillState extends State<SectionPill>
   @override
   void dispose() {
     RealityCheckService().removeListener(_onRcChanged);
+    _preview.dispose();
     _edgeSettle.dispose();
     _edgePullNotifier.dispose();
     // Экран мог закрыться прямо во время тяги — не оставляем Home с
@@ -423,6 +345,7 @@ class _SectionPillState extends State<SectionPill>
     _dragging = true;
     // Новый жест отменяет «расслабление» предыдущего: камень, ещё
     // растянутый старой тягой, не должен прыгать в ноль по-своему.
+    _releasePull = 0;
     _edgeSettle.stop();
     _edgeSettle.value = 0;
     _edgePull = 0;
@@ -431,21 +354,9 @@ class _SectionPillState extends State<SectionPill>
     _dragPage = sectionRailPage.value
         .clamp(0.0, (count - 1).toDouble())
         .toDouble();
-    // Камень стартует ровно с позиции пальца — без рывка на захват.
-    // Камень занимает 1/count дорожки и стоит НЕ по центру слота, а с
-    // отступами по краям: его центр при page=0 равен halfStone, при
-    // page=last — trackWidth-halfStone. Формула
-    // `page/(count-1)*trackWidth` считала бы камень точкой на краю трека,
-    // и в момент касания он «прыгал» бы на половину своей ширины. Считаем
-    // центр честно и запоминаем смещение пальца относительно него.
-    final stoneW = _trackWidth / count;
-    final span = _trackWidth - stoneW;
-    final stoneCenter = span <= 0
-        ? _trackWidth / 2
-        : (_dragPage / (count - 1)) * span + stoneW / 2;
-    _dragGrabOffset = stoneCenter - details.localPosition.dx;
-    // Стартовая точка дедзоны — фактический палец (с учётом захвата).
-    _dragFingerX = details.localPosition.dx + _dragGrabOffset;
+    // Absolute position on the dock lets a drag begin on any tab.
+    // Home eases the page and its highlight towards this target together.
+    _dragFingerX = details.localPosition.dx;
     _dragNearest = _dragPage.round();
     _dragDownIndex = _trackWidth <= 0
         ? _dragPage.round().clamp(0, count - 1).toInt()
@@ -479,7 +390,7 @@ class _SectionPillState extends State<SectionPill>
     // (~74 px), а карусель ехала на `доля × ширину СТРАНИЦЫ` (~1080 px) —
     // 74 px движения уносили контент на целый экран, и движение читалось
     // рывком «не в ту сторону». Здесь жест и содержимое живут в одних долях.
-    final rawX = details.localPosition.dx + _dragGrabOffset;
+    final rawX = details.localPosition.dx;
     // Дедзона-ПОЛОСА (не «прыжок на весь шаг»): принятая точка идёт за
     // пальцем с постоянным отступом [_dragDeadzone] в сторону движения.
     // Раньше `_dragFingerX = rawX` перезаписывал точку целиком, и цель
@@ -591,10 +502,8 @@ class _SectionPillState extends State<SectionPill>
   /// отпускает» край, а не соскакивает. До этого было Timer + второй
   /// setState: двойная пересборка в один кадр дёргала камень вбок.
   void _startEdgeSettle() {
-    // Постоянного камня больше нет: тяга за край и её расслабление были
-    // нужны только его растяжке. Гасим уведомление, чтобы Home вернул
-    // карусель из состояния «под пальцем».
     if (!_dragging && _edgePull == 0) return;
+    _releasePull = _edgePull;
     _edgeSettle
       ..stop()
       ..value = 0
@@ -608,47 +517,42 @@ class _SectionPillState extends State<SectionPill>
     if (sectionIconsFor(context).isEmpty) return const SizedBox.shrink();
     final dark = Theme.of(context).brightness == Brightness.dark;
 
-    // Таблетка разделов без фонов: полупрозрачные тексты разделов
-    // и плавно скользящая яркая красная плашка-индикатор выбранного раздела.
-    return Padding(
-      // Таблетка в Home чуть выше (под AppBar), компактный отступ.
-      // Отступ 16 — тот же, что у карточек разделов: таблетка стоит ровно
-      // по краям контента, а не уже него.
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-      child: Center(
-        // Ширина — вся доступная, без «магических» 336/372 px: при трёх и
-        // четырёх разделах ячейки получаются одинаковыми, подписи не жмутся
-        // вразнобой, а таблетка совпадает по краям с карточками.
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            return SizedBox(
-              width: width,
-              height: 54,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-                child: ClipRRect(
-                  clipBehavior: Clip.antiAlias,
-                  borderRadius: BorderRadius.circular(21),
-                  child: AnimatedBuilder(
-                    // ЕДИНЫЙ слушатель на смену выбранного раздела и на
-                    // исчезновение «Проверок». Позицию карусели таблетка
-                    // больше не читает: каждое слово само следит за
-                    // sectionRailPage и перекрашивается кросс-фейдом внутри
-                    // себя (см. _PillLabel), поэтому листание не пересобирает
-                    // всю строку и не пере-раскладывает все подписи.
-                    animation: Listenable.merge([
-                      sectionCurrentIndex,
-                      sectionRcLeaving,
-                      sectionCount,
-                    ]),
-                    builder: (context, _) =>
-                        _buildStoneRow(context: context, dark: dark),
-                  ),
-                ),
-              ),
-            );
-          },
+    final colors = Theme.of(context).colorScheme;
+    const shape = BorderRadius.horizontal(right: Radius.circular(36));
+    return SizedBox(
+      height: kSectionDockHeight,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(
+            colors.primary.withValues(alpha: dark ? .05 : .025),
+            colors.surfaceContainerHigh,
+          ).withValues(alpha: .98),
+          borderRadius: shape,
+          border: Border.all(color: colors.onSurface.withValues(alpha: .08)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: dark ? .28 : .13),
+              blurRadius: 18,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            MediaQuery.paddingOf(context).left + 6,
+            5,
+            6,
+            5,
+          ),
+          child: AnimatedBuilder(
+            animation: Listenable.merge([
+              sectionCurrentIndex,
+              sectionRcLeaving,
+              sectionCount,
+            ]),
+            builder: (context, _) =>
+                _buildStoneRow(context: context, dark: dark),
+          ),
         ),
       ),
     );
@@ -678,16 +582,50 @@ class _SectionPillState extends State<SectionPill>
     // прозрачностью, а не пропадает кадром.
     final rcFading = !RealityCheckService().enabled && sectionRcLeaving.value;
 
-    // Постоянной подложки-камня здесь БОЛЬШЕ НЕТ: разделы живут обычным
-    // полупрозрачным текстом, а плашка вспыхивает только под пальцем
-    // (pressTint ниже) и мягко растворяется после отпускания. Выбранный
-    // раздел по-прежнему выдаёт красноватая подпись — этого достаточно,
-    // а постоянный камень конкурировал с контентом и «пропадал» кадром
-    // на Impeller при серии тапов.
+    final colors = Theme.of(context).colorScheme;
     return Stack(
-      clipBehavior: Clip.none,
       fit: StackFit.expand,
       children: [
+        IgnorePointer(
+          child: AnimatedBuilder(
+            animation: Listenable.merge([
+              sectionRailPage,
+              _preview,
+              _edgePullNotifier,
+              _edgeSettle,
+            ]),
+            builder: (context, child) {
+              final current = sectionRailPage.value.clamp(0.0, count - 1.0);
+              final page =
+                  current +
+                  (_previewIndex.clamp(0, count - 1) - current) *
+                      Curves.easeInOutSine.transform(_preview.value);
+              final fraction = count == 1 ? 0.0 : page / (count - 1);
+              final pull =
+                  _edgePullNotifier.value +
+                  _releasePull *
+                      (1 - Curves.easeOutCubic.transform(_edgeSettle.value));
+              final travel = (page - page.round()).abs() * 2;
+              return FractionallySizedBox(
+                alignment: Alignment(fraction * 2 - 1, 0),
+                widthFactor: 1 / count,
+                child: Transform.scale(
+                  alignment: Alignment(pull.sign, 0),
+                  scaleX: 1 + .055 * travel - .075 * pull.abs(),
+                  scaleY: 1 - .04 * travel,
+                  child: child,
+                ),
+              );
+            },
+            child: DecoratedBox(
+              key: const ValueKey('section_selection'),
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: dark ? .18 : .12),
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+          ),
+        ),
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           dragStartBehavior: DragStartBehavior.start,
@@ -717,11 +655,6 @@ class _SectionPillState extends State<SectionPill>
                   final label = i < rowLabels.length ? rowLabels[i] : '';
                   final isSelected = selectedIndex == i;
                   final fading = rcFading && i == count - 1;
-                  // Обычный текст — заметно полупрозрачный, чтобы читался как
-                  // тихий фон, а не как конкурирующие с контентом подписи.
-                  // Выделение — мягкий красный той же «тихой» насыщенности:
-                  // полный 0xFFFF453A на мелком кегле резал глаза, особенно
-                  // вечером, поэтому цвет спокойнее и без свечения-блика.
                   return Expanded(
                     child: Semantics(
                       button: true,
@@ -731,14 +664,14 @@ class _SectionPillState extends State<SectionPill>
                         enabled: !_dragging && !fading,
                         pressedScale: 0.86,
                         minTapProgress: 0.52,
-                        pressTint: const Color(0xFFFF453A),
+                        pressTint: colors.primary,
                         pressTintStrength: dark ? 0.16 : 0.12,
                         pressTintRadius: BorderRadius.circular(18),
                         pressOverlay: (context, amount) => DecoratedBox(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
-                              color: const Color(0xFFFF453A).withValues(
+                              color: colors.primary.withValues(
                                 alpha: (dark ? 0.33 : 0.26) * amount,
                               ),
                             ),
@@ -748,9 +681,7 @@ class _SectionPillState extends State<SectionPill>
                               colors: [
                                 Colors.black.withValues(alpha: 0.10 * amount),
                                 Colors.transparent,
-                                const Color(
-                                  0xFFFF453A,
-                                ).withValues(alpha: 0.15 * amount),
+                                colors.primary.withValues(alpha: 0.15 * amount),
                               ],
                             ),
                           ),
@@ -775,6 +706,15 @@ class _SectionPillState extends State<SectionPill>
                             // давал ВТОРОЙ клик поверх нашего — таблетка
                             // щёлкала дважды.
                             enableFeedback: false,
+                            onTapDown: fading
+                                ? null
+                                : (_) {
+                                    if (_previewIndex != i) _preview.reset();
+                                    _previewIndex = i;
+                                    _preview.forward();
+                                  },
+                            onTapCancel: () => _preview.reverse(),
+                            onTapUp: (_) => _preview.reverse(),
                             onTap: fading
                                 ? null
                                 : () {
@@ -794,7 +734,7 @@ class _SectionPillState extends State<SectionPill>
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 4,
-                                  vertical: 6,
+                                  vertical: 1,
                                 ),
                                 child: _PillLabel(
                                   label: label,
@@ -802,7 +742,6 @@ class _SectionPillState extends State<SectionPill>
                                   count: count,
                                   icon: i < icons.length ? icons[i] : null,
                                   fading: fading,
-                                  dark: dark,
                                   fontSize: fontSize,
                                 ),
                               ),
@@ -894,18 +833,8 @@ double sectionPillFittedSize({
   // если бюджет шире, подпись выбирает кегль, при котором она в ячейку НЕ
   // влезает, и `FittedBox` поджимает её целиком — самая длинная подпись
   // выглядит мельче соседних («разделы скукоживаются»).
-  final cell = width / count - 25;
-  for (final size in const [
-    15.0,
-    14.5,
-    14.0,
-    13.5,
-    13.0,
-    12.5,
-    12.0,
-    11.5,
-    11.0,
-  ]) {
+  final cell = width / count - 9;
+  for (final size in const [13.0, 12.5, 12.0, 11.5, 11.0]) {
     final style = baseStyle.copyWith(
       fontSize: size,
       fontWeight: FontWeight.w600,
@@ -960,7 +889,6 @@ class _PillLabel extends StatefulWidget {
   final int count;
   final SectionIconBuilder? icon;
   final bool fading;
-  final bool dark;
   final double fontSize;
 
   const _PillLabel({
@@ -969,7 +897,6 @@ class _PillLabel extends StatefulWidget {
     required this.count,
     required this.icon,
     required this.fading,
-    required this.dark,
     required this.fontSize,
   });
 
@@ -1065,19 +992,16 @@ class _PillLabelState extends State<_PillLabel>
   Widget _buildIcon(BuildContext context) {
     final builder = widget.icon;
     if (builder == null) return const SizedBox.shrink();
-    final idle = const Color(
-      0xFFFF453A,
-    ).withValues(alpha: widget.dark ? 0.34 : 0.38);
-    final active = const Color(0xFFFF453A).withValues(alpha: 0.72);
+    final colors = Theme.of(context).colorScheme;
+    final idle = colors.onSurfaceVariant;
+    final active = colors.primary;
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) => builder(
         context,
-        // 13.5 вместо 11.5: значки разделов просили «чуть больше» — на
-        // прежнем размере они читались как точка рядом с подписью.
-        size: 13.5,
+        size: 23 + 1.5 * _value,
         color: Color.lerp(idle, active, _value.clamp(0.0, 1.0)),
-        strokeWidth: 1.35,
+        strokeWidth: 1.8,
       ),
     );
   }
@@ -1092,13 +1016,12 @@ class _PillLabelState extends State<_PillLabel>
     final baseStyle = TextStyle(
       fontSize: widget.fontSize,
       fontWeight: FontWeight.w600,
-      color: widget.dark
-          ? Colors.white.withValues(alpha: 0.30)
-          : Colors.black.withValues(alpha: 0.32),
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      height: 1.08,
       letterSpacing: -0.2,
     );
     final activeStyle = baseStyle.copyWith(
-      color: const Color(0xFFFF453A).withValues(alpha: 0.66),
+      color: Theme.of(context).colorScheme.primary,
     );
     return AnimatedOpacity(
       // Раздел проверок, который только что выключили, гаснет на месте:
@@ -1107,47 +1030,50 @@ class _PillLabelState extends State<_PillLabel>
       opacity: widget.fading ? 0.0 : 1.0,
       duration: const Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
-      // Страховка кегля: если подпись всё-таки на пару пикселей шире ячейки
-      // (крупный системный шрифт, узкий экран), она мягко уменьшается ЦЕЛИКОМ,
-      // а не превращается в «Будиль…». Оба слоя — одна и та же строка, так
-      // что масштаб у них общий и кросс-фейд не «прыгает».
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildIcon(context),
-            if (widget.icon != null) const SizedBox(width: 3.5),
-            Stack(
-              alignment: Alignment.center,
-              children: [
-                Text(
-                  widget.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: baseStyle,
-                ),
-                // Текст верхнего слоя собран ОДИН раз и приходит в
-                // `child`: иначе каждый кадр кросс-фейда создавал новый
-                // Text/TextSpan, и Flutter заново раскладывал подпись —
-                // ровно то, чего этот файл старается избегать.
-                AnimatedBuilder(
-                  animation: _ctrl,
-                  builder: (context, child) =>
-                      Opacity(opacity: _value.clamp(0.0, 1.0), child: child),
-                  child: Text(
+      // Fit the caption independently so long translations don't shrink
+      // their icons or move the other tabs.
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: 25,
+            child: Center(widthFactor: 1, child: _buildIcon(context)),
+          ),
+          const SizedBox(height: 3),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Text(
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: activeStyle,
+                    style: baseStyle,
                   ),
-                ),
-              ],
+                  // Текст верхнего слоя собран ОДИН раз и приходит в
+                  // `child`: иначе каждый кадр кросс-фейда создавал новый
+                  // Text/TextSpan, и Flutter заново раскладывал подпись —
+                  // ровно то, чего этот файл старается избегать.
+                  AnimatedBuilder(
+                    animation: _ctrl,
+                    builder: (context, child) =>
+                        Opacity(opacity: _value.clamp(0.0, 1.0), child: child),
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: activeStyle,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
