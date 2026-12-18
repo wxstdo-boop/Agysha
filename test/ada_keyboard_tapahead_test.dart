@@ -44,6 +44,12 @@ void main() {
           .first;
       double scale() =>
           tester.widget<Transform>(transform).transform.entry(0, 0);
+      final glass = find.descendant(
+        of: pressedKey,
+        matching: find.byKey(const ValueKey('key_glass')),
+      );
+      Matrix4 surface() => tester.widget<Transform>(glass).transform;
+      expect(find.descendant(of: glass, matching: key('й')), findsNothing);
       final q = tester.getCenter(key('й'));
       final w = tester.getCenter(key('ц'));
       final seam = (q + w) / 2;
@@ -52,6 +58,8 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 95));
       expect(scale(), lessThan(0.94));
+      expect(surface().entry(0, 0), greaterThan(1.1));
+      expect(surface().entry(1, 1), lessThan(1));
       final same = await tester.startGesture(seam - const Offset(2, 0));
       final adjacent = await tester.startGesture(seam + const Offset(1, 0));
       await first.up();
@@ -67,7 +75,10 @@ void main() {
       await same.up();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
+      expect(scale(), inExclusiveRange(.94, 1));
+      await tester.pump(const Duration(milliseconds: 260));
       expect(scale(), closeTo(1, 0.001));
+      expect(surface().isIdentity(), isTrue);
 
       for (var i = 0; i < 6; i++) {
         final left = await tester.startGesture(seam - const Offset(1, 0));

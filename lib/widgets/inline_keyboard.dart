@@ -140,26 +140,9 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   /// До этой величины тянем — панель возвращается; дальше — уезжает.
   static const double _collapseThreshold = 34;
 
-  /// Куда панель уезжает при сворачивании: чуть ниже собственной высоты.
-  static const double _offscreen = 160;
-
-  bool _closing = false;
-  double _settleFrom = 0;
-  double _settleTarget = 0;
-  late final AnimationController _settleAnim =
-      AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 180),
-        )
-        ..addListener(() {
-          final t = Curves.easeOutCubic.transform(_settleAnim.value);
-          _drag.value = _settleFrom + (_settleTarget - _settleFrom) * t;
-        })
-        ..addStatusListener((status) {
-          if (status != AnimationStatus.completed || !_closing) return;
-          _closing = false;
-          widget.onCollapse?.call();
-        });
+  late final AnimationController _settleAnim = AnimationController.unbounded(
+    vsync: this,
+  )..addListener(() => _drag.value = _settleAnim.value);
 
   @override
   void initState() {
@@ -175,13 +158,12 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     if (widget.shelfOpen != true || old.shelfOpen != false) return;
     // Быстрое раскрытие может застать ту же панель на полпути наружу:
     // не ждём её размонтирования, иначе смещение от старого свайпа залипнет.
-    _closing = false;
     _settleAnim.stop();
     if (MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
       _drag.value = 0;
     } else if (_drag.value != 0) {
-      _settleTo(0);
+      _returnPanel();
     }
   }
 
@@ -199,7 +181,6 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   void _onHandleDrag(double dy) {
     if (_settleAnim.isAnimating) {
       _settleAnim.stop();
-      _closing = false;
       final d = _drag.value;
       _pull = d < 0
           ? d / (1 + d / 32)
@@ -211,28 +192,36 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     _drag.value = _resisted(_pull);
   }
 
-  /// Отпустили ручку: короткий доезд — вниз и закрыть либо назад на место.
   void _onHandleRelease() {
     if (_drag.value > _collapseThreshold) {
-      _closing = true;
-      _settleTo(_offscreen);
+      _onHandleTap();
     } else {
-      _closing = false;
-      _settleTo(0);
+      _returnPanel();
     }
   }
 
   void _onHandleTap() {
-    _closing = true;
-    _settleTo(_offscreen);
+    _pull = 0;
+    _settleAnim.stop();
+    widget.onCollapse?.call();
   }
 
-  void _settleTo(double target) {
+  void _returnPanel() {
     _pull = 0;
-    _settleFrom = _drag.value;
-    _settleTarget = _closing ? math.max(target, _settleFrom + 12) : target;
-    _settleAnim.duration = Duration(milliseconds: _closing ? 180 : 340);
-    _settleAnim.forward(from: 0);
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _drag.value = 0;
+      return;
+    }
+    _settleAnim.animateWith(
+      ScrollSpringSimulation(
+        SpringDescription.withDampingRatio(mass: 1, stiffness: 390),
+        _drag.value,
+        0,
+        0,
+        tolerance: const Tolerance(distance: .035, velocity: 1),
+      ),
+    );
   }
 
   void _setShift(bool on) {
@@ -435,6 +424,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
                 onTap: _onHandleTap,
                 onDrag: _onHandleDrag,
                 onRelease: _onHandleRelease,
+                onCancel: _returnPanel,
               ),
             _row(theme, _digits, widget.keyHeight),
             // Держим один набор клавиш и фиксированную высоту. Если
@@ -693,12 +683,14 @@ class _CollapseHandle extends StatelessWidget {
   final VoidCallback onTap;
   final ValueChanged<double> onDrag;
   final VoidCallback onRelease;
+  final VoidCallback onCancel;
 
   const _CollapseHandle({
     required this.theme,
     required this.onTap,
     required this.onDrag,
     required this.onRelease,
+    required this.onCancel,
   });
 
   @override
@@ -714,7 +706,7 @@ class _CollapseHandle extends StatelessWidget {
       onVerticalDragStart: (_) => Haptics.light(),
       onVerticalDragUpdate: (d) => onDrag(d.delta.dy),
       onVerticalDragEnd: (_) => onRelease(),
-      onVerticalDragCancel: onRelease,
+      onVerticalDragCancel: onCancel,
       child: SizedBox(
         height: 26,
         child: Center(
@@ -835,8 +827,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Панель уезжает вниз: высота сжимается, а низ клавиш остаётся
-            // видимым дольше верха — как у настоящей клавиатуры.
+            // The top edge follows the shrinking shelf down in one pass.
             Offstage(
               offstage: t <= 0.001,
               child: TickerMode(
@@ -844,7 +835,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
                 child: ClipRect(
                   clipBehavior: t == 1 ? Clip.none : Clip.hardEdge,
                   child: Align(
-                    alignment: Alignment.bottomCenter,
+                    alignment: Alignment.topCenter,
                     heightFactor: t,
                     child: Opacity(opacity: t, child: panel),
                   ),
@@ -1034,13 +1025,34 @@ class _KeyState extends State<_Key> {
             cs.surfaceContainerHighest.withValues(alpha: 0.30),
           );
     return PressScale(
-      pressedScale: 0.925,
-      duration: const Duration(milliseconds: 68),
-      releaseDuration: const Duration(milliseconds: 168),
+      keySurface: Padding(
+        padding: _keyCapInset,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          decoration: BoxDecoration(
+            color: keyColor,
+            borderRadius: BorderRadius.circular(Radii.md),
+            border: Border.all(
+              color:
+                  (widget.active || widget.emphasized
+                          ? cs.primary
+                          : cs.onSurface)
+                      .withValues(
+                        alpha: widget.active || widget.emphasized ? 0.55 : 0.10,
+                      ),
+            ),
+          ),
+        ),
+      ),
+      pressedScale: 0.845,
+      softTilt: true,
+      duration: const Duration(milliseconds: 96),
+      releaseDuration: const Duration(milliseconds: 295),
       trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
       minTapProgress: 0.5,
-      maxTiltAngle: 0.12,
+      maxTiltAngle: 0.20,
       smoothPressOverlay: true,
       pressOverlay: _keyClick(
         widget.emphasized || widget.active ? Colors.white : cs.onSurface,
@@ -1050,7 +1062,7 @@ class _KeyState extends State<_Key> {
       // казалась «залипшей». Заодно страховка: если отпускание потерялось,
       // отдача снимается сама.
       repeatGuard: Duration.zero,
-      maxPressDuration: const Duration(milliseconds: 400),
+      maxPressDuration: const Duration(seconds: 8),
       // Listener покрывает весь неподвижный слот и отдаёт символ сразу,
       // не дожидаясь отпускания; PressScale двигает только изображение.
       child: Listener(
@@ -1065,31 +1077,11 @@ class _KeyState extends State<_Key> {
         },
         onPointerUp: (event) => _stopHold(event.pointer),
         onPointerCancel: (event) => _stopHold(event.pointer),
-        // AnimatedContainer: включение регистра и смена раскладки
-        // перекрашивают клавишу плавно, а не кадром — вместе с перелётом
-        // букв это одно движение.
         child: Padding(
           padding: _keyCapInset,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
+          child: Container(
             height: widget.height,
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: keyColor,
-              borderRadius: BorderRadius.circular(Radii.md),
-              border: Border.all(
-                color:
-                    (widget.active || widget.emphasized
-                            ? cs.primary
-                            : cs.onSurface)
-                        .withValues(
-                          alpha: widget.active || widget.emphasized
-                              ? 0.55
-                              : 0.10,
-                        ),
-              ),
-            ),
             child: widget.icon != null
                 ? AnimatedSwitcher(
                     duration: const Duration(milliseconds: 180),
@@ -1184,13 +1176,29 @@ class _CaseGlyph extends StatelessWidget {
     // на 2 px выше шляпок и «отдавали» сильнее, из-за чего ряд читался
     // съехавшим вниз, теперь буква и шляпка наклоняются вместе.
     return PressScale(
-      pressedScale: 0.925,
-      duration: const Duration(milliseconds: 68),
-      releaseDuration: const Duration(milliseconds: 168),
+      keySurface: Padding(
+        padding: _keyCapInset,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Color.alphaBlend(
+              theme.colorScheme.onSurface.withValues(alpha: 0.06),
+              theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.30),
+            ),
+            borderRadius: BorderRadius.circular(Radii.md),
+            border: Border.all(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
+            ),
+          ),
+        ),
+      ),
+      pressedScale: 0.845,
+      softTilt: true,
+      duration: const Duration(milliseconds: 96),
+      releaseDuration: const Duration(milliseconds: 295),
       trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
       minTapProgress: 0.5,
-      maxTiltAngle: 0.12,
+      maxTiltAngle: 0.20,
       smoothPressOverlay: true,
       pressOverlay: _keyClick(theme.colorScheme.onSurface),
       // Каждый тап клавиши обязан отозваться: общий «страж повтора»
@@ -1198,7 +1206,7 @@ class _CaseGlyph extends StatelessWidget {
       // казалась «залипшей». Заодно страховка: если отпускание потерялось,
       // отдача снимается сама.
       repeatGuard: Duration.zero,
-      maxPressDuration: const Duration(milliseconds: 400),
+      maxPressDuration: const Duration(seconds: 8),
       // Как и у служебных клавиш — символ на касании: тап через
       // `GestureDetector` отменялся, стоило пальцу сдвинуться, и на
       // быстром наборе буквы терялись.
@@ -1211,61 +1219,47 @@ class _CaseGlyph extends StatelessWidget {
         },
         child: Padding(
           padding: _keyCapInset,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: Color.alphaBlend(
-                theme.colorScheme.onSurface.withValues(alpha: 0.06),
-                theme.colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.30,
-                ),
-              ),
-              borderRadius: BorderRadius.circular(Radii.md),
-              border: Border.all(
-                color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
-              ),
-            ),
-            // Ширина ОБЯЗАТЕЛЬНО полная: без неё Stack обнимал саму букву
-            // (26 px в шляпке 32 px), буква стояла прижатой к левому краю,
-            // а правая полоса шляпки вообще не ловила тап — владелец:
-            // «съехали влево» и «буква о не нажимается».
-            child: SizedBox(
-              height: height,
-              width: double.infinity,
-              child: _fadeInk(
-                lower == upper
-                    ? Center(child: _glyph(lower))
-                    : ClipRect(
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            FadeTransition(
-                              opacity: ReverseAnimation(animation),
-                              child: Transform.translate(
-                                key: const ValueKey('ada_letter_optical_lift'),
-                                offset: const Offset(0, -_lowerOpticalLift),
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: Offset.zero,
-                                    end: const Offset(0, -0.30),
-                                  ).animate(animation),
-                                  child: _glyph(lower),
-                                ),
-                              ),
-                            ),
-                            FadeTransition(
-                              opacity: animation,
+          // Ширина ОБЯЗАТЕЛЬНО полная: без неё Stack обнимал саму букву
+          // (26 px в шляпке 32 px), буква стояла прижатой к левому краю,
+          // а правая полоса шляпки вообще не ловила тап — владелец:
+          // «съехали влево» и «буква о не нажимается».
+          child: SizedBox(
+            height: height,
+            width: double.infinity,
+            child: _fadeInk(
+              lower == upper
+                  ? Center(child: _glyph(lower))
+                  : ClipRect(
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          FadeTransition(
+                            opacity: ReverseAnimation(animation),
+                            child: Transform.translate(
+                              key: const ValueKey('ada_letter_optical_lift'),
+                              offset: const Offset(0, -_lowerOpticalLift),
                               child: SlideTransition(
                                 position: Tween<Offset>(
-                                  begin: const Offset(0, 0.30),
-                                  end: Offset.zero,
+                                  begin: Offset.zero,
+                                  end: const Offset(0, -0.30),
                                 ).animate(animation),
-                                child: _glyph(upper),
+                                child: _glyph(lower),
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                          FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0, 0.30),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: _glyph(upper),
+                            ),
+                          ),
+                        ],
                       ),
-              ),
+                    ),
             ),
           ),
         ),

@@ -259,7 +259,7 @@ void main() {
     final initial = tester.getCenter(find.text('й'));
     await tester.tap(collapse);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 185));
+    // Closing now starts immediately. Reverse midway through the slide.
     await tester.pump(const Duration(milliseconds: 155));
     expect(open, isFalse);
     expect(panel, findsOneWidget);

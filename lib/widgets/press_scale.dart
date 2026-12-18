@@ -122,6 +122,9 @@ class PressScale extends StatefulWidget {
   /// Use the slower PIN-key tilt and a small directional stretch.
   final bool softTilt;
 
+  /// A PIN-style key stretches its glass separately from the glyph.
+  final Widget? keySurface;
+
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
   /// текстовым ячейкам (таблетка разделов): там боковой сдвиг читался как
@@ -193,6 +196,7 @@ class PressScale extends StatefulWidget {
     this.enableTilt = true,
     this.artworkPerspective = false,
     this.softTilt = false,
+    this.keySurface,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -569,7 +573,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // гасим наклон и больше не ведём его, иначе карточка «заедает»
     // в кривом положении до конца движения и дёргает ленту.
     final start = _downPos;
-    if (!_dragged && start != null) {
+    if (widget.keySurface == null && !_dragged && start != null) {
       if ((e.localPosition - start).distance > _dragSlop) {
         _dragged = true;
         _stopTiltFollow();
@@ -766,7 +770,42 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           );
         }
 
-        if (widget.pressOverlay != null) {
+        final surface = widget.keySurface;
+        if (surface != null) {
+          final glass = Matrix4.identity();
+          if (v > 0 &&
+              !MotionPrefs.shouldReduceMotion &&
+              !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
+            applyPressStretch(glass, _tiltNotifier.value, .245 * v);
+          }
+          content = Stack(
+            fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Transform(
+                    key: const ValueKey('key_glass'),
+                    transform: glass,
+                    alignment: Alignment.center,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        surface,
+                        if (widget.pressOverlay != null)
+                          widget.pressOverlay!(
+                            context,
+                            widget.smoothPressOverlay ? tintV : v,
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              content,
+            ],
+          );
+        } else if (widget.pressOverlay != null) {
           // passthrough, а НЕ loose: Stack по умолчанию даёт детям СВОБОДНЫЕ
           // ограничения, и любой ребёнок, который сам не тянется на всю
           // ширину (шляпка клавиши, плитка звука), сжимался до текста и
@@ -815,7 +854,9 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           final angle = widget.maxTiltAngle * tiltFade;
           final tiltX = -currentTilt.dy * angle;
           final tiltY = widget.tiltDepthOnly ? 0.0 : currentTilt.dx * angle;
-          if (widget.artworkPerspective) {
+          if (surface != null) {
+            applyLabelSafeTilt(tiltMatrix, tiltX, tiltY);
+          } else if (widget.artworkPerspective) {
             tiltMatrix
               ..setEntry(3, 2, _perspectiveEntry)
               ..rotateX(tiltX)
