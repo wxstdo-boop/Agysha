@@ -771,6 +771,29 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
 
   @override
   Widget build(BuildContext context) {
+    // Содержимое полки собираем один раз на сборку полки, а не на каждом
+    // кадре анимации: иначе AnimatedBuilder пересобирал бы всю клавиатуру
+    // 60 раз в секунду, пока панель выезжает или уезжает. Меняются только
+    // обёртки высоты и прозрачности.
+    final panel = Padding(
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
+      child: IgnorePointer(
+        ignoring: !widget.open,
+        child: InlineKeyboard(
+          keyHeight: widget.keyHeight,
+          wideLetters: widget.wideLetters,
+          shelfOpen: widget.open,
+          onChar: widget.onChar,
+          onBackspace: widget.onBackspace,
+          onSpace: widget.onSpace,
+          onCollapse: widget.onCollapse,
+        ),
+      ),
+    );
+    final handle = IgnorePointer(
+      ignoring: widget.open,
+      child: InlineKeyboardHandle(onExpand: widget.onExpand),
+    );
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {
@@ -788,24 +811,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
                   child: Align(
                     alignment: Alignment.bottomCenter,
                     heightFactor: t,
-                    child: Opacity(
-                      opacity: t,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(4, 2, 4, 12),
-                        child: IgnorePointer(
-                          ignoring: !widget.open,
-                          child: InlineKeyboard(
-                            keyHeight: widget.keyHeight,
-                            wideLetters: widget.wideLetters,
-                            shelfOpen: widget.open,
-                            onChar: widget.onChar,
-                            onBackspace: widget.onBackspace,
-                            onSpace: widget.onSpace,
-                            onCollapse: widget.onCollapse,
-                          ),
-                        ),
-                      ),
-                    ),
+                    child: Opacity(opacity: t, child: panel),
                   ),
                 ),
               ),
@@ -817,13 +823,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
                 child: Align(
                   alignment: Alignment.topCenter,
                   heightFactor: 1 - t,
-                  child: Opacity(
-                    opacity: 1 - t,
-                    child: IgnorePointer(
-                      ignoring: widget.open,
-                      child: InlineKeyboardHandle(onExpand: widget.onExpand),
-                    ),
-                  ),
+                  child: Opacity(opacity: 1 - t, child: handle),
                 ),
               ),
           ],
@@ -1126,6 +1126,12 @@ class _CaseGlyph extends StatelessWidget {
   final ThemeData theme;
   final VoidCallback onTap;
 
+  /// На сколько поднять строчную букву, чтобы её оптический центр совпал с
+  /// центром шляпки. `Center` центрует строку шрифта (ascent + descent), а у
+  /// Roboto они несимметричны: x-height оказывается на 2 px ниже середины.
+  /// Заглавные буквы и цифры уже стоят по центру — их не трогаем.
+  static const double _lowerOpticalLift = 2;
+
   const _CaseGlyph({
     required this.lower,
     required this.upper,
@@ -1199,12 +1205,16 @@ class _CaseGlyph extends StatelessWidget {
                           children: [
                             FadeTransition(
                               opacity: ReverseAnimation(animation),
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: Offset.zero,
-                                  end: const Offset(0, -0.30),
-                                ).animate(animation),
-                                child: _glyph(lower),
+                              child: Transform.translate(
+                                key: const ValueKey('ada_letter_optical_lift'),
+                                offset: const Offset(0, -_lowerOpticalLift),
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: Offset.zero,
+                                    end: const Offset(0, -0.30),
+                                  ).animate(animation),
+                                  child: _glyph(lower),
+                                ),
                               ),
                             ),
                             FadeTransition(

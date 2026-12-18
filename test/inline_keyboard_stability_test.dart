@@ -100,4 +100,110 @@ void main() {
       reason: 'нажатие не должно «скукоживать» букву до нечитаемой',
     );
   });
+
+  testWidgets('строчные буквы подняты на 2 px, заглавные и цифры — нет', (
+    tester,
+  ) async {
+    await pumpKeyboard(tester);
+    final lifts = find.byKey(const ValueKey('ada_letter_optical_lift'));
+    // 11 + 11 + 10 строчных букв в русской раскладке.
+    expect(lifts, findsNWidgets(32));
+    for (var i = 0; i < 32; i++) {
+      final transform = tester.widget<Transform>(lifts.at(i)).transform;
+      expect(transform.getTranslation().x, 0);
+      expect(transform.getTranslation().y, closeTo(-2, 0.001));
+    }
+    // Цифры и заглавные уже центрированы самой шрифтовой строкой.
+    expect(find.ancestor(of: letter('1').first, matching: lifts), findsNothing);
+    expect(find.ancestor(of: letter('Й').first, matching: lifts), findsNothing);
+
+    await tester.tap(letter('EN'));
+    await tester.pumpAndSettle();
+    // 10 + 9 + 7 строчных латинских букв.
+    expect(lifts, findsNWidgets(26));
+    expect(
+      find.ancestor(of: letter('q').first, matching: lifts),
+      findsOneWidget,
+    );
+    expect(find.ancestor(of: letter('Q').first, matching: lifts), findsNothing);
+
+    await tester.tap(letter('!#'));
+    await tester.pumpAndSettle();
+    expect(lifts, findsNothing);
+  });
+
+  testWidgets('анимация полки не пересобирает клавиатуру каждый кадр', (
+    tester,
+  ) async {
+    var open = true;
+    late StateSetter update;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(
+              width: 380,
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  update = setState;
+                  return InlineKeyboardShelf(
+                    open: open,
+                    keyHeight: 52,
+                    onExpand: () => setState(() => open = true),
+                    onCollapse: () => setState(() => open = false),
+                    onChar: (_) {},
+                    onBackspace: () {},
+                    onSpace: () {},
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    update(() => open = false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final keyboard = tester.widget<InlineKeyboard>(find.byType(InlineKeyboard));
+    final handle = tester.widget<InlineKeyboardHandle>(
+      find.byType(InlineKeyboardHandle),
+    );
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(
+      identical(
+        tester.widget<InlineKeyboard>(find.byType(InlineKeyboard)),
+        keyboard,
+      ),
+      isTrue,
+      reason: 'клавиатура пересобирается на каждом кадре сворачивания',
+    );
+    expect(
+      identical(
+        tester.widget<InlineKeyboardHandle>(find.byType(InlineKeyboardHandle)),
+        handle,
+      ),
+      isTrue,
+      reason: 'ручка пересобирается на каждом кадре сворачивания',
+    );
+    await tester.pumpAndSettle();
+
+    update(() => open = true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final opening = tester.widget<InlineKeyboard>(find.byType(InlineKeyboard));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(
+      identical(
+        tester.widget<InlineKeyboard>(find.byType(InlineKeyboard)),
+        opening,
+      ),
+      isTrue,
+      reason: 'клавиатура пересобирается на каждом кадре раскрытия',
+    );
+    await tester.pumpAndSettle();
+  });
 }

@@ -136,7 +136,12 @@ void main() {
     expect(find.text('q'), findsOneWidget);
     final shift = find.byIcon(Icons.keyboard_capslock_outlined);
     expect(shift, findsOneWidget);
-    expect(tester.getCenter(shift).dy, tester.getCenter(find.text('z')).dy);
+    // Центр шляпки, а не текста: строчная буква поднята на 2 px оптически,
+    // и её рамка текста уже не совпадает с центром клавиши.
+    final zCap = find
+        .ancestor(of: find.text('z'), matching: find.byType(Listener))
+        .first;
+    expect(tester.getCenter(shift).dy, tester.getCenter(zCap).dy);
     final q = tester.getCenter(find.text('q'));
     await tester.tap(shift);
     await tester.pump();
@@ -247,8 +252,13 @@ void main() {
     final shift = tester.getCenter(
       find.byIcon(Icons.keyboard_capslock_outlined),
     );
-    final firstRow = tester.getCenter(find.text('й'));
-    final secondRow = tester.getCenter(find.text('ф'));
+    // Шов между рядами считаем по шляпкам клавиш: рамка текста строчной
+    // буквы поднята на 2 px оптически и границы ряда не показывает.
+    Offset capCenter(String ch) => tester.getCenter(
+      find.ancestor(of: find.text(ch), matching: find.byType(Listener)).first,
+    );
+    final firstRow = capCenter('й');
+    final secondRow = capCenter('ф');
     // The points only 2 dp apart sit on opposite sides of the old dead
     // gutter. Pressing the first cap must not shrink its hit region.
     final seam = (firstRow + secondRow) / 2;

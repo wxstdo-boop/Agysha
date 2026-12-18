@@ -205,7 +205,7 @@ third_party/
 └── flutter_keyboard_visibility/ форк: поднят compileSdk
 ```
 
-Цифры: тестов объявлено 1286, файлов тестов 248, файлов в lib/screens 55, в lib/services 69, в lib/widgets 93.
+Цифры: тестов объявлено 1288, файлов тестов 248, файлов в lib/screens 55, в lib/services 69, в lib/widgets 93.
 
 ### Токены дизайна
 
