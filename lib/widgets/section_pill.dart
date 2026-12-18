@@ -276,7 +276,7 @@ class _SectionPillState extends State<SectionPill>
   double _position(int count) {
     final rail = sectionRailPage.value;
     final held = _previewIndex;
-    final destination = sectionDragPage.value ?? _handoffTarget;
+    final destination = _handoffTarget;
     double page;
     if (held != null) {
       final t = Curves.easeInOutSine.transform(_preview.value);
@@ -293,7 +293,6 @@ class _SectionPillState extends State<SectionPill>
           : Curves.easeInOutSine.transform(
               (_preview.value * 3).clamp(0.0, 1.0),
             );
-      // Also finish if paging was interrupted or the target disappeared.
       final tail = const Interval(
         .65,
         1,
@@ -309,11 +308,11 @@ class _SectionPillState extends State<SectionPill>
     _previewFrom = _position(count);
     _railFrom = sectionRailPage.value;
     _previewIndex = null;
-    _handoffTarget = target?.toDouble();
+    _handoffTarget = target?.toDouble() ?? (_dragging ? _dragPage : null);
     if ((_previewFrom - _railFrom).abs() < .001) {
       _preview.value = 1;
     } else {
-      _preview.duration = const Duration(milliseconds: 600);
+      _preview.duration = Duration(milliseconds: _dragging ? 290 : 600);
       _preview.forward(from: 0);
     }
   }
@@ -577,13 +576,9 @@ class _SectionPillState extends State<SectionPill>
     // пальца и в конце «догонял» скачком. Экран, запертый к этому каналу
     // 1:1, едет РОВНО под пальцем без лага.
     _dragPage = (frac * (count - 1)).clamp(0.0, (count - 1).toDouble());
-    // Rebase before retargeting the spring. When dragging back past the
-    // starting page, keep the cancellation fade running across updates.
-    if (_previewIndex != null ||
-        (!_preview.isCompleted &&
-            (_canTrack(sectionDragPage.value) || _canTrack(_dragPage)))) {
-      _followPage(count);
-    }
+    // Rebase once. Each subsequent pointer sample updates only the target,
+    // without restarting the preview ticker or its easing curve.
+    if (_previewIndex != null) _followPage(count);
     sectionDragPage.value = _dragPage;
     // Направление «резинки» НЕПРЕРЫВНОЕ (см. stretchDir в
     // _buildStoneRow): знак _edgePull — под пальцем, знак _releasePull
@@ -799,7 +794,6 @@ class _SectionPillState extends State<SectionPill>
             animation: _motion,
             builder: (context, child) {
               final page = _position(count);
-              final fraction = count == 1 ? 0.0 : page / (count - 1);
               final pull =
                   _edgePullNotifier.value +
                   _releasePull *
@@ -807,17 +801,26 @@ class _SectionPillState extends State<SectionPill>
               final travel = Curves.easeInOutSine.transform(
                 (page - page.round()).abs() * 2,
               );
+              // Keep layout fixed. The highlight travels entirely in paint.
               return FractionallySizedBox(
-                alignment: Alignment(fraction * 2 - 1, 0),
+                alignment: Alignment.centerLeft,
                 widthFactor: 1 / count,
-                child: Transform.scale(
-                  alignment: Alignment(pull.sign, 0),
-                  scaleX: 1 + .055 * travel - .075 * pull.abs(),
-                  scaleY: 1 - .04 * travel,
-                  child: Transform(
-                    alignment: Alignment.center,
-                    transform: _pose(1),
-                    child: _enter(page.round(), count, child!, selection: true),
+                child: FractionalTranslation(
+                  translation: Offset(page, 0),
+                  child: Transform.scale(
+                    alignment: Alignment(pull.sign, 0),
+                    scaleX: 1 + .055 * travel - .075 * pull.abs(),
+                    scaleY: 1 - .04 * travel,
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: _pose(1),
+                      child: _enter(
+                        page.round(),
+                        count,
+                        child!,
+                        selection: true,
+                      ),
+                    ),
                   ),
                 ),
               );
@@ -916,7 +919,9 @@ class _SectionPillState extends State<SectionPill>
                                   alignment: Alignment.center,
                                   transformHitTests: false,
                                   transform: pose,
-                                  filterQuality: tiltFilter(pose),
+                                  filterQuality: pose.isIdentity()
+                                      ? null
+                                      : FilterQuality.low,
                                   child: child,
                                 );
                               },

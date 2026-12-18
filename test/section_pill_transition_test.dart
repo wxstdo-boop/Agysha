@@ -310,6 +310,14 @@ void main() {
     for (var i = 0; i < 22; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       checkForward();
+      if (i == 9) {
+        expect(sectionRailPage.value, closeTo(target, .04));
+        expect(
+          sectionCurrentIndex.value,
+          0,
+          reason: 'во время ведения не переключаем содержимое заголовков',
+        );
+      }
     }
     double scale(String key) => tester
         .renderObject(find.byKey(ValueKey(key)))

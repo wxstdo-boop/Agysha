@@ -330,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen>
         !_pageController.position.hasContentDimensions) {
       return;
     }
-    _tapTarget = null;
+    _tapTarget = page == null ? sectionCurrentIndex.value : null;
     _tapWatchdog?.cancel();
     _clearPillJump();
     _pageSpring.to(
@@ -621,6 +621,9 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   void _onPageChanged(int index) {
+    // Scrubbing is a preview. Defer section listeners (list offsets, FAB,
+    // headers) until release, even when crossing several pages repeatedly.
+    if (sectionDragPage.value != null) return;
     final tapTarget = _tapTarget;
     if (tapTarget != null) {
       // Перелёт по тапу 0 → 3 проезжает 1 и 2. Пока цель не достигнута,

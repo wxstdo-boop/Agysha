@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+import '../utils/spring_math.dart';
 
 const sectionStiffness = 210.0;
 const sectionTolerance = Tolerance(distance: .055, velocity: 1);
@@ -145,22 +146,35 @@ class PageSpring {
       _scroll = _SpringScroll(position, _detach);
       position.beginActivity(_scroll);
     }
-    final stiffness = _tracking ? 420.0 : _stiffness;
-    final damping = _tracking ? 2 * math.sqrt(stiffness) * 1.05 : _damping;
+
     // Длинный кадр (просадка, возврат из фона) интегрируем МЕЛКИМИ шагами,
     // а не обрезаем до 32 мс: иначе анимация отстаёт от реального времени
     // и после редкого кадра ещё секунду «доползает» до цели. Суммарный
     // отрезок ограничен 1 с, чтобы после долгой паузы не проскочить цель.
     final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 1.0);
     _last = elapsed;
-    const h = 0.004;
-    var left = dt;
-    while (left > 0) {
-      final step = left < h ? left : h;
-      final a = stiffness * (_target - _pos) - damping * _vel;
-      _vel += a * step;
-      _pos += _vel * step;
-      left -= step;
+    if (_tracking || _damping == 2 * math.sqrt(_stiffness)) {
+      // Short tracking time constant under the finger. Use the same
+      // continuous solution as swipe physics once the target is committed.
+      final step = criticallyDampedStep(
+        value: _pos,
+        velocity: _vel,
+        target: _target,
+        omega: _tracking ? 40 : math.sqrt(_stiffness),
+        dt: dt,
+      );
+      _pos = step.value;
+      _vel = step.velocity;
+    } else {
+      const h = 0.004;
+      var left = dt;
+      while (left > 0) {
+        final step = left < h ? left : h;
+        final a = _stiffness * (_target - _pos) - _damping * _vel;
+        _vel += a * step;
+        _pos += _vel * step;
+        left -= step;
+      }
     }
     if (_pos < 0) {
       _pos = 0;
@@ -171,7 +185,7 @@ class PageSpring {
     }
     final pos = controller.position;
     final extent = pos.viewportDimension * controller.viewportFraction;
-    final tolerance = _tracking ? null : pixelTolerance;
+    final tolerance = pixelTolerance;
     final arrived = tolerance != null
         ? (_target - _pos).abs() * extent < tolerance.distance &&
               _vel.abs() * extent < tolerance.velocity
