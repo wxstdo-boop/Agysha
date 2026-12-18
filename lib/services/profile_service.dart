@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:characters/characters.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/profile_gift.dart';
@@ -244,7 +245,7 @@ class ProfileService extends ChangeNotifier {
     if (raw != null && raw.isNotEmpty) {
       try {
         final map = jsonDecode(raw) as Map<String, dynamic>;
-        _name = (map['name'] ?? '').toString();
+        _name = _shortName((map['name'] ?? '').toString());
         _avatarIndex = (map['avatar'] as num?)?.toInt() ?? 0;
         _prestigeTitle = (map['prestigeTitle'] ?? defaultPrestigeTitle)
             .toString();
@@ -388,11 +389,14 @@ class ProfileService extends ChangeNotifier {
   /// строку.
   static const int maxNameLength = 10;
 
+  static String _shortName(String value) {
+    // Older versions could leave half a surrogate pair at the limit.
+    final clean = value.trim().replaceFirst(RegExp(r'[\uD800-\uDBFF]$'), '');
+    return clean.characters.take(maxNameLength).toString().trimRight();
+  }
+
   Future<void> setName(String value) async {
-    final trimmed = value.trim();
-    _name = trimmed.length > maxNameLength
-        ? trimmed.substring(0, maxNameLength)
-        : trimmed;
+    _name = _shortName(value);
     notifyListeners();
     await _save();
   }

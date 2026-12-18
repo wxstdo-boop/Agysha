@@ -204,6 +204,29 @@ void main() {
       );
       // Кружок онлайна остаётся — он висит над последней буквой имени.
       expect(find.byType(OnlineDot), findsOneWidget);
+      const nickname = 'Lara Pond🏷️';
+      await tester.runAsync(() async {
+        await ProfileService().setName(nickname);
+      });
+      var opened = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 104,
+              height: 56,
+              child: AnimatedBlurTitle(onOnlineTap: () => opened = true),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(nickname), findsOneWidget);
+      final dot = find.byType(OnlineDot);
+      expect(tester.getRect(dot).width, closeTo(OnlineDot.tapTarget, .01));
+      expect(tester.getRect(dot).right, lessThanOrEqualTo(104.01));
+      await tester.tap(dot);
+      expect(opened, isTrue);
     });
   });
 
@@ -213,6 +236,12 @@ void main() {
     await svc.setName('ОченьДлинноеИмя');
     expect(svc.name, 'ОченьДлинн');
     expect(svc.name.length, ProfileService.maxNameLength);
+    await svc.setName('Lara Pond🏷️!');
+    expect(svc.name, 'Lara Pond🏷️');
+    await svc.load();
+    expect(svc.name, 'Lara Pond🏷️');
+    await svc.setName('123456789👩‍💻a');
+    expect(svc.name, '123456789👩‍💻');
 
     // Пробелы по краям снимаются, внутри — сохраняются.
     await svc.setName('  Гончар  ');

@@ -94,6 +94,11 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   Widget build(BuildContext context) {
     const style = TextStyle(
       fontSize: 27,
+      fontFamilyFallback: [
+        'Noto Color Emoji',
+        'Apple Color Emoji',
+        'Segoe UI Emoji',
+      ],
       fontWeight: FontWeight.w700,
       fontStyle: FontStyle.italic,
       letterSpacing: -0.8,
@@ -107,33 +112,30 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         // Keep the text paragraph mounted and animate only its opacity.
         // Rasterizing and moving individual glyphs kept submitting a
         // changing atlas every frame, including the final name frame.
-        name: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: AnimatedBuilder(
-            // Имя юзера в шапке: как только профиль сохраняет короткое имя,
-            // заголовок сам меняется на него — без пересборки всего Home.
-            animation: ProfileService(),
-            builder: (context, _) {
-              // Своё имя вместо «Agysha»: пустое поле оставляем брендом,
-              // чтобы шапка не оставалась пустой у нового пользователя.
-              final name = ProfileService().displayName;
-              final brand = LocaleProvider.of(context).languageCode == 'ru'
-                  ? 'Агуша'
-                  : 'Agysha';
-              final title = name.isNotEmpty ? name : brand;
-              // Смену имени ведёт сам заголовок: кросс-фейд только
-              // текста, а кружок и хвостик остаются ОДНИМ слоем. Внешний
-              // `AnimatedSwitcher` держал два `_TitleWithDot` сразу, и в
-              // переходе «Classified»/обратно на миг появлялись два кружка
-              // и две дорожки — это и читалось мусором.
-              return _TitleWithDot(
-                text: title,
-                style: style,
-                erase: _eraseAnimation,
-                onDotTap: widget.onOnlineTap ?? () {},
-              );
-            },
-          ),
+        name: AnimatedBuilder(
+          // Имя юзера в шапке: как только профиль сохраняет короткое имя,
+          // заголовок сам меняется на него — без пересборки всего Home.
+          animation: ProfileService(),
+          builder: (context, _) {
+            // Своё имя вместо «Agysha»: пустое поле оставляем брендом,
+            // чтобы шапка не оставалась пустой у нового пользователя.
+            final name = ProfileService().displayName;
+            final brand = LocaleProvider.of(context).languageCode == 'ru'
+                ? 'Агуша'
+                : 'Agysha';
+            final title = name.isNotEmpty ? name : brand;
+            // Смену имени ведёт сам заголовок: кросс-фейд только
+            // текста, а кружок и хвостик остаются ОДНИМ слоем. Внешний
+            // `AnimatedSwitcher` держал два `_TitleWithDot` сразу, и в
+            // переходе «Classified»/обратно на миг появлялись два кружка
+            // и две дорожки — это и читалось мусором.
+            return _TitleWithDot(
+              text: title,
+              style: style,
+              erase: _eraseAnimation,
+              onDotTap: widget.onOnlineTap ?? () {},
+            );
+          },
         ),
       ),
     );
@@ -545,74 +547,96 @@ class _TitleWithDotState extends State<_TitleWithDot> {
       duration: _nameMotion,
       curve: Curves.easeOutCubic,
       builder: (context, metrics, _) {
-        return SizedBox(
-          width: metrics.width,
-          height: metrics.height,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: 0,
-                top: metrics.padTop,
-                child: AnimatedSwitcher(
-                  duration: _nameMotion,
-                  // Имя не «переклеивается» кросс-фейдом: сначала старое
-                  // полностью гаснет, потом проявляется новое. При
-                  // одновременном fade-in/fade-out два текста полсекунды
-                  // лежали друг на друге и читались мусором — особенно на
-                  // коротком «Я» → «Classified» → «Я».
-                  switchInCurve: const Interval(
-                    0.50,
-                    1.0,
-                    curve: Curves.easeOutCubic,
-                  ),
-                  switchOutCurve: const Interval(
-                    0.50,
-                    1.0,
-                    curve: Curves.easeInCubic,
-                  ),
-                  // Оба ребёнка держим слева: иначе короткое имя прыгало
-                  // бы в центр широкого слота.
-                  layoutBuilder: (currentChild, previousChildren) => Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [...previousChildren, ?currentChild],
-                  ),
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: RepaintBoundary(child: child),
-                  ),
-                  child: KeyedSubtree(
-                    key: ValueKey(widget.text),
-                    child: Text(widget.text, style: _effective!, maxLines: 1),
-                  ),
-                ),
-              ),
-              if (metrics.lastGlyph != null)
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _DotTailPainter(
-                        from: metrics.tailFrom.translate(0, metrics.padTop),
-                        to: metrics.tailTo.translate(0, metrics.padTop),
-                        color: Theme.of(context).colorScheme.onSurface,
+        return LayoutBuilder(
+          builder: (context, box) {
+            // Scale only the name. Keep the profile button easy to tap.
+            final width = math.min(box.maxWidth, metrics.width);
+            final shift = width - metrics.width;
+            final height = math.min(box.maxHeight, metrics.height);
+            final dy = (height - metrics.height) / 2 + metrics.padTop;
+            return SizedBox(
+              width: width,
+              height: height,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: math.max(0, width - metrics.padRight),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: AnimatedSwitcher(
+                        duration: _nameMotion,
+                        // Имя не «переклеивается» кросс-фейдом: сначала старое
+                        // полностью гаснет, потом проявляется новое. При
+                        // одновременном fade-in/fade-out два текста полсекунды
+                        // лежали друг на друге и читались мусором — особенно на
+                        // коротком «Я» → «Classified» → «Я».
+                        switchInCurve: const Interval(
+                          0.50,
+                          1.0,
+                          curve: Curves.easeOutCubic,
+                        ),
+                        switchOutCurve: const Interval(
+                          0.50,
+                          1.0,
+                          curve: Curves.easeInCubic,
+                        ),
+                        // Оба ребёнка держим слева: иначе короткое имя прыгало
+                        // бы в центр широкого слота.
+                        layoutBuilder: (currentChild, previousChildren) =>
+                            Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [...previousChildren, ?currentChild],
+                            ),
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: RepaintBoundary(child: child),
+                        ),
+                        child: KeyedSubtree(
+                          key: ValueKey(widget.text),
+                          child: Text(
+                            widget.text,
+                            style: _effective!,
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              if (metrics.lastGlyph != null)
-                Positioned(
-                  left: metrics.dotCx - metrics.tapHalf,
-                  top: metrics.dotCy - metrics.tapHalf + metrics.padTop,
-                  child: _TitleGate(
-                    animation: widget.erase,
-                    below: false,
-                    child: OnlineDot(onTap: widget.onDotTap),
-                    builder: (closed, child) =>
-                        IgnorePointer(ignoring: closed, child: child),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _DotTailPainter(
+                          from: metrics.tailFrom.translate(shift, dy),
+                          to: metrics.tailTo.translate(shift, dy),
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-            ],
-          ),
+                  Positioned(
+                    left: metrics.dotCx - metrics.tapHalf + shift,
+                    top: (metrics.dotCy - metrics.tapHalf + dy).clamp(
+                      0.0,
+                      math.max(0.0, height - metrics.tapHalf * 2),
+                    ),
+                    child: _TitleGate(
+                      animation: widget.erase,
+                      below: false,
+                      child: OnlineDot(onTap: widget.onDotTap),
+                      builder: (closed, child) =>
+                          IgnorePointer(ignoring: closed, child: child),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -625,7 +649,6 @@ class _TitleWithDotState extends State<_TitleWithDot> {
 class _TitleMetrics {
   final double width;
   final double height;
-  final Rect? lastGlyph;
   final double padTop;
   final double padBottom;
   final double padRight;
@@ -638,7 +661,6 @@ class _TitleMetrics {
   const _TitleMetrics({
     required this.width,
     required this.height,
-    required this.lastGlyph,
     required this.padTop,
     required this.padBottom,
     required this.padRight,
@@ -654,7 +676,6 @@ class _TitleMetrics {
     return _TitleMetrics(
       width: mix(a.width, b.width),
       height: mix(a.height, b.height),
-      lastGlyph: b.lastGlyph,
       padTop: mix(a.padTop, b.padTop),
       padBottom: mix(a.padBottom, b.padBottom),
       padRight: mix(a.padRight, b.padRight),
@@ -683,13 +704,16 @@ class _TitleMetrics {
     Rect? lastGlyph;
     if (text.isNotEmpty) {
       final boxes = painter.getBoxesForSelection(
-        TextSelection(baseOffset: text.length - 1, extentOffset: text.length),
+        TextSelection(
+          baseOffset: text.length - text.characters.last.length,
+          extentOffset: text.length,
+        ),
       );
       if (boxes.isNotEmpty) lastGlyph = boxes.last.toRect();
     }
     final tapHalf = OnlineDot.tapTarget / 2;
     final dotRadius = OnlineDot.dotSize / 2;
-    final dotCx = (lastGlyph?.right ?? painter.width) + gapLeft + dotRadius;
+    final dotCx = painter.width + gapLeft + dotRadius;
     final dotCy =
         ((lastGlyph?.top ?? 0) + (lastGlyph?.bottom ?? painter.height)) / 2 +
         dropY;
@@ -697,7 +721,7 @@ class _TitleMetrics {
     final padBottom = math.max(0.0, dotCy + tapHalf - painter.height);
     final padRight = math.max(0.0, dotCx + tapHalf - painter.width);
     final tailFrom = Offset(
-      lastGlyph?.right ?? painter.width,
+      painter.width,
       ((lastGlyph?.top ?? 0) + (lastGlyph?.bottom ?? painter.height)) / 2 - 1,
     );
     final tailTo = Offset(dotCx - 2.6, dotCy - 1.4);
@@ -707,7 +731,6 @@ class _TitleMetrics {
     return _TitleMetrics(
       width: width,
       height: height,
-      lastGlyph: lastGlyph,
       padTop: padTop,
       padBottom: padBottom,
       padRight: padRight,

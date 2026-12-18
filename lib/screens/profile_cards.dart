@@ -701,7 +701,7 @@ extension _ProfileCards on _ProfileScreenState {
 
   /// Лимит короткого имени: 10 символов. Счётчик под полем не нужен —
   /// ввод просто обрезается, а подпись «Короткое имя» уже всё объясняет.
-  static const int _nameMaxLength = 10;
+  static const int _nameMaxLength = ProfileService.maxNameLength;
 
   Widget _nameCard(ThemeData theme) {
     return _Card(
