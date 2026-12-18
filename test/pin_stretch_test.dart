@@ -44,10 +44,13 @@ void main() {
   test('наклон клавиши читается и не растягивает цифру по краям', () {
     final matrix = Matrix4.identity();
     applyLabelSafeTilt(matrix, -0.24, 0.50);
-    expect(matrix.entry(1, 2).abs(), greaterThan(0.20));
-    expect(matrix.entry(0, 2).abs(), greaterThan(0.40));
-    // The effect has bounded directional shear, not only compression.
-    expect(matrix.entry(0, 1).abs(), inExclusiveRange(0.04, 0.09));
+    // The depth row measures pitch and yaw independently of the visible roll.
+    expect(matrix.entry(2, 1).abs(), greaterThan(0.20));
+    expect(matrix.entry(2, 0).abs(), greaterThan(0.40));
+    // Roll remains visible on a purely horizontal drag.
+    final horizontal = Matrix4.identity();
+    applyLabelSafeTilt(horizontal, 0, .50);
+    expect(horizontal.entry(1, 0).abs(), inExclusiveRange(.10, .16));
     expect(matrix.entry(1, 0).abs(), inExclusiveRange(0.04, 0.2));
     expect(
       [matrix.entry(3, 0), matrix.entry(3, 1), matrix.entry(3, 2)],

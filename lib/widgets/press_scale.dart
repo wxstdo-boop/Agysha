@@ -8,16 +8,13 @@ import '../utils/motion_prefs.dart';
 import '../utils/spring_math.dart';
 import 'swipe_to_delete.dart' show SwipeToDeleteScope;
 
-/// Tilt a flat UI surface without giving its glyphs a different scale or
-/// sampling footprint at each position. The rotation still foreshortens the
-/// plane, and a small directional shear preserves the tactile cue even on
-/// nearly flat angles. The matrix's last row stays affine.
+/// Small keys and cards need a visible roll even
+/// on a horizontal drag while keeping strokes on a single affine plane.
 void applyLabelSafeTilt(Matrix4 matrix, double pitch, double yaw) {
   matrix
-    ..rotateX(pitch)
+    ..rotateZ(-0.31 * yaw + 0.14 * pitch)
     ..rotateY(yaw)
-    ..setEntry(0, 1, matrix.entry(0, 1) + 0.14 * math.sin(yaw))
-    ..setEntry(1, 0, matrix.entry(1, 0) - 0.14 * math.sin(pitch));
+    ..rotateX(pitch);
 }
 
 /// A small visible roll keeps horizontal gestures legible even on a flat

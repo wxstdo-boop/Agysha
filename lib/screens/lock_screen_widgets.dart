@@ -1201,19 +1201,11 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
   static const _repeatGuard = Duration(milliseconds: 180);
   bool _waveActive = false;
 
-  /// Текущий наклон и цель, к которой он едет.
-  ///
-  /// Раньше наклон ставился прямо в `_aim` как `lerp(old, target, 0.45)`:
-  /// при редких pointer-событиях он прыгал на 45% за раз (рывок), при
-  /// частых — фактически мгновенно (щелчок). Теперь шаг события меньше
-  /// (0.28), а между событиями билдер ещё и подтягивает показываемое
-  /// значение к цели по кадрам — ход получается ровным при любом потоке
-  /// касаний.
   final ValueNotifier<Offset> _tilt = ValueNotifier(Offset.zero);
   Offset _tiltTarget = Offset.zero;
 
   /// Куда палец стоит внутри клавиши: −1..1 по каждой оси.
-  void _aim(Offset local) {
+  void _aim(Offset local, {bool first = false}) {
     const side = 80.0;
     final nx = ((local.dx / side) - 0.5).clamp(-1.0, 1.0) * 2.0;
     final ny = ((local.dy / side) - 0.5).clamp(-1.0, 1.0) * 2.0;
@@ -1227,7 +1219,16 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
       tx /= mag;
       ty /= mag;
     }
-    _tiltTarget = Offset(tx, ty);
+    // Give a central tap a gentle downward tilt. Fade the bias continuously
+    // so dragging across the middle never switches direction abruptly.
+    final bias = math.max(0.0, 1 - mag * 1.8);
+    _tiltTarget = Offset(tx + 0.18 * bias, ty + 0.25 * bias);
+    if (first) {
+      // The tilt controller already eases in. A stationary finger may never
+      // send another move, so start with its actual position.
+      _tilt.value = _tiltTarget;
+      return;
+    }
     // Один сглаживающий шаг на событие касания. Раньше значение догоняло
     // цель ещё и в билдере (lerp 0.22 каждый кадр), то есть два фильтра
     // подряд: клавиша отставала от пальца и на медленном ведении «плыла»
@@ -1256,7 +1257,7 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
     // Звук — на касание, а не на отпускание, и до «стража повтора»: при
     // быстром наборе волну пятна не зажигаем, но щелчок слышен всегда.
     unawaited(KeySound.tap());
-    _aim(e.localPosition);
+    _aim(e.localPosition, first: _tiltCtrl.isDismissed);
     _tiltCtrl.forward();
     final last = _lastReleaseAt;
     if (last != null &&
@@ -1360,7 +1361,7 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
               final lift = Curves.easeInOutCubic.transform(
                 (_out.value / 0.75).clamp(0.0, 1.0),
               );
-              final tilt = Curves.easeInOutCubic.transform(_tiltCtrl.value);
+              final tilt = Curves.easeInOutSine.transform(_tiltCtrl.value);
               // Показываемый наклон подтягивается к цели по кадрам: между
               // pointer-событиями он едет сам, поэтому клавиша не прыгает
               // на редких событиях и не щёлкает на частых.
@@ -1404,73 +1405,81 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
                   (1 - lift);
               final aimLen = math.max(aim.distance, 0.30);
               final stretchK = stretchT * aimLen;
+              // The number and glass rotate together. Only the glass
+              // stretches along the drag axis to preserve glyph proportions.
+              final glass = Matrix4.identity();
               if (stretchK > 0.001) {
                 final angle = aim.distance < 0.04
                     ? math.pi / 2
                     : math.atan2(aim.dy, aim.dx);
-                matrix.rotateZ(angle);
+                glass.rotateZ(angle);
                 // Поперечное сжатие держим примерно вдвое слабее
                 // продольного: так клавиша «течёт» в сторону пальца, но
                 // не превращается в сплюснутую каплю.
-                matrix.scaleByDouble(
+                glass.scaleByDouble(
                   1 + 0.275 * stretchK,
                   1 - 0.105 * stretchK,
                   1.0,
                   1.0,
                 );
-                matrix.rotateZ(-angle);
+                glass.rotateZ(-angle);
               }
               return SizedBox(
                 width: 80,
                 height: 80,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    Transform(
-                      transform: matrix,
-                      alignment: Alignment.center,
-                      transformHitTests: false,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(color: outline, width: 1.2),
-                          boxShadow: [
-                            // Мягкий подъём под обводкой: клавиша «стеклянная», а
-                            // не плоский квадрат. Тень статична (без blur-фильтра
-                            // на кадр) и не спорит с наклоном.
-                            BoxShadow(
-                              color: cs.shadow.withValues(
-                                alpha: isDark ? 0.22 : 0.10,
-                              ),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              cs.surfaceContainerHighest.withValues(
-                                alpha: isDark ? 0.14 : 0.30,
-                              ),
-                              cs.surface.withValues(
-                                alpha: isDark ? 0.05 : 0.14,
+                child: Transform(
+                  transform: matrix,
+                  alignment: Alignment.center,
+                  transformHitTests: false,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Transform(
+                        transform: glass,
+                        alignment: Alignment.center,
+                        transformHitTests: false,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(26),
+                            border: Border.all(color: outline, width: 1.2),
+                            boxShadow: [
+                              // Мягкий подъём под обводкой: клавиша «стеклянная», а
+                              // не плоский квадрат. Тень статична (без blur-фильтра
+                              // на кадр) и не спорит с наклоном.
+                              BoxShadow(
+                                color: cs.shadow.withValues(
+                                  alpha: isDark ? 0.22 : 0.10,
+                                ),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
                               ),
                             ],
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                cs.surfaceContainerHighest.withValues(
+                                  alpha: isDark ? 0.14 : 0.30,
+                                ),
+                                cs.surface.withValues(
+                                  alpha: isDark ? 0.05 : 0.14,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        child: CustomPaint(
-                          painter: _SplatHighlightPainter(
-                            t: t,
-                            spread: spread,
-                            color: pigment,
-                            seed: widget.seed,
+                          child: CustomPaint(
+                            painter: _SplatHighlightPainter(
+                              t: t,
+                              spread: spread,
+                              color: pigment,
+                              seed: widget.seed,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Center(child: widget.child),
-                  ],
+                      Center(child: widget.child),
+                    ],
+                  ),
                 ),
               );
             },

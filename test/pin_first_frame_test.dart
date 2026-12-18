@@ -140,17 +140,25 @@ void main() {
       tester.getCenter(third) + const Offset(23, 16),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 260));
-    expect(
-      tester.widgetList<Transform>(plate).any((w) => !w.transform.isIdentity()),
-      isTrue,
-    );
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final pose = tester.widget<Transform>(plate.first).transform;
+      final digit = tester.renderObject(label).getTransformTo(null);
+      expect(digit.entry(1, 0), closeTo(pose.entry(1, 0), .00001));
+      expect(digit.entry(0, 2), closeTo(pose.entry(0, 2), .00001));
+      expect(digit.entry(3, 0), 0);
+      expect(digit.entry(3, 1), 0);
+    }
+    final held = tester.renderObject(label).getTransformTo(null);
+    expect(held.entry(0, 2).abs(), greaterThan(.20));
+    expect(held.entry(1, 0).abs(), greaterThan(.05));
+    await finger.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
     expect(
       tester.renderObject(label).getTransformTo(null).storage,
       orderedEquals(initial.storage),
     );
-    await finger.cancel();
-    await tester.pump(const Duration(milliseconds: 420));
     final key = find.byKey(const ValueKey('pin_digit_2'));
     final rect = tester.getRect(key);
     // Outer corner is inside the 80dp tile, but outside its 26dp rounding.
