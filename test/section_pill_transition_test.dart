@@ -135,12 +135,34 @@ void main() {
         )
         .opacity;
     double checkSync() {
-      final progress = opacity(find.byType(SectionPillHost));
+      final progress = tester
+          .widget<SectionPillHost>(find.byType(SectionPillHost))
+          .progress
+          .value;
       expect(opacity(fab), progress);
-      expect(
-        tester.getRect(pill).right,
-        closeTo(tester.getSize(pill).width * progress, .01),
-      );
+      final count = sectionCount.value;
+      double reveal(int i) => tester
+          .widget<Opacity>(find.byKey(ValueKey('section_reveal_$i')))
+          .opacity;
+      final visible = List.generate(count, reveal);
+      if (progress > .15 && progress < .85) {
+        expect(visible.first, greaterThan(visible.last));
+      }
+      final background = find.byKey(const ValueKey('section_background'));
+      expect(tester.getRect(background).left, closeTo(0, .01));
+      final width = tester.getSize(background).width;
+      final fullWidth = tester.getSize(pill).width;
+      if (progress == 0 || progress == 1) {
+        expect(width, closeTo(fullWidth * progress, .01));
+      } else {
+        expect(width, inExclusiveRange(0, fullWidth));
+        for (var i = 0; i < count; i++) {
+          if (visible[i] > .5) {
+            final icon = find.byKey(ValueKey('section_icon_$i'));
+            expect(tester.getRect(icon).right, lessThan(width));
+          }
+        }
+      }
       expect(pillHeight(tester), fullPill);
       return progress;
     }
@@ -164,7 +186,7 @@ void main() {
     // Reversing mid-flight must continue from the same visible width.
     sectionPillVisible.value = false;
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 170));
+    await tester.pump(const Duration(milliseconds: 220));
     final halfway = checkSync();
     sectionPillVisible.value = true;
     await tester.pump();

@@ -50,16 +50,21 @@ class PageSpring {
   static const double _settlePos = 0.0015;
   static const double _settleVel = 0.03;
 
-  bool get isRunning => _ticker.isActive;
+  _SpringScroll? _scroll;
+  bool _tracking = false;
+  bool get isRunning => _ticker.isActive || _scroll != null;
 
-  /// Довести карусель до страницы [page]. [maxPage] — последняя допустимая
-  /// страница (состав пунктов мог измениться).
-  void to(double page, {double? maxPage}) {
+  void to(double page, {double? maxPage, bool tracking = false}) {
     if (!controller.hasClients) return;
     if (maxPage != null) _max = maxPage;
     _target = page.clamp(0.0, _max);
+    if (_tracking && !tracking) {
+      // Preserve the release velocity without overshooting a nearby tab.
+      final limit = (_target - _pos).abs() * math.sqrt(_stiffness);
+      _vel = _vel.clamp(-limit, limit);
+    }
+    _tracking = tracking;
     if (!_ticker.isActive) {
-      // Стояли на месте — начинаем с нулевой скорости и текущего положения.
       final current = controller.page;
       if (current != null && current.isFinite) _pos = current;
       _vel = 0;
@@ -68,23 +73,32 @@ class PageSpring {
     }
   }
 
-  /// Пользователь сам ведёт карусель — пружина уступает пальцу и ничего не
-  /// трогает в текущей активности скролла.
-  void stop() {
+  void _detach() {
+    _scroll = null;
     if (_ticker.isActive) _ticker.stop();
     _vel = 0;
   }
 
+  void stop() {
+    _scroll?.delegate.goIdle();
+    _detach();
+  }
+
   void _tick(Duration elapsed) {
-    if (!controller.hasClients) {
+    if (!controller.hasClients || !controller.position.hasContentDimensions) {
       stop();
-      // Карусель отцепилась (пересборка, смена набора разделов) прямо на
-      // ходу. Раньше пружина просто замолкала, а вызывающий ждал сигнала
-      // «доехали» вечно: подсветка раздела застывала на выбранном тапом,
-      // и следующие тапы уже никто не замечал. Сигнал отдаём всегда.
       onSettled?.call();
       return;
     }
+    // A single activity owns the entire gesture, including retargets.
+    // Flutter disposes it when a real swipe takes over.
+    if (_scroll == null) {
+      final position = controller.position as ScrollPositionWithSingleContext;
+      _scroll = _SpringScroll(position, _detach);
+      position.beginActivity(_scroll);
+    }
+    final stiffness = _tracking ? 420.0 : _stiffness;
+    final damping = _tracking ? 2 * math.sqrt(stiffness) * 1.05 : _damping;
     // Длинный кадр (просадка, возврат из фона) интегрируем МЕЛКИМИ шагами,
     // а не обрезаем до 32 мс: иначе анимация отстаёт от реального времени
     // и после редкого кадра ещё секунду «доползает» до цели. Суммарный
@@ -95,7 +109,7 @@ class PageSpring {
     var left = dt;
     while (left > 0) {
       final step = left < h ? left : h;
-      final a = _stiffness * (_target - _pos) - _damping * _vel;
+      final a = stiffness * (_target - _pos) - damping * _vel;
       _vel += a * step;
       _pos += _vel * step;
       left -= step;
@@ -107,38 +121,48 @@ class PageSpring {
       _pos = _max;
       if (_vel > 0) _vel = 0;
     }
-    _follow();
-    if ((_target - _pos).abs() < _settlePos && _vel.abs() < _settleVel) {
-      _pos = _target;
-      _follow();
-      stop();
-      onSettled?.call();
+    final arrived =
+        (_target - _pos).abs() < _settlePos && _vel.abs() < _settleVel;
+    if (arrived) _pos = _target;
+    final pos = controller.position;
+    final extent = pos.viewportDimension * controller.viewportFraction;
+    final delta = (_pos - (controller.page ?? _pos)) * extent;
+    if (delta.abs() > 0.00001) {
+      _scroll!.delegate.setPixels(
+        (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+      );
+    }
+    if (arrived && _scroll != null) {
+      // Keep ownership during a pause under the finger, without ticking.
+      if (_tracking) {
+        _ticker.stop();
+      } else {
+        stop();
+        onSettled?.call();
+      }
     }
   }
 
-  /// Ставит позицию карусели ровно на «страницу» пружины (по приращению от
-  /// текущей — так не нужно знать внутренние пиксели страницы).
-  ///
-  /// jumpTo переводит ScrollPosition в idle и отменяет прежнюю баллистику,
-  /// поэтому следующий кадр пружины снова двигает карусель, а не спорит с
-  /// доводкой страницы.
-  void _follow() {
-    final pos = controller.position;
-    final current = controller.page;
-    if (current == null || !current.isFinite) return;
-    final perPage = pos.viewportDimension * controller.viewportFraction;
-    if (perPage <= 0) return;
-    final delta = (_pos - current) * perPage;
-    // 0.4 px, а не 0.01: в хвосте доводки пружина ползёт субпикселями, и
-    // каждый такой jumpTo перекладывал и перерисовывал весь экран раздела
-    // ради смещения меньше пикселя. На глаз разницы нет, а финиш переезда
-    // перестал стоить полный кадр каждый тик — это и читалось как «подлаг
-    // в конце».
-    if (delta.abs() < 0.4) return;
-    pos.jumpTo(pos.pixels + delta);
-  }
-
   void dispose() {
+    _scroll?.onEnd = null;
     _ticker.dispose();
+  }
+}
+
+class _SpringScroll extends ScrollActivity {
+  _SpringScroll(super.delegate, this.onEnd);
+  VoidCallback? onEnd;
+
+  @override
+  bool get shouldIgnorePointer => false;
+  @override
+  bool get isScrolling => true;
+  @override
+  double get velocity => 0;
+
+  @override
+  void dispose() {
+    onEnd?.call();
+    super.dispose();
   }
 }

@@ -116,6 +116,10 @@ void main() {
 
     PageView pageView() => tester.widget<PageView>(find.byType(PageView));
 
+    final scrolling = pageView().controller!.position.isScrollingNotifier;
+    final changes = <bool>[];
+    scrolling.addListener(() => changes.add(scrolling.value));
+
     // Первый → последний: карусель ЕДЕТ (как при обычном переключении на
     // соседний раздел), а не телепортируется — владелец: «прыжок тот же
     // должен быть, как при переключении с одного на следующий».
@@ -151,6 +155,9 @@ void main() {
       reason: 'капсула на выбранном разделе',
     );
     expect(sectionCurrentIndex.value, last);
+
+    expect(changes, [true, false], reason: 'одно движение до самой остановки');
+    expect(pageView().controller!.page!, closeTo(last.toDouble(), .00001));
 
     // И обратно — так же движением.
     await tester.tapAt(tester.getCenter(pillLabel(labels[0])));

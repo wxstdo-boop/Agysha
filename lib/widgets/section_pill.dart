@@ -150,7 +150,14 @@ List<SectionIconBuilder> sectionIconsFor(BuildContext context) {
   return sectionIconBuilders.sublist(0, count);
 }
 
-/// Slide off the left edge without resizing the dock or the list.
+/// Adjacent cells overlap briefly. Reversing the shared clock folds them
+/// back in the opposite order without restarting any entrance animation.
+double _reveal(double t, int index, int count) {
+  const overlap = .65;
+  final local = (t * (count + overlap) - index) / (1 + overlap);
+  return Curves.easeInOutSine.transform(local.clamp(0.0, 1.0));
+}
+
 class SectionPillHost extends StatelessWidget {
   const SectionPillHost({super.key, required this.progress});
 
@@ -160,23 +167,24 @@ class SectionPillHost extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: progress,
-      child: const RepaintBoundary(child: SectionPill()),
-      builder: (_, child) {
-        final t = progress.value;
-        return IgnorePointer(
-          ignoring: t < .55,
-          child: FractionalTranslation(
-            translation: Offset(t - 1, 0),
-            child: Opacity(opacity: t, child: child),
-          ),
-        );
-      },
+      child: RepaintBoundary(child: SectionPill(progress: progress)),
+      builder: (_, child) => IgnorePointer(
+        ignoring: progress.value < .88,
+        child: Opacity(
+          opacity: (progress.value * 3).clamp(0.0, 1.0),
+          child: child,
+        ),
+      ),
     );
   }
 }
 
 class SectionPill extends StatefulWidget {
-  const SectionPill({super.key});
+  const SectionPill({
+    super.key,
+    this.progress = const AlwaysStoppedAnimation(1.0),
+  });
+  final Animation<double> progress;
 
   @override
   State<SectionPill> createState() => _SectionPillState();
@@ -659,52 +667,106 @@ class _SectionPillState extends State<SectionPill>
 
     final colors = Theme.of(context).colorScheme;
     const shape = BorderRadius.horizontal(right: Radius.circular(28));
-    return SizedBox(
-      height: kSectionDockHeight,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color.alphaBlend(
-                colors.primary.withValues(alpha: dark ? .075 : .035),
-                colors.surfaceContainerHigh,
-              ),
-              colors.surfaceContainer,
-            ],
-          ),
-          borderRadius: shape,
-          border: Border.all(
-            color: colors.onSurface.withValues(alpha: .085),
-            width: .8,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? .24 : .105),
-              blurRadius: 16,
-              offset: const Offset(0, 4),
+    final background = DecoratedBox(
+      key: const ValueKey('section_background'),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+              colors.primary.withValues(alpha: dark ? .075 : .035),
+              colors.surfaceContainerHigh,
             ),
+            colors.surfaceContainer,
           ],
         ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            MediaQuery.paddingOf(context).left + 5,
-            4,
-            5,
-            4,
-          ),
-          child: AnimatedBuilder(
-            animation: Listenable.merge([
-              sectionCurrentIndex,
-              sectionRcLeaving,
-              sectionCount,
-            ]),
-            builder: (context, _) =>
-                _buildStoneRow(context: context, dark: dark),
-          ),
+        borderRadius: shape,
+        border: Border.all(
+          color: colors.onSurface.withValues(alpha: .085),
+          width: .8,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? .24 : .105),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
+    );
+    return SizedBox(
+      height: kSectionDockHeight,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          AnimatedBuilder(
+            animation: Listenable.merge([widget.progress, sectionCount]),
+            child: background,
+            builder: (_, child) {
+              final count = sectionCount.value.clamp(
+                1,
+                sectionIconBuilders.length,
+              );
+              var extent = 0.0;
+              for (var i = 0; i < count; i++) {
+                // Grow the rounded surface just ahead of its label.
+                final t = _reveal(widget.progress.value, i, count);
+                extent += 1 - (1 - t) * (1 - t) * (1 - t);
+              }
+              return FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: extent / count,
+                child: child,
+              );
+            },
+          ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              MediaQuery.paddingOf(context).left + 5,
+              4,
+              5,
+              4,
+            ),
+            child: AnimatedBuilder(
+              animation: Listenable.merge([
+                sectionCurrentIndex,
+                sectionRcLeaving,
+                sectionCount,
+              ]),
+              builder: (context, _) =>
+                  _buildStoneRow(context: context, dark: dark),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _enter(
+    int index,
+    int count,
+    Widget content, {
+    bool selection = false,
+  }) {
+    return AnimatedBuilder(
+      animation: widget.progress,
+      child: content,
+      builder: (_, child) {
+        final t = _reveal(widget.progress.value, index, count);
+        return Opacity(
+          key: selection ? null : ValueKey('section_reveal_$index'),
+          opacity: const Interval(
+            .24,
+            1,
+            curve: Curves.easeInOutSine,
+          ).transform(t),
+          child: FractionalTranslation(
+            translation: Offset((index == 0 ? -.17 : -.32) * (1 - t), 0),
+            child: Transform.scale(scale: .68 + .32 * t, child: child),
+          ),
+        );
+      },
     );
   }
 
@@ -759,7 +821,7 @@ class _SectionPillState extends State<SectionPill>
                   child: Transform(
                     alignment: Alignment.center,
                     transform: _pose(1),
-                    child: child,
+                    child: _enter(page.round(), count, child!, selection: true),
                   ),
                 ),
               );
@@ -862,18 +924,22 @@ class _SectionPillState extends State<SectionPill>
                                   child: child,
                                 );
                               },
-                              child: Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                  child: _PillLabel(
-                                    label: label,
-                                    index: i,
-                                    count: count,
-                                    icon: i < icons.length ? icons[i] : null,
-                                    fading: fading,
-                                    fontSize: fontSize,
+                              child: _enter(
+                                i,
+                                count,
+                                Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                    ),
+                                    child: _PillLabel(
+                                      label: label,
+                                      index: i,
+                                      count: count,
+                                      icon: i < icons.length ? icons[i] : null,
+                                      fading: fading,
+                                      fontSize: fontSize,
+                                    ),
                                   ),
                                 ),
                               ),

@@ -63,11 +63,11 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
     final remaining = (target - _dock.value).abs();
-    final fullDuration = entering ? 580 : (show ? 440 : 360);
+    final fullDuration = entering ? 620 : (show ? 510 : 440);
     _dock.animateTo(
       target,
       duration: Duration(milliseconds: (fullDuration * remaining).round()),
-      curve: entering ? const Cubic(.24, .08, .18, 1) : Curves.easeInOutSine,
+      curve: Curves.easeInOutSine,
     );
   }
 
@@ -140,29 +140,9 @@ class _HomeScreenState extends State<HomeScreen>
   late final PageSpring _pageSpring = PageSpring(
     vsync: this,
     controller: _pageController,
-    // 240 вместо 210: критически демпфированная пружина с низкой жёсткостью
-    // подолгу «доползает» последние пиксели — на финише перехода это читалось
-    // как подлаг. Немного жёстче — тот же мягкий разгон, но без вялого хвоста.
-    stiffness: 240,
+    stiffness: 275,
     dampingRatio: 1.0,
     onSettled: _onSpringSettled,
-  );
-
-  /// Пружина СЛЕДОВАНИЯ карусели за пальцем (тяга таблетки).
-  ///
-  /// Раньше палец двигал карусель жёстким `jumpToWithoutSettling` 1:1: экран
-  /// телепортировался на долю таблетки, и на быстрой/медленной тяге это
-  /// читалось «экран дёргается, слишком быстрый и неплавный». Теперь позицию
-  /// карусели ведёт мягкая пружина к цели пальца — экран догоняет камень
-  /// плавно, без скачков, а на отпускании `_pageSpring` доводит раздел до
-  /// ближайшего (палец намеренно «не дотягивает» до пикселя).
-  late final PageSpring _dragSpring = PageSpring(
-    vsync: this,
-    controller: _pageController,
-    // Критически демпфированная пружина (dampingRatio 1.05): экран идёт
-    // за пальцем идеально плавно, без вибраций и паразитных отскоков.
-    stiffness: 420,
-    dampingRatio: 1.05,
   );
 
   /// Сколько сейчас разделов (нужно пружине, чтобы не уехать за край).
@@ -343,43 +323,26 @@ class _HomeScreenState extends State<HomeScreen>
     _onTabTap(sectionCurrentIndex.value);
   }
 
-  ScrollHoldController? _dragHold;
-
-  /// Палец ведёт камень по таблетке — двигаем саму карусель мягкой пружиной,
-  /// чтобы разделы ехали плавно за пальцем, а не прыгали 1:1.
-  /// Удерживаем позицию (_dragHold), чтобы PageScrollPhysics не пыталась
-  /// автономно доводить экраны во время паузы пальца между разделами.
   void _onSectionDragPage() {
     final page = sectionDragPage.value;
-    if (page == null || !page.isFinite) {
-      // Палец отпустил — освобождаем удержание и мягко доводим до выбранного раздела.
-      _dragHold?.cancel();
-      _dragHold = null;
-      _dragSpring.stop();
-      _pageSpring.to(
-        sectionCurrentIndex.value.toDouble(),
-        maxPage: (_pagesCount - 1).toDouble(),
-      );
-      return;
-    }
     if (!_pageController.hasClients ||
         !_pageController.position.hasContentDimensions) {
       return;
     }
-    _pageSpring.stop();
     _tapTarget = null;
     _tapWatchdog?.cancel();
     _clearPillJump();
-    _dragHold ??= _pageController.position.hold(() {});
-    _dragSpring.to(page, maxPage: (_pagesCount - 1).toDouble());
+    _pageSpring.to(
+      page ?? sectionCurrentIndex.value.toDouble(),
+      maxPage: (_pagesCount - 1).toDouble(),
+      tracking: page != null,
+    );
   }
 
   @override
   void dispose() {
-    _dragHold?.cancel();
     _tapWatchdog?.cancel();
     _rcLeaveTimer?.cancel();
-    _dragHold = null;
     WidgetsBinding.instance.removeObserver(this);
     sectionPillSnapTarget.removeListener(_onPillSnapTarget);
     sectionPillVisible.removeListener(_syncDock);
@@ -392,7 +355,6 @@ class _HomeScreenState extends State<HomeScreen>
     _flushTab();
     _clearPillJump();
     _pageSpring.dispose();
-    _dragSpring.dispose();
     _pageController.dispose();
     _animCtrl.dispose();
     super.dispose();
@@ -425,7 +387,6 @@ class _HomeScreenState extends State<HomeScreen>
       // ровно на текущую страницу (ту, что уже выбрана чипами).
       _flushTab();
       _pageSpring.stop();
-      _dragSpring.stop();
       if (_pageController.hasClients) {
         _pageController.jumpToPage(_currentIndex.value);
       }
@@ -480,7 +441,7 @@ class _HomeScreenState extends State<HomeScreen>
                 Navigator.pop(ctx);
                 Navigator.of(
                   context,
-                ).push(slideSideRoute(const SettingsScreen()));
+                ).push(profileRoute(const SettingsScreen()));
               }
             },
             child: Text(Translations.welcomeGoOf(context)),
@@ -565,7 +526,7 @@ class _HomeScreenState extends State<HomeScreen>
       // высота таблетки снова интерполируется по реальной странице.
       sectionPillSnapTarget.value = null;
     }
-    if ((_railPage.value - page).abs() > 0.001) {
+    if (_railPage.value != page) {
       _railPage.value = page;
     }
     // Высота/белая подложка интерполируется по дробной странице ВСЕГДА
@@ -629,7 +590,9 @@ class _HomeScreenState extends State<HomeScreen>
     // кадр переезда, старт подсветки раздела), а тут ещё пересобирались
     // заголовки всех разделов. Кадром позже этого никто не видит.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || _pageSpring.isRunning || _currentIndex.value != settled) {
+        return;
+      }
       _writeRailOffset(settled);
     });
     _saveTabSoon(settled);
@@ -685,7 +648,7 @@ class _HomeScreenState extends State<HomeScreen>
     if (n.dragDetails != null) _tapTarget = null;
     // Если пружина ещё ведёт доводку карусели, не мешаем ей и не перезаписываем
     // состояние преждевременно: _onSpringSettled выполнит фиксацию точно в момент покоя.
-    if (_pageSpring.isRunning || _dragSpring.isRunning) return false;
+    if (_pageSpring.isRunning) return false;
     // Пружины уже стоят, а цель тапа всё ещё висит — значит, доводка
     // закончилась без сигнала (карусель отцеплялась на ходу). Снимаем
     // застрявшую цель здесь: иначе промежуточные страницы навсегда
@@ -761,9 +724,6 @@ class _HomeScreenState extends State<HomeScreen>
       // капсула), а один раз — на середине пути (см. _onPageScroll).
       _tapTarget = index;
       Haptics.select();
-      _dragSpring.stop();
-      _dragHold?.cancel();
-      _dragHold = null;
       _jumpFrom = fromPage;
       _jumpTo = index;
       _pageSpring.to(index.toDouble(), maxPage: (_pagesCount - 1).toDouble());
@@ -782,9 +742,6 @@ class _HomeScreenState extends State<HomeScreen>
     // не должны перебивать подсветку (см. _onPageChanged).
     _tapTarget = index;
     Haptics.select();
-    // Тап по разделу отменяет возможную тягу таблетки: пружина следования
-    // больше не нужна, карусель доведёт тап-пружина.
-    _dragSpring.stop();
     // Индикатор не перескакивает к цели: он продолжает следовать page
     // напрямую, пока PageView доезжает до выбранного раздела.
     // Отменяем незавершённый переход перед новым: иначе несколько быстрых
@@ -1015,7 +972,7 @@ class _HomeScreenState extends State<HomeScreen>
                     tooltip: Translations.t('settings', context, 'Настройки'),
                     onTap: () => Navigator.of(
                       context,
-                    ).push(slideSideRoute(const SettingsScreen())),
+                    ).push(profileRoute(const SettingsScreen())),
                   ),
                 ],
               ),
@@ -1213,7 +1170,7 @@ class _HomeScreenState extends State<HomeScreen>
 /// выехал на экран, а в покое тикает ровно один раздел. Всё, что завязано на
 /// время (анимации, скролл), не ломается — [TickerMode] не останавливает
 /// контроллеры, а только приостанавливает их тиканье.
-class _PageTickerGate extends StatelessWidget {
+class _PageTickerGate extends StatefulWidget {
   const _PageTickerGate({
     required this.index,
     required this.page,
@@ -1225,20 +1182,42 @@ class _PageTickerGate extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<double>(
-      valueListenable: page,
-      child: child,
-      builder: (context, value, child) {
-        // Пока страница едет, соседние разделы тикают уже на подъезде
-        // (порог 1.6): иначе их вечные анимации — пульсы, свечения, перекаты
-        // цифр — стартовали первым кадром ровно на финише доводки, и это
-        // читалось как «подлаг в конце». В покое порог снова 0.98, чтобы
-        // раздел за краем экрана не гонял кадры и телефон уходил в сон.
-        final settling = (value - value.roundToDouble()).abs() > 0.001;
-        final visible = (value - index).abs() < (settling ? 1.6 : 0.98);
-        return TickerMode(enabled: visible, child: child!);
-      },
-    );
+  State<_PageTickerGate> createState() => _PageTickerGateState();
+}
+
+class _PageTickerGateState extends State<_PageTickerGate> {
+  Timer? _sleep;
+  bool get _inView => (widget.page.value - widget.index).abs() < .9999;
+  late bool _enabled = _inView;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.page.addListener(_sync);
   }
+
+  void _sync() {
+    if (_inView) {
+      _sleep?.cancel();
+      _sleep = null;
+      if (!_enabled) setState(() => _enabled = true);
+    } else if (_enabled) {
+      // Defer inherited TickerMode notifications past the landing frame.
+      _sleep ??= Timer(const Duration(milliseconds: 160), () {
+        _sleep = null;
+        if (mounted && !_inView) setState(() => _enabled = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _sleep?.cancel();
+    widget.page.removeListener(_sync);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      TickerMode(enabled: _enabled, child: widget.child);
 }
