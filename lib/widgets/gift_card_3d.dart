@@ -70,6 +70,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   /// относительно этой точки: раньше он зависел только от положения
   /// пальца, и нажатие ровно по центру не давало отдачи вовсе.
   Offset? _downPos;
+  int? _activePointer;
 
   @override
   void initState() {
@@ -92,17 +93,6 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  /// Мягкое сглаживание упора: вместо резкого удара в .clamp(-1, 1)
-  /// плавно демпфирует на границе карточки (soft cushioning).
-  static double _softClamp(double u) {
-    final abs = u.abs();
-    if (abs <= 0.90) return u;
-    final sign = u.isNegative ? -1.0 : 1.0;
-    final excess = abs - 0.90;
-    final damped = 0.90 + 0.25 * (1.0 - math.exp(-excess / 0.50));
-    return sign * damped;
-  }
-
   /// Наклон = положение пальца на карточке + «потяг» за пальцем.
   ///
   /// Второе слагаемое и есть та приятная отдача: карточка откликается на
@@ -122,11 +112,8 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     final dragDy = start == null
         ? 0.0
         : (localPosition.dy - start.dy) / widget.height * 2.0;
-    // Амплитуда мягче прежней (0.92 + 2.05 по потягу): владелец сказал, что
-    // наклон слишком сильный и от этого не плавный на глаз.
-    _targetTilt = Offset(
-      _softClamp(rawDx * 0.70 + dragDx * 1.60),
-      _softClamp(rawDy * 0.70 + dragDy * 1.60),
+    _targetTilt = cushionTilt(
+      Offset(rawDx * .84 + dragDx * .58, rawDy * .84 + dragDy * .58),
     );
     _followTilt();
   }
@@ -145,7 +132,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
       0.05,
     );
     _lastTiltTick = elapsed;
-    final omega = _downPos == null ? 17.0 : 26.0;
+    final omega = _downPos == null ? 15.0 : 19.0;
     final x = criticallyDampedStep(
       value: _tilt.dx,
       velocity: _tiltVelocity.dx,
@@ -183,6 +170,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     _pressController.value = 0;
     _tiltVelocity = Offset.zero;
     _downPos = null;
+    _activePointer = null;
     _tiltTicker.stop();
     _lastTiltTick = Duration.zero;
     _targetTilt = Offset.zero;
@@ -196,8 +184,8 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   void _springPress(bool down) {
     final spring = SpringDescription.withDampingRatio(
       mass: 1,
-      stiffness: down ? 640 : 310,
-      ratio: down ? 0.87 : 0.67,
+      stiffness: down ? 480 : 285,
+      ratio: down ? 0.82 : 0.69,
     );
     _pressController.animateWith(
       SpringSimulation(
@@ -211,23 +199,29 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   }
 
   void _onPointerDown(PointerDownEvent event) {
-    if (widget.tiltEnabled &&
-        !MotionPrefs.shouldReduceMotion &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      _springPress(true);
+    if (_activePointer != null ||
+        !widget.tiltEnabled ||
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return;
     }
+    _activePointer = event.pointer;
+    _springPress(true);
     _downPos = event.localPosition;
     _updateTiltFromPos(event.localPosition);
   }
 
   void _onPointerMove(PointerMoveEvent event) {
+    if (event.pointer != _activePointer) return;
     // Наклон ведём и во время листания: карточка тянется за пальцем, как
     // раньше. Отменять его по горизонтальному сдвигу нельзя — обычное
     // нажатие с дрожью пальца гасило наклон, и выходило «не крутится».
     _updateTiltFromPos(event.localPosition);
   }
 
-  void _onPointerUp() {
+  void _onPointerUp(PointerEvent event) {
+    if (event.pointer != _activePointer) return;
+    _activePointer = null;
     if (_pressController.value != 0 || _pressController.isAnimating) {
       _springPress(false);
     }
@@ -281,12 +275,19 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
         if (!reduceMotion) {
           final press = _pressController.value;
           final depth = 1 - .085 * press;
-          final tilt = _tilt / math.max(1.0, _tilt.distance);
+          final tilt = _tilt;
           // Pressing the centre dips the top edge. A drag smoothly replaces
           // this dip with the tilt and stretch towards the contact point.
-          final dip = .12 * press * (1 - tilt.distance);
-          applyLabelSafeTilt(transform, -tilt.dy * .26 - dip, tilt.dx * .29);
-          applyPressStretch(transform, tilt, .075 * press);
+          final dip = .115 * press * math.exp(-4 * tilt.distanceSquared);
+          applyBubbleTilt(
+            transform,
+            -tilt.dy * .255 - dip,
+            tilt.dx * .285,
+            tilt,
+            .066 * press,
+            roll: .19,
+            relief: 10,
+          );
           transform.scaleByDouble(depth, depth, 1, 1);
         }
         return Transform(
@@ -333,12 +334,20 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
             ClipRRect(borderRadius: radius, child: _foilLayer()),
             Align(
               alignment: const Alignment(0, -0.14),
-              child: ArtifactEmblem(
-                giftId: widget.gift.id,
-                icon: widget.gift.icon,
-                color: rarity.color,
-                isFavorite: widget.gift.isFavorite,
-                size: 68,
+              child: ValueListenableBuilder<Offset>(
+                valueListenable: _tiltNotifier,
+                builder: (_, tilt, emblem) => Transform.translate(
+                  offset: reduceMotion ? Offset.zero : tilt * 5,
+                  transformHitTests: false,
+                  child: emblem,
+                ),
+                child: ArtifactEmblem(
+                  giftId: widget.gift.id,
+                  icon: widget.gift.icon,
+                  color: rarity.color,
+                  isFavorite: widget.gift.isFavorite,
+                  size: 68,
+                ),
               ),
             ),
             Padding(
@@ -452,8 +461,8 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onPointerDown,
       onPointerMove: _onPointerMove,
-      onPointerUp: (_) => _onPointerUp(),
-      onPointerCancel: (_) => _onPointerUp(),
+      onPointerUp: _onPointerUp,
+      onPointerCancel: _onPointerUp,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => _openDetails(context),
@@ -1509,6 +1518,33 @@ class _HoloFoilPainter extends CustomPainter {
       ..shader = stripeGradient.createShader(rect)
       ..blendMode = BlendMode.screen;
     canvas.drawRect(rect, stripePaint);
+
+    // The raised edge catches light opposite the pressed side. Both strokes
+    // are clipped to the existing face, leaving its silhouette unchanged.
+    if (tilt.distanceSquared > .0001) {
+      final normal = tilt / tilt.distance;
+      final side = Alignment(normal.dx, normal.dy);
+      final rim = RRect.fromRectAndRadius(
+        rect,
+        const Radius.circular(Radii.lg),
+      );
+      for (final width in [7.0, 2.0]) {
+        final strength = tilt.distance * (width == 7 ? .09 : .32);
+        final edge = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..shader = LinearGradient(
+            begin: -side,
+            end: side,
+            colors: [
+              Colors.white.withValues(alpha: strength),
+              Colors.transparent,
+              Colors.black.withValues(alpha: strength),
+            ],
+          ).createShader(rect);
+        canvas.drawRRect(rim.deflate(width / 2), edge);
+      }
+    }
   }
 
   @override

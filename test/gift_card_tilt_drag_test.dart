@@ -109,6 +109,26 @@ void main() {
       reason: 'карточка тянется за пальцем, а не замирает на листании',
     );
 
+    // A second touch must not reset the tilt of a held card.
+    final other = await tester.startGesture(center - const Offset(50, 0));
+    await other.cancel();
+    for (var i = 0; i < 18; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tiltOf(tester).dy, greaterThan(.12));
+
+    // Reverse the drag in a single event. Angular velocity should change
+    // over multiple frames rather than snapping directly to the new side.
+    var last = tiltOf(tester).dy;
+    await gesture.moveBy(const Offset(-80, 0));
+    for (var i = 0; i < 24; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final next = tiltOf(tester).dy;
+      expect((next - last).abs(), lessThan(.05));
+      last = next;
+    }
+    expect(last, lessThan(-.12));
+
     await gesture.up();
     await tester.pumpAndSettle();
     expect(
