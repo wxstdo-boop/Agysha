@@ -461,34 +461,35 @@ class _SplashScreenState extends State<SplashScreen>
               ),
               const Spacer(),
               Padding(
-                padding: const EdgeInsets.only(bottom: 48),
+                // Reserve the badge's overhang on both sides. Scale the line
+                // only when the user's text size exceeds the available width.
+                padding: const EdgeInsets.fromLTRB(34, 0, 34, 48),
                 child: Center(
                   child: Stack(
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: [
-                      // Подпись остаётся строго по центру кадра: «POWERED BY
-                      // LARAF» — мелко и чётко (10px, широкий треинг,
-                      // полужирный для резкости кромки). Подписывает
-                      // проявляется с логотипом и растворяется в самом конце
-                      // сплеша вместе с человечком — тем же окном _badgeExit.
-                      AnimatedBuilder(
-                        animation: _badgeExit,
-                        builder: (context, _) => Opacity(
-                          opacity: 1.0 - _badgeExit.value,
-                          child: FadeTransition(
-                            opacity: _fadeAnimation,
-                            child: _ShineText(
-                              'POWERED BY LARAF',
-                              style: TextStyle(
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? Colors.grey[300]
-                                    : Colors.grey[500],
-                                letterSpacing: 3.2,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: AnimatedBuilder(
+                          animation: _badgeExit,
+                          builder: (context, _) => Opacity(
+                            opacity: 1.0 - _badgeExit.value,
+                            child: FadeTransition(
+                              opacity: _fadeAnimation,
+                              child: _ShineText(
+                                'POWERED BY LARAPOND',
+                                style: TextStyle(
+                                  fontFamily: 'RobotoDash',
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? Colors.grey[300]
+                                      : Colors.grey[500],
+                                  letterSpacing: 3.2,
+                                ),
+                                shine: _shine,
                               ),
-                              shine: _shine,
                             ),
                           ),
                         ),
@@ -656,7 +657,7 @@ class _ShineText extends StatelessWidget {
   }
 }
 
-/// Рисует подпись «POWERED BY LARAF» двумя готовыми раскладками: базовой
+/// Рисует подпись «POWERED BY LARAPOND» двумя готовыми раскладками: базовой
 /// строкой и её же копией с шейдером-полосой.
 class _ShineTextPainter extends CustomPainter {
   final TextPainter base;
