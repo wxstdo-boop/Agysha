@@ -3,6 +3,52 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 
+const sectionStiffness = 210.0;
+const sectionTolerance = Tolerance(distance: .055, velocity: 1);
+
+/// The home pages fill the viewport. Keep Flutter's directional page choice
+/// but limit release speed to what a critical spring can absorb without
+/// passing the target and coming back. Preserve native bounce at the edges.
+class SectionPagePhysics extends BouncingScrollPhysics {
+  const SectionPagePhysics({super.parent});
+
+  @override
+  SectionPagePhysics applyTo(ScrollPhysics? ancestor) =>
+      SectionPagePhysics(parent: buildParent(ancestor));
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    final width = position.viewportDimension;
+    if (width <= 0 ||
+        position.outOfRange ||
+        (position.pixels <= position.minScrollExtent && velocity <= 0) ||
+        (position.pixels >= position.maxScrollExtent && velocity >= 0)) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    final page = position.pixels / width;
+    final bias = velocity.abs() > toleranceFor(position).velocity
+        ? .5 * velocity.sign
+        : 0.0;
+    final target = ((page + bias).round() * width).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    final gap = target - position.pixels;
+    if (gap.abs() < .000001) return null;
+    final limit = gap.abs() * math.sqrt(sectionStiffness);
+    return ScrollSpringSimulation(
+      SpringDescription.withDampingRatio(mass: 1, stiffness: sectionStiffness),
+      position.pixels,
+      target,
+      velocity.clamp(-limit, limit),
+      tolerance: sectionTolerance,
+    );
+  }
+}
+
 /// Плавное доведение карусели до страницы С СОХРАНЕНИЕМ СКОРОСТИ.
 ///
 /// `PageController.animateToPage` при повторном вызове стартует анимацию
@@ -23,6 +69,7 @@ class PageSpring {
     required this.controller,
     double stiffness = 300,
     double dampingRatio = 0.92,
+    this.pixelTolerance,
     this.onSettled,
   }) : _stiffness = stiffness,
        _damping = 2 * math.sqrt(stiffness) * dampingRatio {
@@ -30,6 +77,7 @@ class PageSpring {
   }
 
   final PageController controller;
+  final Tolerance? pixelTolerance;
   final VoidCallback? onSettled;
   late final Ticker _ticker;
 
@@ -121,11 +169,14 @@ class PageSpring {
       _pos = _max;
       if (_vel > 0) _vel = 0;
     }
-    final arrived =
-        (_target - _pos).abs() < _settlePos && _vel.abs() < _settleVel;
-    if (arrived) _pos = _target;
     final pos = controller.position;
     final extent = pos.viewportDimension * controller.viewportFraction;
+    final tolerance = _tracking ? null : pixelTolerance;
+    final arrived = tolerance != null
+        ? (_target - _pos).abs() * extent < tolerance.distance &&
+              _vel.abs() * extent < tolerance.velocity
+        : (_target - _pos).abs() < _settlePos && _vel.abs() < _settleVel;
+    if (arrived) _pos = _target;
     final delta = (_pos - (controller.page ?? _pos)) * extent;
     if (delta.abs() > 0.00001) {
       _scroll!.delegate.setPixels(

@@ -153,7 +153,7 @@ List<SectionIconBuilder> sectionIconsFor(BuildContext context) {
 /// Adjacent cells overlap briefly. Reversing the shared clock folds them
 /// back in the opposite order without restarting any entrance animation.
 double _reveal(double t, int index, int count) {
-  const overlap = .65;
+  const overlap = 1.18;
   final local = (t * (count + overlap) - index) / (1 + overlap);
   return Curves.easeInOutSine.transform(local.clamp(0.0, 1.0));
 }
@@ -756,11 +756,7 @@ class _SectionPillState extends State<SectionPill>
         final t = _reveal(widget.progress.value, index, count);
         return Opacity(
           key: selection ? null : ValueKey('section_reveal_$index'),
-          opacity: const Interval(
-            .24,
-            1,
-            curve: Curves.easeInOutSine,
-          ).transform(t),
+          opacity: t,
           child: FractionalTranslation(
             translation: Offset((index == 0 ? -.17 : -.32) * (1 - t), 0),
             child: Transform.scale(scale: .68 + .32 * t, child: child),

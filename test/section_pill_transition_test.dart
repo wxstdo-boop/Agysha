@@ -173,7 +173,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
       expect(checkSync(), inExclusiveRange(0, 1));
-      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 330));
+      expect(checkSync(), inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 350));
     }
 
     await scroll(-160);
@@ -195,6 +197,33 @@ void main() {
     expect(checkSync(), inExclusiveRange(halfway, 1));
     await tester.pump(const Duration(milliseconds: 450));
     expect(checkSync(), 1);
+  });
+
+  testWidgets('быстрый свайп гасит скорость без перелёта и скачка в конце', (
+    tester,
+  ) async {
+    await boot(tester);
+    final ctrl = tester.widget<PageView>(find.byType(PageView)).controller!;
+    final drag = await tester.startGesture(const Offset(390, 400));
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(-37, 0));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await drag.up();
+    await tester.pump();
+    var last = ctrl.offset;
+    expect(last, inExclusiveRange(260, 410));
+    var lastStep = 0.0;
+    for (var frame = 0; frame < 110; frame++) {
+      await tester.pump(const Duration(milliseconds: 8));
+      final x = ctrl.offset;
+      expect(x, inInclusiveRange(last, 411.00001));
+      if (x != last) lastStep = x - last;
+      last = x;
+    }
+    expect(last, closeTo(411, .0001));
+    expect(lastStep, lessThan(.08));
+    expect(ctrl.position.isScrollingNotifier.value, isFalse);
   });
 
   testWidgets('свайп между разделами: таблетка остаётся полной', (

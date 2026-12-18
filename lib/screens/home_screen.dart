@@ -63,11 +63,11 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
     final remaining = (target - _dock.value).abs();
-    final fullDuration = entering ? 620 : (show ? 510 : 440);
+    final fullDuration = entering ? 740 : (show ? 690 : 800);
     _dock.animateTo(
       target,
       duration: Duration(milliseconds: (fullDuration * remaining).round()),
-      curve: Curves.easeInOutSine,
+      curve: const Cubic(.28, .06, .72, .94),
     );
   }
 
@@ -140,7 +140,8 @@ class _HomeScreenState extends State<HomeScreen>
   late final PageSpring _pageSpring = PageSpring(
     vsync: this,
     controller: _pageController,
-    stiffness: 275,
+    stiffness: sectionStiffness,
+    pixelTolerance: sectionTolerance,
     dampingRatio: 1.0,
     onSettled: _onSpringSettled,
   );
@@ -683,10 +684,10 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// Страховка от «разделы перестали работать»: если пружина почему-то не
   /// довела карусель (тикер приглушён, позиция отцепилась, кадр потерялся),
-  /// через 900 мс дожимаем цель одним кадром и снимаем застрявший выбор.
+  /// через 1300 мс дожимаем цель одним кадром и снимаем застрявший выбор.
   void _armTapWatchdog(int index) {
     _tapWatchdog?.cancel();
-    _tapWatchdog = Timer(const Duration(milliseconds: 900), () {
+    _tapWatchdog = Timer(const Duration(milliseconds: 1300), () {
       if (!mounted || !_pageController.hasClients) return;
       final page = _pageController.page;
       if (page == null || !page.isFinite) return;
@@ -1043,7 +1044,8 @@ class _HomeScreenState extends State<HomeScreen>
                     scrollCacheExtent: const ScrollCacheExtent.viewport(4.0),
                     // Дальний переход «первый → последний» поэтому идёт
                     // по уже готовым страницам.
-                    physics: const BouncingScrollPhysics(
+                    pageSnapping: false,
+                    physics: const SectionPagePhysics(
                       parent: AlwaysScrollableScrollPhysics(),
                     ),
                     children: screens,
