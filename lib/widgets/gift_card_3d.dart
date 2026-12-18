@@ -9,6 +9,7 @@ import '../services/haptics.dart';
 import '../services/profile_service.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
+import '../utils/spring_math.dart';
 import '../utils/app_sheet_style.dart';
 import 'press_scale.dart';
 
@@ -48,8 +49,7 @@ class GiftCard3D extends StatefulWidget {
 }
 
 class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
-  late final AnimationController _resetController;
-  late Animation<Offset> _tiltAnimation;
+  Offset _tiltVelocity = Offset.zero;
 
   Offset _tilt = Offset.zero;
   late final AnimationController _pressController;
@@ -58,11 +58,11 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   );
 
   /// Куда карточка хочет наклониться прямо сейчас. Сам [_tilt] догоняет цель
-  /// ПОКАДРОВО, с экспоненциальным сглаживанием: раньше смешивание шло только
+  /// ПОКАДРОВО, с критическим демпфированием: раньше смешивание шло только
   /// в событиях пальца, и при неравномерном потоке событий (120 Гц, прерывания)
   /// карточка шла рывками.
   Offset _targetTilt = Offset.zero;
-  Ticker? _tiltTicker;
+  late final Ticker _tiltTicker;
   Duration _lastTiltTick = Duration.zero;
 
   /// Куда палец лёг на карточку. Наклон считается ещё и от смещения
@@ -78,14 +78,6 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
       duration: const Duration(milliseconds: 150),
       reverseDuration: const Duration(milliseconds: 440),
     );
-    _resetController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 720),
-    );
-    _tiltAnimation = Tween<Offset>(begin: Offset.zero, end: Offset.zero)
-        .animate(
-          CurvedAnimation(parent: _resetController, curve: Curves.easeOutCubic),
-        );
     _tiltTicker = createTicker(_onTiltTick);
   }
 
@@ -97,9 +89,8 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    _tiltTicker?.dispose();
+    _tiltTicker.dispose();
     _tiltNotifier.dispose();
-    _resetController.dispose();
     _pressController.dispose();
     super.dispose();
   }
@@ -119,13 +110,12 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   ///
   /// Второе слагаемое и есть та приятная отдача: карточка откликается на
   /// сдвиг в сторону, даже если палец лежит на самой середине.
-  void _updateTiltFromPos(Offset localPosition, {bool snap = false}) {
+  void _updateTiltFromPos(Offset localPosition) {
     if (!widget.tiltEnabled ||
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
       return;
     }
-    _resetController.stop();
     final rawDx = (localPosition.dx / widget.width - 0.5) * 2.0;
     final rawDy = (localPosition.dy / widget.height - 0.5) * 2.0;
     final start = _downPos;
@@ -141,40 +131,52 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
       _softClamp(rawDx * 0.70 + dragDx * 1.60),
       _softClamp(rawDy * 0.70 + dragDy * 1.60),
     );
-    // Первый кадр нажатия — сразу в цель: иначе карточка «думает» перед тем,
-    // как отозваться. Дальше ведём плавно за пальцем кадрами.
-    if (snap) {
-      _tiltTicker?.stop();
+    _followTilt();
+  }
+
+  void _followTilt() {
+    if (!_tiltTicker.isActive) {
       _lastTiltTick = Duration.zero;
-      _setTilt(_targetTilt);
-      return;
-    }
-    if (_tiltTicker != null && !_tiltTicker!.isActive) {
-      _lastTiltTick = Duration.zero;
-      _tiltTicker!.start();
+      _tiltTicker.start();
     }
   }
 
-  /// Экспоненциальное сглаживание с постоянной ~45 мс: карточка не дёргается
-  /// вслед за каждым событием пальца, но и не отстаёт заметно.
+  // Keep the current velocity on release and on a second press mid-rebound.
   void _onTiltTick(Duration elapsed) {
-    final dt = _lastTiltTick == Duration.zero
-        ? 1 / 60
-        : (elapsed - _lastTiltTick).inMicroseconds / 1000000.0;
+    final dt = ((elapsed - _lastTiltTick).inMicroseconds / 1000000.0).clamp(
+      0.0,
+      0.05,
+    );
     _lastTiltTick = elapsed;
-    final k = (1 - math.exp(-dt.clamp(0.001, 0.05) / 0.045)).clamp(0.0, 1.0);
-    final next = Offset.lerp(_tilt, _targetTilt, k) ?? _targetTilt;
-    if ((next - _targetTilt).distance < 0.0015) {
+    final omega = _downPos == null ? 17.0 : 26.0;
+    final x = criticallyDampedStep(
+      value: _tilt.dx,
+      velocity: _tiltVelocity.dx,
+      target: _targetTilt.dx,
+      omega: omega,
+      dt: dt,
+    );
+    final y = criticallyDampedStep(
+      value: _tilt.dy,
+      velocity: _tiltVelocity.dy,
+      target: _targetTilt.dy,
+      omega: omega,
+      dt: dt,
+    );
+    _tiltVelocity = Offset(x.velocity, y.velocity);
+    final next = Offset(x.value, y.value);
+    if ((next - _targetTilt).distance < 0.001 &&
+        _tiltVelocity.distance < 0.015) {
+      _tiltVelocity = Offset.zero;
       _setTilt(_targetTilt);
-      _tiltTicker?.stop();
-      _lastTiltTick = Duration.zero;
+      _tiltTicker.stop();
       return;
     }
     _setTilt(next);
   }
 
   void _setTilt(Offset value) {
-    if ((value - _tilt).distance <= 0.0002) return;
+    if (value == _tilt) return;
     _tilt = value;
     _tiltNotifier.value = value;
   }
@@ -182,8 +184,9 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   /// Мгновенно поставить карточку ровно (без анимации возврата).
   void _flattenNow() {
     _pressController.reset();
-    _resetController.stop();
-    _tiltTicker?.stop();
+    _tiltVelocity = Offset.zero;
+    _downPos = null;
+    _tiltTicker.stop();
     _lastTiltTick = Duration.zero;
     _targetTilt = Offset.zero;
     if (_tilt == Offset.zero) return;
@@ -198,7 +201,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
       _pressController.forward();
     }
     _downPos = event.localPosition;
-    _updateTiltFromPos(event.localPosition, snap: true);
+    _updateTiltFromPos(event.localPosition);
   }
 
   void _onPointerMove(PointerMoveEvent event) {
@@ -211,33 +214,17 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   void _onPointerUp() {
     _pressController.reverse();
     _downPos = null;
-    _resetTilt();
-  }
-
-  void _resetTilt() {
-    _tiltTicker?.stop();
-    _lastTiltTick = Duration.zero;
     _targetTilt = Offset.zero;
-    if (MotionPrefs.shouldReduceMotion) return;
-    if (_tilt == Offset.zero && !_resetController.isAnimating) return;
-    _tiltAnimation = Tween<Offset>(begin: _tilt, end: Offset.zero).animate(
-      CurvedAnimation(parent: _resetController, curve: Curves.easeOutCubic),
-    );
-    _resetController.forward(from: 0).then((_) {
-      _tilt = Offset.zero;
-      _tiltNotifier.value = Offset.zero;
-    });
+    if (_tilt != Offset.zero || _tiltVelocity != Offset.zero) _followTilt();
   }
 
   /// Перелив подложки: сам следит за наклоном, поэтому живёт внутри
   /// карточки и не тянет за собой перестройку содержимого на каждый кадр.
   Widget _foilLayer() {
     return ListenableBuilder(
-      listenable: Listenable.merge([_resetController, _tiltNotifier]),
+      listenable: _tiltNotifier,
       builder: (context, _) {
-        final tilt = _resetController.isAnimating
-            ? _tiltAnimation.value
-            : _tilt;
+        final tilt = _tilt;
         // Плотность перелива едет ВМЕСТЕ с наклоном, без переключения
         // «стоит/наклонена»: раньше на отпускании альфы прыгали разом, и
         // фон карточки мигал. Теперь это непрерывная величина 0…1.
@@ -270,25 +257,15 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
     final cardContent = AnimatedBuilder(
-      animation: Listenable.merge([
-        _resetController,
-        _tiltNotifier,
-        _pressController,
-      ]),
+      animation: Listenable.merge([_tiltNotifier, _pressController]),
       builder: (context, child) {
         final transform = Matrix4.identity();
         if (!reduceMotion) {
-          final tilt = _resetController.isAnimating
-              ? _tiltAnimation.value
-              : _tilt;
-          final depth =
-              1 - .047 * Curves.easeOutCubic.transform(_pressController.value);
-          applyLabelSafeTilt(
-            transform,
-            -tilt.dy * 0.30,
-            tilt.dx * 0.30,
-            oblique: true,
-          );
+          final press = Curves.easeInOutSine.transform(_pressController.value);
+          final depth = 1 - .047 * press;
+          final tilt = _tilt / math.max(1.0, _tilt.distance);
+          applySurfaceTilt(transform, -tilt.dy * 0.20, tilt.dx * 0.24);
+          applyPressStretch(transform, tilt, 0.032 * press);
           transform.scaleByDouble(depth, depth, 1, 1);
         }
         return Transform(
@@ -1975,7 +1952,7 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
                     : (page - index).clamp(-1.0, 1.0);
                 final transform = Matrix4.identity();
                 if (t != 0) {
-                  applyLabelSafeTilt(transform, 0, t * 0.68, oblique: true);
+                  applySurfaceTilt(transform, 0, t * 0.60);
                   // Keep the tilted corners inside the page without adding
                   // vertical space when the carousel is settled.
                   final projectedHeight =

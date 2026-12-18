@@ -838,7 +838,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             ).textTheme.bodyMedium?.copyWith(color: cs.onSurface),
           ),
           PressScale(
-            stableLabel: true,
+            softTilt: true,
             pressedScale: 0.94,
             maxTiltAngle: 0.07,
             duration: const Duration(milliseconds: 180),
@@ -948,7 +948,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     final label = Translations.t('adaCallInterrupt', context);
     return PressScale(
       key: const ValueKey('ada_call_interrupt_press'),
-      artworkPerspective: true,
+      softTilt: true,
       enabled:
           !MediaQuery.disableAnimationsOf(context) &&
           !MotionPrefs.shouldReduceMotion,
@@ -957,44 +957,56 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
       duration: const Duration(milliseconds: 145),
       releaseDuration: const Duration(milliseconds: 290),
       releaseCurve: Curves.easeInOutCubic,
-      stationaryForeground: OutlinedButton.icon(
-        key: const ValueKey('ada_call_interrupt'),
-        onPressed: widget.onInterrupt,
-        style: ButtonStyle(
-          side: const WidgetStatePropertyAll(BorderSide.none),
-          backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
-          shape: const WidgetStatePropertyAll(StadiumBorder()),
-          overlayColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.pressed)) {
-              return tint.withValues(alpha: 0.045);
-            }
-            if (states.contains(WidgetState.focused)) {
-              return tint.withValues(alpha: 0.08);
-            }
-            if (states.contains(WidgetState.hovered)) {
-              return tint.withValues(alpha: 0.035);
-            }
-            return null;
-          }),
-        ),
-        icon: const Icon(Icons.record_voice_over_outlined),
-        label: Text(label),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: StadiumBorder(side: BorderSide(color: cs.outline)),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color.alphaBlend(tint.withValues(alpha: .13), cs.surface),
-                cs.surface,
-              ],
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: DecoratedBox(
+                  decoration: ShapeDecoration(
+                    shape: StadiumBorder(side: BorderSide(color: cs.outline)),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color.alphaBlend(
+                          tint.withValues(alpha: .13),
+                          cs.surface,
+                        ),
+                        cs.surface,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+          OutlinedButton.icon(
+            key: const ValueKey('ada_call_interrupt'),
+            onPressed: widget.onInterrupt,
+            style: ButtonStyle(
+              side: const WidgetStatePropertyAll(BorderSide.none),
+              backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+              shape: const WidgetStatePropertyAll(StadiumBorder()),
+              overlayColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.pressed)) {
+                  return tint.withValues(alpha: 0.045);
+                }
+                if (states.contains(WidgetState.focused)) {
+                  return tint.withValues(alpha: 0.08);
+                }
+                if (states.contains(WidgetState.hovered)) {
+                  return tint.withValues(alpha: 0.035);
+                }
+                return null;
+              }),
+            ),
+            icon: const Icon(Icons.record_voice_over_outlined),
+            label: Text(label),
+          ),
+        ],
       ),
     );
   }

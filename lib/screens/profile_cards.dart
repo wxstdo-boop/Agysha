@@ -293,7 +293,8 @@ extension _ProfileCards on _ProfileScreenState {
               const SizedBox(height: 6),
               // Престижный титул (с непрерывным стадионным скруглением и плавной стрелочкой)
               PressScale(
-                pressedScale: 0.94,
+                softTilt: true,
+                pressedScale: 0.96,
                 child: GestureDetector(
                   onTap: _showPrestigeTitlePicker,
                   child: Container(
@@ -544,8 +545,9 @@ extension _ProfileCards on _ProfileScreenState {
                                         Navigator.of(ctx).pop(t);
                                       },
                                       child: PressScale(
-                                        obliqueTilt: true,
-                                        maxTiltAngle: 0.27,
+                                        softTilt: true,
+                                        maxTiltAngle: 0.18,
+                                        curve: Curves.easeInOutSine,
                                         pressedScale: 0.93,
                                         child: DecoratedBox(
                                           key: ValueKey('prestige_chrome_$t'),
@@ -1342,8 +1344,9 @@ extension _ProfileCards on _ProfileScreenState {
       pressedScale: 0.94,
       duration: const Duration(milliseconds: 145),
       releaseDuration: const Duration(milliseconds: 280),
-      obliqueTilt: true,
-      maxTiltAngle: 0.27,
+      softTilt: true,
+      maxTiltAngle: 0.18,
+      curve: Curves.easeInOutSine,
       enabled: !isMe,
       child: Material(
         type: MaterialType.transparency,

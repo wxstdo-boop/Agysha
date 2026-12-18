@@ -1005,7 +1005,7 @@ class _KeyState extends State<_Key> {
       trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
       minTapProgress: 0.5,
-      enableTilt: false,
+      maxTiltAngle: 0.12,
       smoothPressOverlay: true,
       pressOverlay: _keyClick(
         widget.emphasized || widget.active ? Colors.white : cs.onSurface,
@@ -1141,7 +1141,7 @@ class _CaseGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     // Геометрия и отдача ровно как у служебных клавиш: раньше буквы были
     // на 2 px выше шляпок и «отдавали» сильнее, из-за чего ряд читался
-    // съехавшим вниз, а наклон под пальцем двигал сами буквы.
+    // съехавшим вниз, теперь буква и шляпка наклоняются вместе.
     return PressScale(
       pressedScale: 0.925,
       duration: const Duration(milliseconds: 68),
@@ -1149,7 +1149,7 @@ class _CaseGlyph extends StatelessWidget {
       trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
       minTapProgress: 0.5,
-      enableTilt: false,
+      maxTiltAngle: 0.12,
       smoothPressOverlay: true,
       pressOverlay: _keyClick(theme.colorScheme.onSurface),
       // Каждый тап клавиши обязан отозваться: общий «страж повтора»

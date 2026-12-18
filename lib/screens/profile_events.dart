@@ -98,20 +98,17 @@ class _Card extends StatelessWidget {
         ),
       ),
     );
-    final surface = DecoratedBox(
-      decoration: decoration,
-      child: !pressable || tilt ? card : null,
-    );
+    final surface = DecoratedBox(decoration: decoration, child: card);
     if (!pressable) return surface;
     return PressScale(
       enableTilt: tilt,
-      obliqueTilt: true,
-      pressedScale: 0.955,
+      softTilt: true,
+      pressedScale: 0.967,
+      curve: Curves.easeInOutSine,
       pressedOpacity: 0.96,
-      duration: const Duration(milliseconds: 155),
-      releaseDuration: const Duration(milliseconds: 290),
-      maxTiltAngle: 0.28,
-      stationaryForeground: tilt ? null : card,
+      duration: const Duration(milliseconds: 195),
+      releaseDuration: const Duration(milliseconds: 390),
+      maxTiltAngle: 0.16,
       child: surface,
     );
   }

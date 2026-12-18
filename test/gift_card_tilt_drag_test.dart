@@ -67,7 +67,9 @@ void main() {
     // 10 px вправо: меньше порога прокрутки полосы (16 px), поэтому это
     // ещё наклон, а не листание.
     await gesture.moveBy(const Offset(10, 0));
-    await tester.pump(const Duration(milliseconds: 32));
+    for (var i = 0; i < 7; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     expect(
       tiltOf(tester).dy.abs(),
       greaterThan(0.02),
@@ -88,7 +90,8 @@ void main() {
     final gesture = await tester.startGesture(center);
     await tester.pump(const Duration(milliseconds: 32));
     await gesture.moveBy(const Offset(40, 0));
-    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
 
     expect(
       tiltOf(tester).dy.abs(),

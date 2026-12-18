@@ -173,9 +173,13 @@ void main() {
         Offset(bounds.left + bounds.width * .8, bounds.top + 16),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      final start = tester.renderObject(heading).getTransformTo(null);
+      expect(start.entry(0, 2).abs(), lessThan(0.01));
       await tester.pump(const Duration(milliseconds: 180));
       final tilt = tester.renderObject(heading).getTransformTo(null);
-      expect(tilt.entry(1, 0).abs(), greaterThan(0.03));
+      expect(tilt.entry(1, 0).abs(), inExclusiveRange(0.008, 0.04));
+      expect(tilt.entry(0, 2).abs(), inExclusiveRange(0.055, 0.17));
       expect(tilt.entry(0, 0), lessThan(0.99));
       expect(tilt.entry(3, 0), 0);
       expect(tilt.entry(3, 1), 0);
@@ -251,7 +255,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 220));
       final label = tester.renderObject(chipText).getTransformTo(null);
       final surface = tester.renderObject(firstChip).getTransformTo(null);
-      expect(label.entry(1, 0).abs(), greaterThan(0.01));
+      expect(label.entry(0, 2).abs(), greaterThan(0.02));
       expect(label.entry(3, 0), 0);
       expect(label.entry(3, 1), 0);
       expect(label.storage.take(12), orderedEquals(surface.storage.take(12)));

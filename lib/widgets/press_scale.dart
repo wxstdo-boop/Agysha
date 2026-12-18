@@ -12,31 +12,33 @@ import 'swipe_to_delete.dart' show SwipeToDeleteScope;
 /// sampling footprint at each position. The rotation still foreshortens the
 /// plane, and a small directional shear preserves the tactile cue even on
 /// nearly flat angles. The matrix's last row stays affine.
-void applyLabelSafeTilt(
-  Matrix4 matrix,
-  double pitch,
-  double yaw, {
-  bool oblique = false,
-}) {
-  if (oblique) {
-    // Project the rotated plane's depth onto the screen axes. In particular,
-    // a horizontal drag tips the baseline while keeping each line straight.
-    matrix
-      ..rotateY(yaw)
-      ..rotateX(pitch);
-    for (var axis = 0; axis < 2; axis++) {
-      final depth = matrix.entry(2, axis);
-      matrix
-        ..setEntry(0, axis, matrix.entry(0, axis) - 0.18 * depth)
-        ..setEntry(1, axis, matrix.entry(1, axis) + 0.32 * depth);
-    }
-    return;
-  }
+void applyLabelSafeTilt(Matrix4 matrix, double pitch, double yaw) {
   matrix
     ..rotateX(pitch)
     ..rotateY(yaw)
     ..setEntry(0, 1, matrix.entry(0, 1) + 0.14 * math.sin(yaw))
     ..setEntry(1, 0, matrix.entry(1, 0) - 0.14 * math.sin(pitch));
+}
+
+/// A small visible roll keeps horizontal gestures legible even on a flat
+/// projection. The whole surface shares one affine transform, including text.
+void applySurfaceTilt(Matrix4 matrix, double pitch, double yaw) {
+  matrix
+    ..rotateZ(-0.20 * yaw - 0.06 * pitch)
+    ..rotateY(yaw)
+    ..rotateX(pitch);
+}
+
+/// A lighter version of the PIN key's directional stretch for larger surfaces.
+void applyPressStretch(Matrix4 matrix, Offset direction, double amount) {
+  final length = direction.distance;
+  if (length == 0 || amount <= 0) return;
+  final angle = direction.direction;
+  final stretch = amount * math.min(length, 1.0);
+  matrix
+    ..rotateZ(angle)
+    ..scaleByDouble(1 + stretch, 1 - 0.38 * stretch, 1, 1)
+    ..rotateZ(-angle);
 }
 
 /// Плавная отдача «вдавливания» и тактильного 3D-наклона для карточек и кнопок:
@@ -80,16 +82,8 @@ class PressScale extends StatefulWidget {
   /// Projective tilt for artwork only, never for a surface with labels.
   final bool artworkPerspective;
 
-  /// Oblique affine projection for surfaces whose labels tilt with them.
-  final bool obliqueTilt;
-
-  /// Keep the label on the same pixel grid throughout the press.
-  /// Use for labels that cannot tolerate transform sampling on Android.
-  final bool stableLabel;
-
-  /// Optional untransformed interactive foreground. It defines the size and
-  /// hit targets; [child] becomes chrome painted behind it.
-  final Widget? stationaryForeground;
+  /// Use the slower PIN-key tilt and a small directional stretch.
+  final bool softTilt;
 
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
@@ -155,9 +149,7 @@ class PressScale extends StatefulWidget {
     this.pressedOpacity = 1.0,
     this.enableTilt = true,
     this.artworkPerspective = false,
-    this.obliqueTilt = false,
-    this.stableLabel = false,
-    this.stationaryForeground,
+    this.softTilt = false,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -337,15 +329,8 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     _tiltFade =
         AnimationController(
           vsync: this,
-          // В покое наклон полностью погашен. Раньше здесь стояла 1.0, и
-          // ПЕРВОЕ касание элемента включало угол кадром — владелец видел
-          // рывок. Теперь вход всегда идёт кривой, как и все следующие.
-          value: 0.0,
-          // Вход — 150 мс по easeInOutCubic: наклон «проявляется», а не
-          // выскакивает. Выход — 300 мс: карточка заметно «выдыхается»
-          // в плоскость, а не щёлкает.
-          duration: const Duration(milliseconds: 150),
-          reverseDuration: const Duration(milliseconds: 300),
+          duration: Duration(milliseconds: widget.softTilt ? 220 : 150),
+          reverseDuration: Duration(milliseconds: widget.softTilt ? 460 : 300),
         )..addStatusListener((status) {
           if (status != AnimationStatus.dismissed) return;
           // Наклон уже невидим (сила 0) — можно обнулить углы без рывка.
@@ -451,7 +436,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     // Держим наклон заметным и в центре элемента (см. [_minTilt]).
     final len = target.distance;
     final Offset floored;
-    if (len >= floorTilt) {
+    if (widget.softTilt) {
+      // Continuous through the centre, with a circular limit at the corners.
+      final bias = math.max(0.0, 1 - len / floorTilt);
+      floored = target / math.max(1.0, len) + _centerTilt * (0.18 * bias);
+    } else if (len >= floorTilt) {
       floored = target;
     } else {
       // У самого центра направления от пальца нет: подмешиваем «вдавливание»
@@ -825,44 +814,9 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         final tiltActive =
             widget.enableTilt &&
             !MotionPrefs.shouldReduceMotion &&
+            !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) &&
             tiltFade > 0.001 &&
             currentTilt != Offset.zero;
-        if (widget.stableLabel) {
-          // Animate the light, not glyphs. Even a fractional uniform scale
-          // can resample thin strokes while the control moves.
-          final intensity = (0.055 * v + (tiltActive ? 0.075 * tiltFade : 0))
-              .clamp(0.0, 0.14);
-          final direction = currentTilt == Offset.zero
-              ? Alignment.topCenter
-              : Alignment(currentTilt.dx, currentTilt.dy);
-          return Stack(
-            fit: StackFit.passthrough,
-            children: [
-              content,
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    key: const ValueKey('press_scale_label_light'),
-                    decoration: BoxDecoration(
-                      borderRadius:
-                          widget.pressTintRadius ?? BorderRadius.circular(20),
-                      gradient: LinearGradient(
-                        begin: direction,
-                        end: Alignment(-direction.x, -direction.y),
-                        colors: [
-                          Theme.of(
-                            context,
-                          ).colorScheme.onSurface.withValues(alpha: intensity),
-                          Colors.transparent,
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          );
-        }
         final tiltMatrix = Matrix4.identity();
         if (tiltActive) {
           // Угол зависит ТОЛЬКО от силы наклона (tiltFade), а не от прогресса
@@ -876,12 +830,10 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
               ..rotateX(tiltX)
               ..rotateY(tiltY);
           } else {
-            applyLabelSafeTilt(
-              tiltMatrix,
-              tiltX,
-              tiltY,
-              oblique: widget.obliqueTilt,
-            );
+            applySurfaceTilt(tiltMatrix, tiltX, tiltY);
+            if (widget.softTilt) {
+              applyPressStretch(tiltMatrix, currentTilt, 0.024 * tiltFade * v);
+            }
           }
         }
 
@@ -924,18 +876,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       onPointerMove: _move,
       onPointerUp: _up,
       onPointerCancel: _cancel,
-      child: RepaintBoundary(
-        child: widget.stationaryForeground == null
-            ? pressed
-            : Stack(
-                fit: StackFit.passthrough,
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(child: IgnorePointer(child: pressed)),
-                  widget.stationaryForeground!,
-                ],
-              ),
-      ),
+      child: RepaintBoundary(child: pressed),
     );
   }
 }

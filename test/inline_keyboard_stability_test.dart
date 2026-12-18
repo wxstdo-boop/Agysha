@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Панель обязана стоять на месте: смена раскладки — кросс-фейд без сдвига,
-/// а нажатие клавиши не наклоняет и не тянет буквы.
+/// а при наклоне буква остаётся в центре клавиши.
 ///
 /// Раньше новые буквы въезжали снизу, а старые уезжали: полкадра на экране
 /// жили два ряда со смещением, и набор читался как «буквы дёргаются и
@@ -65,23 +65,25 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('нажатие клавиши не наклоняет и не сдвигает её букву', (
-    tester,
-  ) async {
+  testWidgets('наклон сохраняет букву в центре клавиши', (tester) async {
     await pumpKeyboard(tester);
     final key = letter('й').first;
     final rest = tester.getRect(key);
 
-    final gesture = await tester.startGesture(tester.getCenter(key));
+    final gesture = await tester.startGesture(
+      tester.getCenter(key) + const Offset(7, 0),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 60));
     final pressed = tester.getRect(key);
+    expect(
+      tester.renderObject(key).getTransformTo(null).entry(0, 2).abs(),
+      greaterThan(0.005),
+    );
     await gesture.up();
     await tester.pumpAndSettle();
 
-    // Вдавливание сжимает клавишу вокруг её центра: буква не должна
-    // уползать в сторону и клавиша не должна перекашиваться от наклона —
-    // при быстром наборе это и читалось как «буквы дёргаются».
+    // Наклон и сжатие должны сохранять общий центр буквы и клавиши.
     expect(
       (pressed.center.dx - rest.center.dx).abs(),
       lessThan(1.0),

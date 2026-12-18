@@ -297,7 +297,7 @@ void main() {
     expect(button.hitTestable(), findsNothing);
   });
 
-  testWidgets('кнопка перебивания наклоняет и сжимает фон, но не надпись', (
+  testWidgets('кнопка перебивания наклоняет фон и надпись вместе', (
     tester,
   ) async {
     final state = ValueNotifier(
@@ -349,8 +349,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 160));
     final pressed = chrome().entry(0, 0);
     expect(pressed, lessThan(0.98));
-    expect(chrome().entry(3, 2).abs(), greaterThan(0.0001));
-    expect(position().storage, orderedEquals(before.storage));
+    expect(chrome().entry(3, 2), 0);
+    expect(chrome().entry(0, 2).abs(), greaterThan(0.005));
+    expect(
+      position().storage.take(12),
+      orderedEquals(chrome().storage.take(12)),
+    );
     expect(interruptions, 0);
 
     await gesture.up();
@@ -358,9 +362,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 110));
     expect(interruptions, 1);
     expect(chrome().entry(0, 0), inExclusiveRange(pressed, 1));
-    expect(position().storage, orderedEquals(before.storage));
-    await tester.pump(const Duration(milliseconds: 280));
+    expect(
+      position().storage.take(12),
+      orderedEquals(chrome().storage.take(12)),
+    );
+    await tester.pump(const Duration(milliseconds: 460));
     expect(chrome().entry(0, 0), 1);
+    expect(position().storage, orderedEquals(before.storage));
   });
 
   testWidgets('звонок показывает статус, но не выводит карточки реплик', (

@@ -162,7 +162,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('нажатие мягко сжимает ячейку раздела и не тянет подпись', (
+  testWidgets('подпись раздела плавно наклоняется вместе с ячейкой', (
     tester,
   ) async {
     await pumpPill(tester);
@@ -183,10 +183,20 @@ void main() {
     final restChrome = tester.widget<Transform>(chrome).transform.clone();
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.getRect(label), rest);
+      final pose = tester.widget<Transform>(chrome).transform;
+      final text = tester.renderObject(label).getTransformTo(null);
+      // FittedBox can scale the label down on narrow phones. Its baseline
+      // must still have the same slope as the cell at every frame.
+      expect(
+        text.entry(1, 0) / text.entry(0, 0),
+        closeTo(pose.entry(1, 0) / pose.entry(0, 0), 0.00001),
+      );
+      expect(text.entry(3, 0), 0);
+      expect(text.entry(3, 1), 0);
     }
     final pressedChrome = tester.widget<Transform>(chrome).transform;
     expect(pressedChrome.entry(0, 0), lessThan(0.88));
+    expect(pressedChrome.entry(1, 0).abs(), greaterThan(0.001));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.getRect(label), rest);
@@ -202,7 +212,7 @@ void main() {
       lessThan(0.96),
     );
     expect(sectionTabTap.value, previousTap + 1);
-    expect(tester.getRect(label), rest);
+    expect(tester.getRect(label).width, lessThan(rest.width));
     await tester.pumpAndSettle();
     expect(tester.widget<Transform>(chrome).transform, restChrome);
   });

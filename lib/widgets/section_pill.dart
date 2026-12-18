@@ -727,11 +727,8 @@ class _SectionPillState extends State<SectionPill>
                       button: true,
                       selected: isSelected,
                       label: label,
-                      // Animate press chrome without resampling the label.
                       child: PressScale(
                         enabled: !_dragging && !fading,
-                        // The shell compresses visibly even on a quick tap;
-                        // its label, icon and hit target stay on the pixel grid.
                         pressedScale: 0.86,
                         minTapProgress: 0.52,
                         pressTint: const Color(0xFFFF453A),
@@ -759,15 +756,14 @@ class _SectionPillState extends State<SectionPill>
                           ),
                         ),
                         enableTilt: true,
-                        artworkPerspective: true,
-                        tiltDepthOnly: true,
+                        softTilt: true,
                         maxTiltAngle: 0.17,
                         repeatGuard: Duration.zero,
                         maxPressDuration: const Duration(milliseconds: 1600),
                         duration: const Duration(milliseconds: 170),
                         releaseDuration: const Duration(milliseconds: 345),
                         releaseCurve: Curves.easeOutCubic,
-                        stationaryForeground: Material(
+                        child: Material(
                           type: MaterialType.transparency,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(18),
@@ -813,7 +809,6 @@ class _SectionPillState extends State<SectionPill>
                             ),
                           ),
                         ),
-                        child: const SizedBox.expand(),
                       ),
                     ),
                   );
@@ -1112,55 +1107,46 @@ class _PillLabelState extends State<_PillLabel>
       opacity: widget.fading ? 0.0 : 1.0,
       duration: const Duration(milliseconds: 240),
       curve: Curves.easeOutCubic,
-      child: RepaintBoundary(
-        // Страховка кегля: если подпись всё-таки на пару пикселей шире ячейки
-        // (крупный системный шрифт, узкий экран), она мягко уменьшается ЦЕЛИКОМ,
-        // а не превращается в «Будиль…». Оба слоя — одна и та же строка, так
-        // что масштаб у них общий и кросс-фейд не «прыгает».
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildIcon(context),
-              if (widget.icon != null) const SizedBox(width: 3.5),
-              Stack(
-                alignment: Alignment.center,
-                children: [
-                  Text(
+      // Страховка кегля: если подпись всё-таки на пару пикселей шире ячейки
+      // (крупный системный шрифт, узкий экран), она мягко уменьшается ЦЕЛИКОМ,
+      // а не превращается в «Будиль…». Оба слоя — одна и та же строка, так
+      // что масштаб у них общий и кросс-фейд не «прыгает».
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildIcon(context),
+            if (widget.icon != null) const SizedBox(width: 3.5),
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: baseStyle,
+                ),
+                // Текст верхнего слоя собран ОДИН раз и приходит в
+                // `child`: иначе каждый кадр кросс-фейда создавал новый
+                // Text/TextSpan, и Flutter заново раскладывал подпись —
+                // ровно то, чего этот файл старается избегать.
+                AnimatedBuilder(
+                  animation: _ctrl,
+                  builder: (context, child) =>
+                      Opacity(opacity: _value.clamp(0.0, 1.0), child: child),
+                  child: Text(
                     widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: baseStyle,
+                    style: activeStyle,
                   ),
-                  // Текст верхнего слоя собран ОДИН раз и приходит в
-                  // `child`: иначе каждый кадр кросс-фейда создавал новый
-                  // Text/TextSpan, и Flutter заново раскладывал подпись —
-                  // ровно то, чего этот файл старается избегать.
-                  AnimatedBuilder(
-                    animation: _ctrl,
-                    builder: (context, child) =>
-                        Opacity(opacity: _value.clamp(0.0, 1.0), child: child),
-                    // Готовый слой: глифы растеризуются ОДИН раз, а кросс-фейд
-                    // лишь меняет прозрачность готового растра. Без границы
-                    // `Opacity` каждый кадр перерисовывал текст заново — на
-                    // слабом GPU это ровно тот подлаг, что читался на финише
-                    // перехода между разделами.
-                    child: RepaintBoundary(
-                      child: Text(
-                        widget.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: activeStyle,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
