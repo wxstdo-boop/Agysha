@@ -152,12 +152,12 @@ void _widgetBackTests() {
       isTrue,
     );
 
-    // Отклик на касание живёт именно в Аде, и клавиши не сжаты.
+    // У Ады свой отклик на касание и общая геометрия клавиш с формой друга.
     expect(find.byType(AdaTapRipple), findsOneWidget);
     expect(
       tester.widget<InlineKeyboard>(find.byType(InlineKeyboard)).keyHeight,
-      60,
-      reason: 'клавиши Ады не должны сжиматься',
+      46,
+      reason: 'высота клавиш совпадает с формой добавления друга',
     );
     expect(
       tester.widget<Text>(find.text('а')).style?.fontSize,
@@ -171,8 +171,8 @@ void _widgetBackTests() {
     );
     expect(
       cap.height,
-      greaterThanOrEqualTo(56),
-      reason: 'клавиша не должна сжиматься: «скукожил и уменьшил»',
+      54,
+      reason: 'клавиша 46 и отступы по 4 сверху и снизу',
     );
 
     await tester.binding.handlePopRoute();

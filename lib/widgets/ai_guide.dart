@@ -4238,11 +4238,6 @@ class _AiChatBodyState extends State<_AiChatBody>
               onChar: _insertChar,
               onBackspace: _backspace,
               onSpace: _space,
-              // Клавиши выше прежних 56: палец должен попадать по шляпке
-              // наверняка, а буква внутри — читаться крупно (владелец:
-              // «скукожил клавиши и уменьшил»).
-              keyHeight: 60,
-              wideLetters: true,
             ),
           ],
         ),

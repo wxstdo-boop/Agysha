@@ -906,6 +906,23 @@ class _HomeScreenState extends State<HomeScreen>
         preferredAbove: false,
         child: PressScale(
           pressedScale: .90,
+          minTapProgress: .48,
+          repeatGuard: Duration.zero,
+          smoothPressOverlay: true,
+          pressOverlay: (_, progress) => Center(
+            child: SizedBox.square(
+              dimension: 38,
+              child: DecoratedBox(
+                key: ValueKey('toolbar_press_${icon.codePoint}'),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: cs.onSurface.withValues(
+                    alpha: (dark ? .14 : .10) * progress,
+                  ),
+                ),
+              ),
+            ),
+          ),
           curve: Curves.easeInOutSine,
           duration: const Duration(milliseconds: 175),
           releaseDuration: const Duration(milliseconds: 300),

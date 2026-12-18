@@ -68,6 +68,26 @@ void main() {
     tester,
   ) async {
     await boot(tester);
+    for (final icon in [
+      Icons.refresh_outlined,
+      Icons.bar_chart_outlined,
+      Icons.restaurant_outlined,
+      Icons.settings_outlined,
+    ]) {
+      final feedback = find.byKey(ValueKey('toolbar_press_${icon.codePoint}'));
+      BoxDecoration surface() =>
+          tester.widget<DecoratedBox>(feedback).decoration as BoxDecoration;
+      expect(surface().shape, BoxShape.circle);
+      expect(surface().color!.a, 0);
+      final hold = await tester.startGesture(tester.getCenter(feedback));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(surface().color!.a, greaterThan(.08));
+      await hold.cancel();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(surface().color!.a, 0);
+    }
     final before = tester.element(find.byType(HomeScreen));
     await tapRefresh(tester);
     await waitForRoute(tester, find.byType(SplashScreen));

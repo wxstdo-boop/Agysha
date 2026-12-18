@@ -50,7 +50,10 @@ void main() {
     final glyph = find.descendant(of: keyboard, matching: find.text('й')).first;
     final ink = tester.getRect(glyph);
     final natural = tester.getSize(glyph);
-    expect(ink.width / natural.width, inInclusiveRange(1.06, 1.181));
+    final layout = tester.widget<InlineKeyboard>(keyboard);
+    expect(layout.keyHeight, 46);
+    expect(layout.wideLetters, isFalse);
+    expect(ink.width, closeTo(natural.width, .001));
     expect(ink.height, closeTo(natural.height, .001));
     expect(ink.left, greaterThan(r1.left));
     expect(ink.right, lessThan(r1.right));
