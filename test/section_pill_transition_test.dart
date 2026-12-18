@@ -15,13 +15,10 @@ import 'package:agysha/services/habit_service.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/task_service.dart';
+import 'package:agysha/services/timer_service.dart';
 import 'package:agysha/widgets/animated_fab_row.dart';
 import 'package:agysha/widgets/section_pill.dart';
 
-/// Таблетка разделов теперь ВСЕГДА полная: она не срезается по скроллу.
-/// Раньше ClipRect+heightFactor оставлял на середине прокрутки половину
-/// капсулы и белую полосу под ней — «белую шторку». Эти тесты фиксируют
-/// новое поведение: высота таблетки не меняется, а разделы листаются под ней.
 void main() {
   late Directory tmpDir;
 
@@ -50,13 +47,17 @@ void main() {
             return null;
           },
         );
+    await TimerService().load();
     await AlarmService().load();
     for (final a in AlarmService().alarms.toList()) {
       await AlarmService().remove(a.id);
     }
     for (var i = 0; i < 20; i++) {
       await AlarmService().add(
-        Alarm(id: 'a$i', time: TimeOfDay(hour: 6, minute: i % 60)),
+        Alarm(
+          id: 'a$i',
+          time: TimeOfDay(hour: 6, minute: i % 60),
+        ),
       );
     }
     await HabitService().load();
@@ -122,28 +123,61 @@ void main() {
     await tester.pump(const Duration(milliseconds: 700));
   }
 
-  testWidgets('прокрутка: таблетка остаётся полной, без белой шторки', (
+  testWidgets('прокрутка синхронно убирает и возвращает панель и кнопки', (
     tester,
   ) async {
     await boot(tester);
-    expect(pillHeight(tester), fullPill);
+    final pill = find.byType(SectionPill);
+    final fab = find.byType(AnimatedFabRow);
+    double opacity(Finder host) => tester
+        .widget<Opacity>(
+          find.descendant(of: host, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    double checkSync() {
+      final progress = opacity(find.byType(SectionPillHost));
+      expect(opacity(fab), progress);
+      expect(
+        tester.getRect(pill).right,
+        closeTo(tester.getSize(pill).width * progress, .01),
+      );
+      expect(pillHeight(tester), fullPill);
+      return progress;
+    }
 
-    await tester.drag(
-      find.byType(HomeScreen),
-      const Offset(0, -120),
-      warnIfMissed: false,
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
+    expect(checkSync(), 1);
+    Future<void> scroll(double dy) async {
+      await tester.drag(find.byType(HomeScreen), Offset(0, dy));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(checkSync(), inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 500));
+    }
 
-    expect(
-      pillHeight(tester),
-      fullPill,
-      reason: 'таблетка не должна срезаться по скроллу',
-    );
+    await scroll(-160);
+    expect(checkSync(), 0);
+    expect(pill.hitTestable(), findsNothing);
+    await scroll(220);
+    expect(checkSync(), 1);
+    expect(pill.hitTestable(), findsOneWidget);
+
+    // Reversing mid-flight must continue from the same visible width.
+    sectionPillVisible.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 170));
+    final halfway = checkSync();
+    sectionPillVisible.value = true;
+    await tester.pump();
+    expect(checkSync(), closeTo(halfway, .001));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(checkSync(), inExclusiveRange(halfway, 1));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(checkSync(), 1);
   });
 
-  testWidgets('свайп между разделами: таблетка остаётся полной', (tester) async {
+  testWidgets('свайп между разделами: таблетка остаётся полной', (
+    tester,
+  ) async {
     await boot(tester);
     expect(pillHeight(tester), fullPill);
 
@@ -187,6 +221,21 @@ void main() {
     final g = await tester.startGesture(center);
     await tester.pump(const Duration(milliseconds: 20));
 
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final selection = find.byKey(const ValueKey('section_selection'));
+    var previous = tester.getCenter(selection).dx;
+    void checkForward() {
+      final x = tester.getCenter(selection).dx;
+      expect(
+        x,
+        greaterThanOrEqualTo(previous - .2),
+        reason: 'выделение не должно отскакивать к предыдущей странице',
+      );
+      previous = x;
+    }
+
     // Первый сдвиг лишь распознаёт жест (touch-slop) — камень ещё стоит.
     await g.moveBy(const Offset(30, 0));
     await tester.pump(const Duration(milliseconds: 16));
@@ -209,6 +258,7 @@ void main() {
 
     for (var i = 0; i < 22; i++) {
       await tester.pump(const Duration(milliseconds: 16));
+      checkForward();
     }
     double scale(String key) => tester
         .renderObject(find.byKey(ValueKey(key)))

@@ -32,6 +32,7 @@ import '../utils/android_settings.dart';
 import '../services/prefs.dart';
 import '../utils/page_transitions.dart';
 import '../utils/jank_probe.dart';
+import '../utils/motion_prefs.dart';
 import '../widgets/animated_blur_title.dart';
 import '../widgets/smooth_tooltip.dart' show SmoothTooltip;
 import '../widgets/page_spring.dart';
@@ -50,6 +51,35 @@ class _HomeScreenState extends State<HomeScreen>
   late final ValueNotifier<double> _railPage = sectionRailPage;
   late final PageController _pageController;
   late final AnimationController _animCtrl;
+  // One clock keeps both controls together even when scrolling reverses.
+  late final _dock = AnimationController(vsync: this);
+  bool _reduceDockMotion = false;
+
+  void _syncDock({bool entering = false}) {
+    final show = sectionPillVisible.value;
+    final target = show ? 1.0 : 0.0;
+    if (_reduceDockMotion) {
+      _dock.value = target;
+      return;
+    }
+    final remaining = (target - _dock.value).abs();
+    final fullDuration = entering ? 580 : (show ? 440 : 360);
+    _dock.animateTo(
+      target,
+      duration: Duration(milliseconds: (fullDuration * remaining).round()),
+      curve: entering ? const Cubic(.24, .08, .18, 1) : Curves.easeInOutSine,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceDockMotion =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    if (_reduceDockMotion) _syncDock();
+  }
+
   late final AnimationController _pillSnapCtrl;
   Animation<double>? _pillSnapAnimation;
   bool _pillSnapActive = false;
@@ -197,6 +227,8 @@ class _HomeScreenState extends State<HomeScreen>
     sectionPillSnapTarget.value = null;
     sectionScrollOffset.value = 0;
     sectionPillVisible.value = true;
+    sectionPillVisible.addListener(_syncDock);
+    _syncDock(entering: true);
     _publishSectionCount();
     // Тап по разделу таблетки (таблетка живёт в скролл-контенте экранов)
     // приходит сюда тиком — доезжаем до выбранной страницы.
@@ -350,6 +382,8 @@ class _HomeScreenState extends State<HomeScreen>
     _dragHold = null;
     WidgetsBinding.instance.removeObserver(this);
     sectionPillSnapTarget.removeListener(_onPillSnapTarget);
+    sectionPillVisible.removeListener(_syncDock);
+    _dock.dispose();
     _pillSnapCtrl.dispose();
     RealityCheckService().removeListener(_onRcChanged);
     sectionTabTap.removeListener(_onSectionTabTap);
@@ -1112,7 +1146,7 @@ class _HomeScreenState extends State<HomeScreen>
               alignment: Alignment.centerLeft,
               child: ValueListenableBuilder<int>(
                 valueListenable: sectionCount,
-                child: const SectionPillHost(),
+                child: SectionPillHost(progress: _dock),
                 builder: (_, count, panel) => AnimatedContainer(
                   duration: const Duration(milliseconds: 320),
                   curve: Curves.easeInOutCubic,
@@ -1125,7 +1159,7 @@ class _HomeScreenState extends State<HomeScreen>
         ],
       ),
       floatingActionButton: AnimatedFabRow(
-        visible: sectionPillVisible,
+        progress: _dock,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

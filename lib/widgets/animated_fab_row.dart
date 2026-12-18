@@ -1,14 +1,8 @@
-import 'dart:async';
-
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:material_ui/material_ui.dart';
 
 import 'section_pill.dart' show sectionCurrentIndex, sectionRailPage;
 
-/// Общая видимость главной таблетки разделов: при прокрутке вниз таблетка
-/// вместе со своим белым фоном плавно сворачивается вверх (как кнопки
-/// «плюс» и Ада), при долистывании до верха — возвращается.
-/// Каждый из четырёх разделов сообщает сюда о своей прокрутке.
+/// Общая видимость нижней панели, кнопки добавления и Ады.
 final ValueNotifier<bool> sectionPillVisible = ValueNotifier<bool>(true);
 
 /// Target emitted when the active vertical list settles. Home animates the
@@ -84,96 +78,28 @@ void _syncPillVisibleFromOffset(double offset) {
   }
 }
 
-/// Плавно прячет/возвращает ряд FAB-кнопок (плюс + Ада) при прокрутке.
-///
-/// [visible] — слушаемое состояние видимости: скрывается при скролле вниз,
-/// возвращается при долистывании до верха. Анимация мягкая (slide + fade),
-/// чтобы на слабых телефонах не было рывков.
-class AnimatedFabRow extends StatefulWidget {
-  final ValueListenable<bool> visible;
+/// Shares one visibility animation with the section dock in Home.
+class AnimatedFabRow extends StatelessWidget {
+  final Animation<double> progress;
   final Widget child;
-  const AnimatedFabRow({super.key, required this.visible, required this.child});
 
-  @override
-  State<AnimatedFabRow> createState() => _AnimatedFabRowState();
-}
-
-class _AnimatedFabRowState extends State<AnimatedFabRow>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    // Появление стало МЕДЛЕННЕЕ и мягче: 640 мс вместо 520. Длинный ход с
-    // easeOutCubic читается как «доплытие», а не как быстрый попомоп рядом с
-    // контентом сразу после сплэша.
-    duration: const Duration(milliseconds: 640),
-    value: 0,
-  );
-  // Небольшая пауза перед «доплытием»: FAB появляется не в первый же
-  // кадр после сплэша/контента, а чуть позже — это читается как
-  // «тяжёлое плавное» появление, а не резкий попомоп рядом с контентом.
-  Timer? _appearDelay;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.visible.addListener(_syncVisibility);
-    // FAB часто монтируется только после загрузки данных раздела. Явно
-    // проигрываем вход и в этом случае, но с короткой задержкой, чтобы
-    // появление было «тяжело-плавным», а не резким рядом с контентом.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (widget.visible.value) {
-        _appearDelay?.cancel();
-        _appearDelay =
-            Timer(const Duration(milliseconds: 120), _syncVisibility);
-      } else {
-        _syncVisibility();
-      }
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFabRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.visible != widget.visible) {
-      oldWidget.visible.removeListener(_syncVisibility);
-      widget.visible.addListener(_syncVisibility);
-    }
-    _syncVisibility();
-  }
-
-  void _syncVisibility() {
-    if (!mounted) return;
-    if (widget.visible.value) {
-      _controller.forward();
-    } else {
-      _controller.reverse();
-    }
-  }
-
-  @override
-  void dispose() {
-    _appearDelay?.cancel();
-    widget.visible.removeListener(_syncVisibility);
-    _controller.dispose();
-    super.dispose();
-  }
+  const AnimatedFabRow({
+    super.key,
+    required this.progress,
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: _controller,
-      child: widget.child,
+      animation: progress,
+      child: child,
       builder: (context, child) {
-        // Тяжёлое плавное появление: не просто fade+slide, а ещё
-        // объёмный scale (0.90→1.0) и глубокий подъём. Кривая easeOutCubic
-        // даёт мягкое «доплытие» без рывка в конце; 640 мс + 120 мс
-        // пауза делают появление «тяжеловесным», но плавным.
-        final t = Curves.easeOutCubic.transform(_controller.value);
+        final t = progress.value;
         final scale = 0.90 + 0.10 * t;
         final lift = 0.85 * (1 - t);
         return IgnorePointer(
-          ignoring: !widget.visible.value,
+          ignoring: !sectionPillVisible.value || t < .55,
           child: Opacity(
             opacity: t,
             child: Transform.scale(

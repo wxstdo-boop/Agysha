@@ -150,27 +150,27 @@ List<SectionIconBuilder> sectionIconsFor(BuildContext context) {
   return sectionIconBuilders.sublist(0, count);
 }
 
-/// Enter once from the left. Scrolling the list only hides the FABs.
+/// Slide off the left edge without resizing the dock or the list.
 class SectionPillHost extends StatelessWidget {
-  const SectionPillHost({super.key});
+  const SectionPillHost({super.key, required this.progress});
+
+  final Animation<double> progress;
 
   @override
   Widget build(BuildContext context) {
-    final reduce =
-        MotionPrefs.shouldReduceMotion ||
-        MediaQuery.disableAnimationsOf(context);
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: reduce ? 1.0 : 0.0, end: 1.0),
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 580),
-      curve: const Cubic(.24, .08, .18, 1),
-      builder: (_, t, child) => IgnorePointer(
-        ignoring: t < .55,
-        child: FractionalTranslation(
-          translation: Offset(t - 1, 0),
-          child: Opacity(opacity: Curves.easeOut.transform(t), child: child),
-        ),
-      ),
+    return AnimatedBuilder(
+      animation: progress,
       child: const RepaintBoundary(child: SectionPill()),
+      builder: (_, child) {
+        final t = progress.value;
+        return IgnorePointer(
+          ignoring: t < .55,
+          child: FractionalTranslation(
+            translation: Offset(t - 1, 0),
+            child: Opacity(opacity: t, child: child),
+          ),
+        );
+      },
     );
   }
 }
@@ -252,23 +252,60 @@ class _SectionPillState extends State<SectionPill>
     _edgeSettle,
   ]);
 
-  double _position(int count) {
-    final target = _previewIndex?.toDouble() ?? sectionRailPage.value;
-    final t = Curves.easeInOutSine.transform(_preview.value);
-    return (_previewFrom + (target - _previewFrom) * t).clamp(0.0, count - 1.0);
+  // A held tab can be ahead of the page spring. Transfer the remaining
+  // distance to that spring instead of pulling the highlight backwards.
+  double _railFrom = 0;
+  double? _handoffTarget;
+
+  // A tiny change in page position must never amplify into a large
+  // highlight jump when the finger crosses the moving page.
+  bool _canTrack(double? destination) {
+    final span = (destination ?? _railFrom) - _railFrom;
+    final gap = _previewFrom - _railFrom;
+    return span * gap > 0 && span.abs() > gap.abs() * .35;
   }
 
-  void _followPage(int count) {
-    if (_previewIndex == null) return;
+  double _position(int count) {
+    final rail = sectionRailPage.value;
+    final held = _previewIndex;
+    final destination = sectionDragPage.value ?? _handoffTarget;
+    double page;
+    if (held != null) {
+      final t = Curves.easeInOutSine.transform(_preview.value);
+      page = _previewFrom + (held - _previewFrom) * t;
+    } else if (_preview.isCompleted) {
+      page = rail;
+    } else {
+      final span = (destination ?? _railFrom) - _railFrom;
+      final distance = _previewFrom - _railFrom;
+      // Use the spring's progress only if the page is catching up. For
+      // cancellation or a reversed drag, ease back to the live page.
+      final t = _canTrack(destination)
+          ? ((rail - _railFrom) / span).clamp(0.0, 1.0)
+          : Curves.easeInOutSine.transform(
+              (_preview.value * 3).clamp(0.0, 1.0),
+            );
+      // Also finish if paging was interrupted or the target disappeared.
+      final tail = const Interval(
+        .65,
+        1,
+        curve: Curves.easeInOutSine,
+      ).transform(_preview.value);
+      page = rail + distance * (1 - t) * (1 - tail);
+    }
+    return page.clamp(0.0, count - 1.0);
+  }
+
+  void _followPage(int count, {int? target}) {
+    if (_previewIndex == null && _preview.isCompleted) return;
     _previewFrom = _position(count);
+    _railFrom = sectionRailPage.value;
     _previewIndex = null;
-    final distance = (_previewFrom - sectionRailPage.value).abs();
-    if (distance < .001) {
+    _handoffTarget = target?.toDouble();
+    if ((_previewFrom - _railFrom).abs() < .001) {
       _preview.value = 1;
     } else {
-      _preview.duration = Duration(
-        milliseconds: (180 * distance.clamp(.25, 1)).round(),
-      );
+      _preview.duration = const Duration(milliseconds: 600);
       _preview.forward(from: 0);
     }
   }
@@ -295,7 +332,12 @@ class _SectionPillState extends State<SectionPill>
   void _lift(PointerEvent event, int count) {
     if (_pointer != event.pointer) return;
     _pointer = null;
-    _followPage(count);
+    if (!_dragging && _previewIndex != null) {
+      _followPage(
+        count,
+        target: event is PointerUpEvent ? _previewIndex : null,
+      );
+    }
     // Complete just enough of a quick tap to be visible. A new press
     // cancels the pending return through AnimationController.forward.
     if (_pressure.value < .46 && event is PointerUpEvent) {
@@ -463,7 +505,6 @@ class _SectionPillState extends State<SectionPill>
     _dragTravel = 0;
     _dragEngaged = false;
     sectionDragPage.value = _dragPage;
-    if (mounted) setState(() {});
   }
 
   void _dragUpdate(DragUpdateDetails details, int count) {
@@ -475,8 +516,6 @@ class _SectionPillState extends State<SectionPill>
     if (!_dragEngaged) {
       if (_dragTravel < _dragEngage) return;
       _dragEngaged = true;
-      _followPage(count);
-      sectionDragPage.value = _dragPage;
     }
     // ПОЗИЦИОННЫЙ скраббер, как выбор приоритета: палец задаёт ЦЕНТР
     // камня, а не долю «от края до края». Камень едет ровно под пальцем.
@@ -530,6 +569,13 @@ class _SectionPillState extends State<SectionPill>
     // пальца и в конце «догонял» скачком. Экран, запертый к этому каналу
     // 1:1, едет РОВНО под пальцем без лага.
     _dragPage = (frac * (count - 1)).clamp(0.0, (count - 1).toDouble());
+    // Rebase before retargeting the spring. When dragging back past the
+    // starting page, keep the cancellation fade running across updates.
+    if (_previewIndex != null ||
+        (!_preview.isCompleted &&
+            (_canTrack(sectionDragPage.value) || _canTrack(_dragPage)))) {
+      _followPage(count);
+    }
     sectionDragPage.value = _dragPage;
     // Направление «резинки» НЕПРЕРЫВНОЕ (см. stretchDir в
     // _buildStoneRow): знак _edgePull — под пальцем, знак _releasePull
@@ -552,19 +598,18 @@ class _SectionPillState extends State<SectionPill>
 
   void _dragEnd(int count) {
     if (!_dragging) return;
+    _followPage(count, target: _dragEngaged ? _dragNearest : _dragDownIndex);
     _dragging = false;
     if (!_dragEngaged) {
       // Горизонтальный распознаватель забрал касание, но порог тяги не
       // пройден — это тап с дрожанием пальца: открываем ячейку, по которой
       // коснулись, а не оставляем прежний раздел (отсюда и был уход
       // «с задачи на привычки»).
-      if (mounted) setState(() {});
       _startEdgeSettle();
       sectionCurrentIndex.value = _dragDownIndex.clamp(0, count - 1).toInt();
       sectionDragPage.value = null;
       return;
     }
-    if (mounted) setState(() {});
     // Волна НЕ фиксируется: она и так считается из живой позиции карусели,
     // поэтому при отпускании камень продолжает форму плавно, без рывка в
     // растянутое положение. Гасим только захваченную тягу за край.
@@ -580,8 +625,8 @@ class _SectionPillState extends State<SectionPill>
 
   void _dragCancel() {
     if (!_dragging) return;
+    _followPage(sectionCount.value);
     _dragging = false;
-    if (mounted) setState(() {});
     // Отмена (палец ушёл не по сценарию): то же гашение захваченной тяги.
     _startEdgeSettle();
     final count = sectionIconsFor(context).length;
@@ -701,7 +746,9 @@ class _SectionPillState extends State<SectionPill>
                   _edgePullNotifier.value +
                   _releasePull *
                       (1 - Curves.easeOutCubic.transform(_edgeSettle.value));
-              final travel = (page - page.round()).abs() * 2;
+              final travel = Curves.easeInOutSine.transform(
+                (page - page.round()).abs() * 2,
+              );
               return FractionallySizedBox(
                 alignment: Alignment(fraction * 2 - 1, 0),
                 widthFactor: 1 / count,
