@@ -360,7 +360,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                     // высотой: иначе на месте удалённой строки ещё 320 мс
                     // висел красный прямоугольник — «мигающий квадрат».
                     Positioned.fill(
-                      child: (_dismissed && !_collapsing)
+                      child: p <= .001 || (_dismissed && !_collapsing)
                           ? const SizedBox.shrink()
                           : Opacity(
                               opacity: _collapsing

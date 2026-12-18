@@ -1024,7 +1024,18 @@ class _HomeScreenState extends State<HomeScreen>
                       _tapWatchdog?.cancel();
                       _clearPillJump();
                     }
+                    if (notification is ScrollUpdateNotification) {
+                      final phase = sectionDragPage.value != null
+                          ? 'home:drag'
+                          : notification.dragDetails != null
+                          ? 'home:swipe'
+                          : _tapWatchdog?.isActive == true
+                          ? 'home:tap'
+                          : 'home:settle';
+                      JankProbe.markFrame(phase);
+                    }
                     if (notification is ScrollEndNotification) {
+                      JankProbe.markFrame('home:stop');
                       return _onPageScrollEnd(notification);
                     }
                     return false;

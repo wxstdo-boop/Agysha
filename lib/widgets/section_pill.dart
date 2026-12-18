@@ -356,10 +356,27 @@ class _SectionPillState extends State<SectionPill>
     }
   }
 
+  // Only the two cells touched by the moving highlight can change pose.
+  // A swipe on the page itself should never rebuild the four cell transforms.
+  final _weights = List.generate(
+    sectionIconBuilders.length,
+    (_) => ValueNotifier<double>(0),
+  );
+  void _syncWeights() {
+    final count = sectionCount.value.clamp(1, _weights.length);
+    final pressure = Curves.easeInOutSine.transform(_pressure.value);
+    final page = pressure == 0 ? 0.0 : _position(count);
+    for (var i = 0; i < _weights.length; i++) {
+      final distance = (page - i).abs();
+      _weights[i].value = pressure == 0 || distance >= 1
+          ? 0
+          : pressure * (1 - Curves.easeInOutSine.transform(distance));
+    }
+  }
+
   // The travelling highlight and the content under it share this pose.
   // Interpolate across cell boundaries instead of switching on round().
-  Matrix4 _pose(double weight) {
-    final amount = Curves.easeInOutSine.transform(_pressure.value) * weight;
+  Matrix4 _pose(double amount) {
     final scale = 1 - .115 * amount;
     final matrix = Matrix4.identity();
     if (amount > 0) {
@@ -451,6 +468,8 @@ class _SectionPillState extends State<SectionPill>
       vsync: this,
       duration: const Duration(milliseconds: 320),
     );
+    _motion.addListener(_syncWeights);
+    sectionCount.addListener(_syncWeights);
   }
 
   /// Тап по подписи приходит в момент, когда жестовая арена могла уронить
@@ -475,6 +494,11 @@ class _SectionPillState extends State<SectionPill>
   @override
   void dispose() {
     RealityCheckService().removeListener(_onRcChanged);
+    _motion.removeListener(_syncWeights);
+    sectionCount.removeListener(_syncWeights);
+    for (final weight in _weights) {
+      weight.dispose();
+    }
     _pressure.dispose();
     _preview.dispose();
     _edgeSettle.dispose();
@@ -724,11 +748,7 @@ class _SectionPillState extends State<SectionPill>
               4,
             ),
             child: AnimatedBuilder(
-              animation: Listenable.merge([
-                sectionCurrentIndex,
-                sectionRcLeaving,
-                sectionCount,
-              ]),
+              animation: Listenable.merge([sectionRcLeaving, sectionCount]),
               builder: (context, _) =>
                   _buildStoneRow(context: context, dark: dark),
             ),
@@ -776,11 +796,6 @@ class _SectionPillState extends State<SectionPill>
     final natural = labels.length < icons.length ? labels.length : icons.length;
     final count = sectionCount.value.clamp(1, natural < 1 ? 1 : natural);
     final rowLabels = labels.length > count ? labels.sublist(0, count) : labels;
-    // Выбранный раздел — тот, куда переключились. Дробную позицию карусели
-    // строка больше не читает: она приходила каждый кадр листания и гнала
-    // полную пересборку Row со всеми подписями (на этом и подтормаживало
-    // в конце доводки). Теперь каждое слово само кросс-фейдит свой тон.
-    final selectedIndex = sectionCurrentIndex.value.clamp(0, count - 1);
     // Раздел проверок, который уже выключен, но ещё уезжает: он гаснет
     // прозрачностью, а не пропадает кадром.
     final rcFading = !RealityCheckService().enabled && sectionRcLeaving.value;
@@ -813,7 +828,9 @@ class _SectionPillState extends State<SectionPill>
                     scaleY: 1 - .04 * travel,
                     child: Transform(
                       alignment: Alignment.center,
-                      transform: _pose(1),
+                      transform: _pose(
+                        Curves.easeInOutSine.transform(_pressure.value),
+                      ),
                       child: _enter(
                         page.round(),
                         count,
@@ -861,13 +878,16 @@ class _SectionPillState extends State<SectionPill>
               return Row(
                 children: List.generate(count, (i) {
                   final label = i < rowLabels.length ? rowLabels[i] : '';
-                  final isSelected = selectedIndex == i;
                   final fading = rcFading && i == count - 1;
                   return Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: isSelected,
-                      label: label,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: sectionCurrentIndex,
+                      builder: (_, selected, child) => Semantics(
+                        button: true,
+                        selected: selected.clamp(0, count - 1) == i,
+                        label: label,
+                        child: child,
+                      ),
                       child: Listener(
                         behavior: HitTestBehavior.opaque,
                         onPointerDown: fading
@@ -906,14 +926,9 @@ class _SectionPillState extends State<SectionPill>
                                     sectionTabTap.value++;
                                   },
                             child: AnimatedBuilder(
-                              animation: _motion,
+                              animation: _weights[i],
                               builder: (context, child) {
-                                final distance = (_position(count) - i)
-                                    .abs()
-                                    .clamp(0.0, 1.0);
-                                final pose = _pose(
-                                  1 - Curves.easeInOutSine.transform(distance),
-                                );
+                                final pose = _pose(_weights[i].value);
                                 return Transform(
                                   key: ValueKey('section_content_$i'),
                                   alignment: Alignment.center,

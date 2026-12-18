@@ -173,9 +173,7 @@ class _VolumetricSwitchState extends State<VolumetricSwitch>
                         shape: BoxShape.circle,
                         // Плотный белый круг: в тёмной теме — чуть приглушён,
                         // чтобы не слепить на тёмном треке.
-                        color: isDark
-                            ? const Color(0xFFF2F3F5)
-                            : Colors.white,
+                        color: isDark ? const Color(0xFFF2F3F5) : Colors.white,
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(
@@ -188,15 +186,11 @@ class _VolumetricSwitchState extends State<VolumetricSwitch>
                         ],
                       ),
                       child: Center(
-                        // Галочка проступает вместе с ходом (Opacity от t):
-                        // состояние видно и без цвета, но не мелькает.
-                        child: Opacity(
-                          opacity: t,
-                          child: Icon(
-                            Icons.check_rounded,
-                            size: 16 * k,
-                            color: active,
-                          ),
+                        // Fade the glyph directly, without a layer per switch.
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 16 * k,
+                          color: active.withValues(alpha: active.a * t),
                         ),
                       ),
                     ),

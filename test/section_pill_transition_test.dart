@@ -231,8 +231,19 @@ void main() {
   ) async {
     await boot(tester);
     expect(pillHeight(tester), fullPill);
+    final cells = find.descendant(
+      of: find.byType(SectionPill),
+      matching: find.byType(InkWell),
+    );
+    final original = tester.widgetList<InkWell>(cells).toList();
+    expect(original.length, sectionCount.value);
 
     await swipePage(tester, left: true);
+    expect(
+      tester.widgetList<InkWell>(cells),
+      orderedEquals(original),
+      reason: 'смена выделения не пересобирает все кнопки разделов',
+    );
     expect(sectionCurrentIndex.value, 1);
     expect(pillHeight(tester), fullPill);
 

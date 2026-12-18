@@ -660,7 +660,9 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final isSwiping = SwipeToDeleteScope.of(context);
+    final swipe = context
+        .dependOnInheritedWidgetOfExactType<SwipeToDeleteScope>();
+    final isSwiping = swipe?.isSwiping ?? false;
     // Свайп начинается и заканчивается — гасим отдачу плавно, а не кадром.
     if (isSwiping != _swiping) {
       _swiping = isSwiping;
@@ -889,20 +891,22 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
         }
+        final surfaceTransform = Transform(
+          key: const ValueKey('press_scale_transform'),
+          transform: matrix,
+          // Keep glyphs on a stable pixel grid before applying the live
+          // matrix. At rest paint directly, without an image filter.
+          filterQuality: widget.artworkPerspective ? null : tiltFilter(matrix),
+          alignment: Alignment.center,
+          transformHitTests: false,
+          child: content,
+        );
+        // A constant full-opacity wrapper still adds a compositing layer.
+        // Branch on configuration only, never on a frame of the press.
+        if (widget.pressedOpacity == 1) return surfaceTransform;
         return Opacity(
           opacity: 1.0 - (1.0 - widget.pressedOpacity) * v,
-          child: Transform(
-            key: const ValueKey('press_scale_transform'),
-            transform: matrix,
-            // Keep glyphs on a stable pixel grid before applying the live
-            // matrix. At rest paint directly, without an image filter.
-            filterQuality: widget.artworkPerspective
-                ? null
-                : tiltFilter(matrix),
-            alignment: Alignment.center,
-            transformHitTests: false,
-            child: content,
-          ),
+          child: surfaceTransform,
         );
       },
       child: PressScaleScope(
@@ -919,7 +923,9 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       onPointerMove: _move,
       onPointerUp: _up,
       onPointerCancel: _cancel,
-      child: RepaintBoundary(child: pressed),
+      // SwipeToDelete already isolates the entire row outside its transform.
+      // Reuse it for the card and each nested button.
+      child: swipe == null ? RepaintBoundary(child: pressed) : pressed,
     );
   }
 }

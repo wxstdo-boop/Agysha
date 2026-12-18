@@ -152,6 +152,29 @@ class JankProbe {
   static bool _flushing = false;
   static File? _file;
 
+  // Android delivers FrameTiming in batches, often after a gesture ended.
+  // Match a transition to its actual frame, not the route at delivery time.
+  static final _frameLabels = <int, String>{};
+  static String? _pendingFrame;
+
+  static void markFrame(String phase) {
+    if (!_started) return;
+    if (_pendingFrame == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final label = _pendingFrame;
+        _pendingFrame = null;
+        final id =
+            WidgetsBinding.instance.platformDispatcher.frameData.frameNumber;
+        if (label == null || id < 0) return;
+        _frameLabels[id] = label;
+        if (_frameLabels.length > 256) {
+          _frameLabels.remove(_frameLabels.keys.first);
+        }
+      });
+    }
+    _pendingFrame = phase;
+  }
+
   static String _label = 'app';
   static String _base = 'app';
 
@@ -237,6 +260,8 @@ class JankProbe {
     _buildWindow.clear();
     _rasterWindow.clear();
     _jankByLabel.clear();
+    _frameLabels.clear();
+    _pendingFrame = null;
     _worstLabel = '';
     _worstRaster = 0;
     _load = 0;
@@ -383,22 +408,23 @@ class JankProbe {
         _lateBuildWindow.removeAt(0);
         _lateRasterWindow.removeAt(0);
       }
+      final frameLabel = _frameLabels.remove(t.frameNumber) ?? _label;
       if (!lateBuild && !lateRaster) continue;
       _recent.add(
-        '$_label build=${build.toStringAsFixed(1)} '
+        '$frameLabel build=${build.toStringAsFixed(1)} '
         'raster=${raster.toStringAsFixed(1)}',
       );
       if (_recent.length > _recentMax) _recent.removeAt(0);
-      _jankByLabel[_label] = (_jankByLabel[_label] ?? 0) + 1;
+      _jankByLabel[frameLabel] = (_jankByLabel[frameLabel] ?? 0) + 1;
       if (raster > _worstRaster) {
         _worstRaster = raster;
-        _worstLabel = _label;
+        _worstLabel = frameLabel;
       }
       if (_writing && _written + _buffer.length < _maxLines) {
         final now = DateTime.now();
         _buffer.add(
           '${_two(now.hour)}:${_two(now.minute)}:${_two(now.second)} '
-          '$_label build=${build.toStringAsFixed(1)} '
+          '$frameLabel build=${build.toStringAsFixed(1)} '
           'raster=${raster.toStringAsFixed(1)} '
           'vsync=${overhead.toStringAsFixed(1)}',
         );

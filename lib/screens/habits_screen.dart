@@ -1122,7 +1122,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       },
       itemBuilder: (context, i) => KeyedSubtree(
         key: ValueKey('habit_${list[i].id}'),
-        child: RepaintBoundary(child: _buildHabitCard(context, theme, list, i)),
+        child: _buildHabitCard(context, theme, list, i),
       ),
     );
   }
@@ -1233,8 +1233,7 @@ class _HabitsScreenState extends State<HabitsScreen>
   ) {
     final habit = habits[index];
     final dragIndex = index;
-    // RepaintBoundary изолирует карточку: при скролле список двигается
-    // готовой текстурой, а не перерисовывает каждую карточку каждый кадр.
+    // SwipeToDelete already isolates this card from the rest of the list.
     final inner = SwipeToDelete(
       // Ключ теперь на внешнем StaggerIn (см. itemBuilder).
       // Ключ обязан быть уникальным в пределах всего поддерева,
