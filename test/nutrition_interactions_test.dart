@@ -138,7 +138,23 @@ void main() {
 
     expect(shown(), closeTo(2000, 1));
 
+    Slider slider() => tester.widget<Slider>(find.byType(Slider));
+    slider().onChanged!(4107);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(slider().value, inExclusiveRange(2000, 4107));
+    expect(shown(), closeTo(slider().value, .01));
+    slider().onChanged!(4308);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(slider().value, inExclusiveRange(2000, 4308));
+    slider().onChangeEnd!(4308);
+    await tester.pumpAndSettle();
+    expect(shown(), 4300);
+    expect(slider().value, 4300);
     await tester.tap(find.text('2500'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(slider().value, inExclusiveRange(2500, 4300));
     await tester.pumpAndSettle();
     expect(shown(), closeTo(2500, 1), reason: 'пресет ставит ровно 2500');
 

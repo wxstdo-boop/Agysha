@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/scheduler.dart';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../services/nutrition_service.dart';
+import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
 import 'rolling_counter.dart';
 
@@ -31,88 +35,70 @@ class _NormSheetState extends State<NormSheet>
     with SingleTickerProviderStateMixin {
   late double _draft = widget.service.norm.toDouble();
 
-  /// Идёт ли протяжка ползунка пальцем. Пока идёт — число докручивается
-  /// короткой волной (110 мс), иначе оно отстаёт от большого пальца на всю
-  /// длинную анимацию и читается как «залипшее». На отпускании/пресете/шаге
-  /// анимация снова длинная (340 мс) — значение красиво «доезжает».
-  bool _dragging = false;
-
   static const List<int> _presets = [1500, 2000, 2500, 3000];
-
-  /// Шаг ползунка и кнопок: одно деление = 50 ккал.
   static const int _step = 50;
 
-  /// Докрутка к делению после отпускания пальца: 240 мс — достаточно, чтобы
-  /// глаз поймал «доезд», и коротко, чтобы не ждать ответа листа.
-  late final AnimationController _snap = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 240),
-  )..addListener(_onSnapTick);
-  late final Animation<double> _snapCurve = CurvedAnimation(
-    parent: _snap,
-    curve: Curves.easeOutCubic,
-  );
-  double _snapFrom = 0;
-  double _snapTo = 0;
-
-  void _onSnapTick() {
-    if (!mounted) return;
-    setState(
-      () => _draft = _snapFrom + (_snapTo - _snapFrom) * _snapCurve.value,
-    );
-  }
-
-  @override
-  void dispose() {
-    _snap.dispose();
-    super.dispose();
-  }
+  // The target is authoritative, even if Save is tapped mid-animation.
+  // Only the thumb and digits listen to the per-frame visual value.
+  late final _shown = ValueNotifier<double>(_draft);
+  late final Ticker _ticker = createTicker(_tick);
+  Duration _last = Duration.zero;
+  double _velocity = 0;
+  bool _dragging = false;
 
   int get _rounded => _draft.round().clamp(kMinCalorieNorm, kMaxCalorieNorm);
 
-  void _set(double value) {
-    if (_snap.isAnimating) _snap.stop();
+  @override
+  void dispose() {
+    _ticker.dispose();
+    _shown.dispose();
+    super.dispose();
+  }
+
+  void _tick(Duration elapsed) {
+    final dt = (elapsed - _last).inMicroseconds / 1e6;
+    _last = elapsed;
+    if (dt <= 0) return;
+    // Exact critically damped response: retain velocity across pointer
+    // updates, including at 90/120 Hz, without restarting a tween.
+    final omega = _dragging ? 85.0 : 26.0;
+    final gap = _shown.value - _draft;
+    final b = _velocity + omega * gap;
+    final decay = math.exp(-omega * dt);
+    final remaining = (gap + b * dt) * decay;
+    _velocity = (_velocity - omega * b * dt) * decay;
+    if (remaining.abs() < .05 || gap * remaining <= 0) {
+      _finish();
+    } else {
+      _shown.value = _draft + remaining;
+    }
+  }
+
+  void _finish() {
+    _ticker.stop();
+    _velocity = 0;
+    _shown.value = _draft;
+  }
+
+  void _set(double value, {bool dragging = false}) {
     final next = value.clamp(
       kMinCalorieNorm.toDouble(),
       kMaxCalorieNorm.toDouble(),
     );
-    if (next == _draft) return;
-    setState(() {
-      _draft = next;
-      // Дискретное изменение (кнопка/пресет) — всегда длинная докрутка.
-      _dragging = false;
-    });
-  }
-
-  void _onSlider(double value) {
-    // Палец снова на ползунке — прежняя докрутка больше не нужна.
-    if (_snap.isAnimating) _snap.stop();
-    setState(() {
-      _draft = value.clamp(
-        kMinCalorieNorm.toDouble(),
-        kMaxCalorieNorm.toDouble(),
-      );
-      _dragging = true;
-    });
-  }
-
-  /// Докрутка к ближайшему делению 50 после отпускания пальца.
-  ///
-  /// Штатные `divisions` округляли значение на каждом движении (и доводили
-  /// кружок 75-мс анимацией), из-за чего ползунок «тянулся туго». Теперь
-  /// протяжка идёт 1:1, а красивое круглое число получается одной короткой
-  /// волной уже после пальца.
-  void _snapToStep() {
-    final target = ((_draft / _step).round() * _step)
-        .clamp(kMinCalorieNorm, kMaxCalorieNorm)
-        .toDouble();
-    if ((target - _draft).abs() < 0.5) {
-      if (_draft != target) setState(() => _draft = target);
-      return;
+    if (next == _draft && _dragging == dragging) return;
+    final wasDragging = _dragging;
+    _dragging = dragging;
+    _draft = next;
+    if (!dragging || !wasDragging) setState(() {});
+    // Don't coast in the old direction when the finger reverses.
+    if ((_draft - _shown.value) * _velocity < 0) _velocity = 0;
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _finish();
+    } else if (!_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
     }
-    _snapFrom = _draft;
-    _snapTo = target;
-    _snap.forward(from: 0);
   }
 
   void _stepBy(int delta) => _set((_draft + delta).roundToDouble());
@@ -205,19 +191,8 @@ class _NormSheetState extends State<NormSheet>
                     Expanded(
                       child: Column(
                         children: [
-                          TweenAnimationBuilder<double>(
-                            // `end` меняется вместе с ползунком: барабан
-                            // докручивается до нового значения, а не
-                            // переставляет цифры одним кадром. Пока палец
-                            // тянут ползунок — волна короткая (110 мс), иначе
-                            // число отстаёт от пальца; на отпускании и
-                            // дискретных шагах — длинная (340 мс), значение
-                            // красиво доезжает.
-                            tween: Tween<double>(begin: _draft, end: _draft),
-                            duration: Duration(
-                              milliseconds: _dragging ? 110 : 340,
-                            ),
-                            curve: Curves.easeOutCubic,
+                          ValueListenableBuilder<double>(
+                            valueListenable: _shown,
                             builder: (context, shown, _) => RollingCounter(
                               value: shown,
                               style: number,
@@ -269,25 +244,20 @@ class _NormSheetState extends State<NormSheet>
                     trackShape: const RoundedRectSliderTrackShape(),
                     showValueIndicator: ShowValueIndicator.never,
                   ),
-                  child: Slider(
-                    value: _draft,
-                    min: kMinCalorieNorm.toDouble(),
-                    max: kMaxCalorieNorm.toDouble(),
-                    // Деления убраны: со 190 делениями штатный Slider
-                    // округлял каждое движение и доводил кружок анимацией
-                    // 75 мс — ползунок «заедал» и отставал от пальца.
-                    // Теперь он идёт 1:1, а к делению 50 значение мягко
-                    // доезжает на отпускании ([_snapToStep]).
-                    label: '$_rounded',
-                    semanticFormatterCallback: (v) => '${v.round()} $kcal',
-                    onChanged: _onSlider,
-                    onChangeEnd: (_) {
-                      // Палец отпущен: значение доезжает до деления 50
-                      // одной волной, а цифры докручиваются длинной волной.
-                      setState(() => _dragging = false);
-                      Haptics.select();
-                      _snapToStep();
-                    },
+                  child: ValueListenableBuilder<double>(
+                    valueListenable: _shown,
+                    builder: (context, shown, _) => Slider(
+                      value: shown,
+                      min: kMinCalorieNorm.toDouble(),
+                      max: kMaxCalorieNorm.toDouble(),
+                      label: '${shown.round()}',
+                      semanticFormatterCallback: (v) => '${v.round()} $kcal',
+                      onChanged: (v) => _set(v, dragging: true),
+                      onChangeEnd: (v) {
+                        Haptics.select();
+                        _set((v / _step).round() * _step.toDouble());
+                      },
+                    ),
                   ),
                 ),
                 Padding(
@@ -323,7 +293,7 @@ class _NormSheetState extends State<NormSheet>
               for (final preset in _presets)
                 _PresetChip(
                   value: preset,
-                  selected: _rounded == preset,
+                  selected: !_dragging && _rounded == preset,
                   onTap: () {
                     Haptics.select();
                     _set(preset.toDouble());
