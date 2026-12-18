@@ -373,81 +373,47 @@ class _SplashScreenState extends State<SplashScreen>
                             // красное кольцо вокруг человечка. Осталась
                             // только сама кайма авы.
                             RepaintBoundary(
-                              // Обводка = КРОВАНОЕ КОЛЬЦО, а не волосяная
-                              // рамка с бликом: толстая градиентная кайма
-                              // (винная → алая → винная), чёткая кромка и
-                              // два ореола. Раньше поверх шли ещё тонкая
-                              // белая линия и двойная рамка — вместе с
-                              // брызгами это читалось как «дохуя чёрточек».
-                              // САМ ЛОГОТИП НЕ МЕНЯЛСЯ.
-                              child: Container(
-                                // Ава на сплэше чуть меньше: 104 → 92 → 90.
-                                // Крупная плита перетягивала внимание с
-                                // человечка и текста «powered by».
-                                width: 90,
-                                height: 90,
-                                // Кайма тоньше (3.2 → 2.6): кольцо читается
-                                // оправой, а не толстым ободом, но ровно
-                                // по толщине кромки — мат не наезжает на
-                                // неё ни на пиксель.
-                                padding: const EdgeInsets.all(2.6),
-                                decoration: BoxDecoration(
-                                  // «Скруглый» (squircle) — круглее квадрата, но
-                                  // НЕ круг: нижняя подпись на логотипе не
-                                  // обрезается кружком и остаётся читаемой.
-                                  borderRadius: BorderRadius.circular(_kRadius),
-                                  // Кольцо — КРОМКА (Border.all), а не
-                                  // залитый цветной бокс с тенью: кромка
-                                  // рисуется одной чистой линией, её не
-                                  // надо размывать, и на тёмном фоне она
-                                  // не даёт грязного ореола.
-                                  color: Colors.transparent,
-                                  // На тёмной теме кромка не бьёт по глазам:
-                                  // винная кайма там читалась как кричащий
-                                  // контур вокруг авы. Светлая остаётся
-                                  // полной — на ней кольцо и просили.
-                                  border: Border.all(
-                                    color: isDark
-                                        ? BrandColors.blood.withValues(
-                                            alpha: 0.52,
-                                          )
-                                        : BrandColors.blood,
-                                    width: isDark ? 2.2 : 2.6,
-                                  ),
-                                ),
+                              child: CustomPaint(
+                                key: const ValueKey('splash_glass_rim'),
+                                painter: const _GlassRim(_kRadius),
                                 child: Container(
-                                  padding: const EdgeInsets.all(3),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(
-                                      _kRadius - 4,
+                                  width: 90,
+                                  height: 90,
+                                  padding: const EdgeInsets.all(2.6),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(
+                                        _kRadius - 4,
+                                      ),
+                                      // Мат под логотипом тоже ровный: он
+                                      // отделяет картинку от стеклянной каймы и
+                                      // одинаков со всех сторон.
+                                      color: Colors.white.withValues(
+                                        alpha: isDark ? 0.10 : 0.92,
+                                      ),
                                     ),
-                                    // Мат под логотипом тоже ровный: он
-                                    // отделяет картинку от винной каймы и
-                                    // одинаков со всех сторон.
-                                    color: Colors.white.withValues(
-                                      alpha: isDark ? 0.10 : 0.92,
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(22),
+                                      child: preDecodedLogo != null
+                                          ? RawImage(
+                                              image: preDecodedLogo,
+                                              width: 74,
+                                              height: 74,
+                                              fit: BoxFit.contain,
+                                              filterQuality: FilterQuality.high,
+                                            )
+                                          : Image.asset(
+                                              'assets/agysha.png',
+                                              width: 74,
+                                              height: 74,
+                                              cacheWidth: 512,
+                                              cacheHeight: 512,
+                                              filterQuality: FilterQuality.high,
+                                              isAntiAlias: true,
+                                              fit: BoxFit.contain,
+                                            ),
                                     ),
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(22),
-                                    child: preDecodedLogo != null
-                                        ? RawImage(
-                                            image: preDecodedLogo,
-                                            width: 74,
-                                            height: 74,
-                                            fit: BoxFit.contain,
-                                            filterQuality: FilterQuality.high,
-                                          )
-                                        : Image.asset(
-                                            'assets/agysha.png',
-                                            width: 74,
-                                            height: 74,
-                                            cacheWidth: 512,
-                                            cacheHeight: 512,
-                                            filterQuality: FilterQuality.high,
-                                            isAntiAlias: true,
-                                            fit: BoxFit.contain,
-                                          ),
                                   ),
                                 ),
                               ),
@@ -869,4 +835,40 @@ class _LevitationPainter extends CustomPainter {
       oldDelegate.phase != phase ||
       oldDelegate.color != color ||
       oldDelegate.glow != glow;
+}
+
+/// A translucent edge only. The centre keeps the original logo colours.
+class _GlassRim extends CustomPainter {
+  const _GlassRim(this.radius);
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    const thickness = 2.6;
+    const frost = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        Color(0xEFFFFFFF),
+        Color(0x66E5F4FF),
+        Color(0x40EFF8FF),
+        Color(0xCFFFFFFF),
+      ],
+      stops: [0, .38, .64, 1],
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        bounds,
+        Radius.circular(radius),
+      ).deflate(thickness / 2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = thickness
+        ..shader = frost.createShader(bounds),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlassRim oldDelegate) => oldDelegate.radius != radius;
 }

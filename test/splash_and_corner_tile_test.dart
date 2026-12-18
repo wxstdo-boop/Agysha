@@ -15,8 +15,7 @@ void main() {
       isNot(contains('LogoHalo')),
       reason: 'ореол за авой просили убрать полностью',
     );
-    // Сама кайма авы остаётся — крованое кольцо по контуру просили сохранить.
-    expect(source, contains('BrandColors.blood'));
+    expect(source, contains('splash_glass_rim'));
   });
 
   test('кнопка уголка наклоняется в 3D и не делит кайму', () {
