@@ -12,6 +12,7 @@ import '../models/reality_check.dart';
 import '../models/task.dart';
 import 'ada_address.dart';
 import 'ada_call_channel.dart';
+import 'ada_check_in.dart';
 import 'ada_conversation_context.dart';
 import 'ada_emoji.dart';
 import 'ada_live_reply.dart';
@@ -454,7 +455,8 @@ class AiGuideService {
     if (!spokenReply) {
       return match.namedGroup('audio') == null
           ? null
-          : '$hello' 'Текст дошёл. В чате я не получаю звук с микрофона.';
+          : '$hello'
+                'Текст дошёл. В чате я не получаю звук с микрофона.';
     }
     return '$hello'
         'Да, мы в звонке. Последняя фраза распозналась, '
@@ -1862,7 +1864,14 @@ class AiGuideService {
     // 0.5 Реальный веб-поиск: если включён — «роем» интернет (Bing +
     // Wikipedia, без ключей) и подмешиваем найденные факты в запрос,
     // чтобы Ада отвечала по свежим данным, а не по своим знаниям.
-    var effectiveText = userText;
+    final social = !useWebSearch && !recallOnly && AdaCheckIn.matches(userText)
+        ? AdaCheckIn(
+            history.reversed
+                .where((m) => !m.isUser && !m.isCallSummary)
+                .map((m) => m.text),
+          )
+        : null;
+    var effectiveText = social?.prompt(userText) ?? userText;
     var webCtx = '';
     if (useWebSearch && !recallOnly) {
       try {
@@ -2030,6 +2039,8 @@ class AiGuideService {
           // Оставляем первый ответ — лучше английский, чем ничего.
         }
       }
+      // Never replace a call response that is already being spoken.
+      if (social != null && !spokenReply) return social.finish(answer);
       return answer;
     } on AdaLiveReplyCancelled {
       rethrow;
