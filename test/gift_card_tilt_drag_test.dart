@@ -54,7 +54,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     final compressed = tester.getRect(title);
     expect(tester.getSize(title), titleSize);
-    expect(compressed.width / rest.width, closeTo(0.953, 0.001));
+    expect(compressed.width / rest.width, closeTo(0.915, 0.008));
     expect(
       (compressed.center.dy - center.dy).abs(),
       lessThan((rest.center.dy - center.dy).abs()),
@@ -62,7 +62,8 @@ void main() {
     final shell = tester.widget<Transform>(
       find.byKey(const ValueKey('gift_tilt_transform')),
     );
-    expect(shell.transform.entry(0, 0), lessThan(0.96));
+    expect(tiltOf(tester).dx.abs(), greaterThan(.09));
+    expect(shell.transform.entry(0, 0), lessThan(0.93));
 
     // 10 px вправо: меньше порога прокрутки полосы (16 px), поэтому это
     // ещё наклон, а не листание.
@@ -76,8 +77,17 @@ void main() {
       reason: 'потяг в бок должен наклонять карточку даже из центра',
     );
 
-    await gesture.up();
+    await gesture.cancel();
+    await tester.pump();
+    var maxScale = 0.0;
+    for (var frame = 0; frame < 32; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final scale = tester.renderObject(title).getTransformTo(null).entry(0, 0);
+      if (scale > maxScale) maxScale = scale;
+    }
+    expect(maxScale, inExclusiveRange(1.001, 1.012));
     await tester.pumpAndSettle();
+    expect(tester.getRect(title), rest);
   });
 
   testWidgets('потяг дальше порога прокрутки всё равно наклоняет карточку', (

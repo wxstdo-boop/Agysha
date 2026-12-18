@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/physics.dart';
 
 import '../l10n/translations.dart';
 import '../models/profile_gift.dart';
@@ -73,11 +74,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _pressController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 150),
-      reverseDuration: const Duration(milliseconds: 440),
-    );
+    _pressController = AnimationController.unbounded(vsync: this);
     _tiltTicker = createTicker(_onTiltTick);
   }
 
@@ -183,7 +180,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
 
   /// Мгновенно поставить карточку ровно (без анимации возврата).
   void _flattenNow() {
-    _pressController.reset();
+    _pressController.value = 0;
     _tiltVelocity = Offset.zero;
     _downPos = null;
     _tiltTicker.stop();
@@ -194,11 +191,30 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     _tiltNotifier.value = Offset.zero;
   }
 
+  // A soft landing on press and one small rebound on release. Preserve
+  // velocity when another finger press catches the card mid-return.
+  void _springPress(bool down) {
+    final spring = SpringDescription.withDampingRatio(
+      mass: 1,
+      stiffness: down ? 640 : 310,
+      ratio: down ? 0.87 : 0.67,
+    );
+    _pressController.animateWith(
+      SpringSimulation(
+        spring,
+        _pressController.value,
+        down ? 1 : 0,
+        _pressController.velocity,
+        snapToEnd: true,
+      ),
+    );
+  }
+
   void _onPointerDown(PointerDownEvent event) {
     if (widget.tiltEnabled &&
         !MotionPrefs.shouldReduceMotion &&
         !MediaQuery.disableAnimationsOf(context)) {
-      _pressController.forward();
+      _springPress(true);
     }
     _downPos = event.localPosition;
     _updateTiltFromPos(event.localPosition);
@@ -212,7 +228,9 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   }
 
   void _onPointerUp() {
-    _pressController.reverse();
+    if (_pressController.value != 0 || _pressController.isAnimating) {
+      _springPress(false);
+    }
     _downPos = null;
     _targetTilt = Offset.zero;
     if (_tilt != Offset.zero || _tiltVelocity != Offset.zero) _followTilt();
@@ -261,11 +279,14 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
       builder: (context, child) {
         final transform = Matrix4.identity();
         if (!reduceMotion) {
-          final press = Curves.easeInOutSine.transform(_pressController.value);
-          final depth = 1 - .047 * press;
+          final press = _pressController.value;
+          final depth = 1 - .085 * press;
           final tilt = _tilt / math.max(1.0, _tilt.distance);
-          applySurfaceTilt(transform, -tilt.dy * 0.20, tilt.dx * 0.24);
-          applyPressStretch(transform, tilt, 0.032 * press);
+          // Pressing the centre dips the top edge. A drag smoothly replaces
+          // this dip with the tilt and stretch towards the contact point.
+          final dip = .12 * press * (1 - tilt.distance);
+          applyLabelSafeTilt(transform, -tilt.dy * .26 - dip, tilt.dx * .29);
+          applyPressStretch(transform, tilt, .075 * press);
           transform.scaleByDouble(depth, depth, 1, 1);
         }
         return Transform(
@@ -1952,7 +1973,9 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
                     : (page - index).clamp(-1.0, 1.0);
                 final transform = Matrix4.identity();
                 if (t != 0) {
-                  applySurfaceTilt(transform, 0, t * 0.60);
+                  final flex = math.sin(math.pi * t.abs());
+                  applySurfaceTilt(transform, -.10 * flex, t * .60);
+                  applyPressStretch(transform, Offset(t.sign, 0), .055 * flex);
                   // Keep the tilted corners inside the page without adding
                   // vertical space when the carousel is settled.
                   final projectedHeight =
