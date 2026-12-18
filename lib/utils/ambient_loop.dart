@@ -1,5 +1,7 @@
 import 'package:flutter/scheduler.dart';
 
+import 'perf_prefs.dart';
+
 /// Сколько раз декоративные циклы проснулись за всё время работы.
 ///
 /// Нужен тестам и разбору «жива ли ещё анимация»: между тиками тикер спит,
@@ -113,7 +115,14 @@ class _DecorClock {
       _stop();
       return;
     }
-    if (elapsed - _lastWake < _decorStep) return;
+    // Decorative layers yield to page gestures, never the gesture itself.
+    final elapsedSinceMotion =
+        SchedulerBinding.instance.currentSystemFrameTimeStamp - _lastMotion;
+    final paging =
+        !elapsedSinceMotion.isNegative &&
+        elapsedSinceMotion.inMilliseconds < 90;
+    final step = paging ? _decorStep * (PerfPrefs.active ? 3 : 2) : _decorStep;
+    if (elapsed - _lastWake < step) return;
     _lastWake = elapsed;
     for (final t in List<_SleepyTicker>.of(_sleepers)) {
       if (t.muted) t.muted = false;
@@ -173,17 +182,19 @@ class _SleepyTicker extends Ticker {
 Ticker _throttledTicker(
   TickerProvider inner,
   TickerCallback onTick, {
-  int skip = 1,
+  int minMicros = 0,
 }) {
   late final _SleepyTicker ticker;
-  int seen = 0;
+  int? last;
   ticker = _SleepyTicker((Duration elapsed) {
-    // [skip] > 1 — циклу нужна частота ниже шага часов: часть пробуждений
-    // проходит вхолостую (без кадра содержимого), шаг при этом остаётся ровным.
-    if (skip > 1 && seen++ % skip != 0) {
+    final now = elapsed.inMicroseconds;
+    // The shared clock may already have skipped frames. Count elapsed
+    // time instead of dividing the reduced frequency a second time.
+    if (last != null && now > last! && now - last! < minMicros) {
       ticker.sleep();
       return;
     }
+    last = now;
     onTick(elapsed);
     debugThrottledTicks++;
     ticker.sleep();
@@ -254,11 +265,20 @@ class FpsCapVsync implements TickerProvider {
       'FpsCapVsync нельзя оборачивать другим фильтром кадров.',
     );
     final safeFps = fps.clamp(1, 240).toDouble();
-    // Во сколько шагов часов укладывается один тик этого fps. 60 fps на
-    // 120-герцовом экране — каждый шаг; 30 fps — каждый второй.
-    final skip = (15600 / (1000000 / safeFps)).round().clamp(1, 64);
-    return _throttledTicker(_inner, onTick, skip: skip);
+    // Allow vsync jitter (e.g. two 16 ms ticks for 30 Hz).
+    return _throttledTicker(
+      _inner,
+      onTick,
+      minMicros: (936000 / safeFps).round(),
+    );
   }
+}
+
+Duration _lastMotion = const Duration(seconds: -1);
+
+/// A short renewable window also expires after cancelled page gestures.
+void markPageMotion() {
+  _lastMotion = SchedulerBinding.instance.currentSystemFrameTimeStamp;
 }
 
 /// Касание экрана — сигнал декора, что он снова нужен.

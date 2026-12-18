@@ -7,9 +7,56 @@ import '../utils/spring_math.dart';
 const sectionStiffness = 210.0;
 const sectionTolerance = Tolerance(distance: .055, velocity: 1);
 
-/// The home pages fill the viewport. Keep Flutter's directional page choice
-/// but limit release speed to what a critical spring can absorb without
-/// passing the target and coming back. Preserve native bounce at the edges.
+/// A finite landing for both swipes and the section rail. In normalized
+/// time the velocity is (1-u)^2 * (s + 4*(3-s)*u). For 0 <= s <= 3
+/// it never reverses, and velocity and acceleration both reach zero.
+class _SectionLanding extends Simulation {
+  _SectionLanding(this.start, this.end, double velocity, double pages) {
+    final distance = pages.abs();
+    duration =
+        .19 +
+        .27 * math.sqrt(math.min(distance, 1.0)) +
+        .06 * (distance - 1).clamp(0.0, 3.0);
+    if (start == end) {
+      duration = 0;
+      slope = 0;
+      return;
+    }
+    final speed = velocity / (end - start);
+    // Shorten fast flings before limiting their initial speed. Allow a
+    // short reversal when the user changes destination mid-flight.
+    if (speed > 0) duration = math.min(duration, math.max(.14, 3 / speed));
+    slope = (speed * duration).clamp(-1.0, 3.0);
+  }
+
+  final double start, end;
+  late final double slope;
+  late double duration;
+
+  @override
+  double x(double time) {
+    if (isDone(time)) return end;
+    final u = time / duration;
+    final r = 1 - u;
+    return end - (end - start) * r * r * r * (1 + (3 - slope) * u);
+  }
+
+  @override
+  double dx(double time) {
+    if (isDone(time)) return 0;
+    final u = time / duration;
+    return (end - start) /
+        duration *
+        (1 - u) *
+        (1 - u) *
+        (slope + 4 * (3 - slope) * u);
+  }
+
+  @override
+  bool isDone(double time) => time >= duration;
+}
+
+/// Preserve Flutter's directional page choice and native edge bounce.
 class SectionPagePhysics extends BouncingScrollPhysics {
   const SectionPagePhysics({super.parent});
 
@@ -39,14 +86,7 @@ class SectionPagePhysics extends BouncingScrollPhysics {
     );
     final gap = target - position.pixels;
     if (gap.abs() < .000001) return null;
-    final limit = gap.abs() * math.sqrt(sectionStiffness);
-    return ScrollSpringSimulation(
-      SpringDescription.withDampingRatio(mass: 1, stiffness: sectionStiffness),
-      position.pixels,
-      target,
-      velocity.clamp(-limit, limit),
-      tolerance: sectionTolerance,
-    );
+    return _SectionLanding(position.pixels, target, velocity, gap / width);
   }
 }
 
@@ -100,14 +140,18 @@ class PageSpring {
   static const double _settleVel = 0.03;
 
   _SpringScroll? _scroll;
+  _SectionLanding? _landing;
+  double _landingTime = 0;
   bool _tracking = false;
   bool get isRunning => _ticker.isActive || _scroll != null;
 
   void to(double page, {double? maxPage, bool tracking = false}) {
     if (!controller.hasClients) return;
     if (maxPage != null) _max = maxPage;
-    _target = page.clamp(0.0, _max);
-    if (_tracking && !tracking) {
+    final next = page.clamp(0.0, _max);
+    if (!tracking && _landing != null && next == _target) return;
+    _target = next;
+    if (_tracking && !tracking && pixelTolerance == null) {
       // Preserve the release velocity without overshooting a nearby tab.
       final limit = (_target - _pos).abs() * math.sqrt(_stiffness);
       _vel = _vel.clamp(-limit, limit);
@@ -120,10 +164,15 @@ class PageSpring {
       _last = Duration.zero;
       _ticker.start();
     }
+    _landingTime = 0;
+    _landing = !tracking && pixelTolerance != null
+        ? _SectionLanding(_pos, _target, _vel, _target - _pos)
+        : null;
   }
 
   void _detach() {
     _scroll = null;
+    _landing = null;
     if (_ticker.isActive) _ticker.stop();
     _vel = 0;
   }
@@ -153,9 +202,12 @@ class PageSpring {
     // отрезок ограничен 1 с, чтобы после долгой паузы не проскочить цель.
     final dt = ((elapsed - _last).inMicroseconds / 1e6).clamp(0.0, 1.0);
     _last = elapsed;
-    if (_tracking || _damping == 2 * math.sqrt(_stiffness)) {
-      // Short tracking time constant under the finger. Use the same
-      // continuous solution as swipe physics once the target is committed.
+    final landing = _landing;
+    if (landing != null) {
+      _landingTime += dt;
+      _pos = landing.x(_landingTime);
+      _vel = landing.dx(_landingTime);
+    } else if (_tracking || _damping == 2 * math.sqrt(_stiffness)) {
       final step = criticallyDampedStep(
         value: _pos,
         velocity: _vel,
@@ -186,7 +238,9 @@ class PageSpring {
     final pos = controller.position;
     final extent = pos.viewportDimension * controller.viewportFraction;
     final tolerance = pixelTolerance;
-    final arrived = tolerance != null
+    final arrived = landing != null
+        ? landing.isDone(_landingTime)
+        : tolerance != null
         ? (_target - _pos).abs() * extent < tolerance.distance &&
               _vel.abs() * extent < tolerance.velocity
         : (_target - _pos).abs() < _settlePos && _vel.abs() < _settleVel;

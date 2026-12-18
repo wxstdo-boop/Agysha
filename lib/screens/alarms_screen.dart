@@ -763,7 +763,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
               child: Card(
                 key: ValueKey('card_${alarm.id}'),
                 elevation: 0,
-                clipBehavior: Clip.antiAlias,
+                clipBehavior: Clip.none, // PressTintBehind already matches the rounded card.
                 shape: RoundedRectangleBorder(
                   side: BorderSide(
                     color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),

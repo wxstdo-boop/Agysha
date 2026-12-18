@@ -214,7 +214,7 @@ void main() {
     var last = ctrl.offset;
     expect(last, inExclusiveRange(260, 410));
     var lastStep = 0.0;
-    for (var frame = 0; frame < 110; frame++) {
+    for (var frame = 0; frame < 60; frame++) {
       await tester.pump(const Duration(milliseconds: 8));
       final x = ctrl.offset;
       expect(x, inInclusiveRange(last, 411.00001));

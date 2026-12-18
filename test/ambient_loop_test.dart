@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:agysha/utils/ambient_loop.dart';
 import 'package:agysha/utils/motion_prefs.dart';
+import 'package:agysha/utils/perf_prefs.dart';
 
 /// Виджет с вечной декоративной петлёй — как настоящие «пульсы» и «дыхание»
 /// в приложении.
@@ -52,6 +53,35 @@ class _Vsync extends TickerProvider {
 }
 
 void main() {
+  testWidgets(
+    'декор ограничен 30 Гц, при перелистывании с оптимизацией 20 Гц',
+    (tester) async {
+      final initial = PerfPrefs.active;
+      addTearDown(() => PerfPrefs.enabled.value = initial);
+      PerfPrefs.enabled.value = false;
+      var ticks = 0;
+      final ticker = FpsCapVsync(
+        const _Vsync(),
+        fps: 30,
+      ).createTicker((_) => ticks++);
+      addTearDown(ticker.dispose);
+      ticker.start();
+      Future<int> sample({bool paging = false}) async {
+        ticks = 0;
+        for (var i = 0; i < 60; i++) {
+          if (paging) markPageMotion();
+          await tester.pump(const Duration(microseconds: 16667));
+        }
+        return ticks;
+      }
+
+      expect(await sample(), inInclusiveRange(28, 31));
+      PerfPrefs.enabled.value = true;
+      expect(await sample(paging: true), inInclusiveRange(18, 21));
+      expect(await sample(), inInclusiveRange(27, 31));
+    },
+  );
+
   testWidgets('декор тикает на границе кадров экрана, а не по таймеру', (
     tester,
   ) async {

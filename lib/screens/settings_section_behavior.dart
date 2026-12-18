@@ -1,6 +1,6 @@
 part of 'settings_screen.dart';
 
-/// Поведение: автосохранение, экспериментальное, вибрация, звуки, «убрать анимации».
+/// Поведение: автосохранение, экспериментальное, вибрация, звуки, уведомления.
 extension _SettingsSectionBehavior on _SettingsScreenState {
   /// Включение/выключение автосохранения. При включении сразу пишем все
   /// данные и подтверждаем это плашкой: раньше флаг включался, а первый тик
@@ -250,52 +250,6 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                       onTap: () => _setSounds(!_sounds),
                     ),
                   ],
-                ),
-              ),
-            ),
-            const Divider(height: 1),
-            // «Оптимизация»: анимации остаются как есть, но приложение
-            // тратит меньше кадрового бюджета — декоративные петли тикают
-            // реже, карточки не наклоняются в 3D, кеш картинок меньше
-            // (см. PerfPrefs). Системное «убрать анимации» действует
-            // независимо и по-прежнему сильнее.
-            PressScale(
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                leading: Icon(
-                  Icons.speed_rounded,
-                  color: theme.colorScheme.primary,
-                ),
-                title: Text(Translations.t('reduceMotion', context)),
-                subtitle: Text(
-                  Translations.t('reduceMotionDesc', context),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                onTap: () async {
-                  final v = !_optimize;
-                  await _setOptimize(v);
-                },
-                // Долгое нажатие — панель «Плавность»: цифры кадров с этого
-                // телефона и копирование сводки. Обычный тап остаётся
-                // тумблером, ничего не ломается.
-                onLongPress: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      settings: const RouteSettings(name: 'PerfPanelScreen'),
-                      builder: (_) => const PerfPanelScreen(),
-                    ),
-                  );
-                },
-                trailing: VolumetricSwitch(
-                  value: _optimize,
-                  onChanged: _setOptimize,
-                  activeColor: theme.colorScheme.primary,
-                  semanticLabel: Translations.t('reduceMotion', context),
                 ),
               ),
             ),

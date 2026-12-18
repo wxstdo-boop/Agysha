@@ -1259,7 +1259,7 @@ class _HabitsScreenState extends State<HabitsScreen>
         child: Card(
           key: ValueKey('card_${habit.id}'),
           elevation: 0,
-          clipBehavior: Clip.antiAlias,
+          clipBehavior: Clip.none, // PressTintBehind already matches the rounded card.
           shape: RoundedRectangleBorder(
             side: BorderSide(
               color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),

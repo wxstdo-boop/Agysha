@@ -155,13 +155,9 @@ void main() {
       }
       final optimized = _ticks;
 
-      // Цикл идёт по общим часам декора (шаг 15.6 мс), поэтому на сетке
-      // `pump` по 16 мс выходит ~1 тик на кадр — ровно и без пропусков.
-      expect(
-        normal,
-        greaterThanOrEqualTo(25),
-        reason: 'обычный режим тикает ровным шагом ~60 fps',
-      );
+      // MotionPrefs.ambient requests 30 Hz. It used to receive every
+      // 60 Hz frame because the divider was inverted.
+      expect(normal, inInclusiveRange(14, 16));
       // Регресс прошлого раунда: в оптимизации цикл резался до 5 кадров, и
       // полноэкранные слои шли ступеньками — это читалось как лаги всей прилки.
       // Цикл идёт по таймеру, а `pump` шагает по сетке 16 мс: один и тот же
@@ -196,20 +192,9 @@ void main() {
 
     expect(find.text('Убрать анимации'), findsNothing);
 
-    final list = find.byType(ListView).first;
     final target = find.text('Оптимизация');
-    for (var i = 0; i < 20 && target.evaluate().isEmpty; i++) {
-      final rect = tester.getRect(list);
-      await tester.dragFrom(
-        Offset(rect.left + 12, rect.center.dy),
-        const Offset(0, -300),
-      );
-      await tester.pump(const Duration(milliseconds: 260));
-    }
-    expect(target, findsOneWidget);
-    await tester.ensureVisible(target);
-    await tester.pump(const Duration(milliseconds: 200));
-
+    expect(target.hitTestable(), findsOneWidget);
+    expect(find.byTooltip('Плавность').hitTestable(), findsOneWidget);
     await tester.tap(target);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));

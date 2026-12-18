@@ -143,7 +143,7 @@ void main() {
       reason: 'капсула следует за страницей',
     );
 
-    await pumpFrames(tester, 90);
+    await pumpFrames(tester, 35);
     expect(
       (pageView().controller!.page! - last).abs(),
       lessThan(0.02),
@@ -163,7 +163,7 @@ void main() {
     await tester.tapAt(tester.getCenter(pillLabel(labels[0])));
     await pumpFrames(tester, 6);
     expect(pageView().controller!.page!, lessThan(last - 0.02));
-    await pumpFrames(tester, 90);
+    await pumpFrames(tester, 35);
     expect(pageView().controller!.page!.abs(), lessThan(0.02));
     expect(sectionCurrentIndex.value, 0);
   });

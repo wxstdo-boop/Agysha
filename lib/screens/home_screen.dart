@@ -32,6 +32,7 @@ import '../utils/android_settings.dart';
 import '../services/prefs.dart';
 import '../utils/page_transitions.dart';
 import '../utils/jank_probe.dart';
+import '../utils/ambient_loop.dart' show markPageMotion;
 import '../utils/motion_prefs.dart';
 import '../widgets/animated_blur_title.dart';
 import '../widgets/smooth_tooltip.dart' show SmoothTooltip;
@@ -529,6 +530,7 @@ class _HomeScreenState extends State<HomeScreen>
       sectionPillSnapTarget.value = null;
     }
     if (_railPage.value != page) {
+      markPageMotion();
       _railPage.value = page;
     }
     // Высота/белая подложка интерполируется по дробной странице ВСЕГДА

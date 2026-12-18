@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../main.dart' show preDecodedLogo;
@@ -342,29 +343,6 @@ class _SplashScreenState extends State<SplashScreen>
                     Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Логотип крупным планом, без «коробки» и без обрезки
-                        // (contain) — текст внутри картинки читается чётко.
-                        // Вокруг — красивая полупрозрачная обводка в цвет
-                        // ВЫБРАННОЙ темы (primary из ColorScheme): rose → розовая,
-                        // peach → персиковая, grok → её акцент и т.д. Смотрится
-                        // дорого и на светлом, и на тёмном фоне.
-                        // Заранее прогреваем кэш, чтобы логотип не «мигал»
-                        // и не появлялся не сразу на слабых телефонах вроде
-                        // Redmi Note 12 — первый кадр сразу рисуется с ним.
-                        // Логотип крупным планом, с прогретым кэшем
-                        // из initState сразу выезжает на первый кадр.
-                        // RepaintBoundary кэширует отрисованную аватарку
-                        // текстурой: во время slide/fade-анимации (1800мс)
-                        // движется готовый растр, а не перефильтровывается
-                        // большая картинка каждый кадр — на слабых
-                        // телефонах аватарка не «дёргается».
-                        // Блик лежит ОТДЕЛЬНЫМ слоем над всей карточкой, а
-                        // не внутри картинки: полоса должна проходить и по
-                        // цветному кольцу-обводке, и по самому логотипу —
-                        // только тогда она читается как отражение на стекле.
-                        // Обрезка — своим ClipRRect с тем же радиусом,
-                        // поэтому тень карточки (она рисуется ЗА её
-                        // габаритом) не подрезается.
                         Stack(
                           children: [
                             // Ореола вокруг авы нет вообще: ни тени, ни
@@ -376,6 +354,7 @@ class _SplashScreenState extends State<SplashScreen>
                               child: CustomPaint(
                                 key: const ValueKey('splash_glass_rim'),
                                 painter: const _GlassRim(_kRadius),
+                                foregroundPainter: const _MatteFrost(_kRadius),
                                 child: Container(
                                   width: 90,
                                   height: 90,
@@ -871,4 +850,46 @@ class _GlassRim extends CustomPainter {
 
   @override
   bool shouldRepaint(_GlassRim oldDelegate) => oldDelegate.radius != radius;
+}
+
+/// Two scales of fixed grain. The whole badge moves as one cached surface.
+class _MatteFrost extends CustomPainter {
+  const _MatteFrost(this.radius);
+  final double radius;
+
+  static final _grain = _makeGrain();
+  static List<List<Offset>> _makeGrain() {
+    final random = math.Random(551);
+    Offset point() =>
+        Offset(random.nextDouble() * 90, random.nextDouble() * 90);
+    return [
+      for (final count in [620, 4200, 4900])
+        List.generate(count, (_) => point(), growable: false),
+    ];
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRRect(
+      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+    );
+    canvas.scale(size.width / 90, size.height / 90);
+    final paint = Paint()..strokeCap = StrokeCap.round;
+    canvas.drawColor(const Color(0x0CFFFFFF), BlendMode.srcOver);
+    void dust(int layer, double width, int color) {
+      paint
+        ..strokeWidth = width
+        ..color = Color(color);
+      canvas.drawPoints(ui.PointMode.points, _grain[layer], paint);
+    }
+
+    dust(0, 2.1, 0x0B536273);
+    dust(1, .49, 0x1B515D6A);
+    dust(2, .42, 0x23FFFFFF);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MatteFrost oldDelegate) => oldDelegate.radius != radius;
 }

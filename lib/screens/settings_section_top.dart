@@ -2,6 +2,15 @@ part of 'settings_screen.dart';
 
 /// Верх настроек: переключатель проверок реальности, предупреждение о разрешениях.
 extension _SettingsSectionTop on _SettingsScreenState {
+  void _openPerformance(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'PerfPanelScreen'),
+        builder: (_) => const PerfPanelScreen(),
+      ),
+    );
+  }
+
   /// Раздел списка настроек. Живёт отдельно, чтобы build оставался читаемым.
   List<Widget> _settingsTopSection(
     BuildContext context,
@@ -11,6 +20,46 @@ extension _SettingsSectionTop on _SettingsScreenState {
     // === Beautiful whole-section toggle for Reality Checks, top of Settings.
     // Adds or removes the 'РП' tab in Home, schedule, and notifications.
     const _RealityCheckToggleCard(),
+    const SizedBox(height: 8),
+    Card(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: PressScale(
+        child: ListTile(
+          contentPadding: const EdgeInsets.only(
+            left: 4,
+            right: 16,
+            top: 4,
+            bottom: 4,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          leading: IconButton(
+            tooltip: 'Плавность',
+            onPressed: () => _openPerformance(context),
+            icon: Icon(Icons.speed_rounded, color: theme.colorScheme.primary),
+          ),
+          title: Text(Translations.t('reduceMotion', context)),
+          subtitle: Text(
+            Translations.t('reduceMotionDesc', context),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          onTap: () async {
+            final v = !_optimize;
+            await _setOptimize(v);
+          },
+          onLongPress: () => _openPerformance(context),
+          trailing: VolumetricSwitch(
+            value: _optimize,
+            onChanged: _setOptimize,
+            activeColor: theme.colorScheme.primary,
+            semanticLabel: Translations.t('reduceMotion', context),
+          ),
+        ),
+      ),
+    ),
     const SizedBox(height: 8),
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
