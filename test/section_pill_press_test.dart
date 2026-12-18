@@ -10,7 +10,6 @@ import 'package:agysha/services/reality_check_service.dart';
 import 'package:agysha/services/sounds.dart';
 import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/section_pill.dart';
-import 'package:agysha/widgets/press_scale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,24 +89,9 @@ void main() {
         .first,
   );
 
-  double tintAlpha(WidgetTester tester) {
-    final cells = find.descendant(
-      of: find.byType(SectionPill),
-      matching: find.byType(PressScale),
-    );
-    final boxes = find.descendant(
-      of: cells,
-      matching: find.byType(DecoratedBox),
-    );
-    var best = 0.0;
-    for (final box in tester.widgetList<DecoratedBox>(boxes)) {
-      final decoration = box.decoration;
-      if (decoration is! BoxDecoration) continue;
-      final opacity = decoration.color?.a ?? 0;
-      if (opacity > best) best = opacity;
-    }
-    return best;
-  }
+  final selection = find.byKey(const ValueKey('section_selection'));
+  double scaleOf(WidgetTester tester, Finder target) =>
+      tester.renderObject(target).getTransformTo(null).entry(0, 0);
 
   Future<void> tapCell(WidgetTester tester, String label) async {
     final gesture = await tester.startGesture(cellCenter(tester, label));
@@ -148,10 +132,10 @@ void main() {
     for (var i = 0; i < 120; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
+    expect(scaleOf(tester, selection), closeTo(1, .001));
     expect(
-      tintAlpha(tester),
-      lessThan(0.005),
-      reason: 'подложка отдачи гаснет вместе с отпусканием, а не висит',
+      tester.getCenter(selection).dx,
+      closeTo(cellCenter(tester, 'Привычки').dx, 1),
     );
   });
 
@@ -168,7 +152,7 @@ void main() {
     for (var i = 0; i < 120; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
-    expect(tintAlpha(tester), lessThan(0.005));
+    expect(scaleOf(tester, selection), closeTo(1, .001));
   });
 
   testWidgets('тап по разделу даёт ровно один клик при включённых звуках', (

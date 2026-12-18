@@ -853,56 +853,37 @@ class _HomeScreenState extends State<HomeScreen>
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
 
+    final toolbarSurface = BoxDecoration(
+      borderRadius: BorderRadius.circular(22),
+      color: cs.surfaceContainerHigh.withValues(alpha: dark ? .65 : .60),
+      border: Border.all(
+        color: cs.onSurface.withValues(alpha: .065),
+        width: .8,
+      ),
+    );
+
     Widget buildAppBarButton({
       required IconData icon,
       required String tooltip,
       required VoidCallback onTap,
     }) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
-        child: SmoothTooltip(
-          message: tooltip,
-          preferredAbove: false,
-          child: PressScale(
-            pressedScale: 0.95,
-            enableTilt: true,
-            duration: const Duration(milliseconds: 140),
-            releaseDuration: const Duration(milliseconds: 220),
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: cs.surfaceContainerHigh.withValues(
-                  alpha: dark ? 0.32 : 0.42,
-                ),
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(
-                    alpha: dark ? 0.22 : 0.30,
-                  ),
-                  width: 1.0,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.14 : 0.04),
-                    blurRadius: 4,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  splashColor: cs.primary.withValues(alpha: 0.22),
-                  highlightColor: cs.primary.withValues(alpha: 0.16),
-                  onTap: onTap,
-                  child: Center(
-                    child: Icon(icon, size: 20, color: cs.onSurfaceVariant),
-                  ),
-                ),
+      return SmoothTooltip(
+        message: tooltip,
+        preferredAbove: false,
+        child: PressScale(
+          pressedScale: .90,
+          curve: Curves.easeInOutSine,
+          duration: const Duration(milliseconds: 175),
+          releaseDuration: const Duration(milliseconds: 300),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+              child: SizedBox.square(
+                dimension: 48,
+                child: Icon(icon, size: 20, color: cs.onSurfaceVariant),
               ),
             ),
           ),
@@ -927,37 +908,67 @@ class _HomeScreenState extends State<HomeScreen>
         // перекошенным, поэтому раскладка снова односторонняя: акцент у
         // левого края, действия — у правого.
         titleSpacing: 4,
-        leading: buildAppBarButton(
-          icon: Icons.refresh_outlined,
-          tooltip: Translations.refreshOf(context),
-          onTap: () => AgyshaApp.of(context).refreshApp(),
+        leading: Stack(
+          alignment: Alignment.center,
+          children: [
+            SizedBox.square(
+              dimension: 40,
+              child: DecoratedBox(decoration: toolbarSurface),
+            ),
+            buildAppBarButton(
+              icon: Icons.refresh_outlined,
+              tooltip: Translations.refreshOf(context),
+              onTap: () => AgyshaApp.of(context).refreshApp(),
+            ),
+          ],
         ),
         // Тап по кружку онлайна под «K» открывает профиль.
         title: AnimatedBlurTitle(onOnlineTap: _openProfile),
         centerTitle: false,
         actions: [
-          buildAppBarButton(
-            icon: Icons.bar_chart_outlined,
-            tooltip: Translations.t('statistics', context, 'Статистика'),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => const RealityCheckStatsScreen(),
+          Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox(
+                width: 144,
+                height: 40,
+                child: DecoratedBox(decoration: toolbarSurface),
               ),
-            ),
-          ),
-          buildAppBarButton(
-            icon: Icons.restaurant_outlined,
-            tooltip: Translations.t('nutrition', context, 'Питание'),
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => const NutritionScreen())),
-          ),
-          buildAppBarButton(
-            icon: Icons.settings_outlined,
-            tooltip: Translations.t('settings', context, 'Настройки'),
-            onTap: () => Navigator.of(
-              context,
-            ).push(slideSideRoute(const SettingsScreen())),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  buildAppBarButton(
+                    icon: Icons.bar_chart_outlined,
+                    tooltip: Translations.t(
+                      'statistics',
+                      context,
+                      'Статистика',
+                    ),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const RealityCheckStatsScreen(),
+                      ),
+                    ),
+                  ),
+                  buildAppBarButton(
+                    icon: Icons.restaurant_outlined,
+                    tooltip: Translations.t('nutrition', context, 'Питание'),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const NutritionScreen(),
+                      ),
+                    ),
+                  ),
+                  buildAppBarButton(
+                    icon: Icons.settings_outlined,
+                    tooltip: Translations.t('settings', context, 'Настройки'),
+                    onTap: () => Navigator.of(
+                      context,
+                    ).push(slideSideRoute(const SettingsScreen())),
+                  ),
+                ],
+              ),
+            ],
           ),
           const SizedBox(width: 8),
         ],
@@ -1096,12 +1107,18 @@ class _HomeScreenState extends State<HomeScreen>
           Positioned(
             left: 0,
             right: MediaQuery.paddingOf(context).right + 88,
-            bottom: MediaQuery.paddingOf(context).bottom + 12,
+            bottom: MediaQuery.paddingOf(context).bottom + 16,
             child: Align(
               alignment: Alignment.centerLeft,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
+              child: ValueListenableBuilder<int>(
+                valueListenable: sectionCount,
                 child: const SectionPillHost(),
+                builder: (_, count, panel) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeInOutCubic,
+                  width: count > 3 ? 316 : 284,
+                  child: panel,
+                ),
               ),
             ),
           ),

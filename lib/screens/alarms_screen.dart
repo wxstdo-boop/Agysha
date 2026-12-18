@@ -762,8 +762,13 @@ class _AlarmsScreenState extends State<AlarmsScreen>
               onTap: () => _editAlarm(alarm),
               child: Card(
                 key: ValueKey('card_${alarm.id}'),
+                elevation: 0,
                 clipBehavior: Clip.antiAlias,
                 shape: RoundedRectangleBorder(
+                  side: BorderSide(
+                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+                    width: .8,
+                  ),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 // Небольшой зазор между будильниками (как у привычек):
@@ -1206,8 +1211,13 @@ class _AlarmsScreenState extends State<AlarmsScreen>
         releaseDuration: const Duration(milliseconds: 320),
         child: Card(
           key: ValueKey('card_${timer.id}'),
+          elevation: 0,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+              width: .8,
+            ),
             borderRadius: BorderRadius.circular(16),
           ),
           // Только вертикальный отступ 4: по бокам карточку ставит в сетку

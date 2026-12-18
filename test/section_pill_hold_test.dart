@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/section_pill.dart';
-import 'package:agysha/widgets/press_scale.dart';
 
 /// Выделение раздела остаётся на панели, а дополнительная отдача
 /// под пальцем плавно гаснет при отпускании и отмене.
@@ -20,7 +19,7 @@ void main() {
         child: const MaterialApp(
           home: Scaffold(
             body: Center(
-              child: SizedBox(width: 304, height: 54, child: SectionPill()),
+              child: SizedBox(width: 304, height: 56, child: SectionPill()),
             ),
           ),
         ),
@@ -29,24 +28,9 @@ void main() {
     await tester.pump();
   }
 
-  double tintAlpha(WidgetTester tester) {
-    final cells = find.descendant(
-      of: find.byType(SectionPill),
-      matching: find.byType(PressScale),
-    );
-    final boxes = find.descendant(
-      of: cells,
-      matching: find.byType(DecoratedBox),
-    );
-    var best = 0.0;
-    for (final box in tester.widgetList<DecoratedBox>(boxes)) {
-      final decoration = box.decoration;
-      if (decoration is! BoxDecoration) continue;
-      final opacity = decoration.color?.a ?? 0;
-      if (opacity > best) best = opacity;
-    }
-    return best;
-  }
+  final selection = find.byKey(const ValueKey('section_selection'));
+  double scaleOf(WidgetTester tester, Finder target) =>
+      tester.renderObject(target).getTransformTo(null).entry(0, 0);
 
   testWidgets('в покое виден один индикатор без следов нажатия', (
     tester,
@@ -54,14 +38,13 @@ void main() {
     await pumpPill(tester);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('section_selection')), findsOneWidget);
-    expect(tintAlpha(tester), lessThan(0.01));
+    expect(scaleOf(tester, selection), 1);
   });
 
-  testWidgets('при нажатии подложка проявляется и гаснет после отпускания', (
+  testWidgets('при удержании сжимается только бегунок и содержимое вкладки', (
     tester,
   ) async {
     await pumpPill(tester);
-    final selection = find.byKey(const ValueKey('section_selection'));
     final start = tester.getCenter(selection);
     final target = tester.getCenter(find.text('Задачи').first);
     final gesture = await tester.startGesture(target);
@@ -70,35 +53,33 @@ void main() {
     }
     expect(tester.getCenter(selection).dx, closeTo(target.dx, 1));
     expect(sectionCurrentIndex.value, 0);
+    expect(scaleOf(tester, selection), inExclusiveRange(.86, .92));
     expect(
-      tintAlpha(tester),
-      greaterThan(0.02),
-      reason: 'под пальцем обязана быть мягкая подложка',
+      scaleOf(tester, find.byKey(const ValueKey('section_icon_2'))),
+      closeTo(scaleOf(tester, selection), .00001),
+    );
+    expect(scaleOf(tester, find.byKey(const ValueKey('section_icon_0'))), 1);
+    expect(
+      find.descendant(
+        of: find.byType(SectionPill),
+        matching: find.byType(DecoratedBox),
+      ),
+      findsNWidgets(2),
     );
     await gesture.cancel();
     await tester.pumpAndSettle();
     expect(tester.getCenter(selection), start);
-    expect(
-      tintAlpha(tester),
-      lessThan(0.01),
-      reason: 'подложка живёт только под пальцем',
-    );
+    expect(scaleOf(tester, selection), 1);
   });
 
-  testWidgets('после пары быстрых нажатий подложка вспыхивает снова', (
-    tester,
-  ) async {
+  testWidgets('повторное нажатие снова сжимает бегунок', (tester) async {
     await pumpPill(tester);
-    final center = tester.getCenter(find.byType(SectionPill));
+    final center = tester.getCenter(selection);
     for (var i = 0; i < 3; i++) {
       final gesture = await tester.startGesture(center);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 140));
-      expect(
-        tintAlpha(tester),
-        greaterThan(0.02),
-        reason: 'нажатие №${i + 1} должно давать подложку (repeatGuard = 0)',
-      );
+      expect(scaleOf(tester, selection), lessThan(.95));
       await gesture.up();
       await tester.pump(const Duration(milliseconds: 60));
     }
@@ -169,10 +150,7 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(label) + const Offset(8, 0),
     );
-    final chrome = find.descendant(
-      of: find.ancestor(of: label, matching: find.byType(PressScale)).first,
-      matching: find.byKey(const ValueKey('press_scale_transform')),
-    );
+    final chrome = find.byKey(const ValueKey('section_content_1'));
     final restChrome = tester.widget<Transform>(chrome).transform.clone();
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 16));
@@ -188,25 +166,21 @@ void main() {
       expect(text.entry(3, 1), 0);
     }
     final pressedChrome = tester.widget<Transform>(chrome).transform;
-    expect(pressedChrome.entry(0, 0), lessThan(0.88));
+    expect(pressedChrome.entry(0, 0), lessThan(0.91));
     expect(pressedChrome.entry(1, 0).abs(), greaterThan(0.001));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.getRect(label), rest);
     expect(tester.widget<Transform>(chrome).transform, restChrome);
 
-    // A down/up in the same frame used to be practically invisible.
+    // A tap within a single frame still compresses the moving indicator.
     final previousTap = sectionTabTap.value;
     await tester.tapAt(tester.getCenter(label));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 35));
-    expect(
-      tester.widget<Transform>(chrome).transform.entry(0, 0),
-      lessThan(0.96),
-    );
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(scaleOf(tester, selection), lessThan(.98));
     expect(sectionTabTap.value, previousTap + 1);
-    expect(tester.getRect(label).width, lessThan(rest.width));
     await tester.pumpAndSettle();
-    expect(tester.widget<Transform>(chrome).transform, restChrome);
+    expect(scaleOf(tester, selection), 1);
   });
 }

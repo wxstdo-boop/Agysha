@@ -10,12 +10,12 @@ import '../widgets/icons/agysha_icons.dart';
 import '../widgets/press_scale.dart';
 
 const double kSectionTopInset = 8;
-const double kSectionDockHeight = 64;
+const double kSectionDockHeight = 56;
 const double kSectionRefreshEdgeOffset = 0;
 
 /// Leave the end of each scrollable above the bottom navigation.
 double sectionBottomInset(BuildContext context) =>
-    MediaQuery.paddingOf(context).bottom + kSectionDockHeight + 24;
+    MediaQuery.paddingOf(context).bottom + kSectionDockHeight + 28;
 
 double adaTopKeepout(double statusBarHeight) =>
     statusBarHeight + kToolbarHeight;
@@ -161,10 +161,15 @@ class SectionPillHost extends StatelessWidget {
         MediaQuery.disableAnimationsOf(context);
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: reduce ? 1.0 : 0.0, end: 1.0),
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
-      builder: (_, t, child) =>
-          FractionalTranslation(translation: Offset(t - 1, 0), child: child),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 580),
+      curve: const Cubic(.24, .08, .18, 1),
+      builder: (_, t, child) => IgnorePointer(
+        ignoring: t < .55,
+        child: FractionalTranslation(
+          translation: Offset(t - 1, 0),
+          child: Opacity(opacity: Curves.easeOut.transform(t), child: child),
+        ),
+      ),
       child: const RepaintBoundary(child: SectionPill()),
     );
   }
@@ -228,9 +233,99 @@ class _SectionPillState extends State<SectionPill>
   late final AnimationController _preview = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 220),
-    reverseDuration: const Duration(milliseconds: 300),
+    value: 1,
   );
-  int _previewIndex = 0;
+  int? _previewIndex;
+  double _previewFrom = 0;
+  int? _pointer;
+  Offset _aim = Offset.zero;
+  late final AnimationController _pressure = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 190),
+    reverseDuration: const Duration(milliseconds: 330),
+  );
+  late final Listenable _motion = Listenable.merge([
+    sectionRailPage,
+    _preview,
+    _pressure,
+    _edgePullNotifier,
+    _edgeSettle,
+  ]);
+
+  double _position(int count) {
+    final target = _previewIndex?.toDouble() ?? sectionRailPage.value;
+    final t = Curves.easeInOutSine.transform(_preview.value);
+    return (_previewFrom + (target - _previewFrom) * t).clamp(0.0, count - 1.0);
+  }
+
+  void _followPage(int count) {
+    if (_previewIndex == null) return;
+    _previewFrom = _position(count);
+    _previewIndex = null;
+    final distance = (_previewFrom - sectionRailPage.value).abs();
+    if (distance < .001) {
+      _preview.value = 1;
+    } else {
+      _preview.duration = Duration(
+        milliseconds: (180 * distance.clamp(.25, 1)).round(),
+      );
+      _preview.forward(from: 0);
+    }
+  }
+
+  void _down(PointerDownEvent event, int index, int count) {
+    if (_pointer != null ||
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
+    _pointer = event.pointer;
+    final width = _trackWidth / count;
+    final pos = event.localPosition;
+    if (_pressure.isDismissed) {
+      _aim = cushionTilt(Offset(pos.dx * 2 / width - 1, pos.dy / 24 - 1));
+    }
+    _previewFrom = _position(count);
+    _previewIndex = index;
+    _preview.duration = const Duration(milliseconds: 220);
+    _preview.forward(from: 0);
+    _pressure.forward();
+  }
+
+  void _lift(PointerEvent event, int count) {
+    if (_pointer != event.pointer) return;
+    _pointer = null;
+    _followPage(count);
+    // Complete just enough of a quick tap to be visible. A new press
+    // cancels the pending return through AnimationController.forward.
+    if (_pressure.value < .46 && event is PointerUpEvent) {
+      _pressure.animateTo(.46).then((_) {
+        if (mounted && _pointer == null) _pressure.reverse();
+      });
+    } else {
+      _pressure.reverse();
+    }
+  }
+
+  // The travelling highlight and the content under it share this pose.
+  // Interpolate across cell boundaries instead of switching on round().
+  Matrix4 _pose(double weight) {
+    final amount = Curves.easeInOutSine.transform(_pressure.value) * weight;
+    final scale = 1 - .115 * amount;
+    final matrix = Matrix4.identity();
+    if (amount > 0) {
+      applyBubbleTilt(
+        matrix,
+        -_aim.dy * .13 * amount,
+        _aim.dx * .12 * amount,
+        _aim,
+        .018 * amount,
+        relief: 3,
+      );
+      matrix.scaleByDouble(scale, scale, 1, 1);
+    }
+    return matrix;
+  }
 
   /// Кегль подписей, уже подобранный под ширину ячейки, и ключ состава
   /// подписей, под который он подобран.
@@ -331,6 +426,7 @@ class _SectionPillState extends State<SectionPill>
   @override
   void dispose() {
     RealityCheckService().removeListener(_onRcChanged);
+    _pressure.dispose();
     _preview.dispose();
     _edgeSettle.dispose();
     _edgePullNotifier.dispose();
@@ -367,8 +463,6 @@ class _SectionPillState extends State<SectionPill>
     _dragTravel = 0;
     _dragEngaged = false;
     sectionDragPage.value = _dragPage;
-    // Отдача ячеек на время тяги выключается (enabled: !_dragging); раньше
-    // это приходило из пересборки на каждом тике sectionDragPage.
     if (mounted) setState(() {});
   }
 
@@ -381,6 +475,7 @@ class _SectionPillState extends State<SectionPill>
     if (!_dragEngaged) {
       if (_dragTravel < _dragEngage) return;
       _dragEngaged = true;
+      _followPage(count);
       sectionDragPage.value = _dragPage;
     }
     // ПОЗИЦИОННЫЙ скраббер, как выбор приоритета: палец задаёт ЦЕНТР
@@ -518,31 +613,41 @@ class _SectionPillState extends State<SectionPill>
     final dark = Theme.of(context).brightness == Brightness.dark;
 
     final colors = Theme.of(context).colorScheme;
-    const shape = BorderRadius.horizontal(right: Radius.circular(36));
+    const shape = BorderRadius.horizontal(right: Radius.circular(28));
     return SizedBox(
       height: kSectionDockHeight,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Color.alphaBlend(
-            colors.primary.withValues(alpha: dark ? .05 : .025),
-            colors.surfaceContainerHigh,
-          ).withValues(alpha: .98),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.alphaBlend(
+                colors.primary.withValues(alpha: dark ? .075 : .035),
+                colors.surfaceContainerHigh,
+              ),
+              colors.surfaceContainer,
+            ],
+          ),
           borderRadius: shape,
-          border: Border.all(color: colors.onSurface.withValues(alpha: .08)),
+          border: Border.all(
+            color: colors.onSurface.withValues(alpha: .085),
+            width: .8,
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: dark ? .28 : .13),
-              blurRadius: 18,
+              color: Colors.black.withValues(alpha: dark ? .24 : .105),
+              blurRadius: 16,
               offset: const Offset(0, 4),
             ),
           ],
         ),
         child: Padding(
           padding: EdgeInsets.fromLTRB(
-            MediaQuery.paddingOf(context).left + 6,
+            MediaQuery.paddingOf(context).left + 5,
+            4,
             5,
-            6,
-            5,
+            4,
           ),
           child: AnimatedBuilder(
             animation: Listenable.merge([
@@ -588,18 +693,9 @@ class _SectionPillState extends State<SectionPill>
       children: [
         IgnorePointer(
           child: AnimatedBuilder(
-            animation: Listenable.merge([
-              sectionRailPage,
-              _preview,
-              _edgePullNotifier,
-              _edgeSettle,
-            ]),
+            animation: _motion,
             builder: (context, child) {
-              final current = sectionRailPage.value.clamp(0.0, count - 1.0);
-              final page =
-                  current +
-                  (_previewIndex.clamp(0, count - 1) - current) *
-                      Curves.easeInOutSine.transform(_preview.value);
+              final page = _position(count);
               final fraction = count == 1 ? 0.0 : page / (count - 1);
               final pull =
                   _edgePullNotifier.value +
@@ -613,15 +709,19 @@ class _SectionPillState extends State<SectionPill>
                   alignment: Alignment(pull.sign, 0),
                   scaleX: 1 + .055 * travel - .075 * pull.abs(),
                   scaleY: 1 - .04 * travel,
-                  child: child,
+                  child: Transform(
+                    alignment: Alignment.center,
+                    transform: _pose(1),
+                    child: child,
+                  ),
                 ),
               );
             },
             child: DecoratedBox(
               key: const ValueKey('section_selection'),
               decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: dark ? .18 : .12),
-                borderRadius: BorderRadius.circular(20),
+                color: colors.primary.withValues(alpha: dark ? .19 : .115),
+                borderRadius: BorderRadius.circular(18),
               ),
             ),
           ),
@@ -660,40 +760,13 @@ class _SectionPillState extends State<SectionPill>
                       button: true,
                       selected: isSelected,
                       label: label,
-                      child: PressScale(
-                        enabled: !_dragging && !fading,
-                        pressedScale: 0.86,
-                        minTapProgress: 0.52,
-                        pressTint: colors.primary,
-                        pressTintStrength: dark ? 0.16 : 0.12,
-                        pressTintRadius: BorderRadius.circular(18),
-                        pressOverlay: (context, amount) => DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: colors.primary.withValues(
-                                alpha: (dark ? 0.33 : 0.26) * amount,
-                              ),
-                            ),
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.10 * amount),
-                                Colors.transparent,
-                                colors.primary.withValues(alpha: 0.15 * amount),
-                              ],
-                            ),
-                          ),
-                        ),
-                        enableTilt: true,
-                        softTilt: true,
-                        maxTiltAngle: 0.17,
-                        repeatGuard: Duration.zero,
-                        maxPressDuration: const Duration(milliseconds: 1600),
-                        duration: const Duration(milliseconds: 170),
-                        releaseDuration: const Duration(milliseconds: 345),
-                        releaseCurve: Curves.easeOutCubic,
+                      child: Listener(
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: fading
+                            ? null
+                            : (event) => _down(event, i, count),
+                        onPointerUp: (event) => _lift(event, count),
+                        onPointerCancel: (event) => _lift(event, count),
                         child: Material(
                           type: MaterialType.transparency,
                           child: InkWell(
@@ -706,15 +779,9 @@ class _SectionPillState extends State<SectionPill>
                             // давал ВТОРОЙ клик поверх нашего — таблетка
                             // щёлкала дважды.
                             enableFeedback: false,
-                            onTapDown: fading
-                                ? null
-                                : (_) {
-                                    if (_previewIndex != i) _preview.reset();
-                                    _previewIndex = i;
-                                    _preview.forward();
-                                  },
-                            onTapCancel: () => _preview.reverse(),
-                            onTapUp: (_) => _preview.reverse(),
+                            overlayColor: const WidgetStatePropertyAll(
+                              Colors.transparent,
+                            ),
                             onTap: fading
                                 ? null
                                 : () {
@@ -730,19 +797,38 @@ class _SectionPillState extends State<SectionPill>
                                     sectionCurrentIndex.value = i;
                                     sectionTabTap.value++;
                                   },
-                            child: Center(
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 1,
-                                ),
-                                child: _PillLabel(
-                                  label: label,
-                                  index: i,
-                                  count: count,
-                                  icon: i < icons.length ? icons[i] : null,
-                                  fading: fading,
-                                  fontSize: fontSize,
+                            child: AnimatedBuilder(
+                              animation: _motion,
+                              builder: (context, child) {
+                                final distance = (_position(count) - i)
+                                    .abs()
+                                    .clamp(0.0, 1.0);
+                                return Transform(
+                                  key: ValueKey('section_content_$i'),
+                                  alignment: Alignment.center,
+                                  transformHitTests: false,
+                                  transform: _pose(
+                                    1 -
+                                        Curves.easeInOutSine.transform(
+                                          distance,
+                                        ),
+                                  ),
+                                  child: child,
+                                );
+                              },
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: _PillLabel(
+                                    label: label,
+                                    index: i,
+                                    count: count,
+                                    icon: i < icons.length ? icons[i] : null,
+                                    fading: fading,
+                                    fontSize: fontSize,
+                                  ),
                                 ),
                               ),
                             ),
@@ -834,7 +920,7 @@ double sectionPillFittedSize({
   // влезает, и `FittedBox` поджимает её целиком — самая длинная подпись
   // выглядит мельче соседних («разделы скукоживаются»).
   final cell = width / count - 9;
-  for (final size in const [13.0, 12.5, 12.0, 11.5, 11.0]) {
+  for (final size in const [12.0, 11.5, 11.0]) {
     final style = baseStyle.copyWith(
       fontSize: size,
       fontWeight: FontWeight.w600,
@@ -999,7 +1085,7 @@ class _PillLabelState extends State<_PillLabel>
       animation: _ctrl,
       builder: (context, _) => builder(
         context,
-        size: 23 + 1.5 * _value,
+        size: 21,
         color: Color.lerp(idle, active, _value.clamp(0.0, 1.0)),
         strokeWidth: 1.8,
       ),
@@ -1036,10 +1122,11 @@ class _PillLabelState extends State<_PillLabel>
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            height: 25,
+            key: ValueKey('section_icon_${widget.index}'),
+            height: 22,
             child: Center(widthFactor: 1, child: _buildIcon(context)),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 2),
           Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,

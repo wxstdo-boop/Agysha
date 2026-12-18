@@ -1113,6 +1113,10 @@ class _TasksScreenState extends State<TasksScreen>
             elevation: 0,
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+                width: .8,
+              ),
               borderRadius: BorderRadius.circular(20),
             ),
             // Только нижний отступ 8 — вертикальный ритм списка, общий с

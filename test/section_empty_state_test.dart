@@ -26,7 +26,7 @@ void main() {
       scroll.padding,
       const EdgeInsets.only(
         top: kSectionTopInset,
-        bottom: kSectionDockHeight + 24,
+        bottom: kSectionDockHeight + 28,
       ),
     );
     expect(scroll.physics, isA<AlwaysScrollableScrollPhysics>());
@@ -41,7 +41,7 @@ void main() {
     final rect = tester.getRect(find.byKey(const ValueKey('empty_child')));
     expect(
       rect.center.dy,
-      closeTo(top + (height - top - kSectionDockHeight - 24) / 2, 1.0),
+      closeTo(top + (height - top - kSectionDockHeight - 28) / 2, 1.0),
     );
     expect(rect.center.dx, closeTo(width / 2, 1.0));
   });

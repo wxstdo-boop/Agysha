@@ -1262,6 +1262,10 @@ class _HabitsScreenState extends State<HabitsScreen>
           elevation: 0,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
+            side: BorderSide(
+              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+              width: .8,
+            ),
             borderRadius: BorderRadius.circular(20),
           ),
           // Горизонтальный отступ перенесён в padding списка — карточка

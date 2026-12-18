@@ -25,7 +25,7 @@ import 'package:agysha/widgets/section_pill.dart';
 void main() {
   late Directory tmpDir;
 
-  const double fullPill = 64;
+  const double fullPill = 56;
 
   setUp(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -207,11 +207,25 @@ void main() {
       reason: 'экран не должен прыгать на цель в первом же кадре',
     );
 
+    for (var i = 0; i < 22; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    double scale(String key) => tester
+        .renderObject(find.byKey(ValueKey(key)))
+        .getTransformTo(null)
+        .entry(0, 0);
+    final icon = 'section_icon_${sectionRailPage.value.round()}';
+    expect(scale('section_selection'), lessThan(.96));
+    expect(scale(icon), lessThan(.96));
+    expect(scale('section_icon_0'), 1);
+
     // Отпускаем: пружина доводит раздел до ближайшего.
     await g.up();
     for (var i = 0; i < 120; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
+    expect(scale('section_selection'), closeTo(1, .001));
+    expect(scale(icon), 1);
     final settled = sectionRailPage.value;
     expect(
       (settled - settled.round()).abs(),

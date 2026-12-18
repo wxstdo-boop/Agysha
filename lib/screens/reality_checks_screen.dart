@@ -453,8 +453,13 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                 ),
                 child: Card(
                   key: ValueKey(check.id),
+                  elevation: 0,
                   clipBehavior: Clip.antiAlias,
                   shape: RoundedRectangleBorder(
+                    side: BorderSide(
+                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+                      width: .8,
+                    ),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Padding(
