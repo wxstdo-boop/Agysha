@@ -220,6 +220,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
           // а не «щёлкает» по плоской плашке (та же рецептура, что в
           // остальных окнах добавления — см. add_alarm_screen).
           PressScale(
+            curve: Curves.easeInOutSine,
             pressedScale: 0.94,
             duration: const Duration(milliseconds: 200),
             releaseDuration: const Duration(milliseconds: 340),
@@ -227,7 +228,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
               BorderRadius.circular(999),
               strength: 0.22,
             ),
-            maxTiltAngle: 0.22,
+            maxTiltAngle: 0.14,
             child: FilledButton(
               onPressed: () {
                 setState(() => _statusCtrl.text = ctrl.text.trim());
@@ -297,6 +298,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
             centerTitle: true,
             actions: [
               PressScale(
+                curve: Curves.easeInOutSine,
                 pressedScale: 0.96,
                 duration: const Duration(milliseconds: 200),
                 releaseDuration: const Duration(milliseconds: 340),
@@ -304,7 +306,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                   BorderRadius.circular(999),
                   strength: 0.12,
                 ),
-                maxTiltAngle: 0.22,
+                maxTiltAngle: 0.14,
                 child: TextButton(
                   onPressed: _save,
                   child: Text(Translations.saveOf(context)),
@@ -367,6 +369,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     PressScale(
+                      curve: Curves.easeInOutSine,
                       pressedScale: 0.93,
                       duration: const Duration(milliseconds: 190),
                       releaseDuration: const Duration(milliseconds: 320),

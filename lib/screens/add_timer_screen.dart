@@ -333,6 +333,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
           centerTitle: true,
           actions: [
             PressScale(
+              curve: Curves.easeInOutSine,
               pressedScale: 0.92,
               duration: const Duration(milliseconds: 180),
               releaseDuration: const Duration(milliseconds: 240),
@@ -340,7 +341,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                 BorderRadius.circular(999),
                 strength: 0.12,
               ),
-              maxTiltAngle: 0.22,
+              maxTiltAngle: 0.14,
               // В шапке — обычная текстовая кнопка, как в «Будильнике» и
               // остальных окнах добавления: таблетка-заливка тут выглядела
               // чужим элементом.

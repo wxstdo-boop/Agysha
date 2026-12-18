@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/models/wake_task.dart';
+import 'package:agysha/screens/add_habit_screen.dart';
+import 'package:agysha/services/prefs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/screens/wake_task_screen.dart';
 import 'package:agysha/utils/perf_prefs.dart';
 import 'package:agysha/widgets/press_scale.dart';
@@ -225,6 +228,44 @@ void main() {
 
     await gesture.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('кнопки привычки мягко наклоняются без завала вбок', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+    await tester.pumpWidget(
+      const LocaleProvider(
+        locale: Locale('ru'),
+        child: MaterialApp(home: AddHabitScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final caption in ['Сохранить', 'Сменить иконку']) {
+      final label = find.text(caption);
+      final button = find
+          .ancestor(of: label, matching: find.byType(PressScale))
+          .first;
+      final rect = tester.getRect(button);
+      final finger = await tester.startGesture(
+        Offset(rect.right - 5, rect.center.dy),
+      );
+      await tester.pump();
+      var previous = 0.0;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final pose = tester.renderObject(label).getTransformTo(null);
+        final yaw = pose.entry(0, 2);
+        expect((yaw - previous).abs(), lessThan(.023));
+        expect(pose.entry(1, 0).abs(), lessThan(.018));
+        previous = yaw;
+      }
+      expect(previous, inExclusiveRange(.06, .14));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.renderObject(label).getTransformTo(null).entry(0, 2), 0);
+    }
   });
 
   testWidgets('дрожание пальца не трясёт карточку', (tester) async {

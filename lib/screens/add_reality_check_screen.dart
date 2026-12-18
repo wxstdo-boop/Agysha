@@ -95,6 +95,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
           centerTitle: true,
           actions: [
             PressScale(
+              curve: Curves.easeInOutSine,
               pressedScale: 0.96,
               duration: const Duration(milliseconds: 200),
               releaseDuration: const Duration(milliseconds: 340),
@@ -102,7 +103,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                 BorderRadius.circular(999),
                 strength: 0.12,
               ),
-              maxTiltAngle: 0.22,
+              maxTiltAngle: 0.14,
               child: TextButton(
                 onPressed: _save,
                 child: Text(Translations.saveOf(context)),
@@ -165,6 +166,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
               const SizedBox(height: 4),
               Center(
                 child: PressScale(
+                  curve: Curves.easeInOutSine,
                   pressedScale: 0.93,
                   duration: const Duration(milliseconds: 190),
                   releaseDuration: const Duration(milliseconds: 320),

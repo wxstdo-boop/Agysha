@@ -570,6 +570,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             // Верхняя кнопка «Сохранить» — та же плавная отдача-«вдавливание»,
             // что у «Назад» и у остальных кнопок окна (PressScale).
             PressScale(
+              curve: Curves.easeInOutSine,
               pressedScale: 0.92,
               duration: const Duration(milliseconds: 180),
               releaseDuration: const Duration(milliseconds: 240),
@@ -577,7 +578,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                 BorderRadius.circular(999),
                 strength: 0.12,
               ),
-              maxTiltAngle: 0.22,
+              maxTiltAngle: 0.14,
               child: TextButton(
                 onPressed: _save,
                 child: Text(Translations.saveOf(context)),
