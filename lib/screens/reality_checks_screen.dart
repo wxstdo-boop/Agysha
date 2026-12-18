@@ -352,7 +352,6 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                   // появлялся и исчезал рывком.
                   key: ValueKey(hasChecks ? 'rc_list_root' : 'rc_empty_root'),
                   child: RefreshIndicator(
-                    // Кружок выезжает из-под таблетки разделов, а не за неё.
                     edgeOffset: kSectionRefreshEdgeOffset,
                     onRefresh: _onRefresh,
                     child: CustomScrollView(
@@ -362,10 +361,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                       // когда контента мало (раньше жест «не ловился»).
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
-                        // Отступ под стекло таблетки разделов: контент в покое
-                        // начинается под капсулой и при прокрутке уходит под неё.
                         const SliverToBoxAdapter(
-                          child: SizedBox(height: kSectionPillSlotHeight),
+                          child: SizedBox(height: kSectionTopInset),
                         ),
                         if (!hasChecks) ...[
                           // Пустой экран целиком находится в общем scroll-контенте:
@@ -400,6 +397,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                             ),
                           ),
                         ],
+                        SliverToBoxAdapter(child: SizedBox(height: sectionBottomInset(context))),
                       ],
                     ),
                   ),

@@ -323,7 +323,6 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     final theme = Theme.of(context);
 
     return RefreshIndicator(
-      // Кружок выезжает из-под таблетки разделов, а не появляется за ней.
       edgeOffset: kSectionRefreshEdgeOffset,
       onRefresh: () async {
         // Перезгружаем данные
@@ -427,7 +426,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
 
   /// Пустое состояние без списка (ни будильников, ни таймеров): свой скролл,
   /// как в привычках и задачах — pull-to-refresh и низкий экран работают
-  /// одинаково. Верхний слот kSectionPillSlotHeight + 8, дальше 12 до
+
   /// карточки даёт kEmptyStatePadding.
   Widget _buildAlarmEmpty(BuildContext context, ThemeData theme) {
     return SectionEmptyState(child: _buildAlarmEmptyCard(context, theme));
@@ -576,60 +575,63 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    hasActive
-                        ? Icons.alarm_on_rounded
-                        : Icons.alarm_off_rounded,
-                    size: 16,
-                    color: hasActive
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 8),
-                  AnimatedSize(
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOutCubic,
-                    alignment: Alignment.centerLeft,
-                    clipBehavior: Clip.hardEdge,
-                    child: AnimatedSwitcher(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      hasActive
+                          ? Icons.alarm_on_rounded
+                          : Icons.alarm_off_rounded,
+                      size: 16,
+                      color: hasActive
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 8),
+                    AnimatedSize(
                       duration: const Duration(milliseconds: 260),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      layoutBuilder: (currentChild, previousChildren) => Stack(
-                        alignment: Alignment.centerLeft,
-                        children: [
-                          ...previousChildren.map(
-                            (p) => Positioned.fill(
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: p,
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.centerLeft,
+                      clipBehavior: Clip.hardEdge,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        layoutBuilder: (currentChild, previousChildren) => Stack(
+                          alignment: Alignment.centerLeft,
+                          children: [
+                            ...previousChildren.map(
+                              (p) => Positioned.fill(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: p,
+                                ),
                               ),
                             ),
+                            ?currentChild,
+                          ],
+                        ),
+                        transitionBuilder: (child, animation) =>
+                            FadeTransition(opacity: animation, child: child),
+                        child: Text(
+                          text,
+                          key: ValueKey(text),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.clip,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: hasActive
+                                ? theme.colorScheme.onSurface
+                                : theme.colorScheme.onSurfaceVariant,
                           ),
-                          ?currentChild,
-                        ],
-                      ),
-                      transitionBuilder: (child, animation) =>
-                          FadeTransition(opacity: animation, child: child),
-                      child: Text(
-                        text,
-                        key: ValueKey(text),
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.clip,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: hasActive
-                              ? theme.colorScheme.onSurface
-                              : theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -646,11 +648,6 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     // Горизонтальный отступ списка = бывший margin карточки: теперь
     // item занимает ровно ширину карточки, и drag-proxy (обводка + scale)
     // не выходит за боковые края при перетаскивании.
-    // Отступ сверху: стекло таблетки лежит НАД этим разделом. Когда
-    // экспериментальная секция таймеров включена, она стоит над списком
-    // непрокручиваемым блоком (в Column), поэтому место под капсулу
-    // резервирует она сама (см. _buildTimersSection), а списку отступ не
-    // нужен — его вьюпорт и так начинается ниже таблетки.
     return ReorderableListView.builder(
       scrollController: _pillCtrl,
       // Таймеры и «следующий будильник» — часть того же списка, а не
@@ -660,13 +657,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Слот под стекло таблетки разделов больше не живёт внутри
-          // секции таймеров: он постоянный, поэтому его высота не «дышит»
-          // при добавлении/удалении таймера и список не дёргается.
-          // Верхний слот под стекло таблетки разделов — тот же, что в
-          // привычках и задачах: kSectionPillSlotHeight + 8.
           const SizedBox(
-            height: kSectionPillSlotHeight + 8,
+            height: kSectionTopInset,
             width: double.infinity,
           ),
           _buildNextAlarmPill(context, theme, alarms),
@@ -705,7 +697,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       // 26 по бокам: владелец вернул прежний размер плашек. 38 делало
       // карточку слишком узкой; 26 — тот же боковой зазор, что у карточки
       // звука в редакторе, и он читается спокойнее.
-      padding: const EdgeInsets.fromLTRB(26, 8, 26, 8),
+      padding: EdgeInsets.fromLTRB(26, 8, 26, sectionBottomInset(context)),
       itemCount: alarms.length,
       // Предзагрузка вне вьюпорта и изоляция отрисовки каждой карточки от
       // соседних — при прокрутке и драге список не «дёргается» на слабых
@@ -1052,8 +1044,6 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          // Слот под таблетку разделов резервирует header списка (он стоит
-          // ВЫШЕ статуса и секции), поэтому здесь только обычный отступ.
           // Сверху — чуть больше воздуха: зазор между последней карточкой
           // будильника и заголовком «Таймеры» читался слипшимся.
           padding: const EdgeInsets.fromLTRB(0, 26, 0, 0),

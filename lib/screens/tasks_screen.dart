@@ -29,7 +29,8 @@ import '../widgets/premium_empty_state.dart';
 import '../utils/section_tints.dart';
 import '../widgets/section_pill.dart'
     show
-        kSectionPillSlotHeight,
+        kSectionTopInset,
+        sectionBottomInset,
         kSectionRefreshEdgeOffset,
         sectionCurrentIndex,
         sectionDragPage;
@@ -517,10 +518,6 @@ class _TasksScreenState extends State<TasksScreen>
     final theme = Theme.of(context);
 
     return RefreshIndicator(
-      // Кружок выезжает из-под таблетки разделов, а не появляется за ней
-      // (поверх её) - как на экране будильников. kSectionRefreshEdgeOffset
-      // учитывает высоту таблетки и её отступ: на kSectionPillSlotHeight
-      // ползунок выходил из-под фона на пару пикселей выше.
       edgeOffset: kSectionRefreshEdgeOffset,
       onRefresh: () async {
         await _service.load();
@@ -604,14 +601,11 @@ class _TasksScreenState extends State<TasksScreen>
     final chips = <String>['', ..._service.categories];
     // Центрированная карусель категорий + корзина (удаление выбранной).
     // Без кнопки «управление» — добавление только в форме задачи.
-    // Верхний слот kSectionPillSlotHeight + 8 — как в привычках и
-    // будильниках; 16 по бокам — общая сетка страницы (раньше отступ давал
-    // padding списка, поэтому здесь его не было).
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: EdgeInsets.only(top: kSectionPillSlotHeight + 8),
+          padding: EdgeInsets.only(top: kSectionTopInset),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
@@ -836,8 +830,7 @@ class _TasksScreenState extends State<TasksScreen>
         _taskSliver(context, theme, active, all, shelf: 'active'),
         if (archiveEnabled && _archiveVisible)
           SliverFadeTransition(opacity: _splitFade, sliver: completedGroup),
-        // Нижний отступ 8 — как в привычках и будильниках.
-        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+        SliverToBoxAdapter(child: SizedBox(height: sectionBottomInset(context))),
       ],
     );
   }

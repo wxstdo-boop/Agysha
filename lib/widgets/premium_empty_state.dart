@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'press_scale.dart';
-import 'section_pill.dart' show kSectionPillSlotHeight;
+import 'section_pill.dart' show kSectionTopInset, sectionBottomInset;
 
 /// Внешний отступ карточки пустого состояния — один на привычки, задачи и
 /// будильники: 16 по бокам (общая сетка страницы), 12 сверху и 32 снизу.
@@ -224,17 +224,14 @@ class SectionEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Верхний отступ — слот под таблетку разделов, чтобы карточка не уезжала
-    // под неё. Остаток высоты отдаём Center: пустой раздел должен стоять
-    // посередине экрана, а не прилипать к верхнему краю.
-    const top = kSectionPillSlotHeight + 8;
+    final bottom = sectionBottomInset(context);
     return LayoutBuilder(
       builder: (context, constraints) {
-        final free = constraints.maxHeight - top;
+        final free = constraints.maxHeight - kSectionTopInset - bottom;
         return SingleChildScrollView(
           key: const ValueKey('empty_state'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.only(top: top),
+          padding: EdgeInsets.only(top: kSectionTopInset, bottom: bottom),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: free > 0 ? free : 0),
             child: Center(child: child),

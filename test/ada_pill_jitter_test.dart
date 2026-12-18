@@ -8,6 +8,7 @@ import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/section_pill.dart';
+import 'package:agysha/widgets/press_splat.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -168,9 +169,12 @@ void main() {
     await pumpFrames(tester, 60);
 
     final pillWidth = tester.getSize(find.byType(SectionPill)).width;
-    // Капсула на экране 411 dp заметно шире старой константы 304: именно
-    // на её ширине и должна считаться доля карусели.
-    expect(pillWidth, greaterThan(330));
+    final dock = tester.getRect(find.byType(SectionPill));
+    final fab = tester.getRect(find.byType(OrganicFab));
+    expect(dock.left, 0);
+    expect(dock.right, lessThanOrEqualTo(fab.left - 12));
+    expect(dock.center.dy, closeTo(fab.center.dy, 1));
+    expect(pillWidth, greaterThan(280));
 
     final gesture = await tester.startGesture(
       tester.getCenter(pillLabel(labels[1])),

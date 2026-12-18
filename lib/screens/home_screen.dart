@@ -45,11 +45,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  // Таблетка разделов теперь живёт ВНУТРИ скролл-контента каждого экрана
-  // (листается вместе с ним) и читает общие notifier-ы из section_pill.dart.
-  // Здесь — те же notifier-ы: Home пишет в них позицию PageView, а тап по
-  // разделу слушает через sectionTabTap. ValueNotifier вместо setState:
-  // смена страницы обновляет только таблетку, а не весь home.
+  // The dock and PageView share one selection and fractional page position.
   late final ValueNotifier<int> _currentIndex = sectionCurrentIndex;
   late final ValueNotifier<double> _railPage = sectionRailPage;
   late final PageController _pageController;
@@ -983,103 +979,57 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
 
-          // Таблетка разделов больше НЕ фиксирована сверху: она живёт внутри
-          // скролл-контента каждого экрана (см. SectionPill) и листается
-          // вместе с ним, как обычный контент. Здесь остаётся только
-          // PageView с разделами на весь body — свайп пальцем работает
-          // по всей высоте, включая область над таблеткой.
-          // AnimatedBuilder сам растянут на весь Stack (Positioned.fill),
-          // а его child заполняет его через SizedBox.expand: Expanded тут
-          // нельзя — AnimatedBuilder не Flex, и Expanded под ним падал
-          // с «ParentData is not a subtype of FlexParentData».
           Positioned.fill(
             child: AnimatedBuilder(
               animation: _animCtrl,
-              // Таблетка разделов — НАД PageView, в обычном потоке (не поверх
-              // контента): при переключении разделов она остаётся на месте,
-              // а листается только содержимое под ней — как было раньше.
-              // При прокрутке вниз таблетка вместе с фоном сворачивается
-              // (AnimatedSize), при долистывании до верха — возвращается.
-              // Таблетка разделов — СТЕКЛО ПОВЕРХ контента: она лежит в Stack
-              // над PageView, а каждый экран резервирует сверху
-              // [kSectionPillSlotHeight] своего скролла. В покое список
-              // начинается под капсулой, при прокрутке уходит ПОД неё — и
-              // blur размывает реальный контент, а не сплошную подложку.
-              // Opacity вокруг BackdropFilter ставить нельзя: слой
-              // прозрачности лишает blur валидного бэкдропа и заливает
-              // экран серым — сворачивание сделано обрезком (ClipRect+Align).
-              // Клипа вокруг PageView больше нет: он был ЧЕТВЁРТЫМ
-              // антиалиасированным скруглением поверх всего экрана (после
-              // корневого ClipRRect, скруглённого Scaffold и клипа
-              // оттягивания). Каждый такой клип на Impeller — отдельный
-              // проход по большой площади, а на 120 Гц это лишние
-              // миллисекунды в каждом кадре. Края всё равно скругляет
-              // корневой ClipRRect; при оттягивании — клип ниже.
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  RepaintBoundary(
-                    // При выезде чата/другого route слой текущего раздела
-                    // двигается готовой текстурой, без повторной отрисовки
-                    // четырёх заранее созданных экранов.
-                    child: NotificationListener<ScrollNotification>(
-                      onNotification: (notification) {
-                        if (notification.depth != 0 ||
-                            notification.metrics.axis != Axis.horizontal) {
-                          return false;
-                        }
-                        // Палец повёл разделы — пружина уступает жесту.
-                        if (notification is ScrollStartNotification &&
-                            notification.dragDetails != null) {
-                          _pageSpring.stop();
-                          _tapTarget = null;
-                          _tapWatchdog?.cancel();
-                          _clearPillJump();
-                        }
-                        if (notification is ScrollEndNotification) {
-                          return _onPageScrollEnd(notification);
-                        }
-                        return false;
-                      },
-                      child: PageView(
-                        controller: _pageController,
-                        onPageChanged: _onPageChanged,
-                        // Соседние разделы строятся/раскладываются ЗАРАНЕЕ (до
-                        // появления на экране), а не в момент свайпа. Без этого
-                        // быстрый свайп «первый → последний» каждый раз рендерил
-                        // новую страницу на лету — отсюда подлагивания.
-                        allowImplicitScrolling: true,
-                        // Кэш на ВСЕ разделы, а не на соседа. С одним вьюпортом
-                        // (дефолт при allowImplicitScrolling) раздел, до которого
-                        // два шага, строился ПЕРВЫЙ раз посреди доводки — замер:
-                        // 148 мс на кадре тапа «Будильники → Задачи» при 0.2 мс
-                        // в остальных кадрах. Владелец слышал это как «жёсткий
-                        // подлаг в конце доводки экранов». Теперь все четыре
-                        // экрана строятся на старте (за сплэшем), а переход —
-                        // только движение готовых слоёв.
-                        scrollCacheExtent: const ScrollCacheExtent.viewport(
-                          4.0,
-                        ),
-                        // Дальний переход «первый → последний» поэтому идёт
-                        // по уже готовым страницам.
-                        physics: const BouncingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        children: screens,
-                      ),
+              child: RepaintBoundary(
+                // При выезде чата/другого route слой текущего раздела
+                // двигается готовой текстурой, без повторной отрисовки
+                // четырёх заранее созданных экранов.
+                child: NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (notification.depth != 0 ||
+                        notification.metrics.axis != Axis.horizontal) {
+                      return false;
+                    }
+                    // Палец повёл разделы — пружина уступает жесту.
+                    if (notification is ScrollStartNotification &&
+                        notification.dragDetails != null) {
+                      _pageSpring.stop();
+                      _tapTarget = null;
+                      _tapWatchdog?.cancel();
+                      _clearPillJump();
+                    }
+                    if (notification is ScrollEndNotification) {
+                      return _onPageScrollEnd(notification);
+                    }
+                    return false;
+                  },
+                  child: PageView(
+                    controller: _pageController,
+                    onPageChanged: _onPageChanged,
+                    // Соседние разделы строятся/раскладываются ЗАРАНЕЕ (до
+                    // появления на экране), а не в момент свайпа. Без этого
+                    // быстрый свайп «первый → последний» каждый раз рендерил
+                    // новую страницу на лету — отсюда подлагивания.
+                    allowImplicitScrolling: true,
+                    // Кэш на ВСЕ разделы, а не на соседа. С одним вьюпортом
+                    // (дефолт при allowImplicitScrolling) раздел, до которого
+                    // два шага, строился ПЕРВЫЙ раз посреди доводки — замер:
+                    // 148 мс на кадре тапа «Будильники → Задачи» при 0.2 мс
+                    // в остальных кадрах. Владелец слышал это как «жёсткий
+                    // подлаг в конце доводки экранов». Теперь все четыре
+                    // экрана строятся на старте (за сплэшем), а переход —
+                    // только движение готовых слоёв.
+                    scrollCacheExtent: const ScrollCacheExtent.viewport(4.0),
+                    // Дальний переход «первый → последний» поэтому идёт
+                    // по уже готовым страницам.
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
                     ),
+                    children: screens,
                   ),
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    // Таблетка плавно уезжает вверх при прокрутке вниз и
-                    // возвращается при долистывании до верха — см.
-                    // [SectionPillHost]. Высоту слота она сохраняет, поэтому
-                    // контент разделов не перекладывается.
-                    child: const SectionPillHost(),
-                  ),
-                ],
+                ),
               ),
               builder: (context, child) {
                 final offset = _animCtrl.value;
@@ -1141,22 +1091,29 @@ class _HomeScreenState extends State<HomeScreen>
               },
             ),
           ),
+          // Keep the dock outside the pull animation and leave the right
+          // column free for the 56dp FAB, its margin and a 16dp gap.
+          Positioned(
+            left: 0,
+            right: MediaQuery.paddingOf(context).right + 88,
+            bottom: MediaQuery.paddingOf(context).bottom + 12,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: const SectionPillHost(),
+              ),
+            ),
+          ),
         ],
       ),
-      // ОДИН общий ряд «плюс + Ада» на все разделы. Раньше он жил в
-      // floatingActionButton каждого экрана, поэтому при свайпе между
-      // страницами кнопка была частью страницы и «рисовалась заново».
-      // Теперь ряд стоит НАД PageView: страницы листаются под ним, а
-      // кнопки остаются на месте. Действие берётся у активного раздела
-      // из [sectionAddActions].
       floatingActionButton: AnimatedFabRow(
         visible: sectionPillVisible,
-        child: Row(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             const AiGuideFloatingButton(),
-            const SizedBox(width: 10),
+            const SizedBox(height: 10),
             OrganicFab(
               seed: 3.1,
               onTap: () => sectionAddActions[_currentIndex.value]?.call(),

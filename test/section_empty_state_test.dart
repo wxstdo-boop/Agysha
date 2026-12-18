@@ -4,13 +4,11 @@ import 'package:agysha/widgets/premium_empty_state.dart';
 import 'package:agysha/widgets/section_pill.dart';
 
 /// Пустое состояние трёх разделов (привычки, задачи, будильники) обязано
-/// стоять в одном и том же месте: под слотом таблетки разделов, а не выше
+/// стоять в одном и том же месте: над нижней навигацией, а не выше
 /// него. Общая обёртка [SectionEmptyState] — единственное место, где этот
 /// отступ задан, поэтому его и проверяем.
 void main() {
-  testWidgets('пустое состояние стоит под слотом таблетки разделов', (
-    tester,
-  ) async {
+  testWidgets('пустое состояние стоит над нижней навигацией', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -26,7 +24,10 @@ void main() {
     );
     expect(
       scroll.padding,
-      const EdgeInsets.only(top: kSectionPillSlotHeight + 8),
+      const EdgeInsets.only(
+        top: kSectionTopInset,
+        bottom: kSectionDockHeight + 24,
+      ),
     );
     expect(scroll.physics, isA<AlwaysScrollableScrollPhysics>());
     expect(find.byKey(const ValueKey('empty_child')), findsOneWidget);
@@ -36,9 +37,12 @@ void main() {
     final view = tester.view;
     final width = view.physicalSize.width / view.devicePixelRatio;
     final height = view.physicalSize.height / view.devicePixelRatio;
-    final top = kSectionPillSlotHeight + 8;
+    const top = kSectionTopInset;
     final rect = tester.getRect(find.byKey(const ValueKey('empty_child')));
-    expect(rect.center.dy, closeTo(top + (height - top) / 2, 1.0));
+    expect(
+      rect.center.dy,
+      closeTo(top + (height - top - kSectionDockHeight - 24) / 2, 1.0),
+    );
     expect(rect.center.dx, closeTo(width / 2, 1.0));
   });
 }

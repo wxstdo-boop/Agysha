@@ -28,7 +28,8 @@ import '../widgets/premium_empty_state.dart';
 import '../utils/section_tints.dart';
 import '../widgets/section_pill.dart'
     show
-        kSectionPillSlotHeight,
+        kSectionTopInset,
+        sectionBottomInset,
         kSectionRefreshEdgeOffset,
         sectionCurrentIndex,
         sectionDragPage;
@@ -805,10 +806,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     final theme = Theme.of(context);
 
     return RefreshIndicator(
-      // Кружок выезжает из-под таблетки разделов, а не появляется за ней
-      // (поверх её) - как на экране будильников. kSectionRefreshEdgeOffset
-      // учитывает высоту таблетки и её отступ: на kSectionPillSlotHeight
-      // ползунок выходил из-под фона на пару пикселей выше.
       edgeOffset: kSectionRefreshEdgeOffset,
       onRefresh: () async {
         await _service.load();
@@ -911,10 +908,9 @@ class _HabitsScreenState extends State<HabitsScreen>
     final slivers = <Widget>[
       // Полоса «борьбы с неидеальным» раскрывается плавно (и на старте
       // синхронно уже присутствует — без резкого впрыгивания и мигания
-      // после сплэша). Верхний слот под таблетку разделов — тот же, что в
-      // задачах и будильниках: kSectionPillSlotHeight + 8.
+      // после сплэша).
       SliverPadding(
-        padding: const EdgeInsets.only(top: kSectionPillSlotHeight + 8),
+        padding: const EdgeInsets.only(top: kSectionTopInset),
         sliver: SliverToBoxAdapter(
           child: AnimatedSize(
             duration: const Duration(milliseconds: 320),
@@ -947,7 +943,7 @@ class _HabitsScreenState extends State<HabitsScreen>
         ..._zoneSlivers(context, theme, badHabits, sorted),
       ] else
         ..._zoneSlivers(context, theme, sorted, sorted),
-      const SliverToBoxAdapter(child: SizedBox(height: 8)),
+      SliverToBoxAdapter(child: SizedBox(height: sectionBottomInset(context))),
     ];
 
     final scroll = CustomScrollView(
