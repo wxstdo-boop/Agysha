@@ -127,8 +127,13 @@ void main() {
     await tester.pump();
     expect(globalPrefs.getInt('last_home_tab'), 2);
 
+    expect(page(tester), 2.0);
+    // Flutter suspends frames while paused. Resume before replacing the
+    // widget tree so this exercises a real unmount and a fresh controller.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     // Перезаход: дерево сносится, Home монтируется заново.
     await tester.pumpWidget(const SizedBox.shrink());
+    expect(find.byType(HomeScreen), findsNothing);
     await tester.pump();
     await boot(tester);
 

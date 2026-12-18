@@ -375,22 +375,23 @@ class _HomeScreenState extends State<HomeScreen>
       // таблетка сразу встала по месту (без пролистывания списка).
       sectionScrollOffset.value = sectionOffsetByPage[_currentIndex.value] ?? 0;
     }
-    if (state == AppLifecycleState.paused ||
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
-      // Уходим из приложения: недописанный раздел отдаём на диск СЕЙЧАС.
-      // Процесс может быть убит в любой момент, и тогда перезаход вернул бы
-      // прежний раздел.
-      _flushTab();
-    }
-    if (state == AppLifecycleState.inactive) {
-      // Останавливаем незавершённый переход между вкладками и встаём
-      // ровно на текущую страницу (ту, что уже выбрана чипами).
-      _flushTab();
+      // Android can suspend frames before the next tick. Capture the user's
+      // choice before stopping the scroll dispatches its end notification.
+      final target = _tapTarget ?? _currentIndex.value;
+      _tapTarget = null;
+      _tapWatchdog?.cancel();
+      _clearPillJump();
       _pageSpring.stop();
-      if (_pageController.hasClients) {
-        _pageController.jumpToPage(_currentIndex.value);
+      if (_pageController.hasClients &&
+          _pageController.position.hasContentDimensions &&
+          _pageController.page != target.toDouble()) {
+        _pageController.jumpToPage(target);
       }
+      _flushTab();
       // Пружину натяжения доводим до нуля мгновенно — контент не
       // «зависает» сдвинутым/уменьшенным в снапшоте недавных.
       _animCtrl.value = 0.0;
