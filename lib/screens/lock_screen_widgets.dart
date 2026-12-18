@@ -1429,6 +1429,7 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
                 height: 80,
                 child: Transform(
                   transform: matrix,
+                  filterQuality: tiltFilter(matrix),
                   alignment: Alignment.center,
                   transformHitTests: false,
                   child: Stack(

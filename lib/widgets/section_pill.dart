@@ -850,16 +850,15 @@ class _SectionPillState extends State<SectionPill>
                                 final distance = (_position(count) - i)
                                     .abs()
                                     .clamp(0.0, 1.0);
+                                final pose = _pose(
+                                  1 - Curves.easeInOutSine.transform(distance),
+                                );
                                 return Transform(
                                   key: ValueKey('section_content_$i'),
                                   alignment: Alignment.center,
                                   transformHitTests: false,
-                                  transform: _pose(
-                                    1 -
-                                        Curves.easeInOutSine.transform(
-                                          distance,
-                                        ),
-                                  ),
+                                  transform: pose,
+                                  filterQuality: tiltFilter(pose),
                                   child: child,
                                 );
                               },

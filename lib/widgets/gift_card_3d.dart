@@ -199,6 +199,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
   }
 
   void _onPointerDown(PointerDownEvent event) {
+    PressScale.claimContact(context, event.pointer);
     if (_activePointer != null ||
         !widget.tiltEnabled ||
         MotionPrefs.shouldReduceMotion ||
@@ -292,6 +293,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
         }
         return Transform(
           key: const ValueKey('gift_tilt_transform'),
+          filterQuality: tiltFilter(transform),
           transform: transform,
           alignment: Alignment.center,
           transformHitTests: false,
@@ -2024,6 +2026,7 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
                 }
                 return Transform(
                   key: const ValueKey('gift_details_page_tilt'),
+                  filterQuality: tiltFilter(transform),
                   alignment: Alignment.center,
                   transform: transform,
                   transformHitTests: false,

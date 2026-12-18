@@ -2,9 +2,8 @@ import 'package:agysha/widgets/press_scale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Наклон не должен сэмплировать готовый растр: иначе буквы под пальцем
-/// «пикселят» и покрываются полосами. Граница растра живёт снаружи
-/// Transform, поэтому текст перерисовывается с чётким контуром.
+/// Граница перерисовки охватывает весь наклон. Сглаживание нужно
+/// только в движении, в покое текст рисуется напрямую.
 void main() {
   testWidgets('PressScale: RepaintBoundary снаружи Transform, не внутри', (
     tester,
@@ -44,9 +43,14 @@ void main() {
     final gesture = await tester.startGesture(tester.getCenter(text));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 90));
+    expect(
+      tester.widget<Transform>(transform).filterQuality,
+      FilterQuality.high,
+    );
     final scale = tester.widget<Transform>(transform).transform.entry(0, 0);
     expect(scale, lessThan(1.0));
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(tester.widget<Transform>(transform).filterQuality, isNull);
   });
 }

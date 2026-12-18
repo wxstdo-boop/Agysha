@@ -145,7 +145,25 @@ void main() {
         expect(find.byType(AudioSpectrumRing), findsOneWidget);
         expect(find.textContaining('Дзен:'), findsNothing);
         expect(find.text(ProfileService.defaultPrestigeTitle), findsOneWidget);
-        expect(find.text('Коллекция артефактов'), findsOneWidget);
+        final heading = find.text('Коллекция артефактов');
+        final panel = find
+            .ancestor(of: heading, matching: find.byType(PressScale))
+            .first;
+        final bounds = tester.getRect(panel);
+        final hold = await tester.startGesture(
+          Offset(bounds.left + bounds.width * .78, bounds.top + 22),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 220));
+        final pose = tester.renderObject(heading).getTransformTo(null);
+        expect(pose.entry(0, 0), lessThan(.99));
+        expect(pose.entry(0, 2).abs(), greaterThan(.03));
+        await hold.cancel();
+        await tester.pumpAndSettle();
+        expect(
+          tester.renderObject(heading).getTransformTo(null).entry(0, 2),
+          0,
+        );
         expect(find.byType(GiftCard3D), findsWidgets);
         expect(tester.takeException(), isNull);
       },

@@ -1,3 +1,4 @@
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/models/profile_gift.dart';
 import 'package:agysha/widgets/gift_card_3d.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,7 +20,14 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: Center(child: GiftCard3D(gift: _gift)),
+          body: Center(
+            child: PressScale(
+              child: Padding(
+                padding: EdgeInsets.all(32),
+                child: GiftCard3D(gift: _gift),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -39,6 +47,28 @@ void main() {
       find.ancestor(of: transform, matching: find.byType(RepaintBoundary)),
       findsWidgets,
     );
+    final surface = find.byKey(const ValueKey('press_scale_transform'));
+    Transform outer() => tester.widget<Transform>(surface);
+    final card = await tester.startGesture(tester.getCenter(transform));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(outer().transform.isIdentity(), isTrue);
+    expect(
+      tester.widget<Transform>(transform).filterQuality,
+      FilterQuality.high,
+    );
+    await card.cancel();
+    await tester.pumpAndSettle();
+    final edge = await tester.startGesture(
+      tester.getTopLeft(surface) + const Offset(16, 16),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(outer().transform.entry(0, 0), lessThan(1));
+    expect(outer().transform.entry(0, 2).abs(), greaterThan(.01));
+    expect(tester.widget<Transform>(transform).transform.isIdentity(), isTrue);
+    await edge.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('наклон заметный, но не выворачивает карточку', (tester) async {

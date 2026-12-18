@@ -628,8 +628,6 @@ extension _ProfileCards on _ProfileScreenState {
   Widget _giftsCard(ThemeData theme) {
     final gifts = _service.gifts;
     return _Card(
-      // Каждая NFT-карточка сама отвечает на касание внутри коллекции.
-      pressable: false,
       title: Translations.t(
         'profileArtifactsTitle',
         context,

@@ -8,6 +8,11 @@ import '../utils/motion_prefs.dart';
 import '../utils/spring_math.dart';
 import 'swipe_to_delete.dart' show SwipeToDeleteScope;
 
+/// Filter only moving surfaces. This leaves layout, the 3D matrix and
+/// hit testing intact and avoids a permanent offscreen layer in lists.
+FilterQuality? tiltFilter(Matrix4 pose) =>
+    pose.isIdentity() ? null : FilterQuality.high;
+
 /// Small keys and cards need a visible roll even
 /// on a horizontal drag while keeping strokes on a single affine plane.
 void applyLabelSafeTilt(Matrix4 matrix, double pitch, double yaw) {
@@ -169,6 +174,12 @@ class PressScale extends StatefulWidget {
   /// Does not coalesce the child’s pointer events or affect its hit region.
   final bool trackOverlappingPointers;
 
+  /// Nested controls with their own tilt claim only their contact. Pointer
+  /// listeners run from the hit child out to its containing surface.
+  static void claimContact(BuildContext context, int pointer) {
+    context.findAncestorStateOfType<_PressScaleState>()?._claimed.add(pointer);
+  }
+
   const PressScale({
     super.key,
     required this.child,
@@ -276,6 +287,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   /// если по какой-то причине нажатие осталось висеть без пальца, первый
   /// же кадр перестройки мягко его снимет.
   bool _pointerDown = false;
+  final _claimed = <int>{};
   final Set<int> _keyPointers = <int>{};
 
   /// Самолечение уже запланировано (чтобы не плодить post-frame колбэки).
@@ -503,6 +515,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   // размонтироваться до pointer-up, и `reverse()` на уничтоженном
   // контроллере ронял диспетчер жестов (флин в пикере это ловил).
   void _down(PointerDownEvent e) {
+    if (_claimed.contains(e.pointer)) return;
     if (!mounted || !widget.enabled) return;
     if (SwipeToDeleteScope.of(context)) return;
     if (widget.trackOverlappingPointers) _keyPointers.add(e.pointer);
@@ -550,6 +563,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   }
 
   void _move(PointerMoveEvent e) {
+    if (_claimed.contains(e.pointer)) return;
     if (!mounted || !widget.enabled || !_pointerDown) return;
     // Палец поехал — это прокрутка или перетаскивание, а не нажатие:
     // гасим наклон и больше не ведём его, иначе карточка «заедает»
@@ -583,6 +597,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   }
 
   void _up(PointerUpEvent e) {
+    if (_claimed.remove(e.pointer)) return;
     if (!_releasedLastPointer(e)) return;
     final completePulse =
         mounted &&
@@ -626,6 +641,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   }
 
   void _cancel(PointerCancelEvent e) {
+    if (_claimed.remove(e.pointer)) return;
     if (!_releasedLastPointer(e)) return;
     _stuckGuard?.cancel();
     _lastReleaseAt = DateTime.now();
@@ -837,6 +853,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           child: Transform(
             key: const ValueKey('press_scale_transform'),
             transform: matrix,
+            // Keep glyphs on a stable pixel grid before applying the live
+            // matrix. At rest paint directly, without an image filter.
+            filterQuality: widget.artworkPerspective
+                ? null
+                : tiltFilter(matrix),
             alignment: Alignment.center,
             transformHitTests: false,
             child: content,
@@ -850,12 +871,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       ),
     );
 
-    // Граница растра — СНАРУЖИ Transform, а не вокруг содержимого.
-    // Внутри она превращала карточку в готовую текстуру, и перспективная
-    // матрица каждый кадр СЭМПЛИРОВАЛА её: текст под наклоном мылился и
-    // распадался на полосы. Снаружи наклон перерисовывает только свою
-    // карточку (соседи в списке не страдают), а глифы рисуются заново с
-    // чётким контуром.
+    // Keep repaint isolation outside the moving surface.
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _down,
