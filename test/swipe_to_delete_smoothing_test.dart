@@ -89,6 +89,13 @@ void main() {
   ) async {
     await pumpCard(tester);
     expect(redAlpha(tester), lessThan(0.01), reason: 'в покое плашки нет');
+    final layers = tester.widget<Stack>(find.byKey(const ValueKey('d')));
+    final background = layers.children.first as Positioned;
+    expect(
+      background.child,
+      isA<SizedBox>(),
+      reason: 'пустой фон без слоя прозрачности',
+    );
 
     final gesture = await tester.startGesture(
       tester.getCenter(find.text('card')),

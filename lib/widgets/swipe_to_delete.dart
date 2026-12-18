@@ -360,7 +360,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
                     // высотой: иначе на месте удалённой строки ещё 320 мс
                     // висел красный прямоугольник — «мигающий квадрат».
                     Positioned.fill(
-                      child: p <= .001 || (_dismissed && !_collapsing)
+                      child: (_dismissed && !_collapsing) || p <= .001
                           ? const SizedBox.shrink()
                           : Opacity(
                               opacity: _collapsing
@@ -430,7 +430,6 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   }
 
   Widget _buildBackground(BuildContext context, double p) {
-    if (p <= 0.001) return const SizedBox.shrink();
     final opacity = (0.40 + 0.60 * p).clamp(0.0, 1.0);
     final revealed = (p.clamp(0.0, 1.0) * _cardWidth).clamp(0.0, _cardWidth);
     if (revealed < 0.5) return const SizedBox.shrink();
