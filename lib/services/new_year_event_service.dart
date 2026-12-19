@@ -50,6 +50,9 @@ class NewYearEventService extends ChangeNotifier {
   String? _snapshot;
   int get hats => _hats;
 
+  bool get completed =>
+      prizeGranted || _hats >= totalDays || !DateTime.now().isBefore(_end);
+
   /// Номер показываемого дня = сколько шапок уже есть + 1, то есть какая
   /// шапка следующая. По календарю эти числа совпадают (за день выдаётся
   /// ровно одна), а вне календаря дней просто нет — иначе ивент, сдвинутый
@@ -78,7 +81,6 @@ class NewYearEventService extends ChangeNotifier {
     notifyListeners();
     return prizeGranted;
   }
-
 
   /// «Сбросить всё» из настроек: удаляем и файл, и память. Одного удаления
   /// файла мало — [load] на пустом файле оставляет прежний список в памяти,

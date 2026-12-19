@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
@@ -345,7 +346,7 @@ class _PadKeyState extends State<_PadKey> with SingleTickerProviderStateMixin {
                               style: TextStyle(
                                 fontSize: 19,
                                 fontWeight: FontWeight.w700,
-                                color: Color.lerp(cs.onSurface, cs.primary, t),
+                                color: Color.lerp(cs.glassText, cs.primary, t),
                                 fontFeatures: const [
                                   FontFeature.tabularFigures(),
                                 ],

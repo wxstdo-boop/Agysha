@@ -83,6 +83,7 @@ void main() {
     final svc = NewYearEventService();
     expect(await svc.grantPrize(), isTrue);
     expect(svc.prizeGranted, isTrue);
+    expect(svc.completed, isTrue);
     // Повторный вызов безвреден.
     expect(await svc.grantPrize(), isTrue);
     expect(svc.prizeGranted, isTrue);

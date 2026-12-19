@@ -61,7 +61,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                         child: Text(
                           label,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.onSurface,
+                            color: theme.colorScheme.glassText,
                             fontWeight: FontWeight.w600,
                             decoration: isUnderline
                                 ? TextDecoration.underline

@@ -142,3 +142,15 @@ abstract final class Weights {
   /// Самый сильный акцент: крупные числа, экранные заголовки.
   static const FontWeight heavy = FontWeight.w800;
 }
+
+/// Apply translucency to text alone. Icons, borders and backgrounds still
+/// use the original scheme, including any user-selected accent.
+extension GlassTextColors on ColorScheme {
+  Color get glassText => onSurface.withValues(
+    alpha: onSurface.a * (brightness == Brightness.dark ? .91 : .94),
+  );
+
+  Color get glassCardTitle => onSurface.withValues(
+    alpha: onSurface.a * (brightness == Brightness.dark ? .84 : .88),
+  );
+}

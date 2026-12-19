@@ -9,7 +9,6 @@ import 'package:just_audio_background/just_audio_background.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../utils/motion_prefs.dart';
-import 'ada_voice_service.dart';
 import 'notification_service.dart';
 
 /// Режим очереди «своей музыки» профиля.
@@ -38,7 +37,6 @@ enum QueueMode { repeat, order, shuffle }
 class MusicService extends ChangeNotifier {
   MusicService._({
     AudioPlayer? player,
-    ValueListenable<bool>? callAudioForTesting,
     Stream<AudioInterruptionEvent>? focusEventsForTesting,
     Stream<void>? noisyEventsForTesting,
   }) {
@@ -46,7 +44,7 @@ class MusicService extends ChangeNotifier {
     _player =
         player ??
         AudioPlayer(
-          // Android interruptions and Ada's mixer must not independently write
+          // Android interruptions and track fades must not independently write
           // volume or play/pause. The player still requests audio focus normally.
           handleInterruptions: !android,
           audioPipeline: AudioPipeline(androidAudioEffects: [_loudness]),
@@ -79,8 +77,15 @@ class MusicService extends ChangeNotifier {
       }
     });
     _player.currentIndexStream.listen((index) {
-      if (index == null || index < 0 || index >= _playlist.length) return;
-      final next = _playlist[index];
+      // Deleting an earlier item renumbers the playing source. Never
+      // resolve a fresh index against a stale copy of the playlist.
+      if (_editingQueue || index == null || index != _player.currentIndex) {
+        return;
+      }
+      final sources = _player.audioSources;
+      if (index < 0 || index >= sources.length) return;
+      final next = _sourcePath(sources[index]);
+      if (next == null) return;
       if (next != _path) {
         _path = next;
         notifyListeners();
@@ -113,10 +118,6 @@ class MusicService extends ChangeNotifier {
       _pendingQueueRefresh = false;
       notifyListeners();
     });
-    _callAudio =
-        callAudioForTesting ?? AdaVoiceService.instance.callAudioEngaged;
-    _syncMusicDuck(immediate: true);
-    _callAudio.addListener(_syncMusicDuck);
     if (focusEventsForTesting != null && noisyEventsForTesting != null) {
       focusEventsForTesting.listen(_onAudioInterruption);
       noisyEventsForTesting.listen((_) => _interruptPlayback(resume: false));
@@ -132,12 +133,10 @@ class MusicService extends ChangeNotifier {
   @visibleForTesting
   factory MusicService.withPlaybackForTesting({
     required AudioPlayer player,
-    required ValueListenable<bool> callAudio,
     required Stream<AudioInterruptionEvent> focusEvents,
     required Stream<void> noisyEvents,
   }) => MusicService._(
     player: player,
-    callAudioForTesting: callAudio,
     focusEventsForTesting: focusEvents,
     noisyEventsForTesting: noisyEvents,
   );
@@ -157,7 +156,6 @@ class MusicService extends ChangeNotifier {
   final AndroidLoudnessEnhancer _loudness = AndroidLoudnessEnhancer();
 
   late final AudioPlayer _player;
-  late final ValueListenable<bool> _callAudio;
   bool _systemDucked = false;
   ({String path, int generation, Future<void> pause})? _focusResume;
 
@@ -191,6 +189,7 @@ class MusicService extends ChangeNotifier {
 
   /// Идёт пересборка очереди ради новых подписей.
   bool _reloading = false;
+  bool _editingQueue = false;
 
   /// Очередь изменилась, пока музыка играла: пересобирать источник на ходу
   /// нельзя (слышимая дырка), поэтому работа ждёт паузы или остановки.
@@ -210,17 +209,17 @@ class MusicService extends ChangeNotifier {
   /// Текущий уровень (0…1). Держим сами: `player.volume` может отставать на
   /// кадр, и пауза начинала бы фейд не с фактического уровня.
   double _level = 1;
-  late final _callMix = AdaCallMusicMix(
+  late final _focusMix = MusicFocusMix(
     onGainChanged: () =>
         unawaited(_writeMusicVolume().catchError((Object _) {})),
   );
 
   // Only mix our own player; ringtone/alarm and system stream volume are
   // untouched. Compose this with track fades so neither state cancels the other.
-  Future<void> _writeMusicVolume() => _player.setVolume(_callMix.mix(_level));
+  Future<void> _writeMusicVolume() => _player.setVolume(_focusMix.mix(_level));
 
-  void _syncMusicDuck({bool immediate = false}) {
-    _callMix.setDucked(_callAudio.value || _systemDucked, immediate: immediate);
+  void _syncMusicDuck() {
+    _focusMix.setDucked(_systemDucked);
   }
 
   Future<void> _bindAndroidFocus() async {
@@ -238,8 +237,8 @@ class MusicService extends ChangeNotifier {
   void _onAudioInterruption(AudioInterruptionEvent event) {
     switch (event.type) {
       case AudioInterruptionType.duck:
-        // Never call setVolume independently from the per-track/Ada mixer;
-        // ending an OS duck must not double the volume inside the call.
+        // Never call setVolume independently from the track mixer;
+        // track fades and OS ducking share a single volume control.
         _systemDucked = event.begin;
         _syncMusicDuck();
         // On Android both kinds of end event are AUDIOFOCUS_GAIN. A
@@ -345,11 +344,15 @@ class MusicService extends ChangeNotifier {
     // пока очередь не пересобрана, уведомление показывает старое имя или
     // имя файла. Пересобираем только когда подборка правда изменилась —
     // иначе каждая перестройка профиля дёргала бы плеер.
-    if (!changed || _playlist.isEmpty) return;
+    if (!changed || _playlist.isEmpty || _editingQueue) return;
+    _syncQueue(nextPaths, nextTitles);
+  }
+
+  void _syncQueue(List<String> nextPaths, Map<String, String> nextTitles) {
     // Изменился только набор треков (удалили один) — правим плейлист на
     // месте. Полная пересборка источника на время роняет плеер в idle:
     // музыка обрывалась, даже если удаляли трек, который не играет.
-    if (_canMutateQueue(_queue, nextTitles)) {
+    if (_canMutateQueue(nextPaths, nextTitles)) {
       unawaited(_applyQueueDiff(nextPaths, nextTitles));
       return;
     }
@@ -376,7 +379,9 @@ class MusicService extends ChangeNotifier {
       if (tag is! MediaItem) return false;
       final p = tag.id;
       if (!paths.contains(p)) continue; // его сейчас уберём
-      if (titles[p] != tag.title) return false; // переименовали — пересборка
+      if ((titles[p] ?? _bareName(p)) != tag.title) {
+        return false; // переименовали — пересборка
+      }
     }
     return true;
   }
@@ -395,13 +400,15 @@ class MusicService extends ChangeNotifier {
   ) async {
     final children = _player.audioSources;
     if (children.isEmpty) return;
-    _reloading = true;
+    _editingQueue = true;
+    final previousIndex = _player.currentIndex;
+    final generation = _playGen;
     try {
-      final art = await notificationArtUri();
       // С конца, иначе индексы съезжают под руками.
       for (var i = children.length - 1; i >= 0; i--) {
         final p = _sourcePath(children[i]);
         if (p != null && !nextPaths.contains(p)) {
+          if (generation != _playGen) return;
           await _player.removeAudioSourceAt(i);
         }
       }
@@ -410,13 +417,24 @@ class MusicService extends ChangeNotifier {
       // это и читалось как «при поиске трека играющий заедает». Удаления
       // выше уже применены (звук они не трогают), а новый трек встанет в
       // очередь на следующем запуске или после паузы.
-      if (_playing || _focusResume != null) return;
+      if (generation != _playGen) return;
+      final actual = _player.audioSources
+          .map(_sourcePath)
+          .whereType<String>()
+          .toList();
+      _playlist = List.unmodifiable(actual);
+      _sourceSig = _signature(actual);
+      _pendingQueueRefresh = !listEquals(actual, nextPaths);
+      if (!_pendingQueueRefresh || _playing || _focusResume != null) return;
+      final art = await notificationArtUri();
+      if (generation != _playGen || _playing || _focusResume != null) return;
       final present = <String>{
-        for (final child in children) ?_sourcePath(child),
+        for (final child in _player.audioSources) ?_sourcePath(child),
       };
       for (var i = 0; i < nextPaths.length; i++) {
         final p = nextPaths[i];
         if (present.contains(p)) continue;
+        if (generation != _playGen) return;
         await _player.insertAudioSource(
           i,
           AudioSource.file(
@@ -431,12 +449,30 @@ class MusicService extends ChangeNotifier {
         );
         present.add(p);
       }
-      _playlist = List<String>.unmodifiable(nextPaths);
-      _sourceSig = _signature(nextPaths);
+      _playlist = List.unmodifiable(
+        _player.audioSources.map(_sourcePath).whereType<String>(),
+      );
+      _sourceSig = _signature(_playlist);
+      _pendingQueueRefresh = !listEquals(_playlist, nextPaths);
     } catch (_) {
-      // Не вышло аккуратно — очередь пересоберётся на следующем треке.
+      _sourceSig = '';
+      _pendingQueueRefresh = true;
     } finally {
-      _reloading = false;
+      _editingQueue = false;
+      if (_playlist.isNotEmpty && generation == _playGen) {
+        final index = _player.currentIndex;
+        // The native index update can arrive *after* removeAudioSourceAt.
+        // An unchanged number may already map to the next song.
+        if (index != null &&
+            index != previousIndex &&
+            index >= 0 &&
+            index < _playlist.length &&
+            _path != _playlist[index]) {
+          _path = _playlist[index];
+          notifyListeners();
+        }
+        if (!identical(nextPaths, _queue)) _syncQueue(_queue, _titles);
+      }
     }
   }
 
@@ -870,11 +906,11 @@ class MusicService extends ChangeNotifier {
   }
 }
 
-/// Independent gain for app music under a visible Ada voice call. It never
+/// Independent gain for Android audio focus changes. It never
 /// pauses playback, changes the track, or resets the user's fade position.
 @visibleForTesting
-class AdaCallMusicMix {
-  AdaCallMusicMix({required this.onGainChanged});
+class MusicFocusMix {
+  MusicFocusMix({required this.onGainChanged});
 
   final VoidCallback onGainChanged;
   static const _duckedGain = 0.18;

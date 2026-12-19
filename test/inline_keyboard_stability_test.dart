@@ -35,6 +35,45 @@ void main() {
     matching: find.text(text),
   );
 
+  testWidgets('боковая тяга растягивает панель и отпускает без сворачивания', (
+    tester,
+  ) async {
+    var closes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 360,
+              child: InlineKeyboard(
+                onChar: (_) {},
+                onSpace: () {},
+                onBackspace: () {},
+                onCollapse: () => closes++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final panel = find.byKey(const ValueKey('keyboard_elastic_panel'));
+    double scale() => tester.widget<Transform>(panel).transform.entry(0, 0);
+    for (final sign in [-1.0, 1.0]) {
+      final finger = await tester.startGesture(
+        tester.getRect(panel).topCenter + const Offset(0, 18),
+      );
+      await finger.moveBy(Offset(sign * 32, 0));
+      await finger.moveBy(Offset(sign * 66, 0));
+      await tester.pump();
+      expect(scale(), inExclusiveRange(1.02, 1.07));
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(scale(), 1);
+    }
+    expect(closes, 0);
+  });
+
   testWidgets('смена раскладки не сдвигает буквы по вертикали', (tester) async {
     await pumpKeyboard(tester);
     const old = ['й', 'ц', 'ф', 'ы', 'я', 'ч'];

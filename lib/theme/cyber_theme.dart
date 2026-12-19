@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../services/haptics.dart';
 
@@ -215,7 +216,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
     colorScheme: scheme,
     splashFactory: CyberSplash(accent),
     textTheme: text
-        .apply(bodyColor: scheme.onSurface, displayColor: scheme.onSurface)
+        .apply(bodyColor: scheme.glassText, displayColor: scheme.glassText)
         .copyWith(
           displayLarge: display(text.displayLarge, size: 58, spacing: 1.6),
           displayMedium: display(text.displayMedium, size: 44, spacing: 1.4),
@@ -290,7 +291,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
         null,
         size: 15,
         height: 1.4,
-      ).copyWith(color: scheme.onSurface),
+      ).copyWith(color: scheme.glassText),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow.withValues(alpha: 0.97),
@@ -311,7 +312,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
         null,
         size: 14,
         spacing: 0.4,
-      ).copyWith(color: scheme.onSurface),
+      ).copyWith(color: scheme.glassText),
       actionTextColor: accent,
       shape: CyberCutBorder(
         cut: 12,
@@ -374,7 +375,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
         null,
         size: 13,
         spacing: 0.8,
-      ).copyWith(color: scheme.onSurface),
+      ).copyWith(color: scheme.glassText),
       secondaryLabelStyle: body(
         null,
         size: 13,
@@ -477,7 +478,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
         null,
         size: 13,
         spacing: 0.5,
-      ).copyWith(color: scheme.onSurface),
+      ).copyWith(color: scheme.glassText),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,

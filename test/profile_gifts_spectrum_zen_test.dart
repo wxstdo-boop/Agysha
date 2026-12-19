@@ -8,6 +8,7 @@ import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/models/profile_gift.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
+import 'package:agysha/services/new_year_event_service.dart';
 import 'package:agysha/services/profile_service.dart';
 import 'package:agysha/widgets/audio_spectrum_ring.dart';
 import 'package:agysha/widgets/gift_card_3d.dart';
@@ -168,6 +169,23 @@ void main() {
         await tester.tap(find.text(ProfileService.defaultPrestigeTitle));
         await tester.pumpAndSettle();
         final list = find.byKey(const ValueKey('profile_prestige_list'));
+        final marks = tester
+            .widgetList<Text>(
+              find.descendant(
+                of: list,
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is Text &&
+                      w.key is ValueKey<String> &&
+                      (w.key as ValueKey<String>).value.startsWith(
+                        'title_mark_',
+                      ),
+                ),
+              ),
+            )
+            .map((w) => w.data)
+            .toSet();
+        expect(marks, hasLength(18));
         final last = find.byKey(
           const ValueKey('prestige_chrome_Последний самурай'),
         );
@@ -177,6 +195,21 @@ void main() {
         );
         await tester.tap(last);
         await tester.pumpAndSettle();
+        expect(find.text('⚔️'), findsOneWidget);
+        expect(await NewYearEventService().grantPrize(), isTrue);
+        await tester.pumpAndSettle();
+        final events = find.byKey(const ValueKey('new_year_completed'));
+        await tester.scrollUntilVisible(
+          events,
+          450,
+          scrollable: find
+              .descendant(
+                of: find.byType(ListView).first,
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        expect(find.textContaining('Событие завершено'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -268,11 +301,11 @@ void main() {
       Rect chip(String title) =>
           tester.getRect(find.byKey(ValueKey('prestige_chrome_$title')));
       final first = tester.getRect(firstChip);
-      final third = chip('Громила');
+      final third = chip('Стальной кулак');
       expect(chip('Ронин').top, first.top);
       expect(third.top, first.top);
       expect(third.right, closeTo(tester.getRect(list).right, .01));
-      expect(chip('Решала').top, greaterThan(first.bottom));
+      expect(chip('Снайпер').top, greaterThan(first.bottom));
       final decoration =
           tester.widget<DecoratedBox>(firstChip).decoration as BoxDecoration;
       expect(decoration.borderRadius, isA<BorderRadius>());

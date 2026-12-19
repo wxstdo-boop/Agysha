@@ -5,6 +5,7 @@ import '../services/haptics.dart';
 import '../services/sounds.dart';
 
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../widgets/card_title_actions.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
@@ -727,7 +728,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                     style: theme.textTheme.headlineSmall
                                         ?.copyWith(
                                           height: 1.6,
-                                          color: theme.colorScheme.onSurface,
+                                          color: theme.colorScheme.glassText,
                                           fontWeight: FontWeight.w500,
                                         ),
                                   ),
@@ -1692,7 +1693,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                           style: theme.textTheme.bodyMedium
                                               ?.copyWith(
                                                 color:
-                                                    theme.colorScheme.onSurface,
+                                                    theme.colorScheme.glassText,
                                                 height: 1.5,
                                               ),
                                           softWrap: true,
@@ -1999,7 +2000,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                             ?.copyWith(
                                               fontWeight: FontWeight.w700,
                                               color:
-                                                  theme.colorScheme.onSurface,
+                                                  theme.colorScheme.glassText,
                                             ),
                                       ),
                                       const SizedBox(height: 2),

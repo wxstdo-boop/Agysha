@@ -624,7 +624,7 @@ class _AnimatedErrorPlaque extends StatelessWidget {
                                 'AI is on vacation, wait a bit',
                               ),
                               style: theme.textTheme.bodyMedium?.copyWith(
-                                color: cs.onSurface,
+                                color: cs.glassText,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w600,
                               ),

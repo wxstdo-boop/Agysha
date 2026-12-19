@@ -282,7 +282,7 @@ class _SupportSheetState extends State<_SupportSheet>
                         child: Text(
                           Translations.t('support', context, 'Support'),
                           style: theme.textTheme.titleMedium?.copyWith(
-                            color: cs.onSurface,
+                            color: cs.glassText,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.15,
                           ),

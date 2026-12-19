@@ -253,7 +253,7 @@ void main() {
     final collapse = find.descendant(
       of: panel,
       matching: find.byWidgetPredicate(
-        (w) => w is GestureDetector && w.onVerticalDragUpdate != null,
+        (w) => w is GestureDetector && w.onPanUpdate != null,
       ),
     );
     final initial = tester.getCenter(find.text('й'));

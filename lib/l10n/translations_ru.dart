@@ -74,6 +74,7 @@ const Map<String, String> _ru = {
   'scoreDay': 'Активные дни',
   'scorePerUnit': '{n} очк. за раз',
   'profileEvents': 'События',
+  'eventCompleted': 'Событие завершено',
   'eventNewYear': 'Новогодний ивент',
   'eventNewYearDesc': 'Каждый день — новая шапка до 1 января',
   'eventNewYearSoon': 'Ивент ещё не начался',

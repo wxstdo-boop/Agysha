@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-
+import '../utils/design_tokens.dart' show GlassTextColors;
 
 /// Один вид «выполненной записи» для привычек, задач и проверок реальности.
 ///
@@ -39,8 +39,7 @@ class StrikeStyle {
 
   /// Цвет линии зачёркивания: алый с мягкой прозрачностью, без «серости»
   /// `outline`.
-  static Color lineColor(ThemeData theme) =>
-      _line.withValues(alpha: lineAlpha);
+  static Color lineColor(ThemeData theme) => _line.withValues(alpha: lineAlpha);
 
   /// Готовый стиль строки. Экран передаёт кегль и, при желании, высоту
   /// строки — всё остальное (цвет, насыщенность) общее.
@@ -59,7 +58,7 @@ class StrikeStyle {
   }) => (theme.textTheme.titleMedium ?? const TextStyle()).copyWith(
     fontSize: fontSize,
     height: height,
-    color: theme.colorScheme.onSurface,
+    color: theme.colorScheme.glassCardTitle,
     fontWeight: fontWeight,
   );
 }

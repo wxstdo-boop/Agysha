@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 import '../services/haptics.dart';
 import '../l10n/translations.dart';
 import 'press_scale.dart';
@@ -87,7 +88,7 @@ class _ManualTimeDialogState extends State<_ManualTimeDialog> {
           style:
               theme.textTheme.displayMedium?.copyWith(
                 fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
+                color: theme.colorScheme.glassText,
               ) ??
               const TextStyle(fontSize: 44, fontWeight: FontWeight.w700),
           decoration: BoxDecoration(

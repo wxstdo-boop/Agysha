@@ -4122,7 +4122,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                     style: TextStyle(
                                       fontSize: 18,
                                       height: 1.4,
-                                      color: cs.onSurface,
+                                      color: cs.glassText,
                                     ),
                                     builder: (style) => SmoothCaret(
                                       builder: (context, caret) => TextField(

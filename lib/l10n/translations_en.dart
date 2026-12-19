@@ -72,6 +72,7 @@ const Map<String, String> _en = {
   'scoreDay': 'Active days',
   'scorePerUnit': '{n} pts each',
   'profileEvents': 'Events',
+  'eventCompleted': 'Event complete',
   'eventNewYear': 'New Year event',
   'eventNewYearDesc': 'A new hat every day until January 1',
   'eventNewYearSoon': 'The event has not started yet',

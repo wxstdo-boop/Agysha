@@ -770,7 +770,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
-                        color: cs.onSurface,
+                        color: cs.glassText,
                       ),
                     ),
                   ),
@@ -910,7 +910,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.3,
-                        color: cs.onSurface,
+                        color: cs.glassText,
                       ),
                       builder: (style) => SmoothCaret(
                         builder: (context, caret) => TextField(
@@ -1128,7 +1128,7 @@ class _MiniBubble extends StatelessWidget {
           TextStyle(
             fontSize: 12.5,
             height: 1.28,
-            color: isUser ? cs.onPrimary : cs.onSurface,
+            color: isUser ? cs.onPrimary : cs.glassText,
           ),
         ),
       ),

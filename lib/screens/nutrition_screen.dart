@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import '../services/haptics.dart';
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 import '../widgets/swipe_to_delete.dart';
 import '../utils/motion_prefs.dart';
@@ -732,7 +733,7 @@ class _NutritionScreenState extends State<NutritionScreen>
   Widget _statLine(ThemeData theme, String label, int value, String unit) {
     final style = (theme.textTheme.titleMedium ?? const TextStyle()).copyWith(
       fontWeight: FontWeight.w700,
-      color: theme.colorScheme.onSurface,
+      color: theme.colorScheme.glassText,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     return Padding(

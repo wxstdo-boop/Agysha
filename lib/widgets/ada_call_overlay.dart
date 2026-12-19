@@ -679,7 +679,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
               Translations.t('adaCall3dSoon', context),
               textAlign: TextAlign.center,
               style: theme.textTheme.labelMedium?.copyWith(
-                color: cs.onSurface,
+                color: cs.glassText,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -802,7 +802,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                 style: style?.copyWith(
                   color: displayed == AdaCallStatus.error
                       ? cs.error
-                      : cs.onSurface,
+                      : cs.glassText,
                 ),
               ),
             ),

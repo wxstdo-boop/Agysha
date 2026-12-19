@@ -316,48 +316,45 @@ extension _ProfileCards on _ProfileScreenState {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(
-                            Icons.workspace_premium_rounded,
-                            size: 16,
-                            color: BrandColors.red,
-                          ),
-                          const SizedBox(width: 4),
-                          AnimatedSize(
-                            duration: const Duration(milliseconds: 260),
-                            curve: Curves.easeOutCubic,
-                            alignment: Alignment.centerLeft,
-                            clipBehavior: Clip.hardEdge,
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 260),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              layoutBuilder: (currentChild, previousChildren) =>
-                                  Stack(
-                                    alignment: Alignment.centerLeft,
-                                    children: [
-                                      ...previousChildren.map(
-                                        (p) => Positioned.fill(
-                                          child: Align(
-                                            alignment: Alignment.centerLeft,
-                                            child: p,
-                                          ),
-                                        ),
+                          Flexible(
+                            child: AnimatedSize(
+                              duration: const Duration(milliseconds: 390),
+                              curve: Curves.easeInOutCubic,
+                              alignment: Alignment.centerLeft,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 390),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                      opacity: anim,
+                                      child: SlideTransition(
+                                        position: Tween<Offset>(
+                                          begin: const Offset(0, .22),
+                                          end: Offset.zero,
+                                        ).animate(anim),
+                                        child: child,
                                       ),
-                                      ?currentChild,
-                                    ],
-                                  ),
-                              transitionBuilder: (child, anim) =>
-                                  FadeTransition(opacity: anim, child: child),
-                              child: Text(
-                                _service.prestigeTitle,
-                                key: ValueKey(_service.prestigeTitle),
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.clip,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: theme.colorScheme.onSurface,
+                                    ),
+                                child: Row(
+                                  key: ValueKey(_service.prestigeTitle),
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _titleMark(_service.prestigeTitle, 16),
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        _service.prestigeTitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -392,26 +389,50 @@ extension _ProfileCards on _ProfileScreenState {
     );
   }
 
-  static const List<String> _prestigeTitles = [
-    ProfileService.defaultPrestigeTitle,
-    'Ронин',
-    'Громила',
-    'Решала',
-    'Кочевник',
-    'Отступник',
-    'Наёмник',
-    'Чужой',
-    'Бессмертный',
-    'Безымянный',
-    'Палач',
-    'Бунтарь',
-    'Чёрный лёд',
-    'Вне закона',
-    'Ночной волк',
-    'Призрак',
-    'Мясник',
-    'Последний самурай',
-  ];
+  static const _insignia = <String, String>{
+    ProfileService.defaultPrestigeTitle: '🌃',
+    'Ронин': '🗡️',
+    'Стальной кулак': '🦾',
+    'Снайпер': '🎯',
+    'Цербер': '🐺',
+    'Берсерк': '🪓',
+    'Наёмник': '💣',
+    'Чужой': '👽',
+    'Феникс': '🔥',
+    'Безликий': '🎭',
+    'Чёрная вдова': '🕷️',
+    'Мятежник': '🏴‍☠️',
+    'Чёрный лёд': '🧊',
+    'Вне закона': '⛓️',
+    'Гремучая змея': '🐍',
+    'Призрак': '👻',
+    'Кровавый барон': '🩸',
+    'Последний самурай': '⚔️',
+  };
+  static final _prestigeTitles = _insignia.keys.toList(growable: false);
+
+  // Previously selected titles stay readable after a catalogue change.
+  static const _legacyMarks = {
+    'Громила': '🔨',
+    'Решала': '♠️',
+    'Кочевник': '🧭',
+    'Отступник': '🏴',
+    'Бессмертный': '♾️',
+    'Безымянный': '🕶️',
+    'Палач': '💀',
+    'Бунтарь': '✊',
+    'Ночной волк': '🌙',
+    'Мясник': '🔪',
+  };
+
+  Widget _titleMark(String title, double size) => ExcludeSemantics(
+    child: Text(
+      _insignia[title] ?? _legacyMarks[title] ?? '🏅',
+      key: ValueKey('title_mark_$title'),
+      textScaler: TextScaler.noScaling,
+      style: TextStyle(fontSize: size, height: 1.15),
+    ),
+  );
 
   Future<void> _showPrestigeTitlePicker() async {
     if (_isPrestigePickerOpen.value) return;
@@ -511,7 +532,7 @@ extension _ProfileCards on _ProfileScreenState {
                           fontWeight: isSelected
                               ? FontWeight.bold
                               : FontWeight.w500,
-                          color: isSelected ? Colors.white : cs.onSurface,
+                          color: isSelected ? Colors.white : cs.glassText,
                         );
                         return ListView.builder(
                           key: const ValueKey('profile_prestige_list'),
@@ -600,13 +621,26 @@ extension _ProfileCards on _ProfileScreenState {
                                                         minHeight: 30,
                                                       ),
                                                   child: Center(
-                                                    child: Text(
-                                                      t,
-                                                      textAlign:
-                                                          TextAlign.center,
-                                                      style: chipStyle(
-                                                        selected == t,
-                                                      ),
+                                                    child: Column(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      mainAxisAlignment:
+                                                          MainAxisAlignment
+                                                              .center,
+                                                      children: [
+                                                        _titleMark(t, 19),
+                                                        const SizedBox(
+                                                          height: 4,
+                                                        ),
+                                                        Text(
+                                                          t,
+                                                          textAlign:
+                                                              TextAlign.center,
+                                                          style: chipStyle(
+                                                            selected == t,
+                                                          ),
+                                                        ),
+                                                      ],
                                                     ),
                                                   ),
                                                 ),
@@ -1429,6 +1463,44 @@ extension _ProfileCards on _ProfileScreenState {
     );
   }
 
+  Widget _eventCompletion(ThemeData theme) {
+    final event = NewYearEventService();
+    final dark = theme.brightness == Brightness.dark;
+    final ink = dark ? const Color(0xff83edb4) : const Color(0xff12623e);
+    return ListenableBuilder(
+      listenable: event,
+      builder: (_, _) => AnimatedSize(
+        alignment: Alignment.centerLeft,
+        duration: const Duration(milliseconds: 340),
+        curve: Curves.easeOutCubic,
+        child: !event.completed
+            ? const SizedBox.shrink()
+            : Container(
+                key: const ValueKey('new_year_completed'),
+                margin: const EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(
+                    0xff31c57b,
+                  ).withValues(alpha: dark ? .16 : .12),
+                  borderRadius: BorderRadius.circular(Radii.pill),
+                  border: Border.all(color: ink.withValues(alpha: .26)),
+                ),
+                child: Text(
+                  "🎄  ${Translations.t('eventCompleted', context, 'Событие завершено')}",
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: ink,
+                    fontWeight: Weights.semibold,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
   Widget _eventsCard(ThemeData theme) {
     return _Card(
       title: Translations.t('profileEvents', context, 'События'),
@@ -1475,6 +1547,7 @@ extension _ProfileCards on _ProfileScreenState {
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
+                            if (e.banner) _eventCompletion(theme),
                           ],
                         ),
                       ),

@@ -77,6 +77,7 @@ const Map<String, String> _fr = {
   'scoreDay': 'Jours actifs',
   'scorePerUnit': '{n} pts chacun',
   'profileEvents': 'Événements',
+  'eventCompleted': 'Événement terminé',
   'eventNewYear': 'Événement du Nouvel An',
   'eventNewYearDesc': "Un nouveau chapeau chaque jour jusqu'au 1er janvier",
   'eventNewYearSoon': "L'événement n'a pas encore commencé",

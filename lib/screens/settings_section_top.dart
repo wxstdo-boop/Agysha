@@ -175,7 +175,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
                                     'Обычный',
                                   ),
                             style: theme.textTheme.bodyLarge?.copyWith(
-                              color: theme.colorScheme.onSurface,
+                              color: theme.colorScheme.glassText,
                             ),
                           ),
                         ),

@@ -128,6 +128,28 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   /// идёт за ним кадр в кадр; отпустил — доезжает либо обратно, либо вниз.
   final _drag = ValueNotifier<double>(0);
   double _pull = 0;
+  double _sidePull = 0;
+  static const _sideLimit = 28.0;
+  late final _side = AnimationController.unbounded(vsync: this);
+
+  void _springSide() {
+    _sidePull = 0;
+    if (_side.value == 0) return;
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _side.value = 0;
+      return;
+    }
+    _side.animateWith(
+      ScrollSpringSimulation(
+        SpringDescription.withDampingRatio(mass: 1, stiffness: 280, ratio: .72),
+        _side.value,
+        0,
+        0,
+        tolerance: const Tolerance(distance: .03, velocity: .4),
+      ),
+    );
+  }
 
   // Keep the uncompressed distance so reversing retraces the same path.
   double _resisted(double distance) {
@@ -172,13 +194,25 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     _shiftTapGuard?.cancel();
     _caseAnim.dispose();
     _layoutAnim.dispose();
+    _side.dispose();
     _settleAnim.dispose();
     _drag.dispose();
     super.dispose();
   }
 
   /// Ручка под пальцем: панель идёт за ним, без рывков и «догоняний».
-  void _onHandleDrag(double dy) {
+  void _onHandleDrag(Offset delta) {
+    final dy = delta.dy;
+    if (delta.dx != 0 &&
+        !MotionPrefs.shouldReduceMotion &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      if (_side.isAnimating) {
+        _side.stop();
+        _sidePull = _side.value / (1 - _side.value.abs() / _sideLimit);
+      }
+      _sidePull += delta.dx;
+      _side.value = _sidePull / (1 + _sidePull.abs() / _sideLimit);
+    }
     if (_settleAnim.isAnimating) {
       _settleAnim.stop();
       final d = _drag.value;
@@ -201,12 +235,14 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   }
 
   void _onHandleTap() {
+    _springSide();
     _pull = 0;
     _settleAnim.stop();
     widget.onCollapse?.call();
   }
 
   void _returnPanel() {
+    _springSide();
     _pull = 0;
     if (MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
@@ -513,19 +549,23 @@ class _InlineKeyboardState extends State<InlineKeyboard>
         ),
       ),
     );
-    return ValueListenableBuilder<double>(
-      valueListenable: _drag,
+    return AnimatedBuilder(
+      animation: Listenable.merge([_drag, _side]),
       child: RepaintBoundary(child: panel),
-      builder: (_, d, child) {
+      builder: (_, child) {
+        final d = _drag.value;
+        final x = _side.value;
+        final strain = x.abs() / _sideLimit;
         final stretch = d < 0 ? -d : math.max(0.0, d - 96) * .32;
         return Opacity(
           opacity: 1 - (d / 212).clamp(0.0, 1.0),
           child: Transform.translate(
-            offset: Offset(0, math.max(0.0, d)),
+            offset: Offset(x * .19, math.max(0.0, d)),
             child: Transform.scale(
-              alignment: d < 0 ? Alignment.bottomCenter : Alignment.topCenter,
-              scaleY: 1 + stretch / (5 * widget.keyHeight + 50),
-              scaleX: 1,
+              key: const ValueKey('keyboard_elastic_panel'),
+              alignment: Alignment(-x.sign * .74, d < 0 ? 1 : -1),
+              scaleY: 1 + stretch / (5 * widget.keyHeight + 50) - strain * .018,
+              scaleX: 1 + strain * .065,
               child: child,
             ),
           ),
@@ -681,7 +721,7 @@ enum _KeyboardLayout {
 class _CollapseHandle extends StatelessWidget {
   final ThemeData theme;
   final VoidCallback onTap;
-  final ValueChanged<double> onDrag;
+  final ValueChanged<Offset> onDrag;
   final VoidCallback onRelease;
   final VoidCallback onCancel;
 
@@ -703,10 +743,10 @@ class _CollapseHandle extends StatelessWidget {
       },
       // Панель ведёт себя как окно Ады за маркер: идёт за пальцем, а на
       // отпускании коротко доезжает вниз или возвращается на место.
-      onVerticalDragStart: (_) => Haptics.light(),
-      onVerticalDragUpdate: (d) => onDrag(d.delta.dy),
-      onVerticalDragEnd: (_) => onRelease(),
-      onVerticalDragCancel: onCancel,
+      onPanStart: (_) => Haptics.light(),
+      onPanUpdate: (d) => onDrag(d.delta),
+      onPanEnd: (_) => onRelease(),
+      onPanCancel: onCancel,
       child: SizedBox(
         height: 26,
         child: Center(
@@ -922,7 +962,7 @@ class InlineKeyboardHandle extends StatelessWidget {
               Text(
                 label,
                 style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.onSurface,
+                  color: theme.colorScheme.glassText,
                   fontWeight: Weights.semibold,
                 ),
               ),
@@ -1120,7 +1160,7 @@ class _KeyState extends State<_Key> {
       style: theme.textTheme.titleMedium?.copyWith(
         fontSize: widget.small ? 19 : null,
         fontWeight: Weights.semibold,
-        color: widget.emphasized ? Colors.white : theme.colorScheme.onSurface,
+        color: widget.emphasized ? Colors.white : theme.colorScheme.glassText,
       ),
     );
     // У переключателя одна актуальная подпись, иначе серия тапов снова
@@ -1292,7 +1332,7 @@ class _CaseGlyph extends StatelessWidget {
         // тоньше служебных клавиш.
         fontWeight: Weights.semibold,
         letterSpacing: 0.2,
-        color: theme.colorScheme.onSurface,
+        color: theme.colorScheme.glassText,
       ),
     );
     if (!wide) return label;

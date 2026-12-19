@@ -84,6 +84,9 @@ ThemeData buildAgyshaTheme(
       : isNewYear
       ? NewYearPalette.bodyFamily
       : (fontFamily == 'caveat' ? 'Caveat' : null);
+  // Tint glyphs directly so glass surfaces, icons and focus indicators
+  // keep their contrast without an extra compositing layer.
+  final ink = scheme.glassText;
   final base = ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
@@ -185,7 +188,8 @@ ThemeData buildAgyshaTheme(
             fontSize: appFontFamily == null ? 11 : 16,
             fontWeight: Weights.medium,
           ),
-        ),
+        )
+        .apply(bodyColor: ink, displayColor: ink),
     scaffoldBackgroundColor: scheme.surface,
     appBarTheme: const AppBarTheme(
       elevation: 0,
@@ -236,7 +240,7 @@ ThemeData buildAgyshaTheme(
     ),
     listTileTheme: ListTileThemeData(
       iconColor: scheme.onSurfaceVariant,
-      textColor: scheme.onSurface,
+      textColor: ink,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -271,7 +275,7 @@ ThemeData buildAgyshaTheme(
         ],
       ),
       textStyle: TextStyle(
-        color: scheme.onSurface,
+        color: ink,
         fontSize: 13,
         height: 1.25,
         fontWeight: Weights.medium,

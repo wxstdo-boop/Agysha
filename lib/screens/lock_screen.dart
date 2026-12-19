@@ -578,7 +578,7 @@ class _LockScreenState extends State<LockScreen>
         style: TextStyle(
           fontSize: 28,
           fontWeight: FontWeight.w300,
-          color: theme.colorScheme.onSurface,
+          color: theme.colorScheme.glassText,
         ),
       ),
     );

@@ -2,39 +2,40 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:audio_session/audio_session.dart';
-import 'package:flutter/foundation.dart';
+import 'package:agysha/services/ada_voice_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:agysha/utils/motion_prefs.dart';
 import 'package:agysha/services/music_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('call ducks only the music gain and restores it without a jump', (
-    tester,
-  ) async {
-    final points = <double>[];
-    late final AdaCallMusicMix mix;
-    mix = AdaCallMusicMix(onGainChanged: () => points.add(mix.mix(1)));
+  testWidgets(
+    'Android duck changes only the music gain and restores it without a jump',
+    (tester) async {
+      final points = <double>[];
+      late final MusicFocusMix mix;
+      mix = MusicFocusMix(onGainChanged: () => points.add(mix.mix(1)));
 
-    expect(mix.mix(1), 1);
-    mix.setDucked(true);
-    await tester.pump(const Duration(milliseconds: 96));
-    final midpoint = mix.mix(1);
-    expect(midpoint, inExclusiveRange(0.18, 1));
-    expect(mix.mix(0), 0);
-    expect(mix.mix(0.5), closeTo(midpoint * 0.5, 0.001));
+      expect(mix.mix(1), 1);
+      mix.setDucked(true);
+      await tester.pump(const Duration(milliseconds: 96));
+      final midpoint = mix.mix(1);
+      expect(midpoint, inExclusiveRange(0.18, 1));
+      expect(mix.mix(0), 0);
+      expect(mix.mix(0.5), closeTo(midpoint * 0.5, 0.001));
 
-    mix.setDucked(false);
-    expect(mix.mix(1), midpoint);
-    await tester.pump(const Duration(milliseconds: 192));
-    expect(mix.mix(1), 1);
+      mix.setDucked(false);
+      expect(mix.mix(1), midpoint);
+      await tester.pump(const Duration(milliseconds: 192));
+      expect(mix.mix(1), 1);
 
-    mix.setDucked(true);
-    await tester.pump(const Duration(milliseconds: 192));
-    expect(mix.mix(1), closeTo(0.18, 0.001));
-    expect(mix.mix(0.4), closeTo(0.072, 0.001));
-    expect(points, isNotEmpty);
-  });
+      mix.setDucked(true);
+      await tester.pump(const Duration(milliseconds: 192));
+      expect(mix.mix(1), closeTo(0.18, 0.001));
+      expect(mix.mix(0.4), closeTo(0.072, 0.001));
+      expect(points, isNotEmpty);
+    },
+  );
   testWidgets('call and Android audio focus preserve the profile playhead', (
     tester,
   ) async {
@@ -42,21 +43,23 @@ void main() {
     addTearDown(() => directory.deleteSync(recursive: true));
     final sound = File('${directory.path}/song.mp3')..writeAsBytesSync([1]);
     final player = _TrackPlayer();
-    final ownCall = ValueNotifier<bool>(false);
+    final ownCall = AdaVoiceService.instance.callAudioEngaged;
     final events = StreamController<AudioInterruptionEvent>.broadcast();
     final noisy = StreamController<void>.broadcast();
     addTearDown(events.close);
     addTearDown(noisy.close);
-    addTearDown(ownCall.dispose);
+    addTearDown(() => ownCall.value = false);
     final previousMotion = MotionPrefs.enabled.value;
     MotionPrefs.enabled.value = true;
     addTearDown(() => MotionPrefs.enabled.value = previousMotion);
     final music = MusicService.withPlaybackForTesting(
       player: player,
-      callAudio: ownCall,
       focusEvents: events.stream,
       noisyEvents: noisy.stream,
     );
+    final other = File('${directory.path}/first.mp3')..writeAsBytesSync([1]);
+    final last = File('${directory.path}/last.mp3')..writeAsBytesSync([1]);
+    music.setQueue([other.path, sound.path, last.path]);
     // Cover-art discovery may do real file IO on a desktop test runner.
     expect(await tester.runAsync(() => music.play(sound.path)), isTrue);
     await tester.pump();
@@ -64,16 +67,28 @@ void main() {
     expect(music.path, sound.path);
     expect(player.currentVolume, 1);
 
-    // Opening Ada changes gain only, and an OS duck/gain in the middle
+    expect(player.currentIndex, 1);
+    music.setQueue([sound.path, last.path]);
+    await tester.pump();
+    expect(music.path, sound.path);
+    await tester.pump(const Duration(milliseconds: 25));
+    expect(player.currentIndex, 0);
+    music.setQueue([sound.path]);
+    await tester.pump();
+    expect(music.path, sound.path);
+    expect(music.playing, isTrue);
+    expect(player.position, const Duration(seconds: 19));
+
+    // Opening Ada leaves gain alone, and an OS duck/gain in the middle
     // must not double that gain or reload the track.
     ownCall.value = true;
     await tester.pump();
-    expect(player.currentVolume, closeTo(0.18, 0.001));
+    expect(player.currentVolume, 1);
     events
       ..add(AudioInterruptionEvent(true, AudioInterruptionType.duck))
       ..add(AudioInterruptionEvent(false, AudioInterruptionType.duck));
     await tester.pump();
-    expect(player.currentVolume, closeTo(0.18, 0.001));
+    expect(player.currentVolume, 1);
     expect(player.pauses, 0);
     expect(player.plays, 1);
 
@@ -179,6 +194,17 @@ class _TrackPlayer implements AudioPlayer {
     processingState = ProcessingState.ready;
     _index.add(currentIndex);
     return const Duration(minutes: 2);
+  }
+
+  @override
+  Future<void> removeAudioSourceAt(int index) async {
+    audioSources.removeAt(index);
+    if (currentIndex! > index) {
+      Timer(const Duration(milliseconds: 20), () {
+        currentIndex = currentIndex! - 1;
+        _index.add(currentIndex);
+      });
+    }
   }
 
   @override

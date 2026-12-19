@@ -3,6 +3,7 @@ import 'dart:async';
 import '../services/haptics.dart';
 
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../widgets/section_pill.dart';
 import '../models/alarm.dart';
@@ -1016,7 +1017,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                             style: theme.textTheme.bodyMedium?.copyWith(
                               fontSize: 19.5,
                               height: 1.35,
-                              color: theme.colorScheme.onSurface,
+                              color: theme.colorScheme.glassText,
                             ),
                           ),
                         ),
@@ -1357,7 +1358,7 @@ class _AlarmTimeHighlight extends StatelessWidget {
     return Text(
       label,
       style: theme.textTheme.headlineSmall?.copyWith(
-        color: theme.colorScheme.onSurface,
+        color: theme.colorScheme.glassText,
       ),
     );
   }

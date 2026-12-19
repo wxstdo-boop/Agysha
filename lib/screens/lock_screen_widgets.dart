@@ -691,7 +691,7 @@ Future<void> _showExitDialog(
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
-                        color: cs.onSurface,
+                        color: cs.glassText,
                         height: 1.3,
                       ),
                     ),
