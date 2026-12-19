@@ -35,7 +35,15 @@ class RealityChecksScreen extends StatefulWidget {
 
   /// Индекс этого раздела в PageView — ключ в sectionOffsetByPage.
   final int pillIndex;
-  const RealityChecksScreen({super.key, this.scrollOffset, this.pillIndex = 0});
+
+  /// Optional isolated service for previews and widget tests.
+  final RealityCheckService? service;
+  const RealityChecksScreen({
+    super.key,
+    this.scrollOffset,
+    this.pillIndex = 0,
+    this.service,
+  });
 
   @override
   State<RealityChecksScreen> createState() => _RealityChecksScreenState();
@@ -45,7 +53,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  final _service = RealityCheckService();
+  late final _service = widget.service ?? RealityCheckService();
   final _habitSvc = HabitService();
   final _taskSvc = TaskService();
   // FAB-ряд прячется при прокрутке вниз и плавно возвращается у верха.

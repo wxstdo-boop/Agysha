@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import '../models/reality_check.dart';
 import 'json_file.dart';
@@ -8,9 +9,18 @@ import 'score_service.dart';
 class RealityCheckService extends ChangeNotifier {
   static final RealityCheckService _instance = RealityCheckService._();
   factory RealityCheckService() => _instance;
-  RealityCheckService._() {
+  RealityCheckService._() : _memoryOnly = false {
     load();
   }
+
+  /// Isolated data for widget tests that use a fake animation clock.
+  @visibleForTesting
+  RealityCheckService.inMemory() : _memoryOnly = true {
+    _loaded = true;
+    _generateTodaySchedule();
+  }
+
+  final bool _memoryOnly;
 
   List<RealityCheck> _checks = [];
   int _checksPerDay = 10;
@@ -30,6 +40,8 @@ class RealityCheckService extends ChangeNotifier {
   static const _key = 'reality_check_data';
   String? _snapshot;
   bool _loaded = false;
+  Future<void> _saveTail = Future<void>.value();
+  int _saveRevision = 0;
 
   List<RealityCheck> get checks => List.unmodifiable(_checks);
 
@@ -112,9 +124,10 @@ class RealityCheckService extends ChangeNotifier {
         final t = int.tryParse(s) ?? 0;
         return TimeOfDay(hour: t ~/ 60, minute: t % 60);
       }).toList();
+    } else {
+      _exactTimes = [];
     }
   }
-
 
   /// «Сбросить всё» из настроек: удаляем и файл, и память. Одного удаления
   /// файла мало — [load] на пустом файле оставляет прежний список в памяти,
@@ -132,11 +145,19 @@ class RealityCheckService extends ChangeNotifier {
     _enabled = true;
     _snapshot = null;
     _loaded = false;
+    _saveRevision++;
     notifyListeners();
-    await JsonFile.remove(_key);
+    await _saveTail;
+    if (!_memoryOnly) await JsonFile.remove(_key);
   }
 
   Future<void> load() async {
+    if (_memoryOnly) {
+      _loaded = true;
+      _generateTodaySchedule();
+      notifyListeners();
+      return;
+    }
     final raw = await JsonFile.read(_key);
     _snapshot = raw;
     if (raw != null && raw.isNotEmpty) {
@@ -154,19 +175,38 @@ class RealityCheckService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _save() async {
+  Future<void> _save() {
+    if (!_loaded || _memoryOnly) return Future<void>.value();
+    _saveRevision++;
+    // Consecutive taps update memory immediately. Serialize disk work so
+    // the second write uses the snapshot returned by the first, not its
+    // stale predecessor. Queued writes read the newest in-memory values.
+    final result = _saveTail.then((_) => _writeLatest());
+    _saveTail = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace _) {
+        debugPrint('Reality checks could not be saved: ${error.runtimeType}');
+      },
+    );
+    return result;
+  }
+
+  Future<void> _writeLatest() async {
     if (!_loaded) return;
     final value = jsonEncode(_toMap());
-    if (_snapshot != null && value == _snapshot) return;
+    if (value == _snapshot) return;
+    final revision = _saveRevision;
     final resolved = await JsonFile.writeWithSnapshotRetrying(
       _key,
       value,
       _snapshot,
     );
+    if (!_loaded) return;
     _snapshot = resolved;
-    if (resolved != value) {
+    if (resolved != value && revision == _saveRevision) {
       _fromMap(jsonDecode(resolved) as Map<String, dynamic>);
       _generateTodaySchedule();
+      notifyListeners();
     }
   }
 

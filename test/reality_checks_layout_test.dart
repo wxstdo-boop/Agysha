@@ -22,6 +22,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// достаётся счётчику через `Expanded`, хвост ужимается многоточием.
 void main() {
   late Directory tmpDir;
+  late RealityCheckService testService;
   const question = 'Длинный вопрос, чтобы проверить, что ты сейчас не спишь';
 
   setUp(() async {
@@ -38,20 +39,11 @@ void main() {
               ? tmpDir.path
               : null,
         );
-    final service = RealityCheckService();
-    await service.load();
-    for (final check in service.checks.toList()) {
-      await service.remove(check.id);
-    }
-    await service.add(RealityCheck(id: 'layout-long', question: question));
-    service.setEnabled(true);
-    service.setUseExactTimes(false);
-    service.setChecksPerDay(10);
-    service.setExactTimes([]);
+    testService = RealityCheckService.inMemory();
+    await testService.add(RealityCheck(id: 'layout-long', question: question));
   });
 
   tearDown(() async {
-    RealityCheckService().setEnabled(true);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),
@@ -73,7 +65,7 @@ void main() {
     await tester.pumpWidget(
       LocaleProvider(
         locale: locale,
-        child: const MaterialApp(home: RealityChecksScreen()),
+        child: MaterialApp(home: RealityChecksScreen(service: testService)),
       ),
     );
     await tester.pump();
@@ -86,6 +78,23 @@ void main() {
       );
     }
   }
+
+  test('быстрые правки расписания последовательно сохраняются на диск', () async {
+    final service = RealityCheckService();
+    await service.load();
+    service.setExactTimes(const [
+      TimeOfDay(hour: 7, minute: 5),
+      TimeOfDay(hour: 9, minute: 12),
+      TimeOfDay(hour: 11, minute: 24),
+    ]);
+    service.setUseExactTimes(true);
+    service.removeExactTime(0);
+    service.removeExactTime(0);
+    await service.forceSave();
+    await service.load();
+    expect(service.useExactTimes, isTrue);
+    expect(service.exactTimes, const [TimeOfDay(hour: 11, minute: 24)]);
+  });
 
   testWidgets('411dp, русский', (tester) async {
     await pumpScreen(tester, width: 411, locale: const Locale('ru'));
@@ -109,7 +118,7 @@ void main() {
   ) async {
     await pumpScreen(tester, width: 411, locale: const Locale('ru'));
     final slider = find.byKey(const ValueKey('rc_per_day_slider'));
-    final service = RealityCheckService();
+    final service = testService;
     double shown() => tester.widget<Slider>(slider).value;
     double halo() {
       final theme = tester.widget<SliderTheme>(
@@ -144,15 +153,13 @@ void main() {
   testWidgets('быстрое удаление двух точных времён не удаляет третье', (
     tester,
   ) async {
-    final service = RealityCheckService();
-    await tester.runAsync(() async {
-      service.setExactTimes(const [
-        TimeOfDay(hour: 7, minute: 5),
-        TimeOfDay(hour: 9, minute: 12),
-        TimeOfDay(hour: 11, minute: 24),
-      ]);
-      service.setUseExactTimes(true);
-    });
+    final service = testService;
+    service.setExactTimes(const [
+      TimeOfDay(hour: 7, minute: 5),
+      TimeOfDay(hour: 9, minute: 12),
+      TimeOfDay(hour: 11, minute: 24),
+    ]);
+    service.setUseExactTimes(true);
     await pumpScreen(tester, width: 411, locale: const Locale('ru'));
     final strip = find.byKey(const ValueKey('rc_exact_times'));
     Chip chip(String name) => tester.widget<Chip>(
@@ -230,7 +237,7 @@ void main() {
   testWidgets('счётчик прокручивает 9→10 и плавно возвращается при сбросе', (
     tester,
   ) async {
-    final service = RealityCheckService();
+    final service = testService;
     Future<void> put(int count) => service.update(
       RealityCheck(
         id: 'layout-long',
@@ -239,15 +246,21 @@ void main() {
         lastDoneDate: RealityCheck.todayKey(),
       ),
     );
-    await tester.runAsync(() => put(9));
+    await put(9);
     await pumpScreen(tester, width: 411, locale: const Locale('ru'));
     final count = find.byKey(const ValueKey('rc_done_count_layout-long'));
+    await tester.scrollUntilVisible(
+      count,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     Finder number(String value) =>
         find.descendant(of: count, matching: find.text(value));
     final size = tester.getSize(count);
     expect(number('9'), findsOneWidget);
 
-    await tester.runAsync(() => put(10));
+    await put(10);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 220));
     expect(number('9'), findsOneWidget);
@@ -257,10 +270,7 @@ void main() {
     expect(number('9'), findsNothing);
     expect(number('10'), findsOneWidget);
 
-    await tester.runAsync(() async {
-      service.resetAllStats();
-      await service.forceSave();
-    });
+    service.resetAllStats();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 230));
     expect(number('0'), findsNothing);

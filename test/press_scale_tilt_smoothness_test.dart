@@ -280,7 +280,11 @@ void main() {
       ),
     );
     final card = find.byKey(const ValueKey('habit_reminder_press'));
-    await tester.ensureVisible(card);
+    await tester.scrollUntilVisible(
+      card,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pumpAndSettle();
     final rect = tester.getRect(card);
     final finger = await tester.startGesture(
