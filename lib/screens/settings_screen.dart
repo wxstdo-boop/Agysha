@@ -207,6 +207,14 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// заново) каскад проигрывался обратно. Теперь всё, что появляется после
   /// первого кадра, видно сразу и не анимируется повторно.
   bool _entranceDone = false;
+
+  // Поиск по настройкам: строка плавно раскрывается в AppBar, а список
+  // карточек фильтруется по ключевым словам с мягкой сменой результатов.
+  final TextEditingController _searchCtrl = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+  bool _searchOpen = false;
+  String _query = '';
+
   // Пульсация поля ключа при переключении глазка: текст плавно
   // проявляется/гаснет, а не дёргается мгновенно.
   late final AnimationController _keyPulse = AnimationController(
@@ -297,6 +305,8 @@ class _SettingsScreenState extends State<SettingsScreen>
     SettingsService.saveAgnesKey(_aiKey);
     _perfController.dispose();
     _keyPulse.dispose();
+    _searchCtrl.dispose();
+    _searchFocus.dispose();
     _aiKeyController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     notificationService.removeListener(_onNotificationChanged);
@@ -536,6 +546,150 @@ class _SettingsScreenState extends State<SettingsScreen>
     return _settingsCardMotion(item);
   }
 
+  static String _normalizeSearch(String value) =>
+      value.toLowerCase().replaceAll('ё', 'е').trim();
+
+  void _openSearch() {
+    setState(() {
+      _searchOpen = true;
+      _query = '';
+      _searchCtrl.clear();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _searchOpen) _searchFocus.requestFocus();
+    });
+  }
+
+  void _closeSearch() {
+    _searchFocus.unfocus();
+    if (!_searchOpen && _query.isEmpty) return;
+    setState(() {
+      _searchOpen = false;
+      _query = '';
+      _searchCtrl.clear();
+    });
+  }
+
+  void _onSearchChanged(String value) {
+    if (value == _query) return;
+    setState(() => _query = value);
+  }
+
+  Widget _buildSearchField(BuildContext context, ThemeData theme) {
+    final cs = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    return Container(
+      key: const ValueKey('settingsSearchField'),
+      height: 40,
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: dark ? 0.42 : 0.6),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: cs.primary.withValues(alpha: _query.isEmpty ? 0.32 : 0.7),
+          width: 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: cs.primary.withValues(alpha: _query.isEmpty ? 0.05 : 0.14),
+            blurRadius: 12,
+            spreadRadius: -5,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: TextField(
+        controller: _searchCtrl,
+        focusNode: _searchFocus,
+        autofocus: true,
+        onChanged: _onSearchChanged,
+        textInputAction: TextInputAction.search,
+        onSubmitted: (_) => _searchFocus.unfocus(),
+        cursorColor: cs.primary,
+        style: theme.textTheme.bodyMedium?.copyWith(color: cs.onSurface),
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          hintText: Translations.t(
+            'settingsSearchHint',
+            context,
+            'Поиск по настройкам',
+          ),
+          hintStyle: theme.textTheme.bodyMedium?.copyWith(
+            color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+          ),
+          prefixIcon: Icon(
+            Icons.search_rounded,
+            size: 19,
+            color: cs.onSurfaceVariant.withValues(alpha: 0.85),
+          ),
+          prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+          suffixIcon: _query.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Очистить',
+                  padding: EdgeInsets.zero,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    _searchCtrl.clear();
+                    _onSearchChanged('');
+                    _searchFocus.requestFocus();
+                  },
+                  icon: Icon(
+                    Icons.cancel_rounded,
+                    size: 18,
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoSearchResults(BuildContext context, ThemeData theme) {
+    final cs = theme.colorScheme;
+    return ListView(
+      key: const ValueKey('settingsSearchEmptyList'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [
+        SizedBox(height: MediaQuery.sizeOf(context).height * 0.22),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutCubic,
+          builder: (context, t, child) => Opacity(
+            opacity: t,
+            child: Transform.translate(offset: Offset(0, 10 * (1 - t)), child: child),
+          ),
+          child: Column(
+            children: [
+              Icon(
+                Icons.search_off_rounded,
+                size: 46,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Ничего не найдено',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Попробуйте другое слово',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final appState = AgyshaApp.of(context);
@@ -543,7 +697,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     // Список собирается заранее, но рендерится ЛЕНИВО (ListView.builder):
     // экран настроек открывается без подлагивания — за кадром строятся
     // только видимые карточки, а не все сразу.
-    final settingsItems = <Widget>[
+    final allItems = <Widget>[
       // Разделы живут в part-файлах settings_section_*.dart: список остаётся
       // плоским и ленивым, но без тысяч строк в одном build.
       ..._settingsTopSection(context, appState, theme),
@@ -556,53 +710,194 @@ class _SettingsScreenState extends State<SettingsScreen>
       // полупрозрачной строкой на красноватой полосе.
       const CreditsFooter(),
     ];
+    final query = _normalizeSearch(_query);
+    final searching = _searchOpen && query.isNotEmpty;
+    final settingsItems = searching
+        ? allItems
+              .where(
+                (item) => item is _SettingsSearchable && item.matches(query),
+              )
+              .toList(growable: false)
+        : allItems;
     // Use the app's typography and the user's native (possibly nonlinear) scaler.
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          Translations.settingsOf(context),
-          overflow: TextOverflow.ellipsis,
+    return PopScope(
+      canPop: !_searchOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _searchOpen) _closeSearch();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          leading: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 240),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: ScaleTransition(
+                scale: Tween(begin: 0.85, end: 1.0).animate(animation),
+                child: child,
+              ),
+            ),
+            child: _searchOpen
+                ? IconButton(
+                    key: const ValueKey('settingsSearchClose'),
+                    tooltip: 'Закрыть поиск',
+                    icon: const Icon(Icons.arrow_back_rounded),
+                    onPressed: _closeSearch,
+                  )
+                : const BackButtonTooltip(key: ValueKey('settingsBack')),
+          ),
+          titleSpacing: _searchOpen ? 0 : null,
+          title: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 340),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              if (child.key == const ValueKey('settingsSearchField')) {
+                return SizeTransition(
+                  sizeFactor: CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                  ),
+                  axis: Axis.horizontal,
+                  alignment: Alignment.centerLeft,
+                  child: FadeTransition(opacity: animation, child: child),
+                );
+              }
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(-0.06, 0),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: child,
+                ),
+              );
+            },
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                ...previous,
+                ?current,
+              ],
+            ),
+            child: _searchOpen
+                ? _buildSearchField(context, theme)
+                : Text(
+                    key: const ValueKey('settingsTitle'),
+                    Translations.settingsOf(context),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+          ),
+          // Задизайненный «Назад» (тултип), а не голый системный стрелочный —
+          // как в остальных экранах. Лупа плавно раскрывает строку поиска.
+          leadingWidth: _searchOpen ? 48 : null,
+          actions: [
+            if (!_searchOpen) SettingsSearchIcon(onTap: _openSearch),
+            const SizedBox(width: 4),
+          ],
+          centerTitle: !_searchOpen,
+          backgroundColor: Colors.transparent, // Make AppBar transparent
+          elevation: 0, // Remove shadow
         ),
-        // Задизайненный «Назад» (тултип), а не голый системный стрелочный —
-        // как в остальных экранах.
-        leading: const BackButtonTooltip(),
-        // Красивая плавная лупа поиска по настройкам: пока только
-        // анимируется при тапе, сам поиск подключим позже.
-        actions: const [SettingsSearchIcon(), SizedBox(width: 4)],
-        centerTitle: true,
-        backgroundColor: Colors.transparent, // Make AppBar transparent
-        elevation: 0, // Remove shadow
-      ),
-      resizeToAvoidBottomInset: false,
-      body: SmoothKeyboardBody(
-        child: ListView.builder(
-          // Каскадное появление карточек: каждая мягко всплывает (fade + подъём)
-          // через index * 40мс, а не вся страница разом. Ленивый билдер +
-          // лёгкие Transform/Opacity — не грузит слабые устройства.
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          itemCount: settingsItems.length,
-          itemBuilder: (context, index) {
-            // Каскадный вход — только для плиток первого кадра. Дальше
-            // список строит плитки по мере прокрутки, и они появляются
-            // сразу: без ожидания index * 40 мс и без повторного входа
-            // при возврате наверх.
-            final cascade = !_entranceDone;
-            return StaggerIn(
-              index: index,
-              animate: cascade,
-              step: const Duration(milliseconds: 40),
-              duration: const Duration(milliseconds: 430),
-              // Чуть позже старта: каскад идёт уже на видимом экране,
-              // а не «за шторкой» перехода.
-              extraDelay: const Duration(milliseconds: 60),
-              child: _pressableCard(settingsItems[index]),
-            );
-          },
+        resizeToAvoidBottomInset: false,
+        body: SmoothKeyboardBody(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 260),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [
+                ...previous,
+                ?current,
+              ],
+            ),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.025),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+            child: settingsItems.isEmpty && searching
+                ? _buildNoSearchResults(context, theme)
+                : ListView.builder(
+                    // Новый ключ на каждый запрос: список результатов
+                    // мягко проявляется целиком (fade + лёгкий подъём),
+                    // а не дёргается по одной карточке.
+                    key: ValueKey(
+                      searching ? 'settingsSearch-$query' : 'settingsAll',
+                    ),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    // Каскадное появление карточек: каждая мягко всплывает
+                    // (fade + подъём) через index * 40мс, а не вся страница
+                    // разом. Ленивый билдер + лёгкие Transform/Opacity — не
+                    // грузит слабые устройства.
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    itemCount: settingsItems.length,
+                    itemBuilder: (context, index) {
+                      // Обёртка-_SettingsSearchable хранит ключевые слова,
+                      // а в дерево отдаём саму карточку без лишнего слоя.
+                      var item = settingsItems[index];
+                      if (item is _SettingsSearchable) item = item.child;
+                      // Каскадный вход — только для плиток первого кадра.
+                      // Дальше список строит плитки по мере прокрутки, и они
+                      // появляются сразу: без ожидания index * 40 мс и без
+                      // повторного входа при возврате наверх.
+                      final cascade = !_entranceDone && !searching;
+                      return StaggerIn(
+                        index: index,
+                        animate: cascade,
+                        step: const Duration(milliseconds: 40),
+                        duration: const Duration(milliseconds: 430),
+                        // Чуть позже старта: каскад идёт уже на видимом
+                        // экране, а не «за шторкой» перехода.
+                        extraDelay: const Duration(milliseconds: 60),
+                        child: _pressableCard(item),
+                      );
+                    },
+                  ),
+          ),
         ),
       ),
     );
   }
 }
+
+/// Карточка настроек с ключевыми словами для поиска. В дерево отдаёт
+/// [child] без изменений; используется только при фильтрации списка.
+class _SettingsSearchable extends StatelessWidget {
+  const _SettingsSearchable({required this.terms, required this.child});
+
+  final List<String> terms;
+  final Widget child;
+
+  bool matches(String normalizedQuery) {
+    final tokens = normalizedQuery
+        .split(RegExp(r'\s+'))
+        .where((token) => token.isNotEmpty);
+    return tokens.every(
+      (token) => terms.any(
+        (term) => _SettingsScreenState._normalizeSearch(term).contains(token),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+Widget _searchable(List<String> terms, Widget child) =>
+    _SettingsSearchable(terms: terms, child: child);
 
 Widget _settingsCardMotion(Widget card) => PressScale(
   pressedScale: .966,

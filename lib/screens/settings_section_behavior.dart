@@ -56,6 +56,8 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
     ThemeData theme,
   ) => <Widget>[
     const SizedBox(height: 8),
+    _searchable(
+      const ['экспериментальные', 'автосохранение', 'кэш', 'очистить кэш', 'вибрация', 'звуки', 'отклик', 'обновления', 'experimental', 'autosave', 'cache', 'haptics', 'sounds', 'updates'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -293,6 +295,7 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
         ),
       ),
     ),
+      ),
   ];
 }
 

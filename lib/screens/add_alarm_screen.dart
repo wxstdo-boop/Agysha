@@ -821,7 +821,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                             TextMagnifierConfiguration.disabled,
                         controller: _labelCtrl,
                         contextMenuBuilder: minimalContextMenuBuilder,
-                        maxLength: 100,
+                        maxLength: 250,
                         inputFormatters: [WideDashFormatter()],
                         enableSuggestions: false,
                         autocorrect: false,

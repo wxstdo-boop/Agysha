@@ -132,4 +132,25 @@ void main() {
     expect(alarm, isNotNull, reason: 'правка будильника не должна теряться');
     expect(alarm!.label, 'Подъём');
   });
+
+  testWidgets('название будильника вмещает 250 символов и не больше', (
+    tester,
+  ) async {
+    SettingsService.autoSaveEnabled.value = true;
+    await openForm<Alarm>(tester, const AddAlarmScreen());
+
+    final labelField = find.byWidgetPredicate(
+      (w) => w is TextField && w.maxLength == 250,
+    );
+    expect(labelField, findsOneWidget);
+
+    final longName = 'а' * 250;
+    await tester.enterText(labelField, longName);
+    await tester.pump();
+    expect(tester.widget<TextField>(labelField).controller!.text.length, 250);
+
+    await tester.enterText(labelField, '${'б' * 250}в');
+    await tester.pump();
+    expect(tester.widget<TextField>(labelField).controller!.text.length, 250);
+  });
 }

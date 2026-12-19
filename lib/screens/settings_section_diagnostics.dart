@@ -9,6 +9,8 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
     ThemeData theme,
   ) => <Widget>[
     const SizedBox(height: 8),
+    _searchable(
+      const ['уголок разработчика', 'разработчик', 'отладка', 'developer', 'debug', 'tools'],
     SizeTransition(
       sizeFactor: _perfScale,
       axis: Axis.vertical,
@@ -81,6 +83,9 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
         ),
       ),
     ),
+      ),
+    _searchable(
+      const ['данные', 'экспорт', 'импорт', 'резервная копия', 'лицензия', 'data', 'export', 'import', 'backup', 'license'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -244,5 +249,6 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
         ),
       ),
     ),
+      ),
   ];
 }

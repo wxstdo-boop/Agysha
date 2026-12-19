@@ -10,11 +10,13 @@ import '../services/haptics.dart';
 /// ЧЁТКОЙ кастомной лупой внутри (своя кисть через CustomPaint, без
 /// ShaderMask — градиентная маска давала «пиксельную»/мелкую картинку).
 ///
-/// Пока функция поиска не подключена: тап только оживляет значок —
-/// мягкий подскок и затухающее покачивание. Защита от мультитапов: пока
+/// Тап оживляет значок (мягкий подскок и затухающее покачивание) и
+/// открывает строку поиска через [onTap]. Защита от мультитапов: пока
 /// анимация жива, новые тапы игнорируются (тот же приём, что у канарейки).
 class SettingsSearchIcon extends StatefulWidget {
-  const SettingsSearchIcon({super.key});
+  const SettingsSearchIcon({super.key, this.onTap});
+
+  final VoidCallback? onTap;
 
   @override
   State<SettingsSearchIcon> createState() => _SettingsSearchIconState();
@@ -44,6 +46,7 @@ class _SettingsSearchIconState extends State<SettingsSearchIcon>
     if (_ctrl.isAnimating) return;
     Haptics.select();
     _ctrl.forward(from: 0);
+    widget.onTap?.call();
   }
 
   @override

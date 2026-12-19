@@ -9,6 +9,8 @@ extension _SettingsSectionAccess on _SettingsScreenState {
     ThemeData theme,
   ) => <Widget>[
     const SizedBox(height: 8),
+    _searchable(
+      const ['пин', 'пин-код', 'блокировка', 'защита', 'pin', 'lock', 'security'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -132,7 +134,10 @@ extension _SettingsSectionAccess on _SettingsScreenState {
         ),
       ),
     ),
+      ),
     const SizedBox(height: 8),
+    _searchable(
+      const ['уведомления', 'полный экран', 'fullscreen', 'notifications', 'разрешения', 'permissions'],
     ListenableBuilder(
       listenable: notificationService,
       builder: (context, _) {
@@ -319,7 +324,10 @@ extension _SettingsSectionAccess on _SettingsScreenState {
         );
       },
     ),
+      ),
     const SizedBox(height: 8),
+    _searchable(
+      const ['батарея', 'энергосбережение', 'автозапуск', 'battery', 'autostart', 'фон'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -438,7 +446,10 @@ extension _SettingsSectionAccess on _SettingsScreenState {
         ),
       ),
     ),
+      ),
     const SizedBox(height: 8),
+    _searchable(
+      const ['сброс предупреждений', 'уведомления', 'warnings', 'reset'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -469,5 +480,6 @@ extension _SettingsSectionAccess on _SettingsScreenState {
         ),
       ),
     ),
+      ),
   ];
 }

@@ -1,12 +1,119 @@
 package com.wetcorp.agysha.voice
 
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** Level control on existing Voice A PCM only; no tonal filter or exciter. */
 internal object AdaNeuralTone {
+    /**
+     * Feminine, air-soft timbre instead of the model's hoarse edge: gentle low-shelf
+     * warmth, a dip in the 3 kHz harshness band and a silky high-shelf roll-off above
+     * 5 kHz where the vocoder's rough breath noise lives. Linear phase is not needed
+     * here; four biquads cost nothing on an offline-rendered phrase.
+     */
+    fun warmFeminine(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
+        if (pcm.isEmpty() || sampleRate !in 8_000..96_000) return
+        val filters = arrayOf(
+            Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
+            Biquad(FilterType.LOW_SHELF, 240.0, 0.707, 2.2, sampleRate),
+            Biquad(FilterType.PEAKING, 3200.0, 1.05, -3.2, sampleRate),
+            Biquad(FilterType.HIGH_SHELF, 5200.0, 0.707, -4.5, sampleRate),
+        )
+        for (i in pcm.indices) {
+            if (i % 8192 == 0) check(active())
+            var value = pcm[i].toDouble()
+            for (filter in filters) value = filter.process(value)
+            pcm[i] = value.roundToInt().coerceIn(-32768, 32767).toShort()
+        }
+        check(active())
+    }
+
+    private enum class FilterType { HIGH_PASS, LOW_SHELF, PEAKING, HIGH_SHELF }
+
+    private class Biquad(
+        type: FilterType,
+        frequency: Double,
+        q: Double,
+        gainDb: Double,
+        sampleRate: Int,
+    ) {
+        private var b0 = 1.0
+        private var b1 = 0.0
+        private var b2 = 0.0
+        private var a1 = 0.0
+        private var a2 = 0.0
+        private var z1 = 0.0
+        private var z2 = 0.0
+
+        init {
+            val w0 = 2 * PI * frequency.coerceIn(10.0, sampleRate / 2.2) / sampleRate
+            val cw = cos(w0)
+            val sw = sin(w0)
+            val alpha = sw / (2 * q)
+            val a = 10.0.pow(gainDb / 40.0)
+            val rawA0: Double
+            val rawA1: Double
+            val rawA2: Double
+            val rawB0: Double
+            val rawB1: Double
+            val rawB2: Double
+            when (type) {
+                FilterType.HIGH_PASS -> {
+                    rawA0 = 1 + alpha
+                    rawA1 = -2 * cw
+                    rawA2 = 1 - alpha
+                    rawB0 = (1 + cw) / 2
+                    rawB1 = -(1 + cw)
+                    rawB2 = (1 + cw) / 2
+                }
+                FilterType.LOW_SHELF -> {
+                    val k = 2 * sqrt(a) * alpha
+                    rawA0 = (a + 1) + (a - 1) * cw + k
+                    rawA1 = -2 * ((a - 1) + (a + 1) * cw)
+                    rawA2 = (a + 1) + (a - 1) * cw - k
+                    rawB0 = a * ((a + 1) - (a - 1) * cw + k)
+                    rawB1 = 2 * a * ((a - 1) - (a + 1) * cw)
+                    rawB2 = a * ((a + 1) - (a - 1) * cw - k)
+                }
+                FilterType.HIGH_SHELF -> {
+                    val k = 2 * sqrt(a) * alpha
+                    rawA0 = (a + 1) - (a - 1) * cw + k
+                    rawA1 = 2 * ((a - 1) - (a + 1) * cw)
+                    rawA2 = (a + 1) - (a - 1) * cw - k
+                    rawB0 = a * ((a + 1) + (a - 1) * cw + k)
+                    rawB1 = -2 * a * ((a - 1) + (a + 1) * cw)
+                    rawB2 = a * ((a + 1) + (a - 1) * cw - k)
+                }
+                FilterType.PEAKING -> {
+                    rawA0 = 1 + alpha / a
+                    rawA1 = -2 * cw
+                    rawA2 = 1 - alpha / a
+                    rawB0 = 1 + alpha * a
+                    rawB1 = -2 * cw
+                    rawB2 = 1 - alpha * a
+                }
+            }
+            b0 = rawB0 / rawA0
+            b1 = rawB1 / rawA0
+            b2 = rawB2 / rawA0
+            a1 = rawA1 / rawA0
+            a2 = rawA2 / rawA0
+        }
+
+        fun process(input: Double): Double {
+            val output = b0 * input + z1
+            z1 = b1 * input - a1 * output + z2
+            z2 = b2 * input - a2 * output
+            return output
+        }
+    }
+
     /** Lift the spoken level with linked look-ahead gain, not per-sample clipping. */
     fun raisePlaybackLevel(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
         if (pcm.isEmpty()) return

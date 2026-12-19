@@ -82,6 +82,8 @@ extension _SettingsSectionLook on _SettingsScreenState {
 
     return <Widget>[
       const SizedBox(height: 8),
+      _searchable(
+        const ['о приложении', 'версия', 'about', 'лицензия', 'agysha'],
       Card(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
@@ -262,7 +264,10 @@ extension _SettingsSectionLook on _SettingsScreenState {
           ),
         ),
       ),
+        ),
       const SizedBox(height: 8),
+      _searchable(
+        const ['о приложении', 'версия', 'github', 'gitlab', 'gitflic', 'обновления', 'патчи', 'about', 'version'],
       Card(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
@@ -340,7 +345,10 @@ extension _SettingsSectionLook on _SettingsScreenState {
           ),
         ),
       ),
+        ),
       const SizedBox(height: 8),
+      _searchable(
+        const ['поддержка', 'visitella', 'support', 'разработчик', 'донат'],
       Card(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
@@ -426,6 +434,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
           ),
         ),
       ),
+        ),
     ];
   }
 }

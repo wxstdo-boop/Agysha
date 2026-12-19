@@ -1021,16 +1021,28 @@ class _PinnedBar extends StatelessWidget {
                   ),
                   SmoothTooltip(
                     message: Translations.t('unpinMsg', context, 'Unpin'),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onUnpin(m),
-                      // Крестик мелкий на вид, но зона нажатия заметно шире:
-                      // пальцем легко промахнуться по строке закреплённого.
-                      child: SizedBox(
-                        width: 38,
-                        height: 30,
-                        child: Center(
-                          child: Icon(Icons.close, size: 14, color: cs.primary),
+                    child: PressScale(
+                      // Отдача как у остальных кнопок Ады: крестик заметно
+                      // сжимается под пальцем и мягко возвращается.
+                      pressedScale: 0.72,
+                      enableTilt: false,
+                      duration: const Duration(milliseconds: 110),
+                      releaseDuration: const Duration(milliseconds: 240),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onUnpin(m),
+                        // Зона нажатия шире самого крестика, чтобы не
+                        // промахиваться по строке закреплённого.
+                        child: SizedBox(
+                          width: 38,
+                          height: 30,
+                          child: Center(
+                            child: Icon(
+                              Icons.close,
+                              size: 14,
+                              color: cs.primary,
+                            ),
+                          ),
                         ),
                       ),
                     ),

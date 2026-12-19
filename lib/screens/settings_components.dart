@@ -1,7 +1,11 @@
 part of 'settings_screen.dart';
 
 class _RealityCheckToggleCard extends StatelessWidget {
-  const _RealityCheckToggleCard();
+  const _RealityCheckToggleCard({this.compact = false});
+
+  /// Компактный прямоугольник для общей строки с «Плавностью»:
+  /// только значок, переключатель и название, без описания.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +142,97 @@ class _RealityCheckToggleCard extends StatelessWidget {
             ),
           ),
         );
+
+        if (compact) {
+          final accent = on
+              ? theme.colorScheme.primary
+              : theme.colorScheme.outline.withValues(alpha: 0.75);
+          final tile = AnimatedContainer(
+            duration: const Duration(milliseconds: 320),
+            curve: Curves.easeOutCubic,
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: accent.withValues(alpha: on ? 0.95 : 0.55),
+                width: 1.4,
+              ),
+              boxShadow: [
+                if (on)
+                  BoxShadow(
+                    color: theme.colorScheme.primary.withValues(alpha: 0.18),
+                    blurRadius: 12,
+                    spreadRadius: -6,
+                    offset: const Offset(0, 4),
+                  ),
+              ],
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
+            child: PressScale(
+              pressedScale: 0.955,
+              curve: Curves.easeOutCubic,
+              duration: const Duration(milliseconds: 140),
+              releaseDuration: const Duration(milliseconds: 260),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _toggle(context, rc, !on),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 320),
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.45),
+                              width: 1.1,
+                            ),
+                          ),
+                          alignment: Alignment.center,
+                          child: Icon(
+                            Icons.psychology_rounded,
+                            size: 18,
+                            color: on
+                                ? theme.colorScheme.primary
+                                : theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const Spacer(),
+                        VolumetricSwitch(
+                          value: on,
+                          onChanged: (v) => _toggle(context, rc, v),
+                          activeColor: theme.colorScheme.primary,
+                          semanticLabel: title,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 9),
+                    AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 320),
+                      curve: Curves.easeOutCubic,
+                      style: theme.textTheme.bodyMedium!.copyWith(
+                        fontWeight: FontWeight.w700,
+                        height: 1.15,
+                        color: fgColor,
+                      ),
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+          return _settingsCardMotion(tile);
+        }
 
         // Кольцо-обводка как у карточки нормы в питании. Оно есть ВСЕГДА:
         // у выключенной карточки — плотная нейтральная рамка (иначе карточка

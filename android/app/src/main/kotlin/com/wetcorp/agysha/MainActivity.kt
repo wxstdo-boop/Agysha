@@ -88,6 +88,9 @@ class MainActivity : AudioServiceActivity() {
     private val adaContinuousRecovery = AdaContinuousRecovery()
     private var speechLanguage = "ru-RU"
     private var speechLastLevelAt = 0L
+    private val speechMain = Handler(Looper.getMainLooper())
+    private val adaRouteExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var pendingSpeechStartRun: Runnable? = null
     private var pendingSpeechStart: (() -> Unit)? = null
     private var pendingSpeechDenied: (() -> Unit)? = null
 
@@ -560,6 +563,7 @@ class MainActivity : AudioServiceActivity() {
                     result,
                 )
                 "stop" -> {
+                    cancelPendingSpeechStart()
                     stopContinuousSpeech()
                     speechRecognizer?.stopListening()
                     result.success(null)
@@ -567,12 +571,17 @@ class MainActivity : AudioServiceActivity() {
                 "cancel" -> {
                     pendingSpeechStart = null
                     pendingSpeechDenied = null
+                    cancelPendingSpeechStart()
                     stopContinuousSpeech()
                     speechRecognizer?.cancel()
                     result.success(null)
                 }
                 "setCallAudioRouteActive" -> {
-                    setAdaCallAudioRoute(call.argument<Boolean>("active") == true)
+                    val active = call.argument<Boolean>("active") == true
+                    // Смена аудиорежима — binder-вызов к audioserver: на части
+                    // прошивок он занимает сотни миллисекунд. Не держим на нём
+                    // главный поток в момент входа в звонок.
+                    adaRouteExecutor.execute { setAdaCallAudioRoute(active) }
                     result.success(null)
                 }
                 "setReplyPlayback" -> {
@@ -587,6 +596,7 @@ class MainActivity : AudioServiceActivity() {
                 "endBackgroundCall" -> {
                     pendingSpeechStart = null
                     pendingSpeechDenied = null
+                    cancelPendingSpeechStart()
                     destroySpeech()
                     adaContinuousRecovery.reset()
                     setAdaCallAudioRoute(false)
@@ -611,7 +621,12 @@ class MainActivity : AudioServiceActivity() {
         ttsChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "prepare" -> {
-                    prepareTts(call.argument<String>("language") ?: "ru")
+                    val lang = call.argument<String>("language") ?: "ru"
+                    // TextToSpeech() на главном потоке тоже умеет подвисать;
+                    // прогреваем после того, как звонок уже проявился.
+                    speechMain.postDelayed({
+                        if (!isDestroyed) prepareTts(lang)
+                    }, 360L)
                     result.success(null)
                 }
                 "speak" -> result.success(
@@ -920,6 +935,23 @@ class MainActivity : AudioServiceActivity() {
         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
 
+    private fun scheduleSpeechStart() {
+        cancelPendingSpeechStart()
+        val run = Runnable {
+            pendingSpeechStartRun = null
+            if (isDestroyed) return@Runnable
+            if (!startSpeechInternal()) sendSpeech("error", code = ERROR_UNAVAILABLE)
+        }
+        pendingSpeechStartRun = run
+        // 330 мс длится входная анимация звонка; ещё запас на первый кадр.
+        speechMain.postDelayed(run, 380L)
+    }
+
+    private fun cancelPendingSpeechStart() {
+        pendingSpeechStartRun?.let { speechMain.removeCallbacks(it) }
+        pendingSpeechStartRun = null
+    }
+
     private fun startSpeech(language: String, result: MethodChannel.Result) {
         if (!speechAvailable()) {
             result.success(false)
@@ -930,12 +962,15 @@ class MainActivity : AudioServiceActivity() {
         val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         if (granted) {
-            result.success(startSpeechInternal())
+            // Отвечаем сразу, а тяжёлый старт распознавателя откладываем до
+            // конца входной анимации звонка: createOnDeviceSpeechRecognizer
+            // и checkRecognitionSupport должны идти на главном потоке, но не
+            // в кадре, где рисуется оверлей.
+            result.success(true)
+            scheduleSpeechStart()
             return
         }
-        pendingSpeechStart = {
-            if (!startSpeechInternal()) sendSpeech("error", code = ERROR_UNAVAILABLE)
-        }
+        pendingSpeechStart = { scheduleSpeechStart() }
         pendingSpeechDenied = {
             sendSpeech("error", code = ERROR_PERMISSION)
         }
@@ -1106,6 +1141,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun destroySpeech() {
+        cancelPendingSpeechStart()
         stopContinuousSpeech()
         try {
             speechRecognizer?.destroy()

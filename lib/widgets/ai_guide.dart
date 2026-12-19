@@ -2571,11 +2571,11 @@ class _AiChatBodyState extends State<_AiChatBody>
       status: AdaCallStatus.connecting,
       startedAt: started,
     );
-    setState(() {});
+    // Никакого setState: он перестраивал всю ленту чата перед появлением
+    // звонка. Кнопка звонка следит за _callUi сама, а оверлей анимируется
+    // от ValueNotifier. Инициализация распознавателя и TTS уходит в нативную
+    // сторону, где откладывается до конца входной анимации.
     _callLanguage = LocaleProvider.of(context).languageCode;
-    // Первый кадр звонка важнее мгновенного старта микрофона: инициализация
-    // распознавателя и TTS на главном потоке Android давала подвисание перед
-    // входом. Запускаем их после того, как оверлей уже отрисован.
     final session = _callSession;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
@@ -4228,10 +4228,13 @@ class _AiChatBodyState extends State<_AiChatBody>
                         ),
                       ),
                       const SizedBox(width: 8),
-                      AdaCallButton(
-                        active: _callActive,
-                        enabled: !_busy && !_preparingSend,
-                        onTap: _startCall,
+                      ValueListenableBuilder<AdaCallUiState>(
+                        valueListenable: _callUi,
+                        builder: (_, ui, _) => AdaCallButton(
+                          active: ui.active,
+                          enabled: !_busy && !_preparingSend,
+                          onTap: _startCall,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       _SendButton(busy: _busy, onTap: () => _send()),
