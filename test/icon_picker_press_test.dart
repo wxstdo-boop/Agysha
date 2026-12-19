@@ -15,13 +15,31 @@ class _BouncingHostBehavior extends MaterialScrollBehavior {
       const BouncingScrollPhysics();
 }
 
+const double _gap = 6.0;
+
+/// Центр плитки ряда [row] в координатах экрана: ряды рисуются одним
+/// CustomPaint, поэтому координата считается по метрикам списка.
+Offset _tileCenter(WidgetTester tester, Finder row, int col) {
+  final listRect = tester.getRect(
+    find.byKey(const ValueKey('icon_picker_rows')),
+  );
+  final tileWidth = (listRect.width - _gap * 7) / 8;
+  final tileHeight = tileWidth / 1.05;
+  final rowRect = tester.getRect(row);
+  return Offset(
+    rowRect.left + col * (tileWidth + _gap) + tileWidth / 2,
+    rowRect.top + tileHeight / 2,
+  );
+}
+
 /// Сетка выбора значка листается без «тормозов»: у плиток больше нет своих
 /// неявных анимаций нажатия.
 ///
 /// Раньше каждая из ~490 плиток несла `AnimatedScale` (неявный контроллер +
 /// тикер), а `GridView` при прокрутке непрерывно создаёт и уничтожает плитки.
-/// Тест фиксирует новое устройство: канал сжатия ОДИН на всю шторку, и
-/// `ScaleTransition` появляется только у плитки под пальцем.
+/// Теперь ряд из восьми иконок — один CustomPaint и один GestureDetector,
+/// а канал сжатия ОДИН на всю шторку: `ScaleTransition` появляется только
+/// в накладке под пальцем.
 void main() {
   testWidgets('сжатие плитки идёт одним каналом на всю сетку', (tester) async {
     await tester.pumpWidget(
@@ -36,23 +54,18 @@ void main() {
       ),
     );
 
-    // Считаем только каналы ВНУТРИ сетки: у страницы маршрута свой
-    // ScaleTransition (переход Material), к плиткам он не относится.
+    // Считаем только шторку: у страницы маршрута свой ScaleTransition
+    // (переход Material), к плиткам он не относится.
     final tilePresses = find.descendant(
-      of: find.byKey(const ValueKey('icon_picker_rows')),
+      of: find.byType(IconPickerSheet),
       matching: find.byType(ScaleTransition),
     );
 
     // В покое ни одна плитка не держит анимации нажатия.
     expect(tilePresses, findsNothing);
 
-    final tile = find
-        .descendant(
-          of: find.byKey(const ValueKey('icon_picker_rows')),
-          matching: find.byType(Icon),
-        )
-        .first;
-    final gesture = await tester.startGesture(tester.getCenter(tile));
+    final firstRow = find.byKey(const ValueKey('icon_picker_row_0'));
+    final gesture = await tester.startGesture(_tileCenter(tester, firstRow, 0));
     // Press feedback is visible before a tap recognizer's 100 ms deadline.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 35));
@@ -193,33 +206,62 @@ void main() {
     final extent = tester.widget<ListView>(list).itemExtent!;
     expect(extent, greaterThan(6));
     final firstRow = find.byKey(const ValueKey('icon_picker_row_0'));
-    final tiles = find.descendant(of: firstRow, matching: find.byType(Icon));
-    expect(tiles, findsNWidgets(8));
+    // Ряд рисуется целиком одним CustomPaint: восьми виджетов-плиток нет.
+    expect(
+      find.descendant(of: firstRow, matching: find.byType(Icon)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: firstRow, matching: find.byType(CustomPaint)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: firstRow, matching: find.byType(GestureDetector)),
+      findsOneWidget,
+    );
 
-    final viewport = tester.state<ScrollableState>(
-      find.descendant(of: list, matching: find.byType(Scrollable)),
-    ).position.viewportDimension;
+    final viewport = tester
+        .state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)),
+        )
+        .position
+        .viewportDimension;
     final visibleRows = viewport / extent;
     final cachedRows = rows.evaluate().length;
     // The title, grip and padding reduce the effective viewport. Include
     // retained offscreen rows and bound by the three-row prefetch budget.
-    expect(cachedRows, inInclusiveRange(
-      visibleRows.floor(),
-      visibleRows.ceil() + 4,
-    ));
+    expect(
+      cachedRows,
+      inInclusiveRange(visibleRows.floor(), visibleRows.ceil() + 4),
+    );
 
-    final boundaries = find.descendant(
-      of: list,
-      matching: find.byType(RepaintBoundary, skipOffstage: false),
-      skipOffstage: false,
-    ).evaluate().length;
-    final cachedTiles = find.descendant(
-      of: list,
-      matching: find.byType(Icon, skipOffstage: false),
-      skipOffstage: false,
-    ).evaluate().length;
+    final boundaries = find
+        .descendant(
+          of: list,
+          matching: find.byType(RepaintBoundary, skipOffstage: false),
+          skipOffstage: false,
+        )
+        .evaluate()
+        .length;
+    final rowPainters = find
+        .descendant(
+          of: list,
+          matching: find.byType(CustomPaint, skipOffstage: false),
+          skipOffstage: false,
+        )
+        .evaluate()
+        .length;
+    final cachedTiles = find
+        .descendant(
+          of: list,
+          matching: find.byType(Icon, skipOffstage: false),
+          skipOffstage: false,
+        )
+        .evaluate()
+        .length;
     expect(boundaries, lessThan(cachedRows + 4));
-    expect(boundaries * 3, lessThan(cachedTiles));
+    expect(rowPainters, lessThanOrEqualTo(cachedRows));
+    expect(cachedTiles, 0);
 
     final rowElement = tester.element(firstRow);
     await tester.drag(list, const Offset(0, -28));
@@ -254,13 +296,61 @@ void main() {
     );
     scroll.position.jumpTo(scroll.position.maxScrollExtent);
     await tester.pumpAndSettle();
-    final icon = HabitTaskIconList.picker.last;
-    final target = find.descendant(of: list, matching: find.byIcon(icon));
-    expect(target, findsOneWidget);
-    await tester.tap(target);
+    final index = HabitTaskIconList.picker.length - 1;
+    final icon = HabitTaskIconList.picker[index];
+    final lastRow = find.byKey(ValueKey('icon_picker_row_${index ~/ 8}'));
+    expect(lastRow, findsOneWidget);
+    await tester.tapAt(_tileCenter(tester, lastRow, index % 8));
     await tester.pumpAndSettle();
     expect(selected, icon.codePoint);
     expect(list, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('быстрая прокрутка не создаёт сотен плиток-виджетов', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 420,
+            child: IconPickerSheet(selectedCodePoint: 0),
+          ),
+        ),
+      ),
+    );
+    final list = find.byKey(const ValueKey('icon_picker_rows'));
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)),
+        )
+        .position;
+    for (var step = 0; step < 8; step++) {
+      await tester.drag(list, const Offset(0, -140));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(position.pixels, greaterThan(800));
+    expect(
+      find.descendant(
+        of: list,
+        matching: find.byType(Icon, skipOffstage: false),
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
+    expect(
+      find
+          .descendant(
+            of: list,
+            matching: find.byType(CustomPaint, skipOffstage: false),
+            skipOffstage: false,
+          )
+          .evaluate()
+          .length,
+      lessThanOrEqualTo(16),
+    );
     expect(tester.takeException(), isNull);
   });
 
