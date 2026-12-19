@@ -10,6 +10,7 @@ import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/new_year_event_service.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/new_year_event_banner.dart';
+import 'package:agysha/widgets/press_scale.dart';
 
 /// Системная кнопка «назад» и свайп-жест должны уходить тем же мягким
 /// выходом, что и крестик. Раньше роут снимался сразу, и окно ивента
@@ -99,6 +100,33 @@ void main() {
           .opacity,
       1,
     );
+    final label = find.text('Получено');
+    final surface = find.ancestor(of: label, matching: find.byType(PressScale));
+    final press = tester.widget<PressScale>(surface);
+    expect(press.pressedScale, .955);
+    expect(press.curve, Curves.easeInOut);
+    expect(press.releaseCurve ?? press.curve, Curves.easeInOut);
+    expect(
+      find.ancestor(of: label, matching: find.byType(AnimatedScale)),
+      findsNothing,
+    );
+    final matrix = find.ancestor(
+      of: label,
+      matching: find.byKey(const ValueKey('press_scale_transform')),
+    );
+    Transform pose() => tester.widget<Transform>(matrix);
+    final finger = await tester.startGesture(tester.getCenter(label));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(pose().filterQuality, FilterQuality.high);
+    final halfway = pose().transform.entry(0, 0);
+    expect(halfway, inExclusiveRange(.955, 1));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(pose().transform.entry(0, 0), lessThan(halfway));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(pose().transform.isIdentity(), isTrue);
+    expect(pose().filterQuality, isNull);
     expect(tester.takeException(), isNull);
   });
 

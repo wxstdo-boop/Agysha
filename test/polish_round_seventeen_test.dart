@@ -112,23 +112,14 @@ void main() {
     );
   });
 
-  test('ивент: кнопка «Забрать» — брендовый алый, зажатие монотонное', () {
+  test('ивент: кнопка «Забрать» — брендовый алый', () {
     final src = read('lib/widgets/new_year_event_banner.dart');
     expect(
       src.contains('Color.lerp(BrandColors.red, cs.primary, 0.08)!'),
       isTrue,
       reason: 'в «Метели» primary бирюзовый — кнопка обязана остаться алой',
     );
-    expect(
-      src.contains('scale: _pressed ? 0.955 : 1.0'),
-      isTrue,
-      reason: 'зажатие стало мягче',
-    );
-    expect(
-      src.contains('curve: Curves.easeInOut,'),
-      isTrue,
-      reason: 'одна кривая на входе и отпускании — без «щелчка»',
-    );
+    // Press motion and text filtering are exercised in new_year_event_close_test.
   });
 
   test('сброс ивента идёт сразу, без диалога подтверждения', () {
