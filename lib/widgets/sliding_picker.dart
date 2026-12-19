@@ -28,6 +28,9 @@ class SlidingPicker<T> extends StatefulWidget {
   final double viewportFraction;
   final double height;
 
+  /// Use false when the item supplies its own full-surface press response.
+  final bool pressFeedback;
+
   const SlidingPicker({
     super.key,
     required this.items,
@@ -36,6 +39,7 @@ class SlidingPicker<T> extends StatefulWidget {
     required this.itemBuilder,
     this.viewportFraction = 0.6,
     this.height = 68,
+    this.pressFeedback = true,
   });
 
   @override
@@ -274,6 +278,7 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
             // свайпа, появляются мгновенно, без лишнего мигания.
             animate: DateTime.now().difference(_itemsChangedAt) < _revealWindow,
             itemBuilder: widget.itemBuilder,
+            pressFeedback: widget.pressFeedback,
             onTap: () => _selectPage(i),
           ),
         ),
@@ -298,6 +303,7 @@ class _PickerCell<T> extends StatefulWidget {
     required this.pendingSelect,
     required this.animate,
     required this.itemBuilder,
+    required this.pressFeedback,
     required this.onTap,
   });
 
@@ -306,6 +312,7 @@ class _PickerCell<T> extends StatefulWidget {
   final PageController controller;
   final int? pendingSelect;
   final bool animate;
+  final bool pressFeedback;
   final Widget Function(BuildContext context, T item, bool selected)
   itemBuilder;
   final VoidCallback onTap;
@@ -367,15 +374,18 @@ class _PickerCellState<T> extends State<_PickerCell<T>> {
   Widget build(BuildContext context) {
     // Пересчитываем и здесь: родитель мог сменить pendingSelect/состав.
     _selected = _computeSelected();
-    final content = PressScale(
-      pressedScale: 0.96,
-      duration: const Duration(milliseconds: 200),
-      child: ItemReveal(
-        key: ValueKey<Object>('picker_cell_${widget.item}'),
-        animate: widget.animate,
-        child: widget.itemBuilder(context, widget.item, _selected),
-      ),
+    final revealed = ItemReveal(
+      key: ValueKey<Object>('picker_cell_${widget.item}'),
+      animate: widget.animate,
+      child: widget.itemBuilder(context, widget.item, _selected),
     );
+    final content = widget.pressFeedback
+        ? PressScale(
+            pressedScale: 0.96,
+            duration: const Duration(milliseconds: 200),
+            child: revealed,
+          )
+        : revealed;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,

@@ -106,15 +106,16 @@ class DebugDiagnosticsCard extends StatelessWidget {
               ? alarm.label
               : formatHmValues(alarm.time.hour, alarm.time.minute))
         : 'Alarm test';
-    await _runDiag(context, 99999, alarmsText, body);
+    await _runDiag(context, 99999, alarmsText, body, alarm: true);
   }
 
   Future<void> _runDiag(
     BuildContext context,
     int id,
     String title,
-    String body,
-  ) async {
+    String body, {
+    bool alarm = false,
+  }) async {
     if (!notificationService.enabled) {
       showBeautifulSnackBar(
         context,
@@ -141,7 +142,12 @@ class DebugDiagnosticsCard extends StatelessWidget {
         );
         return;
       }
-      await notificationService.showInstant(id, title, body);
+      await notificationService.showInstant(
+        id,
+        title,
+        body,
+        alarmDiagnostic: alarm,
+      );
       if (!context.mounted) return;
       showBeautifulSnackBar(context, message: sc);
     } catch (e) {

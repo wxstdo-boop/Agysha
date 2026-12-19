@@ -227,6 +227,49 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('счётчик прокручивает 9→10 и плавно возвращается при сбросе', (
+    tester,
+  ) async {
+    final service = RealityCheckService();
+    Future<void> put(int count) => service.update(
+      RealityCheck(
+        id: 'layout-long',
+        question: question,
+        doneToday: count,
+        lastDoneDate: RealityCheck.todayKey(),
+      ),
+    );
+    await tester.runAsync(() => put(9));
+    await pumpScreen(tester, width: 411, locale: const Locale('ru'));
+    final count = find.byKey(const ValueKey('rc_done_count_layout-long'));
+    Finder number(String value) =>
+        find.descendant(of: count, matching: find.text(value));
+    final size = tester.getSize(count);
+    expect(number('9'), findsOneWidget);
+
+    await tester.runAsync(() => put(10));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(number('9'), findsOneWidget);
+    expect(number('10'), findsOneWidget);
+    expect(tester.getSize(count), size);
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(number('9'), findsNothing);
+    expect(number('10'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      service.resetAllStats();
+      await service.forceSave();
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(number('0'), findsNothing);
+    expect(number('5'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(number('0'), findsOneWidget);
+    expect(tester.getSize(count), size);
+  });
+
   // Уже 411dp не проверяем: `flutter test` рисует шрифтом Ahem, где каждый
   // глиф — квадрат кегля, то есть текст вдвое шире настоящего. На 360dp такой
   // «шрифт» переполняет даже те строки, которые на телефоне помещаются, и

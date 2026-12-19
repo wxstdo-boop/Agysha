@@ -7,6 +7,7 @@ import 'package:agysha/screens/add_alarm_screen.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/press_scale.dart';
+import 'package:agysha/widgets/sliding_picker.dart';
 
 /// Регресс на «фон в карточке звука будильника заезжает за фон».
 ///
@@ -104,5 +105,61 @@ void main() {
       closeTo(plate.height, 0.01),
       reason: 'бокс нажатия выше таблетки: слой отдачи торчит сверху/снизу',
     );
+    final panel = find.byKey(const ValueKey('alarm_sound_panel_press'));
+    final panelBounds = tester.getRect(panel);
+    expect(panelBounds.width, closeTo(768, .01));
+    expect(plate.width, lessThan(panelBounds.width * .62));
+
+    final panelTransform = find
+        .descendant(
+          of: panel,
+          matching: find.byKey(const ValueKey('press_scale_transform')),
+        )
+        .first;
+    final finger = await tester.startGesture(
+      Offset(panelBounds.left + 18, panelBounds.top + 17),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    final pressed = tester.widget<Transform>(panelTransform).transform;
+    expect(pressed.entry(0, 0), lessThan(.98));
+    expect(pressed.entry(0, 2).abs(), greaterThan(.05));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Transform>(panelTransform).transform.isIdentity(),
+      isTrue,
+    );
+
+    // Switching to a custom sound brings in a side action, not a second row
+    // with a repositioned play button.
+    final play = find.byKey(const ValueKey('alarm_sound_play'));
+    final playBounds = tester.getRect(play);
+    final playElement = tester.element(play);
+    final picker = tester.widget<SlidingPicker<String>>(
+      find.byType(SlidingPicker<String>),
+    );
+    picker.onChanged('Custom');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(identical(tester.element(play), playElement), isTrue);
+    expect(tester.getRect(play), playBounds);
+    expect(
+      find.descendant(
+        of: play,
+        matching: find.byIcon(Icons.play_arrow_rounded),
+      ),
+      findsNWidgets(2),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getRect(play), playBounds);
+    expect(
+      find.descendant(
+        of: play,
+        matching: find.byIcon(Icons.play_arrow_rounded),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

@@ -831,13 +831,23 @@ class NotificationService extends ChangeNotifier {
     String title,
     String body, {
     String? payload,
+    bool alarmDiagnostic = false,
   }) async {
     if (!_enabled || !_initialized || !_supported) return;
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
-        'agysha_main',
-        'Agysha',
-        channelDescription: 'App notifications',
+        alarmDiagnostic ? 'agysha_alarm_diagnostic' : 'agysha_main',
+        alarmDiagnostic ? 'Alarm test' : 'Agysha',
+        channelDescription: alarmDiagnostic
+            ? 'Alarm volume test'
+            : 'App notifications',
+        audioAttributesUsage: alarmDiagnostic
+            ? AudioAttributesUsage.alarm
+            : AudioAttributesUsage.notification,
+        sound: alarmDiagnostic
+            ? const RawResourceAndroidNotificationSound('alarm_default')
+            : null,
+        category: alarmDiagnostic ? AndroidNotificationCategory.alarm : null,
         importance: Importance.high,
         priority: Priority.high,
         colorized: true,

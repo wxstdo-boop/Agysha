@@ -15,7 +15,6 @@ import '../widgets/strike_style.dart';
 import '../widgets/section_pill.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../widgets/press_scale.dart';
-import '../widgets/rolling_number.dart';
 import '../widgets/volumetric_switch.dart';
 import '../widgets/manual_time_dialog.dart';
 import '../widgets/norm_sheet.dart' show NormSliderThumb;
@@ -539,9 +538,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                 // (раньше висело вчерашнее значение до первой
                                 // отметки нового дня).
                                 _AnimatedCount(
-                                  value:
-                                      check.lastDoneDate ==
-                                          RealityCheck.todayKey()
+                                  key: ValueKey('rc_done_count_${check.id}'),
+                                  value: check.isDoneToday
                                       ? check.doneToday
                                       : 0,
                                   style:
@@ -1160,41 +1158,77 @@ class _GeneratedTimeStrip extends StatelessWidget {
   }
 }
 
-/// Плавная смена числа (ролик): при изменении значения цифра въезжает
-/// сверху/снизу вместо мгновенного «щёлка». Переиспользует RollingNumber.
-class _AnimatedCount extends StatefulWidget {
+/// Retarget from the currently displayed position, not the last stored count.
+class _AnimatedCount extends StatelessWidget {
+  const _AnimatedCount({super.key, required this.value, required this.style});
+
   final int value;
   final TextStyle style;
 
-  const _AnimatedCount({required this.value, required this.style});
-
   @override
-  State<_AnimatedCount> createState() => _AnimatedCountState();
+  Widget build(BuildContext context) {
+    final target = value.toDouble();
+    return Semantics(
+      label: '$value',
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: target, end: target),
+        duration: _rcDuration(context, 460),
+        curve: Curves.easeInOutCubic,
+        builder: (context, displayed, _) =>
+            _CountReel(value: displayed, style: style),
+      ),
+    );
+  }
 }
 
-class _AnimatedCountState extends State<_AnimatedCount> {
-  int _prev = 0;
+/// Reserve two digits for the 0–40 daily count. Only the two neighboring
+/// values are drawn, moving on the same baseline without resizing the row.
+class _CountReel extends StatelessWidget {
+  const _CountReel({required this.value, required this.style});
 
-  @override
-  void initState() {
-    super.initState();
-    _prev = widget.value;
-  }
-
-  @override
-  void didUpdateWidget(covariant _AnimatedCount oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value) _prev = oldWidget.value;
-  }
+  final double value;
+  final TextStyle? style;
 
   @override
   Widget build(BuildContext context) {
-    return RollingNumber(
-      value: '${widget.value}',
-      delta: (widget.value - _prev).sign,
-      style: widget.style,
-      padding: EdgeInsets.zero,
-      duration: const Duration(milliseconds: 180),
+    final shown = value.roundToDouble();
+    final displayValue = (shown - value).abs() < .001 ? shown : value;
+    final lower = displayValue.floor();
+    final upper = displayValue.ceil();
+    final fraction = displayValue - lower;
+    final digits = (style ?? const TextStyle()).copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    Widget text(String label) => Text(
+      label,
+      style: digits,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
+
+    return ClipRect(
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          ExcludeSemantics(child: Opacity(opacity: 0, child: text('00'))),
+          if (lower == upper)
+            text('$lower')
+          else ...[
+            FractionalTranslation(
+              translation: Offset(0, -fraction),
+              child: Opacity(opacity: 1 - fraction, child: text('$lower')),
+            ),
+            FractionalTranslation(
+              translation: Offset(0, 1 - fraction),
+              child: Opacity(opacity: fraction, child: text('$upper')),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -1330,14 +1364,15 @@ class _PerDayControlState extends State<_PerDayControl>
           width: 30,
           child: ValueListenableBuilder<double>(
             valueListenable: _shown,
-            builder: (_, value, _) => Text(
-              '${value.round()}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.primary,
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            builder: (_, value, _) => Semantics(
+              label: '${value.round()}',
+              excludeSemantics: true,
+              child: _CountReel(
+                value: value,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
