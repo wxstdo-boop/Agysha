@@ -137,7 +137,10 @@ void main() {
     );
     final third = find.byKey(const ValueKey('pin_digit_3'));
     final label = find.descendant(of: third, matching: find.text('3'));
-    final plate = find.descendant(of: third, matching: find.byType(Transform));
+    final plate = find.descendant(
+      of: third,
+      matching: find.bySubtype<Transform>(),
+    );
     final initial = tester.renderObject(label).getTransformTo(null);
     final finger = await tester.startGesture(
       tester.getCenter(third) + const Offset(23, 16),

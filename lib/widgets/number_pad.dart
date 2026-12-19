@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'tilt_surface.dart';
 import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../l10n/translations.dart';
@@ -316,8 +317,12 @@ class _PadKeyState extends State<_PadKey> with SingleTickerProviderStateMixin {
                 cs.primary,
                 t,
               )!;
-              return Transform.scale(
-                scale: 1 - 0.038 * t,
+              return TiltSurface(
+                transform: Matrix4.diagonal3Values(
+                  1 - 0.038 * t,
+                  1 - 0.038 * t,
+                  1,
+                ),
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Color.lerp(

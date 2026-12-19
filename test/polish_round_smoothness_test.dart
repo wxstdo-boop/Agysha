@@ -99,7 +99,7 @@ void main() {
         find
             .descendant(
               of: find.byType(PressScale),
-              matching: find.byType(Transform),
+              matching: find.bySubtype<Transform>(),
             )
             .first,
       );
@@ -259,7 +259,7 @@ void main() {
         find
             .descendant(
               of: find.byType(PressScale),
-              matching: find.byType(Transform),
+              matching: find.bySubtype<Transform>(),
             )
             .first,
       );

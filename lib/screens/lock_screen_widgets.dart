@@ -1427,7 +1427,7 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
               return SizedBox(
                 width: 80,
                 height: 80,
-                child: Transform(
+                child: TiltSurface(
                   transform: matrix,
                   alignment: Alignment.center,
                   transformHitTests: false,

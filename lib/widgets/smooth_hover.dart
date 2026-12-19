@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'tilt_surface.dart';
+
 /// Плавная отдача карточек: при наведении (desktop/web) и при ЗАЖАТИИ
 /// (touch) карточка мягко увеличивается до [hoverScale], при отпускании —
 /// так же плавно возвращается. Это та самая «отдача», которая была
@@ -123,8 +125,8 @@ class _SmoothHoverState extends State<SmoothHover>
           animation: _ctrl,
           builder: (context, child) {
             final s = 1.0 + (widget.hoverScale - 1.0) * _scale.value;
-            return Transform.scale(
-              scale: s,
+            return TiltSurface(
+              transform: Matrix4.diagonal3Values(s, s, 1),
               alignment: widget.pressAlignment,
               child: child,
             );
@@ -147,8 +149,8 @@ class _SmoothHoverState extends State<SmoothHover>
         animation: _ctrl,
         builder: (context, child) {
           final s = 1.0 + (widget.hoverScale - 1.0) * _scale.value;
-          return Transform.scale(
-            scale: s,
+          return TiltSurface(
+            transform: Matrix4.diagonal3Values(s, s, 1),
             child: child,
           );
         },

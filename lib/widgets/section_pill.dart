@@ -1,8 +1,9 @@
 import 'package:flutter/gestures.dart'
     show DeviceGestureSettings, DragStartBehavior;
-import 'package:flutter/rendering.dart' show PipelineOwner, RenderTransform;
+import 'package:flutter/rendering.dart' show PipelineOwner;
 import 'package:material_ui/material_ui.dart';
 
+import 'tilt_surface.dart';
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../services/reality_check_service.dart';
@@ -1318,17 +1319,19 @@ class _DockPose extends SingleChildRenderObjectWidget {
 
   @override
   _RenderDockPose createRenderObject(BuildContext context) =>
-      _RenderDockPose(this);
+      _RenderDockPose(this, View.of(context).devicePixelRatio);
 
   @override
   void updateRenderObject(BuildContext context, _RenderDockPose renderObject) {
+    renderObject.pixelRatio = View.of(context).devicePixelRatio;
     renderObject.configure(this);
   }
 }
 
-class _RenderDockPose extends RenderTransform {
-  _RenderDockPose(this._config)
+class _RenderDockPose extends RenderTiltSurface {
+  _RenderDockPose(this._config, double ratio)
     : super(
+        pixelRatio: ratio,
         transform: Matrix4.identity(),
         alignment: Alignment.center,
         transformHitTests: false,
@@ -1365,9 +1368,6 @@ class _RenderDockPose extends RenderTransform {
 
   void _sync() {
     if (!hasSize) return;
-    // Keep live paragraphs on exactly the same plane from rest through
-    // press and release; switching to an image filter resamples the text on
-    // the first moving frame, even though its pose changed only slightly.
     transform = _config.matrix(size.width);
   }
 }

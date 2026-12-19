@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'tilt_surface.dart';
 import '../services/haptics.dart';
 import '../services/key_sound.dart';
 import '../utils/design_tokens.dart';
@@ -554,7 +555,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
           opacity: 1 - (d / 212).clamp(0.0, 1.0),
           child: Transform.translate(
             offset: Offset(x * .44, math.max(0.0, d) - stretch * .5),
-            child: Transform(
+            child: TiltSurface(
               key: const ValueKey('keyboard_elastic_panel'),
               alignment: Alignment.center,
               transform: Matrix4.identity()

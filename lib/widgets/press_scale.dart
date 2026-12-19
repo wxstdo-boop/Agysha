@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 
+import 'tilt_surface.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/spring_math.dart';
 import 'swipe_to_delete.dart' show SwipeToDeleteScope;
@@ -888,11 +889,9 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
         }
-        final surfaceTransform = Transform(
+        final surfaceTransform = TiltSurface(
           key: const ValueKey('press_scale_transform'),
           transform: matrix,
-          // Paint the glyphs with the live matrix. Setting filterQuality
-          // would rasterize the whole face and resample it on every frame.
           alignment: Alignment.center,
           transformHitTests: false,
           child: content,

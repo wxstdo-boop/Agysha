@@ -26,7 +26,7 @@ void main() {
   double scaleOf(WidgetTester tester, Finder pressScale) {
     final transforms = find.descendant(
       of: pressScale,
-      matching: find.byType(Transform),
+      matching: find.bySubtype<Transform>(),
     );
     final values = transforms
         .evaluate()

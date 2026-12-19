@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/physics.dart';
 
+import 'tilt_surface.dart';
 import '../l10n/translations.dart';
 import '../models/profile_gift.dart';
 import '../services/haptics.dart';
@@ -294,7 +295,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
           );
           transform.scaleByDouble(depth, depth, 1, 1);
         }
-        return Transform(
+        return TiltSurface(
           key: const ValueKey('gift_tilt_transform'),
           transform: transform,
           alignment: Alignment.center,
@@ -1838,7 +1839,7 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
                   );
                   transform.scaleByDouble(depth, depth, 1, 1);
                 }
-                return Transform(
+                return TiltSurface(
                   key: const ValueKey('gift_details_page_tilt'),
                   alignment: Alignment.center,
                   transform: transform,
