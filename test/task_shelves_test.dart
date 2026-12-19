@@ -197,12 +197,16 @@ void main() {
         .descendant(of: first, matching: find.byType(AnimatedStrikeText))
         .first;
     final bottom = tester.getBottomLeft(last).dy;
-    final finger = await tester.startGesture(tester.getCenter(title));
+    final start = tester.getCenter(title);
+    final gripOffset = start.dy - tester.getTopLeft(first).dy;
+    final finger = await tester.startGesture(start);
     await tester.pump(const Duration(milliseconds: 560));
     await tester.pump(const Duration(milliseconds: 100));
     final proxy = find.byKey(const ValueKey('task_drag_proxy'));
     expect(find.descendant(of: proxy, matching: first), findsOneWidget);
-    await finger.moveTo(Offset(tester.getCenter(title).dx, bottom + 12));
+    // Flutter compares the leading edge of the proxy, not the finger,
+    // with the last row's trailing edge for the final drop slot.
+    await finger.moveTo(Offset(start.dx, bottom + gripOffset + 24));
     await tester.pump(const Duration(milliseconds: 140));
     await finger.up();
     await tester.pumpAndSettle();
