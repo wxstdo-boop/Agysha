@@ -1319,19 +1319,17 @@ class _DockPose extends SingleChildRenderObjectWidget {
 
   @override
   _RenderDockPose createRenderObject(BuildContext context) =>
-      _RenderDockPose(this, View.of(context).devicePixelRatio);
+      _RenderDockPose(this);
 
   @override
   void updateRenderObject(BuildContext context, _RenderDockPose renderObject) {
-    renderObject.pixelRatio = View.of(context).devicePixelRatio;
     renderObject.configure(this);
   }
 }
 
 class _RenderDockPose extends RenderTiltSurface {
-  _RenderDockPose(this._config, double ratio)
+  _RenderDockPose(this._config)
     : super(
-        pixelRatio: ratio,
         transform: Matrix4.identity(),
         alignment: Alignment.center,
         transformHitTests: false,
