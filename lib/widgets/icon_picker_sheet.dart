@@ -188,42 +188,51 @@ class _IconPickerSheetState extends State<IconPickerSheet>
           ),
           const SizedBox(height: 16),
           Flexible(
-            child: GridView.builder(
-              // НЕ shrinkWrap: он заставлял сетку строить ВСЕ 488 плиток при
-              // открытии шторки, чтобы измерить себя. Отсюда «лаги при
-              // листании»: каждая прокрутка пересобирала/перекладывала
-              // сотни плиток. Высота задана шторкой (см. show), поэтому
-              // builder остаётся ленивым — живут только видимые плитки.
-              shrinkWrap: false,
-              primary: false,
-              padding: EdgeInsets.zero,
-              physics: const _IconGridPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
+            child: ScrollConfiguration(
+              // A Scrollable appends its inherited physics to the local
+              // chain. The app-wide bouncing behavior was adding iOS's
+              // restart dead zone and carried fling momentum to this grid.
+              // Keep stock clamping end to end, including slow drag resumes.
+              behavior: ScrollConfiguration.of(context).copyWith(
+                physics: const ClampingScrollPhysics(),
               ),
-              // Prebuild two more rows ahead without retaining the whole
-              // catalog. A fast flick need not build those at frame edges.
-              scrollCacheExtent: const ScrollCacheExtent.pixels(320),
-              addAutomaticKeepAlives: false,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 8,
-                mainAxisSpacing: 6,
-                crossAxisSpacing: 6,
-                childAspectRatio: 1.05,
+              child: GridView.builder(
+                // НЕ shrinkWrap: он заставлял сетку строить ВСЕ 488 плиток при
+                // открытии шторки, чтобы измерить себя. Отсюда «лаги при
+                // листании»: каждая прокрутка пересобирала/перекладывала
+                // сотни плиток. Высота задана шторкой (см. show), поэтому
+                // builder остаётся ленивым — живут только видимые плитки.
+                shrinkWrap: false,
+                primary: false,
+                padding: EdgeInsets.zero,
+                physics: const _IconGridPhysics(
+                  parent: AlwaysScrollableScrollPhysics(),
+                ),
+                // Prebuild two more rows ahead without retaining the whole
+                // catalog. A fast flick need not build those at frame edges.
+                scrollCacheExtent: const ScrollCacheExtent.pixels(320),
+                addAutomaticKeepAlives: false,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 8,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  childAspectRatio: 1.05,
+                ),
+                itemCount: icons.length,
+                itemBuilder: (context, i) {
+                  final icon = icons[i];
+                  return _IconTile(
+                    icon: icon,
+                    selected: icon.codePoint == widget.selectedCodePoint,
+                    index: i,
+                    pressedIndex: _pressIndex,
+                    press: _pressScale,
+                    onPressStart: () => _startPress(i),
+                    onPressEnd: () => _endPress(i),
+                    onTap: () => Navigator.pop(context, icon.codePoint),
+                  );
+                },
               ),
-              itemCount: icons.length,
-              itemBuilder: (context, i) {
-                final icon = icons[i];
-                return _IconTile(
-                  icon: icon,
-                  selected: icon.codePoint == widget.selectedCodePoint,
-                  index: i,
-                  pressedIndex: _pressIndex,
-                  press: _pressScale,
-                  onPressStart: () => _startPress(i),
-                  onPressEnd: () => _endPress(i),
-                  onTap: () => Navigator.pop(context, icon.codePoint),
-                );
-              },
             ),
           ),
           const SizedBox(height: 16),

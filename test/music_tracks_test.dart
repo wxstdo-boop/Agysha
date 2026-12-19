@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:characters/characters.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -122,11 +123,50 @@ void main() {
     await svc.addTrack(path: '/tmp/a.mp3', title: 'Первый');
     final id = svc.tracks.first.id;
 
-    await svc.renameTrack(id, 'Тебе нравится эта песня?');
-    expect(svc.tracks.first.title, 'Тебе нравится эта песня?');
+    expect(await svc.renameTrack(id, 'Любимый трек 🎵'), isTrue);
+    expect(svc.tracks.first.title, 'Любимый трек 🎵');
 
     await svc.removeTrack(id);
     expect(svc.tracks, isEmpty);
+  });
+
+  test('track titles enforce visible characters without rewriting old data', () async {
+    final svc = ProfileService();
+    const legacy = 'Историческое название длиннее лимита';
+    await JsonFile.write(
+      'profile',
+      jsonEncode({
+        'tracks': [
+          {
+            'id': 'legacy-track',
+            'path': '/tmp/legacy.wav',
+            'title': legacy,
+          },
+        ],
+      }),
+    );
+    await svc.load();
+    expect(svc.tracks.first.title, legacy);
+
+    const glyph = '👩🏽‍🚀';
+    final limit = List.filled(20, glyph).join();
+    expect(await svc.renameTrack('legacy-track', '$limit$glyph'), isFalse);
+    expect(await svc.renameTrack('legacy-track', '   '), isFalse);
+    expect(svc.tracks.first.title, legacy);
+    await svc.load();
+    expect(svc.tracks.first.title, legacy);
+
+    expect(await svc.renameTrack('legacy-track', '  $limit  '), isTrue);
+    await svc.load();
+    expect(svc.tracks.first.title, limit);
+    expect(svc.tracks.first.title.characters.length, 20);
+
+    await svc.addTrack(path: '/tmp/explicit.wav', title: '$limit$glyph');
+    await svc.addTrack(path: '/tmp/duplicate-title.wav', title: '$limit$glyph');
+    expect(svc.tracks[1].title, endsWith(' 2'));
+    expect(svc.tracks[2].title, endsWith(' 3'));
+    expect(svc.tracks[1].title.characters.length, 20);
+    expect(svc.tracks[2].title.characters.length, 20);
   });
 
   testWidgets(

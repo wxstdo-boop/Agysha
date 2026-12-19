@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:ui' as ui;
+import 'package:agysha/widgets/tilt_surface.dart';
+import 'package:flutter/rendering.dart';
 
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/models/alarm.dart';
@@ -31,6 +34,7 @@ void main() {
     JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 7));
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
+    await AlarmService().resetAll();
   });
 
   tearDown(() async {
@@ -132,35 +136,114 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
+  testWidgets('Общий прогресс: наклон и текст остаются на одной плоскости', (
+    tester,
+  ) async {
+    await start(tester, const RealityCheckStatsScreen());
+    await checkLabel(
+      tester,
+      find.text('Общий прогресс'),
+      otherLabel: find.text('0%'),
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
-    'Общий прогресс: наклон и текст остаются на одной плоскости',
+    'Время и звонок будильника остаются видимы при вложенном нажатии',
     (tester) async {
-      await start(tester, const RealityCheckStatsScreen());
-      await checkLabel(
+      await tester.runAsync(() async {
+        await AlarmService().load();
+        await AlarmService().add(
+          Alarm(id: 'nested', time: const TimeOfDay(hour: 6, minute: 25)),
+        );
+        await TimerService().load();
+      });
+      final key = GlobalKey();
+      await start(
         tester,
-        find.text('Общий прогресс'),
-        otherLabel: find.text('0%'),
+        RepaintBoundary(key: key, child: const AlarmsScreen()),
       );
+      final card = find.byKey(const ValueKey('item_alarm_nested'));
+      final bell = find.descendant(
+        of: card,
+        matching: find.byIcon(Icons.notifications_active_outlined),
+      );
+      final time = find.descendant(of: card, matching: find.text('06:25'));
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(key),
+      );
+      Future<void> checkPixels() async {
+        final areas = [
+          for (final item in [time, bell]) tester.getRect(item),
+        ];
+        final pixels = await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 2);
+          final data = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          int contrast(Rect area) {
+            var lo = 255, hi = 0;
+            for (var y = (area.top * 2).ceil(); y < area.bottom * 2; y++) {
+              for (var x = (area.left * 2).ceil(); x < area.right * 2; x++) {
+                final offset = (image.width * y + x) * 4;
+                final ink =
+                    (data.getUint8(offset) +
+                        data.getUint8(offset + 1) +
+                        data.getUint8(offset + 2)) ~/
+                    3;
+                if (ink < lo) lo = ink;
+                if (ink > hi) hi = ink;
+              }
+            }
+            return hi - lo;
+          }
+
+          final values = areas.map(contrast).toList();
+          image.dispose();
+          return values;
+        });
+        expect(pixels, everyElement(greaterThan(35)));
+      }
+
+      await checkPixels();
+      final finger = await tester.startGesture(tester.getCenter(bell));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await checkPixels();
+      final faces = find.ancestor(of: bell, matching: find.byType(TiltSurface));
+      final layers = tester
+          .renderObjectList<RenderTiltSurface>(faces)
+          .where((r) => r.debugLayer is ImageFilterLayer);
+      expect(faces, findsAtLeastNWidgets(2));
+      expect(layers, isEmpty);
+      await tester.pump(const Duration(milliseconds: 160));
+      await checkPixels();
+      await finger.cancel();
+      await tester.pump(const Duration(milliseconds: 90));
+      await checkPixels();
+      await tester.pumpAndSettle();
+      await checkPixels();
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 
-  testWidgets('Плашка будильника: при наклоне текст не переключается на фильтр', (
-    tester,
-  ) async {
-    await tester.runAsync(() async {
-      await AlarmService().load();
-      await AlarmService().add(
-        Alarm(id: 'test_alarm', time: const TimeOfDay(hour: 7, minute: 5)),
-      );
-      await TimerService().load();
-    });
-    await start(tester, const AlarmsScreen());
-    final hero = find.byKey(const ValueKey('next_alarm_hero_pill'));
-    final label = find.descendant(of: hero, matching: find.byType(Text));
-    expect(label, findsOneWidget);
-    expect(tester.widget<Text>(label).data, contains('07:05'));
-    await checkLabel(tester, label);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+  testWidgets(
+    'Плашка будильника: при наклоне текст не переключается на фильтр',
+    (tester) async {
+      await tester.runAsync(() async {
+        await AlarmService().load();
+        await AlarmService().add(
+          Alarm(id: 'test_alarm', time: const TimeOfDay(hour: 7, minute: 5)),
+        );
+        await TimerService().load();
+      });
+      await start(tester, const AlarmsScreen());
+      final hero = find.byKey(const ValueKey('next_alarm_hero_pill'));
+      final label = find.descendant(of: hero, matching: find.byType(Text));
+      expect(label, findsOneWidget);
+      expect(tester.widget<Text>(label).data, contains('07:05'));
+      await checkLabel(tester, label);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }

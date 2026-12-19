@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:agysha/services/profile_archive_music.dart';
 import 'package:agysha/services/profile_music_titles.dart';
+import 'package:characters/characters.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -26,6 +27,22 @@ void main() {
       expect(title, matches(RegExp(r'^Same File \S+$')));
       expect(used.add(title), isTrue);
     }
+  });
+
+  test('long imports reserve the visible-character budget for decoration', () {
+    const glyph = '👩🏽‍🚀';
+    final longStem = List.filled(24, glyph).join();
+    final names = <String>{};
+    for (var i = 0; i < 110; i++) {
+      final title = profileMusicTitleWithEmoji(longStem, names, seed: longStem);
+      final parts = title.split(' ');
+      expect(parts, hasLength(2));
+      expect(parts.first.characters.every((c) => c == glyph), isTrue);
+      expect(title.characters.length, profileMusicTitleMaxLength);
+      expect(names.add(title), isTrue);
+    }
+    expect(names.any((title) => title.split(' ').last.characters.length == 2),
+        isTrue);
   });
 
   test('emoji uses one separator without rewriting filename spacing', () {
