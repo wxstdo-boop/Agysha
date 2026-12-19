@@ -2,6 +2,7 @@ import 'dart:async';
 
 
 import 'package:material_ui/material_ui.dart';
+import '../widgets/press_scale.dart';
 import 'design_tokens.dart';
 
 // Глобальный дедуп и мягкая замена: пока плашка висит, новое сообщение
@@ -483,19 +484,27 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                           ),
                           if (hasAction) ...[
                             const SizedBox(width: 8),
-                            TextButton(
-                              onPressed: _onAction,
-                              style: TextButton.styleFrom(
-                                foregroundColor:
-                                    widget.theme.colorScheme.primary,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
+                            PressScale(
+                              softTilt: true,
+                              maxTiltAngle: 0.18,
+                              pressedScale: 0.93,
+                              minTapProgress: 0.55,
+                              curve: Curves.easeInOutSine,
+                              child: TextButton(
+                                onPressed: _onAction,
+                                style: TextButton.styleFrom(
+                                  foregroundColor:
+                                      widget.theme.colorScheme.primary,
+                                  overlayColor: Colors.transparent,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  minimumSize: const Size(0, 36),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                 ),
-                                minimumSize: const Size(0, 36),
-                                tapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
+                                child: Text(_actionLabel!),
                               ),
-                              child: Text(_actionLabel!),
                             ),
                           ],
                         ],

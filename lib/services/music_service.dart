@@ -749,8 +749,8 @@ class MusicService extends ChangeNotifier {
     );
   }
 
-  /// Обложка для медиауведомления: `assets/agysha_art.png` (1024×1024,
-  /// плотный фон и крупная Агюша — в шторке она не мылится), выложенная во
+  /// Обложка для медиауведомления: `assets/music_velvet.png` (1024×1024,
+  /// матовая иконка приложения — в шторке она не мылится), выложенная во
   /// внутреннюю папку приложения. `just_audio_background` умеет принимать
   /// и `file://`, и `content://`, но не `asset://`, поэтому ассет копируем.
   static Uri? _artUri;
@@ -761,9 +761,9 @@ class MusicService extends ChangeNotifier {
     if (cached != null) return cached;
     try {
       final dir = await getApplicationSupportDirectory();
-      final file = File('${dir.path}/notification_art_v11.png');
+      final file = File('${dir.path}/notification_art_v12.png');
       if (!await file.exists() || await file.length() == 0) {
-        final data = await rootBundle.load('assets/agysha_art.png');
+        final data = await rootBundle.load('assets/music_velvet.png');
         await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
       }
       _artUri = Uri.file(file.path);

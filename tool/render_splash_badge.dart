@@ -50,7 +50,7 @@ void main() {
     badge.dispose();
     picture.dispose();
     logo.dispose();
-    await _launchers();
+    await _appIcons();
   });
 }
 
@@ -93,7 +93,7 @@ void _volume(Canvas canvas, RRect shape, {bool bevelled = false}) {
   }
 }
 
-Future<void> _launchers() async {
+Future<void> _appIcons() async {
   const res = 'android/app/src/main/res';
   final codec = await ui.instantiateImageCodec(
     await File('assets/agysha_art.png').readAsBytes(),
@@ -124,12 +124,14 @@ Future<void> _launchers() async {
     final picture = recorder.endRecording();
     final icon = await picture.toImage(pixels, pixels);
     final bytes = await icon.toByteData(format: ui.ImageByteFormat.png);
-    await File('$res/$path.png').writeAsBytes(bytes!.buffer.asUint8List());
+    await File('$path.png').writeAsBytes(bytes!.buffer.asUint8List());
     icon.dispose();
     picture.dispose();
   }
 
-  await render('drawable/ic_launcher_velvet', 432, 0, overlay: true);
+  await render('$res/drawable-nodpi/ic_notification_large', 216, 21.15);
+  await render('assets/music_velvet', 1024, 0);
+  await render('$res/drawable/ic_launcher_velvet', 432, 0, overlay: true);
   for (final (density, px) in const [
     ('m', 48),
     ('h', 72),
@@ -137,7 +139,7 @@ Future<void> _launchers() async {
     ('xxh', 144),
     ('xxxh', 192),
   ]) {
-    final name = 'mipmap-${density}dpi/ic_launcher';
+    final name = '$res/mipmap-${density}dpi/ic_launcher';
     await render(name, px, 21.15);
     await render('${name}_round', px, 45);
   }

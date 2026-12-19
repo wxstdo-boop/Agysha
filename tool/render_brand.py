@@ -84,7 +84,6 @@ def main():
     square, rounded = tile(full), tile(full, "rounded")
     save(rounded, ROOT / "assets/agysha.png", 1024)
     save(square, ROOT / "assets/agysha_art.png", 1024, opaque=True)
-    save(rounded, RES / "drawable-nodpi/ic_notification_large.png", 216)
     save(adaptive(mark), RES / "drawable/ic_launcher_foreground.png", 432)
     save(adaptive(mono), RES / "drawable/ic_launcher_monochrome.png", 432)
     for icon in (ROOT / "fastlane/metadata/android").glob("*/images/icon.png"):

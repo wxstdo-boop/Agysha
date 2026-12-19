@@ -875,7 +875,7 @@ extension _ProfileCards on _ProfileScreenState {
     return ClipRRect(
       borderRadius: BorderRadius.circular(6),
       child: Image.asset(
-        'assets/agysha.png',
+        'assets/music_velvet.png',
         width: size,
         height: size,
         fit: BoxFit.cover,

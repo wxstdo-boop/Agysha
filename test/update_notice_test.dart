@@ -78,7 +78,21 @@ void main() {
     }
     expect(find.textContaining('Доступна свежая версия'), findsOneWidget);
     expect(find.textContaining('1.6.354'), findsOneWidget);
-    expect(find.text('Обновить'), findsOneWidget);
+    final action = find.text('Обновить');
+    expect(action, findsOneWidget);
+    final hold = await tester.startGesture(
+      tester.getCenter(action) + const Offset(26, 4),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    final pressed = tester.renderObject(action).getTransformTo(null);
+    expect(pressed.entry(0, 0), lessThan(.97));
+    expect(pressed.entry(0, 2).abs(), greaterThan(.02));
+    await hold.cancel();
+    await tester.pumpAndSettle();
+    final released = tester.renderObject(action).getTransformTo(null);
+    expect(released.entry(0, 0), closeTo(1, .001));
+    expect(released.entry(0, 2), closeTo(0, .001));
 
     final again = await UpdateNotice.instance.announce(
       info,

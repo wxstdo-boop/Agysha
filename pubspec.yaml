@@ -82,7 +82,7 @@ flutter:
     - assets/sounds/
     - assets/agysha.png
     - assets/splash_velvet.png
-    - assets/agysha_art.png
+    - assets/music_velvet.png
   fonts:
     - family: Caveat
       fonts:
