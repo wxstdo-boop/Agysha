@@ -53,4 +53,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(tilePresses, findsNothing);
   });
+
+  testWidgets('a fast flick coasts without skipping the icon grid', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 420,
+            child: IconPickerSheet(selectedCodePoint: 0),
+          ),
+        ),
+      ),
+    );
+
+    final grid = find.byType(GridView);
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(of: grid, matching: find.byType(Scrollable)),
+        )
+        .position;
+    await tester.fling(grid, const Offset(0, -120), 4500);
+    final released = position.pixels;
+    expect(released, greaterThan(40), reason: 'drag still follows the finger');
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(position.pixels, greaterThan(released));
+    expect(position.pixels - released, lessThan(60));
+
+    await tester.pumpAndSettle();
+    expect(position.pixels, lessThan(released + position.viewportDimension));
+    expect(position.outOfRange, isFalse);
+    expect(tester.takeException(), isNull);
+  });
 }

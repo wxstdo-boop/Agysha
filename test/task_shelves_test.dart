@@ -182,6 +182,41 @@ void main() {
     expect(card('a2'), findsOneWidget);
   });
 
+  testWidgets('drag keeps a tall task one opaque surface', (tester) async {
+    await seedAndPump(tester, [
+      Task(id: 'long', title: 'Длинная задача', note: 'Длинная заметка ' * 60),
+      Task(id: 'next', title: 'Соседняя задача'),
+    ]);
+    final task = find.byKey(const ValueKey('long'));
+    final handle = find.descendant(
+      of: task,
+      matching: find.byIcon(Icons.drag_indicator),
+    );
+    await tester.ensureVisible(handle);
+    await tester.pump();
+    final size = tester.getSize(task);
+    expect(size.height, greaterThan(240));
+    final finger = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 560));
+    await tester.pump(const Duration(milliseconds: 120));
+
+    final proxy = find.byKey(const ValueKey('task_drag_proxy'));
+    final moving = find.descendant(of: proxy, matching: task);
+    expect(task, findsOneWidget);
+    expect(moving, findsOneWidget);
+    expect(tester.getSize(moving), size);
+    final theme = CardTheme.of(tester.element(moving));
+    expect(theme.clipBehavior, Clip.antiAlias);
+    expect(theme.color?.a, 1);
+    await finger.moveBy(const Offset(0, -180));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.takeException(), isNull);
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(proxy, findsNothing);
+    expect(task, findsOneWidget);
+  });
+
   testWidgets('длинное название задачи не сдвигает карандаш вниз', (
     tester,
   ) async {

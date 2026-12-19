@@ -1105,8 +1105,13 @@ class _HabitsScreenState extends State<HabitsScreen>
       // Медленнее штатного автоскролла (по умолчанию 50): при подтаскивании
       // карточки к кромке список едет спокойно, а не «улетает» рывком.
       autoScrollerVelocityScalar: 18,
-      proxyDecorator: (child, index, animation) =>
-          buildDragProxy(child, theme, animation, trackY: _dragProxyY),
+      proxyDecorator: (child, index, animation) => buildDragProxy(
+        child,
+        theme,
+        animation,
+        trackY: _dragProxyY,
+        softLift: true,
+      ),
       onReorderItem: (oldLocal, newLocal) {
         // Локальный индекс (в зоне) → глобальный (в полном списке), чтобы
         // reorder сохранял порядок и внутри секции, и при закрепе.
@@ -2045,7 +2050,13 @@ class _HabitDragHandle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ReorderableDelayedDragStartListener(index: index, child: child);
+    return Listener(
+      // Only the handle responds to this contact. Flutter mounts a new row
+      // in the drag overlay; tilting the old row underneath would make the
+      // entire card snap flat at the handoff.
+      onPointerDown: (event) => PressScale.claimContact(context, event.pointer),
+      child: ReorderableDelayedDragStartListener(index: index, child: child),
+    );
   }
 }
 

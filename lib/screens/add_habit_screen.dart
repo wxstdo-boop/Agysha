@@ -15,7 +15,6 @@ import '../utils/wide_dash_controller.dart';
 import '../utils/time_format.dart';
 import '../widgets/icon_picker_sheet.dart';
 import '../widgets/manual_time_dialog.dart';
-import '../widgets/smooth_hover.dart';
 import '../widgets/volumetric_switch.dart';
 import '../widgets/smooth_char_counter.dart';
 import '../widgets/smooth_typing.dart';
@@ -719,11 +718,16 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
     );
   }
 
-  /// Полная секция «Вспомнить всё»: время + текст напоминания.
-  /// Видна ТОЛЬКО у привычки, где напоминание уже установлено.
+  /// Секция «Вспомнить всё» с той же объёмной отдачей, что у кнопок формы.
   Widget _buildReminderFullCard(BuildContext context, ThemeData theme) {
-    return SmoothHover(
-      hoverScale: 1.01,
+    return PressScale(
+      key: const ValueKey('habit_reminder_press'),
+      pressedScale: .965,
+      softTilt: true,
+      maxTiltAngle: .18,
+      curve: Curves.easeInOutSine,
+      duration: const Duration(milliseconds: 220),
+      releaseDuration: const Duration(milliseconds: 360),
       child: Card(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         clipBehavior: Clip.antiAlias,

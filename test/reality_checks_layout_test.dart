@@ -7,6 +7,8 @@ import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/reality_check_service.dart';
 import 'package:agysha/widgets/animated_strike_text.dart';
+import 'package:agysha/widgets/norm_sheet.dart' show NormSliderThumb;
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,6 +46,9 @@ void main() {
     }
     await service.add(RealityCheck(id: 'layout-long', question: question));
     service.setEnabled(true);
+    service.setUseExactTimes(false);
+    service.setChecksPerDay(10);
+    service.setExactTimes([]);
   });
 
   tearDown(() async {
@@ -98,6 +103,129 @@ void main() {
       iconRect.center.dy,
       inExclusiveRange(titleRect.top, titleRect.bottom),
     );
+  });
+
+  testWidgets('лимит фиксируется на отпускании, бегунок и отсвет затухают', (
+    tester,
+  ) async {
+    await pumpScreen(tester, width: 411, locale: const Locale('ru'));
+    final slider = find.byKey(const ValueKey('rc_per_day_slider'));
+    final service = RealityCheckService();
+    double shown() => tester.widget<Slider>(slider).value;
+    double halo() {
+      final theme = tester.widget<SliderTheme>(
+        find.ancestor(of: slider, matching: find.byType(SliderTheme)).first,
+      );
+      return (theme.data.thumbShape! as NormSliderThumb).progress;
+    }
+
+    expect(shown(), 10);
+    final finger = await tester.startGesture(tester.getCenter(slider));
+    await finger.moveBy(const Offset(38, 0));
+    await finger.moveBy(const Offset(30, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 95));
+    expect(shown(), greaterThan(10));
+    expect(shown(), lessThan(15));
+    expect(service.checksPerDay, 10);
+    expect(halo(), inExclusiveRange(0, 1));
+    await finger.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(service.checksPerDay, greaterThan(10));
+    expect(halo(), greaterThan(0));
+    for (var i = 0; i < 40; ++i) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(shown(), service.checksPerDay);
+    expect(halo(), 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('быстрое удаление двух точных времён не удаляет третье', (
+    tester,
+  ) async {
+    final service = RealityCheckService();
+    await tester.runAsync(() async {
+      service.setExactTimes(const [
+        TimeOfDay(hour: 7, minute: 5),
+        TimeOfDay(hour: 9, minute: 12),
+        TimeOfDay(hour: 11, minute: 24),
+      ]);
+      service.setUseExactTimes(true);
+    });
+    await pumpScreen(tester, width: 411, locale: const Locale('ru'));
+    final strip = find.byKey(const ValueKey('rc_exact_times'));
+    Chip chip(String name) => tester.widget<Chip>(
+      find.ancestor(
+        of: find.descendant(of: strip, matching: find.text(name)),
+        matching: find.byType(Chip),
+      ),
+    );
+
+    chip('07:05').onDeleted!.call();
+    // Two taps can arrive before AnimatedList gets another render frame.
+    chip('09:12').onDeleted!.call();
+    await tester.pump();
+    expect(service.exactTimes, const [TimeOfDay(hour: 11, minute: 24)]);
+    expect(
+      find.descendant(of: strip, matching: find.text('07:05')),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(
+      find.descendant(of: strip, matching: find.text('07:05')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: strip, matching: find.text('09:12')),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: strip, matching: find.text('11:24')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('карточка и сброс вдавливаются раздельно, с живым наклоном', (
+    tester,
+  ) async {
+    await pumpScreen(tester, width: 411, locale: const Locale('ru'));
+    final card = find.byKey(const ValueKey('rc_per_day_card_press'));
+    final reset = find.byKey(const ValueKey('rc_reset_stats_press'));
+    final transform = find.byKey(const ValueKey('press_scale_transform'));
+    Transform cardTransform() => tester.widget<Transform>(
+      find.descendant(of: card, matching: transform).first,
+    );
+    Transform resetTransform() => tester.widget<Transform>(
+      find.descendant(of: reset, matching: transform).first,
+    );
+
+    final resetFinger = await tester.startGesture(
+      tester.getCenter(reset) + const Offset(8, -8),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 135));
+    expect(resetTransform().transform.entry(0, 0), lessThan(1));
+    expect(resetTransform().transform.entry(0, 2).abs(), greaterThan(.001));
+    expect(cardTransform().transform.isIdentity(), isTrue);
+    await resetFinger.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 520));
+
+    final cardFinger = await tester.startGesture(
+      tester.getCenter(find.text('Проверок в день')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 155));
+    expect(cardTransform().transform.entry(0, 0), lessThan(1));
+    expect(cardTransform().transform.entry(0, 2).abs(), greaterThan(.001));
+    await cardFinger.cancel();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 540));
+    expect(cardTransform().transform.isIdentity(), isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   // Уже 411dp не проверяем: `flutter test` рисует шрифтом Ahem, где каждый

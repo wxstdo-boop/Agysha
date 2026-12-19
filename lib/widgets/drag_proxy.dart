@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+
 import 'smooth_hover.dart';
 import 'stagger_in.dart';
 
@@ -20,6 +21,7 @@ Widget buildDragProxy(
   ThemeData theme,
   Animation<double> animation, {
   double borderRadius = 20,
+  bool softLift = false,
   // Если задан — прокси репортит свою глобальную Y-координату на каждом
   // кадре движения и сбрасывает её в null при размонтировании (конец
   // драга, включая отмену). Экран использует это, чтобы заголовки секций
@@ -60,9 +62,11 @@ Widget buildDragProxy(
   final proxy = AnimatedBuilder(
     animation: animation,
     builder: (context, child) {
-      final t = Curves.easeOut.transform(animation.value);
-      final scale = 1.0 + 0.02 * t;
-      final ringAlpha = 0.45 * animation.value;
+      final t = (softLift ? Curves.easeInOutSine : Curves.easeOut).transform(
+        animation.value,
+      );
+      final scale = 1.0 + (softLift ? 0.012 : 0.02) * t;
+      final ringAlpha = 0.45 * (softLift ? t : animation.value);
       return Transform.scale(
         scale: scale,
         child: Stack(
@@ -161,7 +165,7 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     // Уведомляем вне фазы paint (post-frame): слушатели делают setState,
     // а во время перерисовки это было бы нарушением.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (notifier.value != y) notifier.value = y;
+      if (attached && _lastY == y && notifier.value != y) notifier.value = y;
     });
   }
 

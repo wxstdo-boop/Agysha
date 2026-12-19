@@ -1,8 +1,27 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
+
 import '../l10n/translations.dart';
 import '../utils/icon_map.dart';
 import '../utils/design_tokens.dart';
 import '../utils/app_sheet_style.dart';
+
+/// Keep grid drags attached to the finger. Only limit inertial travel after
+/// release: a fast flick should not skip several screens of small icons.
+class _IconGridPhysics extends BouncingScrollPhysics {
+  const _IconGridPhysics({super.parent})
+    : super(decelerationRate: ScrollDecelerationRate.fast);
+
+  @override
+  _IconGridPhysics applyTo(ScrollPhysics? ancestor) =>
+      _IconGridPhysics(parent: buildParent(ancestor));
+
+  @override
+  double get maxFlingVelocity => 1200;
+
+  @override
+  double carriedMomentum(double existingVelocity) => 0;
+}
 
 class IconPickerSheet extends StatefulWidget {
   final int selectedCodePoint;
@@ -61,33 +80,38 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   /// Индекс плитки, к которой сейчас применён канал нажатия. Индекс, а не
   /// сама иконка: порядок `HabitTaskIconList.picker` за время жизни шторки
   /// не меняется.
-  int? _pressIndex;
+  final ValueNotifier<int?> _pressIndex = ValueNotifier<int?>(null);
 
   @override
   void initState() {
     super.initState();
     _pressCtrl.addStatusListener((status) {
       // Палец отпущен, сжатие доиграло до нуля — снимаем канал с плитки.
-      if (status == AnimationStatus.dismissed && _pressIndex != null) {
-        setState(() => _pressIndex = null);
-      }
+      if (status == AnimationStatus.dismissed) _pressIndex.value = null;
     });
   }
 
   @override
   void dispose() {
     _pressCtrl.dispose();
+    _pressIndex.dispose();
     super.dispose();
   }
 
   void _startPress(int index) {
-    if (_pressIndex != index) setState(() => _pressIndex = index);
-    // from: 0 — повторное касание той же плитки во время отскока снова
-    // начинает сжатие, а не игнорируется.
-    _pressCtrl.forward(from: 0);
+    final differentTile = _pressIndex.value != index;
+    // Resume from the current scale on a quick re-press of the same tile.
+    if (differentTile) {
+      _pressCtrl.forward(from: 0);
+    } else {
+      _pressCtrl.forward();
+    }
+    // forward(from: 0) may synchronously dismiss the old animation.
+    _pressIndex.value = index;
   }
 
-  void _endPress() {
+  void _endPress(int index) {
+    if (_pressIndex.value != index) return;
     if (_pressCtrl.value > 0 || _pressCtrl.isAnimating) {
       _pressCtrl.reverse();
     }
@@ -128,7 +152,9 @@ class _IconPickerSheetState extends State<IconPickerSheet>
               // builder остаётся ленивым — живут только видимые плитки.
               shrinkWrap: false,
               padding: EdgeInsets.zero,
-              physics: const AlwaysScrollableScrollPhysics(),
+              physics: const _IconGridPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
               addAutomaticKeepAlives: false,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 8,
@@ -142,11 +168,11 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                 return _IconTile(
                   icon: icon,
                   selected: icon.codePoint == widget.selectedCodePoint,
-                  // Канал нажатия отдаём только плитке под пальцем:
-                  // остальные не держат ни анимации, ни лишнего слоя.
-                  press: i == _pressIndex ? _pressScale : null,
+                  index: i,
+                  pressedIndex: _pressIndex,
+                  press: _pressScale,
                   onPressStart: () => _startPress(i),
-                  onPressEnd: _endPress,
+                  onPressEnd: () => _endPress(i),
                   onTap: () => Navigator.pop(context, icon.codePoint),
                 );
               },
@@ -162,16 +188,20 @@ class _IconPickerSheetState extends State<IconPickerSheet>
 /// Плитка иконки: при зажатии — только плавное сжатие самой кнопки
 /// (общая анимация шторки, [press]), фон не мигает. Выделение показывается
 /// только у выбранной иконки (заливка + рамка).
-class _IconTile extends StatelessWidget {
+class _IconTile extends StatefulWidget {
   final IconData icon;
   final bool selected;
-  final Animation<double>? press;
+  final int index;
+  final ValueListenable<int?> pressedIndex;
+  final Animation<double> press;
   final VoidCallback onPressStart;
   final VoidCallback onPressEnd;
   final VoidCallback onTap;
   const _IconTile({
     required this.icon,
     required this.selected,
+    required this.index,
+    required this.pressedIndex,
     required this.press,
     required this.onPressStart,
     required this.onPressEnd,
@@ -179,8 +209,45 @@ class _IconTile extends StatelessWidget {
   });
 
   @override
+  State<_IconTile> createState() => _IconTileState();
+}
+
+class _IconTileState extends State<_IconTile> {
+  late bool _pressed;
+
+  @override
+  void initState() {
+    super.initState();
+    _pressed = widget.index == widget.pressedIndex.value;
+    widget.pressedIndex.addListener(_syncPress);
+  }
+
+  @override
+  void didUpdateWidget(covariant _IconTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pressedIndex != widget.pressedIndex) {
+      oldWidget.pressedIndex.removeListener(_syncPress);
+      widget.pressedIndex.addListener(_syncPress);
+    }
+    _pressed = widget.index == widget.pressedIndex.value;
+  }
+
+  void _syncPress() {
+    final next = widget.index == widget.pressedIndex.value;
+    // A scroll gesture cancelling a tap must not rebuild the whole grid.
+    if (next != _pressed) setState(() => _pressed = next);
+  }
+
+  @override
+  void dispose() {
+    widget.pressedIndex.removeListener(_syncPress);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final selected = widget.selected;
     // Обычный Container, а не AnimatedContainer: заливка/рамка тут не
     // анимируются (выделение видно только до закрытия шторки), а сотни
     // неявных анимаций на открытом пикере — лишние контроллеры и
@@ -196,7 +263,7 @@ class _IconTile extends StatelessWidget {
             : null,
       ),
       child: Icon(
-        icon,
+        widget.icon,
         size: 18,
         color: selected
             ? theme.colorScheme.primary
@@ -205,11 +272,11 @@ class _IconTile extends StatelessWidget {
     );
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => onPressStart(),
-      onTapUp: (_) => onPressEnd(),
-      onTapCancel: onPressEnd,
-      onTap: onTap,
-      child: press == null ? box : ScaleTransition(scale: press!, child: box),
+      onTapDown: (_) => widget.onPressStart(),
+      onTapUp: (_) => widget.onPressEnd(),
+      onTapCancel: widget.onPressEnd,
+      onTap: widget.onTap,
+      child: _pressed ? ScaleTransition(scale: widget.press, child: box) : box,
     );
   }
 }

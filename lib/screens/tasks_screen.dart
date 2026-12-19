@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'dart:async';
@@ -12,7 +13,6 @@ import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
 import '../utils/markdown_text.dart' show sanitizeTextForWrap;
 import '../widgets/card_title_actions.dart';
-import '../widgets/drag_proxy.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../utils/page_transitions.dart';
 import '../utils/snackbar.dart';
@@ -64,18 +64,17 @@ class _TasksScreenState extends State<TasksScreen>
   // состояния, который при старте сменялся списком — читалось как мигание.
   bool _loaded = false;
 
-  /// Плавная смена содержимого при переключении категории: и список задач, и
-  /// пустое состояние мягко «проявляются» (фейд + лёгкий подъём). Карусель
-  /// категорий при этом не пересоздаётся и никуда не прыгает.
+  // Fade the slivers as a group rather than translating each row by a
+  // percentage of its height. Tall rows and short rows share one motion.
   late final AnimationController _reveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 280),
+    duration: const Duration(milliseconds: 360),
     value: 1,
   );
-  late final Animation<Offset> _revealSlide = Tween<Offset>(
-    begin: const Offset(0, 0.02),
-    end: Offset.zero,
-  ).animate(CurvedAnimation(parent: _reveal, curve: Curves.easeOutCubic));
+  late final Animation<double> _categoryFade = Tween<double>(
+    begin: .36,
+    end: 1,
+  ).animate(CurveTween(curve: Curves.easeInOutSine).animate(_reveal));
 
   /// Плавное «рождение» архивной полки: пока выполнена хотя бы одна задача,
   /// внизу появляется заголовок «Архивные» и воздух. Без анимации это был бы
@@ -313,7 +312,9 @@ class _TasksScreenState extends State<TasksScreen>
     // быстром тапании по двум категориям список иначе мигал бы (туда-сюда),
     // каждый раз снова уезжая в прозрачность и обратно. Новое содержимое
     // просто вливается в текущую волну.
-    if (!_reveal.isAnimating) _reveal.forward(from: 0);
+    if (!_reveal.isAnimating && !MediaQuery.disableAnimationsOf(context)) {
+      _reveal.forward(from: 0);
+    }
   }
 
   @override
@@ -631,53 +632,48 @@ class _TasksScreenState extends State<TasksScreen>
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
                                 ),
-                                child: AnimatedContainer(
-                                  // Без boxShadow (размытая тень давала
-                                  // «серый квадрат»). Только чистый цвет
-                                  // + тонкая обводка у выбранного.
-                                  // 450 → 220 мс: старая таблетка успевала
-                                  // «гаснуть» целых 450 мс и всё это время
-                                  // ехала рядом с новой — читалось как
-                                  // «призрак/дубль» таблетки за категорией.
-                                  // 180 мс: цвет выбранной категории успевает
-                                  // догнать карусель, а не «доцветает» после
-                                  // её остановки (тот самый лаг в конце).
-                                  duration: const Duration(milliseconds: 180),
-                                  curve: Curves.easeInOutCubic,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    color: selected
-                                        ? theme.colorScheme.primary
-                                        : Colors.transparent,
-                                    border: selected
-                                        ? Border.all(
-                                            color: theme.colorScheme.primary,
-                                            width: 2,
-                                          )
-                                        : null,
-                                  ),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      label,
-                                      softWrap: false,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                        color: selected
-                                            ? theme.colorScheme.onPrimary
-                                            : theme
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
-                                        fontWeight: selected
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween(end: selected ? 1 : 0),
+                                  duration: const Duration(milliseconds: 250),
+                                  curve: Curves.easeInOutSine,
+                                  builder: (context, amount, _) {
+                                    final colors = theme.colorScheme;
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 6,
                                       ),
-                                    ),
-                                  ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        color: colors.primary.withValues(
+                                          alpha: amount,
+                                        ),
+                                        border: Border.all(
+                                          color: colors.primary.withValues(
+                                            alpha: amount,
+                                          ),
+                                          width: 2,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: Color.lerp(
+                                            colors.onSurfaceVariant,
+                                            colors.onPrimary,
+                                            amount,
+                                          ),
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
                             );
@@ -827,10 +823,22 @@ class _TasksScreenState extends State<TasksScreen>
         // Активные задачи идут БЕЗ заголовка: они и есть основной список —
         // подписывать их «Активные» значит подписывать очевидное. Заголовок
         // несёт только архивная полка, чтобы отличаться от остального.
-        _taskSliver(context, theme, active, all, shelf: 'active'),
-        if (archiveEnabled && _archiveVisible)
-          SliverFadeTransition(opacity: _splitFade, sliver: completedGroup),
-        SliverToBoxAdapter(child: SizedBox(height: sectionBottomInset(context))),
+        SliverFadeTransition(
+          opacity: _categoryFade,
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              _taskSliver(context, theme, active, all, shelf: 'active'),
+              if (archiveEnabled && _archiveVisible)
+                SliverFadeTransition(
+                  opacity: _splitFade,
+                  sliver: completedGroup,
+                ),
+            ],
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SizedBox(height: sectionBottomInset(context)),
+        ),
       ],
     );
   }
@@ -847,16 +855,24 @@ class _TasksScreenState extends State<TasksScreen>
     Animation<double>? reveal,
   }) {
     if (list.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    RenderBox? dragViewport;
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverReorderableList(
         itemCount: list.length,
-        // Медленнее штатного автоскролла (по умолчанию 50 → ~1000 px/с):
-        // 18 → ~360 px/с. При подтаскивании карточки к кромке список едет
-        // спокойно и предсказуемо, а не «улетает» рывком.
-        autoScrollerVelocityScalar: 18,
-        proxyDecorator: (child, index, animation) =>
-            buildDragProxy(child, theme, animation),
+        // Slowly autoscroll at the edge. Capture the viewport for painting,
+        // but don't clamp the logical rect: tall cards may exceed its height.
+        autoScrollerVelocityScalar: 10,
+        dragBoundaryProvider: (context) {
+          final viewport = Scrollable.of(context).context.findRenderObject();
+          dragViewport = viewport is RenderBox ? viewport : null;
+          return null;
+        },
+        proxyDecorator: (child, index, animation) => _TaskDragViewport(
+          key: const ValueKey('task_drag_proxy'),
+          viewport: dragViewport,
+          child: RepaintBoundary(child: _taskDragFace(theme, child, animation)),
+        ),
         onReorderItem: (oldLocal, newLocal) {
           // Пока карточка уезжает, её место в полке занято анимацией —
           // перетаскивание в этот момент сдвигало бы индексы не туда.
@@ -944,27 +960,24 @@ class _TasksScreenState extends State<TasksScreen>
               key: ValueKey('item_task_${task.id}'),
               child: KeyedSubtree(
                 key: _cardGeoKey(shelf, task.id),
-                child: SlideTransition(
-                  position: _revealSlide,
-                  child: FadeTransition(
-                    opacity: _cardDropT,
-                    child: SizeTransition(
-                      sizeFactor: _cardDropT,
-                      alignment: Alignment.topCenter,
-                      child: AnimatedBuilder(
-                        animation: _cardDropT,
-                        // Реальное расстояние переезда: карточка едет от
-                        // своего прежнего места в активных до места в архиве,
-                        // а не «проявляется» сдвигом на 16 % высоты.
-                        builder: (context, child) => Transform.translate(
-                          offset: Offset(
-                            0,
-                            _cardDropFromPx * (1 - _cardDropT.value),
-                          ),
-                          child: child,
+                child: FadeTransition(
+                  opacity: _cardDropT,
+                  child: SizeTransition(
+                    sizeFactor: _cardDropT,
+                    alignment: Alignment.topCenter,
+                    child: AnimatedBuilder(
+                      animation: _cardDropT,
+                      // Реальное расстояние переезда: карточка едет от
+                      // своего прежнего места в активных до места в архиве,
+                      // а не «проявляется» сдвигом на 16 % высоты.
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(
+                          0,
+                          _cardDropFromPx * (1 - _cardDropT.value),
                         ),
-                        child: _buildTaskCard(context, theme, task, i),
+                        child: child,
                       ),
+                      child: _buildTaskCard(context, theme, task, i),
                     ),
                   ),
                 ),
@@ -1003,15 +1016,7 @@ class _TasksScreenState extends State<TasksScreen>
               ),
             );
           }
-          // Плавная смена содержимого при переключении категории: только
-          // лёгкий подъём (SlideTransition — чистая трансформация, без
-          // saveLayer). FadeTransition на КАЖДОЙ карточке создавал по
-          // слою прозрачности на карточку каждый кадр — на слабом GPU это
-          // и был «тормоз в конце» переключения категорий.
-          Widget card = SlideTransition(
-            position: _revealSlide,
-            child: _buildTaskCard(context, theme, task, i),
-          );
+          Widget card = _buildTaskCard(context, theme, task, i);
           // Элементы архивной полки растут/опадают по высоте ВМЕСТЕ с полкой:
           // высота полки набирается плавно, а не появляется кадром (иначе
           // список под полкой и вся прокрутка «дёргались»).
@@ -1111,10 +1116,10 @@ class _TasksScreenState extends State<TasksScreen>
           child: Card(
             key: ValueKey(task.id),
             elevation: 0,
-            clipBehavior: Clip.none, // PressTintBehind already matches the rounded card.
             shape: RoundedRectangleBorder(
               side: BorderSide(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+                color: Theme.of(context).colorScheme.onSurface
+                    .withValues(alpha: .065),
                 width: .8,
               ),
               borderRadius: BorderRadius.circular(20),
@@ -1227,20 +1232,28 @@ class _TasksScreenState extends State<TasksScreen>
                         ),
                         const SizedBox(height: 6),
                         // Драг-хэндл — снизу, стартует по зажатию.
-                        ReorderableDelayedDragStartListener(
-                          index: index,
-                          child: PressScale(
-                            pressedScale: 0.84,
-                            enableTilt: true,
-                            maxTiltAngle: 0.32,
-                            duration: const Duration(milliseconds: 160),
-                            releaseDuration: const Duration(milliseconds: 240),
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 5),
-                              child: Icon(
-                                Icons.drag_indicator,
-                                size: 22,
-                                color: Colors.grey,
+                        Builder(
+                          builder: (context) => Listener(
+                            onPointerDown: (event) =>
+                                PressScale.claimContact(context, event.pointer),
+                            child: ReorderableDelayedDragStartListener(
+                              index: index,
+                              child: PressScale(
+                                pressedScale: 0.84,
+                                enableTilt: true,
+                                maxTiltAngle: 0.32,
+                                duration: const Duration(milliseconds: 160),
+                                releaseDuration: const Duration(
+                                  milliseconds: 240,
+                                ),
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 5),
+                                  child: Icon(
+                                    Icons.drag_indicator,
+                                    size: 22,
+                                    color: Colors.grey,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -1616,6 +1629,106 @@ class _TasksScreenState extends State<TasksScreen>
 /// и потемнения — карточка просто остаётся на месте, и по истечении 3
 /// секунд плавно открывается меню заметки «Вспомнил, что использую…».
 /// Работает всегда (в настройках остался только старый переключатель).
+/// Retain the exact live card size and paint an opaque face only in the
+/// overlay. Neighboring labels must not show through a dragged card.
+Widget _taskDragFace(ThemeData theme, Widget child, Animation<double> lift) {
+  final colors = theme.colorScheme;
+  final face = Color.alphaBlend(
+    theme.cardTheme.color ?? colors.surfaceContainerLow,
+    colors.surface.withValues(alpha: 1),
+  );
+  return Theme(
+    data: theme.copyWith(
+      cardTheme: theme.cardTheme.copyWith(
+        color: face,
+        clipBehavior: Clip.antiAlias,
+      ),
+    ),
+    child: Material(
+      type: MaterialType.transparency,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          child,
+          Positioned.fill(
+            bottom: 8, // The task row's margin is not part of its face.
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: lift,
+                builder: (context, _) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: colors.primary.withValues(
+                        alpha: .42 * Curves.easeInOutSine.transform(lift.value),
+                      ),
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The overlay keeps the full task dimensions for reorder and edge scrolling,
+/// even when the moved card is taller than the viewport. Clip its paint to
+/// the visible part of the list without changing the drag rectangle.
+class _TaskDragViewport extends SingleChildRenderObjectWidget {
+  const _TaskDragViewport({
+    required super.key,
+    required this.viewport,
+    required super.child,
+  });
+
+  final RenderBox? viewport;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTaskDragViewport(viewport);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderTaskDragViewport renderObject,
+  ) {
+    if (renderObject.viewport == viewport) return;
+    renderObject.viewport = viewport;
+    renderObject.markNeedsPaint();
+  }
+}
+
+class _RenderTaskDragViewport extends RenderProxyBox {
+  _RenderTaskDragViewport(this.viewport);
+
+  RenderBox? viewport;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final box = viewport;
+    if (box == null || !box.attached || !box.hasSize) {
+      super.paint(context, offset);
+      return;
+    }
+    final visible = MatrixUtils.transformRect(
+      box.getTransformTo(this),
+      Offset.zero & box.size,
+    ).intersect(Offset.zero & size);
+    if (visible.isEmpty) return;
+    context.pushClipRect(
+      needsCompositing,
+      offset,
+      visible,
+      super.paint,
+      clipBehavior: Clip.hardEdge,
+    );
+  }
+}
+
 class _TaskHoldNote extends StatefulWidget {
   final Widget child;
   final VoidCallback onHold;
