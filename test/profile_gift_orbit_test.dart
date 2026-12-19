@@ -98,14 +98,24 @@ void main() {
     final token = find.byKey(_token);
     final start = tester.getCenter(token);
     final element = tester.element(token);
+    final scene = find.byKey(_scene);
+    final originalStack = tester.widget<Stack>(scene);
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 250));
     expect((tester.getCenter(token) - start).distance, lessThan(2));
-    await tester.pump(const Duration(seconds: 3));
+    await tester.pump(const Duration(seconds: 4));
     expect((tester.getCenter(token) - start).distance, greaterThan(20));
-    await tester.pump(const Duration(seconds: 6));
+    // We actually moved a token, but the stack widget was not reconstructed.
+    expect(tester.widget<Stack>(scene), same(originalStack));
+    await tester.pump(const Duration(milliseconds: 5750));
+    // Crossing behind the avatar changes paint order, not the token element.
+    expect(tester.widget<Stack>(scene), isNot(same(originalStack)));
     expect(tester.element(token), same(element));
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 8));
+    final braking = tester.getCenter(token);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect((tester.getCenter(token) - braking).distance, lessThan(.5));
+    await tester.pump(const Duration(seconds: 1));
     final settled = tester.getCenter(token);
     expect(globalPrefs.getString(ProfileGiftOrbit.phasePref), isNotNull);
     await tester.pump(const Duration(seconds: 15));
