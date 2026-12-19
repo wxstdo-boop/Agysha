@@ -297,6 +297,9 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
             body: const SizedBox.shrink(key: ValueKey('rc_loading')),
           );
         }
+        final listSlivers = hasChecks
+            ? _buildListSlivers(context, theme, checks)
+            : const <Widget>[];
         // Используем CustomScrollView вместо SingleChildScrollView + Column
         // чтобы избежать двойной прокрутки и проблем рендеринга, когда
         // ListView внутри SingleChildScrollView пытается занять место.
@@ -312,78 +315,74 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
             visible: sectionPillVisible,
             child: FabScrollListener(
               visible: _fabVisible,
-              // Плавный кросс-фейд: список ↔ пустое состояние (удаление
-              // последней проверки больше не дёргает экран). Кнопка «назад»
-              // убрана вовсе — раздел листается таблеткой разделов.
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 320),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                // Только прозрачность, без масштаба: масштабирование
-                // целого скролла читалось как «пустой экран растягивается»,
-                // а ещё заставляло телефон перерисовывать весь экран
-                // каждый кадр перехода.
-                transitionBuilder: (child, animation) =>
-                    FadeTransition(opacity: animation, child: child),
-                child: KeyedSubtree(
-                  // Ключ обязан стоять на ПРЯМОМ ребёнке AnimatedSwitcher.
-                  // Раньше он висел на CustomScrollView внутри
-                  // RefreshIndicator: типы детей совпадали, и переключение
-                  // «пусто ↔ список» вообще не анимировалось — экран
-                  // появлялся и исчезал рывком.
-                  key: ValueKey(hasChecks ? 'rc_list_root' : 'rc_empty_root'),
-                  child: RefreshIndicator(
-                    edgeOffset: kSectionRefreshEdgeOffset,
-                    onRefresh: _onRefresh,
-                    child: CustomScrollView(
-                      key: ValueKey(hasChecks ? 'rc_list' : 'rc_empty'),
-                      controller: _pillCtrl,
-                      // Потянуть вниз для обновления работает всегда — даже
-                      // когда контента мало (раньше жест «не ловился»).
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      slivers: [
-                        const SliverToBoxAdapter(
-                          child: SizedBox(height: kSectionTopInset),
-                        ),
-                        if (!hasChecks) ...[
-                          // Пустой экран целиком находится в общем scroll-контенте:
-                          // совет больше не делит ограниченное место с футером и не
-                          // залезает под него на маленьких экранах.
-                          SliverToBoxAdapter(
-                            child: _buildSettingsCard(context, theme),
-                          ),
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.only(
-                                top: 12,
-                                bottom: 8,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: _buildEmptyChildren(context, theme),
-                              ),
-                            ),
-                          ),
-                          SliverToBoxAdapter(child: _footer(context, theme)),
-                        ] else ...[
-                          SliverToBoxAdapter(
-                            child: _buildSettingsCard(context, theme),
-                          ),
-                          ..._buildListSlivers(context, theme, checks),
-                          SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: Align(
-                              alignment: Alignment.bottomCenter,
-                              child: _footer(context, theme),
-                            ),
-                          ),
-                        ],
-                        SliverToBoxAdapter(
-                          child: SizedBox(height: sectionBottomInset(context)),
-                        ),
-                      ],
+              // Keep one ScrollPosition and one settings card during the
+              // swap. Cross-fading two complete viewports reset scrolling and
+              // repainted the settings card and footer twice.
+              child: RefreshIndicator(
+                edgeOffset: kSectionRefreshEdgeOffset,
+                onRefresh: _onRefresh,
+                child: CustomScrollView(
+                  key: const ValueKey('rc_scroll'),
+                  controller: _pillCtrl,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: kSectionTopInset),
                     ),
-                  ),
+                    SliverToBoxAdapter(
+                      child: _buildSettingsCard(context, theme),
+                    ),
+                    TweenAnimationBuilder<double>(
+                      duration: _rcDuration(context, 420),
+                      curve: Curves.easeInOutSine,
+                      tween: Tween<double>(end: hasChecks ? 0 : 1),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 8),
+                        child: _buildEmptyState(context),
+                      ),
+                      builder: (context, emptyProgress, empty) {
+                        return SliverMainAxisGroup(
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: emptyProgress == 0
+                                  ? const SizedBox.shrink()
+                                  : ClipRect(
+                                      child: Align(
+                                        alignment: Alignment.topCenter,
+                                        heightFactor: emptyProgress,
+                                        child: IgnorePointer(
+                                          ignoring: hasChecks,
+                                          child: ExcludeSemantics(
+                                            excluding: hasChecks,
+                                            child: Opacity(
+                                              opacity: emptyProgress,
+                                              child: empty,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                            SliverOpacity(
+                              opacity: 1 - emptyProgress,
+                              sliver: SliverMainAxisGroup(
+                                slivers: listSlivers,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: _footer(context, theme),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: sectionBottomInset(context)),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -589,19 +588,16 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     ];
   }
 
-  List<Widget> _buildEmptyChildren(BuildContext context, ThemeData theme) {
-    return [
-      PremiumEmptyState(
-        icon: Icons.visibility_outlined,
-        title: Translations.noRealityChecksOf(context),
-        hint: Translations.t('emptyRealityHint', context),
-        advice: Translations.t('emptyRealityAdvice', context),
-        actionLabel: Translations.t('newRc', context),
-        accent: const Color(0xFF7B6BB2),
-        onPressed: _addCheck,
-      ),
-    ];
-  }
+  Widget _buildEmptyState(BuildContext context) => PremiumEmptyState(
+    key: const ValueKey('rc_empty_state'),
+    icon: Icons.visibility_outlined,
+    title: Translations.noRealityChecksOf(context),
+    hint: Translations.t('emptyRealityHint', context),
+    advice: Translations.t('emptyRealityAdvice', context),
+    actionLabel: Translations.t('newRc', context),
+    accent: const Color(0xFF7B6BB2),
+    onAction: _addCheck,
+  );
 
   Widget _buildSettingsCard(BuildContext context, ThemeData theme) {
     // While exact-time mode fades in, keep painting the outgoing range
