@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+
 import '../l10n/translations.dart';
 import '../main.dart';
 import '../services/new_year_event_service.dart';
@@ -510,7 +511,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                 // Форма дерева при этом ОБЯЗАНА быть неизменной. Соблазн
                 // «в покое вообще снять Opacity/Transform» стоит того, что
                 // было: последним кадром входа дерево меняет тип, Flutter
-                // перемонтирует всю карточку, и у `AnimatedSwitcher`/`_SwapText`
+                // перемонтирует всю карточку, и у `AnimatedSwitcher`/`_SwapBox`
                 // слетают состояния — волна счётчика и перелистывание текста
                 // обнулялись на середине (владельцу это выглядело как
                 // «плавные счётчики и смены текстов пропали»).
@@ -1522,6 +1523,7 @@ class _NyMarkButtonState extends State<_NyMarkButton> {
         ..text = TextSpan(text: s, style: measured)
         ..layout();
       w = math.max(w, tp.width);
+      tp.dispose();
     }
     final slot = w.ceilToDouble() + 1;
     _slotWidths[key] = slot;
@@ -1634,9 +1636,27 @@ class _NyMarkButtonState extends State<_NyMarkButton> {
               ),
             ),
             const SizedBox(width: 4),
-            SizedBox(
-              width: _labelSlotWidth(context, labelStyle),
-              child: _SwapText(text: label, style: labelStyle, maxLines: 1),
+            Flexible(
+              child: SizedBox(
+                width: _labelSlotWidth(context, labelStyle),
+                // The claim button already moves as one face. Only fade its
+                // copy: a second slide or a FittedBox would move or scale
+                // the glyphs independently of that face.
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 380),
+                  switchInCurve: Curves.easeInOut,
+                  switchOutCurve: Curves.easeInOut,
+                  child: Text(
+                    label,
+                    key: ValueKey(label),
+                    style: labelStyle,
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -1784,10 +1804,8 @@ class _SwapBox extends StatelessWidget {
         // Ключ обязан стоять НА ПРЯМОМ ребёнке switcher'а. AnimatedSwitcher
         // решает «анимировать смену или просто подменить текст» по
         // Widget.canUpdate своего child (runtimeType + key). Когда строка
-        // ради переноса «Получено» завернулась в бесключевой FittedBox,
-        // canUpdate всегда давал true, ветка анимации не выполнялась, и и
-        // подпись дня, и «Забрать»→«Получено» менялись одним кадром —
-        // «смены текстов пропали», хотя сам кроссфейд был на месте.
+        // заворачивается в бесключевой FittedBox, canUpdate всегда даёт
+        // true, ветка анимации не выполняется и подпись меняется кадром.
         // KeyedSubtree поднимает ключ на уровень выше, не меняя тип ребёнка,
         // а обёртка по [maxLines] лежит УЖЕ внутри ключа.
         child: KeyedSubtree(
@@ -1796,36 +1814,6 @@ class _SwapBox extends StatelessWidget {
               ? FittedBox(fit: BoxFit.scaleDown, alignment: align, child: child)
               : child,
         ),
-      ),
-    );
-  }
-}
-
-/// Плавная смена подписи или числа: старое значение гаснет и уходит вверх,
-/// новое приходит снизу. Ключ — сам текст, поэтому анимация случается ровно
-/// на смене значения, а не на каждом кадре анимации шапок.
-class _SwapText extends StatelessWidget {
-  final String text;
-  final TextStyle style;
-  final int? maxLines;
-
-  const _SwapText({required this.text, required this.style, this.maxLines});
-
-  @override
-  Widget build(BuildContext context) {
-    return _SwapBox(
-      // Ключ — сам текст: анимация случается ровно на смене значения.
-      swapKey: text,
-      maxLines: maxLines,
-      child: Text(
-        text,
-        style: style,
-        maxLines: maxLines,
-        // Для однострочной подписи этого достаточно, чтобы ВООБЩЕ не было
-        // второй строки при любой ширине слота: `softWrap: false` запрещает
-        // сам перенос. Раньше «Получено» переносилось, потому что слот
-        // расходился с реальным габаритом строки на доли пикселя.
-        softWrap: maxLines == 1 ? false : null,
       ),
     );
   }

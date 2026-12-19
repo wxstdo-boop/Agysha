@@ -59,7 +59,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 110));
       final mid = pose().transform.entry(0, 0);
       expect(mid, lessThan(1));
-      expect(pose().filterQuality, FilterQuality.high);
+      expect(pose().filterQuality, isNull);
       await tester.pump(const Duration(milliseconds: 140));
       expect(pose().transform.entry(0, 0), lessThan(mid));
       expect(pose().transform.entry(2, 0).abs(), greaterThan(.001));

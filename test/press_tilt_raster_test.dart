@@ -2,8 +2,8 @@ import 'package:agysha/widgets/press_scale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Граница перерисовки охватывает весь наклон. Сглаживание нужно
-/// только в движении, в покое текст рисуется напрямую.
+/// Граница перерисовки охватывает весь наклон. Текст рисуется живым
+/// параграфом и в движении, и в покое, без фильтра всей поверхности.
 void main() {
   testWidgets('PressScale: RepaintBoundary снаружи Transform, не внутри', (
     tester,
@@ -40,15 +40,15 @@ void main() {
       reason: 'карточка всё равно изолирована от соседей списка',
     );
 
-    final gesture = await tester.startGesture(tester.getCenter(text));
+    final gesture = await tester.startGesture(
+      tester.getCenter(text) + const Offset(45, 0),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 90));
-    expect(
-      tester.widget<Transform>(transform).filterQuality,
-      FilterQuality.high,
-    );
-    final scale = tester.widget<Transform>(transform).transform.entry(0, 0);
-    expect(scale, lessThan(1.0));
+    expect(tester.widget<Transform>(transform).filterQuality, isNull);
+    final pose = tester.widget<Transform>(transform).transform;
+    expect(pose.entry(0, 0), lessThan(1.0));
+    expect(pose.entry(0, 2).abs(), greaterThan(.001));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.widget<Transform>(transform).filterQuality, isNull);

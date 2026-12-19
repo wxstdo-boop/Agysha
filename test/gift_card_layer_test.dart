@@ -53,10 +53,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
     expect(outer().transform.isIdentity(), isTrue);
-    expect(
-      tester.widget<Transform>(transform).filterQuality,
-      FilterQuality.high,
-    );
+    expect(tester.widget<Transform>(transform).filterQuality, isNull);
     await card.cancel();
     await tester.pumpAndSettle();
     final edge = await tester.startGesture(
