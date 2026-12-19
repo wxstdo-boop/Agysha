@@ -95,7 +95,7 @@ void main() {
       }
     }
     expect(runs.length, greaterThanOrEqualTo(3));
-    expect(runs, everyElement(inInclusiveRange(4, 9)));
+    expect(runs, everyElement(inInclusiveRange(6, 11)));
     expect(
       profile.where((height) => height > 0).length,
       lessThan('Привычка'.length * 22 * .4),
@@ -220,13 +220,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 520));
     final fadingOut = alpha();
     expect(fadingOut, inExclusiveRange(.6, 1));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 680));
     expect(alpha(), closeTo(.6, .001));
     await setDone(false);
     await tester.pump(const Duration(milliseconds: 520));
     final fadingIn = alpha();
     expect(fadingIn, inExclusiveRange(.6, 1));
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 680));
     expect(alpha(), 1);
   });
 
@@ -234,17 +234,23 @@ void main() {
     tester,
   ) async {
     const title = 'AAAA BBBB CCCC';
+    final capture = GlobalKey();
     Future<void> setDone(bool done) => tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
         child: Center(
-          child: SizedBox(
-            width: 100,
-            child: AnimatedStrikeText(
-              text: title,
-              style: const TextStyle(fontSize: 18, color: Color(0xFF141414)),
-              struckColor: const Color(0x99141414),
-              struck: done,
+          child: RepaintBoundary(
+            key: capture,
+            child: Container(
+              color: const Color(0xFFFFFFFF),
+              width: 100,
+              child: AnimatedStrikeText(
+                text: title,
+                style: const TextStyle(fontSize: 18, color: Color(0xFF141414)),
+                struckColor: const Color(0x99141414),
+                struck: done,
+                strikeColor: const Color(0xAAFF0000),
+              ),
             ),
           ),
         ),
@@ -260,27 +266,58 @@ void main() {
       ];
     }
 
+    Future<List<int>> marksByRow() async {
+      final boundary =
+          capture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final data = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!.buffer.asUint8List();
+          final counts = List<int>.filled(3, 0);
+          for (var y = 0; y < image.height; y++) {
+            for (var x = 0; x < image.width; x++) {
+              final offset = (y * image.width + x) * 4;
+              if (data[offset] - data[offset + 1] > 28) {
+                counts[y * 3 ~/ image.height]++;
+              }
+            }
+          }
+          return counts;
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
     await setDone(false);
     final frame = tester.getRect(label);
     await setDone(true);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 440));
     final entering = alphaByLine();
     expect(entering, hasLength(3));
     expect(entering.first, lessThan(.75));
     expect(entering.first, lessThan(entering[1]));
     expect(entering.last, 1);
+    final enteringMarks = await marksByRow();
+    expect(enteringMarks.first, greaterThan(0));
+    expect(enteringMarks.last, 0);
     expect(tester.getRect(label), frame);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 740));
     expect(alphaByLine(), everyElement(closeTo(.6, .001)));
 
     await setDone(false);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 440));
     final leaving = alphaByLine();
     expect(leaving.first, closeTo(.6, .001));
     expect(leaving.last, greaterThan(leaving[1]));
     expect(leaving.last, greaterThan(.85));
+    final leavingMarks = await marksByRow();
+    expect(leavingMarks.first, greaterThan(0));
+    expect(leavingMarks.last, 0);
     expect(tester.getRect(label), frame);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 740));
     expect(tester.widget<RichText>(label).text.style!.color!.a, 1);
   });
 

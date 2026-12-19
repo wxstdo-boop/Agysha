@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/markdown_text.dart';
+import 'strike_style.dart';
 
 class StrikeTitleSpace extends InheritedWidget {
   const StrikeTitleSpace({
@@ -42,6 +43,16 @@ TextSpan _slice(TextSpan source, int start, int end) {
   return TextSpan(style: source.style, children: spans);
 }
 
+// A small overlap softens the handoff without fading every row together.
+double _rowPhase(double progress, int row, int count) {
+  if (count <= 1) return progress;
+  const span = .38;
+  final start = (1 - span) * row / (count - 1);
+  return Curves.easeInOutSine.transform(
+    ((progress - start) / span).clamp(0.0, 1.0),
+  );
+}
+
 /// Completion fades the text and reveals little cross marks in reading
 /// order. The text itself stays in the same position throughout the animation.
 class AnimatedStrikeText extends StatefulWidget {
@@ -65,7 +76,7 @@ class AnimatedStrikeText extends StatefulWidget {
   /// onSurfaceVariant) — между исходным и этим цветом идёт плавный переход.
   final Color? struckColor;
 
-  /// Color of the completion marks (defaults to [struckColor]).
+  /// Color of the completion marks (defaults to the shared translucent red).
   final Color? strikeColor;
 
   final int? maxLines;
@@ -75,7 +86,7 @@ class AnimatedStrikeText extends StatefulWidget {
   /// растягивает пробелы до правого края, и в узкой колонке карточки на
   /// короткой строке между словами открывались «дыры» в пол-экрана.
   final TextAlign? textAlign;
-  static const completionDuration = Duration(milliseconds: 760);
+  static const completionDuration = Duration(milliseconds: 1120);
   final Duration duration;
 
   /// Optional progress surviving a row's move between independent lists.
@@ -149,7 +160,8 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
     final baseColor = widget.style.color ?? const Color(0xFF000000);
     final struckColor = widget.struckColor ?? baseColor.withValues(alpha: 0.44);
     // Цвет линии берём КАК ЕСТЬ, вместе с его прозрачностью.
-    final strikeColor = widget.strikeColor ?? struckColor;
+    final strikeColor =
+        widget.strikeColor ?? StrikeStyle.lineColor(Theme.of(context));
     // Масштаб, которым рендерится видимый RichText: если явно не передан,
     // берём из MediaQuery, чтобы линии зачёркивания всегда совпадали
     // со строками текста (при системном масштабе шрифта ≠ 1.0).
@@ -187,13 +199,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
             final phase = widget.curve.transform(progress.value);
             final t = ((phase - start) / (end - start)).clamp(0.0, 1.0);
             final rootColor = Color.lerp(baseColor, struckColor, t);
-            double lineFade(int index) {
-              if (lines.length <= 1) return t;
-              final offset = .72 * index / (lines.length - 1);
-              return Curves.easeInOutSine.transform(
-                ((t - offset) / .28).clamp(0.0, 1.0),
-              );
-            }
+            double lineFade(int index) => _rowPhase(t, index, lines.length);
 
             // Preserve a single RichText layout per original paragraph.
             // Style runs change color on measured line breaks, not position.
@@ -449,7 +455,7 @@ class _StrikePainter extends CustomPainter {
     final fontSize = textScaler.scale(span.style?.fontSize ?? 16.0);
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (fontSize * .076).clamp(1.0, 2.4)
+      ..strokeWidth = (fontSize * .083).clamp(1.15, 2.6)
       ..strokeCap = StrokeCap.round;
     final marksPerLine = [
       for (final m in metrics)
@@ -457,14 +463,19 @@ class _StrikePainter extends CustomPainter {
             ? 0
             : math.max(1, (m.width / math.max(14.0, fontSize * 1.45)).round()),
     ];
-    final total = marksPerLine.fold<int>(0, (a, b) => a + b);
     var markIndex = 0;
     for (var i = 0; i < metrics.length; i++) {
       final line = metrics[i];
       final count = marksPerLine[i];
+      final row = _rowPhase(progress, i, metrics.length);
       for (var j = 0; j < count; j++, markIndex++) {
-        final phase = (progress * (total + 1) - markIndex).clamp(0.0, 1.0);
-        if (phase <= 0) return;
+        // Each cross follows the row instead of flashing on and off as a
+        // narrow cursor. A slight stagger within the row keeps its wave.
+        final lead = count <= 1 ? 0.0 : .18 * j / (count - 1);
+        final phase = Curves.easeInOutSine.transform(
+          ((row - lead) / (count <= 1 ? 1 : .82)).clamp(0.0, 1.0),
+        );
+        if (phase <= 0) continue;
         final position = (j + .5) / count;
         final x =
             line.left +
@@ -473,7 +484,7 @@ class _StrikePainter extends CustomPainter {
         final variation = const [-.075, .065, -.025, .04][markIndex % 4];
         final y = line.baseline - line.ascent * (.38 + variation);
         final radius =
-            math.min((fontSize * .105).clamp(1.6, 3.8), line.width * .26) *
+            math.min((fontSize * .14).clamp(1.9, 4.4), line.width * .26) *
             (.75 + .25 * phase);
         paint.color = strikeColor.withValues(alpha: strikeColor.a * phase);
         // Draw both strokes as one path so the crossing has uniform alpha.

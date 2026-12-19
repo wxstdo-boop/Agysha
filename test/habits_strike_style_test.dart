@@ -180,7 +180,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
     expect(alpha(), inExclusiveRange(StrikeStyle.textAlpha, initial));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 900));
     expect(alpha(), closeTo(StrikeStyle.textAlpha, .01));
   });
 
