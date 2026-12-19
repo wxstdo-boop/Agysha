@@ -362,6 +362,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                         ),
                                       ),
                                     ),
+                            ),
                             SliverOpacity(
                               opacity: 1 - emptyProgress,
                               sliver: SliverMainAxisGroup(
@@ -596,7 +597,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     advice: Translations.t('emptyRealityAdvice', context),
     actionLabel: Translations.t('newRc', context),
     accent: const Color(0xFF7B6BB2),
-    onAction: _addCheck,
+    onPressed: _addCheck,
   );
 
   Widget _buildSettingsCard(BuildContext context, ThemeData theme) {
