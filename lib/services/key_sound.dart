@@ -11,8 +11,8 @@ import 'sounds.dart';
 
 /// Звук нажатия клавиш Ады.
 ///
-/// Свой «ток» вместо системного клика (см. [renderKeyClickWav]): громкий,
-/// но короткий, узнаваемый и одинаковый на всех телефонах. Файл пишется в
+/// Свой глубокий мягкий «тук» вместо системного клика (см. [renderKeyClickWav]):
+/// короткий, узнаваемый и одинаковый на всех телефонах (чат и PIN). Файл пишется в
 /// кэш при первом нажатии и больше не пересобирается.
 ///
 /// Пулу из нескольких проигрывателей с [PlayerMode.lowLatency] хватает
@@ -81,7 +81,7 @@ class KeySound {
       final dir = await getTemporaryDirectory();
       // Имя с версией: у старого семпла другой тембр, и без смены имени
       // телефон играл бы из кэша прежний гулкий и громкий клик.
-      final file = File('${dir.path}/ada_key_click_v3.wav');
+      final file = File('${dir.path}/ada_key_click_v4.wav');
       final bytes = renderKeyClickWav();
       if (!file.existsSync() || file.lengthSync() != bytes.length) {
         await file.writeAsBytes(bytes, flush: true);

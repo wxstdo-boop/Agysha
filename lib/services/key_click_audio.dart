@@ -3,74 +3,70 @@ import 'dart:typed_data';
 
 /// Синтез звука нажатия клавиши Ады (16-бит PCM моно, WAV).
 ///
-/// Свой звук вместо системного «клика»: мягкий тёплый «пок» — как палец
-/// по деревянной шляпке, без песка и без писка. Тёмный и ласковый, а не
-/// звонкий щелчок: высоких призвуков почти нет, низ тянется дольше.
+/// Глубокий мягкий «тук» — как палец по тёплой деревянной клавише, с
+/// бархатной обёрткой и без резкого писка. Один и тот же звук играет на
+/// клавиатуре чата и на PIN-клавиатуре ([KeySound.tap]); небольшой разброс
+/// высоты (±4%) добавляет плеер.
 /// Генерируется на устройстве при первом нажатии: ассета в APK нет, вес
 /// сборки не растёт, и звук наш собственный, а не чужой системный.
 ///
-/// Три слоя, и все — короткие:
-///  * транзиент — 3 мс шума через низкий срез: еле слышный «тк» шляпки;
-///  * тело — 528 и 792 Гц с быстрым спадом: чистая «капля», не гул;
-///  * тепло — 264 Гц, тихо и коротко: мягкость без бубна.
+/// Четыре слоя:
+///  * транзиент — 2.5 мс шума через низкий срез (900 Гц): глухое «тк»;
+///  * тело — 174 и 261 Гц с быстрым спадом: низкий «кадр» нажатия;
+///  * верх — 392 Гц тихо: чуть-чуть ясности, не звон;
+///  * обёртка — 130 Гц с медленным спадом (~55 мс): глубина, которая
+///    остаётся после того, как тело уже стихло.
 ///
-/// Нижних 98/196 Гц больше нет: именно они давали тот самый гулкий «бум»,
-/// который на телефонном динамике звучал грязно и слишком громко. Общая
-/// громкость снижена (пик −6 dBFS вместо −0.7): клик слышно, но он не
-/// перекрывает музыку и не бьёт по ушам.
-///
-/// Атака 5 мс (мягкая, без «чпок» на старте) и спад последних 8 мс
-/// (без ступеньки и второго, уже железного щелчка на конце).
+/// Резких верхних частот нет: это тёплый низкий «пок», а не щелчок.
+/// Атака 4 мс (без «чпок» на старте) и спад последних 10 мс (без
+/// ступеньки и железного щелчка на конце).
 Uint8List renderKeyClickWav({
   int sampleRate = 44100,
-  double seconds = 0.060,
-  double gain = 0.50,
+  double seconds = 0.085,
+  double gain = 0.55,
 }) {
   final count = math.max(1, (seconds * sampleRate).round());
   final samples = Float64List(count);
-  final rand = math.Random(0x4B455953);
-
-  final attack = math.max(1, (0.005 * sampleRate).round());
-  final f1 = 2 * math.pi * 528 / sampleRate;
-  final f2 = 2 * math.pi * 792 / sampleRate;
-  final f3 = 2 * math.pi * 264 / sampleRate;
-
+  final rand = math.Random(0x4B455954);
+  final attack = math.max(1, (0.004 * sampleRate).round());
+  final f1 = 2 * math.pi * 174 / sampleRate;
+  final f2 = 2 * math.pi * 261 / sampleRate;
+  final f3 = 2 * math.pi * 392 / sampleRate;
+  final f4 = 2 * math.pi * 130 / sampleRate;
   // Срез для шумового транзиента: one-pole низких частот — шум глухой,
   // без «песка» на верхних частотах.
-  final aLow = 1 - math.exp(-2 * math.pi * 1200 / sampleRate);
+  final aLow = 1 - math.exp(-2 * math.pi * 900 / sampleRate);
   double low = 0;
-
   for (var i = 0; i < count; i++) {
     final t = i / sampleRate;
-    // Огибающие: транзиент ~3 мс, тело ~14 мс, тепло ~26 мс.
-    final transient = math.exp(-t / 0.003);
-    final body = math.exp(-t / 0.014);
-    final tail = math.exp(-t / 0.026);
-
+    // Огибающие: транзиент ~2.5 мс, тело ~18 мс, верх ~11 мс,
+    // глубокая обёртка ~52 мс.
+    final transient = math.exp(-t / 0.0025);
+    final body = math.exp(-t / 0.018);
+    final top = math.exp(-t / 0.011);
+    final wrap = math.exp(-t / 0.052);
     final white = rand.nextDouble() * 2 - 1;
     low += (white - low) * aLow;
-    final tick = low * transient * 0.16;
-
-    final tone =
-        math.sin(f1 * i) * body * 0.38 + math.sin(f2 * i) * body * 0.10;
-    final warm = math.sin(f3 * i) * tail * 0.16;
-
-    var s = tick + tone + warm;
+    final tick = low * transient * 0.12;
+    final tone = math.sin(f1 * i) * body * 0.46 +
+        math.sin(f2 * i) * body * 0.22 +
+        math.sin(f3 * i) * top * 0.06;
+    final deep = math.sin(f4 * i) * wrap * 0.20;
+    var s = tick + tone + deep;
     if (i < attack) {
       // Мягкий вход по половине косинуса: атака без щелчка.
       s *= 0.5 - 0.5 * math.cos(math.pi * i / attack);
     }
     samples[i] = s;
   }
-
-  // Нормировка и мягкий спад последних 8 мс: без него WAV заканчивается
+  // Нормировка и мягкий спад последних 10 мс: без него WAV заканчивается
   // ступенькой и на телефоне слышен второй, уже железный щелчок.
   var peak = 0.0001;
   for (final s in samples) {
     final a = s.abs();
     if (a > peak) peak = a;
   }
-  final fade = math.max(1, (0.008 * sampleRate).round());
+  final fade = math.max(1, (0.010 * sampleRate).round());
   for (var i = 0; i < count; i++) {
     var s = samples[i] / peak * gain;
     final left = count - 1 - i;

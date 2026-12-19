@@ -169,15 +169,14 @@ const _poolsideUrl = 'https://inference.poolside.ai/v1/chat/completions';
 const _poolsideModel = 'poolside/laguna-s-2.1';
 const _openrouterUrl = 'https://openrouter.ai/api/v1/chat/completions';
 
-/// Бесплатные модели OpenRouter по убыванию силы. У каждой свой суточный
-/// лимит, поэтому при 429/404 просто идём к следующей — так «бесплатный
-/// ключ» не превращается в один шанс в сутки.
-const _openrouterFreeModels = <String>[
-  'deepseek/deepseek-r1:free',
-  'qwen/qwen3-235b-a22b:free',
-  'meta-llama/llama-3.3-70b-instruct:free',
-  'google/gemma-3-27b-it:free',
-  'poolside/laguna-s-2.1:free',
+/// Запасной список бесплатных моделей OpenRouter (проверено 2026-12-19).
+/// Живой каталог подтягивается в фоне: набор `:free` меняется каждую неделю.
+const _openrouterFreeFallback = <String>[
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'google/gemma-4-31b-it:free',
+  'z-ai/glm-5.3:free',
+  'prime-intellect/intellect-4:free',
+  'google/gemma-4-26b-a4b-it:free',
 ];
 
 Future<String> _sendPoolside(
@@ -200,7 +199,14 @@ Future<String> _sendPoolside(
   );
 
   final models = isOpenRouter
-      ? _openrouterFreeModels
+      ? AiModelHealth.order(
+          'OpenRouter',
+          AiModelCatalog.load(
+            'OpenRouter',
+            fallback: _openrouterFreeFallback,
+            fetch: AiModelCatalog.openRouter,
+          ),
+        ).take(4).toList()
       : const <String>[_poolsideModel];
   Object? lastError;
   for (final model in models) {
@@ -211,6 +217,7 @@ Future<String> _sendPoolside(
           isOpenRouter ? 'OpenRouter' : 'Poolside',
           model,
         );
+        if (isOpenRouter) AiModelHealth.noteOk('OpenRouter', model);
         return body; // обычный текстовый ответ
       }
       final answer = await _poolsideRoundWithTools(
@@ -227,7 +234,11 @@ Future<String> _sendPoolside(
       return answer;
     } catch (e) {
       lastError = e;
+      if (isOpenRouter) AiModelHealth.noteFail('OpenRouter', model);
     }
+  }
+  if (isOpenRouter) {
+    unawaited(AiModelCatalog.refreshNow('OpenRouter', AiModelCatalog.openRouter));
   }
   throw Exception('Poolside/OpenRouter: $lastError');
 }
@@ -567,7 +578,7 @@ String flatPollinationsPromptForTest(
 /// без правки кода.
 List<String> _pollinationsModels() => AiModelCatalog.load(
   'Pollinations',
-  fallback: const ['openai-fast'],
+  fallback: const ['openai', 'openai-fast'],
   fetch: AiModelCatalog.pollinations,
 );
 
@@ -578,39 +589,45 @@ Future<String> _sendPollinations(
   required bool spokenReply,
   required String? address,
 }) async {
-  final getModel = AiModelHealth.order(
-    'Pollinations',
-    _pollinationsModels(),
-  ).first;
   // GET-маршрут идёт ПЕРВЫМ: он не требует тела запроса и ключа, отвечает
   // за 2–3 секунды даже с выдержками веб-поиска (проверено: промпт 1659
   // символов → 200 за 2.4 с). POST /openai на анонимном IP сразу отдаёт
   // 402 FREE_LIMIT («1 ответ в 45 секунд»), поэтому он только запасной.
-  try {
-    final getResp = await http
-        .get(
-          Uri.parse(
-            '$_pollinationsUrl'
-            '${Uri.encodeComponent(_flatPollinationsPrompt(userText, history, languageCode, spokenReply: spokenReply, address: address))}'
-            '?model=$getModel&referrer=agysha',
-          ),
-          headers: {
-            'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36',
-          },
-        )
-        .timeout(const Duration(seconds: 12));
-    if (getResp.statusCode == 200 && getResp.body.trim().isNotEmpty) {
-      final body = getResp.body.trim();
-      if (!body.startsWith('<')) {
-        final cleaned = AiGuideService._cleanText(body);
-        if (cleaned.isNotEmpty && !AiGuideService._isRefusal(cleaned)) {
-          AiGuideService._noteModelWith('Pollinations', getModel);
-          AiModelHealth.noteOk('Pollinations', getModel);
-          return cleaned;
+  // Алиасов несколько: если основной сломан у провайдера (400), пробуем
+  // следующий, а не считаем весь Pollinations недоступным.
+  for (final getModel in AiModelHealth.order(
+    'Pollinations',
+    _pollinationsModels(),
+  ).take(3)) {
+    try {
+      final getResp = await http
+          .get(
+            Uri.parse(
+              '$_pollinationsUrl'
+              '${Uri.encodeComponent(_flatPollinationsPrompt(userText, history, languageCode, spokenReply: spokenReply, address: address))}'
+              '?model=$getModel&referrer=agysha',
+            ),
+            headers: {
+              'User-Agent':
+                  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36',
+            },
+          )
+          .timeout(const Duration(seconds: 12));
+      if (getResp.statusCode == 200 && getResp.body.trim().isNotEmpty) {
+        final body = getResp.body.trim();
+        if (!body.startsWith('<')) {
+          final cleaned = AiGuideService._cleanText(body);
+          if (cleaned.isNotEmpty && !AiGuideService._isRefusal(cleaned)) {
+            AiGuideService._noteModelWith('Pollinations', getModel);
+            AiModelHealth.noteOk('Pollinations', getModel);
+            return cleaned;
+          }
         }
+      } else if (getResp.statusCode == 400 || getResp.statusCode == 404) {
+        AiModelHealth.noteFail('Pollinations', getModel);
       }
-    }
-  } catch (_) {}
+    } catch (_) {}
+  }
 
   final messages = _providerMessages(
     userText,
@@ -782,18 +799,17 @@ const _kiloModelsUrl = 'https://api.kilo.ai/api/gateway/models';
 /// последним (он сам роутит в `reflection/beam` и отвечает медленнее).
 const _kiloPreferred = <String>[
   'nvidia/nemotron-3-ultra-550b-a55b:free',
-  'baidu/ernie-5.5-flash-preview:free',
-  'reflection/beam-free',
-  'particle-ai/particle-1:free',
+  'prime-intellect/intellect-4:free',
+  'upstage/solar-mini-4-5-free',
+  'nvidia/nemotron-3.5-lightning:free',
   'kilo-auto/free',
 ];
 
-/// Запасной перечень (проверено 2026-11-29): нужен, пока каталог не пришёл.
+/// Запасной перечень (проверено 2026-12-19): нужен, пока каталог не пришёл.
 const _kiloFallback = <String>[
   ..._kiloPreferred,
   'stealth/glyph-cluster',
   'nvidia/nemotron-3.5-super-vl:free',
-  'nvidia/nemotron-3.5-lightning:free',
   'openrouter/free',
 ];
 
@@ -965,9 +981,7 @@ const _blockRunUrl = 'https://blockrun.ai/api/v1/chat/completions';
 /// Запасной перечень: нужен, пока каталог BlockRun не пришёл или в нём не
 /// осталось живых моделей.
 const _blockRunFallback = <String>[
-  'nvidia/nemotron-3.5-bolt',
   'poolside/laguna-xs-2.1',
-  'nvidia/nemotron-3-ultra-550b',
   'nvidia/nemotron-3-super-120b',
   'nvidia/nemotron-3.5-lightning',
 ];

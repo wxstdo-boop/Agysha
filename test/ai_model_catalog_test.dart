@@ -118,6 +118,51 @@ void main() {
       ]);
       expect(AiModelCatalog.parsePollinations(body), ['openai-fast']);
     });
+
+    test('рабочий алиас openai идёт первым, остальные — запасные', () {
+      final body = jsonEncode([
+        {
+          'name': 'openai-fast',
+          'tier': 'anonymous',
+          'aliases': ['openai', 'gpt-oss', 'ovh-reasoning'],
+        },
+        {'name': 'locked', 'tier': 'seed', 'aliases': ['secret']},
+      ]);
+      expect(AiModelCatalog.parsePollinations(body), [
+        'openai',
+        'openai-fast',
+        'gpt-oss',
+        'ovh-reasoning',
+      ]);
+    });
+  });
+
+  group('Каталог OpenRouter', () {
+    test('оставляет только :free, любимые впереди, остальные по контексту', () {
+      final body = jsonEncode({
+        'data': [
+          {'id': 'paid/model', 'context_length': 200000},
+          {'id': 'small/free:free', 'context_length': 32000},
+          {'id': 'google/gemma-4-31b-it:free', 'context_length': 131072},
+          {'id': 'big/free:free', 'context_length': 1000000},
+        ],
+      });
+      expect(AiModelCatalog.parseOpenRouter(body), [
+        'google/gemma-4-31b-it:free',
+        'big/free:free',
+        'small/free:free',
+      ]);
+    });
+
+    test('каталог без бесплатных моделей — null, а не пустой список', () {
+      final body = jsonEncode({
+        'data': [
+          {'id': 'paid/model', 'context_length': 200000},
+        ],
+      });
+      expect(AiModelCatalog.parseOpenRouter(body), isNull);
+      expect(AiModelCatalog.parseOpenRouter('not json'), isNull);
+    });
   });
 
   group('Память о живучести моделей', () {

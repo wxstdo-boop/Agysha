@@ -239,7 +239,7 @@ class _AiGuideFloatingButtonState extends State<AiGuideFloatingButton> {
   Widget _buildFab(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return SmoothTooltip(
-      message: Translations.t('aiGuide', context, 'Ада Край (Cry 0.313)'),
+      message: Translations.t('aiGuide', context, 'Ада Край (Cry 0.4)'),
       preferredAbove: true,
       child: PressScale(
         pressedScale: 0.92,
@@ -750,18 +750,20 @@ class _AiChatSheetState extends State<_AiChatSheet>
                         decoration: BoxDecoration(
                           // Оставляем лёгкую прозрачность, но фон меньше
                           // спорит с текстом чата. Без живого blur за листом.
+                          // Стекло остаётся, но плотнее прежнего: сквозь
+                          // 0.85 фон слишком спорил с текстом и резал глаза.
                           color: theme.scaffoldBackgroundColor.withValues(
-                            alpha: isDark ? 0.87 : 0.93,
+                            alpha: isDark ? 0.95 : 0.97,
                           ),
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
                               theme.scaffoldBackgroundColor.withValues(
-                                alpha: isDark ? 0.89 : 0.94,
+                                alpha: isDark ? 0.96 : 0.975,
                               ),
                               theme.colorScheme.surfaceContainerLow.withValues(
-                                alpha: isDark ? 0.85 : 0.92,
+                                alpha: isDark ? 0.94 : 0.96,
                               ),
                             ],
                           ),
@@ -3599,12 +3601,12 @@ class _AiChatBodyState extends State<_AiChatBody>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Заголовок: «Ада Край (Cry 0.313)»
+                        // Заголовок: «Ада Край (Cry 0.4)»
                         Text(
                           Translations.t(
                             'adaCryTitle',
                             context,
-                            'Ада Край (Cry 0.313)',
+                            'Ада Край (Cry 0.4)',
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
