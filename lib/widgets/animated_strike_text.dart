@@ -75,7 +75,11 @@ class AnimatedStrikeText extends StatefulWidget {
   /// растягивает пробелы до правого края, и в узкой колонке карточки на
   /// короткой строке между словами открывались «дыры» в пол-экрана.
   final TextAlign? textAlign;
+  static const completionDuration = Duration(milliseconds: 760);
   final Duration duration;
+
+  /// Optional progress surviving a row's move between independent lists.
+  final Animation<double>? completionProgress;
   final Curve curve;
 
   const AnimatedStrikeText({
@@ -89,7 +93,8 @@ class AnimatedStrikeText extends StatefulWidget {
     this.maxLines,
     this.textAlign,
     this.overflow = TextOverflow.clip,
-    this.duration = const Duration(milliseconds: 760),
+    this.duration = completionDuration,
+    this.completionProgress,
     this.curve = Curves.easeInOutSine,
   });
 
@@ -158,16 +163,17 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
       widget.text,
       widget.style.copyWith(decoration: TextDecoration.none),
     );
+    final progress = widget.completionProgress ?? _ctrl;
     Widget paragraph(
       TextSpan layoutSpan,
       _StrikeLayout layout,
       double start,
       double end,
     ) => AnimatedBuilder(
-      animation: _ctrl,
+      animation: progress,
       builder: (context, _) {
         final t =
-            ((widget.curve.transform(_ctrl.value) - start) / (end - start))
+            ((widget.curve.transform(progress.value) - start) / (end - start))
                 .clamp(0.0, 1.0);
         // Полупрозрачность текста меняется вместе с крестиками: при отметке текст
         // мягко уходит в приглушённый, при снятии — так же мягко
@@ -178,7 +184,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
         // доходила вовсе, и текст оставался полностью непрозрачным.
         // The layout can split the title around card actions, but all glyphs
         // fade together; timing offsets only stagger the decorative marks.
-        final fade = widget.curve.transform(_ctrl.value);
+        final fade = widget.curve.transform(progress.value);
         final color = Color.lerp(baseColor, struckColor, fade);
         final textSpan = fade <= .001
             ? layoutSpan

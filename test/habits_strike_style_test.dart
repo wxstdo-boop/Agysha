@@ -122,6 +122,19 @@ void main() {
       closeTo(StrikeStyle.textAlpha, 0.02),
       reason: 'прозрачность текста не доходит до экрана',
     );
+
+    double alpha() {
+      final label = find.descendant(of: card, matching: find.byType(RichText));
+      return tester.widget<RichText>(label.first).text.style!.color!.a;
+    }
+
+    final initial = alpha();
+    await tester.tap(find.byKey(const ValueKey('habit_toggle_strike1')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(alpha(), inExclusiveRange(StrikeStyle.textAlpha, initial));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(alpha(), closeTo(StrikeStyle.textAlpha, .01));
   });
 
   testWidgets('длинное имя привычки оставляет компактные кнопки справа', (

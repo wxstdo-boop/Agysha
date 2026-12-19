@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -16,16 +17,16 @@ class _IconGridPhysics extends ClampingScrollPhysics {
       _IconGridPhysics(parent: buildParent(ancestor));
 
   @override
-  double get maxFlingVelocity => 1000;
+  double get maxFlingVelocity => 900;
 }
 
 class IconPickerSheet extends StatefulWidget {
   final int selectedCodePoint;
-  final bool showInlineGrip;
+  final VoidCallback? onDismissGrip;
   const IconPickerSheet({
     super.key,
     required this.selectedCodePoint,
-    this.showInlineGrip = true,
+    this.onDismissGrip,
   });
 
   static Future<int?> show(BuildContext context, int currentCodePoint) {
@@ -36,7 +37,7 @@ class IconPickerSheet extends StatefulWidget {
       isScrollControlled: true,
       // Give grid scroll and route dismissal separate gesture surfaces.
       enableDrag: false,
-      showDragHandle: true,
+      showDragHandle: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -51,7 +52,7 @@ class IconPickerSheet extends StatefulWidget {
         height: MediaQuery.sizeOf(ctx).height * 0.5625,
         child: IconPickerSheet(
           selectedCodePoint: currentCodePoint,
-          showInlineGrip: false,
+          onDismissGrip: () => Navigator.pop(ctx),
         ),
       ),
     );
@@ -73,7 +74,8 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   /// RenderTransform.
   late final AnimationController _pressCtrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 130),
+    duration: const Duration(milliseconds: 95),
+    reverseDuration: const Duration(milliseconds: 125),
   );
   late final Animation<double> _pressScale =
       Tween<double>(begin: 1.0, end: 0.92).animate(
@@ -88,6 +90,7 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   /// сама иконка: порядок `HabitTaskIconList.picker` за время жизни шторки
   /// не меняется.
   final ValueNotifier<int?> _pressIndex = ValueNotifier<int?>(null);
+  double _gripTravel = 0;
 
   @override
   void initState() {
@@ -124,28 +127,61 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     }
   }
 
+  Widget _buildGrip(BuildContext context) {
+    final dismiss = widget.onDismissGrip;
+    final grip = SizedBox(
+      width: 96,
+      height: 36,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: BrandColors.blood.withValues(alpha: 0.45),
+              borderRadius: const BorderRadius.all(Radius.circular(2)),
+            ),
+            child: const SizedBox(
+              key: ValueKey('icon_picker_red_grip'),
+              width: 40,
+              height: 4,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (dismiss == null) return grip;
+    return Semantics(
+      button: true,
+      label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: dismiss,
+        onVerticalDragStart: (_) => _gripTravel = 0,
+        onVerticalDragUpdate: (details) {
+          _gripTravel += details.primaryDelta ?? 0;
+        },
+        onVerticalDragEnd: (details) {
+          if (_gripTravel > 34 ||
+              (_gripTravel > 0 && (details.primaryVelocity ?? 0) > 540)) {
+            dismiss();
+          }
+        },
+        child: grip,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final icons = HabitTaskIconList.picker;
     return Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (widget.showInlineGrip)
-            Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                // Ручка — полупрозрачная КРАСНАЯ, а не серым и не акцентом
-                // темы: на кровавой/розовой теме серая полоска выпадала из
-                // палитры шита, а primary на «зелёной» теме давал не тот цвет.
-                color: BrandColors.blood.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
+          _buildGrip(context),
           Text(
             Translations.t('chooseIcon', context),
             style: theme.textTheme.titleMedium,
@@ -164,6 +200,9 @@ class _IconPickerSheetState extends State<IconPickerSheet>
               physics: const _IconGridPhysics(
                 parent: AlwaysScrollableScrollPhysics(),
               ),
+              // Prebuild two more rows ahead without retaining the whole
+              // catalog. A fast flick need not build those at frame edges.
+              scrollCacheExtent: const ScrollCacheExtent.pixels(320),
               addAutomaticKeepAlives: false,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 8,
@@ -223,6 +262,14 @@ class _IconTile extends StatefulWidget {
 
 class _IconTileState extends State<_IconTile> {
   late bool _pressed;
+  int? _feedbackPointer;
+  Offset _feedbackOrigin = Offset.zero;
+
+  void _endFeedback(int pointer) {
+    if (_feedbackPointer != pointer) return;
+    _feedbackPointer = null;
+    widget.onPressEnd();
+  }
 
   @override
   void initState() {
@@ -279,13 +326,29 @@ class _IconTileState extends State<_IconTile> {
             : theme.colorScheme.onSurface,
       ),
     );
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => widget.onPressStart(),
-      onTapUp: (_) => widget.onPressEnd(),
-      onTapCancel: widget.onPressEnd,
-      onTap: widget.onTap,
-      child: _pressed ? ScaleTransition(scale: widget.press, child: box) : box,
+    return Listener(
+      // This is visual feedback only: the tap and scroll still arbitrate
+      // normally. Respond immediately instead of waiting for the tap deadline.
+      onPointerDown: (event) {
+        if (event.buttons != kPrimaryButton || _feedbackPointer != null) {
+          return;
+        }
+        _feedbackPointer = event.pointer;
+        _feedbackOrigin = event.position;
+        widget.onPressStart();
+      },
+      onPointerMove: (event) {
+        if ((event.position - _feedbackOrigin).distanceSquared > 49) {
+          _endFeedback(event.pointer);
+        }
+      },
+      onPointerUp: (event) => _endFeedback(event.pointer),
+      onPointerCancel: (event) => _endFeedback(event.pointer),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: _pressed ? ScaleTransition(scale: widget.press, child: box) : box,
+      ),
     );
   }
 }

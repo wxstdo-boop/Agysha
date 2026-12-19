@@ -1309,6 +1309,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                             // Защита от двойного срабатывания — в _tapHabitOnce.
                             child: GestureDetector(
                               behavior: HitTestBehavior.opaque,
+                              key: ValueKey('habit_toggle_${habit.id}'),
                               onTap: () => _tapHabitOnce(habit),
                               // Чистая тематическая обводка большого значка
                               // (без IconRing — он сдвигал layout). Кольцо на
