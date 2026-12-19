@@ -31,6 +31,7 @@ import '../widgets/inline_keyboard.dart';
 import '../widgets/online_dot.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/profile_avatar.dart';
+import '../widgets/profile_gift_orbit.dart';
 import '../widgets/rename_item_dialog.dart';
 import '../widgets/smooth_digits.dart';
 import '../widgets/new_year_event_banner.dart';

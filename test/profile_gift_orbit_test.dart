@@ -1,0 +1,203 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:agysha/services/prefs.dart';
+import 'package:agysha/utils/ambient_loop.dart';
+import 'package:agysha/utils/motion_prefs.dart';
+import 'package:agysha/widgets/profile_gift_orbit.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _scene = ValueKey('profile_gift_orbit_scene');
+const _paint = ValueKey('profile_gift_orbit_paint');
+const _gift = ValueKey('orbit_bubble_nft');
+const _face = ValueKey('profile_gift_orbit_subject');
+const _token = ValueKey('token_center');
+const _name = ValueKey('orbit_test_name');
+
+Widget _page({VoidCallback? onAvatar, VoidCallback? onGift, VoidCallback? onName}) {
+  return MaterialApp(
+    home: Scaffold(
+      body: Center(
+        child: SizedBox(
+          width: 280,
+          child: RepaintBoundary(
+            key: _paint,
+            child: ProfileGiftOrbit(
+              avatarCenterY: 71,
+              background: const ColoredBox(color: Color(0xff000000)),
+              gifts: [
+                ProfileOrbitGift(
+                  id: 'nft',
+                  child: GestureDetector(
+                    onTap: onGift,
+                    behavior: HitTestBehavior.opaque,
+                    child: const ColoredBox(
+                      key: _token,
+                      color: Color(0xff00ff00),
+                    ),
+                  ),
+                ),
+              ],
+              content: Stack(
+                children: [
+                  const SizedBox(height: 190, width: double.infinity),
+                  Positioned(
+                    top: 23,
+                    left: 92,
+                    child: GestureDetector(
+                      onTap: onAvatar,
+                      child: const SizedBox(
+                        width: 96,
+                        height: 96,
+                        child: ClipOval(
+                          child: ColoredBox(color: Color(0xffff0000)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 110,
+                    // Match the real header: avatar center to name is 79 dp.
+                    top: 150,
+                    child: GestureDetector(
+                      key: _name,
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onName,
+                      child: const SizedBox(width: 60, height: 36),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+  });
+
+  tearDown(() {
+    MotionPrefs.enabled.value = false;
+    setDecorFrozen(false);
+  });
+
+  testWidgets('one finite flight eases in/out and keeps its settled phase', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_page());
+    final token = find.byKey(_token);
+    final start = tester.getCenter(token);
+    final element = tester.element(token);
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect((tester.getCenter(token) - start).distance, lessThan(2));
+    await tester.pump(const Duration(seconds: 3));
+    expect((tester.getCenter(token) - start).distance, greaterThan(20));
+    await tester.pump(const Duration(seconds: 6));
+    expect(tester.element(token), same(element));
+    await tester.pump(const Duration(seconds: 5));
+    final settled = tester.getCenter(token);
+    expect(globalPrefs.getString(ProfileGiftOrbit.phasePref), isNotNull);
+    await tester.pump(const Duration(seconds: 15));
+    expect(tester.getCenter(token), settled);
+    expect(tester.binding.transientCallbackCount, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(_page());
+    expect((tester.getCenter(token) - settled).distance, lessThan(.001));
+  });
+
+  testWidgets('the avatar physically hides a rear NFT; a front pass yields name taps', (
+    tester,
+  ) async {
+    MotionPrefs.enabled.value = true;
+    await globalPrefs.setString(
+      ProfileGiftOrbit.phasePref,
+      jsonEncode([.75, {'nft': 0}]),
+    );
+    var avatarTaps = 0;
+    var giftTaps = 0;
+    var nameTaps = 0;
+    final page = _page(
+      onAvatar: () => avatarTaps++,
+      onGift: () => giftTaps++,
+      onName: () => nameTaps++,
+    );
+    await tester.pumpWidget(page);
+    Stack scene() => tester.widget<Stack>(find.byKey(_scene));
+    int index(Key key) => scene().children.indexWhere((child) => child.key == key);
+    expect(index(_gift), lessThan(index(_face)));
+    final paint = tester.renderObject<RenderRepaintBoundary>(find.byKey(_paint));
+    final center = tester.getCenter(find.byKey(_token));
+    final local = paint.globalToLocal(center);
+    final pixel = await tester.runAsync(() async {
+      final image = await paint.toImage();
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      final color = bytes.getUint32(
+        4 * (local.dy.round() * image.width + local.dx.round()),
+        Endian.big,
+      );
+      image.dispose();
+      return color;
+    });
+    expect(pixel, 0xff0000ff, reason: 'avatar red, not the rear gift green');
+    await tester.tapAt(center);
+    expect(avatarTaps, 1);
+    expect(giftTaps, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await globalPrefs.setString(
+      ProfileGiftOrbit.phasePref,
+      jsonEncode([.25, {'nft': 0}]),
+    );
+    await tester.pumpWidget(page);
+    expect(index(_gift), greaterThan(index(_face)));
+    final frontCenter = tester.getCenter(find.byKey(_token));
+    expect(tester.getRect(find.byKey(_name)).contains(frontCenter), isTrue);
+    await tester.tapAt(frontCenter);
+    expect(nameTaps, 1);
+    expect(giftTaps, 0);
+  });
+
+  testWidgets('freeze and pointer hold keep position; exposed gift remains tappable', (
+    tester,
+  ) async {
+    var taps = 0;
+    await tester.pumpWidget(_page(onGift: () => taps++));
+    final token = find.byKey(_token);
+    final start = tester.getCenter(token);
+    final gesture = await tester.startGesture(start);
+    await tester.pump(const Duration(seconds: 1));
+    expect(tester.getCenter(token), start);
+    await gesture.up();
+    expect(taps, 1);
+    // Flutter establishes the ticker epoch on its first transient frame.
+    // Pump that frame before advancing fake time.
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 3));
+    final frozen = tester.getCenter(token);
+    expect((frozen - start).distance, greaterThan(2));
+
+    setDecorFrozen(true);
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.getCenter(token), frozen);
+    expect(tester.binding.transientCallbackCount, 0);
+
+    setDecorFrozen(false);
+    await tester.pump(); // Runs the post-frame playback reconciliation.
+    await tester.pump(); // First transient frame: resumed ticker time is 0.
+    expect((tester.getCenter(token) - frozen).distance, lessThan(.001));
+    await tester.pump(const Duration(seconds: 3));
+    expect((tester.getCenter(token) - frozen).distance, greaterThan(2));
+  });
+}

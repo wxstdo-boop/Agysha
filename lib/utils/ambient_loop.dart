@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 import 'package:flutter/scheduler.dart';
 
 import 'perf_prefs.dart';
@@ -289,6 +290,15 @@ void markPageMotion() {
 void pokeDecorClock() => _DecorClock.poke();
 
 /// Полный стоп декора: тумблер в панели «Плавность».
-void setDecorFrozen(bool value) => _DecorClock.setFrozen(value);
+void setDecorFrozen(bool value) {
+  _DecorClock.setFrozen(value);
+  _decorFrozenNotifier.value = value;
+}
+
+final _decorFrozenNotifier = ValueNotifier<bool>(false);
+
+/// Explicit user freeze for bounded animations that must not use the idle
+/// clock: snapping halfway through an entrance or settle is visible.
+ValueListenable<bool> get decorFrozenChanges => _decorFrozenNotifier;
 
 bool get decorFrozen => _DecorClock.frozen;
