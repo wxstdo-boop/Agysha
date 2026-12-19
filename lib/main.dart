@@ -2153,11 +2153,7 @@ class AgyshaAppState extends State<AgyshaApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.resumed) {
-      if (!_homePushed && _splashEpoch == 0) _armBootWatchdog();
-    } else {
-      _bootWatchdog?.cancel();
-    }
+    _bootWatchdog?.cancel();
     // Уход в фон (погас экран / приложение свёрнуто): запоминаем, что при
     // возврате нужен PIN. Это закрывает обход блокировки «включил телефон —
     // приложение уже открыто без PIN». Исключения: системный диалог/настройки
@@ -2191,6 +2187,7 @@ class AgyshaAppState extends State<AgyshaApp>
       return;
     }
     if (state == AppLifecycleState.resumed) {
+      if (!_homePushed && _splashEpoch == 0) _armBootWatchdog();
       // Приложение снова на переднем плане.
       // Баннер об обновлении, который в прошлый раз не встал (не было
       // разрешения, канал был заблокирован), повторяем сразу — без сети и
