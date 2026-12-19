@@ -377,21 +377,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                           ? const SizedBox.shrink(
                               key: ValueKey('alarms_loading'),
                             )
-                          : AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 320),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              // Только альфа: масштаб 0.98 → 1 двигал и
-                              // перерисовывал весь экран на каждом кадре —
-                              // пустое состояние читалось как «растягивается».
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                    opacity: animation,
-                                    child: child,
-                                  ),
-                              // Таймеры живут в том же прокручиваемом
-                              // списке (в его header), поэтому пустое
-                              // состояние будильников не должно их прятать.
+                          : SectionEmptySwitcher(
                               child: hasAlarms || _timersVisible
                                   ? KeyedSubtree(
                                       key: const ValueKey('alarms_list'),
@@ -688,33 +674,17 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                   : const SizedBox(width: double.infinity);
             },
           ),
-          // While timers remain, the surrounding list does not switch
-          // branches. Animate the empty card in this persistent header.
-          IgnorePointer(
-            ignoring: alarms.isNotEmpty,
-            child: ExcludeSemantics(
-              excluding: alarms.isNotEmpty,
-              child: AnimatedSwitcher(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 320),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, animation) => SizeTransition(
-                  sizeFactor: animation,
-                  alignment: Alignment.topCenter,
-                  child: FadeTransition(opacity: animation, child: child),
-                ),
-                child: alarms.isEmpty
-                    ? KeyedSubtree(
-                        key: const ValueKey('alarm_inline_empty_card'),
-                        child: _buildAlarmEmptyCard(context, theme),
-                      )
-                    : const SizedBox.shrink(
-                        key: ValueKey('alarm_inline_has_items'),
-                      ),
-              ),
-            ),
+          // Timers keep this header alive independently of alarms.
+          SectionEmptySwitcher(
+            revealExtent: true,
+            child: alarms.isEmpty
+                ? KeyedSubtree(
+                    key: const ValueKey('alarm_inline_empty_card'),
+                    child: _buildAlarmEmptyCard(context, theme),
+                  )
+                : const SizedBox.shrink(
+                    key: ValueKey('alarm_inline_has_items'),
+                  ),
           ),
         ],
       ),

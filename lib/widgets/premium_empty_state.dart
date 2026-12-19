@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'press_scale.dart';
 import 'section_pill.dart' show kSectionTopInset, sectionBottomInset;
 
@@ -210,6 +211,153 @@ class PremiumEmptyState extends StatelessWidget {
       children: [header, paddedCard],
     );
   }
+}
+
+const sectionEmptyMotionCurve = Curves.easeInOutSine;
+
+Duration sectionEmptyMotionDuration(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : const Duration(milliseconds: 480);
+
+/// Cross-fade keyed section content and its empty card on one timeline.
+/// A quick reversal reuses the same two viewport elements and does not
+/// reset either opacity. Only the current stage can receive input.
+class SectionEmptySwitcher extends StatefulWidget {
+  const SectionEmptySwitcher({
+    super.key,
+    required this.child,
+    this.revealExtent = false,
+  });
+
+  final Widget child;
+  final bool revealExtent;
+
+  @override
+  State<SectionEmptySwitcher> createState() => _SectionEmptySwitcherState();
+}
+
+class _SectionEmptySwitcherState extends State<SectionEmptySwitcher>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _mix = AnimationController(
+    vsync: this,
+    value: 1,
+  )..addStatusListener(_finish);
+  late final Animation<double> _forward = _mix.drive(
+    CurveTween(curve: sectionEmptyMotionCurve),
+  );
+  late final Animation<double> _backward = ReverseAnimation(_forward);
+  late _SectionEmptyStage _current = _SectionEmptyStage(widget.child);
+  _SectionEmptyStage? _outgoing;
+  bool _currentForward = true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final duration = sectionEmptyMotionDuration(context);
+    _mix.duration = duration;
+    if (duration == Duration.zero && _outgoing != null) _snap();
+  }
+
+  @override
+  void didUpdateWidget(covariant SectionEmptySwitcher oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (Widget.canUpdate(_current.child, widget.child)) {
+      _current.child = widget.child;
+      return;
+    }
+    final outgoing = _outgoing;
+    if (outgoing != null && Widget.canUpdate(outgoing.child, widget.child)) {
+      outgoing.child = widget.child;
+      _outgoing = _current;
+      _current = outgoing;
+      _currentForward = !_currentForward;
+      if (_mix.duration == Duration.zero) {
+        _snap();
+      } else if (_currentForward) {
+        _mix.forward();
+      } else {
+        _mix.reverse();
+      }
+      return;
+    }
+    _outgoing = _current;
+    _current = _SectionEmptyStage(widget.child);
+    _currentForward = true;
+    if (_mix.duration == Duration.zero) {
+      _snap();
+    } else {
+      _mix.forward(from: 0);
+    }
+  }
+
+  void _snap() {
+    _outgoing = null;
+    _currentForward = true;
+    _mix.value = 1;
+  }
+
+  void _finish(AnimationStatus status) {
+    if (_outgoing == null) return;
+    if ((_currentForward && status == AnimationStatus.completed) ||
+        (!_currentForward && status == AnimationStatus.dismissed)) {
+      setState(() => _outgoing = null);
+    }
+  }
+
+  @override
+  void dispose() {
+    _mix.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final outgoing = _outgoing;
+    return Stack(
+      alignment: Alignment.topCenter,
+      children: [
+        if (outgoing != null)
+          _stage(
+            outgoing,
+            _currentForward ? _backward : _forward,
+            active: false,
+          ),
+        _stage(_current, _currentForward ? _forward : _backward, active: true),
+      ],
+    );
+  }
+
+  Widget _stage(
+    _SectionEmptyStage stage,
+    Animation<double> opacity, {
+    required bool active,
+  }) {
+    final fade = FadeTransition(
+      opacity: opacity,
+      child: RepaintBoundary(child: stage.child),
+    );
+    return IgnorePointer(
+      key: ObjectKey(stage),
+      ignoring: !active,
+      child: ExcludeSemantics(
+        excluding: !active,
+        child: widget.revealExtent
+            ? SizeTransition(
+                sizeFactor: opacity,
+                alignment: Alignment.topCenter,
+                child: fade,
+              )
+            : fade,
+      ),
+    );
+  }
+}
+
+class _SectionEmptyStage {
+  _SectionEmptyStage(this.child);
+
+  Widget child;
 }
 
 /// Единая обёртка пустого состояния раздела — привычки, задачи, будильники

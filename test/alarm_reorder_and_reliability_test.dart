@@ -292,26 +292,26 @@ void main() {
     await service.remove('a1');
     await service.remove('a2');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 240));
     expect(tester.element(list), same(listElement));
     expect(
       tester.widget<SizeTransition>(resize).sizeFactor.value,
-      inExclusiveRange(0, 1),
+      closeTo(.5, .04),
     );
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 260));
     expect(tester.widget<SizeTransition>(resize).sizeFactor.value, 1);
 
     await service.add(
       Alarm(id: 'back', time: const TimeOfDay(hour: 9, minute: 0)),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 240));
     expect(tester.element(list), same(listElement));
     expect(
       tester.widget<SizeTransition>(resize).sizeFactor.value,
-      inExclusiveRange(0, 1),
+      closeTo(.5, .04),
     );
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 260));
     expect(emptyCard, findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

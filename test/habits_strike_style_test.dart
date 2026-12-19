@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +68,52 @@ void main() {
     } catch (_) {}
   });
 
+  testWidgets('empty habits card fades at the same pace both ways', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: const MaterialApp(home: HabitsScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    final empty = find.byKey(const ValueKey('habits_empty'));
+    double opacity() => tester
+        .widget<FadeTransition>(
+          find.ancestor(of: empty, matching: find.byType(FadeTransition)).first,
+        )
+        .opacity
+        .value;
+    expect(empty, findsNothing);
+
+    final service = HabitService();
+    unawaited(service.remove('strike1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(opacity(), closeTo(.5, .04));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(opacity(), 1);
+
+    unawaited(
+      service.add(
+        Habit(
+          id: 'back',
+          name: 'Пить воду утром',
+          iconCodePoint: 57690,
+          activeDays: const [1, 2, 3, 4, 5, 6, 7],
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(opacity(), closeTo(.5, .04));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(empty, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('на экране привычек линия берёт цвет и прозрачность из темы', (
     WidgetTester tester,
   ) async {
@@ -133,7 +180,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 320));
     expect(alpha(), inExclusiveRange(StrikeStyle.textAlpha, initial));
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 900));
     expect(alpha(), closeTo(StrikeStyle.textAlpha, .01));
   });
 

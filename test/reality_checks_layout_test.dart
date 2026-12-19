@@ -142,21 +142,19 @@ void main() {
     expect(empty, findsNothing);
     await testService.remove('layout-long');
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 175));
-    expect(opacity(), inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(opacity(), closeTo(.5, .04));
     stable();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 260));
     expect(opacity(), 1);
     stable();
 
-    await testService.add(
-      RealityCheck(id: 'layout-new', question: question),
-    );
+    await testService.add(RealityCheck(id: 'layout-new', question: question));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 175));
-    expect(opacity(), inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(opacity(), closeTo(.5, .04));
     stable();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 260));
     expect(empty, findsNothing);
     expect(find.byKey(const ValueKey('layout-new')), findsOneWidget);
     stable();
