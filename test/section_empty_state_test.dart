@@ -45,4 +45,71 @@ void main() {
     );
     expect(rect.center.dx, closeTo(width / 2, 1.0));
   });
+
+  testWidgets('reduced motion swaps empty content without an outgoing ghost', (
+    tester,
+  ) async {
+    Future<void> pumpStage(bool empty) => tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: SectionEmptySwitcher(
+              child: empty
+                  ? const Text('Нет событий', key: ValueKey('empty'))
+                  : const Text('Список', key: ValueKey('list')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await pumpStage(true);
+    expect(find.byKey(const ValueKey('empty')), findsOneWidget);
+
+    await pumpStage(false);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('empty')), findsNothing);
+    expect(find.byKey(const ValueKey('list')), findsOneWidget);
+  });
+
+  testWidgets('a fast reversal retains the two stages and their opacity', (
+    tester,
+  ) async {
+    Future<void> pumpStage(bool empty) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SectionEmptySwitcher(
+            child: empty
+                ? const Text('Нет событий', key: ValueKey('empty'))
+                : const Text('Список', key: ValueKey('list')),
+          ),
+        ),
+      ),
+    );
+    final empty = find.byKey(const ValueKey('empty'));
+    final list = find.byKey(const ValueKey('list'));
+    double alpha(Finder slot) => tester
+        .widget<FadeTransition>(
+          find.ancestor(of: slot, matching: find.byType(FadeTransition)).first,
+        )
+        .opacity
+        .value;
+    await pumpStage(true);
+    final original = tester.element(empty);
+    await pumpStage(false);
+    await tester.pump(const Duration(milliseconds: 120));
+    final before = alpha(empty);
+    expect(before, inExclusiveRange(.5, 1));
+    expect(list, findsOneWidget);
+
+    await pumpStage(true);
+    expect(tester.element(empty), same(original));
+    expect(empty, findsOneWidget);
+    expect(list, findsOneWidget);
+    expect(alpha(empty), closeTo(before, .01));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(empty, findsOneWidget);
+    expect(list, findsNothing);
+    expect(alpha(empty), 1);
+  });
 }

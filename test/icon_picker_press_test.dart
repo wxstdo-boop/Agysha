@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:agysha/utils/design_tokens.dart';
+import 'package:agysha/utils/icon_map.dart';
 import 'package:agysha/widgets/icon_picker_sheet.dart';
 
 // Match Agysha's app-wide physics. A default Android MaterialApp would
@@ -38,7 +39,7 @@ void main() {
     // Считаем только каналы ВНУТРИ сетки: у страницы маршрута свой
     // ScaleTransition (переход Material), к плиткам он не относится.
     final tilePresses = find.descendant(
-      of: find.byType(GridView),
+      of: find.byKey(const ValueKey('icon_picker_rows')),
       matching: find.byType(ScaleTransition),
     );
 
@@ -46,7 +47,10 @@ void main() {
     expect(tilePresses, findsNothing);
 
     final tile = find
-        .descendant(of: find.byType(GridView), matching: find.byType(Icon))
+        .descendant(
+          of: find.byKey(const ValueKey('icon_picker_rows')),
+          matching: find.byType(Icon),
+        )
         .first;
     final gesture = await tester.startGesture(tester.getCenter(tile));
     // Press feedback is visible before a tap recognizer's 100 ms deadline.
@@ -81,14 +85,22 @@ void main() {
     );
     await tester.tap(find.text('Open picker'));
     await tester.pumpAndSettle();
-    final grid = find.byType(GridView);
+    final grid = find.byKey(const ValueKey('icon_picker_rows'));
     final picker = find.byType(IconPickerSheet);
     final grip = find.byKey(const ValueKey('icon_picker_red_grip'));
     final gripRect = tester.getRect(grip);
-    final title = find.descendant(of: picker, matching: find.byType(Text)).first;
-    final decoration = tester.widget<DecoratedBox>(
-      find.ancestor(of: grip, matching: find.byType(DecoratedBox)).first,
-    ).decoration as BoxDecoration;
+    final title = find
+        .descendant(of: picker, matching: find.byType(Text))
+        .first;
+    final decoration =
+        tester
+                .widget<DecoratedBox>(
+                  find
+                      .ancestor(of: grip, matching: find.byType(DecoratedBox))
+                      .first,
+                )
+                .decoration
+            as BoxDecoration;
     expect(decoration.color, BrandColors.blood.withValues(alpha: .45));
     expect(gripRect.size, const Size(40, 4));
     expect(gripRect.top - tester.getTopLeft(picker).dy, 16);
@@ -122,7 +134,7 @@ void main() {
     final position = tester
         .state<ScrollableState>(
           find.descendant(
-            of: find.byType(GridView),
+            of: find.byKey(const ValueKey('icon_picker_rows')),
             matching: find.byType(Scrollable),
           ),
         )
@@ -158,6 +170,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the catalogue caches rows rather than eight layers per row', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 420,
+            child: IconPickerSheet(selectedCodePoint: 0),
+          ),
+        ),
+      ),
+    );
+    final list = find.byKey(const ValueKey('icon_picker_rows'));
+    final rows = find.byWidgetPredicate((widget) {
+      final key = widget.key;
+      return key is ValueKey<String> &&
+          key.value.startsWith('icon_picker_row_');
+    });
+    expect(tester.widget<ListView>(list).itemExtent, greaterThan(6));
+    final firstRow = find.byKey(const ValueKey('icon_picker_row_0'));
+    final tiles = find.descendant(of: firstRow, matching: find.byType(Icon));
+    expect(tiles, findsNWidgets(8));
+
+    final boundaries = find.descendant(
+      of: list,
+      matching: find.byType(RepaintBoundary),
+    );
+    expect(rows.evaluate().length, inInclusiveRange(8, 24));
+    expect(boundaries.evaluate().length, lessThan(rows.evaluate().length + 4));
+
+    final rowElement = tester.element(firstRow);
+    await tester.drag(list, const Offset(0, -28));
+    await tester.pump();
+    expect(tester.element(firstRow), same(rowElement));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the last catalogue icon remains visible and selectable', (
+    tester,
+  ) async {
+    int? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                selected = await IconPickerSheet.show(context, 0);
+              },
+              child: const Text('Open picker'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open picker'));
+    await tester.pumpAndSettle();
+    final list = find.byKey(const ValueKey('icon_picker_rows'));
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)),
+    );
+    scroll.position.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    final icon = HabitTaskIconList.picker.last;
+    final target = find.descendant(of: list, matching: find.byIcon(icon));
+    expect(target, findsOneWidget);
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(selected, icon.codePoint);
+    expect(list, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('successive fast flicks coast without skipping the icon grid', (
     tester,
   ) async {
@@ -174,7 +261,7 @@ void main() {
       ),
     );
 
-    final grid = find.byType(GridView);
+    final grid = find.byKey(const ValueKey('icon_picker_rows'));
     final position = tester
         .state<ScrollableState>(
           find.descendant(of: grid, matching: find.byType(Scrollable)),

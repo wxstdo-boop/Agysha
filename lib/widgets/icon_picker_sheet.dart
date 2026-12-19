@@ -172,6 +172,17 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     );
   }
 
+  Widget _buildTile(IconData icon, int index) => _IconTile(
+    icon: icon,
+    selected: icon.codePoint == widget.selectedCodePoint,
+    index: index,
+    pressedIndex: _pressIndex,
+    press: _pressScale,
+    onPressStart: () => _startPress(index),
+    onPressEnd: () => _endPress(index),
+    onTap: () => Navigator.pop(context, icon.codePoint),
+  );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -195,41 +206,59 @@ class _IconPickerSheetState extends State<IconPickerSheet>
               // Keep stock clamping end to end, including slow drag resumes.
               behavior: ScrollConfiguration.of(context).copyWith(
                 physics: const ClampingScrollPhysics(),
+                // A stretched Android edge snaps back on release and adds
+                // a full-viewport transform. The picker needs neither.
+                overscroll: false,
+                scrollbars: false,
               ),
-              child: GridView.builder(
-                // НЕ shrinkWrap: он заставлял сетку строить ВСЕ 488 плиток при
-                // открытии шторки, чтобы измерить себя. Отсюда «лаги при
-                // листании»: каждая прокрутка пересобирала/перекладывала
-                // сотни плиток. Высота задана шторкой (см. show), поэтому
-                // builder остаётся ленивым — живут только видимые плитки.
-                shrinkWrap: false,
-                primary: false,
-                padding: EdgeInsets.zero,
-                physics: const _IconGridPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                // Prebuild two more rows ahead without retaining the whole
-                // catalog. A fast flick need not build those at frame edges.
-                scrollCacheExtent: const ScrollCacheExtent.pixels(320),
-                addAutomaticKeepAlives: false,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 8,
-                  mainAxisSpacing: 6,
-                  crossAxisSpacing: 6,
-                  childAspectRatio: 1.05,
-                ),
-                itemCount: icons.length,
-                itemBuilder: (context, i) {
-                  final icon = icons[i];
-                  return _IconTile(
-                    icon: icon,
-                    selected: icon.codePoint == widget.selectedCodePoint,
-                    index: i,
-                    pressedIndex: _pressIndex,
-                    press: _pressScale,
-                    onPressStart: () => _startPress(i),
-                    onPressEnd: () => _endPress(i),
-                    onTap: () => Navigator.pop(context, icon.codePoint),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const columns = 8;
+                  const gap = 6.0;
+                  final tileWidth =
+                      ((constraints.maxWidth - gap * (columns - 1)) / columns)
+                          .clamp(0.0, double.infinity);
+                  final tileHeight = tileWidth / 1.05;
+                  final rows = (icons.length + columns - 1) ~/ columns;
+                  // A uniform row extent enables fixed-extent sliver layout.
+                  // ListView retains ONE repaint boundary per row, compared
+                  // to eight competing raster/cache layers in GridView.
+                  return ListView.builder(
+                    key: const ValueKey('icon_picker_rows'),
+                    itemExtent: tileHeight + gap,
+                    primary: false,
+                    padding: EdgeInsets.zero,
+                    physics: const _IconGridPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    scrollCacheExtent: ScrollCacheExtent.pixels(
+                      3 * (tileHeight + gap),
+                    ),
+                    addAutomaticKeepAlives: false,
+                    itemCount: rows,
+                    itemBuilder: (context, row) {
+                      final first = row * columns;
+                      final count = (icons.length - first).clamp(0, columns);
+                      return Padding(
+                        key: ValueKey('icon_picker_row_$row'),
+                        padding: const EdgeInsets.only(bottom: gap),
+                        child: Row(
+                          children: [
+                            for (var col = 0; col < count; col++) ...[
+                              if (col > 0) const SizedBox(width: gap),
+                              SizedBox(
+                                width: tileWidth,
+                                height: tileHeight,
+                                child: _buildTile(
+                                  icons[first + col],
+                                  first + col,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -356,7 +385,9 @@ class _IconTileState extends State<_IconTile> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: _pressed ? ScaleTransition(scale: widget.press, child: box) : box,
+        child: _pressed
+            ? ScaleTransition(scale: widget.press, child: box)
+            : box,
       ),
     );
   }

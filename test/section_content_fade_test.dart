@@ -68,10 +68,6 @@ void main() {
 
     final empty = find.byKey(const ValueKey('tasks_empty'));
     expect(empty, findsOneWidget);
-    final switcher = tester.widget<AnimatedSwitcher>(
-      find.ancestor(of: empty, matching: find.byType(AnimatedSwitcher)).first,
-    );
-    expect(switcher.duration, const Duration(milliseconds: 320));
 
     // Мутация сервиса уведомляет слушателей СИНХРОННО, до записи файла:
     // этого достаточно, чтобы поймать кадр перехода. Ждать запись внутри
@@ -85,7 +81,7 @@ void main() {
     expect(find.byKey(const ValueKey('tasks_list')), findsOneWidget);
     expect(empty, findsOneWidget);
 
-    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump(const Duration(milliseconds: 240));
     final listFade = tester
         .widgetList<FadeTransition>(
           find.ancestor(
@@ -99,12 +95,32 @@ void main() {
           find.ancestor(of: empty, matching: find.byType(FadeTransition)),
         )
         .first;
-    expect(listFade.opacity.value, greaterThan(0));
-    expect(emptyFade.opacity.value, greaterThan(0));
+    expect(listFade.opacity.value, closeTo(.5, .04));
+    expect(emptyFade.opacity.value, closeTo(.5, .04));
+    expect(
+      tester
+          .widgetList<IgnorePointer>(
+            find.ancestor(of: empty, matching: find.byType(IgnorePointer)),
+          )
+          .any((stage) => stage.ignoring),
+      isTrue,
+      reason: 'fading CTA must not handle taps after the item was added',
+    );
 
-    await tester.pump(const Duration(milliseconds: 240));
+    await tester.pump(const Duration(milliseconds: 260));
     expect(find.byKey(const ValueKey('tasks_list')), findsOneWidget);
     expect(empty, findsNothing);
+
+    unawaited(TaskService().remove('fade-task'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    final returnFade = tester.widget<FadeTransition>(
+      find.ancestor(of: empty, matching: find.byType(FadeTransition)).first,
+    );
+    expect(returnFade.opacity.value, closeTo(.5, .04));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(empty, findsOneWidget);
+    expect(find.byKey(const ValueKey('tasks_list')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

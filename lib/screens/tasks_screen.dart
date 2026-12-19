@@ -611,12 +611,7 @@ class _TasksScreenState extends State<TasksScreen>
                   // проявляется, а не прыгает кадром.
                   child: !_loaded
                       ? const SizedBox.shrink(key: ValueKey('tasks_loading'))
-                      : AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 320),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(opacity: animation, child: child),
+                      : SectionEmptySwitcher(
                           child: KeyedSubtree(
                             key: ValueKey(
                               tasks.isEmpty ? 'tasks_empty' : 'tasks_list',
