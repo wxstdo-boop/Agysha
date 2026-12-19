@@ -141,7 +141,7 @@ void main() {
   );
 
   testWidgets(
-    'карточка звука занимает ячейку карусели целиком (не сжимается слева)',
+    'узкая карточка звука заполняет свою ячейку и остаётся по центру',
     (WidgetTester tester) async {
       // Высокий экран: карточка звука живёт внизу формы, а ListView строит
       // детей лениво — на обычной высоте её просто нет в дереве.
@@ -176,10 +176,24 @@ void main() {
       // Align в ItemReveal прижимал его к левому краю ячейки — владелец
       // видел «скукоженные квадратики слева, не по центру».
       final first = tester.getRect(cells.first);
+      final pages = find.descendant(
+        of: picker,
+        matching: find.byType(PageView),
+      );
+      final viewportFraction = tester
+          .widget<PageView>(pages)
+          .controller!
+          .viewportFraction;
+      final cellWidth = tester.getSize(pages).width * viewportFraction;
       expect(
         first.width,
-        greaterThan(pickerRect.width * 0.8),
-        reason: 'карточка звука должна занимать почти всю ячейку',
+        lessThan(pickerRect.width * 0.7),
+        reason: 'на широкой панели должны быть видны соседние звуки',
+      );
+      expect(
+        cellWidth - first.width,
+        inInclusiveRange(12.0, 24.0),
+        reason: 'карточка заполняет свою ячейку с зазором по бокам',
       );
       expect(
         (first.center.dx - pickerRect.center.dx).abs(),
