@@ -144,29 +144,14 @@ class _RealityCheckToggleCard extends StatelessWidget {
         );
 
         if (compact) {
-          final accent = on
-              ? theme.colorScheme.primary
-              : theme.colorScheme.outline.withValues(alpha: 0.75);
           final tile = AnimatedContainer(
-            duration: const Duration(milliseconds: 320),
+            duration: const Duration(milliseconds: 420),
             curve: Curves.easeOutCubic,
             decoration: BoxDecoration(
               color: bgColor,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: accent.withValues(alpha: on ? 0.95 : 0.55),
-                width: 1.4,
-              ),
-              boxShadow: [
-                if (on)
-                  BoxShadow(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.18),
-                    blurRadius: 12,
-                    spreadRadius: -6,
-                    offset: const Offset(0, 4),
-                  ),
-              ],
+              borderRadius: BorderRadius.circular(22.4),
             ),
+            clipBehavior: Clip.antiAlias,
             padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
             child: PressScale(
               pressedScale: 0.955,
@@ -182,14 +167,19 @@ class _RealityCheckToggleCard extends StatelessWidget {
                     Row(
                       children: [
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 320),
+                          duration: const Duration(milliseconds: 420),
+                          curve: Curves.easeOutCubic,
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
                             color: badgeBg,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: accent.withValues(alpha: 0.45),
+                              color:
+                                  (on
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.outlineVariant)
+                                      .withValues(alpha: on ? 0.55 : 0.35),
                               width: 1.1,
                             ),
                           ),
@@ -213,7 +203,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 9),
                     AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 320),
+                      duration: const Duration(milliseconds: 420),
                       curve: Curves.easeOutCubic,
                       style: theme.textTheme.bodyMedium!.copyWith(
                         fontWeight: FontWeight.w700,
@@ -231,7 +221,40 @@ class _RealityCheckToggleCard extends StatelessWidget {
               ),
             ),
           );
-          return _settingsCardMotion(tile);
+          // То же сплошное кольцо, что и у полной карточки: у выключенной
+          // плотная нейтральная рамка, у включённой — акцентная; цвет
+          // перетекает синхронно с фоном, поэтому обводка не пропадает.
+          final card = TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: on ? 1 : 0),
+            duration: const Duration(milliseconds: 420),
+            curve: Curves.easeOutCubic,
+            builder: (context, t, child) {
+              final cs = theme.colorScheme;
+              final accent = Color.lerp(
+                cs.outline.withValues(alpha: 0.85),
+                cs.primary,
+                t,
+              )!;
+              return Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: accent, width: 1.5),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: accent.withValues(alpha: 0.08 + 0.16 * t),
+                      blurRadius: 14,
+                      spreadRadius: -6,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.all(1.4),
+                child: child,
+              );
+            },
+            child: tile,
+          );
+          return _settingsCardMotion(card);
         }
 
         // Кольцо-обводка как у карточки нормы в питании. Оно есть ВСЕГДА:

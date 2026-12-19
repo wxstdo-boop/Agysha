@@ -181,13 +181,22 @@ void main() {
     expect(tester.getCenter(token), start);
     await gesture.up();
     expect(taps, 1);
+    // Flutter establishes the ticker epoch on its first transient frame.
+    // Pump that frame before advancing fake time.
+    await tester.pump();
     await tester.pump(const Duration(seconds: 3));
-    setDecorFrozen(true);
     final frozen = tester.getCenter(token);
+    expect((frozen - start).distance, greaterThan(2));
+
+    setDecorFrozen(true);
     await tester.pump(const Duration(seconds: 10));
     expect(tester.getCenter(token), frozen);
+    expect(tester.binding.transientCallbackCount, 0);
+
     setDecorFrozen(false);
-    await tester.pump();
+    await tester.pump(); // Runs the post-frame playback reconciliation.
+    await tester.pump(); // First transient frame: resumed ticker time is 0.
+    expect((tester.getCenter(token) - frozen).distance, lessThan(.001));
     await tester.pump(const Duration(seconds: 3));
     expect((tester.getCenter(token) - frozen).distance, greaterThan(2));
   });

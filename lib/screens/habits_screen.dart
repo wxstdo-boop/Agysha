@@ -844,18 +844,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                           // кросс-фейдом: удалил последнюю привычку — карточка-
                           // совет проявляется, а не прыгает кадром (в будильниках
                           // и задачах это уже было, привычки выбивались).
-                          : AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 320),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              // Только альфа: масштаб 0.98 → 1 двигал и
-                              // перерисовывал весь экран на каждом кадре —
-                              // пустое состояние читалось как «растягивается».
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
-                                    opacity: animation,
-                                    child: child,
-                                  ),
+                          : SectionEmptySwitcher(
                               child: habits.isNotEmpty
                                   ? SizedBox.expand(
                                       key: const ValueKey('list'),
@@ -869,6 +858,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                   // pull-to-refresh на пустом экране, и чтобы
                                   // карточка не обрезалась на низком экране.
                                   : SectionEmptyState(
+                                      key: const ValueKey('habits_empty'),
                                       child: _buildEmpty(context, theme),
                                     ),
                             ),

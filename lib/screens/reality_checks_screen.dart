@@ -333,12 +333,14 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                       child: _buildSettingsCard(context, theme),
                     ),
                     TweenAnimationBuilder<double>(
-                      duration: _rcDuration(context, 420),
-                      curve: Curves.easeInOutSine,
+                      duration: sectionEmptyMotionDuration(context),
+                      curve: sectionEmptyMotionCurve,
                       tween: Tween<double>(end: hasChecks ? 0 : 1),
                       child: Padding(
                         padding: const EdgeInsets.only(top: 12, bottom: 8),
-                        child: _buildEmptyState(context),
+                        child: RepaintBoundary(
+                          child: _buildEmptyState(context),
+                        ),
                       ),
                       builder: (context, emptyProgress, empty) {
                         return SliverMainAxisGroup(
