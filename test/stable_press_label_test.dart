@@ -61,7 +61,7 @@ void main() {
       matching: find.byKey(const ValueKey('press_scale_transform')),
     );
     final surface = tester.renderObject<RenderBox>(surfaces.first);
-    final labels = [label, if (otherLabel != null) otherLabel];
+    final labels = [label, ?otherLabel];
     final boxes = labels.map(tester.renderObject<RenderBox>).toList();
     final sizes = boxes.map((box) => box.size).toList();
     (Offset, Offset) basis(RenderBox box) {
