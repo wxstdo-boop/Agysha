@@ -133,6 +133,28 @@ class _TrackRowState extends State<_TrackRow>
                   : const Duration(milliseconds: 420),
               switchInCurve: Curves.easeInOutSine,
               switchOutCurve: Curves.easeInOutSine,
+              transitionBuilder: (child, animation) => AnimatedBuilder(
+                animation: animation,
+                child: child,
+                builder: (context, child) {
+                  final leaving = animation.status == AnimationStatus.reverse;
+                  final visibleFraction = leaving
+                      ? 1.0
+                      : Curves.easeOutCubic.transform(animation.value);
+                  return Opacity(
+                    opacity: leaving
+                        ? animation.value
+                        : math.sqrt(animation.value),
+                    child: ClipRect(
+                      clipper: _TrackTitleRevealClipper(
+                        visibleFraction,
+                        Directionality.of(context),
+                      ),
+                      child: child,
+                    ),
+                  );
+                },
+              ),
               // Keep both titles on the same baseline and anchored to the
               // leading edge. No slide or width change on a long rename.
               layoutBuilder: (current, previous) => Stack(
@@ -236,7 +258,7 @@ class _MusicQueueModeButton extends StatelessWidget {
             QueueMode.shuffle => Icons.shuffle_rounded,
           },
           key: ValueKey(mode),
-          size: 18,
+          size: 21,
           color: mode == QueueMode.repeat ? cs.onSurfaceVariant : cs.primary,
         ),
       ),
@@ -260,12 +282,12 @@ class _TrackAction extends StatelessWidget {
   Widget build(BuildContext context) => PressScale(
     pressedScale: 0.86,
     child: SizedBox(
-      width: 44,
+      width: 36,
       height: 48,
       child: IconButton(
         onPressed: onTap,
         tooltip: tooltip,
-        iconSize: 18,
+        iconSize: 21,
         style: IconButton.styleFrom(
           shape: const CircleBorder(),
           padding: EdgeInsets.zero,
@@ -277,4 +299,23 @@ class _TrackAction extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Reveal the new name in reading order without translating or scaling glyphs.
+class _TrackTitleRevealClipper extends CustomClipper<Rect> {
+  const _TrackTitleRevealClipper(this.fraction, this.direction);
+
+  final double fraction;
+  final TextDirection direction;
+
+  @override
+  Rect getClip(Size size) {
+    final width = size.width * fraction;
+    final left = direction == TextDirection.ltr ? 0.0 : size.width - width;
+    return Rect.fromLTWH(left, 0, width, size.height);
+  }
+
+  @override
+  bool shouldReclip(_TrackTitleRevealClipper oldClipper) =>
+      oldClipper.fraction != fraction || oldClipper.direction != direction;
 }

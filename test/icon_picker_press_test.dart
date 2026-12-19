@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:agysha/utils/design_tokens.dart';
 import 'package:agysha/widgets/icon_picker_sheet.dart';
 
 /// Сетка выбора значка листается без «тормозов»: у плиток больше нет своих
@@ -38,10 +39,9 @@ void main() {
         .descendant(of: find.byType(GridView), matching: find.byType(Icon))
         .first;
     final gesture = await tester.startGesture(tester.getCenter(tile));
-    // Плитка живёт в прокручиваемой сетке, поэтому тап-распознаватель ждёт
-    // арену жестов ~100 мс: это его дедлайн, а не задержка приложения.
-    await tester.pump(const Duration(milliseconds: 150));
-    await tester.pump(const Duration(milliseconds: 60));
+    // Press feedback is visible before a tap recognizer's 100 ms deadline.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 35));
 
     expect(tilePresses, findsOneWidget, reason: 'сжимается ровно одна плитка');
     final scale = tester.widget<ScaleTransition>(tilePresses).scale.value;
@@ -54,7 +54,7 @@ void main() {
     expect(tilePresses, findsNothing);
   });
 
-  testWidgets('a downward grid flick does not drag the picker route', (
+  testWidgets('compact red grip dismisses without stealing grid swipes', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -72,11 +72,25 @@ void main() {
     await tester.tap(find.text('Open picker'));
     await tester.pumpAndSettle();
     final grid = find.byType(GridView);
+    final picker = find.byType(IconPickerSheet);
+    final grip = find.byKey(const ValueKey('icon_picker_red_grip'));
+    final gripRect = tester.getRect(grip);
+    final title = find.descendant(of: picker, matching: find.byType(Text)).first;
+    final decoration = tester.widget<DecoratedBox>(
+      find.ancestor(of: grip, matching: find.byType(DecoratedBox)).first,
+    ).decoration as BoxDecoration;
+    expect(decoration.color, BrandColors.blood.withValues(alpha: .45));
+    expect(gripRect.size, const Size(40, 4));
+    expect(gripRect.top - tester.getTopLeft(picker).dy, 16);
+    expect(tester.getTopLeft(title).dy - gripRect.bottom, 16);
     await tester.fling(grid, const Offset(0, -180), 1700);
     await tester.pumpAndSettle();
     await tester.fling(grid, const Offset(0, 170), 1700);
     await tester.pumpAndSettle();
     expect(grid, findsOneWidget);
+    await tester.fling(grip, const Offset(0, 100), 1200);
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
     expect(tester.takeException(), isNull);
   });
 

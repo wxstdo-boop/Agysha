@@ -164,8 +164,8 @@ void main() {
     final removePosition = tester.getCenter(remove);
     expect(repeatPosition.dy, closeTo(renamePosition.dy, .01));
     expect(renamePosition.dy, closeTo(removePosition.dy, .01));
-    expect(renamePosition.dx - repeatPosition.dx, closeTo(44, .1));
-    expect(removePosition.dx - renamePosition.dx, closeTo(44, .1));
+    expect(renamePosition.dx - repeatPosition.dx, closeTo(36, .1));
+    expect(removePosition.dx - renamePosition.dx, closeTo(36, .1));
     await tester.ensureVisible(repeat);
     await tester.tap(repeat);
     await tester.pump(const Duration(milliseconds: 320));
@@ -197,6 +197,14 @@ void main() {
     expect(oldTitle, findsOneWidget);
     expect(newTitle, findsOneWidget);
     expect(tester.getTopLeft(newTitle), tester.getTopLeft(oldTitle));
+    final reveal = find
+        .ancestor(of: newTitle, matching: find.byType(ClipRect))
+        .first;
+    final revealSize = tester.getSize(reveal);
+    final revealRect =
+        tester.widget<ClipRect>(reveal).clipper!.getClip(revealSize);
+    expect(revealRect.width, greaterThan(0));
+    expect(revealRect.width, lessThan(revealSize.width));
 
     await tester.pump(const Duration(milliseconds: 450));
     expect(oldTitle, findsNothing);

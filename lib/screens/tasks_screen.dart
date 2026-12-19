@@ -1,3 +1,5 @@
+import '../utils/motion_prefs.dart';
+
 import 'package:flutter/gestures.dart'
     show
         DelayedMultiDragGestureRecognizer,
@@ -316,6 +318,10 @@ class _TasksScreenState extends State<TasksScreen>
     _fabVisible.dispose();
     _reveal.dispose();
     _splitReveal.dispose();
+    for (final fade in _completionFades.values) {
+      fade.dispose();
+    }
+    _completionFades.clear();
     _cardDrop.dispose();
     _cardReturn.dispose();
     _cardExit.dispose();
@@ -384,6 +390,31 @@ class _TasksScreenState extends State<TasksScreen>
   /// Повторный toggle в течение 500 мс игнорируется.
   DateTime? _lastTaskTap;
 
+  // The active and archived shelves use different widget trees. A
+  // row-owned ticker would reset its text by jumping to its endpoint on
+  // arrival. Keep this brief transition keyed by task, not by shelf.
+  final Map<String, AnimationController> _completionFades = {};
+
+  void _startCompletionFade(String id, {required bool wasDone}) {
+    if (MotionPrefs.shouldReduceMotion ||
+        (MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
+      return;
+    }
+    final fade = _completionFades.putIfAbsent(
+      id,
+      () => AnimationController(
+        vsync: this,
+        duration: AnimatedStrikeText.completionDuration,
+        value: wasDone ? 1 : 0,
+      ),
+    );
+    fade.animateTo(wasDone ? 0 : 1).whenComplete(() {
+      if (!mounted || !identical(_completionFades[id], fade)) return;
+      setState(() => _completionFades.remove(id));
+      fade.dispose();
+    });
+  }
+
   Future<void> _toggleTask(Task task) async {
     final now = DateTime.now();
     if (_lastTaskTap != null &&
@@ -392,6 +423,7 @@ class _TasksScreenState extends State<TasksScreen>
     }
     _lastTaskTap = now;
     final wasDone = task.done;
+    if (_filter.isEmpty) _startCompletionFade(task.id, wasDone: wasDone);
     // Приятный тактильный отклик: лёгкий «клик» при отметке задачи.
     Haptics.select();
     // Парный мягкий звук — если человек включил звуки в настройках.
@@ -1311,6 +1343,7 @@ class _TasksScreenState extends State<TasksScreen>
                               // масштабе ≠ 1.0 не совпадают со строками.
                               textScaler: MediaQuery.textScalerOf(context),
                               struck: task.done,
+                              completionProgress: _completionFades[task.id],
                               // Текст в отмеченном состоянии — заметно
                               // полупрозрачный (а не просто другой оттенок):
                               // прозрачность едет вместе с линией.

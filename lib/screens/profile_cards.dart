@@ -1499,12 +1499,26 @@ extension _ProfileCards on _ProfileScreenState {
                 excludeSemantics: true,
                 child: Padding(
                   padding: const EdgeInsetsDirectional.only(start: 6),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.park_rounded, color: ink, size: 15),
-                      Icon(Icons.check_rounded, color: ink, size: 13),
-                    ],
+                  child: DecoratedBox(
+                    key: const ValueKey('new_year_completed_pill'),
+                    decoration: BoxDecoration(
+                      color: ink.withValues(alpha: .12),
+                      borderRadius: BorderRadius.circular(Radii.pill),
+                      border: Border.all(color: ink.withValues(alpha: .22)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.park_rounded, color: ink, size: 15),
+                          Icon(Icons.check_rounded, color: ink, size: 13),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),

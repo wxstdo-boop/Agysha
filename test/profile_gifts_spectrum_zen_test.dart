@@ -224,6 +224,14 @@ void main() {
           find.descendant(of: events, matching: find.byIcon(Icons.check_rounded)),
           findsOneWidget,
         );
+        final pill = find.descendant(
+          of: events,
+          matching: find.byKey(const ValueKey('new_year_completed_pill')),
+        );
+        final fill =
+            tester.widget<DecoratedBox>(pill).decoration as BoxDecoration;
+        expect(fill.color!.g, greaterThan(fill.color!.r));
+        expect(fill.color!.a, inExclusiveRange(0, 1));
         final eventTitle = find.text('Новогодний ивент');
         expect(eventTitle, findsOneWidget);
         expect(

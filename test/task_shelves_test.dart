@@ -154,7 +154,11 @@ void main() {
   Finder card(String id) =>
       find.byKey(ValueKey('card__$id'), skipOffstage: false);
 
-  Future<void> tapAndSettle(WidgetTester tester, Finder finder) async {
+  Future<void> tapAndSettle(
+    WidgetTester tester,
+    Finder finder, {
+    VoidCallback? midway,
+  }) async {
     await tester.tap(finder);
     await tester.pump();
     // Переключение задачи пишет файл (настоящий I/O, вне fake-async), а
@@ -167,6 +171,7 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump(const Duration(milliseconds: 20));
+      if (i == 23) midway?.call();
     }
   }
 
@@ -320,7 +325,23 @@ void main() {
 
     expect(find.byIcon(Icons.check), findsOneWidget);
 
-    await tapAndSettle(tester, find.byKey(const ValueKey('task_toggle_a1')));
+    Finder label() => find.descendant(
+      of: card('a1'),
+      matching: find.byType(AnimatedStrikeText),
+    );
+    double alpha() => tester
+        .widget<RichText>(find.descendant(
+          of: label(),
+          matching: find.byType(RichText),
+        ).first)
+        .text.style!.color!.a;
+    final initial = alpha();
+    await tapAndSettle(
+      tester,
+      find.byKey(const ValueKey('task_toggle_a1')),
+      midway: () => expect(alpha(), inExclusiveRange(.46, initial)),
+    );
+    expect(alpha(), closeTo(.46, .01));
 
     expect(
       TaskService().tasks.firstWhere((t) => t.id == 'a1').done,

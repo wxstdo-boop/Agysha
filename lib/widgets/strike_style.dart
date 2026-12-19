@@ -7,13 +7,13 @@ class StrikeStyle {
   const StrikeStyle._();
 
   // With the full strike removed, dim the text without making it illegible.
-  static const double textAlpha = 0.60;
+  static const double textAlpha = 0.46;
   static const Color _line = Color(0xFFEF5350);
   static const double lineAlpha = 0.45;
 
   /// Цвет текста отмеченной записи.
   static Color textColor(ThemeData theme) =>
-      theme.colorScheme.onSurfaceVariant.withValues(alpha: textAlpha);
+      theme.colorScheme.glassCardTitle.withValues(alpha: textAlpha);
 
   /// Полупрозрачный акцент маленьких крестиков.
   static Color lineColor(ThemeData theme) => _line.withValues(alpha: lineAlpha);
