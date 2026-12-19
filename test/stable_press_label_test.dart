@@ -73,7 +73,6 @@ void main() {
     }
 
     final rest = boxes.map(basis).toList();
-    final surfaceRest = basis(surface);
     final restCenter = boxes.first.localToGlobal(
       boxes.first.size.center(Offset.zero),
     );
@@ -102,7 +101,12 @@ void main() {
     checkFrame();
     final surfacePose = tester.widget<Transform>(surfaces.first).transform;
     expect(surfacePose.entry(0, 2).abs(), greaterThan(.001));
-    expect(basis(surface).$1.distance, lessThan(surfaceRest.$1.distance - .3));
+    // RenderTransform applies its matrix to its child, not its own bounds.
+    final chromeX = Offset(
+      30 * surfacePose.entry(0, 0),
+      30 * surfacePose.entry(1, 0),
+    );
+    expect(chromeX.distance, lessThan(29.7));
     final heldCenter = boxes.first.localToGlobal(
       boxes.first.size.center(Offset.zero),
     );
