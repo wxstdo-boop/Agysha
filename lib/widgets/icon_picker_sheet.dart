@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
-import 'package:flutter/physics.dart' show Simulation;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
