@@ -159,7 +159,7 @@ class _DelicateSpectrumPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (visibility.value <= 0.001) return;
     final playFactor = Curves.easeInOutCubic.transform(visibility.value);
-    final progress = phase.value;
+    final progress = this.phase.value;
     final center = Offset(size.width / 2, size.height / 2);
     final baseRadius = radius + 3.0;
     final phase = progress * _tau;
