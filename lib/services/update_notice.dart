@@ -69,7 +69,7 @@ class UpdateNotice {
   /// даже если не смотрел на приложение в момент проверки.
   void _notifyShade(UpdateInfo info) {
     if (!SettingsService.readUpdateNotificationsEnabled()) return;
-    if (!shouldNotifyShade(info.versionName)) return;
+    if (_installing || !shouldNotifyShade(info.versionName)) return;
     if (_shadeQueued == info.versionName) return;
     _shadeQueued = info.versionName;
     // Отметку «баннер уже был» пишем только после того, как он реально
@@ -128,7 +128,7 @@ class UpdateNotice {
     bool force = false,
   }) async {
     final pending = _resolve(info);
-    if (pending == null || !kSelfUpdateEnabled) return false;
+    if (_installing || pending == null || !kSelfUpdateEnabled) return false;
     // Выключенные уведомления гасят и шторку, и плашку в приложении.
     // Таблетка «доступно обновление» в настройках остаётся: это статус,
     // а не всплывающее сообщение.
@@ -151,12 +151,12 @@ class UpdateNotice {
     // первый кадр ещё может не дать контекста для оверлея. Ждём его
     // ограниченно, а не бросаем уведомление.
     final target = context ?? await _waitForContext();
-    if (target == null || !target.mounted) return false;
+    if (_installing || target == null || !target.mounted) return false;
     _announcing = true;
     try {
       await globalPrefs.setString(shownVersionKey, pending.versionName);
       // Строка выше — await: контекст мог размонтироваться за это время.
-      if (!target.mounted) return false;
+      if (_installing || !target.mounted) return false;
       showBeautifulSnackBar(
         target,
         message:
@@ -167,7 +167,7 @@ class UpdateNotice {
         // Дольше обычного: это не «готово», а предложение действия.
         duration: const Duration(seconds: 8),
         actionLabel: Translations.t('updateNoticeAction', target, 'Обновить'),
-        onAction: () => unawaited(_install(pending)),
+        onAction: () => unawaited(installFromNotification(pending)),
       );
       return true;
     } finally {
@@ -217,10 +217,14 @@ class UpdateNotice {
         return;
       }
     }
+    dismissBeautifulSnackBar(groupKey: 'update');
     _installing = true;
     _installingAt = DateTime.now();
     pendingUpdate.value = info;
     try {
+      // A shade action may precede the startup check on a cold launch.
+      unawaited(globalPrefs.setString(shownVersionKey, info.versionName));
+      unawaited(globalPrefs.setString(notifiedVersionKey, info.versionName));
       await _install(info);
     } finally {
       _installing = false;
@@ -231,43 +235,11 @@ class UpdateNotice {
   bool _installing = false;
   DateTime? _installingAt;
 
-  /// Возвращает баннер в шторку, если установка сорвалась.
-  ///
-  /// Кнопка «Обновить» закрывает уведомление до скачивания. Раньше при
-  /// ошибке оно исчезало навсегда: человек видел, что «нажал — и ничего»,
-  /// без баннера и без возможности повторить. Теперь неудача возвращает
-  /// ту же строку с той же версией.
-  void _restoreShade(UpdateInfo info) {
-    if (!SettingsService.readUpdateNotificationsEnabled()) return;
-    unawaited(
-      NotificationService().showUpdateAvailable(
-        info.versionName,
-        notes: info.notes,
-        releaseName: info.releaseName,
-      ),
-    );
-  }
-
-  /// Скачивает и ставит обновление по тапу на плашке.
-  ///
-  /// Загрузка и установка живут в [UpdateService] и переживают смену
-  /// экрана: плашка лишь запускает их и показывает итог.
+  /// Весь ход загрузки и повторная попытка остаются в шторке.
   Future<void> _install(UpdateInfo info) async {
-    // Баннер «доступна свежая версия» уже врёт: версия ставится сейчас.
-    // Действие «Обновить» в шторке закрывает его само, но не на всех
-    // прошивках — а пока он висит, человек видит ДВЕ строки об одном
-    // обновлении. Снимаем явно.
-    unawaited(NotificationService().hideUpdateNotification());
-    dismissBeautifulSnackBar(groupKey: 'update');
-    // Контекст здесь больше НЕ условие запуска. Приложение, поднятое из
-    // шторки, первые секунды живёт без готового оверлея (сплэш, PIN), и
-    // прежний `return` на пустом контексте бросал нажатие «Обновить» молча:
-    // ни загрузки, ни ошибки. Плашки — украшение, загрузка — работа.
-    final context = navigatorKey.currentContext;
-    // Кэш мог сохраниться от старой проверки без digest (или с пустым URL).
-    // Раньше такой выпуск сразу отменялся, и кнопка «Обновить» молчала,
-    // хотя свежий ответ API уже содержит SHA-256. Перечитываем выпуск один
-    // раз, прежде чем показывать ошибку.
+    final notifications = NotificationService();
+    unawaited(notifications.hideUpdateNotification());
+    unawaited(notifications.showUpdateDownloadProgress());
     var target = info;
     if (!UpdateService.hasValidSha256(target.sha256) ||
         target.downloadUrl.isEmpty) {
@@ -279,119 +251,35 @@ class UpdateNotice {
         target = fresh;
       }
     }
-    if (!UpdateService.hasValidSha256(target.sha256)) {
-      _restoreShade(target);
-      if (context != null && context.mounted) {
-        _toast(
-          context,
-          Translations.t(
-            'updateHashMissing',
-            context,
-            'У релиза нет корректного SHA-256. Установка отменена.',
-          ),
-          icon: Icons.error_outline,
-          iconColor: Colors.redAccent,
-        );
-      }
+    if (!UpdateService.hasValidSha256(target.sha256) ||
+        target.downloadUrl.isEmpty) {
+      await notifications.hideUpdateDownloadProgress();
+      await notifications.showUpdateAvailable(
+        target.versionName,
+        errorKey: 'updateHashMissing',
+      );
       return;
     }
-    if (context != null && context.mounted) {
-      _toast(
-        context,
-        Translations.t('updateDownloading', context, 'Скачиваю обновление…'),
-        icon: Icons.downloading_rounded,
-      );
-    }
-    // Живой прогресс: плашка в приложении и отдельная строка в шторке.
-    // Шторка важна именно для запуска из уведомления — приложение может
-    // уйти в фон, и тогда «ничего не происходит» читалось бы как сломанная
-    // кнопка, хотя APK уже качается.
-    final progress = UpdateService.downloadProgress;
-    var lastPercent = -1;
-    void onProgress() {
-      final pct = (progress.value * 100).round();
-      if (pct <= 0 || pct == lastPercent) return;
-      lastPercent = pct;
-      unawaited(
-        NotificationService().showUpdateDownloadProgress(progress.value),
-      );
-      final ctx = navigatorKey.currentContext;
-      if (ctx == null || !ctx.mounted) return;
-      updateBeautifulSnackBar(
-        '${Translations.t('updateDownloading', ctx, 'Скачиваю обновление…')} $pct%',
-        icon: Icons.downloading_rounded,
-      );
-    }
-
-    progress.addListener(onProgress);
-    unawaited(NotificationService().showUpdateDownloadProgress(progress.value));
     UpdateOutcome outcome;
     try {
       outcome = await UpdateService.instance.downloadAndInstall(target);
     } catch (_) {
       outcome = UpdateOutcome.downloadFailed;
     } finally {
-      progress.removeListener(onProgress);
-      unawaited(NotificationService().hideUpdateDownloadProgress());
+      await notifications.hideUpdateDownloadProgress();
     }
-    final after = navigatorKey.currentContext;
-    if (after == null || !after.mounted) return;
-    switch (outcome) {
-      case UpdateOutcome.installed:
-        // Итог установки уже озвучивает общий слушатель в main.dart.
-        break;
-      case UpdateOutcome.downloadFailed:
-        _restoreShade(target);
-        _toast(
-          after,
-          Translations.t(
-            'updateDownloadFailed',
-            after,
-            'Не удалось скачать обновление',
-          ),
-          icon: Icons.error_outline,
-          iconColor: Colors.redAccent,
-        );
-      case UpdateOutcome.permissionNeeded:
-        _restoreShade(target);
-        _toast(
-          after,
-          Translations.t(
-            'updateAllowSource',
-            after,
-            'Разрешите установку из этого источника и нажмите снова',
-          ),
-          icon: Icons.info_outline,
-        );
-      case UpdateOutcome.installFailed:
-        _restoreShade(target);
-        _toast(
-          after,
-          Translations.t(
-            'updateInstallFailed',
-            after,
-            'Не удалось запустить установку',
-          ),
-          icon: Icons.error_outline,
-          iconColor: Colors.redAccent,
-        );
+    final error = switch (outcome) {
+      UpdateOutcome.installed => null,
+      UpdateOutcome.downloadFailed => 'updateDownloadFailed',
+      UpdateOutcome.permissionNeeded => 'updateAllowSource',
+      UpdateOutcome.installFailed => 'updateInstallFailed',
+    };
+    if (error != null) {
+      await notifications.showUpdateAvailable(
+        target.versionName,
+        errorKey: error,
+      );
     }
-  }
-
-  void _toast(
-    BuildContext context,
-    String message, {
-    IconData icon = Icons.downloading_rounded,
-    Color? iconColor,
-  }) {
-    showBeautifulSnackBar(
-      context,
-      message: message,
-      icon: icon,
-      iconColor: iconColor,
-      groupKey: 'update',
-      duration: const Duration(seconds: 4),
-    );
   }
 
   /// Контекст для оверлея: сразу после `runApp` его ещё нет.

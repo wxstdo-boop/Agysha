@@ -1,6 +1,14 @@
+import 'dart:async';
+import 'package:agysha/main.dart' show navigatorKey;
+import 'package:agysha/l10n/locale_provider.dart';
+import 'package:agysha/services/installer.dart';
+import 'package:agysha/services/update_notice.dart';
+import 'package:agysha/services/update_service.dart';
+import 'dart:ui' show Locale;
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, TargetPlatform;
-import 'package:material_ui/material_ui.dart' show TimeOfDay;
+import 'package:material_ui/material_ui.dart'
+    show TimeOfDay, MaterialApp, Scaffold;
 import 'package:flutter/services.dart';
 // Основной пакет плагина, а не `platform_interface`: класс
 // `AndroidFlutterLocalNotificationsPlugin` экспортируется именно отсюда,
@@ -208,6 +216,87 @@ void main() {
     final updateAction = actions.firstWhere((a) => a['id'] == 'update');
     expect(updateAction['showsUserInterface'], isTrue);
     expect(updateAction['title'], isNotEmpty);
+  });
+
+  test('фоновый баннер и ход обновления без открытого экрана', () async {
+    final service = NotificationService();
+    pluginCalls.clear();
+    expect(
+      await service.showUpdateAvailable('9.9.9', background: true),
+      isTrue,
+    );
+    expect(pluginCalls.any((c) => c.method == 'initialize'), isTrue);
+    await service.showUpdateDownloadProgress();
+    await service.hideUpdateDownloadProgress();
+    final shown = pluginCalls
+        .where((c) => c.method == 'show')
+        .map((c) => c.arguments as Map)
+        .toList();
+    expect(shown, hasLength(2));
+    expect(shown[1]['body'], isNot(contains('%')));
+    expect(shown[1]['platformSpecifics']['ongoing'], isTrue);
+    expect(shown[1]['platformSpecifics']['indeterminate'], isTrue);
+    expect(pluginCalls.last.method, 'cancel');
+    expect(pluginCalls.last.arguments['id'], shown[1]['id']);
+  });
+
+  testWidgets('Обновить закрывает плашку и не показывает проценты', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.wetcorp.agysha/updater');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final download = Completer<Map<String, dynamic>>();
+    var starts = 0;
+    Installer.debugForceSupported = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'startDownload') {
+        starts++;
+        return download.future;
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      Installer.debugForceSupported = false;
+      pendingUpdate.value = null;
+      UpdateService.downloadProgress.value = 0;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigatorKey,
+        home: const LocaleProvider(locale: Locale('ru'), child: Scaffold()),
+      ),
+    );
+    const release = UpdateInfo(
+      versionCode: 99999,
+      versionName: '9.9.9',
+      downloadUrl: 'https://example.invalid/app.apk',
+      sha256:
+          '0000000000000000000000000000000000000000000000000000000000000000',
+      size: 1024,
+      notes: '',
+    );
+    expect(
+      await UpdateNotice.instance.announce(
+        release,
+        context: tester.element(find.byType(Scaffold)),
+      ),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Обновить'));
+    await tester.pump();
+    UpdateService.downloadProgress.value = .42;
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(starts, 1);
+    expect(find.text('Обновить'), findsNothing);
+    expect(find.textContaining('Скачиваю'), findsNothing);
+    expect(find.textContaining('42%'), findsNothing);
+    expect(await UpdateNotice.instance.announce(release), isFalse);
+    download.complete({'status': 'done'});
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Не удалось'), findsNothing);
   });
 
   Alarm makeAlarm({

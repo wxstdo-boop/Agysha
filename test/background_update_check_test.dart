@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:agysha/services/app_version.dart';
 import 'package:agysha/services/background_update_check.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/update_notice.dart';
@@ -27,17 +28,20 @@ void main() {
     expect(kNotifiedVersionKey, UpdateNotice.notifiedVersionKey);
   });
 
-  test('без сохранённой версии фоновая проверка молчит', () async {
+  test('проверка до первого запуска использует версию самого APK', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await initPrefs();
-    expect(await findBackgroundUpdate(), isNull);
+    final result = await findBackgroundUpdate(
+      check: (abi, code, name) async {
+        expect(name, kAppVersion);
+        return makeInfo('9.9.9');
+      },
+    );
+    expect(result?.versionName, '9.9.9');
   });
 
-  test('периодичность не чаще минимума WorkManager и не реже пары часов', () {
-    // Слишком часто — анонимный лимит GitHub; слишком редко — новость
-    // о выпуске приходит с опозданием на полдня.
-    expect(kBackgroundUpdateInterval.inMinutes, greaterThanOrEqualTo(15));
-    expect(kBackgroundUpdateInterval.inHours, lessThanOrEqualTo(2));
+  test('минимальный интервал WorkManager', () {
+    expect(kBackgroundUpdateInterval.inMinutes, 15);
     expect(kBackgroundUpdateTask, isNotEmpty);
     expect(kBackgroundUpdateUniqueName, isNotEmpty);
   });
@@ -81,17 +85,20 @@ void main() {
     expect(kBackgroundUpdateCatchUpDelay.inMinutes, inInclusiveRange(1, 60));
   });
 
-  test(
-    'без версии в prefs баннер не ставится и выпуск не отмечается',
-    () async {
-      SharedPreferences.setMockInitialValues(<String, Object>{});
-      await initPrefs();
-      // В фоне нечем сравнивать версии — проверка молчит, но и НЕ пишет
-      // «уже сообщили»: иначе после установки версии prefs выпуск потерялся бы.
-      expect(await runBackgroundUpdateCheck(), isFalse);
-      expect(globalPrefs.getString(kNotifiedVersionKey), isNull);
-    },
-  );
+  test('старая версия в кеше не подменяет версию нового APK', () async {
+    SharedPreferences.setMockInitialValues({
+      kAppVersionNameKey: '0.0.1',
+      kAppAbiKey: 'arm64-v8a',
+    });
+    await initPrefs();
+    await findBackgroundUpdate(
+      check: (abi, code, name) async {
+        expect(name, kAppVersion);
+        expect(abi, 'arm64-v8a');
+        return null;
+      },
+    );
+  });
 
   test('баннер ставится один раз на выпуск и отмечается', () async {
     SharedPreferences.setMockInitialValues(<String, Object>{});

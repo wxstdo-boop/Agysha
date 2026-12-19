@@ -884,8 +884,8 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                                       ? Translations.t(
                                           'nyPrizeDone',
                                           context,
-                                          'Подарок открыт: тема «Метель», скин '
-                                              'скважины, 60 дней истории '
+                                          'Подарок открыт: тема «Метель», '
+                                              '60 дней истории '
                                               'питания и 30 категорий',
                                         )
                                       : Translations.t('nyGiftHint', context),

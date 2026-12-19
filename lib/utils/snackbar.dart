@@ -22,11 +22,16 @@ final Duration _snackCooldown = const Duration(milliseconds: 1200);
 /// Закрывает текущую плашку досрочно. [groupKey] ограничивает закрытие
 /// своей группой: чужая плашка (например, «задача выполнена») останется.
 void dismissBeautifulSnackBar({String? groupKey}) {
-  final state = _activeSnackState;
-  if (state == null || !state.mounted) return;
   if (groupKey != null && _activeSnackGroup != groupKey) return;
   _pendingInsert?.cancel();
   _pendingInsert = null;
+  final state = _activeSnackState;
+  if (state == null || !state.mounted) {
+    _activeSnackBar?.remove();
+    _activeSnackBar = null;
+    _activeSnackGroup = null;
+    return;
+  }
   state.dismissOut(ms: 260);
 }
 

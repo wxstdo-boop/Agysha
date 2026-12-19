@@ -84,6 +84,9 @@ const Map<String, String> _en = {
       'Local data could not be read or saved. Existing files were not changed.',
   'updateHashMissing':
       'The release has no valid SHA-256 digest. Installation was cancelled.',
+  'updateDownloadFailed': 'Download failed. Try again.',
+  'updateAllowSource': 'Allow installs from this source, then tap Update.',
+  'updateInstallFailed': 'Could not start installation. Try again.',
   'updateInstalled': 'Updated to v{v}',
   'updateAvailable': 'Fresh version available',
   'updateNoticeAction': 'Update',
@@ -1049,7 +1052,7 @@ const Map<String, String> _en = {
   'nyMarkedBtn': 'Received',
   'nyGiftHint': 'Day 12 unlocks a gift: the Polar set',
   'nyPrizeDone':
-      'Gift opened: the Metel theme, the keyhole skin, 60 days of food '
+      'Gift opened: the Metel theme, 60 days of food '
       'history and 30 categories',
   'nyPrizeGiven': 'Gift opened: the Polar set',
   'nyPrizeTheme': 'New theme available: Metel',

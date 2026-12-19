@@ -914,15 +914,13 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
       const Duration(milliseconds: 2500),
       () => _checkUpdates(announce: !ready.hasPin),
     );
-    // Слушаем итог самообновления: успех показываем «обновлено», а отказ
-    // системы (Play Protect и т. п.) — понятной подсказкой. В F-Droid
-    // самообновления нет, поэтому и слушатель не нужен.
-    _watchInstallOutcome();
+    // Забираем отложенные данные установщика без всплывающих сообщений.
+    Installer.listen();
     // Удаляем APK, которым уже установлена эта версия: после автообновления
     // он оставался на телефоне и копил мегабайты.
     _inIdle(const Duration(milliseconds: 3600), Installer.cleanupInstalledApk);
     _inIdle(const Duration(milliseconds: 2600), _adoptBackgroundUpdate);
-    _inIdle(const Duration(milliseconds: 3000), _prepareBackgroundUpdateCheck);
+    unawaited(_prepareBackgroundUpdateCheck());
   }
   // Обратная живая синхронизация: мини-окошко (отдельный движок) сообщает
   // о смене аватарки — применяем к общему notifier'у, все аватарки главного

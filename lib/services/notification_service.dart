@@ -184,15 +184,7 @@ class NotificationService extends ChangeNotifier {
     return null;
   }
 
-  Future<void> _initOnce() async {
-    tz.initializeTimeZones();
-    // Устанавливаем часовой пояс устройства через нативный Android API,
-    // чтобы tz.local не оставался UTC. Иначе zonedSchedule будет
-    // срабатывать в неправильное время (на разницу часового пояса).
-    await _setupDeviceTimezone();
-    _enabled = globalPrefs.getBool(_enabledKey) ?? true;
-    _fullscreen = globalPrefs.getBool(_fullscreenKey) ?? true;
-
+  Future<void> _initPlugin() async {
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('ic_notification');
     final initSettings = InitializationSettings(android: androidSettings);
@@ -209,6 +201,18 @@ class NotificationService extends ChangeNotifier {
         onNotificationTap?.call(response.payload, actionId);
       },
     );
+  }
+
+  Future<void> _initOnce() async {
+    tz.initializeTimeZones();
+    // Устанавливаем часовой пояс устройства через нативный Android API,
+    // чтобы tz.local не оставался UTC. Иначе zonedSchedule будет
+    // срабатывать в неправильное время (на разницу часового пояса).
+    await _setupDeviceTimezone();
+    _enabled = globalPrefs.getBool(_enabledKey) ?? true;
+    _fullscreen = globalPrefs.getBool(_fullscreenKey) ?? true;
+
+    await _initPlugin();
     await _createChannels();
     // After reinstall, SharedPreferences may survive via Android auto-backup
     // while OS notification permission is revoked. Sync stored state and
@@ -415,36 +419,24 @@ class NotificationService extends ChangeNotifier {
     }
   }
 
-  /// Снимает ручную блокировку канала обновлений в системных настройках.
-  ///
-  /// Android не даёт включить канал программно, но при удалении и повторном
-  /// создании канала с тем же id сбрасывает пользовательские правки — в том
-  /// числе importance = none. Без этого баннер «тихо» не появлялся, а выпуск
-  /// помечался как сообщённый. Канал пересоздаём один раз на показ и только
-  /// если он действительно выключен.
-  Future<void> _unblockUpdateChannel() async {
-    if (!_isAndroid) return;
+  // Android may accept show() silently for a muted channel. Leave the
+  // release unmarked so a later check can deliver it after re-enabling.
+  Future<bool> _updateChannelBlocked() async {
+    if (!_isAndroid) return false;
     final android = _plugin
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
         >();
-    if (android == null) return;
     try {
-      final channels = await android.getNotificationChannels();
-      if (channels == null) return;
-      var blocked = false;
-      for (final channel in channels) {
-        if (channel.id == _updateChannelId) {
-          blocked = channel.importance == Importance.none;
-          break;
-        }
-      }
-      if (!blocked) return;
-      await android.deleteNotificationChannel(channelId: _updateChannelId);
-      await _createChannels();
+      final channels = await android?.getNotificationChannels();
+      return channels?.any(
+            (channel) =>
+                channel.id == _updateChannelId &&
+                channel.importance == Importance.none,
+          ) ??
+          false;
     } catch (_) {
-      // Фоновый изолят без Activity: плагин может не ответить. Показ ниже
-      // всё равно пробуем, а не отказываемся заранее.
+      return false;
     }
   }
 
@@ -697,29 +689,34 @@ class NotificationService extends ChangeNotifier {
   /// неё нажатие «Обновить» из уведомления при свёрнутом приложении
   /// выглядело как «ничего не происходит». Строку обязательно убираем —
   /// см. [hideUpdateDownloadProgress].
-  Future<void> showUpdateDownloadProgress(double value) async {
+  int _progressRevision = 0;
+
+  Future<void> showUpdateDownloadProgress() async {
+    final revision = ++_progressRevision;
     if (!_supported) return;
     // Показ мог прийти раньше инициализации (приложение только подняли из
     // шторки): без этого строка прогресса молча пропадала бы.
     if (!_initialized) {
       try {
-        await init().timeout(const Duration(milliseconds: 500));
+        await init().timeout(const Duration(seconds: 5));
       } catch (_) {}
     }
-    if (!_initialized) return;
-    final pct = (value.clamp(0.0, 1.0) * 100).round();
+    if (!_initialized ||
+        revision != _progressRevision ||
+        !_enabled ||
+        !SettingsService.readUpdateNotificationsEnabled()) {
+      return;
+    }
     final lang = globalPrefs.getString('setting_locale') ?? 'ru';
     try {
       await _plugin.show(
         id: updateProgressNotificationId,
-        title: Translations.tFor(
+        title: 'Agysha',
+        body: Translations.tFor(
           lang,
-          'notifUpdateTitle',
-          'Доступна свежая версия',
+          'updateDownloading',
+          'Скачиваю обновление…',
         ),
-        body:
-            '${Translations.tFor(lang, 'updateDownloading', 'Скачиваю обновление…')}'
-            ' $pct%',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _updateProgressChannelId,
@@ -737,9 +734,7 @@ class NotificationService extends ChangeNotifier {
             autoCancel: false,
             silent: true,
             showProgress: true,
-            indeterminate: pct == 0,
-            maxProgress: 100,
-            progress: pct,
+            indeterminate: true,
             colorized: true,
             color: _lightBg,
             largeIcon: const DrawableResourceAndroidBitmap(
@@ -756,6 +751,7 @@ class NotificationService extends ChangeNotifier {
   /// Убирает строку прогресса (загрузка кончилась, установка запущена,
   /// загрузка сорвалась или приложение поднялось заново).
   Future<void> hideUpdateDownloadProgress() async {
+    _progressRevision++;
     if (!_supported) return;
     try {
       await _plugin.cancel(id: updateProgressNotificationId);
@@ -896,23 +892,29 @@ class NotificationService extends ChangeNotifier {
     String version, {
     String notes = '',
     String releaseName = '',
+    String? errorKey,
+    bool background = false,
   }) async {
-    if (!_supported) return false;
-    if (!_initialized) {
+    if (!_supported || !SettingsService.readUpdateNotificationsEnabled()) {
+      return false;
+    }
+    if (background) {
+      // WorkManager has no Activity. Only the notification plugin is needed,
+      // not the alarm, fullscreen or timezone channels used by init().
+      if (!(globalPrefs.getBool(_enabledKey) ?? true)) return false;
+      await _initPlugin();
+    } else {
       try {
         await init();
-      } catch (_) {}
+      } catch (_) {
+        return false;
+      }
+      if (!_enabled || !_initialized) return false;
     }
-    // Тумблеры: общий и отдельный для обновлений. В фоновом изоляте
-    // `_enabled` до init() равен значению по умолчанию, поэтому сохранённый
-    // выбор читаем из prefs напрямую.
-    if (!_enabled) return false;
-    if (!SettingsService.readUpdateNotificationsEnabled()) return false;
-    if (!_initialized) return false;
     // Канал могли выключить в системных настройках: `areNotificationsEnabled()`
     // про отдельный канал молчит, show() проходит без ошибки, а строки в
     // шторке нет — и выпуск помечался как «сообщённый», то есть терялся.
-    await _unblockUpdateChannel();
+    if (await _updateChannelBlocked()) return false;
     // Разрешение ОС могло слететь (переустановка APK, отзыв в системных
     // настройках). Без этой проверки
     // show() тихо ничего не покажет, а вызывающий пометит выпуск как
@@ -941,6 +943,9 @@ class NotificationService extends ChangeNotifier {
         'Указанная версия: {v}. Изменения можно посмотреть в списке изменений.',
       ),
     );
+    final body = errorKey == null
+        ? text.body
+        : Translations.tFor(lang, errorKey, text.body);
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
         _updateChannelId,
@@ -957,7 +962,7 @@ class NotificationService extends ChangeNotifier {
         largeIcon: const DrawableResourceAndroidBitmap('ic_notification_large'),
         // Развёрнутая шторка показывает всё описание (до ~200 символов),
         // а не две строки, обрезанные системой.
-        styleInformation: BigTextStyleInformation(text.body),
+        styleInformation: BigTextStyleInformation(body),
         actions: <AndroidNotificationAction>[
           // showsUserInterface: action открывает MainActivity с payload в
           // интенте — это тот же путь, что и тап по самому баннеру.
@@ -990,7 +995,7 @@ class NotificationService extends ChangeNotifier {
         await _plugin.show(
           id: updateNotificationId,
           title: text.title,
-          body: text.body,
+          body: body,
           notificationDetails: details,
           payload: 'update:$version',
         );

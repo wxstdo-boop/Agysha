@@ -89,6 +89,9 @@ const Map<String, String> _fr = {
       'Impossible de lire ou d’enregistrer les données locales. Les fichiers existants n’ont pas été modifiés.',
   'updateHashMissing':
       'La version ne fournit pas de SHA-256 valide. Installation annulée.',
+  'updateDownloadFailed': 'Échec du téléchargement. Réessayez.',
+  'updateAllowSource': 'Autorisez cette source, puis touchez « Mettre à jour ».',
+  'updateInstallFailed': 'Impossible de lancer l’installation. Réessayez.',
   'updateInstalled': 'Mis à jour vers v{v}',
   'updateAvailable': 'Nouvelle version disponible',
   'updateNoticeAction': 'Mettre à jour',
@@ -1101,7 +1104,7 @@ const Map<String, String> _fr = {
   'nyMarkedBtn': 'Reçu',
   'nyGiftHint': 'Le jour 12 ouvre un cadeau : le set Polaire',
   'nyPrizeDone':
-      'Cadeau ouvert : thème Metel, skin de serrure, 60 jours '
+      'Cadeau ouvert : thème Metel, 60 jours '
       'd historique alimentaire et 30 catégories',
   'nyPrizeGiven': 'Cadeau ouvert : le set Polaire',
   'nyPrizeTheme': 'Nouveau thème disponible : Metel',

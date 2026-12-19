@@ -338,24 +338,6 @@ void stopAutoSave() {
   _listenLocalStores(false);
 }
 
-/// Показывает итог самообновления, когда он приходит.
-///
-/// Слушатель глобальный, а не в таблетке «Обновление»: после УСПЕШНОЙ
-/// установки Android подменяет процесс, и виджет, запустивший установку, уже
-/// не существует. Итог прилетает либо push-вызовом, либо pull-запросом при
-/// следующем запуске (см. Installer.listen) — оба пути приходят сюда.
-void _watchInstallOutcome() {
-  if (_watchingInstallOutcome) return;
-  _watchingInstallOutcome = true;
-  Installer.listen();
-  Installer.outcomes.listen((outcome) {
-    if (!outcome.isFailure && !outcome.isSuccess) return;
-    _showInstallOutcome(outcome);
-  });
-}
-
-bool _watchingInstallOutcome = false;
-
 /// Тихая проверка обновлений, а затем плашка «вышла новая версия».
 ///
 /// [announce] выключают на заблокированном экране: плашка живёт в оверлее
@@ -405,10 +387,8 @@ Future<void> _adoptBackgroundUpdate() async {
 /// обновятся сами. Всё, кроме регистрации, не критично — ошибку глотаем,
 /// чтобы запуск приложения не зависел от планировщика.
 Future<void> _prepareBackgroundUpdateCheck() async {
-  // Регистрацию задачи ставим независимо от того, прочиталась ли версия:
-  // без версии проверка промолчит, но расписание уже будет стоять и начнёт
-  // работать со следующего запуска. Раньше любой сбой чтения appInfo/ABI
-  // уносил с собой и саму регистрацию — тихо, до самого переустановления.
+  // Планировщик не зависит от каналов Activity и отрисовки первого кадра.
+  final registration = syncBackgroundUpdateRegistration();
   try {
     final info = await Installer.appInfo();
     if (info != null) {
@@ -425,62 +405,7 @@ Future<void> _prepareBackgroundUpdateCheck() async {
   }
   // Не `registerBackgroundUpdateCheck` напрямую: если человек выключил
   // уведомления об обновлениях, задача должна БЫТЬ СНЯТА, а не тикать вхолостую.
-  await syncBackgroundUpdateRegistration();
-}
-
-/// Показывает итог, дожидаясь готовности дерева.
-///
-/// На старте результат может прийти ДО первого кадра (pull-запрос уходит
-/// сразу в listen), когда `navigatorKey.currentContext` ещё null. Поэтому
-/// не теряем его, а повторяем попытку в следующих кадрах — пока контекст не
-/// появится.
-void _showInstallOutcome(InstallOutcome outcome, [int attempt = 0]) {
-  final context = navigatorKey.currentContext;
-  if (context == null || !context.mounted) {
-    if (attempt < 120) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _showInstallOutcome(outcome, attempt + 1),
-      );
-    }
-    return;
-  }
-  if (outcome.isSuccess) {
-    // Версия в «О приложении» берётся из манифеста — после обновления
-    // подтягиваем её ДО показа, иначе в тексте останется старая.
-    unawaited(
-      AppVersion.refresh().then((version) {
-        final ctx = navigatorKey.currentContext;
-        if (ctx == null || !ctx.mounted) return;
-        showBeautifulSnackBar(
-          ctx,
-          message: Translations.t(
-            'updateInstalled',
-            ctx,
-            'Обновлено до v{v}',
-          ).replaceAll('{v}', version),
-          icon: Icons.system_update_alt,
-        );
-      }),
-    );
-  } else {
-    // Система отклонила установку (STATUS_FAILURE_BLOCKED — типично вердикт
-    // Play Protect на незнакомый сайдлоад). Даём не только текст, но и путь:
-    // кнопка открывает экран Play Protect / «Безопасность», где вердикт
-    // видно и можно переопределить. Без этого пользователь упирался в тупик.
-    showBeautifulSnackBar(
-      context,
-      message: Translations.t(
-        'updateInstallBlocked',
-        context,
-        'Система заблокировала обновление. Разрешите установку из этого источника и попробуйте снова.',
-      ),
-      icon: Icons.warning_amber_rounded,
-      iconColor: Colors.redAccent,
-      duration: const Duration(seconds: 8),
-      actionLabel: Translations.t('open', context, 'Открыть'),
-      onAction: Installer.openPlayProtectSettings,
-    );
-  }
+  await registration;
 }
 
 // Канал будильника: getAlarmPayload / stopAlarmSound / onNewAlarmPayload.
@@ -522,6 +447,7 @@ Future<void> _runUpdateFromShade() async {
   if (_shadeBusy || !kSelfUpdateEnabled) return;
   _lastShadeUpdateAt = now;
   _shadeStarted = now;
+  dismissBeautifulSnackBar(groupKey: 'update');
   try {
     await _installShadeRelease();
   } finally {
@@ -559,7 +485,7 @@ Future<void> _installShadeRelease() async {
   if (info == null) {
     // Network lookup must start even when the notifications plugin is
     // still waiting for the OS during a cold launch.
-    final indicator = notificationService.showUpdateDownloadProgress(0);
+    unawaited(notificationService.showUpdateDownloadProgress());
     try {
       await UpdateService.instance.silentDailyCheck(force: true);
       info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
@@ -571,12 +497,8 @@ Future<void> _installShadeRelease() async {
               0) {
         info = null;
       }
-    } finally {
-      await indicator.timeout(
-        const Duration(milliseconds: 600),
-        onTimeout: () {},
-      );
-      unawaited(notificationService.hideUpdateDownloadProgress());
+    } catch (error) {
+      debugPrint('Update lookup failed: $error');
     }
   }
   if (info != null) {
@@ -588,23 +510,7 @@ Future<void> _installShadeRelease() async {
     await UpdateNotice.instance.installFromNotification(info);
     return;
   }
-  // Сети нет или релиз снят: молча ничего не делать нельзя — человек уже
-  // нажал кнопку.
-  final context = navigatorKey.currentContext;
-  if (context != null && context.mounted) {
-    showBeautifulSnackBar(
-      context,
-      message: Translations.t(
-        'updateCheckFailed',
-        context,
-        'Не удалось проверить обновление. Попробуйте позже.',
-      ),
-      icon: Icons.error_outline,
-      iconColor: Colors.redAccent,
-      groupKey: 'update',
-      duration: const Duration(seconds: 4),
-    );
-  }
+  await notificationService.hideUpdateDownloadProgress();
 }
 
 /// Подбирает отложенное нажатие «Обновить», если нативный канал не успел

@@ -169,7 +169,7 @@ void main() {
         await tester.pumpAndSettle();
         final list = find.byKey(const ValueKey('profile_prestige_list'));
         final last = find.byKey(
-          const ValueKey('prestige_chrome_Автор маршрута'),
+          const ValueKey('prestige_chrome_Последний самурай'),
         );
         expect(
           tester.getBottomLeft(list).dy,
@@ -257,7 +257,7 @@ void main() {
         of: list,
         matching: find.byType(Scrollable),
       );
-      final title = find.text('Автор маршрута');
+      final title = find.text('Последний самурай');
       expect(list, findsOneWidget);
       expect(find.text('Cyberpunk 2077 Legend'), findsNothing);
       final firstChip = find.byKey(
@@ -268,11 +268,11 @@ void main() {
       Rect chip(String title) =>
           tester.getRect(find.byKey(ValueKey('prestige_chrome_$title')));
       final first = tester.getRect(firstChip);
-      final third = chip('Хранитель рассвета');
-      expect(chip('Самурай сна').top, first.top);
+      final third = chip('Громила');
+      expect(chip('Ронин').top, first.top);
       expect(third.top, first.top);
       expect(third.right, closeTo(tester.getRect(list).right, .01));
-      expect(chip('Нулевой протокол').top, greaterThan(first.bottom));
+      expect(chip('Решала').top, greaterThan(first.bottom));
       final decoration =
           tester.widget<DecoratedBox>(firstChip).decoration as BoxDecoration;
       expect(decoration.borderRadius, isA<BorderRadius>());
@@ -316,7 +316,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 500));
       expect(list, findsNothing);
-      expect(ProfileService().prestigeTitle, 'Автор маршрута');
+      expect(ProfileService().prestigeTitle, 'Последний самурай');
       await tester.pump();
       expect(
         TickerMode.valuesOf(

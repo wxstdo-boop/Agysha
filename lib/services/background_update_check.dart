@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:workmanager/workmanager.dart';
 
+import 'app_version.dart';
 import 'notification_service.dart';
 import 'prefs.dart';
 import 'settings_service.dart';
@@ -12,7 +13,7 @@ import 'update_service.dart';
 ///
 /// В приложении проверка идёт только на старте и при возврате из фона: если
 /// человек неделю не открывает Agysha, о новом выпуске он не узнает. Здесь
-/// Android сам будит приложение раз в несколько часов, сверяет последний
+/// Android сам будит приложение по расписанию, сверяет последний
 /// релиз с установленной версией и кладёт баннер в шторку — без запуска UI.
 const String kBackgroundUpdateTask = 'agysha.update_check';
 
@@ -22,16 +23,13 @@ const String kBackgroundUpdateTask = 'agysha.update_check';
 const String kBackgroundUpdateUniqueName = 'agysha.update_check.periodic';
 
 /// Разовый «догоняющий» прогон после запуска приложения: периодическая задача
-/// может ждать ещё час, а новость о выпуске нужна сразу.
+/// может ждать следующего окна, а новость о выпуске нужна сразу.
 const String kBackgroundUpdateCatchUpName = 'agysha.update_check.catch_up';
 
-/// Как часто Android проверяет релизы. Минимум WorkManager — 15 минут;
-/// час — компромисс: новость о выпуске приходит в тот же час, а анонимный
-/// лимит GitHub (60 запросов в час на IP) не выбирается одной установкой.
-const Duration kBackgroundUpdateInterval = Duration(hours: 1);
+/// Минимальный интервал WorkManager. В Doze Android может отложить запуск.
+const Duration kBackgroundUpdateInterval = Duration(minutes: 15);
 
-/// Задержка разового прогона: приложению нужно успеть сохранить версию и ABI
-/// в prefs, иначе проверке нечем сравнивать.
+/// Разовая проверка после старта при наличии сети.
 const Duration kBackgroundUpdateCatchUpDelay = Duration(minutes: 2);
 
 /// Ключи, которые основной изолят кладёт в prefs для фонового работника:
@@ -53,15 +51,15 @@ const String kNotifiedVersionKey = 'update_notification_version';
 @pragma('vm:entry-point')
 void backgroundUpdateDispatcher() {
   Workmanager().executeTask((task, inputData) async {
-    if (task != kBackgroundUpdateTask) return true;
+    if (!kSelfUpdateEnabled || task != kBackgroundUpdateTask) return true;
     try {
       DartPluginRegistrant.ensureInitialized();
       await initPrefs();
       await runBackgroundUpdateCheck();
     } catch (error, stack) {
-      // Фоновая задача не должна падать: WorkManager считает провал поводом
-      // для повторов и в конце концов снимает задачу с расписания.
+      // false просит WorkManager повторить запуск после сбоя инициализации.
       debugPrint('background update check failed: $error\n$stack');
+      return false;
     }
     return true;
   });
@@ -126,6 +124,7 @@ Future<bool> _showShadeNotification(UpdateInfo info) async {
       info.versionName,
       notes: info.notes,
       releaseName: info.releaseName,
+      background: true,
     );
   } catch (error) {
     // Сбой плагина в фоне не должен валить задачу WorkManager: выпуск
@@ -135,17 +134,21 @@ Future<bool> _showShadeNotification(UpdateInfo info) async {
   }
 }
 
-/// Сверяет последний релиз GitHub с версией, сохранённой при запуске.
-/// Возвращает null, если обновления нет или данных для сравнения не хватает.
+/// Сверяет релиз с версией APK, даже если кеш ещё не заполнен.
 @visibleForTesting
-Future<UpdateInfo?> findBackgroundUpdate() async {
-  final code = globalPrefs.getInt(kAppVersionCodeKey);
-  final name = globalPrefs.getString(kAppVersionNameKey);
-  // ABI не обязателен: без него `check` возьмёт первый APK релиза, а для
-  // баннера в шторку важно только «версия новее». Требовать ABI значило бы
-  // молча никогда не уведомлять, если он не сохранился.
+Future<UpdateInfo?> findBackgroundUpdate({
+  Future<UpdateInfo?> Function(String abi, int code, String name)? check,
+}) async {
+  // A worker can start after an APK upgrade before the first Activity.
+  final cached = globalPrefs.getString(kAppVersionNameKey);
+  final name =
+      cached != null &&
+          UpdateService.compareVersionNames(cached, kAppVersion) > 0
+      ? cached
+      : kAppVersion;
+  final code = globalPrefs.getInt(kAppVersionCodeKey) ?? 0;
   final abi = globalPrefs.getString(kAppAbiKey) ?? '';
-  if (code == null || name == null) return null;
+  if (check != null) return check(abi, code, name);
   return UpdateService.instance.check(
     abi: abi,
     currentVersionCode: code,
@@ -153,18 +156,16 @@ Future<UpdateInfo?> findBackgroundUpdate() async {
   );
 }
 
-bool _dispatcherReady = false;
+Future<void>? _dispatcherReady;
 
-/// Подключает callback-диспетчер WorkManager. Нужен как можно раньше в
-/// `main()`: если система подняла процесс ради фоновой задачи, она ждёт
-/// регистрации диспетчера, и только потом вызывается [backgroundUpdateDispatcher].
 Future<void> initializeBackgroundUpdates() async {
-  if (kIsWeb || _dispatcherReady) return;
-  _dispatcherReady = true;
+  if (kIsWeb) return;
   try {
-    await Workmanager().initialize(backgroundUpdateDispatcher);
+    await (_dispatcherReady ??= Workmanager().initialize(
+      backgroundUpdateDispatcher,
+    ));
   } catch (error) {
-    _dispatcherReady = false;
+    _dispatcherReady = null;
     debugPrint('background update init failed: $error');
   }
 }
@@ -174,7 +175,7 @@ Future<void> initializeBackgroundUpdates() async {
 ///
 /// Задача WorkManager сама по себе не знает про тумблер: `runBackgroundUpdateCheck`
 /// выходит на первой строке, но система всё равно будит процесс (а после
-/// перезагрузки — и устройство) раз в час ради проверки, которая заведомо
+/// перезагрузки — и устройство) ради проверки, которая заведомо
 /// ничего не сделает. Поэтому при выключенных уведомлениях расписание
 /// снимается, а не «висит вхолостую».
 ///
@@ -231,9 +232,8 @@ Future<void> registerBackgroundUpdateCheck() async {
       kBackgroundUpdateTask,
       initialDelay: kBackgroundUpdateCatchUpDelay,
       constraints: Constraints(networkType: NetworkType.connected),
-      // Каждый запуск переставляет догоняющую проверку на «сейчас + 10 мин»:
-      // она не копится и не висит с прошлой недели.
-      existingWorkPolicy: ExistingWorkPolicy.replace,
+      // Не сдвигать уже запланированную проверку при каждом запуске.
+      existingWorkPolicy: ExistingWorkPolicy.keep,
     );
   } catch (error) {
     debugPrint('background update registration failed: $error');
