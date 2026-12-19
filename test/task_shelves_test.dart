@@ -184,19 +184,23 @@ void main() {
 
   testWidgets('drag keeps a tall task one opaque surface', (tester) async {
     await seedAndPump(tester, [
-      Task(id: 'long', title: 'Длинная задача', note: 'Длинная заметка ' * 60),
+      Task(id: 'long', title: 'Длинная задача', note: 'Длинная заметка ' * 180),
       Task(id: 'next', title: 'Соседняя задача'),
+      Task(id: 'next2', title: 'Следующая задача'),
     ]);
     final task = find.byKey(const ValueKey('long'));
     final handle = find.descendant(
       of: task,
       matching: find.byIcon(Icons.drag_indicator),
     );
-    await tester.ensureVisible(handle);
+    await Scrollable.ensureVisible(tester.element(handle), alignment: .5);
     await tester.pump();
     final size = tester.getSize(task);
-    expect(size.height, greaterThan(240));
-    final finger = await tester.startGesture(tester.getCenter(handle));
+    final list = find.byKey(const ValueKey('list'));
+    final scroll = tester.widget<CustomScrollView>(list).controller!.position;
+    expect(size.height, greaterThan(scroll.viewportDimension));
+    final grip = tester.getCenter(handle);
+    final finger = await tester.startGesture(grip);
     await tester.pump(const Duration(milliseconds: 560));
     await tester.pump(const Duration(milliseconds: 120));
 
@@ -208,8 +212,24 @@ void main() {
     final theme = CardTheme.of(tester.element(moving));
     expect(theme.clipBehavior, Clip.antiAlias);
     expect(theme.color?.a, 1);
-    await finger.moveBy(const Offset(0, -180));
-    await tester.pump(const Duration(milliseconds: 16));
+    final initialOffset = scroll.pixels;
+    final origin = tester.getTopLeft(moving);
+    await finger.moveBy(const Offset(0, 3));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(tester.getTopLeft(moving).dy - origin.dy, closeTo(3, .1));
+    expect(scroll.pixels, closeTo(initialOffset, .1));
+
+    // The card itself exceeds both edges; only the finger entering an edge
+    // zone may start scrolling, at a bounded speed.
+    final listRect = tester.getRect(list);
+    expect(grip.dy, inExclusiveRange(listRect.top + 46, listRect.bottom - 46));
+    await finger.moveTo(Offset(grip.dx, listRect.bottom - 8));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(scroll.pixels, greaterThan(initialOffset));
+    expect(scroll.pixels, lessThan(initialOffset + 30));
+    expect(tester.getSize(moving), size);
     expect(tester.takeException(), isNull);
     await finger.cancel();
     await tester.pumpAndSettle();

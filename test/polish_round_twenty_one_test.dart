@@ -32,7 +32,7 @@ void main() {
     path,
   ).split('\n').where((l) => !l.trimLeft().startsWith('//')).join('\n');
 
-  test('строка трека: порядок подборки меняется рядом с корзиной', () {
+  test('подборка треков: порядок меняется с анимацией', () {
     final src = code('lib/screens/profile_tracks.dart');
     expect(
       src.contains('Icons.repeat_one_rounded') &&

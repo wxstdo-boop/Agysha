@@ -72,11 +72,22 @@ void main() {
       context: anchor.currentContext,
     );
     expect(shown, isTrue);
-    // Плашка появляется не на первом кадре — даём ей несколько.
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.textContaining('Доступна свежая версия'), findsOneWidget);
+    final versionText = find.textContaining('Доступна свежая версия');
+    double opacity() => tester
+        .widgetList<FadeTransition>(
+          find.ancestor(of: versionText, matching: find.byType(FadeTransition)),
+        )
+        .map((fade) => fade.opacity.value)
+        .reduce((a, b) => a < b ? a : b);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 85));
+    expect(versionText, findsOneWidget);
+    final entryY = tester.getCenter(versionText).dy;
+    expect(opacity(), inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 450));
+    final restingY = tester.getCenter(versionText).dy;
+    expect(entryY - restingY, inExclusiveRange(0, 21));
+    expect(opacity(), 1);
     expect(find.textContaining('1.6.354'), findsOneWidget);
     final action = find.text('Обновить');
     expect(action, findsOneWidget);
@@ -101,7 +112,16 @@ void main() {
     expect(again, isFalse, reason: 'вторая плашка о той же версии не нужна');
 
     dismissBeautifulSnackBar();
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 175));
+    expect(versionText, findsOneWidget);
+    expect(opacity(), inExclusiveRange(0, 1));
+    expect(
+      tester.getCenter(versionText).dy - restingY,
+      inExclusiveRange(0, 21),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(versionText, findsNothing);
   });
 
   testWidgets('когда обновления нет, плашки нет', (tester) async {

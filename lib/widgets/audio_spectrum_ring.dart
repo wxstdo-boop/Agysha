@@ -1,7 +1,7 @@
 import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
-import '../services/music_service.dart';
 import '../utils/motion_prefs.dart';
 
 /// Деликатный, ультра-плавный неоновый аудиоспектр вокруг аватара в профиле.
@@ -11,14 +11,16 @@ import '../utils/motion_prefs.dart';
 /// - Плавный вход и выход: [AnimationController] плавного перехода разгоняет и
 ///   схлопывает лучи при старте/паузе музыки без резких рывков.
 /// - Непрерывные гармонические синусоиды без резких изломов (без жестких .abs() пиков).
-/// - Нулевые аллокации в [paint] для 120 FPS без просадок.
+/// - Обновляется только слой спектра, без перестройки аватара или раскладки.
 class AudioSpectrumRing extends StatefulWidget {
   final double radius;
+  final bool playing;
   final Widget child;
 
   const AudioSpectrumRing({
     super.key,
     required this.radius,
+    required this.playing,
     required this.child,
   });
 
@@ -27,109 +29,114 @@ class AudioSpectrumRing extends StatefulWidget {
 }
 
 class _AudioSpectrumRingState extends State<AudioSpectrumRing>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, MotionAwareRepeat {
   late final AnimationController _phaseController;
   late final AnimationController _playTransition;
-  final MusicService _music = MusicService();
+  late final Listenable _repaint;
 
   @override
   void initState() {
     super.initState();
-    // Вечный гармонический фазовый цикл без резких срывов и скачков
+    // This ring is playback feedback, not decorative background. Use the
+    // normal vsync so idle freeze doesn't strand it mid-pulse.
     _phaseController = AnimationController(
-      // Фазовый цикл спектра: 60 тиков/с на 120-герцовом экране читаются
-      // так же плавно, но кадр вдвое дешевле по бюджету.
-      vsync: MotionPrefs.capped(this),
+      vsync: this,
       duration: const Duration(milliseconds: 5600),
     );
-
     _playTransition = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 700),
-      value: _music.playing ? 1.0 : 0.0,
+      value: widget.playing && !motionPaused ? 1 : 0,
     );
-
-    if (_music.playing && !MotionPrefs.shouldReduceMotion) {
-      _phaseController.repeat();
-    }
-
-    _music.addListener(_onMusicChanged);
+    _repaint = Listenable.merge([_phaseController, _playTransition]);
+    _playTransition.addStatusListener(_onVisibilityChanged);
+    watchMotion();
+    _syncPlayback();
   }
 
-  void _onMusicChanged() {
-    if (!mounted) return;
-    if (_music.playing) {
-      if (!MotionPrefs.shouldReduceMotion && !_phaseController.isAnimating) {
-        _phaseController.repeat();
-      }
-      _playTransition.forward();
-    } else {
-      _playTransition.reverse().then((_) {
-        if (mounted && !_music.playing && _phaseController.isAnimating) {
-          _phaseController.stop();
-        }
-      });
+  @override
+  void didUpdateWidget(covariant AudioSpectrumRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.playing != widget.playing) _syncPlayback();
+  }
+
+  @override
+  void onMotionChanged() => _syncPlayback();
+
+  void _syncPlayback() {
+    if (motionPaused) {
+      // Offscreen/background: don't tick and don't catch up on resume.
+      _phaseController.stop();
+      _playTransition.value = 0;
+      return;
     }
+    if (widget.playing) {
+      if (!_phaseController.isAnimating) _phaseController.repeat();
+      if (!_playTransition.isForwardOrCompleted) _playTransition.forward();
+    } else if (_playTransition.isForwardOrCompleted) {
+      // Keep the wave moving until its fade has reached zero.
+      _playTransition.reverse();
+    }
+  }
+
+  void _onVisibilityChanged(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) _phaseController.stop();
   }
 
   @override
   void dispose() {
-    _music.removeListener(_onMusicChanged);
-    _phaseController.dispose();
     _playTransition.dispose();
+    _phaseController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final reduceMotion = MotionPrefs.shouldReduceMotion;
-
-    if (reduceMotion) {
-      return widget.child;
-    }
-
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_phaseController, _playTransition]),
-        builder: (context, child) {
-          if (_playTransition.value <= 0.001) {
-            return child!;
-          }
-          final transitionCurve = Curves.easeInOutCubic.transform(
-            _playTransition.value.clamp(0.0, 1.0),
-          );
-          return CustomPaint(
-            painter: _DelicateSpectrumPainter(
-              progress: _phaseController.value,
-              playFactor: transitionCurve,
-              primaryColor: theme.colorScheme.primary,
-              secondaryColor: theme.colorScheme.secondary,
-              radius: widget.radius,
+    final colors = Theme.of(context).colorScheme;
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        Positioned(
+          // Give the outward rays their own paint bounds around the avatar.
+          left: -12,
+          top: -12,
+          right: -12,
+          bottom: -12,
+          child: RepaintBoundary(
+            child: CustomPaint(
+              painter: _DelicateSpectrumPainter(
+                phase: _phaseController,
+                visibility: _playTransition,
+                repaint: _repaint,
+                primaryColor: colors.primary,
+                secondaryColor: colors.secondary,
+                radius: widget.radius,
+              ),
             ),
-            child: child,
-          );
-        },
-        child: widget.child,
-      ),
+          ),
+        ),
+        widget.child,
+      ],
     );
   }
 }
 
 class _DelicateSpectrumPainter extends CustomPainter {
-  final double progress;
-  final double playFactor;
+  final Animation<double> phase;
+  final Animation<double> visibility;
   final Color primaryColor;
   final Color secondaryColor;
   final double radius;
 
   _DelicateSpectrumPainter({
-    required this.progress,
-    required this.playFactor,
+    required this.phase,
+    required this.visibility,
+    required Listenable repaint,
     required this.primaryColor,
     required this.secondaryColor,
     required this.radius,
-  });
+  }) : super(repaint: repaint);
 
   static const int _barCount = 44;
   static const double _tau = math.pi * 2;
@@ -150,6 +157,9 @@ class _DelicateSpectrumPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (visibility.value <= 0.001) return;
+    final playFactor = Curves.easeInOutCubic.transform(visibility.value);
+    final progress = phase.value;
     final center = Offset(size.width / 2, size.height / 2);
     final baseRadius = radius + 3.0;
     final phase = progress * _tau;
@@ -207,8 +217,9 @@ class _DelicateSpectrumPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DelicateSpectrumPainter oldDelegate) {
-    return oldDelegate.progress != progress ||
-        oldDelegate.playFactor != playFactor ||
+    return oldDelegate.phase != phase ||
+        oldDelegate.visibility != visibility ||
+        oldDelegate.radius != radius ||
         oldDelegate.primaryColor != primaryColor ||
         oldDelegate.secondaryColor != secondaryColor;
   }

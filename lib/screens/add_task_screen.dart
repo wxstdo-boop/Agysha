@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../widgets/smooth_tooltip.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/rename_item_dialog.dart';
 import '../widgets/smooth_tooltip.dart' show SmoothTooltip, BackButtonTooltip;
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
@@ -176,60 +177,12 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   }
 
   Future<void> _renameCategory(String oldName) async {
-    final ctrl = WideDashController(text: oldName);
-    final newName = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(Translations.t('category', context)),
-        content: SmoothTyping(
-          controller: ctrl,
-          builder: (style) => TextField(
-            style: style,
-            cursorOpacityAnimates: true,
-            magnifierConfiguration: TextMagnifierConfiguration.disabled,
-            controller: ctrl,
-            contextMenuBuilder: minimalContextMenuBuilder,
-            maxLength: 15,
-            enableSuggestions: false,
-            autocorrect: false,
-            buildCounter: smoothCharCounterBuilder,
-            // Широкое тире и в переименовании: раньше форматтер стоял во всех
-            // полях, КРОМЕ этого, — поэтому здесь тире и оставалось узким.
-            inputFormatters: [WideDashFormatter()],
-            decoration: InputDecoration(
-              labelText: Translations.t('categoryName', context),
-              border: const OutlineInputBorder(),
-            ),
-            onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-          ),
-        ),
-        actions: [
-          PressScale(
-            pressedScale: 0.96,
-            duration: const Duration(milliseconds: 200),
-            releaseDuration: const Duration(milliseconds: 340),
-            child: TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(Translations.cancelOf(context)),
-            ),
-          ),
-          PressScale(
-            curve: Curves.easeInOutSine,
-            pressedScale: 0.94,
-            duration: const Duration(milliseconds: 200),
-            releaseDuration: const Duration(milliseconds: 340),
-            pressOverlay: pressGloss(
-              BorderRadius.circular(999),
-              strength: 0.12,
-            ),
-            maxTiltAngle: 0.14,
-            child: TextButton(
-              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: Text(Translations.saveOf(context)),
-            ),
-          ),
-        ],
-      ),
+    final newName = await showRenameItemDialog(
+      context,
+      value: oldName,
+      title: Translations.t('category', context),
+      label: Translations.t('categoryName', context),
+      maxLength: 15,
     );
     if (newName != null && newName.isNotEmpty && mounted) {
       final renamed = await _taskSvc.renameCategory(oldName, newName);

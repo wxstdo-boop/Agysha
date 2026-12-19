@@ -166,6 +166,7 @@ extension _ProfileCards on _ProfileScreenState {
                   ),
                   AudioSpectrumRing(
                     radius: 48,
+                    playing: _music.playing,
                     child: SizedBox(
                       width: 96,
                       height: 96,
@@ -972,6 +973,16 @@ extension _ProfileCards on _ProfileScreenState {
               color: cs.onSurfaceVariant,
             ),
           ),
+          if (tracks.isNotEmpty) ...[
+            const SizedBox(width: Spacing.xs),
+            _MusicQueueModeButton(
+              mode: _music.mode,
+              onCycleMode: () {
+                Haptics.select();
+                unawaited(_music.cycleQueueMode());
+              },
+            ),
+          ],
         ],
       ),
       child: Column(
@@ -1170,12 +1181,8 @@ extension _ProfileCards on _ProfileScreenState {
         track: track,
         playing: playing,
         growFromZero: isNew,
-        mode: _music.mode,
         onToggle: () => _toggleTrack(track),
-        onCycleMode: () {
-          Haptics.select();
-          unawaited(_music.cycleQueueMode());
-        },
+        onRename: () => _renameTrack(track),
         onRemove: () => _removeTrack(track),
       ),
     );
