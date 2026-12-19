@@ -173,6 +173,9 @@ class PressScale extends StatefulWidget {
   /// Does not coalesce the child’s pointer events or affect its hit region.
   final bool trackOverlappingPointers;
 
+  /// A grouped card can let an interactive row own the whole press.
+  final bool deferToChildPress;
+
   /// Nested controls with their own tilt claim only their contact. Pointer
   /// listeners run from the hit child out to its containing surface.
   static void claimContact(BuildContext context, int pointer) {
@@ -204,6 +207,7 @@ class PressScale extends StatefulWidget {
     this.repeatGuard = const Duration(milliseconds: 150),
     this.minTapProgress = 0,
     this.trackOverlappingPointers = false,
+    this.deferToChildPress = false,
   }) : assert(minTapProgress >= 0 && minTapProgress <= 1);
 
   @override
@@ -518,6 +522,9 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
     if (_claimed.contains(e.pointer)) return;
     if (!mounted || !widget.enabled) return;
     if (SwipeToDeleteScope.of(context)) return;
+    context.getInheritedWidgetOfExactType<PressScaleScope>()?.onChildDown?.call(
+      e.pointer,
+    );
     if (widget.trackOverlappingPointers) _keyPointers.add(e.pointer);
     final released = _lastReleaseAt;
     if (released != null &&
@@ -906,6 +913,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       },
       child: PressScaleScope(
         progress: _tintAnim,
+        onChildDown: widget.deferToChildPress ? _claimed.add : null,
         fade: _swipeAnim,
         child: widget.child,
       ),
@@ -1017,6 +1025,7 @@ Widget Function(BuildContext context, double progress) pressGloss(
 /// Через этот скоуп вложенный [PressTintBehind] узнаёт тот же самый прогресс
 /// и рисует подложку между заливкой карточки и её содержимым.
 class PressScaleScope extends InheritedWidget {
+  final ValueChanged<int>? onChildDown;
   final Animation<double> progress;
 
   /// Гашение отдачи на время свайпа-удаления (1 — обычный вид, 0 — снята).
@@ -1027,6 +1036,7 @@ class PressScaleScope extends InheritedWidget {
   const PressScaleScope({
     super.key,
     required this.progress,
+    this.onChildDown,
     this.fade,
     required super.child,
   });

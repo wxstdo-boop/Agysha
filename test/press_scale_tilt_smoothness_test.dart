@@ -20,6 +20,48 @@ void main() {
     home: Scaffold(body: Center(child: child)),
   );
 
+  testWidgets('своя кнопка внутри карточки настроек обрабатывает наклон одна', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        const PressScale(
+          deferToChildPress: true,
+          child: Padding(
+            padding: EdgeInsets.all(30),
+            child: PressScale(
+              child: SizedBox(
+                width: 160,
+                height: 48,
+                child: Center(child: Text('Шрифт')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final faces = find.byKey(const ValueKey('press_scale_transform'));
+    Matrix4 pose(int i) => tester.widget<Transform>(faces.at(i)).transform;
+    final finger = await tester.startGesture(
+      tester.getCenter(faces.last) + const Offset(36, 8),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(pose(0).isIdentity(), isTrue);
+    expect(pose(1).entry(0, 2).abs(), greaterThan(.01));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    final edge = await tester.startGesture(
+      tester.getTopLeft(faces.first) + const Offset(12, 12),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(pose(0).entry(0, 2).abs(), greaterThan(.01));
+    expect(pose(1).isIdentity(), isTrue);
+    await edge.up();
+    await tester.pumpAndSettle();
+  });
+
   Widget card() => PressScale(
     child: Container(
       width: 220,

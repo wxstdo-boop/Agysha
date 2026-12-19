@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'tilt_surface.dart';
+import 'press_scale.dart';
 import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../l10n/translations.dart';
@@ -228,7 +228,7 @@ class _PadSpec {
 
 /// Одна клавиша панели: скруглённый прямоугольник, который при нажатии
 /// мягко вдавливается и наливается акцентом.
-class _PadKey extends StatefulWidget {
+class _PadKey extends StatelessWidget {
   const _PadKey({
     required this.spec,
     required this.label,
@@ -246,119 +246,83 @@ class _PadKey extends StatefulWidget {
   final VoidCallback? onTapCancel;
 
   @override
-  State<_PadKey> createState() => _PadKeyState();
-}
-
-class _PadKeyState extends State<_PadKey> with SingleTickerProviderStateMixin {
-  late final AnimationController _press = AnimationController(vsync: this);
-  bool _held = false;
-
-  @override
-  void dispose() {
-    _press.dispose();
-    super.dispose();
-  }
-
-  void _down() {
-    if (_held) return;
-    _held = true;
-    // 190 мс вместо 90: на 90 клавиша «проваливалась» за три кадра — это и
-    // читалось как резкое зажатие. Вдавливание теперь успевает быть
-    // замеченным, а быстрый набор всё равно не ждёт: нажатие засчитывается
-    // сразу по указателю, анимация только догоняет.
-    _press.animateTo(
-      1,
-      duration: const Duration(milliseconds: 190),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  void _up() {
-    if (!_held) return;
-    _held = false;
-    // Возврат мягче и длиннее вдавливания — отпускание не «щёлкает».
-    _press.animateBack(
-      0,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final cs = widget.colorScheme;
-    final icon = widget.spec.icon;
+    final cs = colorScheme;
+    final icon = spec.icon;
     return Semantics(
       button: true,
-      label: widget.label,
-      child: Listener(
-        onPointerDown: (_) => _down(),
-        onPointerUp: (_) => _up(),
-        onPointerCancel: (_) => _up(),
+      label: label,
+      child: PressScale(
+        pressedScale: .92,
+        softTilt: true,
+        maxTiltAngle: .23,
+        repeatGuard: Duration.zero,
+        minTapProgress: .4,
+        trackOverlappingPointers: true,
+        smoothPressOverlay: true,
+        duration: const Duration(milliseconds: 190),
+        releaseDuration: const Duration(milliseconds: 320),
+        curve: Curves.easeInOutSine,
         child: GestureDetector(
-          key: Key('numberpad_${widget.spec.slot}'),
+          key: Key('numberpad_${spec.slot}'),
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
-          onTapDown: (_) => widget.onTapDown?.call(),
-          onTap: widget.onTap,
-          onTapCancel: () {
-            _up();
-            widget.onTapCancel?.call();
-          },
-          child: AnimatedBuilder(
-            animation: _press,
-            builder: (context, _) {
-              // Кривая уже применена самим контроллером (`animateTo(curve:)`).
-              // Повторный easeOutCubic поверх неё сдвигал всю анимацию в
-              // начало — клавиша «прыгала» в нажатое состояние и потом стояла.
-              final t = _press.value;
-              final foreground = Color.lerp(
-                cs.onSurfaceVariant,
-                cs.primary,
-                t,
-              )!;
-              return TiltSurface(
-                transform: Matrix4.diagonal3Values(
-                  1 - 0.038 * t,
-                  1 - 0.038 * t,
-                  1,
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Color.lerp(
-                      cs.surfaceContainerHighest.withValues(alpha: 0.55),
-                      cs.primary.withValues(alpha: 0.22),
-                      t,
-                    ),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
+          onTapDown: (_) => onTapDown?.call(),
+          onTap: onTap,
+          onTapCancel: onTapCancel,
+          child: Builder(
+            builder: (context) {
+              final press = PressScaleScope.maybeOf(context)!;
+              return AnimatedBuilder(
+                animation: press,
+                builder: (context, _) {
+                  final t = press.value;
+                  final foreground = Color.lerp(
+                    cs.onSurfaceVariant,
+                    cs.primary,
+                    t,
+                  )!;
+                  return DecoratedBox(
+                    decoration: BoxDecoration(
                       color: Color.lerp(
-                        cs.outline.withValues(alpha: 0.28),
-                        cs.primary.withValues(alpha: 0.6),
+                        cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                        cs.primary.withValues(alpha: 0.22),
                         t,
-                      )!,
-                      width: 1 + 0.3 * t,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Color.lerp(
+                          cs.outline.withValues(alpha: 0.28),
+                          cs.primary.withValues(alpha: 0.6),
+                          t,
+                        )!,
+                        width: 1 + 0.3 * t,
+                      ),
                     ),
-                  ),
-                  child: SizedBox(
-                    height: 46,
-                    child: Center(
-                      child: icon != null
-                          ? Icon(icon, size: 22, color: foreground)
-                          : Text(
-                              widget.label,
-                              style: TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.w700,
-                                color: Color.lerp(cs.glassText, cs.primary, t),
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
+                    child: SizedBox(
+                      height: 46,
+                      child: Center(
+                        child: icon != null
+                            ? Icon(icon, size: 22, color: foreground)
+                            : Text(
+                                label,
+                                style: TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color.lerp(
+                                    cs.glassText,
+                                    cs.primary,
+                                    t,
+                                  ),
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
-                            ),
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                },
               );
             },
           ),

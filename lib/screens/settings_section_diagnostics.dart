@@ -18,7 +18,9 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: PressScale(
-            pressedScale: 0.985,
+            pressedScale: .966,
+            softTilt: true,
+            minTapProgress: .32,
             enableTilt: true,
             // Кнопка уголка — такая же карточка, как соседние: полный
             // 3D-наклон, а не только «глубина». Раньше tiltDepthOnly

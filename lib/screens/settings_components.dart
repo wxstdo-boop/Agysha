@@ -30,7 +30,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
             : theme.colorScheme.surfaceContainerHigh;
         final fgColor = on
             ? theme.colorScheme.onPrimaryContainer
-            : theme.colorScheme.onSurface;
+            : theme.colorScheme.glassText;
         final fgMuted = on
             ? theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.75)
             : theme.colorScheme.onSurfaceVariant;
@@ -177,13 +177,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
           },
           child: inner,
         );
-        // Крупная карточка на всю ширину: одним масштабом отдачи 1–2 % тут
-        // не увидеть, поэтому гасим ещё и плотность — как у карточек профиля.
-        return PressScale(
-          pressedScale: 0.99,
-          pressedOpacity: 0.94,
-          child: card,
-        );
+        return _settingsCardMotion(card);
       },
     );
   }
@@ -276,9 +270,10 @@ class _SupportPillState extends State<_SupportPill> {
     // Таблетка наклоняется к пальцу вместе с вдавливанием: без наклона
     // окно поддержки выглядело плоским рядом с остальными кнопками.
     return PressScale(
-      pressedScale: 1.0,
+      pressedScale: .958,
+      softTilt: true,
       enableTilt: true,
-      maxTiltAngle: 0.06,
+      maxTiltAngle: .15,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _setPressed(true),
@@ -294,7 +289,7 @@ class _SupportPillState extends State<_SupportPill> {
           curve: Curves.easeInOutCubic,
           // Чуть выше прежних 64 px: подписи из двух строк больше не
           // срезаются многоточием.
-          height: _pressed ? 68 : 72,
+          height: 72,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             boxShadow: [

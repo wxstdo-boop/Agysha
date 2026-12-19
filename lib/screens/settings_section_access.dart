@@ -444,30 +444,28 @@ extension _SettingsSectionAccess on _SettingsScreenState {
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: PressScale(
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            leading: const Icon(Icons.warning_amber_outlined),
-            title: Text(Translations.t('resetWarnings', context)),
-            trailing: const Icon(Icons.restart_alt_outlined, size: 20),
-            onTap: () async {
-              await globalPrefs.setBool('welcome_dismissed', false);
-              await globalPrefs.setBool('popup_warning_shown', false);
-              await globalPrefs.setBool('permission_warning_dismissed', false);
-              if (context.mounted) {
-                showBeautifulSnackBar(
-                  context,
-                  message: Translations.t('warningsResetDone', context),
-                );
-              }
-              if (context.mounted) {
-                AgyshaApp.of(context).refreshApp();
-              }
-            },
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
           ),
+          leading: const Icon(Icons.warning_amber_outlined),
+          title: Text(Translations.t('resetWarnings', context)),
+          trailing: const Icon(Icons.restart_alt_outlined, size: 20),
+          onTap: () async {
+            await globalPrefs.setBool('welcome_dismissed', false);
+            await globalPrefs.setBool('popup_warning_shown', false);
+            await globalPrefs.setBool('permission_warning_dismissed', false);
+            if (context.mounted) {
+              showBeautifulSnackBar(
+                context,
+                message: Translations.t('warningsResetDone', context),
+              );
+            }
+            if (context.mounted) {
+              AgyshaApp.of(context).refreshApp();
+            }
+          },
         ),
       ),
     ),

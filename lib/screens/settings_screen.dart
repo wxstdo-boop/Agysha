@@ -527,21 +527,13 @@ class _SettingsScreenState extends State<SettingsScreen>
     }
   }
 
-  /// Карточки настроек получают ту же отдачу, что и карточки на остальных
-  /// экранах: мягкое вдавливание и 3D-наклон в сторону пальца, плавный
-  /// отпуск. Оборачиваем только прямых детей-`Card` — разделители
-  /// `SizedBox` и уже анимированные блоки не трогаем.
+  // The notification card and permission warning are built lazily inside
+  // a ListenableBuilder and AnimatedSize. Their outer face still needs motion.
   Widget _pressableCard(Widget item) {
-    if (item is! Card) return item;
-    return PressScale(
-      pressedScale: 0.988,
-      pressedOpacity: 0.97,
-      enableTilt: true,
-      maxTiltAngle: 0.07,
-      duration: const Duration(milliseconds: 180),
-      releaseDuration: const Duration(milliseconds: 340),
-      child: item,
-    );
+    if (item is! Card && item is! ListenableBuilder && item is! AnimatedSize) {
+      return item;
+    }
+    return _settingsCardMotion(item);
   }
 
   @override
@@ -564,72 +556,62 @@ class _SettingsScreenState extends State<SettingsScreen>
       // полупрозрачной строкой на красноватой полосе.
       const CreditsFooter(),
     ];
-    // «Чуть крупнее» ТОЛЬКО здесь: глобальная тема при обычном шрифте
-    // намеренно уменьшает body/label-стили (плотные списки разделов),
-    // но в настройках много мелких подписей — читаются тяжело.
-    // Локально усиливаем TextScaler на 10%: базовый масштаб системы
-    // (если пользователь увеличил шрифт в ОС) сохраняется, явные
-    // fontSize карточек тоже масштабируются. Глобальная тема не трогается.
-    final boostedTextScaler = TextScaler.linear(
-      MediaQuery.textScalerOf(context).scale(1.0) * 1.1,
-    );
-    return MediaQuery(
-      data: MediaQuery.of(context).copyWith(textScaler: boostedTextScaler),
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(
-            Translations.settingsOf(context),
-            overflow: TextOverflow.ellipsis,
-          ),
-          // Задизайненный «Назад» (тултип), а не голый системный стрелочный —
-          // как в остальных экранах.
-          leading: const BackButtonTooltip(),
-          // Красивая плавная лупа поиска по настройкам: пока только
-          // анимируется при тапе, сам поиск подключим позже.
-          actions: const [SettingsSearchIcon(), SizedBox(width: 4)],
-          centerTitle: true,
-          backgroundColor: Colors.transparent, // Make AppBar transparent
-          elevation: 0, // Remove shadow
+    // Use the app's typography and the user's native (possibly nonlinear) scaler.
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          Translations.settingsOf(context),
+          overflow: TextOverflow.ellipsis,
         ),
-        resizeToAvoidBottomInset: false,
-        body: SmoothKeyboardBody(
-          child: ListView.builder(
-            // Каскадное появление карточек: каждая мягко всплывает (fade + подъём)
-            // через index * 40мс, а не вся страница разом. Ленивый билдер +
-            // лёгкие Transform/Opacity — не грузит слабые устройства.
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            itemCount: settingsItems.length,
-            itemBuilder: (context, index) {
-              // Каскадный вход — только для плиток первого кадра. Дальше
-              // список строит плитки по мере прокрутки, и они появляются
-              // сразу: без ожидания index * 40 мс и без повторного входа
-              // при возврате наверх.
-              final cascade = !_entranceDone;
-              return StaggerIn(
-                index: index,
-                animate: cascade,
-                step: const Duration(milliseconds: 40),
-                duration: const Duration(milliseconds: 430),
-                // Чуть позже старта: каскад идёт уже на видимом экране,
-                // а не «за шторкой» перехода.
-                extraDelay: const Duration(milliseconds: 60),
-                child: _pressableCard(settingsItems[index]),
-              );
-            },
-          ),
+        // Задизайненный «Назад» (тултип), а не голый системный стрелочный —
+        // как в остальных экранах.
+        leading: const BackButtonTooltip(),
+        // Красивая плавная лупа поиска по настройкам: пока только
+        // анимируется при тапе, сам поиск подключим позже.
+        actions: const [SettingsSearchIcon(), SizedBox(width: 4)],
+        centerTitle: true,
+        backgroundColor: Colors.transparent, // Make AppBar transparent
+        elevation: 0, // Remove shadow
+      ),
+      resizeToAvoidBottomInset: false,
+      body: SmoothKeyboardBody(
+        child: ListView.builder(
+          // Каскадное появление карточек: каждая мягко всплывает (fade + подъём)
+          // через index * 40мс, а не вся страница разом. Ленивый билдер +
+          // лёгкие Transform/Opacity — не грузит слабые устройства.
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          itemCount: settingsItems.length,
+          itemBuilder: (context, index) {
+            // Каскадный вход — только для плиток первого кадра. Дальше
+            // список строит плитки по мере прокрутки, и они появляются
+            // сразу: без ожидания index * 40 мс и без повторного входа
+            // при возврате наверх.
+            final cascade = !_entranceDone;
+            return StaggerIn(
+              index: index,
+              animate: cascade,
+              step: const Duration(milliseconds: 40),
+              duration: const Duration(milliseconds: 430),
+              // Чуть позже старта: каскад идёт уже на видимом экране,
+              // а не «за шторкой» перехода.
+              extraDelay: const Duration(milliseconds: 60),
+              child: _pressableCard(settingsItems[index]),
+            );
+          },
         ),
       ),
     );
   }
-
-  /// Кровавая карточка BERSERK — как «Борьба с перфекционизмом»:
-  /// тот же ListTile с переключателем, без открытия по тапу (режим
-  /// открывается ТОЛЬКО долгим зажатием «плюса» на главном экране).
-  /// Фон — тёмно-красный градиент с едва заметными кровавыми пятнами,
-  /// переключатель красный, иконка — топор.
 }
 
-/// Beautiful toggle for the Reality Checks section.
-/// Lives at the very top of Settings -- immediately catches the user's eye.
-/// Toggling this card adds or removes the 'РП' tab in Home together
-/// with schedule and notifications.
+Widget _settingsCardMotion(Widget card) => PressScale(
+  pressedScale: .966,
+  softTilt: true,
+  maxTiltAngle: .16,
+  deferToChildPress: true,
+  minTapProgress: .32,
+  curve: Curves.easeInOutSine,
+  duration: const Duration(milliseconds: 220),
+  releaseDuration: const Duration(milliseconds: 360),
+  child: card,
+);
