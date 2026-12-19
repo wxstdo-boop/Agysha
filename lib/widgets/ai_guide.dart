@@ -2573,9 +2573,21 @@ class _AiChatBodyState extends State<_AiChatBody>
     );
     setState(() {});
     _callLanguage = LocaleProvider.of(context).languageCode;
-    // TTS прогреваем заранее: первый ответ не должен терять первые слова.
-    unawaited(AdaVoiceService.instance.prepareTts(languageCode: _callLanguage));
-    unawaited(_startListening());
+    // Первый кадр звонка важнее мгновенного старта микрофона: инициализация
+    // распознавателя и TTS на главном потоке Android давала подвисание перед
+    // входом. Запускаем их после того, как оверлей уже отрисован.
+    final session = _callSession;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_callActive ||
+          session != _callSession ||
+          _callSuspended ||
+          _callMuted) {
+        return;
+      }
+      unawaited(AdaVoiceService.instance.prepareTts(languageCode: _callLanguage));
+      unawaited(_startListening());
+    });
   }
 
   void _endCall() {

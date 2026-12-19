@@ -1024,9 +1024,14 @@ class _PinnedBar extends StatelessWidget {
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => onUnpin(m),
-                      child: Padding(
-                        padding: const EdgeInsets.all(4),
-                        child: Icon(Icons.close, size: 14, color: cs.primary),
+                      // Крестик мелкий на вид, но зона нажатия заметно шире:
+                      // пальцем легко промахнуться по строке закреплённого.
+                      child: SizedBox(
+                        width: 38,
+                        height: 30,
+                        child: Center(
+                          child: Icon(Icons.close, size: 14, color: cs.primary),
+                        ),
                       ),
                     ),
                   ),

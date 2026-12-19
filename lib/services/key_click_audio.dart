@@ -23,7 +23,7 @@ import 'dart:typed_data';
 Uint8List renderKeyClickWav({
   int sampleRate = 44100,
   double seconds = 0.085,
-  double gain = 0.55,
+  double gain = 0.95,
 }) {
   final count = math.max(1, (seconds * sampleRate).round());
   final samples = Float64List(count);

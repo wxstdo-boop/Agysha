@@ -71,7 +71,7 @@ internal object AdaVoiceTone {
                 val channel = (i / 2) % channels
                 val sample = block.getShort(i).toDouble()
                 low[channel] += blend * (sample - low[channel])
-                val mixed = sample * 0.79 + low[channel] * 0.21
+                val mixed = sample * 0.88 + low[channel] * 0.12
                 block.putShort(i, mixed.roundToInt().toShort())
             }
             var written = 0

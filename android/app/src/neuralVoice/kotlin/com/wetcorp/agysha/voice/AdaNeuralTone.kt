@@ -74,7 +74,7 @@ internal object AdaNeuralTone {
         check(active())
     }
 
-    private const val TARGET_RMS = 12_000.0
-    private const val MAX_GAIN = 1.995262 // +6 dB before limiting
-    private const val HEADROOM = 30_800.0
+    private const val TARGET_RMS = 10_500.0
+    private const val MAX_GAIN = 1.584893 // +4 dB: меньше подъёма дыхания/хрипа
+    private const val HEADROOM = 29_000.0
 }

@@ -46,10 +46,10 @@ void main() {
         final v = d.getInt16(i, Endian.little).abs();
         if (v > peak) peak = v;
       }
-      // Слышимый «ток», но не в упоре: владелец назвал прежний клик
-      // «чересчур громким», поэтому пик держим около половины шкалы.
-      expect(peak, greaterThan(12000));
-      expect(peak, lessThanOrEqualTo(19000));
+      // Громкий отчётливый «тук»: владелец не слышал прежний тихий клик.
+      // Пик близко к полной шкале, но без клиппинга.
+      expect(peak, greaterThan(26000));
+      expect(peak, lessThanOrEqualTo(32000));
       // Последняя выборка почти нулевая — нет железного щелчка на конце.
       final last = d.getInt16(bytes.length - 2, Endian.little).abs();
       expect(last, lessThan(400));
@@ -114,13 +114,13 @@ void main() {
         final dbfs = 20 * math.log(peak) / math.ln10;
         expect(
           dbfs,
-          lessThan(-5.0),
-          reason: 'слишком громко: $dbfs dBFS (владелец: «чересчур громкий»)',
+          lessThan(-0.2),
+          reason: 'пик сэмпла не должен клиппировать: $dbfs dBFS',
         );
         expect(
           KeySound.clickVolume,
-          lessThan(0.7),
-          reason: 'полная громкость плеера бьёт по ушам',
+          inInclusiveRange(0.8, 1.0),
+          reason: 'клик должен быть отчётливо слышен на динамике',
         );
       },
     );
