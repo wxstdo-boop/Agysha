@@ -169,60 +169,86 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
       _StrikeLayout layout,
       double start,
       double end,
-    ) => AnimatedBuilder(
-      animation: progress,
-      builder: (context, _) {
-        final t =
-            ((widget.curve.transform(progress.value) - start) / (end - start))
-                .clamp(0.0, 1.0);
-        // Полупрозрачность текста меняется вместе с крестиками: при отметке текст
-        // мягко уходит в приглушённый, при снятии — так же мягко
-        // возвращается.
-        //
-        // Цвет подставляется в САМ InlineSpan: `RichText` не наследует
-        // `DefaultTextStyle`, поэтому «прозрачность» через него до букв не
-        // доходила вовсе, и текст оставался полностью непрозрачным.
-        // The layout can split the title around card actions, but all glyphs
-        // fade together; timing offsets only stagger the decorative marks.
-        final fade = widget.curve.transform(progress.value);
-        final color = Color.lerp(baseColor, struckColor, fade);
-        final textSpan = fade <= .001
-            ? layoutSpan
-            : TextSpan(
-                style: layoutSpan.style?.copyWith(color: color),
-                children: [
-                  for (final part in layoutSpan.children!.cast<TextSpan>())
-                    TextSpan(
-                      text: part.text,
-                      style: part.style?.copyWith(
-                        color: color,
-                        backgroundColor: part.style?.backgroundColor == null
-                            ? null
-                            : color?.withValues(alpha: .1),
-                      ),
-                    ),
-                ],
+    ) => LayoutBuilder(
+      builder: (context, constraints) {
+        layout.metricsFor(
+          span: layoutSpan,
+          direction: direction,
+          width: constraints.maxWidth,
+          maxLines: widget.maxLines,
+          overflow: widget.overflow,
+          textAlign: widget.textAlign,
+          textScaler: textScaler,
+        );
+        final lines = layout.lines;
+        return AnimatedBuilder(
+          animation: progress,
+          builder: (context, _) {
+            final phase = widget.curve.transform(progress.value);
+            final t = ((phase - start) / (end - start)).clamp(0.0, 1.0);
+            final rootColor = Color.lerp(baseColor, struckColor, t);
+            double lineFade(int index) {
+              if (lines.length <= 1) return t;
+              final offset = .72 * index / (lines.length - 1);
+              return Curves.easeInOutSine.transform(
+                ((t - offset) / .28).clamp(0.0, 1.0),
               );
-        return CustomPaint(
-          foregroundPainter: _StrikePainter(
-            span: layoutSpan,
-            direction: direction,
-            layout: layout,
-            maxLines: widget.maxLines,
-            overflow: widget.overflow,
-            textAlign: widget.textAlign,
-            progress: t,
-            strikeColor: strikeColor,
-            textScaler: textScaler,
-          ),
-          child: RichText(
-            text: textSpan,
-            textScaler: textScaler,
-            maxLines: widget.maxLines,
-            overflow: widget.overflow,
-            textAlign: widget.textAlign ?? TextAlign.start,
-            softWrap: true,
-          ),
+            }
+
+            // Preserve a single RichText layout per original paragraph.
+            // Style runs change color on measured line breaks, not position.
+            final textSpan = t <= .001
+                ? layoutSpan
+                : TextSpan(
+                    style: layoutSpan.style?.copyWith(color: rootColor),
+                    children: [
+                      for (var i = 0; i < lines.length; i++)
+                        TextSpan(
+                          children: [
+                            for (final part in lines[i].children!.cast<TextSpan>())
+                              TextSpan(
+                                text: part.text,
+                                style: part.style?.copyWith(
+                                  color: Color.lerp(
+                                    baseColor,
+                                    struckColor,
+                                    lineFade(i),
+                                  ),
+                                  backgroundColor: part.style?.backgroundColor == null
+                                      ? null
+                                      : Color.lerp(
+                                          baseColor,
+                                          struckColor,
+                                          lineFade(i),
+                                        )?.withValues(alpha: .1),
+                                ),
+                              ),
+                          ],
+                        ),
+                    ],
+                  );
+            return CustomPaint(
+              foregroundPainter: _StrikePainter(
+                span: layoutSpan,
+                direction: direction,
+                layout: layout,
+                maxLines: widget.maxLines,
+                overflow: widget.overflow,
+                textAlign: widget.textAlign,
+                progress: t,
+                strikeColor: strikeColor,
+                textScaler: textScaler,
+              ),
+              child: RichText(
+                text: textSpan,
+                textScaler: textScaler,
+                maxLines: widget.maxLines,
+                overflow: widget.overflow,
+                textAlign: widget.textAlign ?? TextAlign.start,
+                softWrap: true,
+              ),
+            );
+          },
         );
       },
     );
@@ -264,8 +290,11 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
           }
           final next = split + (plain[split] == '\n' ? 1 : 0);
           final fraction = count / lines.length;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          return Semantics(
+            label: plain,
+            excludeSemantics: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
               paragraph(_slice(layoutSpan, 0, split), _layout, 0, fraction),
@@ -283,7 +312,8 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                   1,
                 ),
               ),
-            ],
+              ],
+            ),
           );
         } finally {
           painter.dispose();
@@ -312,6 +342,8 @@ class _StrikeLayout {
   TextDirection? _direction;
   TextScaler? _textScaler;
   List<LineMetrics> _metrics = const [];
+  List<TextSpan> lines = const [];
+
 
   List<LineMetrics> metricsFor({
     required TextSpan span,
@@ -350,6 +382,29 @@ class _StrikeLayout {
     _textAlign = textAlign;
     _textScaler = textScaler;
     _metrics = tp.computeLineMetrics();
+    final length = span.toPlainText().length;
+    final ends = <int>[];
+    for (final line in _metrics.take(math.max(0, _metrics.length - 1))) {
+      final hit = tp.getPositionForOffset(
+        Offset(line.left + line.width / 2, line.baseline - line.ascent / 2),
+      );
+      final boundary = tp.getLineBoundary(hit);
+      if (boundary.end > 0 &&
+          boundary.end < length &&
+          (ends.isEmpty || ends.last < boundary.end)) {
+        ends.add(boundary.end);
+      }
+    }
+    // Preserve any soft-wrap whitespace, real newlines, and elided tail.
+    // Keeping the source run's UTF-16 offsets also preserves markdown style.
+    ends.add(length);
+    var from = 0;
+    final measuredLines = <TextSpan>[];
+    for (final to in ends) {
+      measuredLines.add(_slice(span, from, to));
+      from = to;
+    }
+    lines = measuredLines;
     tp.dispose();
     return _metrics;
   }

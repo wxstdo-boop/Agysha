@@ -116,6 +116,52 @@ void main() {
     );
   });
 
+  testWidgets('пустое состояние проверок входит и уходит в том же скролле', (
+    tester,
+  ) async {
+    await pumpScreen(tester, width: 411, locale: const Locale('ru'));
+    final scroll = find.byKey(const ValueKey('rc_scroll'));
+    final settings = find.byKey(const ValueKey('rc_per_day_card_press'));
+    final empty = find.byKey(const ValueKey('rc_empty_state'));
+    final controller = tester.widget<CustomScrollView>(scroll).controller!;
+    final scrollPosition = controller.position;
+    final settingsElement = tester.element(settings);
+    final settingsRect = tester.getRect(settings);
+    double opacity() => tester
+        .widget<Opacity>(
+          find.ancestor(of: empty, matching: find.byType(Opacity)).first,
+        )
+        .opacity;
+    void stable() {
+      expect(controller.positions.single, same(scrollPosition));
+      expect(tester.element(settings), same(settingsElement));
+      expect(tester.getRect(settings), settingsRect);
+      expect(tester.takeException(), isNull);
+    }
+
+    expect(empty, findsNothing);
+    await testService.remove('layout-long');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 175));
+    expect(opacity(), inExclusiveRange(0, 1));
+    stable();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(opacity(), 1);
+    stable();
+
+    await testService.add(
+      RealityCheck(id: 'layout-new', question: question),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 175));
+    expect(opacity(), inExclusiveRange(0, 1));
+    stable();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(empty, findsNothing);
+    expect(find.byKey(const ValueKey('layout-new')), findsOneWidget);
+    stable();
+  });
+
   testWidgets('лимит фиксируется на отпускании, бегунок и отсвет затухают', (
     tester,
   ) async {

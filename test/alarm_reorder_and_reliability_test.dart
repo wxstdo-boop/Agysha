@@ -10,6 +10,7 @@ import 'package:agysha/models/alarm.dart';
 import 'package:agysha/screens/add_alarm_screen.dart';
 import 'package:agysha/screens/alarms_screen.dart';
 import 'package:agysha/services/alarm_service.dart';
+import 'package:agysha/services/settings_service.dart';
 import 'package:agysha/services/timer_service.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
@@ -226,6 +227,61 @@ void main() {
       cards.evaluate().length,
       reason: 'Кнопка теста должна быть у каждого будильника',
     );
+  });
+
+  testWidgets('empty alarm card fades in and out while timers stay visible', (
+    tester,
+  ) async {
+    await tester.runAsync(() => SettingsService.saveExperimental(true));
+    addTearDown(() => SettingsService.experimentalEnabled.value = false);
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: const MaterialApp(home: AlarmsScreen()),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 600));
+
+    final list = find.byType(ReorderableListView);
+    final listElement = tester.element(list);
+    final emptyCard = find.byKey(const ValueKey('alarm_inline_empty_card'));
+    final resize = find
+        .ancestor(of: emptyCard, matching: find.byType(SizeTransition))
+        .first;
+    expect(emptyCard, findsNothing);
+
+    final service = AlarmService();
+    await tester.runAsync(() async {
+      await service.remove('a1');
+      await service.remove('a2');
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.element(list), same(listElement));
+    expect(
+      tester.widget<SizeTransition>(resize).sizeFactor.value,
+      inExclusiveRange(0, 1),
+    );
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(tester.widget<SizeTransition>(resize).sizeFactor.value, 1);
+
+    await tester.runAsync(() async {
+      await service.add(
+        Alarm(id: 'back', time: const TimeOfDay(hour: 9, minute: 0)),
+      );
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.element(list), same(listElement));
+    expect(
+      tester.widget<SizeTransition>(resize).sizeFactor.value,
+      inExclusiveRange(0, 1),
+    );
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(emptyCard, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   test('пока будильник тащат, его отдача и свайп выключены', () {

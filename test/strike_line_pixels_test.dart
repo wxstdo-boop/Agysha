@@ -230,6 +230,60 @@ void main() {
     expect(alpha(), 1);
   });
 
+  testWidgets('перенесённые строки гаснут по очереди и обратно', (
+    tester,
+  ) async {
+    const title = 'AAAA BBBB CCCC';
+    Future<void> setDone(bool done) => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 100,
+            child: AnimatedStrikeText(
+              text: title,
+              style: const TextStyle(fontSize: 18, color: Color(0xFF141414)),
+              struckColor: const Color(0x99141414),
+              struck: done,
+            ),
+          ),
+        ),
+      ),
+    );
+    final label = find.byType(RichText);
+    List<double> alphaByLine() {
+      final span = tester.widget<RichText>(label).text as TextSpan;
+      expect(span.toPlainText(), title);
+      return [
+        for (final line in span.children!.cast<TextSpan>())
+          (line.children!.first as TextSpan).style!.color!.a,
+      ];
+    }
+
+    await setDone(false);
+    final frame = tester.getRect(label);
+    await setDone(true);
+    await tester.pump(const Duration(milliseconds: 300));
+    final entering = alphaByLine();
+    expect(entering, hasLength(3));
+    expect(entering.first, lessThan(.75));
+    expect(entering.first, lessThan(entering[1]));
+    expect(entering.last, 1);
+    expect(tester.getRect(label), frame);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(alphaByLine(), everyElement(closeTo(.6, .001)));
+
+    await setDone(false);
+    await tester.pump(const Duration(milliseconds: 300));
+    final leaving = alphaByLine();
+    expect(leaving.first, closeTo(.6, .001));
+    expect(leaving.last, greaterThan(leaving[1]));
+    expect(leaving.last, greaterThan(.85));
+    expect(tester.getRect(label), frame);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<RichText>(label).text.style!.color!.a, 1);
+  });
+
   testWidgets('без отметки ничего не нарисовано', (tester) async {
     final key = GlobalKey();
     await tester.pumpWidget(

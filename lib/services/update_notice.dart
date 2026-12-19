@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
-import '../main.dart' show navigatorKey;
 import '../utils/snackbar.dart';
 import 'app_version.dart';
 import 'notification_service.dart';
@@ -11,21 +10,10 @@ import 'prefs.dart';
 import 'settings_service.dart';
 import 'update_service.dart';
 
-/// Уведомление «вышла новая версия» внутри приложения.
-///
-/// Тихая проверка ([UpdateService.silentDailyCheck]) наполняет
-/// [pendingUpdate], но увидеть её можно только в Настройках — человек,
-/// который туда не заходит, об обновлении не узнаёт вовсе. Здесь плашка
-/// поверх текущего экрана: одно сообщение на версию, с кнопкой установки.
+/// System update notifications and the manually requested Settings offer.
 class UpdateNotice {
   UpdateNotice._();
   static final UpdateNotice instance = UpdateNotice._();
-
-  /// Версия, о которой уже сообщили. Хранится, чтобы один и тот же выпуск
-  /// не всплывал при каждом запуске: сообщаем один раз, дальше напоминает
-  /// таблетка в Настройках.
-  @visibleForTesting
-  static const String shownVersionKey = 'update_notice_version';
 
   /// Версия, о которой уже приходил баннер в шторке. Отдельный ключ: баннер
   /// и плашка в приложении живут своей жизнью — плашку могли показать раньше
@@ -34,27 +22,9 @@ class UpdateNotice {
   @visibleForTesting
   static const String notifiedVersionKey = 'update_notification_version';
 
-  static const Duration _contextWait = Duration(seconds: 10);
-  static const Duration _contextPoll = Duration(milliseconds: 250);
-
-  bool _announcing = false;
-
-  /// Когда и о какой версии плашку показали принудительно ([announce] с
-  /// `force`). Тап по баннеру приходит ДВУМЯ путями (плагин уведомлений и
-  /// канал MainActivity), поэтому второй вызов в пределах пары секунд —
-  /// это тот же тап, а не новое намерение пользователя.
-  static String? _lastForceVersion;
-  static DateTime? _lastForceAt;
-  static const Duration _forceDedupeWindow = Duration(seconds: 3);
-
   /// Версия, о которой баннер уже поставлен в очередь: защищает от двух
   /// баннеров, если проверки совпадут по времени.
   static String? _shadeQueued;
-
-  /// Сообщать ли о версии [version] (о ней ещё не сообщали).
-  @visibleForTesting
-  static bool shouldAnnounce(String version) =>
-      version.isNotEmpty && globalPrefs.getString(shownVersionKey) != version;
 
   /// Показывать ли баннер в шторке для версии [version].
   @visibleForTesting
@@ -105,7 +75,7 @@ class UpdateNotice {
     try {
       await globalPrefs.reload();
     } catch (_) {}
-    final cached = _resolve(null);
+    final cached = _resolveCached();
     if (cached != null) _notifyShade(cached);
   }
 
@@ -114,61 +84,9 @@ class UpdateNotice {
   ///
   /// Нужно действию «Обновить» из шторки: нажатие обязано сработать сразу,
   /// даже когда приложение только что поднялось и сети в этот момент нет.
-  UpdateInfo? knownUpdate() => _resolve(null);
+  UpdateInfo? knownUpdate() => _resolveCached();
 
-  /// Показывает плашку, если в [info] есть версия новее и о ней ещё не
-  /// сообщали. Возвращает true, если плашка действительно показана.
-  ///
-  /// [context] нужен тестам; в приложении его берём из [navigatorKey].
-  /// [force] показывает плашку и для уже объявленной версии — так тап по
-  /// баннеру в шторке снова предлагает установку.
-  Future<bool> announce(
-    UpdateInfo? info, {
-    BuildContext? context,
-    bool force = false,
-  }) async {
-    final pending = _resolve(info);
-    if (_installing || pending == null || !kSelfUpdateEnabled) return false;
-    // Выключенные уведомления гасят и шторку, и плашку в приложении.
-    // Таблетка «доступно обновление» в настройках остаётся: это статус,
-    // а не всплывающее сообщение.
-    if (!SettingsService.readUpdateNotificationsEnabled()) return false;
-    _notifyShade(pending);
-    if (force) {
-      final now = DateTime.now();
-      final last = _lastForceAt;
-      if (_lastForceVersion == pending.versionName &&
-          last != null &&
-          now.difference(last) < _forceDedupeWindow) {
-        return false;
-      }
-      _lastForceVersion = pending.versionName;
-      _lastForceAt = now;
-    }
-    if (_announcing) return false;
-    if (!force && !shouldAnnounce(pending.versionName)) return false;
-    // Старт приложения: проверка обновлений стартует сразу после runApp, и
-    // первый кадр ещё может не дать контекста для оверлея. Ждём его
-    // ограниченно, а не бросаем уведомление.
-    final target = context ?? await _waitForContext();
-    if (_installing || target == null || !target.mounted) return false;
-    _announcing = true;
-    try {
-      await globalPrefs.setString(shownVersionKey, pending.versionName);
-      // Строка выше — await: контекст мог размонтироваться за это время.
-      if (_installing || !target.mounted) return false;
-      showOffer(
-        target,
-        pending,
-        onAction: () => unawaited(installFromNotification(pending)),
-      );
-      return true;
-    } finally {
-      _announcing = false;
-    }
-  }
-
-  /// Use the same animated surface for automatic and manual offers.
+  /// Non-modal offer requested by the Update button in Settings.
   void showOffer(
     BuildContext context,
     UpdateInfo pending, {
@@ -198,8 +116,7 @@ class UpdateNotice {
   ///
   /// Сохранённый выпуск сверяем с установленной версией по имени: после
   /// установки он устарел и всплывать не должен.
-  UpdateInfo? _resolve(UpdateInfo? info) {
-    if (info != null) return info;
+  UpdateInfo? _resolveCached() {
     final cached = UpdateService.cachedPendingUpdate();
     if (cached == null) return null;
     final cmp = UpdateService.compareVersionNames(
@@ -235,7 +152,6 @@ class UpdateNotice {
     pendingUpdate.value = info;
     try {
       // A shade action may precede the startup check on a cold launch.
-      unawaited(globalPrefs.setString(shownVersionKey, info.versionName));
       unawaited(globalPrefs.setString(notifiedVersionKey, info.versionName));
       await _install(info);
     } finally {
@@ -292,22 +208,5 @@ class UpdateNotice {
         errorKey: error,
       );
     }
-  }
-
-  /// Контекст для оверлея: сразу после `runApp` его ещё нет.
-  Future<BuildContext?> _waitForContext() async {
-    final startedAt = DateTime.now();
-    while (true) {
-      final context = navigatorKey.currentContext;
-      if (context != null && context.mounted) return context;
-      if (DateTime.now().difference(startedAt) > _contextWait) return null;
-      await Future<void>.delayed(_contextPoll);
-    }
-  }
-
-  /// Забыть, о какой версии уже сообщали (для тестов).
-  @visibleForTesting
-  static Future<void> resetForTesting() async {
-    await globalPrefs.remove(shownVersionKey);
   }
 }

@@ -973,6 +973,17 @@ extension _ProfileCards on _ProfileScreenState {
               color: cs.onSurfaceVariant,
             ),
           ),
+          if (tracks.isNotEmpty) ...[
+            const SizedBox(width: Spacing.xs),
+            _MusicQueueModeButton(
+              key: const ValueKey('profile_music_queue_mode'),
+              mode: _music.mode,
+              onCycleMode: () {
+                Haptics.select();
+                unawaited(_music.cycleQueueMode());
+              },
+            ),
+          ],
         ],
       ),
       child: Column(
@@ -1171,11 +1182,6 @@ extension _ProfileCards on _ProfileScreenState {
         track: track,
         playing: playing,
         growFromZero: isNew,
-        mode: _music.mode,
-        onCycleMode: () {
-          Haptics.select();
-          unawaited(_music.cycleQueueMode());
-        },
         onToggle: () => _toggleTrack(track),
         onRename: () => _renameTrack(track),
         onRemove: () => _removeTrack(track),

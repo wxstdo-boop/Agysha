@@ -912,7 +912,7 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
     // делить кадры с первым экраном (это была заметная ступенька входа).
     _inIdle(
       const Duration(milliseconds: 2500),
-      () => _checkUpdates(announce: !ready.hasPin),
+      _checkUpdates,
     );
     // Забираем отложенные данные установщика без всплывающих сообщений.
     Installer.listen();

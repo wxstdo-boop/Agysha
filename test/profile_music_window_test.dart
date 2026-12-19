@@ -122,7 +122,7 @@ void main() {
     expect(find.textContaining('Трек номер').evaluate().length, lessThan(80));
   });
 
-  testWidgets('управление в строке и мягкое имя после закрытия диалога', (
+  testWidgets('один повтор и мягкое имя после закрытия диалога', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(411, 1400);
@@ -154,20 +154,18 @@ void main() {
       of: row,
       matching: find.byTooltip('Удалить трек'),
     );
-    final repeat = find.descendant(of: row, matching: repeatButtons);
+    final repeat = find.byKey(const ValueKey('profile_music_queue_mode'));
     expect(repeat, findsOneWidget);
-    expect(repeatButtons.evaluate().length, greaterThan(1));
+    expect(repeatButtons, findsOneWidget);
+    expect(find.descendant(of: row, matching: repeatButtons), findsNothing);
     expect(remove, findsOneWidget);
     expect(rename, findsOneWidget);
-    final repeatPosition = tester.getCenter(repeat);
     final renamePosition = tester.getCenter(rename);
     final removePosition = tester.getCenter(remove);
-    expect(repeatPosition.dy, closeTo(renamePosition.dy, .01));
     expect(renamePosition.dy, closeTo(removePosition.dy, .01));
-    expect(renamePosition.dx - repeatPosition.dx, closeTo(36, .1));
     expect(removePosition.dx - renamePosition.dx, closeTo(36, .1));
-    await tester.ensureVisible(repeat);
-    await tester.tap(repeat);
+    await tester.ensureVisible(repeatButtons);
+    await tester.tap(repeatButtons);
     await tester.pump(const Duration(milliseconds: 320));
     expect(music.mode, QueueMode.order);
 
@@ -181,6 +179,11 @@ void main() {
     );
     expect(tester.widget<TextField>(field).controller!.text, track.title);
 
+    const astronaut = '👩🏽‍🚀';
+    final limit = List.filled(20, astronaut).join();
+    expect(tester.widget<TextField>(field).maxLength, 20);
+    await tester.enterText(field, '$limit$astronaut');
+    expect(tester.widget<TextField>(field).controller!.text, limit);
     await tester.enterText(field, '  Новое имя 🎧  ');
     await tester.tap(find.text('Сохранить'));
     await tester.pump();

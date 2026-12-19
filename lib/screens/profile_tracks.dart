@@ -11,8 +11,6 @@ class _TrackRow extends StatefulWidget {
   final bool playing;
   final bool growFromZero;
 
-  final QueueMode mode;
-  final VoidCallback onCycleMode;
   final VoidCallback onToggle;
   final VoidCallback onRename;
   final VoidCallback onRemove;
@@ -21,8 +19,6 @@ class _TrackRow extends StatefulWidget {
     required this.track,
     required this.playing,
     required this.growFromZero,
-    required this.mode,
-    required this.onCycleMode,
     required this.onToggle,
     required this.onRename,
     required this.onRemove,
@@ -182,10 +178,6 @@ class _TrackRowState extends State<_TrackRow>
               ),
             ),
           ),
-          _MusicQueueModeButton(
-            mode: widget.mode,
-            onCycleMode: widget.onCycleMode,
-          ),
           _TrackAction(
             onTap: widget.onRename,
             tooltip: Translations.t(
@@ -212,7 +204,11 @@ class _TrackRowState extends State<_TrackRow>
 
 /// Queue mode is shared by the whole playlist, not assigned per track.
 class _MusicQueueModeButton extends StatelessWidget {
-  const _MusicQueueModeButton({required this.mode, required this.onCycleMode});
+  const _MusicQueueModeButton({
+    super.key,
+    required this.mode,
+    required this.onCycleMode,
+  });
 
   final QueueMode mode;
   final VoidCallback onCycleMode;

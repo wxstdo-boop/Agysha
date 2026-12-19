@@ -1,3 +1,14 @@
+import 'package:characters/characters.dart';
+
+const profileMusicTitleMaxLength = 20;
+
+/// Fit a newly generated title without splitting visible characters, emoji,
+/// or ZWJ sequences. Reserve space for its suffix, including the separator.
+String fitProfileMusicTitle(String title, {String suffix = ''}) {
+  final budget = profileMusicTitleMaxLength - suffix.characters.length;
+  return title.trim().characters.take(budget).toString().trimRight() + suffix;
+}
+
 /// The visible name comes from the source rather than its private copy path.
 String? profileMusicFileStem(String? filename) {
   final basename = filename?.split(RegExp(r'[/\\]')).last.trim() ?? '';
@@ -121,7 +132,7 @@ String profileMusicTitleWithEmoji(
   final suffixes = existing
       .map((title) => title.trimRight().split(RegExp(r'\s+')).last)
       .toSet();
-  final stem = base.trimRight();
+  final stem = base.trim().isEmpty ? 'Track' : base;
   var hash = 17;
   for (final char in seed.codeUnits) {
     hash = (hash * 31 + char) & 0x7fffffff;
@@ -129,13 +140,13 @@ String profileMusicTitleWithEmoji(
   final count = _trackEmoji.length;
   for (var i = 0; i < count; i++) {
     final emoji = _trackEmoji[(hash + i) % count];
-    if (!suffixes.contains(emoji)) return '$stem $emoji';
+    if (!suffixes.contains(emoji)) return fitProfileMusicTitle(stem, suffix: ' $emoji');
   }
   // Prefer one emoji; after that, distinct pairs cover the 499-track limit.
   for (var i = 0; i < count * count; i++) {
     final j = (hash + i) % (count * count);
     final pair = '${_trackEmoji[j ~/ count]}${_trackEmoji[j % count]}';
-    if (!suffixes.contains(pair)) return '$stem $pair';
+    if (!suffixes.contains(pair)) return fitProfileMusicTitle(stem, suffix: ' $pair');
   }
-  return '$stem ${_trackEmoji[hash % count]}';
+  return fitProfileMusicTitle(stem, suffix: ' ${_trackEmoji[hash % count]}');
 }

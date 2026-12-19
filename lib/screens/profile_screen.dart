@@ -18,6 +18,7 @@ import '../services/music_service.dart';
 import '../services/profile_archive_music.dart';
 import '../services/new_year_event_service.dart';
 import '../services/profile_service.dart';
+import '../services/profile_music_titles.dart';
 import '../services/score_service.dart';
 import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
@@ -1531,7 +1532,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         'Переименовать трек',
       ),
       label: Translations.t('profileMusicName', context, 'Название трека'),
-      maxLength: 160,
+      maxLength: profileMusicTitleMaxLength,
       waitForExit: true,
     );
     if (!mounted || title == null || title.isEmpty || title == track.title) {
