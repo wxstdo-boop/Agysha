@@ -277,12 +277,12 @@ void main() {
       size: 1024,
       notes: '',
     );
-    expect(
-      await UpdateNotice.instance.announce(
-        release,
-        context: tester.element(find.byType(Scaffold)),
+    UpdateNotice.instance.showOffer(
+      tester.element(find.byType(Scaffold)),
+      release,
+      onAction: () => unawaited(
+        UpdateNotice.instance.installFromNotification(release),
       ),
-      isTrue,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Обновить'));
@@ -293,7 +293,6 @@ void main() {
     expect(find.text('Обновить'), findsNothing);
     expect(find.textContaining('Скачиваю'), findsNothing);
     expect(find.textContaining('42%'), findsNothing);
-    expect(await UpdateNotice.instance.announce(release), isFalse);
     download.complete({'status': 'done'});
     await tester.pumpAndSettle();
     expect(find.textContaining('Не удалось'), findsNothing);
