@@ -7,6 +7,7 @@ import '../services/haptics.dart';
 import '../services/installer.dart';
 import '../services/update_notice.dart';
 import '../services/update_service.dart';
+import '../utils/design_tokens.dart' show Motion;
 import '../utils/motion_prefs.dart';
 import '../utils/snackbar.dart';
 import 'squirrel_wheel.dart';
