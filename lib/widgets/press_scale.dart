@@ -114,10 +114,6 @@ class PressScale extends StatefulWidget {
   /// Projective tilt for artwork only, never for a surface with labels.
   final bool artworkPerspective;
 
-  /// Expose the affine press pose to explicit [PressScaleLabel] descendants.
-  /// Only the labels opt out of glyph distortion; the surface pose is intact.
-  final bool stableLabels;
-
   /// Use the slower PIN-key tilt and a small directional stretch.
   final bool softTilt;
 
@@ -194,7 +190,6 @@ class PressScale extends StatefulWidget {
     this.pressedOpacity = 1.0,
     this.enableTilt = true,
     this.artworkPerspective = false,
-    this.stableLabels = false,
     this.softTilt = false,
     this.keySurface,
     this.tiltDepthOnly = false,
@@ -900,12 +895,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
           // would rasterize the whole face and resample it on every frame.
           alignment: Alignment.center,
           transformHitTests: false,
-          child: widget.stableLabels
-              ? _PressScaleLabelPose(
-                  compensation: _labelCompensation(matrix),
-                  child: content,
-                )
-              : content,
+          child: content,
         );
         // A constant full-opacity wrapper still adds a compositing layer.
         // Branch on configuration only, never on a frame of the press.
@@ -934,65 +924,6 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       child: swipe == null ? RepaintBoundary(child: pressed) : pressed,
     );
   }
-}
-
-/// Keep the font size and glyph proportions while its center follows the press.
-///
-/// Wrap only the paragraph, not a row, icon, or background. The outer
-/// [PressScale] still applies its original pose to the surface. This inner
-/// transform cancels the affine stretch around the paragraph center; it does
-/// not affect layout, pointer geometry or the artwork's tilt.
-class PressScaleLabel extends StatelessWidget {
-  const PressScaleLabel({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final pose = context
-        .dependOnInheritedWidgetOfExactType<_PressScaleLabelPose>();
-    if (pose == null) return child;
-    return Transform(
-      transform: pose.compensation,
-      alignment: Alignment.center,
-      transformHitTests: false,
-      child: child,
-    );
-  }
-}
-
-class _PressScaleLabelPose extends InheritedWidget {
-  const _PressScaleLabelPose({
-    required this.compensation,
-    required super.child,
-  });
-
-  final Matrix4 compensation;
-
-  @override
-  bool updateShouldNotify(_PressScaleLabelPose oldWidget) =>
-      compensation != oldWidget.compensation;
-}
-
-Matrix4 _labelCompensation(Matrix4 pose) {
-  // A projective/3D artwork pose is not an affine text plane. It must not
-  // receive the same correction as the orthographic card/pill surface.
-  if (pose.entry(3, 2) != 0) return Matrix4.identity();
-  final a = pose.entry(0, 0), b = pose.entry(0, 1);
-  final c = pose.entry(1, 0), d = pose.entry(1, 1);
-  final determinant = a * d - b * c;
-  if (determinant <= 1e-6) return Matrix4.identity();
-
-  // Polar rotation of the XY projection. A⁻¹R leaves the label with only
-  // rotation when composed with the outer A, without snapping its baseline
-  // to a pixel grid, modifying the surface matrix or resampling a texture.
-  final roll = math.atan2(c - b, a + d);
-  final u = math.cos(roll), v = math.sin(roll);
-  return Matrix4.identity()
-    ..setEntry(0, 0, (d * u - b * v) / determinant)
-    ..setEntry(0, 1, (-d * v - b * u) / determinant)
-    ..setEntry(1, 0, (-c * u + a * v) / determinant)
-    ..setEntry(1, 1, (c * v + a * u) / determinant);
 }
 
 /// Готовая подложка отдачи для [PressScale.pressOverlay] на карточках со

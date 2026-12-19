@@ -50,20 +50,8 @@ void main() {
 
   test('окно обновления затемняет барьер, а не второй слой', () {
     final src = read('lib/widgets/update_pill.dart');
-    expect(
-      src.contains('barrierColor: Colors.transparent'),
-      isFalse,
-      reason: 'прозрачный барьер + свой слой затемнения складывались в мигание',
-    );
-    expect(
-      RegExp(r'barrierColor: Colors\.black\.withValues').hasMatch(src),
-      isTrue,
-    );
-    // Внутри transitionBuilder не должно остаться затемняющего ColoredBox.
-    expect(
-      src.contains('IgnorePointer(child: ColoredBox(color: dim))'),
-      isFalse,
-    );
+    expect(src.contains('showGeneralDialog'), isFalse);
+    expect(src.contains('UpdateNotice.instance.showOffer'), isTrue);
   });
 
   test('значок обновления появляется разово, а не «дышит» вечно', () {

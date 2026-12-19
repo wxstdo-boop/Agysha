@@ -211,7 +211,25 @@ void main() {
               )
               .first,
         );
-        expect(find.textContaining('Событие завершено'), findsOneWidget);
+        expect(find.textContaining('Событие завершено'), findsNothing);
+        expect(
+          tester.widget<Semantics>(events).properties.label,
+          'Событие завершено',
+        );
+        expect(
+          find.descendant(of: events, matching: find.byIcon(Icons.park_rounded)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: events, matching: find.byIcon(Icons.check_rounded)),
+          findsOneWidget,
+        );
+        final eventTitle = find.text('Новогодний ивент');
+        expect(eventTitle, findsOneWidget);
+        expect(
+          tester.getCenter(events).dy,
+          closeTo(tester.getCenter(eventTitle).dy, 1),
+        );
         expect(tester.takeException(), isNull);
       },
     );

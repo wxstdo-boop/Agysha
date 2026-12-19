@@ -881,6 +881,7 @@ class _TasksScreenState extends State<TasksScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverReorderableList(
         itemCount: list.length,
+        autoScrollerVelocityScalar: 18,
         // Capture the viewport only for paint. The handle drives edge scroll
         // independently of the card size; the sliver keeps its true geometry.
         dragBoundaryProvider: (context) {
@@ -1036,7 +1037,21 @@ class _TasksScreenState extends State<TasksScreen>
               ),
             );
           }
-          Widget card = _buildTaskCard(context, theme, task, i);
+          Widget card = Builder(
+            builder: (rowContext) => _TaskDragHandle(
+              index: i,
+              scrollable: Scrollable.maybeOf(rowContext),
+              isOversized: () {
+                final height = rowContext.size?.height;
+                final scrollable = Scrollable.maybeOf(rowContext);
+                return height != null &&
+                    scrollable != null &&
+                    height > scrollable.position.viewportDimension;
+              },
+              updateWithoutNativeEdgeScroll: _updateTaskDrag,
+              child: _buildTaskCard(rowContext, theme, task, i),
+            ),
+          );
           // Элементы архивной полки растут/опадают по высоте ВМЕСТЕ с полкой:
           // высота полки набирается плавно, а не появляется кадром (иначе
           // список под полкой и вся прокрутка «дёргались»).
@@ -1131,9 +1146,8 @@ class _TasksScreenState extends State<TasksScreen>
         enableTilt: true,
         duration: const Duration(milliseconds: 240),
         releaseDuration: const Duration(milliseconds: 340),
-        child: _TaskHoldNote(
-          onHold: () => _showTaskNote(task),
-          child: Card(
+        child: Builder(
+          builder: (context) => Card(
             key: ValueKey(task.id),
             elevation: 0,
             shape: RoundedRectangleBorder(
@@ -1156,10 +1170,8 @@ class _TasksScreenState extends State<TasksScreen>
               strength: 0.06,
               child: Row(
                 children: [
-                  // Drag handle слева — перетаскивание только по ЗАЖАТИЮ:
-                  // ReorderableDelayedDragStartListener ждёт удержания, поэтому
-                  // начатый на ручке скролл/свайп больше не «дёргает» карточку
-                  // вместо прокрутки списка.
+                  // Значок подсказывает, что всю карточку можно удержать
+                  // и перенести, как будильник.
                   SizedBox(
                     width: 36,
                     child: Column(
@@ -1256,25 +1268,20 @@ class _TasksScreenState extends State<TasksScreen>
                           builder: (context) => Listener(
                             onPointerDown: (event) =>
                                 PressScale.claimContact(context, event.pointer),
-                            child: _TaskDragHandle(
-                              index: index,
-                              scrollable: Scrollable.maybeOf(context),
-                              updateWithoutNativeEdgeScroll: _updateTaskDrag,
-                              child: PressScale(
-                                pressedScale: 0.84,
-                                enableTilt: true,
-                                maxTiltAngle: 0.32,
-                                duration: const Duration(milliseconds: 160),
-                                releaseDuration: const Duration(
-                                  milliseconds: 240,
-                                ),
-                                child: const Padding(
-                                  padding: EdgeInsets.symmetric(horizontal: 5),
-                                  child: Icon(
-                                    Icons.drag_indicator,
-                                    size: 22,
-                                    color: Colors.grey,
-                                  ),
+                            child: PressScale(
+                              pressedScale: 0.84,
+                              enableTilt: true,
+                              maxTiltAngle: 0.32,
+                              duration: const Duration(milliseconds: 160),
+                              releaseDuration: const Duration(
+                                milliseconds: 240,
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 5),
+                                child: Icon(
+                                  Icons.drag_indicator,
+                                  size: 22,
+                                  color: Colors.grey,
                                 ),
                               ),
                             ),
@@ -1321,22 +1328,27 @@ class _TasksScreenState extends State<TasksScreen>
                               releaseDuration: const Duration(
                                 milliseconds: 240,
                               ),
-                              child: IconButton(
-                                onPressed: () => _editTask(task),
-                                icon: Icon(
-                                  Icons.edit_outlined,
-                                  size: 17,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                                visualDensity: VisualDensity.compact,
-                                padding: EdgeInsets.zero,
-                                constraints: const BoxConstraints(
-                                  minWidth: 28,
-                                  minHeight: 28,
-                                ),
-                                style: IconButton.styleFrom(
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
+                              // Short tap edits the task. Long hold on the
+                              // pencil keeps the separate quick-note action.
+                              child: _TaskHoldNote(
+                                onHold: () => _showTaskNote(task),
+                                child: IconButton(
+                                  onPressed: () => _editTask(task),
+                                  icon: Icon(
+                                    Icons.edit_outlined,
+                                    size: 17,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 28,
+                                  ),
+                                  style: IconButton.styleFrom(
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
                                 ),
                               ),
                             ),
@@ -1675,14 +1687,17 @@ class _TaskDragHandle extends ReorderableDelayedDragStartListener {
     required super.child,
     required this.scrollable,
     required this.updateWithoutNativeEdgeScroll,
+    required this.isOversized,
   }) : super(enabled: scrollable != null);
 
   final ScrollableState? scrollable;
   final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
+  final bool Function() isOversized;
 
   @override
-  MultiDragGestureRecognizer createRecognizer() =>
-      _TaskDragRecognizer(scrollable!, updateWithoutNativeEdgeScroll);
+  MultiDragGestureRecognizer createRecognizer() => isOversized()
+      ? _TaskDragRecognizer(scrollable!, updateWithoutNativeEdgeScroll)
+      : super.createRecognizer();
 }
 
 class _TaskDragRecognizer extends DelayedMultiDragGestureRecognizer {
@@ -1732,7 +1747,7 @@ class _TaskFingerDrag extends Drag {
   Offset _finger;
   bool _active = true;
   bool _scrolling = false;
-  static const _edge = 46.0;
+  static const _edge = 82.0;
 
   @override
   void update(DragUpdateDetails details) {
@@ -1755,14 +1770,14 @@ class _TaskFingerDrag extends Drag {
             ((edge - localY) / edge).clamp(0.0, 1.0);
         final position = _scrollable.position;
         // A squared ramp avoids a jump at the edge of the active zone.
-        final next = (position.pixels + pull * pull.abs() * 18).clamp(
+        final next = (position.pixels + pull * pull.abs() * 27).clamp(
           position.minScrollExtent,
           position.maxScrollExtent,
         );
         if ((next - position.pixels).abs() < .3) break;
         await position.animateTo(
           next,
-          duration: const Duration(milliseconds: 88),
+          duration: const Duration(milliseconds: 80),
           curve: Curves.linear,
         );
         if (!_active || !_scrollable.mounted) break;
@@ -1901,7 +1916,7 @@ class _RenderTaskDragViewport extends RenderProxyBox {
   }
 }
 
-/// Долгое зажатие задачи открывает заметку без пульсации карточки.
+/// Долгое зажатие карандаша открывает быструю заметку.
 class _TaskHoldNote extends StatefulWidget {
   final Widget child;
   final VoidCallback onHold;
@@ -1938,12 +1953,15 @@ class _TaskHoldNoteState extends State<_TaskHoldNote> {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onLongPressStart: (_) => _start(),
-      onLongPressEnd: (_) => _cancel(),
-      onLongPressCancel: _cancel,
-      child: widget.child,
+    return Semantics(
+      onLongPress: widget.onHold,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onLongPressStart: (_) => _start(),
+        onLongPressEnd: (_) => _cancel(),
+        onLongPressCancel: _cancel,
+        child: widget.child,
+      ),
     );
   }
 }

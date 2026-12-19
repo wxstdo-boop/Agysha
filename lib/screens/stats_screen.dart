@@ -212,7 +212,6 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
           // обводка): заголовок читается как панель, цитата — как вкладыш.
           PressScale(
             pressedScale: 0.975,
-            stableLabels: true,
             duration: const Duration(milliseconds: 220),
             releaseDuration: const Duration(milliseconds: 320),
             child: _ringedCard(
@@ -251,14 +250,12 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                             color: theme.colorScheme.secondary,
                           ),
                           const SizedBox(width: 10),
-                          PressScaleLabel(
-                            child: Text(
-                              Translations.t('dailyMotivation', context),
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: theme.colorScheme.onSecondaryContainer,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.2,
-                              ),
+                          Text(
+                            Translations.t('dailyMotivation', context),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: theme.colorScheme.onSecondaryContainer,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.2,
                             ),
                           ),
                         ],
@@ -281,20 +278,18 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                           width: 0.6,
                         ),
                       ),
-                      child: PressScaleLabel(
-                        child: Text(
-                          // Кавычки убраны по дизайну: цитата читается как
-                          // обычный мотивационный текст, а не как «вложенная»
-                          // реплика. Визуальный акцент дают панель заголовка,
-                          // иконка «format_quote» и курсив самого текста.
-                          motivationQuote.trim(),
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            color: theme.colorScheme.onSecondaryContainer,
-                            fontStyle: FontStyle.italic,
-                            height: 1.4,
-                          ),
-                          textAlign: TextAlign.center,
+                      child: Text(
+                        // Кавычки убраны по дизайну: цитата читается как
+                        // обычный мотивационный текст, а не как «вложенная»
+                        // реплика. Визуальный акцент дают панель заголовка,
+                        // иконка «format_quote» и курсив самого текста.
+                        motivationQuote.trim(),
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.onSecondaryContainer,
+                          fontStyle: FontStyle.italic,
+                          height: 1.4,
                         ),
+                        textAlign: TextAlign.center,
                       ),
                     ),
                   ],
@@ -365,7 +360,6 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
     // возвращается — карточки статистики отзываются на нажатие, как везде.
     return PressScale(
       pressedScale: 0.975,
-      stableLabels: true,
       duration: const Duration(milliseconds: 220),
       releaseDuration: const Duration(milliseconds: 320),
       child: _ringedCard(
@@ -386,12 +380,10 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                PressScaleLabel(
-                  child: Text(
-                    Translations.t('overallCompletion', context),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer,
-                    ),
+                Text(
+                  Translations.t('overallCompletion', context),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: theme.colorScheme.onPrimaryContainer,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -432,7 +424,6 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
     return RepaintBoundary(
       child: PressScale(
         pressedScale: 0.975,
-        stableLabels: true,
         duration: const Duration(milliseconds: 220),
         releaseDuration: const Duration(milliseconds: 320),
         child: _ringedCard(
@@ -456,14 +447,12 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                       // реальности») не выпирает за карточку — ужимается
                       // многоточием, а счётчик справа остаётся целым.
                       Expanded(
-                        child: PressScaleLabel(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
@@ -582,14 +571,12 @@ class _StatNumber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PressScaleLabel(
-      child: Text(
-        text,
-        maxLines: 1,
-        softWrap: false,
-        overflow: TextOverflow.visible,
-        style: style,
-      ),
+    return Text(
+      text,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.visible,
+      style: style,
     );
   }
 }
@@ -659,7 +646,6 @@ class _MonthChart extends StatelessWidget {
 
     return PressScale(
       pressedScale: 0.975,
-      stableLabels: true,
       duration: const Duration(milliseconds: 220),
       releaseDuration: const Duration(milliseconds: 320),
       child: _ringedCard(
@@ -690,14 +676,12 @@ class _MonthChart extends StatelessWidget {
                       // доступных), строка переполнялась на 19 px, и последняя
                       // цифра суммы вылезала за карточку — читалась «иероглифом».
                       Expanded(
-                        child: PressScaleLabel(
-                          child: Text(
-                            Translations.t('monthChartTitle', context),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
+                        child: Text(
+                          Translations.t('monthChartTitle', context),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
                           ),
                         ),
                       ),
@@ -798,15 +782,13 @@ class _MonthChart extends StatelessWidget {
                       Opacity(opacity: fade, child: child),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: PressScaleLabel(
-                      child: Text(
-                        Translations.t('monthChartHint', context),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
-                          height: 1.35,
-                          color: theme.colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.62,
-                          ),
+                    child: Text(
+                      Translations.t('monthChartHint', context),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11,
+                        height: 1.35,
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.62,
                         ),
                       ),
                     ),
@@ -834,14 +816,12 @@ class _MonthChart extends StatelessWidget {
         // Подпись ужимается: две легенды и счётчик в одной строке не влезали
         // на узком экране.
         Flexible(
-          child: PressScaleLabel(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
         ),

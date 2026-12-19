@@ -16,15 +16,26 @@ Future<String?> showRenameItemDialog(
   required String title,
   required String label,
   required int maxLength,
-}) => showDialog<String>(
-  context: context,
-  builder: (_) => _RenameItemDialog(
-    value: value,
-    title: title,
-    label: label,
-    maxLength: maxLength,
-  ),
-);
+  bool waitForExit = false,
+}) async {
+  ModalRoute<dynamic>? route;
+  final result = await showDialog<String>(
+    context: context,
+    builder: (context) {
+      route = ModalRoute.of(context);
+      return _RenameItemDialog(
+        value: value,
+        title: title,
+        label: label,
+        maxLength: maxLength,
+      );
+    },
+  );
+  // Start the title transition when it is actually visible, not behind the
+  // dialog's reverse transition and dimmed barrier.
+  if (waitForExit && result != null) await route?.completed;
+  return result;
+}
 
 class _RenameItemDialog extends StatefulWidget {
   const _RenameItemDialog({

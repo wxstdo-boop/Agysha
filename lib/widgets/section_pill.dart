@@ -947,7 +947,6 @@ class _SectionPillState extends State<SectionPill>
                               key: ValueKey('section_content_$i'),
                               motion: _weights[i],
                               matrix: (_) => _pose(_weights[i].value),
-                              filterText: true,
                               child: _enter(
                                 i,
                                 count,
@@ -1313,11 +1312,9 @@ class _DockPose extends SingleChildRenderObjectWidget {
     required this.motion,
     required this.matrix,
     required super.child,
-    this.filterText = false,
   });
   final Listenable motion;
   final Matrix4 Function(double width) matrix;
-  final bool filterText;
 
   @override
   _RenderDockPose createRenderObject(BuildContext context) =>
@@ -1368,10 +1365,9 @@ class _RenderDockPose extends RenderTransform {
 
   void _sync() {
     if (!hasSize) return;
-    final pose = _config.matrix(size.width);
-    transform = pose;
-    filterQuality = _config.filterText && !pose.isIdentity()
-        ? FilterQuality.low
-        : null;
+    // Keep live paragraphs on exactly the same plane from rest through
+    // press and release; switching to an image filter resamples the text on
+    // the first moving frame, even though its pose changed only slightly.
+    transform = _config.matrix(size.width);
   }
 }

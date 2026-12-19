@@ -35,8 +35,8 @@ void main() {
     );
     expect(
       RegExp(r'_enter\.forward\(\)').allMatches(src).length,
-      2,
-      reason: 'и таблетка, и окно входят один раз',
+      1,
+      reason: 'таблетка входит один раз; попапа больше нет',
     );
     expect(src.contains('SquirrelWheel'), isTrue);
     expect(src.contains('AnimatedBunny'), isFalse);

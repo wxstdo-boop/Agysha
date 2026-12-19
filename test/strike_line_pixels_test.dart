@@ -197,6 +197,39 @@ void main() {
     );
   });
 
+  testWidgets('текст плавно меняет прозрачность в обе стороны', (tester) async {
+    Future<void> setDone(bool done) => tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: AnimatedStrikeText(
+          text: 'Task',
+          style: const TextStyle(fontSize: 22, color: Color(0xFF141414)),
+          struckColor: const Color(0x99141414),
+          struck: done,
+        ),
+      ),
+    );
+    double alpha() {
+      final label = tester.widget<RichText>(find.byType(RichText));
+      return label.text.style!.color!.a;
+    }
+
+    await setDone(false);
+    expect(alpha(), 1);
+    await setDone(true);
+    await tester.pump(const Duration(milliseconds: 520));
+    final fadingOut = alpha();
+    expect(fadingOut, inExclusiveRange(.6, 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(alpha(), closeTo(.6, .001));
+    await setDone(false);
+    await tester.pump(const Duration(milliseconds: 520));
+    final fadingIn = alpha();
+    expect(fadingIn, inExclusiveRange(.6, 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(alpha(), 1);
+  });
+
   testWidgets('без отметки ничего не нарисовано', (tester) async {
     final key = GlobalKey();
     await tester.pumpWidget(

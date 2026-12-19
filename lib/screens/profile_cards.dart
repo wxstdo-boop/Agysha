@@ -973,16 +973,6 @@ extension _ProfileCards on _ProfileScreenState {
               color: cs.onSurfaceVariant,
             ),
           ),
-          if (tracks.isNotEmpty) ...[
-            const SizedBox(width: Spacing.xs),
-            _MusicQueueModeButton(
-              mode: _music.mode,
-              onCycleMode: () {
-                Haptics.select();
-                unawaited(_music.cycleQueueMode());
-              },
-            ),
-          ],
         ],
       ),
       child: Column(
@@ -1181,6 +1171,11 @@ extension _ProfileCards on _ProfileScreenState {
         track: track,
         playing: playing,
         growFromZero: isNew,
+        mode: _music.mode,
+        onCycleMode: () {
+          Haptics.select();
+          unawaited(_music.cycleQueueMode());
+        },
         onToggle: () => _toggleTrack(track),
         onRename: () => _renameTrack(track),
         onRemove: () => _removeTrack(track),
@@ -1484,34 +1479,32 @@ extension _ProfileCards on _ProfileScreenState {
 
   Widget _eventCompletion(ThemeData theme) {
     final event = NewYearEventService();
-    final dark = theme.brightness == Brightness.dark;
-    final ink = dark ? const Color(0xff83edb4) : const Color(0xff12623e);
+    final reduce = MotionPrefs.shouldReduceMotion;
+    final ink = theme.brightness == Brightness.dark
+        ? const Color(0xff83edb4)
+        : const Color(0xff12623e);
     return ListenableBuilder(
       listenable: event,
-      builder: (_, _) => AnimatedSize(
-        alignment: Alignment.centerLeft,
-        duration: const Duration(milliseconds: 340),
-        curve: Curves.easeOutCubic,
+      builder: (context, _) => AnimatedSwitcher(
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 260),
         child: !event.completed
             ? const SizedBox.shrink()
-            : Container(
+            : Semantics(
                 key: const ValueKey('new_year_completed'),
-                margin: const EdgeInsets.only(top: 4),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(
-                    0xff31c57b,
-                  ).withValues(alpha: dark ? .16 : .12),
-                  borderRadius: BorderRadius.circular(Radii.pill),
-                  border: Border.all(color: ink.withValues(alpha: .26)),
+                label: Translations.t(
+                  'eventCompleted',
+                  context,
+                  'Событие завершено',
                 ),
-                child: Text(
-                  "🎄  ${Translations.t('eventCompleted', context, 'Событие завершено')}",
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: ink,
-                    fontSize: 10,
-                    height: 1.15,
-                    fontWeight: Weights.semibold,
+                excludeSemantics: true,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.park_rounded, color: ink, size: 15),
+                      Icon(Icons.check_rounded, color: ink, size: 13),
+                    ],
                   ),
                 ),
               ),
@@ -1553,11 +1546,18 @@ extension _ProfileCards on _ProfileScreenState {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              e.title,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: Weights.semibold,
-                              ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    e.title,
+                                    style: theme.textTheme.bodyLarge?.copyWith(
+                                      fontWeight: Weights.semibold,
+                                    ),
+                                  ),
+                                ),
+                                if (e.banner) _eventCompletion(theme),
+                              ],
                             ),
                             Text(
                               e.subtitle,
@@ -1565,7 +1565,6 @@ extension _ProfileCards on _ProfileScreenState {
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                            if (e.banner) _eventCompletion(theme),
                           ],
                         ),
                       ),

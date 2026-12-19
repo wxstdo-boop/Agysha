@@ -6,9 +6,9 @@ import '../utils/icon_map.dart';
 import '../utils/design_tokens.dart';
 import '../utils/app_sheet_style.dart';
 
-/// Keep grid drags attached to the finger. Only limit inertial travel after
-/// release: a fast flick should not skip several screens of small icons.
-class _IconGridPhysics extends BouncingScrollPhysics {
+/// Use Android's standard inertial model, with the speed cap applied to
+/// the release gesture only. The sheet grip, not the grid, owns dismissal.
+class _IconGridPhysics extends ClampingScrollPhysics {
   const _IconGridPhysics({super.parent});
 
   @override
@@ -16,37 +16,17 @@ class _IconGridPhysics extends BouncingScrollPhysics {
       _IconGridPhysics(parent: buildParent(ancestor));
 
   @override
-  double get maxFlingVelocity => 820;
-
-  @override
-  double carriedMomentum(double existingVelocity) => 0;
-
-  @override
-  Simulation? createBallisticSimulation(
-    ScrollMetrics position,
-    double velocity,
-  ) {
-    final tolerance = toleranceFor(position);
-    if (position.outOfRange || velocity.abs() < tolerance.velocity) {
-      return super.createBallisticSimulation(position, velocity);
-    }
-    // The fast preset brakes hard (and stiffens the overscroll). Keep the
-    // normal edge response and bleed off fling speed more gradually instead.
-    return BouncingScrollSimulation(
-      position: position.pixels,
-      velocity: velocity,
-      leadingExtent: position.minScrollExtent,
-      trailingExtent: position.maxScrollExtent,
-      spring: spring,
-      constantDeceleration: 360,
-      tolerance: tolerance,
-    );
-  }
+  double get maxFlingVelocity => 1000;
 }
 
 class IconPickerSheet extends StatefulWidget {
   final int selectedCodePoint;
-  const IconPickerSheet({super.key, required this.selectedCodePoint});
+  final bool showInlineGrip;
+  const IconPickerSheet({
+    super.key,
+    required this.selectedCodePoint,
+    this.showInlineGrip = true,
+  });
 
   static Future<int?> show(BuildContext context, int currentCodePoint) {
     return showModalBottomSheet<int>(
@@ -54,6 +34,9 @@ class IconPickerSheet extends StatefulWidget {
       // Высоту задаём САМИ и заранее: сетка иконок обязана оставаться
       // ленивой (см. ниже). Без этого шторка ужималась под содержимое.
       isScrollControlled: true,
+      // Give grid scroll and route dismissal separate gesture surfaces.
+      enableDrag: false,
+      showDragHandle: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -66,7 +49,10 @@ class IconPickerSheet extends StatefulWidget {
         // Прежняя максимальная высота обычной шторки (9/16 экрана) — вид
         // не меняется, но теперь у сетки есть ограниченная высота.
         height: MediaQuery.sizeOf(ctx).height * 0.5625,
-        child: IconPickerSheet(selectedCodePoint: currentCodePoint),
+        child: IconPickerSheet(
+          selectedCodePoint: currentCodePoint,
+          showInlineGrip: false,
+        ),
       ),
     );
   }
@@ -147,18 +133,19 @@ class _IconPickerSheetState extends State<IconPickerSheet>
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 40,
-            height: 4,
-            margin: const EdgeInsets.only(bottom: 16),
-            decoration: BoxDecoration(
-              // Ручка — полупрозрачная КРАСНАЯ, а не серым и не акцентом
-              // темы: на кровавой/розовой теме серая полоска выпадала из
-              // палитры шита, а primary на «зелёной» теме давал не тот цвет.
-              color: BrandColors.blood.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(2),
+          if (widget.showInlineGrip)
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 16),
+              decoration: BoxDecoration(
+                // Ручка — полупрозрачная КРАСНАЯ, а не серым и не акцентом
+                // темы: на кровавой/розовой теме серая полоска выпадала из
+                // палитры шита, а primary на «зелёной» теме давал не тот цвет.
+                color: BrandColors.blood.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
-          ),
           Text(
             Translations.t('chooseIcon', context),
             style: theme.textTheme.titleMedium,
@@ -172,6 +159,7 @@ class _IconPickerSheetState extends State<IconPickerSheet>
               // сотни плиток. Высота задана шторкой (см. show), поэтому
               // builder остаётся ленивым — живут только видимые плитки.
               shrinkWrap: false,
+              primary: false,
               padding: EdgeInsets.zero,
               physics: const _IconGridPhysics(
                 parent: AlwaysScrollableScrollPhysics(),

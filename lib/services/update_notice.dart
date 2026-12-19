@@ -157,22 +157,34 @@ class UpdateNotice {
       await globalPrefs.setString(shownVersionKey, pending.versionName);
       // Строка выше — await: контекст мог размонтироваться за это время.
       if (_installing || !target.mounted) return false;
-      showBeautifulSnackBar(
+      showOffer(
         target,
-        message:
-            '${Translations.t('updateAvailable', target, 'Доступна свежая версия')}'
-            ' · v${pending.versionName}',
-        icon: Icons.system_update_rounded,
-        groupKey: 'update',
-        // Дольше обычного: это не «готово», а предложение действия.
-        duration: const Duration(seconds: 8),
-        actionLabel: Translations.t('updateNoticeAction', target, 'Обновить'),
+        pending,
         onAction: () => unawaited(installFromNotification(pending)),
       );
       return true;
     } finally {
       _announcing = false;
     }
+  }
+
+  /// Use the same animated surface for automatic and manual offers.
+  void showOffer(
+    BuildContext context,
+    UpdateInfo pending, {
+    required VoidCallback onAction,
+  }) {
+    showBeautifulSnackBar(
+      context,
+      message:
+          '${Translations.t('updateAvailable', context, 'Доступна свежая версия')}'
+          ' · v${pending.versionName}',
+      icon: Icons.system_update_rounded,
+      groupKey: 'update',
+      duration: const Duration(seconds: 8),
+      actionLabel: Translations.t('updateNoticeAction', context, 'Обновить'),
+      onAction: onAction,
+    );
   }
 
   /// Что объявлять: свежий результат проверки, а если его нет — выпуск,

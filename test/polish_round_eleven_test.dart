@@ -8,7 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/screens/profile_screen.dart';
 import 'package:agysha/screens/stats_screen.dart';
+import 'package:agysha/services/installer.dart';
 import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/update_service.dart';
+import 'package:agysha/utils/snackbar.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/profile_avatar.dart';
 import 'package:agysha/widgets/update_pill.dart';
@@ -153,21 +156,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('окно обновления без BackdropFilter (не мерцает)', (tester) async {
+  testWidgets('настройки предлагают версию в плашке, не открывая диалог', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.wetcorp.agysha/updater');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    Installer.debugForceSupported = true;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      return switch (call.method) {
+        'appInfo' => {'versionName': '1.0', 'versionCode': 1},
+        'supportedAbi' => 'arm64-v8a',
+        _ => throw StateError('Установка не должна начинаться без согласия'),
+      };
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      Installer.debugForceSupported = false;
+      pendingUpdate.value = null;
+    });
     await tester.pumpWidget(
       MaterialApp(
-        theme: ThemeData(useMaterial3: true),
-        home: const Scaffold(body: Center(child: UpdatePill())),
+        home: Scaffold(
+          body: Center(
+            child: UpdatePill(
+              checkForUpdate: (info, abi) async => UpdateInfo(
+                versionCode: 2,
+                versionName: '2.0',
+                downloadUrl: 'https://example.com/update.apk',
+                sha256: List.filled(64, 'a').join(),
+                size: 1024,
+                notes: '',
+              ),
+            ),
+          ),
+        ),
       ),
     );
-    await tester.pump(const Duration(milliseconds: 100));
-
-    // Размытие пересобиралось на каждом кадре всплытия окна и «мигало».
-    expect(
-      find.byType(BackdropFilter),
-      findsNothing,
-      reason: 'стекло окна обновления должно быть без пересборки фильтра',
-    );
-    expect(tester.takeException(), isNull);
+    final barriers = find.byType(ModalBarrier).evaluate().length;
+    await tester.tap(find.byType(UpdatePill));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.textContaining('· v2.0'), findsOneWidget);
+    expect(find.byType(ModalBarrier), findsNWidgets(barriers));
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(pendingUpdate.value?.versionName, '2.0');
+    dismissBeautifulSnackBar(groupKey: 'update');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.textContaining('· v2.0'), findsNothing);
   });
 }

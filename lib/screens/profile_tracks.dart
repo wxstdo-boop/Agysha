@@ -11,6 +11,8 @@ class _TrackRow extends StatefulWidget {
   final bool playing;
   final bool growFromZero;
 
+  final QueueMode mode;
+  final VoidCallback onCycleMode;
   final VoidCallback onToggle;
   final VoidCallback onRename;
   final VoidCallback onRemove;
@@ -19,6 +21,8 @@ class _TrackRow extends StatefulWidget {
     required this.track,
     required this.playing,
     required this.growFromZero,
+    required this.mode,
+    required this.onCycleMode,
     required this.onToggle,
     required this.onRename,
     required this.onRemove,
@@ -126,8 +130,8 @@ class _TrackRowState extends State<_TrackRow>
             child: AnimatedSwitcher(
               duration: reduce
                   ? Duration.zero
-                  : const Duration(milliseconds: 260),
-              switchInCurve: Curves.easeOutCubic,
+                  : const Duration(milliseconds: 420),
+              switchInCurve: Curves.easeInOutSine,
               switchOutCurve: Curves.easeInOutSine,
               // Keep both titles on the same baseline and anchored to the
               // leading edge. No slide or width change on a long rename.
@@ -156,41 +160,27 @@ class _TrackRowState extends State<_TrackRow>
               ),
             ),
           ),
-          PressScale(
-            pressedScale: 0.86,
-            child: IconButton(
-              onPressed: widget.onRename,
-              tooltip: Translations.t(
-                'profileMusicRename',
-                context,
-                'Переименовать трек',
-              ),
-              style: IconButton.styleFrom(
-                shape: const CircleBorder(),
-                splashFactory: NoSplash.splashFactory,
-                highlightColor: Colors.transparent,
-                hoverColor: Colors.transparent,
-              ),
-              icon: const Icon(Icons.edit_outlined),
-            ),
+          _MusicQueueModeButton(
+            mode: widget.mode,
+            onCycleMode: widget.onCycleMode,
           ),
-          PressScale(
-            pressedScale: 0.86,
-            child: IconButton(
-              onPressed: widget.onRemove,
-              tooltip: Translations.t(
-                'profileMusicRemove',
-                context,
-                'Удалить трек',
-              ),
-              style: IconButton.styleFrom(
-                shape: const CircleBorder(),
-                splashFactory: NoSplash.splashFactory,
-                highlightColor: Colors.transparent,
-                hoverColor: Colors.transparent,
-              ),
-              icon: const Icon(Icons.delete_outline),
+          _TrackAction(
+            onTap: widget.onRename,
+            tooltip: Translations.t(
+              'profileMusicRename',
+              context,
+              'Переименовать трек',
             ),
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          _TrackAction(
+            onTap: widget.onRemove,
+            tooltip: Translations.t(
+              'profileMusicRemove',
+              context,
+              'Удалить трек',
+            ),
+            icon: const Icon(Icons.delete_outline),
           ),
         ],
       ),
@@ -209,56 +199,82 @@ class _MusicQueueModeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final reduce = MotionPrefs.shouldReduceMotion;
-    return PressScale(
-      pressedScale: 0.86,
-      child: IconButton(
-        onPressed: onCycleMode,
-        tooltip: switch (mode) {
-          QueueMode.repeat => Translations.t(
-            'musicModeRepeat',
-            context,
-            'Повторять этот трек',
-          ),
-          QueueMode.order => Translations.t(
-            'musicModeOrder',
-            context,
-            'Треки по порядку',
-          ),
-          QueueMode.shuffle => Translations.t(
-            'musicModeShuffle',
-            context,
-            'Треки вперемешку',
-          ),
-        },
-        style: IconButton.styleFrom(
-          shape: const CircleBorder(),
-          splashFactory: NoSplash.splashFactory,
-          highlightColor: Colors.transparent,
-          hoverColor: Colors.transparent,
+    return _TrackAction(
+      onTap: onCycleMode,
+      tooltip: switch (mode) {
+        QueueMode.repeat => Translations.t(
+          'musicModeRepeat',
+          context,
+          'Повторять этот трек',
         ),
-        icon: AnimatedSwitcher(
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, anim) => FadeTransition(
-            opacity: anim,
-            child: RotationTransition(
-              turns: Tween<double>(begin: -0.25, end: 0).animate(anim),
-              child: child,
-            ),
+        QueueMode.order => Translations.t(
+          'musicModeOrder',
+          context,
+          'Треки по порядку',
+        ),
+        QueueMode.shuffle => Translations.t(
+          'musicModeShuffle',
+          context,
+          'Треки вперемешку',
+        ),
+      },
+      icon: AnimatedSwitcher(
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 280),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: RotationTransition(
+            turns: Tween<double>(begin: -0.25, end: 0).animate(anim),
+            child: child,
           ),
-          child: Icon(
-            switch (mode) {
-              QueueMode.repeat => Icons.repeat_one_rounded,
-              QueueMode.order => Icons.repeat_rounded,
-              QueueMode.shuffle => Icons.shuffle_rounded,
-            },
-            key: ValueKey(mode),
-            size: 20,
-            color: mode == QueueMode.repeat ? cs.onSurfaceVariant : cs.primary,
-          ),
+        ),
+        child: Icon(
+          switch (mode) {
+            QueueMode.repeat => Icons.repeat_one_rounded,
+            QueueMode.order => Icons.repeat_rounded,
+            QueueMode.shuffle => Icons.shuffle_rounded,
+          },
+          key: ValueKey(mode),
+          size: 18,
+          color: mode == QueueMode.repeat ? cs.onSurfaceVariant : cs.primary,
         ),
       ),
     );
   }
+}
+
+/// Keep each icon visually compact without making adjacent taps ambiguous.
+class _TrackAction extends StatelessWidget {
+  const _TrackAction({
+    required this.onTap,
+    required this.tooltip,
+    required this.icon,
+  });
+
+  final VoidCallback onTap;
+  final String tooltip;
+  final Widget icon;
+
+  @override
+  Widget build(BuildContext context) => PressScale(
+    pressedScale: 0.86,
+    child: SizedBox(
+      width: 44,
+      height: 48,
+      child: IconButton(
+        onPressed: onTap,
+        tooltip: tooltip,
+        iconSize: 18,
+        style: IconButton.styleFrom(
+          shape: const CircleBorder(),
+          padding: EdgeInsets.zero,
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          hoverColor: Colors.transparent,
+        ),
+        icon: icon,
+      ),
+    ),
+  );
 }

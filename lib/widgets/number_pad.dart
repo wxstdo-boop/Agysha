@@ -318,7 +318,6 @@ class _PadKeyState extends State<_PadKey> with SingleTickerProviderStateMixin {
               )!;
               return Transform.scale(
                 scale: 1 - 0.038 * t,
-                filterQuality: t == 0 ? null : FilterQuality.high,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Color.lerp(

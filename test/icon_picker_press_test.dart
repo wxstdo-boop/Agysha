@@ -54,6 +54,32 @@ void main() {
     expect(tilePresses, findsNothing);
   });
 
+  testWidgets('a downward grid flick does not drag the picker route', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => IconPickerSheet.show(context, 0),
+              child: const Text('Open picker'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open picker'));
+    await tester.pumpAndSettle();
+    final grid = find.byType(GridView);
+    await tester.fling(grid, const Offset(0, -180), 1700);
+    await tester.pumpAndSettle();
+    await tester.fling(grid, const Offset(0, 170), 1700);
+    await tester.pumpAndSettle();
+    expect(grid, findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a fast flick coasts without skipping the icon grid', (
     tester,
   ) async {
