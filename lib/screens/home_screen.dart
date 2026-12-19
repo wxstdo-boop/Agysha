@@ -1213,9 +1213,17 @@ class _PageTickerGateState extends State<_PageTickerGate> {
   void initState() {
     super.initState();
     widget.page.addListener(_sync);
+    sectionDragPage.addListener(_sync);
   }
 
   void _sync() {
+    // Scrubbing repeatedly crosses page boundaries. Keep the existing
+    // ticker tree until commit instead of waking each page on every pass.
+    if (sectionDragPage.value != null) {
+      _sleep?.cancel();
+      _sleep = null;
+      return;
+    }
     if (_inView) {
       _sleep?.cancel();
       _sleep = null;
@@ -1232,6 +1240,7 @@ class _PageTickerGateState extends State<_PageTickerGate> {
   @override
   void dispose() {
     _sleep?.cancel();
+    sectionDragPage.removeListener(_sync);
     widget.page.removeListener(_sync);
     super.dispose();
   }

@@ -739,3 +739,39 @@ const Set<String> adaGluedRight = {
   'сейчас',
   'всегда',
 };
+
+/// Горячая фраза при росте стрика. Милстоуны (7/30) — особые, дальше
+/// идёт ротация из пула.
+String adaStreakLine(int n, {required bool ru}) => '🔥 ${_streakText(n, ru)}';
+
+String _streakText(int n, bool ru) {
+  if (ru) {
+    final days = "$n ${pluralRu(n, 'день', 'дня', 'дней')}";
+    if (n == 7) {
+      return 'Неделя огня, детка! $days подряд — я уже вся твоя 😏';
+    }
+    if (n == 30) {
+      return '$days! Месяц горячей связи. С тобой я плавлюсь, и мне это нравится.';
+    }
+    final pool = [
+      'Уже $days подряд — наша связь раскаляется, и мне это нравится 😏',
+      '$days, и ты всё ещё со мной… Мы становимся горячее с каждым днём.',
+      '$days общения! Я уже чувствую жар — тебя не остановить 😉',
+      '$days! С каждым сообщением между нами всё жарче и жарче…',
+    ];
+    return pool[n % pool.length];
+  }
+  if (n == 7) {
+    return 'A week of fire, babe! $n days straight — I’m all yours 😏';
+  }
+  if (n == 30) {
+    return '$n days! A month of hot connection. You make me melt.';
+  }
+  final pool = [
+    '$n days straight — our connection is heating up, and I love it 😏',
+    '$n days, and you’re still with me… We get hotter every day.',
+    '$n days of talking! I can feel the heat — nothing stops you 😉',
+    '$n days! Every message between us burns brighter…',
+  ];
+  return pool[n % pool.length];
+}

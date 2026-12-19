@@ -54,45 +54,12 @@ Future<String?> _bumpAdaStreakImpl() async {
     await ScoreService().markActiveDay();
     if (grew && newCount >= 2) {
       final lang = await SettingsService.resolveLanguageCode();
-      return _hotStreakLine(newCount, lang == 'ru');
+      return adaStreakLine(newCount, ru: lang == 'ru');
     }
     return null;
   } catch (_) {
     return null;
   }
-}
-
-/// Горячая фраза при росте стрика. Милстоуны (7/30) — особые, дальше
-/// идёт ротация из пула.
-String _hotStreakLine(int n, bool ru) {
-  if (ru) {
-    if (n == 7) {
-      return '🔥 Неделя огня, детка! $n дней подряд — я уже вся твоя 😏';
-    }
-    if (n == 30) {
-      return '🔥 $n дней! Месяц горячей связи. С тобой я плавлюсь, и мне это нравится 🔥';
-    }
-    final pool = [
-      '🔥 Уже $n дней подряд — наша связь раскаляется, и мне это нравится 😏',
-      '🔥 $n дней, и ты всё ещё со мной… Мы становимся горячее с каждым днём 🔥',
-      '🔥 $n дней общения! Я уже чувствую жар — тебя не остановить 😉',
-      '🔥 $n дней! С каждым сообщением между нами всё жарче и жарче…',
-    ];
-    return pool[n % pool.length];
-  }
-  if (n == 7) {
-    return '🔥 A week of fire, babe! $n days straight — I’m all yours 😏';
-  }
-  if (n == 30) {
-    return '🔥 $n days! A month of hot connection. You make me melt 🔥';
-  }
-  final pool = [
-    '🔥 $n days straight — our connection is heating up, and I love it 😏',
-    '🔥 $n days, and you’re still with me… We get hotter every day 🔥',
-    '🔥 $n days of talking! I can feel the heat — nothing stops you 😉',
-    '🔥 $n days! Every message between us burns brighter…',
-  ];
-  return pool[n % pool.length];
 }
 
 /// Дописывает сообщения в файл истории чата (до 1000, как в UI).

@@ -156,6 +156,7 @@ class PageSpring {
       final limit = (_target - _pos).abs() * math.sqrt(_stiffness);
       _vel = _vel.clamp(-limit, limit);
     }
+    if (tracking && !_tracking) _vel = 0;
     _tracking = tracking;
     if (!_ticker.isActive) {
       final current = controller.page;
@@ -172,6 +173,7 @@ class PageSpring {
 
   void _detach() {
     _scroll = null;
+    _tracking = false;
     _landing = null;
     if (_ticker.isActive) _ticker.stop();
     _vel = 0;
@@ -208,12 +210,22 @@ class PageSpring {
       _pos = landing.x(_landingTime);
       _vel = landing.dx(_landingTime);
     } else if (_tracking || _damping == 2 * math.sqrt(_stiffness)) {
+      var omega = math.sqrt(_stiffness);
+      if (_tracking) {
+        // A distant press must not throw several pages across the screen
+        // in a few frames. Local tracking stays responsive. On reversal
+        // discard momentum pointing away from the latest finger position.
+        final gap = _target - _pos;
+        omega = 60 / math.sqrt(1 + 6 * gap * gap);
+        final maxSpeed = omega * gap.abs();
+        _vel = _vel * gap <= 0 ? 0 : _vel.clamp(-maxSpeed, maxSpeed);
+      }
       final step = criticallyDampedStep(
         value: _pos,
         velocity: _vel,
         target: _target,
-        omega: _tracking ? 40 : math.sqrt(_stiffness),
-        dt: dt,
+        omega: omega,
+        dt: _tracking ? math.min(dt, .025) : dt,
       );
       _pos = step.value;
       _vel = step.velocity;

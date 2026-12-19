@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import '../main.dart' show preDecodedLogo;
 import '../utils/design_tokens.dart';
@@ -852,20 +853,58 @@ class _GlassRim extends CustomPainter {
   bool shouldRepaint(_GlassRim oldDelegate) => oldDelegate.radius != radius;
 }
 
-/// Two scales of fixed grain. The whole badge moves as one cached surface.
+/// Static felt texture. Neighbouring fibres follow the same nap, with a
+/// shorter cross-grain on top. Six batched draws, no per-frame randomness.
 class _MatteFrost extends CustomPainter {
   const _MatteFrost(this.radius);
   final double radius;
 
-  static final _grain = _makeGrain();
-  static List<List<Offset>> _makeGrain() {
-    final random = math.Random(551);
-    Offset point() =>
-        Offset(random.nextDouble() * 90, random.nextDouble() * 90);
-    return [
-      for (final count in [620, 4200, 4900])
-        List.generate(count, (_) => point(), growable: false),
-    ];
+  static final _fibres = _makeFibres();
+  static List<Float32List> _makeFibres() {
+    final random = math.Random(552);
+    final layers = List.generate(6, (_) => <double>[]);
+    for (var i = 0; i < 2750; i++) {
+      final center = Offset(
+        random.nextDouble() * 96 - 3,
+        random.nextDouble() * 96 - 3,
+      );
+      final angle =
+          .76 +
+          .47 * math.sin(center.dx * .23 + center.dy * .12) +
+          random.nextDouble() -
+          .5;
+      final tone = random.nextInt(2);
+      for (var j = 0; j < 7; j++) {
+        final layer = j == 0
+            ? 0
+            : j < 3
+            ? 2
+            : 4;
+        final stroke = layers[layer + (j < 2 ? tone : random.nextInt(2))];
+        final start =
+            center +
+            Offset(
+              random.nextDouble() * 3 - 1.5,
+              random.nextDouble() * 3 - 1.5,
+            );
+        final length =
+            (layer == 0
+                ? 2.3
+                : layer == 2
+                ? 1.55
+                : .95) *
+            (.55 + random.nextDouble());
+        final end =
+            start +
+            Offset.fromDirection(angle + random.nextDouble() - .5, length);
+        stroke
+          ..add(start.dx)
+          ..add(start.dy)
+          ..add(end.dx)
+          ..add(end.dy);
+      }
+    }
+    return layers.map(Float32List.fromList).toList(growable: false);
   }
 
   @override
@@ -876,17 +915,22 @@ class _MatteFrost extends CustomPainter {
     );
     canvas.scale(size.width / 90, size.height / 90);
     final paint = Paint()..strokeCap = StrokeCap.round;
-    canvas.drawColor(const Color(0x0CFFFFFF), BlendMode.srcOver);
-    void dust(int layer, double width, int color) {
+    canvas.drawColor(const Color(0x1BDFE6EF), BlendMode.srcOver);
+    const widths = [1.35, .76, .46];
+    const colors = [
+      0x0B152031,
+      0x10FFFFFF,
+      0x10121B29,
+      0x19FFFFFF,
+      0x1B121B29,
+      0x29FFFFFF,
+    ];
+    for (var i = 0; i < _fibres.length; i++) {
       paint
-        ..strokeWidth = width
-        ..color = Color(color);
-      canvas.drawPoints(ui.PointMode.points, _grain[layer], paint);
+        ..strokeWidth = widths[i ~/ 2]
+        ..color = Color(colors[i]);
+      canvas.drawRawPoints(ui.PointMode.lines, _fibres[i], paint);
     }
-
-    dust(0, 2.1, 0x0B536273);
-    dust(1, .49, 0x1B515D6A);
-    dust(2, .42, 0x23FFFFFF);
     canvas.restore();
   }
 

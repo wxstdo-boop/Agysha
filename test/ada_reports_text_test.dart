@@ -1,7 +1,27 @@
 import 'package:agysha/services/ada_text.dart';
+import 'package:agysha/services/ai_guide_service.dart' show AiMessage;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('у стрика один огонёк, включая старые сообщения Ады', () {
+    for (final ru in [true, false]) {
+      for (var n = 2; n <= 120; n++) {
+        final line = adaStreakLine(n, ru: ru);
+        expect('🔥'.allMatches(line).length, 1, reason: line);
+      }
+    }
+    expect(adaStreakLine(22, ru: true), contains('22 дня'));
+    const old =
+        '🔥 5 дней, и ты всё ещё со мной… Мы становимся горячее с каждым днём 🔥';
+    const ada = AiMessage(isUser: false, text: old);
+    expect(ada.displayText, endsWith('днём.'));
+    expect(ada.toJson()['text'], old);
+    expect(const AiMessage(isUser: true, text: old).displayText, old);
+    expect(
+      const AiMessage(isUser: false, text: '🔥 Ура 🔥').displayText,
+      '🔥 Ура 🔥',
+    );
+  });
   group('склонение после числа', () {
     test('русские формы для задач', () {
       String f(int n) => pluralRu(n, 'задача', 'задачи', 'задач');
@@ -40,7 +60,10 @@ void main() {
     });
 
     test('подпись «Ада:» и кавычки вокруг всего текста снимаются', () {
-      expect(polishAdaText('Ада: «Хорошего дня, ты справишься»'), 'Хорошего дня, ты справишься.');
+      expect(
+        polishAdaText('Ада: «Хорошего дня, ты справишься»'),
+        'Хорошего дня, ты справишься.',
+      );
       expect(polishAdaText('"Все задачи закрыты"'), 'Все задачи закрыты.');
     });
 

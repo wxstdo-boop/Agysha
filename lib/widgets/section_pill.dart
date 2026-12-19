@@ -312,7 +312,10 @@ class _SectionPillState extends State<SectionPill>
     if ((_previewFrom - _railFrom).abs() < .001) {
       _preview.value = 1;
     } else {
-      _preview.duration = Duration(milliseconds: _dragging ? 290 : 600);
+      // When the preview is ahead, keep its offset tied to actual page
+      // progress through the longest three-page drag. Expiring the offset
+      // at 290 ms pulled the highlight back while the page was advancing.
+      _preview.duration = const Duration(milliseconds: 600);
       _preview.forward(from: 0);
     }
   }
@@ -439,7 +442,7 @@ class _SectionPillState extends State<SectionPill>
   /// пересекает границу раздела.
   int _dragNearest = -1;
 
-  /// Совокупный ход пальца от касания и признак «тяга реально началась».
+  /// Горизонтальное смещение от начала жеста, без накопления дрожания.
   ///
   /// `onHorizontalDragStart` у Flutter срабатывает уже после ~18 px touch
   /// slop, но палец при обычном зажатии раздела успевает сместиться на
@@ -447,7 +450,8 @@ class _SectionPillState extends State<SectionPill>
   /// отпускании «прыгала» на соседний раздел (владелец: «экран дёргает на
   /// другой раздел»). Теперь до [_dragEngage] px хода карусель не двигается
   /// вовсе, а короткий жест отпускается как зажатие: раздел остаётся тот же.
-  double _dragTravel = 0;
+  double _dragStartX = 0;
+  double _grabOffset = 0;
   bool _dragEngaged = false;
   static const double _dragEngage = 8.0;
 
@@ -533,7 +537,13 @@ class _SectionPillState extends State<SectionPill>
               .floor()
               .clamp(0, count - 1)
               .toInt();
-    _dragTravel = 0;
+    _dragStartX = _dragFingerX;
+    final slot = _trackWidth / count;
+    // Keep the grabbed point under the finger. If the previous transition
+    // is still running, take it over at its actual fractional position.
+    final inFlight = (_dragPage - _dragPage.round()).abs() > .001;
+    final anchor = inFlight ? _dragPage : _dragDownIndex.toDouble();
+    _grabOffset = _dragStartX - (anchor + .5) * slot;
     _dragEngaged = false;
     sectionDragPage.value = _dragPage;
   }
@@ -541,21 +551,11 @@ class _SectionPillState extends State<SectionPill>
   void _dragUpdate(DragUpdateDetails details, int count) {
     if (!_dragging) return;
     if (count < 2) return;
-    // Ход от касания: пока он меньше порога, жест считается зажатием, а не
-    // тягой — иначе тап с естественным смещением пальца уводил карусель.
-    _dragTravel += details.delta.dx.abs() + details.delta.dy.abs();
+    final rawX = details.localPosition.dx;
     if (!_dragEngaged) {
-      if (_dragTravel < _dragEngage) return;
+      if ((rawX - _dragStartX).abs() < _dragEngage) return;
       _dragEngaged = true;
     }
-    // ПОЗИЦИОННЫЙ скраббер, как выбор приоритета: палец задаёт ЦЕНТР
-    // камня, а не долю «от края до края». Камень едет ровно под пальцем.
-    //
-    // Почему не «дельта пикселей»: палец делился на ширину слота таблетки
-    // (~74 px), а карусель ехала на `доля × ширину СТРАНИЦЫ` (~1080 px) —
-    // 74 px движения уносили контент на целый экран, и движение читалось
-    // рывком «не в ту сторону». Здесь жест и содержимое живут в одних долях.
-    final rawX = details.localPosition.dx;
     // Дедзона-ПОЛОСА (не «прыжок на весь шаг»): принятая точка идёт за
     // пальцем с постоянным отступом [_dragDeadzone] в сторону движения.
     // Раньше `_dragFingerX = rawX` перезаписывал точку целиком, и цель
@@ -573,10 +573,12 @@ class _SectionPillState extends State<SectionPill>
     if (x == _dragFingerX) return; // палец внутри мёртвой зоны — не двигаем
     _dragFingerX = x;
     final stoneW = _trackWidth / count;
-    final span = _trackWidth - stoneW;
-    final frac = span <= 0
-        ? 0.0
-        : ((x - stoneW / 2) / span).clamp(0.0, 1.0).toDouble();
+    if (stoneW <= 0) return;
+    // Bleed off the grab offset as we move across the next slot. Bound
+    // the gain so even an interrupted long jump cannot invert direction.
+    final travel = (x - _dragStartX).abs();
+    final reach = stoneW + _grabOffset.abs();
+    x -= _grabOffset * (1 - travel / reach).clamp(0.0, 1.0);
     // Тяга за КРАЙ рельса считается от ПОКОЙНЫХ центров крайних разделов
     // (stoneW/2 и trackWidth-stoneW/2), а не от 0 и trackWidth: раньше
     // растяжка у углов начиналась лишь при выносе камня ЗА пределы дорожки
@@ -594,12 +596,7 @@ class _SectionPillState extends State<SectionPill>
     // У края страница уже на пределе — sectionDragPage не меняется, и без
     // этого уведомления камень не перестроился бы (растяжка «замирала»).
     _edgePullNotifier.value = _edgePull;
-    // Палец задаёт позицию камня (точная доля по дорожке), она пишется в
-    // [sectionDragPage] НАПРЯМУЮ: палец уже прошёл дедзону, сглаживать
-    // больше нечего. Каждый лишний слой запаздывания только отставал от
-    // пальца и в конце «догонял» скачком. Экран, запертый к этому каналу
-    // 1:1, едет РОВНО под пальцем без лага.
-    _dragPage = (frac * (count - 1)).clamp(0.0, (count - 1).toDouble());
+    _dragPage = (x / stoneW - .5).clamp(0.0, count - 1.0);
     // Rebase once. Each subsequent pointer sample updates only the target,
     // without restarting the preview ticker or its easing curve.
     if (_previewIndex != null) _followPage(count);
@@ -625,7 +622,10 @@ class _SectionPillState extends State<SectionPill>
 
   void _dragEnd(int count) {
     if (!_dragging) return;
-    _followPage(count, target: _dragEngaged ? _dragNearest : _dragDownIndex);
+    _followPage(
+      count,
+      target: _dragEngaged ? _dragPage.round() : _dragDownIndex,
+    );
     _dragging = false;
     if (!_dragEngaged) {
       // Горизонтальный распознаватель забрал касание, но порог тяги не
@@ -643,7 +643,9 @@ class _SectionPillState extends State<SectionPill>
     _startEdgeSettle();
     // Настоящая тяга (даже вернувшаяся к исходному разделу) отпускается
     // по ближайшему разделу под пальцем.
-    final target = _dragNearest.clamp(0, count - 1).toInt();
+    // Haptic hysteresis is not a snap threshold. Use the same nearest
+    // cell as the highlight so a release just past halfway never rebounds.
+    final target = _dragPage.round().clamp(0, count - 1);
     // Сначала фиксируем целевой раздел, чтобы подписчики sectionDragPage.value = null
     // мягко довели карусель пружиной Home.
     sectionCurrentIndex.value = target;
@@ -721,7 +723,8 @@ class _SectionPillState extends State<SectionPill>
         children: [
           AnimatedBuilder(
             animation: Listenable.merge([widget.progress, sectionCount]),
-            child: background,
+            // The moving selection must not repaint the dock shadow.
+            child: RepaintBoundary(child: background),
             builder: (_, child) {
               final count = sectionCount.value.clamp(
                 1,
@@ -1128,6 +1131,12 @@ class _PillLabelState extends State<_PillLabel>
     duration: const Duration(milliseconds: 300),
     value: 1,
   );
+  // Repaint just the active artwork and caption instead of rebuilding
+  // both vector icons and their painters on every cross-fade tick.
+  late final _glow = Animation<double>.fromValueListenable(
+    _ctrl,
+    transformer: (_) => _value.clamp(0.0, 1.0),
+  );
   late double _from = _target();
   late double _to = _target();
 
@@ -1209,14 +1218,13 @@ class _PillLabelState extends State<_PillLabel>
     final colors = Theme.of(context).colorScheme;
     final idle = colors.onSurfaceVariant;
     final active = colors.primary;
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, _) => builder(
-        context,
-        size: 21,
-        color: Color.lerp(idle, active, _value.clamp(0.0, 1.0)),
-        strokeWidth: 1.8,
-      ),
+    Widget icon(Color color) =>
+        builder(context, size: 21, color: color, strokeWidth: 1.8);
+    return Stack(
+      children: [
+        icon(idle),
+        FadeTransition(opacity: _glow, child: icon(active)),
+      ],
     );
   }
 
@@ -1272,10 +1280,8 @@ class _PillLabelState extends State<_PillLabel>
                   // `child`: иначе каждый кадр кросс-фейда создавал новый
                   // Text/TextSpan, и Flutter заново раскладывал подпись —
                   // ровно то, чего этот файл старается избегать.
-                  AnimatedBuilder(
-                    animation: _ctrl,
-                    builder: (context, child) =>
-                        Opacity(opacity: _value.clamp(0.0, 1.0), child: child),
+                  FadeTransition(
+                    opacity: _glow,
                     child: Text(
                       widget.label,
                       maxLines: 1,

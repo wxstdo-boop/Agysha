@@ -202,7 +202,7 @@ class _MessageBubble extends StatelessWidget {
                         Flexible(
                           child: SelectableText.rich(
                             parseMarkdownSpans(
-                              message.text,
+                              message.displayText,
                               TextStyle(
                                 color: _isReward
                                     ? const Color(0xFF7A4B00)

@@ -7,6 +7,20 @@ class AiMessage {
   final bool isUser;
   final String text;
 
+  // Preserve the saved chat and user messages. Only the four old streak
+  // templates had a redundant trailing flame.
+  static final _legacyStreak = RegExp(
+    r'^🔥 (?:\d+ дней, и ты всё ещё со мной… Мы становимся горячее с каждым днём|'
+    r'30 дней! Месяц горячей связи\. С тобой я плавлюсь, и мне это нравится|'
+    r'\d+ days, and you’re still with me… We get hotter every day|'
+    r'30 days! A month of hot connection\. You make me melt) 🔥$',
+  );
+
+  String get displayText =>
+      !isUser && text.endsWith(' 🔥') && _legacyStreak.hasMatch(text)
+      ? '${text.substring(0, text.length - ' 🔥'.length)}.'
+      : text;
+
   /// Метка времени (мс с эпохи) — для «Прочитано в HH:MM» под моим
   /// сообщением (время ответа Ады). null у старых сообщений — время
   /// тогда не показываем, только галочку.

@@ -318,10 +318,16 @@ void main() {
       reason: 'экран не должен прыгать на цель в первом же кадре',
     );
 
-    for (var i = 0; i < 22; i++) {
+    // A long press across three pages must not race through a whole
+    // page in two frames. Check every step as well as the final position.
+    var lastPage = justAfter;
+    for (var i = 0; i < 26; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       checkForward();
-      if (i == 9) {
+      final page = sectionRailPage.value;
+      expect(page - lastPage, inInclusiveRange(0, .20));
+      lastPage = page;
+      if (i == 23) {
         expect(sectionRailPage.value, closeTo(target, .04));
         expect(
           sectionCurrentIndex.value,

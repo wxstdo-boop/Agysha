@@ -43,6 +43,59 @@ void main() {
     return sectionLabels(tester.element(find.byType(SectionPill))).length;
   }
 
+  for (final direction in [-1.0, 1.0]) {
+    testWidgets(
+      'хват за край выбранного раздела не уводит в обратную сторону ($direction)',
+      (tester) async {
+        sectionCurrentIndex.value = 1;
+        sectionRailPage.value = 1;
+        await pumpPill(tester);
+        final center = tester.getCenter(
+          find.byKey(const ValueKey('section_icon_1')),
+        );
+        final gesture = await tester.startGesture(
+          center - Offset(direction * 34, 0),
+        );
+        await tester.pump(const Duration(milliseconds: 260));
+        await gesture.moveBy(Offset(direction * 19, 0));
+        await tester.pump();
+        // Even many samples of tiny tremor must not accumulate into travel.
+        for (var i = 0; i < 20; i++) {
+          await gesture.moveBy(Offset(i.isEven ? 2 : -2, 0));
+        }
+        expect(sectionDragPage.value, 1);
+        await gesture.moveBy(Offset(direction * 9, 0));
+        await tester.pump();
+        expect(
+          (sectionDragPage.value! - 1) * direction,
+          inExclusiveRange(0, .15),
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(sectionCurrentIndex.value, 1);
+      },
+    );
+  }
+
+  testWidgets('отпускание после середины выбирает подсвеченный раздел', (
+    tester,
+  ) async {
+    await pumpPill(tester);
+    final center = tester.getCenter(
+      find.byKey(const ValueKey('section_icon_0')),
+    );
+    final gesture = await tester.startGesture(center);
+    await gesture.moveBy(const Offset(20, 0));
+    await tester.pump();
+    for (var i = 0; i < 100 && (sectionDragPage.value ?? 0) < .52; i++) {
+      await gesture.moveBy(const Offset(1, 0));
+    }
+    expect(sectionDragPage.value, inExclusiveRange(.50, .58));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(sectionCurrentIndex.value, 1);
+  });
+
   testWidgets('жест стартует сразу и палец вправо ведёт к последнему разделу', (
     tester,
   ) async {
