@@ -66,7 +66,19 @@ void main() {
       await finger.moveBy(Offset(sign * 32, 0));
       await finger.moveBy(Offset(sign * 66, 0));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(scale(), inExclusiveRange(1, 1.01));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       expect(scale(), inExclusiveRange(1.02, 1.07));
+      final before = tester.widget<Transform>(panel).transform.entry(0, 1);
+      await finger.moveBy(Offset(-sign * 132, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(
+        tester.widget<Transform>(panel).transform.entry(0, 1).sign,
+        before.sign,
+      );
       await finger.up();
       await tester.pumpAndSettle();
       expect(scale(), 1);

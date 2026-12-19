@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:workmanager/workmanager.dart';
 
 import 'app_version.dart';
@@ -216,17 +217,28 @@ Future<void> syncBackgroundUpdateRegistration({
 Future<void> registerBackgroundUpdateCheck() async {
   if (kIsWeb) return;
   try {
+    var native = false;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        native =
+            await const MethodChannel(
+              'com.wetcorp.agysha/updater',
+            ).invokeMethod<bool>('scheduleReleaseCheck') ??
+            false;
+      } on Exception catch (error) {
+        debugPrint('Native update schedule unavailable: $error');
+      }
+    }
     await initializeBackgroundUpdates();
-    await Workmanager().registerPeriodicTask(
-      kBackgroundUpdateUniqueName,
-      kBackgroundUpdateTask,
-      frequency: kBackgroundUpdateInterval,
-      constraints: Constraints(networkType: NetworkType.connected),
-      // `update`, а не `keep`: при `keep` уже стоящая задача навсегда
-      // сохраняет старую частоту, и смена интервала не доезжает до тех, кто
-      // обновился с прежней версии.
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
-    );
+    if (!native) {
+      await Workmanager().registerPeriodicTask(
+        kBackgroundUpdateUniqueName,
+        kBackgroundUpdateTask,
+        frequency: kBackgroundUpdateInterval,
+        constraints: Constraints(networkType: NetworkType.connected),
+        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      );
+    }
     await Workmanager().registerOneOffTask(
       kBackgroundUpdateCatchUpName,
       kBackgroundUpdateTask,

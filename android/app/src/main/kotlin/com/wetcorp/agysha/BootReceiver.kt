@@ -42,6 +42,8 @@ class BootReceiver : BroadcastReceiver() {
                 // тот случай «выключил телефон ночью, утром будильник молчал».
                 val isUpdate = intent.action == ACTION_MY_PACKAGE_REPLACED
                 rescheduleFromManifest(context, recoverMissed = !isUpdate)
+                runCatching { ReleaseCheckWorker.schedule(context) }
+                    .onFailure { Log.w(TAG, "Update schedule unavailable", it) }
             }
         }
     }

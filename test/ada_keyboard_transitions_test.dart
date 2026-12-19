@@ -34,6 +34,7 @@ void main() {
     );
     Future<void> move(double dy) async {
       await finger.moveBy(Offset(0, dy));
+      await tester.pumpAndSettle(const Duration(milliseconds: 16));
       await tester.pump(const Duration(milliseconds: 16));
     }
 

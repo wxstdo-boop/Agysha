@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -351,6 +352,18 @@ void main() {
       expect(list, findsNothing);
       expect(ProfileService().prestigeTitle, 'Последний самурай');
       await tester.pump();
+      await tester.pumpAndSettle();
+      final pill = find.byKey(const ValueKey('prestige_pill'));
+      final wide = tester.getSize(pill);
+      unawaited(ProfileService().setPrestigeTitle('Ронин'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 195));
+      final middle = tester.getSize(pill);
+      await tester.pumpAndSettle();
+      final narrow = tester.getSize(pill);
+      expect(middle.width, inExclusiveRange(narrow.width, wide.width));
+      expect(middle.height, wide.height);
+      expect(narrow.height, wide.height);
       expect(
         TickerMode.valuesOf(
           tester.element(find.byType(ListView).first),

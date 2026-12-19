@@ -299,6 +299,7 @@ extension _ProfileCards on _ProfileScreenState {
                 child: GestureDetector(
                   onTap: _showPrestigeTitlePicker,
                   child: Container(
+                    key: const ValueKey('prestige_pill'),
                     decoration: ShapeDecoration(
                       color: BrandColors.red.withValues(alpha: 0.10),
                       shape: StadiumBorder(
@@ -323,14 +324,25 @@ extension _ProfileCards on _ProfileScreenState {
                               alignment: Alignment.centerLeft,
                               child: AnimatedSwitcher(
                                 duration: const Duration(milliseconds: 390),
-                                switchInCurve: Curves.easeOutCubic,
-                                switchOutCurve: Curves.easeInCubic,
+                                // Only the incoming row defines the size. Outgoing text
+                                // keeps its own width while the capsule contracts.
+                                layoutBuilder: (current, previous) => Stack(
+                                  alignment: Alignment.centerLeft,
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    for (final old in previous)
+                                      Positioned(left: 0, child: old),
+                                    ?current,
+                                  ],
+                                ),
+                                switchInCurve: Curves.easeInOutSine,
+                                switchOutCurve: Curves.easeInOutSine,
                                 transitionBuilder: (child, anim) =>
                                     FadeTransition(
                                       opacity: anim,
                                       child: SlideTransition(
                                         position: Tween<Offset>(
-                                          begin: const Offset(0, .22),
+                                          begin: const Offset(0, .09),
                                           end: Offset.zero,
                                         ).animate(anim),
                                         child: child,
@@ -1477,11 +1489,8 @@ extension _ProfileCards on _ProfileScreenState {
             ? const SizedBox.shrink()
             : Container(
                 key: const ValueKey('new_year_completed'),
-                margin: const EdgeInsets.only(top: 6),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
+                margin: const EdgeInsets.only(top: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                 decoration: BoxDecoration(
                   color: const Color(
                     0xff31c57b,
@@ -1493,6 +1502,8 @@ extension _ProfileCards on _ProfileScreenState {
                   "🎄  ${Translations.t('eventCompleted', context, 'Событие завершено')}",
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: ink,
+                    fontSize: 10,
+                    height: 1.15,
                     fontWeight: Weights.semibold,
                   ),
                 ),

@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.util.Base64
 
 plugins {
     id("com.android.application")
@@ -14,7 +15,11 @@ val keystoreProperties = Properties().apply {
 // F-Droid keeps the established system TTS and does not depend on a prebuilt ORT binary.
 val includeAdaNeuralVoice = providers.gradleProperty("agyshaNeuralVoice").orNull != "false"
 
+val selfUpdate = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(",").none { String(Base64.getDecoder().decode(it)) == "AGYSHA_NO_SELF_UPDATE=true" }
+
 android {
+    buildFeatures { buildConfig = true }
     namespace = "com.wetcorp.agysha"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -32,6 +37,7 @@ android {
     }
 
     defaultConfig {
+        buildConfigField("boolean", "SELF_UPDATE", selfUpdate.toString())
         applicationId = "com.wetcorp.agysha"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
@@ -114,6 +120,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("androidx.work:work-runtime:2.11.2")
     if (includeAdaNeuralVoice) {
         implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     }

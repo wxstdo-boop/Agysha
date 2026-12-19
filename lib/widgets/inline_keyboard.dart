@@ -124,31 +124,47 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     end: 1,
   ).chain(CurveTween(curve: Curves.easeOutCubic)).animate(_layoutAnim);
 
-  /// Сколько панель уехала вниз за ручку. Пока палец ведёт ручку, панель
-  /// идёт за ним кадр в кадр; отпустил — доезжает либо обратно, либо вниз.
-  final _drag = ValueNotifier<double>(0);
-  double _pull = 0;
-  double _sidePull = 0;
+  // Screen coordinates stay stable while the handle itself is deforming.
+  Offset _last = Offset.zero, _pull = Offset.zero, _target = Offset.zero;
+  Offset _velocity = Offset.zero;
+  final _drag = ValueNotifier(Offset.zero);
   static const _sideLimit = 28.0;
-  late final _side = AnimationController.unbounded(vsync: this);
+  late final _spring = createTicker(_step);
+  Duration _elapsed = Duration.zero;
+  bool _held = false;
 
-  void _springSide() {
-    _sidePull = 0;
-    if (_side.value == 0) return;
+  void _follow() {
     if (MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
-      _side.value = 0;
-      return;
+      _spring.stop();
+      _velocity = Offset.zero;
+      _drag.value = Offset(0, _target.dy);
+    } else if (!_spring.isActive) {
+      _elapsed = Duration.zero;
+      _spring.start();
     }
-    _side.animateWith(
-      ScrollSpringSimulation(
-        SpringDescription.withDampingRatio(mass: 1, stiffness: 280, ratio: .72),
-        _side.value,
-        0,
-        0,
-        tolerance: const Tolerance(distance: .03, velocity: .4),
-      ),
-    );
+  }
+
+  void _step(Duration elapsed) {
+    var dt = (elapsed - _elapsed).inMicroseconds.clamp(0, 48000) / 1e6;
+    _elapsed = elapsed;
+    var pos = _drag.value;
+    // Small integration steps keep the rebound consistent on slower displays.
+    while (dt > 0) {
+      final h = math.min(dt, .004);
+      final accel =
+          (_target - pos) * (_held ? 1050 : 260) -
+          _velocity * (_held ? 58 : 23);
+      _velocity += accel * h;
+      pos += _velocity * h;
+      dt -= h;
+    }
+    if ((_target - pos).distance < .025 && _velocity.distance < .45) {
+      _spring.stop();
+      _velocity = Offset.zero;
+      pos = _target;
+    }
+    _drag.value = pos;
   }
 
   // Keep the uncompressed distance so reversing retraces the same path.
@@ -161,10 +177,6 @@ class _InlineKeyboardState extends State<InlineKeyboard>
 
   /// До этой величины тянем — панель возвращается; дальше — уезжает.
   static const double _collapseThreshold = 34;
-
-  late final AnimationController _settleAnim = AnimationController.unbounded(
-    vsync: this,
-  )..addListener(() => _drag.value = _settleAnim.value);
 
   @override
   void initState() {
@@ -180,13 +192,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     if (widget.shelfOpen != true || old.shelfOpen != false) return;
     // Быстрое раскрытие может застать ту же панель на полпути наружу:
     // не ждём её размонтирования, иначе смещение от старого свайпа залипнет.
-    _settleAnim.stop();
-    if (MotionPrefs.shouldReduceMotion ||
-        MediaQuery.disableAnimationsOf(context)) {
-      _drag.value = 0;
-    } else if (_drag.value != 0) {
-      _returnPanel();
-    }
+    _returnPanel();
   }
 
   @override
@@ -194,40 +200,39 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     _shiftTapGuard?.cancel();
     _caseAnim.dispose();
     _layoutAnim.dispose();
-    _side.dispose();
-    _settleAnim.dispose();
+    _spring.dispose();
     _drag.dispose();
     super.dispose();
   }
 
-  /// Ручка под пальцем: панель идёт за ним, без рывков и «догоняний».
-  void _onHandleDrag(Offset delta) {
-    final dy = delta.dy;
-    if (delta.dx != 0 &&
-        !MotionPrefs.shouldReduceMotion &&
-        !MediaQuery.disableAnimationsOf(context)) {
-      if (_side.isAnimating) {
-        _side.stop();
-        _sidePull = _side.value / (1 - _side.value.abs() / _sideLimit);
-      }
-      _sidePull += delta.dx;
-      _side.value = _sidePull / (1 + _sidePull.abs() / _sideLimit);
-    }
-    if (_settleAnim.isAnimating) {
-      _settleAnim.stop();
-      final d = _drag.value;
-      _pull = d < 0
+  void _startHandle(Offset position) {
+    _last = position;
+    _held = true;
+    final d = _drag.value.dy.clamp(-31.9, 203.9);
+    final x = _drag.value.dx.clamp(-27.9, 27.9);
+    _pull = Offset(
+      x / (1 - x.abs() / _sideLimit),
+      d < 0
           ? d / (1 + d / 32)
           : d <= 96
           ? d
-          : 96 + (d - 96) / (1 - (d - 96) / 108);
-    }
-    _pull += dy;
-    _drag.value = _resisted(_pull);
+          : 96 + (d - 96) / (1 - (d - 96) / 108),
+    );
+    _target = _drag.value;
+  }
+
+  void _onHandleDrag(Offset position) {
+    _pull += position - _last;
+    _last = position;
+    _target = Offset(
+      _pull.dx / (1 + _pull.dx.abs() / _sideLimit),
+      _resisted(_pull.dy),
+    );
+    _follow();
   }
 
   void _onHandleRelease() {
-    if (_drag.value > _collapseThreshold) {
+    if (_target.dy > _collapseThreshold) {
       _onHandleTap();
     } else {
       _returnPanel();
@@ -235,29 +240,16 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   }
 
   void _onHandleTap() {
-    _springSide();
-    _pull = 0;
-    _settleAnim.stop();
+    _held = false;
+    _target = Offset(0, _target.dy);
+    _follow();
     widget.onCollapse?.call();
   }
 
   void _returnPanel() {
-    _springSide();
-    _pull = 0;
-    if (MotionPrefs.shouldReduceMotion ||
-        MediaQuery.disableAnimationsOf(context)) {
-      _drag.value = 0;
-      return;
-    }
-    _settleAnim.animateWith(
-      ScrollSpringSimulation(
-        SpringDescription.withDampingRatio(mass: 1, stiffness: 390),
-        _drag.value,
-        0,
-        0,
-        tolerance: const Tolerance(distance: .035, velocity: 1),
-      ),
-    );
+    _held = false;
+    _target = Offset.zero;
+    _follow();
   }
 
   void _setShift(bool on) {
@@ -458,6 +450,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
               _CollapseHandle(
                 theme: theme,
                 onTap: _onHandleTap,
+                onStart: _startHandle,
                 onDrag: _onHandleDrag,
                 onRelease: _onHandleRelease,
                 onCancel: _returnPanel,
@@ -550,22 +543,31 @@ class _InlineKeyboardState extends State<InlineKeyboard>
       ),
     );
     return AnimatedBuilder(
-      animation: Listenable.merge([_drag, _side]),
+      animation: _drag,
       child: RepaintBoundary(child: panel),
       builder: (_, child) {
-        final d = _drag.value;
-        final x = _side.value;
+        final d = _drag.value.dy;
+        final x = _drag.value.dx;
         final strain = x.abs() / _sideLimit;
         final stretch = d < 0 ? -d : math.max(0.0, d - 96) * .32;
         return Opacity(
           opacity: 1 - (d / 212).clamp(0.0, 1.0),
           child: Transform.translate(
-            offset: Offset(x * .19, math.max(0.0, d)),
-            child: Transform.scale(
+            offset: Offset(x * .44, math.max(0.0, d) - stretch * .5),
+            child: Transform(
               key: const ValueKey('keyboard_elastic_panel'),
-              alignment: Alignment(-x.sign * .74, d < 0 ? 1 : -1),
-              scaleY: 1 + stretch / (5 * widget.keyHeight + 50) - strain * .018,
-              scaleX: 1 + strain * .065,
+              alignment: Alignment.center,
+              transform: Matrix4.identity()
+                ..setEntry(0, 0, 1 + strain * strain * .058)
+                ..setEntry(
+                  1,
+                  1,
+                  1 +
+                      stretch / (5 * widget.keyHeight + 50) -
+                      strain * strain * .018,
+                )
+                ..setEntry(0, 1, -x * .88 / (5 * widget.keyHeight + 50))
+                ..setEntry(1, 0, x * .00055),
               child: child,
             ),
           ),
@@ -721,13 +723,14 @@ enum _KeyboardLayout {
 class _CollapseHandle extends StatelessWidget {
   final ThemeData theme;
   final VoidCallback onTap;
-  final ValueChanged<Offset> onDrag;
+  final ValueChanged<Offset> onStart, onDrag;
   final VoidCallback onRelease;
   final VoidCallback onCancel;
 
   const _CollapseHandle({
     required this.theme,
     required this.onTap,
+    required this.onStart,
     required this.onDrag,
     required this.onRelease,
     required this.onCancel,
@@ -743,8 +746,11 @@ class _CollapseHandle extends StatelessWidget {
       },
       // Панель ведёт себя как окно Ады за маркер: идёт за пальцем, а на
       // отпускании коротко доезжает вниз или возвращается на место.
-      onPanStart: (_) => Haptics.light(),
-      onPanUpdate: (d) => onDrag(d.delta),
+      onPanStart: (d) {
+        Haptics.light();
+        onStart(d.globalPosition);
+      },
+      onPanUpdate: (d) => onDrag(d.globalPosition),
       onPanEnd: (_) => onRelease(),
       onPanCancel: onCancel,
       child: SizedBox(

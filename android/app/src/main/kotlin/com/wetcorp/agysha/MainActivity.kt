@@ -2047,6 +2047,11 @@ class MainActivity : AudioServiceActivity() {
                 "consumeInstallResult" -> {
                     result.success(null)
                 }
+                "scheduleReleaseCheck" -> {
+                    runCatching { ReleaseCheckWorker.schedule(applicationContext) }
+                        .onSuccess { result.success(true) }
+                        .onFailure { result.error("schedule", it.message, null) }
+                }
                 "appInfo" -> {
                     try {
                         @Suppress("DEPRECATION")
