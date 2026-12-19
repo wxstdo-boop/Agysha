@@ -554,7 +554,6 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       child: Center(
         child: PressScale(
           pressedScale: 0.96,
-          stableLabels: true,
           duration: const Duration(milliseconds: 140),
           releaseDuration: const Duration(milliseconds: 220),
           child: AnimatedContainer(
@@ -592,45 +591,42 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                           : theme.colorScheme.onSurfaceVariant,
                     ),
                     const SizedBox(width: 8),
-                    PressScaleLabel(
-                      child: AnimatedSize(
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 260),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.centerLeft,
+                      clipBehavior: Clip.hardEdge,
+                      child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.centerLeft,
-                        clipBehavior: Clip.hardEdge,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          layoutBuilder: (currentChild, previousChildren) =>
-                              Stack(
-                                alignment: Alignment.centerLeft,
-                                children: [
-                                  ...previousChildren.map(
-                                    (p) => Positioned.fill(
-                                      child: Align(
-                                        alignment: Alignment.centerLeft,
-                                        child: p,
-                                      ),
-                                    ),
-                                  ),
-                                  ?currentChild,
-                                ],
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        layoutBuilder: (currentChild, previousChildren) => Stack(
+                          alignment: Alignment.centerLeft,
+                          children: [
+                            ...previousChildren.map(
+                              (p) => Positioned.fill(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: p,
+                                ),
                               ),
-                          transitionBuilder: (child, animation) =>
-                              FadeTransition(opacity: animation, child: child),
-                          child: Text(
-                            text,
-                            key: ValueKey(text),
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.clip,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
-                              color: hasActive
-                                  ? theme.colorScheme.onSurface
-                                  : theme.colorScheme.onSurfaceVariant,
                             ),
+                            ?currentChild,
+                          ],
+                        ),
+                        transitionBuilder: (child, animation) =>
+                            FadeTransition(opacity: animation, child: child),
+                        child: Text(
+                          text,
+                          key: ValueKey(text),
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.clip,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: hasActive
+                                ? theme.colorScheme.onSurface
+                                : theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
                       ),

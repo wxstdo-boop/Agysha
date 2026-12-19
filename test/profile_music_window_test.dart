@@ -122,7 +122,7 @@ void main() {
     expect(find.textContaining('Трек номер').evaluate().length, lessThan(80));
   });
 
-  testWidgets('режим очереди общий, а название меняется без сдвига', (
+  testWidgets('управление в строке и мягкое имя после закрытия диалога', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(411, 1400);
@@ -142,7 +142,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
     }
 
-    final repeat = find.byTooltip('Повторять этот трек');
+    final repeatButtons = find.byTooltip('Повторять этот трек');
     final svc = ProfileService();
     final track = svc.tracks.first;
     final row = find.byKey(ValueKey('track_${track.id}'));
@@ -154,10 +154,18 @@ void main() {
       of: row,
       matching: find.byTooltip('Удалить трек'),
     );
+    final repeat = find.descendant(of: row, matching: repeatButtons);
     expect(repeat, findsOneWidget);
-    expect(find.descendant(of: row, matching: repeat), findsNothing);
+    expect(repeatButtons.evaluate().length, greaterThan(1));
     expect(remove, findsOneWidget);
     expect(rename, findsOneWidget);
+    final repeatPosition = tester.getCenter(repeat);
+    final renamePosition = tester.getCenter(rename);
+    final removePosition = tester.getCenter(remove);
+    expect(repeatPosition.dy, closeTo(renamePosition.dy, .01));
+    expect(renamePosition.dy, closeTo(removePosition.dy, .01));
+    expect(renamePosition.dx - repeatPosition.dx, closeTo(44, .1));
+    expect(removePosition.dx - renamePosition.dx, closeTo(44, .1));
     await tester.ensureVisible(repeat);
     await tester.tap(repeat);
     await tester.pump(const Duration(milliseconds: 320));
@@ -180,10 +188,17 @@ void main() {
     final oldTitle = find.text(track.title);
     final newTitle = find.text('Новое имя 🎧');
     expect(oldTitle, findsOneWidget);
+    expect(newTitle, findsNothing);
+    for (var i = 0; i < 10 && newTitle.evaluate().isEmpty; i++) {
+      await tester.pump(const Duration(milliseconds: 45));
+    }
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(oldTitle, findsOneWidget);
     expect(newTitle, findsOneWidget);
     expect(tester.getTopLeft(newTitle), tester.getTopLeft(oldTitle));
 
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 450));
     expect(oldTitle, findsNothing);
     expect(newTitle, findsOneWidget);
     expect(svc.tracks.first.id, track.id);

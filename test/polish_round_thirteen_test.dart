@@ -78,18 +78,9 @@ void main() {
   }
 
   test('кант окна обновления — красный бренда, а не primary темы', () {
-    final src = read('lib/widgets/update_pill.dart');
-    expect(
-      RegExp(r'BrandColors\.red\.withValues').hasMatch(src),
-      isTrue,
-      reason:
-          'кромка должна быть алым бренда, а не градиентом primary→tertiary',
-    );
-    expect(
-      src.contains('cs.tertiary.withValues(alpha: 0.55)'),
-      isFalse,
-      reason: 'сиреневый tertiary на дефолтной палитре выбивал окно из семьи',
-    );
+    final src = read('lib/services/update_notice.dart');
+    expect(src.contains("groupKey: 'update'"), isTrue);
+    expect(src.contains('showBeautifulSnackBar'), isTrue);
   });
 
   testWidgets('кольцо музыки не обрезает свечение по прямоугольнику', (

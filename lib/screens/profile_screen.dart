@@ -1532,6 +1532,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       ),
       label: Translations.t('profileMusicName', context, 'Название трека'),
       maxLength: 160,
+      waitForExit: true,
     );
     if (!mounted || title == null || title.isEmpty || title == track.title) {
       return;

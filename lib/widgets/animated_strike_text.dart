@@ -89,13 +89,8 @@ class AnimatedStrikeText extends StatefulWidget {
     this.maxLines,
     this.textAlign,
     this.overflow = TextOverflow.clip,
-    // 420→520 мс и `easeInOutCubic`: ход «пера» начинался и заканчивался
-    // рывком (easeOut стартует сразу на полной скорости), и зачёркивание
-    // казалось щелчком, а не проведением линии. Кривая симметрична, поэтому
-    // одинаково плавна и при снятии отметки (реверс кривой в этом Flutter не
-    // работает — берётся прямая).
-    this.duration = const Duration(milliseconds: 520),
-    this.curve = Curves.easeInOutCubic,
+    this.duration = const Duration(milliseconds: 760),
+    this.curve = Curves.easeInOutSine,
   });
 
   @override
@@ -124,7 +119,12 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
   @override
   void didUpdateWidget(covariant AnimatedStrikeText old) {
     super.didUpdateWidget(old);
+    _ctrl.duration = widget.duration;
     if (old.struck != widget.struck) {
+      if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+        _ctrl.value = widget.struck ? 1 : 0;
+        return;
+      }
       if (widget.struck) {
         _ctrl.forward();
       } else {
@@ -176,8 +176,11 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
         // Цвет подставляется в САМ InlineSpan: `RichText` не наследует
         // `DefaultTextStyle`, поэтому «прозрачность» через него до букв не
         // доходила вовсе, и текст оставался полностью непрозрачным.
-        final color = Color.lerp(baseColor, struckColor, t);
-        final textSpan = t <= .001
+        // The layout can split the title around card actions, but all glyphs
+        // fade together; timing offsets only stagger the decorative marks.
+        final fade = widget.curve.transform(_ctrl.value);
+        final color = Color.lerp(baseColor, struckColor, fade);
+        final textSpan = fade <= .001
             ? layoutSpan
             : TextSpan(
                 style: layoutSpan.style?.copyWith(color: color),

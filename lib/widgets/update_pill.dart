@@ -1,14 +1,16 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../services/installer.dart';
+import '../services/update_notice.dart';
 import '../services/update_service.dart';
-import '../utils/design_tokens.dart';
+import '../utils/design_tokens.dart' show Motion;
 import '../utils/motion_prefs.dart';
 import '../utils/snackbar.dart';
 import 'squirrel_wheel.dart';
-import 'press_scale.dart';
 
 /// Компактная таблетка «Обновления» рядом с версией в
 /// Настройках.
@@ -18,7 +20,11 @@ import 'press_scale.dart';
 /// запускает системную установку («предложить установить»). Если обновления
 /// нет — тихо сообщает, что версия последняя.
 class UpdatePill extends StatefulWidget {
-  const UpdatePill({super.key});
+  const UpdatePill({super.key, this.checkForUpdate});
+
+  @visibleForTesting
+  final Future<UpdateInfo?> Function(InstalledAppInfo info, String abi)?
+      checkForUpdate;
 
   @override
   State<UpdatePill> createState() => _UpdatePillState();
@@ -69,12 +75,15 @@ class _UpdatePillState extends State<UpdatePill>
         return;
       }
       final abi = await Installer.supportedAbi();
-      var update = await UpdateService.instance.check(
-        abi: abi,
-        currentVersionCode: info.versionCode,
-        currentVersionName: info.versionName,
-        includePrereleases: false,
-      );
+      final testCheck = widget.checkForUpdate;
+      var update = testCheck == null
+          ? await UpdateService.instance.check(
+              abi: abi,
+              currentVersionCode: info.versionCode,
+              currentVersionName: info.versionName,
+              includePrereleases: false,
+            )
+          : await testCheck(info, abi);
       // Сеть могла не ответить (403/общий IP), но выпуск уже лежит в кэше
       // прошлой проверки. Кнопка «Обновить» обязана работать и в этом
       // случае, иначе она выглядит сломанной.
@@ -111,69 +120,25 @@ class _UpdatePillState extends State<UpdatePill>
         return;
       }
 
-      // Спрашиваем разрешение ПЕРЕД загрузкой: пользователь просил, чтобы
-      // приложение не ставило обновление само, а сначала предложило. Диалог
-      // заменяет прежнюю «тихую» загрузку — согласие явное.
-      final confirmed = await showGeneralDialog<bool>(
-        context: context,
-        barrierDismissible: true,
-        barrierLabel: MaterialLocalizations.of(
-          context,
-        ).modalBarrierDismissLabel,
-        // Затемнение — ОДНИМ барьером маршрута с мягкой альфой. Раньше барьер
-        // был прозрачным, а затемнение рисовал transitionBuilder: два слоя
-        // складывались, и на входе/выходе окно «вспыхивало» (та самая
-        // жалоба на мигание). Теперь слой ровно один и он же плавно гаснет.
-        barrierColor: Colors.black.withValues(alpha: 0.42),
-        // 240 мс в обе стороны: окно всплывает мягко, а на закрытии не
-        // висит лишние 120 мс, пока пользователь уже нажал (долгий уход
-        // читался как «лагает»). Отдельного reverse-времени у
-        // showGeneralDialog нет, поэтому общий ход укорочен.
-        transitionDuration: const Duration(milliseconds: 240),
-        // RepaintBoundary: на уходе маршрут только гасит и масштабирует
-        // готовый слой окна, тени и скругления не перерисовываются кадр за
-        // кадром — на слабом телефоне это и давало рывок при закрытии.
-        pageBuilder: (ctx, _, _) => RepaintBoundary(
-          child: _UpdateConfirmDialog(
-            version: ready.versionName,
-            onConfirm: () => Navigator.pop(ctx, true),
-            onCancel: () => Navigator.pop(ctx, false),
-          ),
-        ),
-        transitionBuilder: (ctx, anim, _, child) {
-          final curved = CurvedAnimation(
-            parent: anim,
-            // Мягкая остановка входа: окно «выплывает» и плавно встаёт на
-            // место, без рывка в конце. Выход — короткий easeIn: окно уходит
-            // собранно, не задерживая пользователя.
-            curve: Curves.easeOutCubic,
-            // Выход: сразу трогается и мягко гаснет. Прежний easeInCubic
-            // первые ~100 мс почти не двигал окно — читалось как залипание.
-            reverseCurve: Curves.easeOutQuad,
-          );
-          // Только окно: фон затемняет барьер маршрута, поэтому второго
-          // затемняющего слоя нет — окно не «вспыхивает» на переходе.
-          return FadeTransition(
-            opacity: curved,
-            child: ScaleTransition(
-              // Ход масштаба меньше (0.96): крупное окно при большом разлёте
-              // читалось «выпрыгивающим». Теперь это лёгкое всплытие.
-              scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
-              child: child,
-            ),
-          );
-        },
+      UpdateNotice.instance.showOffer(
+        context,
+        ready,
+        onAction: () => unawaited(_installConfirmed(ready)),
       );
-      if (!mounted || confirmed != true) {
-        pendingUpdate.value = null;
-        return;
+    } catch (_) {
+      if (mounted) {
+        _toast(Translations.t('updateError', context, 'Ошибка обновления'));
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
-      // Даём окну доиграть выход: раньше сеть и запись APK стартовали в
-      // том же кадре, что и pop, и анимация ухода дёргалась. Пауза чуть
-      // больше transitionDuration (240 мс), чтобы уход не срезался.
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      if (!mounted) return;
+  Future<void> _installConfirmed(UpdateInfo ready) async {
+    if (!mounted || _busy) return;
+    dismissBeautifulSnackBar(groupKey: 'update');
+    setState(() => _busy = true);
+    try {
       // Качаем и ставим ОДНИМ вызовом сервиса: работа живёт вне экрана.
       // Ушёл из настроек/свернул приложение — загрузка не обрывается, а
       // установка запускается сама, как только APK готов.
@@ -330,247 +295,6 @@ class _UpdatePillState extends State<UpdatePill>
           ),
         );
       },
-    );
-  }
-}
-
-/// Окно подтверждения обновления.
-///
-/// Вместо системного [AlertDialog]: своя карточка со скруглением, кант в
-/// красном бренда (полупрозрачный, «стеклянный»), текст подписи курсивом,
-/// а кнопки «отдать» при нажатии ([PressScale]) и «подтвердить» — залитая
-/// акцентом с плавной отдачей. Значок в медальоне — «белка в колесе»
-/// ([SquirrelWheel]): колесо плавно и непрерывно вращается, белочка мягко
-/// проявляется вместе с окном.
-class _UpdateConfirmDialog extends StatefulWidget {
-  final String version;
-  final VoidCallback onConfirm;
-  final VoidCallback onCancel;
-
-  const _UpdateConfirmDialog({
-    required this.version,
-    required this.onConfirm,
-    required this.onCancel,
-  });
-
-  @override
-  State<_UpdateConfirmDialog> createState() => _UpdateConfirmDialogState();
-}
-
-class _UpdateConfirmDialogState extends State<_UpdateConfirmDialog>
-    with SingleTickerProviderStateMixin {
-  /// Разовый вход зайчика: глиф «вырастает» и проявляется вместе с
-  /// появлением окна. Вечного «дыхания» нет — оно читалось дрожью.
-  late final AnimationController _enter = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 620),
-    // То же, что у таблетки: без запуска вход должен быть завершён.
-    value: MotionPrefs.shouldReduceMotion ? 1 : 0,
-  );
-  late final Animation<double> _enterCurve = CurvedAnimation(
-    parent: _enter,
-    curve: Curves.easeOutBack,
-  );
-
-  @override
-  void initState() {
-    super.initState();
-    if (!MotionPrefs.shouldReduceMotion) _enter.forward();
-  }
-
-  @override
-  void dispose() {
-    _enter.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Spacing.xl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 380),
-          child: Container(
-            // Кант — ПОЛУПРОЗРАЧНЫЙ КРАСНЫЙ бренда: раньше кромка шла
-            // градиентом primary→tertiary (на дефолтной палитре сиреневым),
-            // и окно выбивалось из «кровавой» семьи. Теперь один алый тон
-            // с мягкой альфой — то же «стекло», что у прочих плашек.
-            padding: const EdgeInsets.all(1.4),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(Radii.xl),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  BrandColors.red.withValues(alpha: 0.55),
-                  BrandColors.red.withValues(alpha: 0.22),
-                  BrandColors.red.withValues(alpha: 0.46),
-                ],
-                stops: const <double>[0.0, 0.55, 1.0],
-              ),
-              boxShadow: [
-                // Близкая мягкая «опора» + дальняя рассеянная: окно читается
-                // приподнятым, но не «висит в вакууме».
-                BoxShadow(
-                  color: theme.shadowColor.withValues(alpha: 0.16),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
-                ),
-                BoxShadow(
-                  color: theme.shadowColor.withValues(alpha: 0.22),
-                  blurRadius: 34,
-                  offset: const Offset(0, 16),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              // Радиус внутренней подложки на толщину канта меньше внешнего,
-              // иначе кант «съедается» и кромка читается неровной.
-              borderRadius: BorderRadius.circular(Radii.xl - 1.4),
-              // БЕЗ `BackdropFilter`: под анимацией появления/ухода размытие
-              // пересобирается каждый кадр, и окно заметно МЕРЦАЕТ — ровно
-              // та жалоба, что пришла на прошлый круг. Стекло делаем
-              // полупрозрачной подложкой: тот же вид, но без пересборки
-              // фильтра, поэтому всплытие идёт ровно.
-              child: Container(
-                decoration: BoxDecoration(
-                  // Полупрозрачная подложка с красным отливом — тот же
-                  // «стеклянный» язык, что у прочих плашек: сквозь окно
-                  // просвечивает фон, а алый тон привязывает его к семье
-                  // таких же полупрозрачных панелей.
-                  color: Color.alphaBlend(
-                    BrandColors.red.withValues(alpha: 0.24),
-                    cs.surfaceContainerHigh.withValues(alpha: 0.90),
-                  ),
-                  borderRadius: BorderRadius.circular(Radii.xl - 1.4),
-                  border: Border.all(
-                    color: BrandColors.red.withValues(alpha: 0.30),
-                  ),
-                ),
-                padding: const EdgeInsets.fromLTRB(
-                  Spacing.lg,
-                  Spacing.lg,
-                  Spacing.lg,
-                  Spacing.md,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: BrandColors.red.withValues(alpha: 0.16),
-                          ),
-                          child: Center(
-                            // Медальон 40 px: у колеса больше запас — оборот
-                            // медленнее, вращение читается как «белка
-                            // не спешит», а не суетится.
-                            child: SquirrelWheel(
-                              size: 22,
-                              color: cs.primary,
-                              enter: _enterCurve,
-                              isSpinning: true,
-                              period: const Duration(milliseconds: 3600),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: Spacing.sm),
-                        Expanded(
-                          child: Text(
-                            Translations.t(
-                              'updateAvailable',
-                              context,
-                              'Доступна свежая версия',
-                            ),
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: Weights.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: Spacing.sm),
-                    Text(
-                      Translations.t(
-                        'updateAvailableBody',
-                        context,
-                        'Указанная версия: v{v}',
-                      ).replaceAll('{v}', widget.version),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: Spacing.xs),
-                    Text(
-                      Translations.t(
-                        'updateAvailableHint',
-                        context,
-                        'Изменения можно посмотреть в списке изменений.',
-                      ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant.withValues(alpha: 0.75),
-                        fontStyle: FontStyle.italic,
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: Spacing.lg),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: PressScale(
-                            pressedScale: 0.95,
-                            child: TextButton(
-                              onPressed: widget.onCancel,
-                              style: TextButton.styleFrom(
-                                minimumSize: const Size(0, 46),
-                                // Капсула: та же форма, что у кнопок профиля и
-                                // настроек — окно не выбивается из языка.
-                                shape: const StadiumBorder(),
-                              ),
-                              child: Text(
-                                Translations.t('cancel', context, 'Отмена'),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: Spacing.sm),
-                        Expanded(
-                          child: PressScale(
-                            pressedScale: 0.95,
-                            child: FilledButton(
-                              onPressed: widget.onConfirm,
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, 46),
-                                shape: const StadiumBorder(),
-                              ),
-                              child: Text(
-                                Translations.t(
-                                  'install',
-                                  context,
-                                  'Установить',
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

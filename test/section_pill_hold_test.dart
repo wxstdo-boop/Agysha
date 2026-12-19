@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderTransform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/l10n/locale_provider.dart';
@@ -158,9 +159,12 @@ void main() {
         .renderObject(content)
         .getTransformTo(tester.renderObject(chrome));
     final restChrome = cellPose();
+    final renderer = tester.renderObject<RenderTransform>(chrome);
+    expect(renderer.filterQuality, isNull);
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       final pose = cellPose();
+      expect(renderer.filterQuality, isNull);
       final text = tester.renderObject(label).getTransformTo(null);
       // FittedBox can scale the label down on narrow phones. Its baseline
       // must still have the same slope as the cell at every frame.
@@ -178,6 +182,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(label), rest);
     expect(cellPose(), restChrome);
+    expect(renderer.filterQuality, isNull);
 
     // A tap within a single frame still compresses the moving indicator.
     final previousTap = sectionTabTap.value;

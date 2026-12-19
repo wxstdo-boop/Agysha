@@ -337,39 +337,8 @@ void main() {
     );
   });
 
-  test('значок окна обновления проявляется разово вместе с окном', () {
-    final src = read('lib/widgets/update_pill.dart');
-    final dlg = src.indexOf('class _UpdateConfirmDialogState');
-    expect(dlg, greaterThan(0));
-    final body = src.substring(dlg, dlg + 6400);
-    expect(
-      body.contains('_bob.repeat()'),
-      isFalse,
-      reason: 'вечного «дыхания» в окне больше нет',
-    );
-    expect(
-      RegExp(r'_enter\.forward\(\)').hasMatch(body),
-      isTrue,
-      reason: 'вход идёт один раз при открытии окна',
-    );
-    expect(body.contains('SquirrelWheel'), isTrue);
-    expect(body.contains('AnimatedBunny'), isFalse);
-  });
 
   // «Кольцо не замерзает на паузе» проверяется поведением:
   // test/widget_polish_behaviour_test.dart — тикер обязан встать после фейда.
 
-  test('обводка окна обновления — полупрозрачно-красная, как у клавиатуры', () {
-    final src = read('lib/widgets/update_pill.dart');
-    expect(
-      RegExp(r'BrandColors\.red\.withValues\(alpha: 0\.24\)').hasMatch(src),
-      isTrue,
-      reason: 'подложка берёт красный отлив, как панель ввода',
-    );
-    expect(
-      RegExp(r'Color\.alphaBlend\(').hasMatch(src),
-      isTrue,
-      reason: 'сквозь окно просвечивает фон — тот же «стеклянный» приём',
-    );
-  });
 }
