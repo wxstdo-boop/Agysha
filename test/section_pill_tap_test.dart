@@ -143,7 +143,21 @@ void main() {
       reason: 'капсула следует за страницей',
     );
 
-    await pumpFrames(tester, 35);
+    await pumpFrames(tester, 11);
+    final beforeStall = sectionRailPage.value;
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(
+      sectionRailPage.value - beforeStall,
+      inExclusiveRange(0, .23),
+      reason: 'после пропуска кадров страница не прыгает на пол-экрана',
+    );
+    await pumpFrames(tester, 20);
+    expect(
+      scrolling.value,
+      isTrue,
+      reason: 'дальний переход ещё плавно замедляется',
+    );
+    await pumpFrames(tester, 16);
     expect(
       (pageView().controller!.page! - last).abs(),
       lessThan(0.02),
@@ -163,7 +177,7 @@ void main() {
     await tester.tapAt(tester.getCenter(pillLabel(labels[0])));
     await pumpFrames(tester, 6);
     expect(pageView().controller!.page!, lessThan(last - 0.02));
-    await pumpFrames(tester, 35);
+    await pumpFrames(tester, 48);
     expect(pageView().controller!.page!.abs(), lessThan(0.02));
     expect(sectionCurrentIndex.value, 0);
   });

@@ -289,7 +289,13 @@ void main() {
         }
       }
 
-      await frames(36);
+      await frames(24);
+      expect(
+        sectionRailPage.value,
+        inExclusiveRange(.20, .80),
+        reason: 'после зажатия соседняя страница едет постепенно',
+      );
+      await frames(20);
       expect(sectionRailPage.value, closeTo(1, .005));
       expect(sectionCurrentIndex.value, 0);
       for (var i = 0; i < 14; i++) {
@@ -357,13 +363,13 @@ void main() {
     // A long press across three pages must not race through a whole
     // page in two frames. Check every step as well as the final position.
     var lastPage = justAfter;
-    for (var i = 0; i < 26; i++) {
+    for (var i = 0; i < 55; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       checkForward();
       final page = sectionRailPage.value;
-      expect(page - lastPage, inInclusiveRange(0, .20));
+      expect(page - lastPage, inInclusiveRange(0, .095));
       lastPage = page;
-      if (i == 23) {
+      if (i == 51) {
         expect(sectionRailPage.value, closeTo(target, .04));
         expect(
           sectionCurrentIndex.value,

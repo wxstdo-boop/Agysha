@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart'
     show DeviceGestureSettings, DragStartBehavior;
+import 'package:flutter/rendering.dart' show PipelineOwner, RenderTransform;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -257,7 +258,7 @@ class _SectionPillState extends State<SectionPill>
   // On drag or cancellation blend back to the spring-driven page position.
   late final AnimationController _preview = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
+    duration: const Duration(milliseconds: 370),
     value: 1,
   );
   int? _previewIndex;
@@ -266,8 +267,8 @@ class _SectionPillState extends State<SectionPill>
   Offset _aim = Offset.zero;
   late final AnimationController _pressure = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 190),
-    reverseDuration: const Duration(milliseconds: 330),
+    duration: const Duration(milliseconds: 240),
+    reverseDuration: const Duration(milliseconds: 405),
   );
   late final Listenable _motion = Listenable.merge([
     sectionRailPage,
@@ -311,7 +312,7 @@ class _SectionPillState extends State<SectionPill>
               (_preview.value * 3).clamp(0.0, 1.0),
             );
       final tail = const Interval(
-        .65,
+        .84,
         1,
         curve: Curves.easeInOutSine,
       ).transform(_preview.value);
@@ -332,7 +333,7 @@ class _SectionPillState extends State<SectionPill>
       // When the preview is ahead, keep its offset tied to actual page
       // progress through the longest three-page drag. Expiring the offset
       // at 290 ms pulled the highlight back while the page was advancing.
-      _preview.duration = const Duration(milliseconds: 600);
+      _preview.duration = const Duration(milliseconds: 980);
       _preview.forward(from: 0);
     }
   }
@@ -351,7 +352,7 @@ class _SectionPillState extends State<SectionPill>
     }
     _previewFrom = _position(count);
     _previewIndex = index;
-    _preview.duration = const Duration(milliseconds: 220);
+    _preview.duration = const Duration(milliseconds: 370);
     _preview.forward(from: 0);
     _pressure.forward();
   }
@@ -788,12 +789,13 @@ class _SectionPillState extends State<SectionPill>
       animation: widget.progress,
       child: content,
       builder: (_, child) {
-        final t = _reveal(widget.progress.value, index, count);
+        final activeIndex = selection ? _position(count).round() : index;
+        final t = _reveal(widget.progress.value, activeIndex, count);
         return Opacity(
           key: selection ? null : ValueKey('section_reveal_$index'),
           opacity: t,
           child: FractionalTranslation(
-            translation: Offset((index == 0 ? -.17 : -.32) * (1 - t), 0),
+            translation: Offset((activeIndex == 0 ? -.17 : -.32) * (1 - t), 0),
             child: Transform.scale(scale: .68 + .32 * t, child: child),
           ),
         );
@@ -825,48 +827,44 @@ class _SectionPillState extends State<SectionPill>
       fit: StackFit.expand,
       children: [
         IgnorePointer(
-          child: AnimatedBuilder(
-            animation: _motion,
-            builder: (context, child) {
-              final page = _position(count);
-              final pull =
-                  _edgePullNotifier.value +
-                  _releasePull *
-                      (1 - Curves.easeOutCubic.transform(_edgeSettle.value));
-              final travel = Curves.easeInOutSine.transform(
-                (page - page.round()).abs() * 2,
-              );
-              // Keep layout fixed. The highlight travels entirely in paint.
-              return FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: 1 / count,
-                child: FractionalTranslation(
-                  translation: Offset(page, 0),
-                  child: Transform.scale(
-                    alignment: Alignment(pull.sign, 0),
-                    scaleX: 1 + .055 * travel - .075 * pull.abs(),
-                    scaleY: 1 - .04 * travel,
-                    child: Transform(
-                      alignment: Alignment.center,
-                      transform: _pose(
-                        Curves.easeInOutSine.transform(_pressure.value),
-                      ),
-                      child: _enter(
-                        page.round(),
-                        count,
-                        child!,
-                        selection: true,
-                      ),
-                    ),
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1 / count,
+            child: _DockPose(
+              motion: _motion,
+              matrix: (width) {
+                final page = _position(count);
+                final pull =
+                    _edgePullNotifier.value +
+                    _releasePull *
+                        (1 - Curves.easeOutCubic.transform(_edgeSettle.value));
+                final travel = Curves.easeInOutSine.transform(
+                  (page - page.round()).abs() * 2,
+                );
+                final sx = 1 + .055 * travel - .075 * pull.abs();
+                return Matrix4.identity()
+                  ..translateByDouble(
+                    width * (page + pull.sign * (1 - sx) / 2),
+                    0,
+                    0,
+                    1,
+                  )
+                  ..scaleByDouble(sx, 1 - .04 * travel, 1, 1)
+                  ..multiply(
+                    _pose(Curves.easeInOutSine.transform(_pressure.value)),
+                  );
+              },
+              child: _enter(
+                0,
+                count,
+                DecoratedBox(
+                  key: const ValueKey('section_selection'),
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: dark ? .19 : .115),
+                    borderRadius: BorderRadius.circular(18),
                   ),
                 ),
-              );
-            },
-            child: DecoratedBox(
-              key: const ValueKey('section_selection'),
-              decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: dark ? .19 : .115),
-                borderRadius: BorderRadius.circular(18),
+                selection: true,
               ),
             ),
           ),
@@ -945,21 +943,11 @@ class _SectionPillState extends State<SectionPill>
                                     sectionCurrentIndex.value = i;
                                     sectionTabTap.value++;
                                   },
-                            child: AnimatedBuilder(
-                              animation: _weights[i],
-                              builder: (context, child) {
-                                final pose = _pose(_weights[i].value);
-                                return Transform(
-                                  key: ValueKey('section_content_$i'),
-                                  alignment: Alignment.center,
-                                  transformHitTests: false,
-                                  transform: pose,
-                                  filterQuality: pose.isIdentity()
-                                      ? null
-                                      : FilterQuality.low,
-                                  child: child,
-                                );
-                              },
+                            child: _DockPose(
+                              key: ValueKey('section_content_$i'),
+                              motion: _weights[i],
+                              matrix: (_) => _pose(_weights[i].value),
+                              filterText: true,
                               child: _enter(
                                 i,
                                 count,
@@ -1314,5 +1302,76 @@ class _PillLabelState extends State<_PillLabel>
         ],
       ),
     );
+  }
+}
+
+/// Listen at the render layer. Moving the highlight or tilting the two
+/// adjacent cells needs a transform change, not a widget build or layout.
+class _DockPose extends SingleChildRenderObjectWidget {
+  const _DockPose({
+    super.key,
+    required this.motion,
+    required this.matrix,
+    required super.child,
+    this.filterText = false,
+  });
+  final Listenable motion;
+  final Matrix4 Function(double width) matrix;
+  final bool filterText;
+
+  @override
+  _RenderDockPose createRenderObject(BuildContext context) =>
+      _RenderDockPose(this);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderDockPose renderObject) {
+    renderObject.configure(this);
+  }
+}
+
+class _RenderDockPose extends RenderTransform {
+  _RenderDockPose(this._config)
+    : super(
+        transform: Matrix4.identity(),
+        alignment: Alignment.center,
+        transformHitTests: false,
+      );
+  _DockPose _config;
+
+  void configure(_DockPose next) {
+    if (attached && next.motion != _config.motion) {
+      _config.motion.removeListener(_sync);
+      next.motion.addListener(_sync);
+    }
+    _config = next;
+    _sync();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _config.motion.addListener(_sync);
+    _sync();
+  }
+
+  @override
+  void detach() {
+    _config.motion.removeListener(_sync);
+    super.detach();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _sync();
+  }
+
+  void _sync() {
+    if (!hasSize) return;
+    final pose = _config.matrix(size.width);
+    transform = pose;
+    filterQuality = _config.filterText && !pose.isIdentity()
+        ? FilterQuality.low
+        : null;
   }
 }

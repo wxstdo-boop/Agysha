@@ -151,10 +151,16 @@ void main() {
       tester.getCenter(label) + const Offset(8, 0),
     );
     final chrome = find.byKey(const ValueKey('section_content_1'));
-    final restChrome = tester.widget<Transform>(chrome).transform.clone();
+    // Measure the actual transform applied to the child, including
+    // animation updates that do not rebuild a Transform widget.
+    final content = find.byKey(const ValueKey('section_reveal_1'));
+    Matrix4 cellPose() => tester
+        .renderObject(content)
+        .getTransformTo(tester.renderObject(chrome));
+    final restChrome = cellPose();
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      final pose = tester.widget<Transform>(chrome).transform;
+      final pose = cellPose();
       final text = tester.renderObject(label).getTransformTo(null);
       // FittedBox can scale the label down on narrow phones. Its baseline
       // must still have the same slope as the cell at every frame.
@@ -165,13 +171,13 @@ void main() {
       expect(text.entry(3, 0), 0);
       expect(text.entry(3, 1), 0);
     }
-    final pressedChrome = tester.widget<Transform>(chrome).transform;
+    final pressedChrome = cellPose();
     expect(pressedChrome.entry(0, 0), lessThan(0.91));
     expect(pressedChrome.entry(1, 0).abs(), greaterThan(0.001));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.getRect(label), rest);
-    expect(tester.widget<Transform>(chrome).transform, restChrome);
+    expect(cellPose(), restChrome);
 
     // A tap within a single frame still compresses the moving indicator.
     final previousTap = sectionTabTap.value;

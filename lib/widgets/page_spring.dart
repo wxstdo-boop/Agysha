@@ -11,12 +11,21 @@ const sectionTolerance = Tolerance(distance: .055, velocity: 1);
 /// time the velocity is (1-u)^2 * (s + 4*(3-s)*u). For 0 <= s <= 3
 /// it never reverses, and velocity and acceleration both reach zero.
 class _SectionLanding extends Simulation {
-  _SectionLanding(this.start, this.end, double velocity, double pages) {
+  _SectionLanding(
+    this.start,
+    this.end,
+    double velocity,
+    double pages, {
+    bool dock = false,
+  }) {
     final distance = pages.abs();
-    duration =
-        .19 +
-        .27 * math.sqrt(math.min(distance, 1.0)) +
-        .06 * (distance - 1).clamp(0.0, 3.0);
+    // A dock press has much less finger travel than a page swipe.
+    // Give that amplified movement more time, including the final snap.
+    final first = math.sqrt(math.min(distance, 1.0));
+    final extra = (distance - 1).clamp(0.0, 3.0);
+    duration = dock
+        ? .29 + .29 * first + .115 * extra
+        : .19 + .27 * first + .06 * extra;
     if (start == end) {
       duration = 0;
       slope = 0;
@@ -25,7 +34,9 @@ class _SectionLanding extends Simulation {
     final speed = velocity / (end - start);
     // Shorten fast flings before limiting their initial speed. Allow a
     // short reversal when the user changes destination mid-flight.
-    if (speed > 0) duration = math.min(duration, math.max(.14, 3 / speed));
+    if (speed > 0) {
+      duration = math.min(duration, math.max(dock ? .26 : .14, 3 / speed));
+    }
     slope = (speed * duration).clamp(-1.0, 3.0);
   }
 
@@ -171,7 +182,7 @@ class PageSpring {
     }
     _landingTime = 0;
     _landing = !tracking && pixelTolerance != null
-        ? _SectionLanding(_pos, _target, _vel, _target - _pos)
+        ? _SectionLanding(_pos, _target, _vel, _target - _pos, dock: true)
         : null;
   }
 
@@ -210,7 +221,9 @@ class PageSpring {
     _last = elapsed;
     final landing = _landing;
     if (landing != null) {
-      _landingTime += dt;
+      // A missed frame must not advance several tenths of a page at once.
+      // Keep ordinary 30–120 Hz timing and honour long lifecycle pauses.
+      _landingTime += dt >= .25 ? dt : math.min(dt, 1 / 30);
       _pos = landing.x(_landingTime);
       _vel = landing.dx(_landingTime);
     } else if (_tracking || _damping == 2 * math.sqrt(_stiffness)) {
@@ -222,7 +235,7 @@ class PageSpring {
         final gap = _target - _pos;
         // Short travel responds quickly. Across a whole page reduce the
         // peak speed so the content does not race past the moving finger.
-        omega = 80 / math.sqrt(1 + 16 * gap * gap);
+        omega = 32 / math.sqrt(1 + 8 * gap * gap);
         final maxSpeed = omega * gap.abs();
         _vel = _vel * gap <= 0 ? 0 : _vel.clamp(-maxSpeed, maxSpeed);
       }
