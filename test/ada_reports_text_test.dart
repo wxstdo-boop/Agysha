@@ -1,8 +1,38 @@
 import 'package:agysha/services/ada_text.dart';
-import 'package:agysha/services/ai_guide_service.dart' show AiMessage;
+import 'package:agysha/services/ai_guide_service.dart'
+    show AiMessage, adaMorningGreeting, adaReminderBody;
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('за неделю приветствия меняются, в пуше остаётся сам план', () {
+    const plan = 'Будильник на 07:15.';
+    final week = {
+      for (var day = 0; day < 7; day++) adaMorningGreeting(plan, day),
+    };
+    expect(week, hasLength(7));
+    for (final report in week) {
+      final body = adaReminderBody(report, 'ru', morning: true);
+      expect(body, contains(plan));
+      expect(body.toLowerCase(), isNot(contains('утро')));
+    }
+    for (final morning in [true, false]) {
+      for (final empty in ['', ' — ', '…', '---']) {
+        expect(
+          adaReminderBody(empty, 'ru', morning: morning),
+          contains(RegExp('[а-я]')),
+        );
+      }
+    }
+    expect(
+      adaReminderBody(
+        '🌙 Вечерний разбор\n\n—\nВсе задачи закрыты.',
+        'ru',
+        morning: false,
+      ),
+      'Все задачи закрыты.',
+    );
+  });
+
   test('у стрика один огонёк, включая старые сообщения Ады', () {
     for (final ru in [true, false]) {
       for (var n = 2; n <= 120; n++) {

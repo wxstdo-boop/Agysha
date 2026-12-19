@@ -8,6 +8,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('Ада пропускает пустое подтверждение и оставляет сам ответ', () {
+    final clean = AdaCallChannel.withoutStatusFiller;
+    expect(clean('Слышу, слышу!'), isEmpty);
+    expect(clean('Слышу слышу. Как прошёл экзамен?'), 'Как прошёл экзамен?');
+    expect(clean('Я слышу тебя. Завтра в семь.'), 'Завтра в семь.');
+    expect(clean('Слышу шум в записи.'), 'Слышу шум в записи.');
+    expect(clean('«Слышу», — повторила она.'), '«Слышу», — повторила она.');
+  });
+
   test('call greetings rotate in each supported language', () {
     for (final (language, count) in [('ru', 4), ('en', 3), ('fr', 3)]) {
       final phrases = List.generate(

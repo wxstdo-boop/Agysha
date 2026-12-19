@@ -125,6 +125,7 @@ class _SmoothHoverState extends State<SmoothHover>
             final s = 1.0 + (widget.hoverScale - 1.0) * _scale.value;
             return Transform.scale(
               scale: s,
+              filterQuality: s == 1 ? null : FilterQuality.high,
               alignment: widget.pressAlignment,
               child: child,
             );
@@ -147,7 +148,11 @@ class _SmoothHoverState extends State<SmoothHover>
         animation: _ctrl,
         builder: (context, child) {
           final s = 1.0 + (widget.hoverScale - 1.0) * _scale.value;
-          return Transform.scale(scale: s, child: child);
+          return Transform.scale(
+            scale: s,
+            filterQuality: s == 1 ? null : FilterQuality.high,
+            child: child,
+          );
         },
         child: widget.child,
       ),

@@ -522,6 +522,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                   opacity: _fadeT,
                   child: Transform.scale(
                     scale: _popT,
+                    filterQuality: _popT == 1 ? null : FilterQuality.high,
                     child: Transform.translate(
                       offset: Offset(0, 16 * (1 - _fadeT)),
                       child: child,
@@ -907,7 +908,10 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                           // объёмных элементов читались плоскими.
                           Expanded(
                             child: PressScale(
-                              pressedScale: 1.0,
+                              pressedScale: .955,
+                              repeatGuard: Duration.zero,
+                              minTapProgress: .4,
+                              curve: Curves.easeInOut,
                               enableTilt: true,
                               maxTiltAngle: 0.30,
                               duration: const Duration(milliseconds: 200),
@@ -1461,7 +1465,6 @@ class _NyMarkButtonState extends State<_NyMarkButton> {
   /// пару подписей (см. [_labelSlotWidth]).
   static final Map<(String, String, TextStyle), double> _slotWidths = {};
 
-  bool _pressed = false;
   int _taps = 0;
   Timer? _tapTimer;
 
@@ -1557,99 +1560,85 @@ class _NyMarkButtonState extends State<_NyMarkButton> {
         ? Color.lerp(cs.surfaceContainerHigh, cs.primary, dark ? 0.06 : 0.05)!
         : Color.lerp(BrandColors.red, const Color(0xFF5E0812), 0.55)!;
     final fg = widget.marked ? cs.onSurface : Colors.white;
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => setState(() => _pressed = true),
-      onPointerUp: (_) => setState(() => _pressed = false),
-      onPointerCancel: (_) => setState(() => _pressed = false),
-      child: GestureDetector(
-        onTap: _handleTap,
-        child: AnimatedScale(
-          // Зажатие — ровное и монотонное: одна и та же кривая на входе и на
-          // отпускании, без «отскока» и без ускорения к концу. Прежние 150 мс
-          // с `easeOutCubic` читались как щелчок: кнопка «прыгала» под палец
-          // и так же резко возвращалась.
-          scale: _pressed ? 0.955 : 1.0,
-          duration: const Duration(milliseconds: 210),
-          curve: Curves.easeInOut,
-          child: AnimatedContainer(
-            // Градиент, тень и цвет перетекают, а не переключаются кадром:
-            // «Забрать» → «Получено» должно быть одним движением. Время —
-            // то же, что у перелистывания подписи и значка.
-            duration: const Duration(milliseconds: 380),
-            curve: Curves.easeInOut,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                // Три стопа: зеркальный блик у верхней кромки, тело, глубина
-                // внизу — та же стеклянность, что у таблетки разделов.
-                colors: [Color.lerp(base, Colors.white, 0.30)!, base, deep],
-                stops: const [0.0, 0.46, 1.0],
-              ),
-              borderRadius: BorderRadius.circular(14),
-              // «Забрать» — белый кант по алому (стеклянная кромка).
-              // «Получено» — НЕ белый и НЕ серый `outlineVariant`: на светлой
-              // поверхности серое кольцо читалось грубой молочной обводкой
-              // («обводка ублюдская»). Теперь кромка — полупрозрачно-алая,
-              // та же, что у капсулы подарка: обе плашки читаются одним
-              // набором, а не двумя разными рамками.
-              border: Border.all(
-                color: widget.marked
-                    ? BrandColors.red.withValues(alpha: dark ? 0.65 : 0.50)
-                    : Colors.white.withValues(alpha: dark ? 0.28 : 0.22),
-                width: 0.9,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: (widget.marked ? cs.primary : brand).withValues(
-                    alpha: widget.marked ? (dark ? 0.16 : 0.12) : 0.30,
-                  ),
-                  blurRadius: 14,
-                  spreadRadius: -2,
-                  offset: const Offset(0, 5),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Слот фиксированной ширины: у галки и подарка разные
-                // габариты на одном и том же size 15, и при смене «Забрать»
-                // → «Получено» подпись уезжала влево вместе со значком.
-                SizedBox(
-                  width: 20,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 380),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeOutQuad,
-                    transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: anim,
-                      child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.55, end: 1).animate(anim),
-                        child: child,
-                      ),
-                    ),
-                    child: Icon(
-                      key: ValueKey(widget.marked),
-                      widget.marked
-                          ? Icons.check_circle_rounded
-                          : Icons.card_giftcard_rounded,
-                      size: 15,
-                      color: fg,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                SizedBox(
-                  width: _labelSlotWidth(context, labelStyle),
-                  child: _SwapText(text: label, style: labelStyle, maxLines: 1),
-                ),
-              ],
-            ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _handleTap,
+      child: AnimatedContainer(
+        // Градиент, тень и цвет перетекают, а не переключаются кадром:
+        // «Забрать» → «Получено» должно быть одним движением. Время —
+        // то же, что у перелистывания подписи и значка.
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeInOut,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            // Три стопа: зеркальный блик у верхней кромки, тело, глубина
+            // внизу — та же стеклянность, что у таблетки разделов.
+            colors: [Color.lerp(base, Colors.white, 0.30)!, base, deep],
+            stops: const [0.0, 0.46, 1.0],
           ),
+          borderRadius: BorderRadius.circular(14),
+          // «Забрать» — белый кант по алому (стеклянная кромка).
+          // «Получено» — НЕ белый и НЕ серый `outlineVariant`: на светлой
+          // поверхности серое кольцо читалось грубой молочной обводкой
+          // («обводка ублюдская»). Теперь кромка — полупрозрачно-алая,
+          // та же, что у капсулы подарка: обе плашки читаются одним
+          // набором, а не двумя разными рамками.
+          border: Border.all(
+            color: widget.marked
+                ? BrandColors.red.withValues(alpha: dark ? 0.65 : 0.50)
+                : Colors.white.withValues(alpha: dark ? 0.28 : 0.22),
+            width: 0.9,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: (widget.marked ? cs.primary : brand).withValues(
+                alpha: widget.marked ? (dark ? 0.16 : 0.12) : 0.30,
+              ),
+              blurRadius: 14,
+              spreadRadius: -2,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // Слот фиксированной ширины: у галки и подарка разные
+            // габариты на одном и том же size 15, и при смене «Забрать»
+            // → «Получено» подпись уезжала влево вместе со значком.
+            SizedBox(
+              width: 20,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 380),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutQuad,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.55, end: 1).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: Icon(
+                  key: ValueKey(widget.marked),
+                  widget.marked
+                      ? Icons.check_circle_rounded
+                      : Icons.card_giftcard_rounded,
+                  size: 15,
+                  color: fg,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            SizedBox(
+              width: _labelSlotWidth(context, labelStyle),
+              child: _SwapText(text: label, style: labelStyle, maxLines: 1),
+            ),
+          ],
         ),
       ),
     );

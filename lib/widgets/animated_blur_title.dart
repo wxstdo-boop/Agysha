@@ -9,6 +9,7 @@ import '../services/prefs.dart';
 import '../services/profile_service.dart';
 import '../utils/design_tokens.dart';
 import 'online_dot.dart';
+import 'press_scale.dart';
 
 /// Заголовок шапки главного экрана: «Agysha» или короткое имя юзера.
 ///
@@ -103,39 +104,49 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       fontStyle: FontStyle.italic,
       letterSpacing: -0.8,
     );
-    return GestureDetector(
-      onTap: _toggle,
-      behavior: HitTestBehavior.opaque,
-      child: _ClassifiedReveal(
-        erase: _eraseAnimation,
-        type: _badgeAnimation,
-        // Keep the text paragraph mounted and animate only its opacity.
-        // Rasterizing and moving individual glyphs kept submitting a
-        // changing atlas every frame, including the final name frame.
-        name: AnimatedBuilder(
-          // Имя юзера в шапке: как только профиль сохраняет короткое имя,
-          // заголовок сам меняется на него — без пересборки всего Home.
-          animation: ProfileService(),
-          builder: (context, _) {
-            // Своё имя вместо «Agysha»: пустое поле оставляем брендом,
-            // чтобы шапка не оставалась пустой у нового пользователя.
-            final name = ProfileService().displayName;
-            final brand = LocaleProvider.of(context).languageCode == 'ru'
-                ? 'Агуша'
-                : 'Agysha';
-            final title = name.isNotEmpty ? name : brand;
-            // Смену имени ведёт сам заголовок: кросс-фейд только
-            // текста, а кружок и хвостик остаются ОДНИМ слоем. Внешний
-            // `AnimatedSwitcher` держал два `_TitleWithDot` сразу, и в
-            // переходе «Classified»/обратно на миг появлялись два кружка
-            // и две дорожки — это и читалось мусором.
-            return _TitleWithDot(
-              text: title,
-              style: style,
-              erase: _eraseAnimation,
-              onDotTap: widget.onOnlineTap ?? () {},
-            );
-          },
+    return PressScale(
+      softTilt: true,
+      maxTiltAngle: .23,
+      pressedScale: .936,
+      repeatGuard: Duration.zero,
+      minTapProgress: .4,
+      curve: Curves.easeInOutSine,
+      duration: const Duration(milliseconds: 220),
+      releaseDuration: const Duration(milliseconds: 390),
+      child: GestureDetector(
+        onTap: _toggle,
+        behavior: HitTestBehavior.opaque,
+        child: _ClassifiedReveal(
+          erase: _eraseAnimation,
+          type: _badgeAnimation,
+          // Keep the text paragraph mounted and animate only its opacity.
+          // Rasterizing and moving individual glyphs kept submitting a
+          // changing atlas every frame, including the final name frame.
+          name: AnimatedBuilder(
+            // Имя юзера в шапке: как только профиль сохраняет короткое имя,
+            // заголовок сам меняется на него — без пересборки всего Home.
+            animation: ProfileService(),
+            builder: (context, _) {
+              // Своё имя вместо «Agysha»: пустое поле оставляем брендом,
+              // чтобы шапка не оставалась пустой у нового пользователя.
+              final name = ProfileService().displayName;
+              final brand = LocaleProvider.of(context).languageCode == 'ru'
+                  ? 'Агуша'
+                  : 'Agysha';
+              final title = name.isNotEmpty ? name : brand;
+              // Смену имени ведёт сам заголовок: кросс-фейд только
+              // текста, а кружок и хвостик остаются ОДНИМ слоем. Внешний
+              // `AnimatedSwitcher` держал два `_TitleWithDot` сразу, и в
+              // переходе «Classified»/обратно на миг появлялись два кружка
+              // и две дорожки — это и читалось мусором.
+              return _TitleWithDot(
+                text: title,
+                style: style,
+                erase: _eraseAnimation,
+                onDotTap: widget.onOnlineTap ?? () {},
+              );
+            },
+          ),
         ),
       ),
     );

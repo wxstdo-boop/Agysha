@@ -128,10 +128,9 @@ class _NumberPadState extends State<NumberPad> {
   }
 
   void _scheduleRepeat(int slot, int step) {
-    final ms =
-        (_holdStart.inMilliseconds * _pow(0.82, step))
-            .clamp(_holdMin.inMilliseconds, _holdStart.inMilliseconds)
-            .toDouble();
+    final ms = (_holdStart.inMilliseconds * _pow(0.82, step))
+        .clamp(_holdMin.inMilliseconds, _holdStart.inMilliseconds)
+        .toDouble();
     _hold = Timer(Duration(milliseconds: ms.toInt()), () {
       _fire(slot);
       _scheduleRepeat(slot, step + 1);
@@ -318,6 +317,7 @@ class _PadKeyState extends State<_PadKey> with SingleTickerProviderStateMixin {
               )!;
               return Transform.scale(
                 scale: 1 - 0.038 * t,
+                filterQuality: t == 0 ? null : FilterQuality.high,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: Color.lerp(

@@ -39,13 +39,7 @@ void main() {
     );
     canvas.restore();
     const _MatteFrost(26).paint(canvas, size);
-    const depth = RadialGradient(
-      center: Alignment(-.18, -.25),
-      radius: .74,
-      colors: [Color(0x00040B19), Color(0x08030912), Color(0x66010711)],
-      stops: [0, .52, 1],
-    );
-    canvas.drawRRect(shape, Paint()..shader = depth.createShader(bounds));
+    _volume(canvas, shape, bevelled: true);
     const _GlassRim(26).paint(canvas, size);
     final picture = recorder.endRecording();
     final badge = await picture.toImage(360, 360);
@@ -56,7 +50,98 @@ void main() {
     badge.dispose();
     picture.dispose();
     logo.dispose();
+    await _launchers();
   });
+}
+
+// Paint once at build time. The launcher gets the same soft lighting as
+// the splash, but Android supplies its own mask and needs no glass rim.
+void _volume(Canvas canvas, RRect shape, {bool bevelled = false}) {
+  final bounds = shape.outerRect;
+  const light = RadialGradient(
+    center: Alignment(-.38, -.56),
+    radius: .86,
+    colors: [Color(0x35EAF4FF), Color(0x0CDEECFF), Color(0x00000000)],
+    stops: [0, .52, 1],
+  );
+  canvas.drawRRect(shape, Paint()..shader = light.createShader(bounds));
+  const depth = RadialGradient(
+    center: Alignment(-.14, -.22),
+    radius: .73,
+    colors: [
+      Color(0x00040B19),
+      Color(0x08030912),
+      Color(0x50010711),
+      Color(0xAD010711),
+    ],
+    stops: [0, .45, .8, 1],
+  );
+  canvas.drawRRect(shape, Paint()..shader = depth.createShader(bounds));
+  if (!bevelled) return;
+  // Soft bevel follows the rounded square all the way around the corners.
+  const bevel = LinearGradient(
+    begin: Alignment(-.45, -1),
+    end: Alignment(.35, 1),
+    colors: [Color(0x10FFFFFF), Color(0x00FFFFFF), Color(0x18000713)],
+  );
+  for (var i = 0; i < 10; i++) {
+    canvas.drawDRRect(
+      shape,
+      shape.deflate((i + 1) * bounds.width / 105),
+      Paint()..shader = bevel.createShader(bounds),
+    );
+  }
+}
+
+Future<void> _launchers() async {
+  const res = 'android/app/src/main/res';
+  final codec = await ui.instantiateImageCodec(
+    await File('assets/agysha_art.png').readAsBytes(),
+  );
+  final art = (await codec.getNextFrame()).image;
+  codec.dispose();
+  const bounds = Rect.fromLTWH(0, 0, 90, 90);
+  Future<void> render(
+    String path,
+    int pixels,
+    double radius, {
+    bool overlay = false,
+  }) async {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..scale(pixels / 90);
+    final shape = RRect.fromRectAndRadius(bounds, Radius.circular(radius));
+    canvas.clipRRect(shape);
+    if (!overlay) {
+      paintImage(
+        canvas: canvas,
+        rect: bounds,
+        image: art,
+        filterQuality: FilterQuality.high,
+      );
+    }
+    _MatteFrost(radius).paint(canvas, bounds.size);
+    _volume(canvas, shape);
+    final picture = recorder.endRecording();
+    final icon = await picture.toImage(pixels, pixels);
+    final bytes = await icon.toByteData(format: ui.ImageByteFormat.png);
+    await File('$res/$path.png').writeAsBytes(bytes!.buffer.asUint8List());
+    icon.dispose();
+    picture.dispose();
+  }
+
+  await render('drawable/ic_launcher_velvet', 432, 0, overlay: true);
+  for (final (density, px) in const [
+    ('m', 48),
+    ('h', 72),
+    ('xh', 96),
+    ('xxh', 144),
+    ('xxxh', 192),
+  ]) {
+    final name = 'mipmap-${density}dpi/ic_launcher';
+    await render(name, px, 21.15);
+    await render('${name}_round', px, 45);
+  }
+  art.dispose();
 }
 
 /// A translucent edge only. The centre keeps the original logo colours.

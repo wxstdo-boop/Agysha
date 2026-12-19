@@ -1,5 +1,6 @@
 """Render Agysha's original master mark into committed platform assets.
 
+Run flutter test tool/render_splash_badge.dart afterwards for Android and the splash.
 Requires Pillow and ffmpeg with the librsvg decoder. Run from any directory.
 """
 from io import BytesIO
@@ -80,16 +81,12 @@ def main():
     mark = raster()
     mono = raster(monochrome=True)
     full = raster(full=True)
-    square, rounded, circle = (tile(full, x) for x in ("square", "rounded", "round"))
+    square, rounded = tile(full), tile(full, "rounded")
     save(rounded, ROOT / "assets/agysha.png", 1024)
     save(square, ROOT / "assets/agysha_art.png", 1024, opaque=True)
     save(rounded, RES / "drawable-nodpi/ic_notification_large.png", 216)
     save(adaptive(mark), RES / "drawable/ic_launcher_foreground.png", 432)
     save(adaptive(mono), RES / "drawable/ic_launcher_monochrome.png", 432)
-    for density, dimension in zip(("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"), (48, 72, 96, 144, 192)):
-        folder = RES / f"mipmap-{density}"
-        save(rounded, folder / "ic_launcher.png", dimension)
-        save(circle, folder / "ic_launcher_round.png", dimension)
     for icon in (ROOT / "fastlane/metadata/android").glob("*/images/icon.png"):
         save(rounded, icon, 512)
     for icon in (ROOT / "ios/Runner/Assets.xcassets/AppIcon.appiconset").glob("Icon-App-*.png"):

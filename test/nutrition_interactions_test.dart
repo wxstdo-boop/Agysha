@@ -139,6 +139,17 @@ void main() {
     expect(shown(), closeTo(2000, 1));
 
     Slider slider() => tester.widget<Slider>(find.byType(Slider));
+    double halo() =>
+        (SliderTheme.of(tester.element(find.byType(Slider))).thumbShape
+                as NormSliderThumb)
+            .progress;
+    expect(halo(), 0);
+    slider().onChangeStart!(2000);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(halo(), closeTo(.5, .01));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(halo(), 1);
     slider().onChanged!(4107);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
@@ -148,7 +159,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     expect(slider().value, inExclusiveRange(2000, 4308));
     slider().onChangeEnd!(4308);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    final fading = halo();
+    expect(fading, inExclusiveRange(.5, 1));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(halo(), inExclusiveRange(0, fading));
     await tester.pumpAndSettle();
+    expect(halo(), 0);
     expect(shown(), 4300);
     expect(slider().value, 4300);
     await tester.tap(find.text('2500'));

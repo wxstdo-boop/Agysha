@@ -46,6 +46,14 @@ abstract final class AdaCallChannel {
     caseSensitive: false,
   );
 
+  // Only strip a standalone acknowledgement at the start of the reply.
+  // Leave quotes and sentences like «Слышу шум в записи» intact.
+  static final _acknowledgement = RegExp(
+    r'^\s*(?:(?:да,?\s+)?(?:я\s+)?слышу(?:\s+(?:тебя|вас))?'
+    r'(?:[ \t]*[.,!…:;—–-]+\s*|\s+(?=слышу)|\s*$))+',
+    caseSensitive: false,
+  );
+
   static String withoutStatusFiller(String text) =>
       _outsideQuotes(text, (plain) {
         // Removing one clause may expose another at the start of the same line.
@@ -59,7 +67,7 @@ abstract final class AdaCallChannel {
           if (next == plain) return next;
           plain = next;
         }
-      }).trim();
+      }).trim().replaceFirst(_acknowledgement, '').trimLeft();
 
   // Keep hypothetical clauses such as «если ты пишешь в чате» intact.
   static const _start = r'(^|[.!?…]\s+|\n+)((?:да,\s+|нет,\s+)?)(';

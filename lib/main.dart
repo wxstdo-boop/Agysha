@@ -770,7 +770,7 @@ Future<void> _scheduleAdaTrackingNotifs() async {
       await notificationService.cancelReminder(91);
       return;
     }
-    final lang = await SettingsService.loadLanguageCode();
+    final lang = await SettingsService.resolveLanguageCode();
     final morningTitle = switch (lang) {
       'ru' => 'Ада ☀️ Доброе утро!',
       'fr' => 'Ada ☀️ Bonjour !',
@@ -788,7 +788,7 @@ Future<void> _scheduleAdaTrackingNotifs() async {
       8,
       0,
       morningTitle,
-      morning,
+      adaReminderBody(morning, lang, morning: true),
       payload: 'ada_morning',
     );
     await notificationService.scheduleDailyReminder(
@@ -796,7 +796,7 @@ Future<void> _scheduleAdaTrackingNotifs() async {
       21,
       0,
       eveningTitle,
-      evening,
+      adaReminderBody(evening, lang, morning: false),
       payload: 'ada_evening',
     );
     debugPrint('[ada-tracking] daily pushes scheduled');
@@ -2759,10 +2759,7 @@ class AgyshaAppState extends State<AgyshaApp>
                 )
               : _initialRouteLocked
               ? LockScreen(onUnlock: () => unlock())
-              : SplashScreen(
-                  onDone: () => _finishSplash(0),
-                  ready: _dataReady,
-                ),
+              : SplashScreen(onDone: () => _finishSplash(0), ready: _dataReady),
           builder: (context, child) {
             // Глобальный множитель шрифта убран: TextScaler.linear(1.35)
             // НЕ применялся к виджетам, оборачивающим текст в собственный

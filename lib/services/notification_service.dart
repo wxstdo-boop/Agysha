@@ -621,10 +621,11 @@ class NotificationService extends ChangeNotifier {
       debugPrint(
         '[ada-tracking] scheduling $id at $scheduled (tz.local=${tz.local})',
       );
-      final details = const NotificationDetails(
+      final details = NotificationDetails(
         android: AndroidNotificationDetails(
           'ada_reminders',
           'Напоминания Ады',
+          styleInformation: BigTextStyleInformation(body),
           channelDescription: 'Утренний отчёт и вечерний разбор',
           // High + звук: раньше был defaultImportance — тихое уведомление
           // в шторке, которое легко не заметить. Теперь отчёт Ады
@@ -633,7 +634,9 @@ class NotificationService extends ChangeNotifier {
           priority: Priority.high,
           colorized: true,
           color: _lightBg,
-          largeIcon: DrawableResourceAndroidBitmap('ic_notification_large'),
+          largeIcon: const DrawableResourceAndroidBitmap(
+            'ic_notification_large',
+          ),
         ),
       );
       await _zonedScheduleWithFallback(

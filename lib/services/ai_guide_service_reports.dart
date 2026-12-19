@@ -67,17 +67,64 @@ Future<String?> _bumpAdaStreakImpl() async {
 Future<void> _appendToChatHistory(List<AiMessage> msgs) =>
     AiGuideService._appendChatMessages(msgs);
 
-/// Текст утреннего отчёта: сначала живой тёплый текст от встроенного ИИ
-/// (с учётом реальных задач/привычек/будильников), при недоступности —
-/// проверенный оффлайн-шаблон. Пишется в чат, не в уведомления.
-///
-/// Текст дня кешируется: пуш 08:00 и сообщение в чате — ОДИН и тот же
-/// текст, иначе в чате и в шторке оказывались две разные «утренние Ады».
+String adaMorningGreeting(String plan, int day) {
+  const starts = [
+    'Доброе утро! ☀️ Как спалось?',
+    'С добрым утром! 🌿 С чего хочется начать день?',
+    'Доброе утро! ☕ Пусть сегодня хватит времени и на себя.',
+    'Привет, доброе утро! 🌤️ Что тебя сегодня порадует?',
+    'Доброе утро! 🌱 Давай начнём без спешки.',
+    'С добрым утром! ☀️ Какие у тебя планы на сегодня?',
+    'Доброе утро! 🍊 Как настроение?',
+  ];
+  final body = plan.isEmpty
+      ? 'В плане пока пусто. Можно выбрать что-нибудь для себя.'
+      : plan;
+  return '${starts[day % starts.length]}\n\n$body';
+}
+
+/// The system already shows the greeting in the title. Keep the first
+/// useful sentence visible even when Android collapses the notification.
+String adaReminderBody(String report, String lang, {required bool morning}) {
+  var body = report.trim();
+  if (lang == 'ru') {
+    body = body.replaceFirst(
+      morning
+          ? RegExp(
+              r'^(?:Привет, доброе утро|С добрым утром|Доброе утро)!\s*(?:☀️|🌿|☕|🌤️|🌱|🍊)?\s*',
+            )
+          : RegExp(r'^🌙 Вечерний разбор\s*'),
+      '',
+    );
+  }
+  final words = RegExp(r'[\p{L}\p{N}]', unicode: true);
+  body = body
+      .split('\n')
+      .map((line) => line.trim())
+      .where(words.hasMatch)
+      .join('\n');
+  if (body.isNotEmpty) return body;
+  return switch (lang) {
+    'ru' =>
+      morning
+          ? 'Как спалось? Давай подумаем, с чего начать день.'
+          : 'Как прошёл день? Что запомнилось больше всего?',
+    'fr' =>
+      morning
+          ? 'Par quoi veux-tu commencer la journée ?'
+          : 'Comment s’est passée ta journée ?',
+    _ =>
+      morning
+          ? 'What would you like to start with today?'
+          : 'How was your day?',
+  };
+}
+
 Future<String> _morningReportTextImpl(String languageCode) async {
   if (languageCode == 'system') {
     languageCode = await SettingsService.resolveLanguageCode();
   }
-  final cacheKey = 'ada_report_morning_v3_${languageCode}_${localDayKey()}';
+  final cacheKey = 'ada_report_morning_v4_${languageCode}_${localDayKey()}';
   final cached = globalPrefs.getString(cacheKey);
   if (cached != null && cached.trim().isNotEmpty) return cached;
   final text = await _morningReportBody(languageCode);
@@ -121,9 +168,15 @@ Future<String> _morningReportBody(String languageCode) async {
     disabledAlarmTimes: disabledAlarmTimes,
   );
   if (ru) {
-    return plan.isEmpty
-        ? 'Доброе утро! ☀️ Сегодня пока ничего не запланировано.'
-        : 'Доброе утро! ☀️\n\n$plan';
+    final now = DateTime.now();
+    return adaMorningGreeting(
+      plan,
+      DateTime.utc(
+        now.year,
+        now.month,
+        now.day,
+      ).difference(DateTime.utc(2020)).inDays,
+    );
   }
   final names = [...taskNames, ...habitNames];
   try {

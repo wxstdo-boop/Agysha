@@ -31,8 +31,7 @@ class NormSheet extends StatefulWidget {
   State<NormSheet> createState() => _NormSheetState();
 }
 
-class _NormSheetState extends State<NormSheet>
-    with SingleTickerProviderStateMixin {
+class _NormSheetState extends State<NormSheet> with TickerProviderStateMixin {
   late double _draft = widget.service.norm.toDouble();
 
   static const List<int> _presets = [1500, 2000, 2500, 3000];
@@ -45,11 +44,28 @@ class _NormSheetState extends State<NormSheet>
   Duration _last = Duration.zero;
   double _velocity = 0;
   bool _dragging = false;
+  late final _halo = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    reverseDuration: const Duration(milliseconds: 360),
+  );
+
+  void _highlight(bool active) {
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _halo.value = active ? 1 : 0;
+    } else if (active) {
+      _halo.forward();
+    } else {
+      _halo.reverse();
+    }
+  }
 
   int get _rounded => _draft.round().clamp(kMinCalorieNorm, kMaxCalorieNorm);
 
   @override
   void dispose() {
+    _halo.dispose();
     _ticker.dispose();
     _shown.dispose();
     super.dispose();
@@ -61,7 +77,7 @@ class _NormSheetState extends State<NormSheet>
     if (dt <= 0) return;
     // Exact critically damped response: retain velocity across pointer
     // updates, including at 90/120 Hz, without restarting a tween.
-    final omega = _dragging ? 85.0 : 26.0;
+    final omega = _dragging ? 46.0 : 26.0;
     final gap = _shown.value - _draft;
     final b = _velocity + omega * gap;
     final decay = math.exp(-omega * dt);
@@ -223,41 +239,47 @@ class _NormSheetState extends State<NormSheet>
                   ],
                 ),
                 const SizedBox(height: 2),
-                SliderTheme(
-                  data: SliderTheme.of(context).copyWith(
-                    trackHeight: 6,
-                    activeTrackColor: cs.primary,
-                    inactiveTrackColor: cs.surfaceContainerHighest,
-                    thumbColor: cs.primary,
-                    overlayColor: cs.primary.withValues(alpha: 0.10),
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 9,
-                      elevation: 0,
-                      pressedElevation: 0,
-                    ),
-                    // Своя подложка кружка: штатная вспыхивала кадром и так
-                    // же кадром гасла. Здесь круг растёт и тает по кривой, а
-                    // прозрачность идёт мягче радиуса — фон не мигает.
-                    overlayShape: const _SoftSliderOverlayShape(
-                      overlayRadius: 20,
-                    ),
-                    trackShape: const RoundedRectSliderTrackShape(),
-                    showValueIndicator: ShowValueIndicator.never,
-                  ),
-                  child: ValueListenableBuilder<double>(
-                    valueListenable: _shown,
-                    builder: (context, shown, _) => Slider(
-                      value: shown,
-                      min: kMinCalorieNorm.toDouble(),
-                      max: kMaxCalorieNorm.toDouble(),
-                      label: '${shown.round()}',
-                      semanticFormatterCallback: (v) => '${v.round()} $kcal',
-                      onChanged: (v) => _set(v, dragging: true),
-                      onChangeEnd: (v) {
-                        Haptics.select();
-                        _set((v / _step).round() * _step.toDouble());
-                      },
-                    ),
+                RepaintBoundary(
+                  child: AnimatedBuilder(
+                    animation: Listenable.merge([_shown, _halo]),
+                    builder: (context, _) {
+                      final shown = _shown.value;
+                      return SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 6,
+                          activeTrackColor: cs.primary,
+                          inactiveTrackColor: cs.surfaceContainerHighest,
+                          thumbColor: cs.primary,
+                          // Reserve the same hit area. Paint the halo with the thumb
+                          // so the stock overlay cannot cut off the release.
+                          overlayColor: Colors.transparent,
+                          overlayShape: const RoundSliderOverlayShape(
+                            overlayRadius: 20,
+                          ),
+                          thumbShape: NormSliderThumb(
+                            Curves.easeInOutSine.transform(_halo.value),
+                            cs.primary,
+                          ),
+                          trackShape: const RoundedRectSliderTrackShape(),
+                          showValueIndicator: ShowValueIndicator.never,
+                        ),
+                        child: Slider(
+                          value: shown,
+                          min: kMinCalorieNorm.toDouble(),
+                          max: kMaxCalorieNorm.toDouble(),
+                          label: '${shown.round()}',
+                          semanticFormatterCallback: (v) =>
+                              '${v.round()} $kcal',
+                          onChangeStart: (_) => _highlight(true),
+                          onChanged: (v) => _set(v, dragging: true),
+                          onChangeEnd: (v) {
+                            _highlight(false);
+                            Haptics.select();
+                            _set((v / _step).round() * _step.toDouble());
+                          },
+                        ),
+                      );
+                    },
                   ),
                 ),
                 Padding(
@@ -482,18 +504,11 @@ class _PresetChip extends StatelessWidget {
 
 /// Мягкая подложка кружка ползунка.
 ///
-/// Штатная [RoundSliderOverlayShape] проявляется и гаснет за 100 мс и с
-/// линейной кривой — на зажатии это читалось как вспышка и мигание. Здесь
-/// круг растёт по easeOutCubic, а прозрачность идёт квадратом прогресса:
-/// глаз видит ровное «дыхание» вместо щелчка.
-class _SoftSliderOverlayShape extends SliderComponentShape {
-  const _SoftSliderOverlayShape({this.overlayRadius = 20});
-
-  final double overlayRadius;
-
-  @override
-  Size getPreferredSize(bool isEnabled, bool isDiscrete) =>
-      Size.fromRadius(overlayRadius);
+class NormSliderThumb extends RoundSliderThumbShape {
+  const NormSliderThumb(this.progress, this.tint)
+    : super(enabledThumbRadius: 9, elevation: 0, pressedElevation: 0);
+  final double progress;
+  final Color tint;
 
   @override
   void paint(
@@ -510,15 +525,26 @@ class _SoftSliderOverlayShape extends SliderComponentShape {
     required double textScaleFactor,
     required Size sizeWithOverflow,
   }) {
-    final t = Curves.easeOutCubic.transform(
-      activationAnimation.value.clamp(0.0, 1.0),
+    if (progress > 0) {
+      context.canvas.drawCircle(
+        center,
+        10 + 10 * progress,
+        Paint()..color = tint.withValues(alpha: .14 * progress),
+      );
+    }
+    super.paint(
+      context,
+      center,
+      activationAnimation: activationAnimation,
+      enableAnimation: enableAnimation,
+      isDiscrete: isDiscrete,
+      labelPainter: labelPainter,
+      parentBox: parentBox,
+      sliderTheme: sliderTheme,
+      textDirection: textDirection,
+      value: value,
+      textScaleFactor: textScaleFactor,
+      sizeWithOverflow: sizeWithOverflow,
     );
-    if (t <= 0.001) return;
-    final base = sliderTheme.overlayColor ?? Colors.transparent;
-    if (base.a <= 0) return;
-    // Радиус догоняет быстрее, чем плотность: круг не «выскакивает».
-    final radius = overlayRadius * (0.62 + 0.38 * t);
-    final paint = Paint()..color = base.withValues(alpha: base.a * t * t);
-    context.canvas.drawCircle(center, radius, paint);
   }
 }
