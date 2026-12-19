@@ -106,10 +106,19 @@ void main() {
     expect(press.pressedScale, .955);
     expect(press.curve, Curves.easeInOut);
     expect(press.releaseCurve ?? press.curve, Curves.easeInOut);
-    expect(
-      find.ancestor(of: label, matching: find.byType(AnimatedScale)),
-      findsNothing,
+    final localTransforms = find.descendant(
+      of: surface,
+      matching: find.ancestor(
+        of: label,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is AnimatedScale ||
+              widget is FittedBox ||
+              widget is SlideTransition,
+        ),
+      ),
     );
+    expect(localTransforms, findsNothing);
     final matrix = find.ancestor(
       of: label,
       matching: find.byKey(const ValueKey('press_scale_transform')),
@@ -118,7 +127,8 @@ void main() {
     final finger = await tester.startGesture(tester.getCenter(label));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(pose().filterQuality, FilterQuality.high);
+    expect(pose().filterQuality, isNull);
+    expect(pose().transform.entry(0, 2).abs(), greaterThan(.001));
     final halfway = pose().transform.entry(0, 0);
     expect(halfway, inExclusiveRange(.955, 1));
     await tester.pump(const Duration(milliseconds: 120));

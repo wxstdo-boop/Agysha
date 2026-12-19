@@ -8,7 +8,6 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/reality_check_service.dart';
 import 'package:agysha/widgets/animated_strike_text.dart';
 import 'package:agysha/widgets/norm_sheet.dart' show NormSliderThumb;
-import 'package:agysha/widgets/press_scale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
