@@ -36,6 +36,8 @@ void main() {
     expect(find.byType(LockScreen), findsOneWidget);
     expect(find.byType(HomeScreen), findsNothing);
 
+    // Unlock just before the cold-start watchdog deadline.
+    await tester.pump(const Duration(milliseconds: 11800));
     // Drive the same callback as an accepted PIN. Changing MaterialApp.home
     // mid-unlock used to build a second splash on the outgoing route.
     tester.widget<LockScreen>(find.byType(LockScreen)).onUnlock!();
@@ -44,6 +46,7 @@ void main() {
     expect(find.byType(LockScreen), findsOneWidget);
     expect(find.byType(SplashScreen, skipOffstage: false), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 450));
+    expect(find.byType(HomeScreen, skipOffstage: false), findsNothing);
     await tester.pump();
     expect(find.byType(LockScreen), findsNothing);
     expect(find.byType(SplashScreen, skipOffstage: false), findsOneWidget);

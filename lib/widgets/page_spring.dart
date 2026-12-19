@@ -156,6 +156,10 @@ class PageSpring {
       final limit = (_target - _pos).abs() * math.sqrt(_stiffness);
       _vel = _vel.clamp(-limit, limit);
     }
+    if (_tracking && !tracking && _vel * (_target - _pos) < 0) {
+      // A slow release short of the midpoint must not coast past it.
+      _vel = 0;
+    }
     if (tracking && !_tracking) _vel = 0;
     _tracking = tracking;
     if (!_ticker.isActive) {
@@ -216,7 +220,9 @@ class PageSpring {
         // in a few frames. Local tracking stays responsive. On reversal
         // discard momentum pointing away from the latest finger position.
         final gap = _target - _pos;
-        omega = 60 / math.sqrt(1 + 6 * gap * gap);
+        // Short travel responds quickly. Across a whole page reduce the
+        // peak speed so the content does not race past the moving finger.
+        omega = 80 / math.sqrt(1 + 16 * gap * gap);
         final maxSpeed = omega * gap.abs();
         _vel = _vel * gap <= 0 ? 0 : _vel.clamp(-maxSpeed, maxSpeed);
       }

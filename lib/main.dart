@@ -1249,6 +1249,12 @@ class AgyshaAppState extends State<AgyshaApp>
   /// повторный [_goHome] повышают его, чтобы отложенный `whenComplete`
   /// не запушил Home второй раз поверх уже показанного.
   int _homeToken = 0;
+  int _splashEpoch = 0;
+
+  void _finishSplash(int epoch) {
+    if (!mounted || _locked || epoch != _splashEpoch) return;
+    _goHome(dataReady: true);
+  }
 
   /// Home уже стоит на экране. По нему страховочный [_bootWatchdog] решает,
   /// надо ли досрочно выводить человека с заставки.
@@ -1748,6 +1754,10 @@ class AgyshaAppState extends State<AgyshaApp>
   }
 
   void _goSplash({bool fromRefresh = false}) {
+    // Unlock may happen just before the original 12 s watchdog fires.
+    // The new route has its own watchdog and owns the only valid callback.
+    _bootWatchdog?.cancel();
+    final epoch = ++_splashEpoch;
     // Home сейчас будет заменён сплэшем; просьба открыть Аду должна
     // дождаться нового Home, а не открыть лист поверх заставки.
     _homeReady = false;
@@ -1763,7 +1773,7 @@ class AgyshaAppState extends State<AgyshaApp>
       // private content was already covered by the lock route; do not put
       // a new flat cover over the PIN, since that jumps to a blank frame.
       final splash = SplashScreen(
-        onDone: () => _goHome(dataReady: true),
+        onDone: () => _finishSplash(epoch),
         ready: _dataReady,
       );
       nav.pushAndRemoveUntil(
@@ -1776,6 +1786,9 @@ class AgyshaAppState extends State<AgyshaApp>
   }
 
   void _goLock({bool fromRefresh = false}) {
+    _splashEpoch++;
+    _homeToken++;
+    _homeScheduled = false;
     // PIN-локскрин: плавающее окошко Ады скрываем (нельзя открыть чат
     // в обход блокировки), а в «недавних» Android покажет красиво размытый
     // снимок приложения вместо приватных данных.
@@ -2003,6 +2016,11 @@ class AgyshaAppState extends State<AgyshaApp>
     // раньше человек навсегда оставался на заставке. Здесь выходим на Home
     // принудительно. PIN и звонок будильника не перебиваем — они и есть
     // правильный экран.
+    _armBootWatchdog();
+  }
+
+  void _armBootWatchdog() {
+    _bootWatchdog?.cancel();
     _bootWatchdog = Timer(const Duration(seconds: 12), () {
       if (!mounted || _homePushed || _wakeScreenShowing) return;
       // Заперто, но маршрут замка не встал (например, навигатор сменился
@@ -2135,6 +2153,11 @@ class AgyshaAppState extends State<AgyshaApp>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      if (!_homePushed && _splashEpoch == 0) _armBootWatchdog();
+    } else {
+      _bootWatchdog?.cancel();
+    }
     // Уход в фон (погас экран / приложение свёрнуто): запоминаем, что при
     // возврате нужен PIN. Это закрывает обход блокировки «включил телефон —
     // приложение уже открыто без PIN». Исключения: системный диалог/настройки
@@ -2740,7 +2763,7 @@ class AgyshaAppState extends State<AgyshaApp>
               : _initialRouteLocked
               ? LockScreen(onUnlock: () => unlock())
               : SplashScreen(
-                  onDone: () => _goHome(dataReady: true),
+                  onDone: () => _finishSplash(0),
                   ready: _dataReady,
                 ),
           builder: (context, child) {

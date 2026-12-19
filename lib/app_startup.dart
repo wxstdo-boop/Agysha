@@ -89,7 +89,7 @@ ui.Image? preDecodedLogo;
 /// не успевает прогрузиться к началу сплэша и картинка мигает.
 Future<void> _predecodeSplashLogo() async {
   try {
-    final data = await rootBundle.load('assets/agysha.png');
+    final data = await rootBundle.load('assets/splash_velvet.png');
     final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
     final frame = await codec.getNextFrame();
     preDecodedLogo = frame.image;

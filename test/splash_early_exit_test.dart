@@ -10,6 +10,41 @@ import 'package:agysha/screens/splash_screen.dart';
 /// («сплэш заканчивается раньше времени»). Теперь сигнал даёт
 /// AnimationStatus.completed.
 void main() {
+  testWidgets('длинный первый кадр не пропускает логотип', (tester) async {
+    var done = 0;
+    await tester.pumpWidget(
+      MaterialApp(home: SplashScreen(onDone: () => done++)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 2300));
+    expect(done, 0);
+    final logo = find.descendant(
+      of: find.byKey(const ValueKey('splash_logo_blend')),
+      matching: find.byType(Opacity),
+    );
+    expect(tester.widget<Opacity>(logo).opacity, greaterThan(.5));
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(done, 1);
+  });
+
+  testWidgets('время в фоне не съедает заставку', (tester) async {
+    var done = 0;
+    await tester.pumpWidget(
+      MaterialApp(home: SplashScreen(onDone: () => done++)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds: 15));
+    expect(done, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(done, 0);
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(done, 1);
+  });
+
   testWidgets('сплэш не уходит раньше конца своей анимации', (tester) async {
     final previous = FlutterError.onError;
     FlutterError.onError = (_) {};
@@ -24,7 +59,8 @@ void main() {
     await tester.pump();
 
     // Кадров пришло мало: прошло 1900 мс, анимация ещё не доиграна (1950 мс).
-    await tester.pump(const Duration(milliseconds: 1900));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 1300));
     expect(done, 0, reason: 'уходить, пока анимация не проиграна, нельзя');
 
     // Ход доигран — экран меняется.

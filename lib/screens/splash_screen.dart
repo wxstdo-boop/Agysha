@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import '../main.dart' show preDecodedLogo;
 import '../utils/design_tokens.dart';
@@ -23,7 +21,7 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late AnimationController _controller;
 
   /// Финальное растворение логотипа. Отдельный контроллер, а не окно
@@ -61,6 +59,8 @@ class _SplashScreenState extends State<SplashScreen>
 
   /// Уже ушли со сплэша: статус и страховка могут сработать в одном кадре.
   bool _left = false;
+  bool _paused = false;
+  bool _sawIntro = false;
 
   /// Вступление доиграно, но растворение ждёт [SplashScreen.ready].
   bool _holdingForReady = false;
@@ -83,9 +83,6 @@ class _SplashScreenState extends State<SplashScreen>
   /// Home с тем, что успело загрузиться (сервисы догрузятся и уведомят).
   static const Duration _kReadyBudget = Duration(milliseconds: 2500);
 
-  /// Радиус скругления «стекла» — тот же, что у карточки-сквайркла.
-  static const double _kRadius = 26;
-
   /// Сколько сплэш виден до ухода на главную. Единый источник правды:
   /// от него считаются все окна анимаций, поэтому ни одна фаза не
   /// «обрезается» на выходе.
@@ -98,12 +95,18 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final state = WidgetsBinding.instance.lifecycleState;
+    _paused =
+        state == AppLifecycleState.hidden || state == AppLifecycleState.paused;
     _controller = AnimationController(
       duration: const Duration(milliseconds: _kVisibleMs),
+      animationBehavior: AnimationBehavior.preserve,
       vsync: this,
     );
     _exitCtrl = AnimationController(
       duration: const Duration(milliseconds: _kExitMs),
+      animationBehavior: AnimationBehavior.preserve,
       vsync: this,
     );
     // Блик — окно внутри общего хода (0.34..0.88 = 663→1716 мс). Логотип
@@ -204,15 +207,7 @@ class _SplashScreenState extends State<SplashScreen>
             },
           );
     }
-    // Страховка на случай, если тикер молчит вовсе (кадры не запрошены или
-    // post-frame колбэк потерян): висящий вечно сплэш хуже, чем уход без
-    // анимации. Таймер ставится СРАЗУ в initState, а не внутри post-frame:
-    // если кадр не придёт, колбэк не выполнится, и сплэш останется пустым
-    // градиентом навсегда (логотип проявляется только контроллером).
-    _splashTimer = Timer(const Duration(milliseconds: _kVisibleMs + 3000), () {
-      if (!mounted || _left) return;
-      _leave();
-    });
+    if (!_paused) _armTimeout();
     WidgetsBinding.instance.addPostFrameCallback((_) => _startTicker());
     // Второй берег: post-frame мог не выполниться (кадры ещё не пошли).
     // Через короткую паузу запускаем ход сами — `forward()` запросит кадр,
@@ -228,14 +223,36 @@ class _SplashScreenState extends State<SplashScreen>
     //  — включённые уведомления без ведома пользователя
   }
 
-  /// Запускает ход вступления ровно один раз.
-  ///
-  /// Вызывается из post-frame и из страховочного таймера: если один путь
-  /// потерян, второй всё равно оживит сплэш.
+  void _armTimeout() {
+    _splashTimer?.cancel();
+    _splashTimer = Timer(
+      const Duration(milliseconds: _kVisibleMs + 3000),
+      _leave,
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_left || !mounted) return;
+    if (state != AppLifecycleState.resumed) {
+      _paused = true;
+      _splashTimer?.cancel();
+      _controller.stop();
+      _exitCtrl.stop();
+    } else if (_paused) {
+      _paused = false;
+      _armTimeout();
+      _startTicker();
+    }
+  }
+
   void _startTicker() {
-    if (!mounted || _left) return;
-    if (_controller.isAnimating || _controller.value > 0) return;
-    _controller.forward();
+    if (!mounted || _left || _paused) return;
+    if (_exitStarted) {
+      if (!_exitCtrl.isAnimating) _exitCtrl.forward();
+    } else if (!_controller.isAnimating && !_controller.isCompleted) {
+      _controller.forward();
+    }
   }
 
   /// Вступление дошло до порога растворения.
@@ -245,7 +262,18 @@ class _SplashScreenState extends State<SplashScreen>
   /// в пустой фон на время ожидания.
   void _onIntroProgress() {
     if (_left || _exitStarted || _holdingForReady) return;
-    if (_controller.value < _kExitAt) return;
+    if (_controller.value < _kExitAt) {
+      if (_fadeAnimation.value >= .05) _sawIntro = true;
+      return;
+    }
+    // A cold-start stall can consume the whole animation between frames.
+    // Resume at the visible part once instead of fading an unseen logo.
+    if (!_sawIntro && _readyDone) {
+      _sawIntro = true;
+      _armTimeout();
+      _controller.forward(from: .48);
+      return;
+    }
     if (!_readyDone) {
       // Вступление доигрывает до конца (блик и левитация не замирают
       // посреди хода), но растворение не начинается: логотип остаётся.
@@ -287,19 +315,20 @@ class _SplashScreenState extends State<SplashScreen>
       return;
     }
     _exitCtrl.value = from;
-    _exitCtrl.forward();
+    if (!_paused) _exitCtrl.forward();
   }
 
   /// Уход на главную. Ровно один раз, чем бы он ни был вызван: концом
   /// анимации или страховочным таймером.
   void _leave() {
-    if (_left || !mounted) return;
+    if (_left || !mounted || _paused) return;
     _left = true;
     widget.onDone?.call();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _splashTimer?.cancel();
     _startTimer?.cancel();
     // CurvedAnimation снимает свой слушатель с мастер-контроллера, поэтому
@@ -319,7 +348,6 @@ class _SplashScreenState extends State<SplashScreen>
   Widget _buildScreen(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    // Цвет обводки логотипа — primary выбранной темы (rose/peach/grok/...).
     final accent = theme.colorScheme.primary;
 
     return Scaffold(
@@ -338,71 +366,18 @@ class _SplashScreenState extends State<SplashScreen>
                   opacity: _fadeAnimation.value * (1 - _badgeExit.value),
                   child: child,
                 ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Stack(
-                          children: [
-                            // Ореола вокруг авы нет вообще: ни тени, ни
-                            // кольца свечения сзади. Любая подсветка за
-                            // плитой на тёмной теме читалась как грязное
-                            // красное кольцо вокруг человечка. Осталась
-                            // только сама кайма авы.
-                            RepaintBoundary(
-                              child: CustomPaint(
-                                key: const ValueKey('splash_glass_rim'),
-                                painter: const _GlassRim(_kRadius),
-                                foregroundPainter: const _MatteFrost(_kRadius),
-                                child: Container(
-                                  width: 90,
-                                  height: 90,
-                                  padding: const EdgeInsets.all(2.6),
-                                  child: Container(
-                                    padding: const EdgeInsets.all(3),
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(
-                                        _kRadius - 4,
-                                      ),
-                                      // Мат под логотипом тоже ровный: он
-                                      // отделяет картинку от стеклянной каймы и
-                                      // одинаков со всех сторон.
-                                      color: Colors.white.withValues(
-                                        alpha: isDark ? 0.10 : 0.92,
-                                      ),
-                                    ),
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(22),
-                                      child: preDecodedLogo != null
-                                          ? RawImage(
-                                              image: preDecodedLogo,
-                                              width: 74,
-                                              height: 74,
-                                              fit: BoxFit.contain,
-                                              filterQuality: FilterQuality.high,
-                                            )
-                                          : Image.asset(
-                                              'assets/agysha.png',
-                                              width: 74,
-                                              height: 74,
-                                              cacheWidth: 512,
-                                              cacheHeight: 512,
-                                              filterQuality: FilterQuality.high,
-                                              isAntiAlias: true,
-                                              fit: BoxFit.contain,
-                                            ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                child: SizedBox.square(
+                  key: const ValueKey('splash_glass_rim'),
+                  dimension: 90,
+                  child: preDecodedLogo != null
+                      ? RawImage(
+                          image: preDecodedLogo,
+                          filterQuality: FilterQuality.low,
+                        )
+                      : Image.asset(
+                          'assets/splash_velvet.png',
+                          filterQuality: FilterQuality.low,
                         ),
-                      ],
-                    ),
-                  ],
                 ),
               ),
               const Spacer(),
@@ -417,51 +392,35 @@ class _SplashScreenState extends State<SplashScreen>
                     children: [
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: AnimatedBuilder(
-                          animation: _badgeExit,
-                          builder: (context, _) => Opacity(
-                            opacity: 1.0 - _badgeExit.value,
-                            child: FadeTransition(
-                              opacity: _fadeAnimation,
-                              child: _ShineText(
-                                'POWERED BY LARAPOND',
-                                style: TextStyle(
-                                  fontFamily: 'RobotoDash',
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w700,
-                                  color: isDark
-                                      ? Colors.grey[300]
-                                      : Colors.grey[500],
-                                  letterSpacing: 3.2,
-                                ),
-                                shine: _shine,
+                        child: FadeTransition(
+                          opacity: ReverseAnimation(_badgeExit),
+                          child: FadeTransition(
+                            opacity: _fadeAnimation,
+                            child: _ShineText(
+                              'POWERED BY LARAPOND',
+                              style: TextStyle(
+                                fontFamily: 'RobotoDash',
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? Colors.grey[300]
+                                    : Colors.grey[500],
+                                letterSpacing: 3.2,
                               ),
+                              shine: _shine,
                             ),
                           ),
                         ),
                       ),
-                      // Человечек наложен ВНЕ потока СЛЕВА от «W» — он
-                      // не сдвигает центрированный текст. Живёт весь сплэш
-                      // и плавно растворяется в последние 400 мс (_badgeExit),
-                      // то есть исчезает в КОНЦЕ, когда сплеш уходит на
-                      // контент.
                       Positioned(
                         left: -34,
                         top: 0,
                         bottom: 0,
                         child: Center(
-                          child: AnimatedBuilder(
-                            animation: Listenable.merge([
-                              _badgeExit,
-                              _fadeAnimation,
-                            ]),
-                            builder: (context, _) => Opacity(
-                              // В начале — невидим, проявляется вместе с текстом
-                              // Wetcorp. (_fadeAnimation); в конце плавно
-                              // растворяется (_badgeExit). Ничего не «доезжает».
-                              opacity:
-                                  _fadeAnimation.value *
-                                  (1.0 - _badgeExit.value),
+                          child: FadeTransition(
+                            opacity: ReverseAnimation(_badgeExit),
+                            child: FadeTransition(
+                              opacity: _fadeAnimation,
                               child: _LevitationBadge(
                                 t: _float,
                                 color: accent,
@@ -483,16 +442,7 @@ class _SplashScreenState extends State<SplashScreen>
   }
 }
 
-/// Статичный ореол вокруг кровавого кольца авы на сплэше.
-///
-/// Подпись, по которой катится та же полоса, что по «стеклу» авы, но
-/// полупрозрачным кроваво-красным.
-///
-/// Два слоя: базовая строка плюс ОНА ЖЕ строка, залитая «кровью» и обрезанная
-/// по бегущему градиенту (`ShaderMask` + `srcIn`, где маска работает по
-/// альфе глифов). Одной маской нельзя — вне полосы подпись стала бы дырой.
-/// Огибающая яркости и кривая хода общие с бликом на аве, поэтому полоса
-/// подписи и подсветка плиты живут в одном такте.
+/// Keep the caption laid out once. Only the small highlight mask moves.
 class _ShineText extends StatelessWidget {
   final String text;
   final TextStyle style;
@@ -516,63 +466,17 @@ class _ShineText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
     return RepaintBoundary(
       child: AnimatedBuilder(
         animation: shine,
-        builder: (context, _) {
-          final base = _baseSpan(scaler);
-          final size = base.size;
-          // Бликовый слой строится НА КАЖДОМ кадре заново: `ui.Paragraph`
-          // копирует стиль в натив при постройке, и подмена `Paint.shader`
-          // после `layout()` не видна движку — полоса просто не рисовалась
-          // («блик пропал»). Поэтому шейдер задаётся ДО раскладки, а кэшируется
-          // только базовая строка: текст короткий, повторный layout в кадре
-          // дешевле, чем отсутствующий блик.
-          final shineTp = TextPainter(
-            text: TextSpan(
-              text: text,
-              style: style.copyWith(
-                foreground: Paint()
-                  ..shader = _band(Offset.zero & size, shine.value),
-              ),
-            ),
-            textDirection: TextDirection.ltr,
-            textScaler: scaler,
-          )..layout();
-          return CustomPaint(
-            size: size,
-            painter: _ShineTextPainter(base: base, shine: shineTp),
-          );
-        },
+        child: Text(text, style: style.copyWith(inherit: false), maxLines: 1),
+        builder: (_, child) => ShaderMask(
+          blendMode: BlendMode.srcATop,
+          shaderCallback: (bounds) => _band(bounds, shine.value),
+          child: child,
+        ),
       ),
     );
-  }
-
-  /// Кэш РАСКЛАДКИ базовой строки: текст и стиль за жизнь виджета не
-  /// меняются, а [build] пересобирается КАЖДЫЙ кадр блика — раскладываем
-  /// базовую строку ОДИН раз и переиспользуем `TextPainter`.
-  static final Map<Object, TextPainter> _baseCache = <Object, TextPainter>{};
-
-  TextPainter _baseSpan(TextScaler scaler) {
-    final key = Object.hash(
-      text,
-      style.fontSize,
-      style.fontFamily,
-      style.color,
-      style.letterSpacing,
-      style.fontWeight,
-      scaler,
-    );
-    final cached = _baseCache[key];
-    if (cached != null) return cached;
-    final base = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-      textScaler: scaler,
-    )..layout();
-    _baseCache[key] = base;
-    return base;
   }
 
   /// Полоса: кровавые кромки → светлое ядро → кровавые кромки. Оба конца
@@ -603,25 +507,6 @@ class _ShineText extends StatelessWidget {
   }
 }
 
-/// Рисует подпись «POWERED BY LARAPOND» двумя готовыми раскладками: базовой
-/// строкой и её же копией с шейдером-полосой.
-class _ShineTextPainter extends CustomPainter {
-  final TextPainter base;
-  final TextPainter shine;
-
-  const _ShineTextPainter({required this.base, required this.shine});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    base.paint(canvas, Offset.zero);
-    shine.paint(canvas, Offset.zero);
-  }
-
-  @override
-  bool shouldRepaint(_ShineTextPainter old) =>
-      old.base != base || old.shine != shine;
-}
-
 /// Левитирующий стикман рядом с подписью «Wetcorp.»
 ///
 /// Всё движение считается из одного хода 0→1 по синусоиде, поэтому цикл
@@ -641,21 +526,15 @@ class _LevitationBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: t,
-      builder: (context, _) => RepaintBoundary(
-        // Пейнтер рассчитан на абсолютные координаты в 30×36, поэтому
-        // уменьшаем целую фигуру через Transform.scale, а не size — иначе
-        // картинка просто обрезалась и человечек не становился меньше.
-        child: Transform.scale(
-          scale: 0.68,
-          child: CustomPaint(
-            size: const Size(30, 36),
-            painter: _LevitationPainter(
-              phase: t.value,
-              color: color,
-              glow: isDark ? 0.30 : 0.20,
-            ),
+    return RepaintBoundary(
+      child: Transform.scale(
+        scale: .68,
+        child: CustomPaint(
+          size: const Size(30, 36),
+          painter: _LevitationPainter(
+            phase: t,
+            color: color,
+            glow: isDark ? .30 : .20,
           ),
         ),
       ),
@@ -664,7 +543,7 @@ class _LevitationBadge extends StatelessWidget {
 }
 
 class _LevitationPainter extends CustomPainter {
-  final double phase;
+  final Animation<double> phase;
   final Color color;
 
   /// Насколько ярким рисовать ореол — на тёмном фоне свечение читается
@@ -675,7 +554,7 @@ class _LevitationPainter extends CustomPainter {
     required this.phase,
     required this.color,
     required this.glow,
-  });
+  }) : super(repaint: phase);
 
   static const double _tau = math.pi * 2;
 
@@ -701,7 +580,7 @@ class _LevitationPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = phase % 1.0;
+    final p = phase.value % 1.0;
     // Сглаженный ход: sin в кубе даёт ноль скорости на крайних точках —
     // человечек мягко «зависает» сверху и снизу вместо равномерного
     // маятника, который читался как механическое дёрганье.
@@ -815,125 +694,4 @@ class _LevitationPainter extends CustomPainter {
       oldDelegate.phase != phase ||
       oldDelegate.color != color ||
       oldDelegate.glow != glow;
-}
-
-/// A translucent edge only. The centre keeps the original logo colours.
-class _GlassRim extends CustomPainter {
-  const _GlassRim(this.radius);
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    const thickness = 2.6;
-    const frost = LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [
-        Color(0xEFFFFFFF),
-        Color(0x66E5F4FF),
-        Color(0x40EFF8FF),
-        Color(0xCFFFFFFF),
-      ],
-      stops: [0, .38, .64, 1],
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        bounds,
-        Radius.circular(radius),
-      ).deflate(thickness / 2),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = thickness
-        ..shader = frost.createShader(bounds),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_GlassRim oldDelegate) => oldDelegate.radius != radius;
-}
-
-/// Static felt texture. Neighbouring fibres follow the same nap, with a
-/// shorter cross-grain on top. Six batched draws, no per-frame randomness.
-class _MatteFrost extends CustomPainter {
-  const _MatteFrost(this.radius);
-  final double radius;
-
-  static final _fibres = _makeFibres();
-  static List<Float32List> _makeFibres() {
-    final random = math.Random(552);
-    final layers = List.generate(6, (_) => <double>[]);
-    for (var i = 0; i < 2750; i++) {
-      final center = Offset(
-        random.nextDouble() * 96 - 3,
-        random.nextDouble() * 96 - 3,
-      );
-      final angle =
-          .76 +
-          .47 * math.sin(center.dx * .23 + center.dy * .12) +
-          random.nextDouble() -
-          .5;
-      final tone = random.nextInt(2);
-      for (var j = 0; j < 7; j++) {
-        final layer = j == 0
-            ? 0
-            : j < 3
-            ? 2
-            : 4;
-        final stroke = layers[layer + (j < 2 ? tone : random.nextInt(2))];
-        final start =
-            center +
-            Offset(
-              random.nextDouble() * 3 - 1.5,
-              random.nextDouble() * 3 - 1.5,
-            );
-        final length =
-            (layer == 0
-                ? 2.3
-                : layer == 2
-                ? 1.55
-                : .95) *
-            (.55 + random.nextDouble());
-        final end =
-            start +
-            Offset.fromDirection(angle + random.nextDouble() - .5, length);
-        stroke
-          ..add(start.dx)
-          ..add(start.dy)
-          ..add(end.dx)
-          ..add(end.dy);
-      }
-    }
-    return layers.map(Float32List.fromList).toList(growable: false);
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.clipRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
-    );
-    canvas.scale(size.width / 90, size.height / 90);
-    final paint = Paint()..strokeCap = StrokeCap.round;
-    canvas.drawColor(const Color(0x1BDFE6EF), BlendMode.srcOver);
-    const widths = [1.35, .76, .46];
-    const colors = [
-      0x0B152031,
-      0x10FFFFFF,
-      0x10121B29,
-      0x19FFFFFF,
-      0x1B121B29,
-      0x29FFFFFF,
-    ];
-    for (var i = 0; i < _fibres.length; i++) {
-      paint
-        ..strokeWidth = widths[i ~/ 2]
-        ..color = Color(colors[i]);
-      canvas.drawRawPoints(ui.PointMode.lines, _fibres[i], paint);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_MatteFrost oldDelegate) => oldDelegate.radius != radius;
 }

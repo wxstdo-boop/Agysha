@@ -60,7 +60,8 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 4000));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 3400));
     expect(done, 1, reason: 'бюджет ожидания истёк — Home должен показаться');
   });
 }

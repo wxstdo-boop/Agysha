@@ -274,6 +274,42 @@ void main() {
     expect(pillHeight(tester), fullPill);
   });
 
+  testWidgets(
+    'удержание показывает раздел, короткая тяга и разворот идут без паузы',
+    (tester) async {
+      await boot(tester);
+      final target = tester.getCenter(
+        find.byKey(const ValueKey('section_icon_1')),
+      );
+      final finger = await tester.startGesture(target);
+      await tester.pump();
+      Future<void> frames(int n) async {
+        for (var i = 0; i < n; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+      }
+
+      await frames(36);
+      expect(sectionRailPage.value, closeTo(1, .005));
+      expect(sectionCurrentIndex.value, 0);
+      for (var i = 0; i < 14; i++) {
+        await finger.moveBy(const Offset(1, 0));
+        await frames(1);
+      }
+      final right = sectionRailPage.value;
+      expect(right, greaterThan(1.05));
+      for (var i = 0; i < 14; i++) {
+        await finger.moveBy(const Offset(-1, 0));
+        await frames(1);
+      }
+      expect(sectionRailPage.value, lessThan(right));
+      await finger.up();
+      await frames(40);
+      expect(sectionCurrentIndex.value, 1);
+      expect(sectionRailPage.value, closeTo(1, .001));
+    },
+  );
+
   testWidgets('тяга таблетки ведёт экраны плавно: карусель догоняет палец, '
       'не прыгает 1:1, и доводится на отпускании', (tester) async {
     await boot(tester);

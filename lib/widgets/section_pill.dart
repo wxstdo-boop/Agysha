@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/gestures.dart'
+    show DeviceGestureSettings, DragStartBehavior;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -235,8 +236,24 @@ class _SectionPillState extends State<SectionPill>
 
   /// Идёт ли тяга пальцем по таблетке.
   bool _dragging = false;
+  bool _held = false;
 
-  // Preview a held tab without changing the page until the tap is confirmed.
+  // A deliberate hold starts the page preview before the finger moves.
+  // Just the fractional page is published. Selection is committed on lift.
+  void _onPressure(AnimationStatus status) {
+    final index = _previewIndex;
+    if (status != AnimationStatus.completed ||
+        _pointer == null ||
+        index == null ||
+        _dragging ||
+        index >= sectionCount.value) {
+      return;
+    }
+    _held = true;
+    sectionDragPage.value = index.toDouble();
+  }
+
+  // A short tap previews just the highlight. A sustained hold also moves the page.
   // On drag or cancellation blend back to the spring-driven page position.
   late final AnimationController _preview = AnimationController(
     vsync: this,
@@ -342,6 +359,13 @@ class _SectionPillState extends State<SectionPill>
   void _lift(PointerEvent event, int count) {
     if (_pointer != event.pointer) return;
     _pointer = null;
+    if (_held && !_dragging) {
+      if (event is PointerUpEvent && _previewIndex != null) {
+        sectionCurrentIndex.value = _previewIndex!.clamp(0, count - 1);
+      }
+      sectionDragPage.value = null;
+    }
+    _held = false;
     if (!_dragging && _previewIndex != null) {
       _followPage(
         count,
@@ -432,28 +456,18 @@ class _SectionPillState extends State<SectionPill>
   /// при удержании не двигает карусель.
   double _dragFingerX = 0;
 
-  /// Дедзона пальца, px по дорожке таблетки (~304 px). На дорожке камень
-  /// занимает 1/4, а на экране — целую страницу (~1080 px), поэтому даже
-  /// 1 px дрожания пальца даёт ~4 px хода экрана. 3 px глушат дрожание руки,
-  /// но осознанный сдвиг проходят почти без задержки.
-  static const double _dragDeadzone = 3.0;
+  // Initial touch slop is handled by the recognizer. During tracking a
+  // narrower band avoids a six-pixel stall whenever direction reverses.
+  static const double _dragDeadzone = 1.25;
 
   /// Ближайший раздел на прошлом кадре — по нему звучит хаптик, когда палец
   /// пересекает границу раздела.
   int _dragNearest = -1;
 
-  /// Горизонтальное смещение от начала жеста, без накопления дрожания.
-  ///
-  /// `onHorizontalDragStart` у Flutter срабатывает уже после ~18 px touch
-  /// slop, но палец при обычном зажатии раздела успевает сместиться на
-  /// десятки пикселей по диагонали — карусель вставала под палец и на
-  /// отпускании «прыгала» на соседний раздел (владелец: «экран дёргает на
-  /// другой раздел»). Теперь до [_dragEngage] px хода карусель не двигается
-  /// вовсе, а короткий жест отпускается как зажатие: раздел остаётся тот же.
   double _dragStartX = 0;
   double _grabOffset = 0;
   bool _dragEngaged = false;
-  static const double _dragEngage = 8.0;
+  static const double _dragEngage = 3.0;
 
   /// Тяга за край, вынесенная в notifier: у самого края рельса страница уже
   /// упёрлась в предел, [sectionDragPage] перестаёт меняться — и без этого
@@ -472,6 +486,7 @@ class _SectionPillState extends State<SectionPill>
       vsync: this,
       duration: const Duration(milliseconds: 320),
     );
+    _pressure.addStatusListener(_onPressure);
     _motion.addListener(_syncWeights);
     sectionCount.addListener(_syncWeights);
   }
@@ -482,7 +497,7 @@ class _SectionPillState extends State<SectionPill>
   /// держал карусель «под пальцем». Внешне это и есть «фон заелся навсегда,
   /// таблетки перестали работать». Тап — всегда точка «всё в покое».
   void _settleForTap() {
-    if (!_dragging && sectionDragPage.value != null) {
+    if (!_dragging && !_held && sectionDragPage.value != null) {
       sectionDragPage.value = null;
     }
     _edgePull = 0;
@@ -509,7 +524,7 @@ class _SectionPillState extends State<SectionPill>
     _edgePullNotifier.dispose();
     // Экран мог закрыться прямо во время тяги — не оставляем Home с
     // висящей ненулевой страницей.
-    if (_dragging) sectionDragPage.value = null;
+    if (_dragging || _held) sectionDragPage.value = null;
     super.dispose();
   }
 
@@ -524,9 +539,12 @@ class _SectionPillState extends State<SectionPill>
     _edgePull = 0;
     _edgePullNotifier.value = 0;
 
-    _dragPage = sectionRailPage.value
-        .clamp(0.0, (count - 1).toDouble())
-        .toDouble();
+    _dragPage =
+        (_held
+                ? sectionDragPage.value ?? sectionRailPage.value
+                : sectionRailPage.value)
+            .clamp(0.0, (count - 1).toDouble())
+            .toDouble();
     // Absolute position on the dock lets a drag begin on any tab.
     // Home eases the page and its highlight towards this target together.
     _dragFingerX = details.localPosition.dx;
@@ -545,6 +563,7 @@ class _SectionPillState extends State<SectionPill>
     final anchor = inFlight ? _dragPage : _dragDownIndex.toDouble();
     _grabOffset = _dragStartX - (anchor + .5) * slot;
     _dragEngaged = false;
+    _held = false;
     sectionDragPage.value = _dragPage;
   }
 
@@ -556,13 +575,6 @@ class _SectionPillState extends State<SectionPill>
       if ((rawX - _dragStartX).abs() < _dragEngage) return;
       _dragEngaged = true;
     }
-    // Дедзона-ПОЛОСА (не «прыжок на весь шаг»): принятая точка идёт за
-    // пальцем с постоянным отступом [_dragDeadzone] в сторону движения.
-    // Раньше `_dragFingerX = rawX` перезаписывал точку целиком, и цель
-    // обновлялась раз в 3 px ДИСКРЕТНЫМИ ступеньками — на медленной тяге
-    // камень и экраны шли «лесенкой» (дёргано, неравномерная скорость).
-    // Полоса даёт 1:1-следование после первых 3 px, а микродрожание пальца
-    // меньше зоны не двигает цель вовсе (удержание не «дёргает» экраны).
     final h = _dragDeadzone;
     var x = _dragFingerX;
     if (rawX > x + h) {
@@ -577,8 +589,9 @@ class _SectionPillState extends State<SectionPill>
     // Bleed off the grab offset as we move across the next slot. Bound
     // the gain so even an interrupted long jump cannot invert direction.
     final travel = (x - _dragStartX).abs();
-    final reach = stoneW + _grabOffset.abs();
-    x -= _grabOffset * (1 - travel / reach).clamp(0.0, 1.0);
+    final reach = stoneW + 1.6 * _grabOffset.abs();
+    final t = (travel / reach).clamp(0.0, 1.0);
+    x -= _grabOffset * (1 - t * t * (3 - 2 * t));
     // Тяга за КРАЙ рельса считается от ПОКОЙНЫХ центров крайних разделов
     // (stoneW/2 и trackWidth-stoneW/2), а не от 0 и trackWidth: раньше
     // растяжка у углов начиналась лишь при выносе камня ЗА пределы дорожки
@@ -752,8 +765,12 @@ class _SectionPillState extends State<SectionPill>
             ),
             child: AnimatedBuilder(
               animation: Listenable.merge([sectionRcLeaving, sectionCount]),
-              builder: (context, _) =>
-                  _buildStoneRow(context: context, dark: dark),
+              builder: (context, _) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  gestureSettings: const DeviceGestureSettings(touchSlop: 4),
+                ),
+                child: _buildStoneRow(context: context, dark: dark),
+              ),
             ),
           ),
         ],
