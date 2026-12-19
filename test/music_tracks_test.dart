@@ -171,8 +171,10 @@ void main() {
         await tester.pump(const Duration(milliseconds: 180));
       }
       expect(svc.tracks.length, 2);
-      final importedTitle = svc.tracks[1].title.split('  ');
-      expect(importedTitle, ['Подлинное название', isNotEmpty]);
+      final importedTitle = RegExp(
+        r'^Подлинное название (\S+)$',
+      ).firstMatch(svc.tracks[1].title);
+      expect(importedTitle, isNotNull);
       expect(svc.tracks[1].title, isNot(contains('.mp3')));
 
       http.Response payload(Object value) =>
@@ -224,9 +226,11 @@ void main() {
       }
       expect(requests, contains('/download/drift-phonk-fixture/original.mp3'));
       expect(svc.tracks.length, 3);
-      final archiveTitle = svc.tracks[2].title.split('  ');
-      expect(archiveTitle, ['original', isNotEmpty]);
-      expect(archiveTitle.last, isNot(importedTitle.last));
+      final archiveTitle = RegExp(
+        r'^original (\S+)$',
+      ).firstMatch(svc.tracks[2].title);
+      expect(archiveTitle, isNotNull);
+      expect(archiveTitle!.group(1), isNot(importedTitle!.group(1)));
       expect(svc.tracks.first.title, 'Моё старое имя');
       expect(tester.takeException(), isNull);
     },

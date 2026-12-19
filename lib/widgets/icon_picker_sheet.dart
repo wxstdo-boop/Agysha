@@ -9,18 +9,39 @@ import '../utils/app_sheet_style.dart';
 /// Keep grid drags attached to the finger. Only limit inertial travel after
 /// release: a fast flick should not skip several screens of small icons.
 class _IconGridPhysics extends BouncingScrollPhysics {
-  const _IconGridPhysics({super.parent})
-    : super(decelerationRate: ScrollDecelerationRate.fast);
+  const _IconGridPhysics({super.parent});
 
   @override
   _IconGridPhysics applyTo(ScrollPhysics? ancestor) =>
       _IconGridPhysics(parent: buildParent(ancestor));
 
   @override
-  double get maxFlingVelocity => 1200;
+  double get maxFlingVelocity => 820;
 
   @override
   double carriedMomentum(double existingVelocity) => 0;
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    final tolerance = toleranceFor(position);
+    if (position.outOfRange || velocity.abs() < tolerance.velocity) {
+      return super.createBallisticSimulation(position, velocity);
+    }
+    // The fast preset brakes hard (and stiffens the overscroll). Keep the
+    // normal edge response and bleed off fling speed more gradually instead.
+    return BouncingScrollSimulation(
+      position: position.pixels,
+      velocity: velocity,
+      leadingExtent: position.minScrollExtent,
+      trailingExtent: position.maxScrollExtent,
+      spring: spring,
+      constantDeceleration: 360,
+      tolerance: tolerance,
+    );
+  }
 }
 
 class IconPickerSheet extends StatefulWidget {

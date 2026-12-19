@@ -116,7 +116,12 @@ String profileMusicTitleWithEmoji(
   Iterable<String> existing, {
   required String seed,
 }) {
-  final suffixes = existing.map((title) => title.split('  ').last).toSet();
+  // Accept both the older two-space titles and new one-space titles. The
+  // suffix itself has no spaces (including emoji pairs).
+  final suffixes = existing
+      .map((title) => title.trimRight().split(RegExp(r'\s+')).last)
+      .toSet();
+  final stem = base.trimRight();
   var hash = 17;
   for (final char in seed.codeUnits) {
     hash = (hash * 31 + char) & 0x7fffffff;
@@ -124,13 +129,13 @@ String profileMusicTitleWithEmoji(
   final count = _trackEmoji.length;
   for (var i = 0; i < count; i++) {
     final emoji = _trackEmoji[(hash + i) % count];
-    if (!suffixes.contains(emoji)) return '$base  $emoji';
+    if (!suffixes.contains(emoji)) return '$stem $emoji';
   }
   // Prefer one emoji; after that, distinct pairs cover the 499-track limit.
   for (var i = 0; i < count * count; i++) {
     final j = (hash + i) % (count * count);
     final pair = '${_trackEmoji[j ~/ count]}${_trackEmoji[j % count]}';
-    if (!suffixes.contains(pair)) return '$base  $pair';
+    if (!suffixes.contains(pair)) return '$stem $pair';
   }
-  return '$base  ${_trackEmoji[hash % count]}';
+  return '$stem ${_trackEmoji[hash % count]}';
 }

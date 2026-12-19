@@ -1,0 +1,159 @@
+import 'dart:io';
+
+import 'package:agysha/l10n/locale_provider.dart';
+import 'package:agysha/models/alarm.dart';
+import 'package:agysha/screens/alarms_screen.dart';
+import 'package:agysha/screens/stats_screen.dart';
+import 'package:agysha/services/alarm_service.dart';
+import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/prefs.dart';
+import 'package:agysha/services/timer_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory data;
+  const path = MethodChannel('plugins.flutter.io/path_provider');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  setUp(() async {
+    data = await Directory.systemTemp.createTemp('agysha_stable_label_');
+    messenger.setMockMethodCallHandler(path, (call) async {
+      return call.method == 'getApplicationDocumentsDirectory'
+          ? data.path
+          : null;
+    });
+    JsonFile.resetForTesting();
+    JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 7));
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+  });
+
+  tearDown(() async {
+    messenger.setMockMethodCallHandler(path, null);
+    await data.delete(recursive: true);
+  });
+
+  Future<void> start(WidgetTester tester, Widget screen) async {
+    tester.view.physicalSize = const Size(320, 720) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: MaterialApp(home: screen),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> checkLabel(
+    WidgetTester tester,
+    Finder label, {
+    Finder? otherLabel,
+  }) async {
+    final surfaces = find.ancestor(
+      of: label,
+      matching: find.byKey(const ValueKey('press_scale_transform')),
+    );
+    final surface = tester.renderObject<RenderBox>(surfaces.first);
+    final labels = [label, ?otherLabel];
+    final boxes = labels.map(tester.renderObject<RenderBox>).toList();
+    final sizes = boxes.map((box) => box.size).toList();
+    (Offset, Offset) basis(RenderBox box) {
+      final anchor = box.localToGlobal(Offset.zero);
+      return (
+        box.localToGlobal(const Offset(30, 0)) - anchor,
+        box.localToGlobal(const Offset(0, 30)) - anchor,
+      );
+    }
+
+    final rest = boxes.map(basis).toList();
+    final restCenter = boxes.first.localToGlobal(
+      boxes.first.size.center(Offset.zero),
+    );
+    final gesture = await tester.startGesture(
+      surface.localToGlobal(
+        Offset(surface.size.width * .78, surface.size.height * .64),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // Both scope subscribers and box layout are stable over multiple frames.
+    void checkFrame() {
+      for (var i = 0; i < boxes.length; i++) {
+        expect(tester.renderObject<RenderBox>(labels[i]), same(boxes[i]));
+        expect(boxes[i].size, sizes[i]);
+        final (x, y) = basis(boxes[i]);
+        final (x0, y0) = rest[i];
+        expect(x.distance, closeTo(x0.distance, 1e-6));
+        expect(y.distance, closeTo(y0.distance, 1e-6));
+        expect(x.dx * y.dx + x.dy * y.dy, closeTo(0, 1e-6));
+      }
+    }
+
+    checkFrame();
+    await tester.pump(const Duration(milliseconds: 180));
+    checkFrame();
+    final surfacePose = tester.widget<Transform>(surfaces.first).transform;
+    expect(surfacePose.entry(0, 2).abs(), greaterThan(.001));
+    // RenderTransform applies its matrix to its child, not its own bounds.
+    final chromeX = Offset(
+      30 * surfacePose.entry(0, 0),
+      30 * surfacePose.entry(1, 0),
+    );
+    expect(chromeX.distance, lessThan(29.7));
+    final heldCenter = boxes.first.localToGlobal(
+      boxes.first.size.center(Offset.zero),
+    );
+    expect((heldCenter - restCenter).distance, greaterThan(.05));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    checkFrame();
+    await tester.pumpAndSettle();
+    checkFrame();
+    expect(
+      (boxes.first.localToGlobal(boxes.first.size.center(Offset.zero)) -
+              restCenter)
+          .distance,
+      lessThan(1e-6),
+    );
+    expect(tester.takeException(), isNull);
+  }
+
+  testWidgets(
+    'Держим карточку общего прогресса: подпись и число не сжимаются',
+    (tester) async {
+      await start(tester, const RealityCheckStatsScreen());
+      await checkLabel(
+        tester,
+        find.text('Общий прогресс'),
+        otherLabel: find.text('0%'),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('Держим таблетку ближайшего будильника: текст остаётся резким', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await AlarmService().load();
+      await AlarmService().add(
+        Alarm(id: 'test_alarm', time: const TimeOfDay(hour: 7, minute: 5)),
+      );
+      await TimerService().load();
+    });
+    await start(tester, const AlarmsScreen());
+    final hero = find.byKey(const ValueKey('next_alarm_hero_pill'));
+    final label = find.descendant(of: hero, matching: find.byType(Text));
+    expect(label, findsOneWidget);
+    expect(tester.widget<Text>(label).data, contains('07:05'));
+    await checkLabel(tester, label);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

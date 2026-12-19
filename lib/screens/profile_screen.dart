@@ -30,6 +30,7 @@ import '../widgets/inline_keyboard.dart';
 import '../widgets/online_dot.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/profile_avatar.dart';
+import '../widgets/rename_item_dialog.dart';
 import '../widgets/smooth_digits.dart';
 import '../widgets/new_year_event_banner.dart';
 import '../widgets/smooth_tooltip.dart';
@@ -267,8 +268,8 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   /// Отдаём плееру подборку целиком: без этого в медиауведомлении нет ни
   /// названия трека, ни кнопки «дальше» — сервису нечего переключать.
-  void _syncMusicQueue() {
-    final tracks = _service.tracks;
+  void _syncMusicQueue([List<MusicTrack>? snapshot]) {
+    final tracks = snapshot ?? _service.tracks;
     _music.setQueue(
       [for (final t in tracks) t.path],
       titles: {for (final t in tracks) t.path: t.title},
@@ -280,16 +281,13 @@ class _ProfileScreenState extends State<ProfileScreen>
   int? _tracksSig;
 
   void _onServiceChanged() {
-    // Список треков мог измениться (добавили/удалили) — держим очередь
-    // плеера и медиауведомление в том же составе.
+    // Titles are notification metadata too. MusicService defers refreshing
+    // the source while it plays, so a rename never interrupts playback.
     final tracks = _service.tracks;
-    final sig = Object.hash(
-      tracks.length,
-      tracks.isEmpty ? '' : tracks.last.id,
-    );
+    final sig = Object.hashAll(tracks.map((t) => (t.path, t.title)));
     if (sig != _tracksSig) {
       _tracksSig = sig;
-      _syncMusicQueue();
+      _syncMusicQueue(tracks);
     }
     _scheduleRebuild();
   }
@@ -1520,6 +1518,25 @@ class _ProfileScreenState extends State<ProfileScreen>
         icon: Icons.error_outline,
       );
     }
+  }
+
+  Future<void> _renameTrack(MusicTrack track) async {
+    Haptics.light();
+    final title = await showRenameItemDialog(
+      context,
+      value: track.title,
+      title: Translations.t(
+        'profileMusicRename',
+        context,
+        'Переименовать трек',
+      ),
+      label: Translations.t('profileMusicName', context, 'Название трека'),
+      maxLength: 160,
+    );
+    if (!mounted || title == null || title.isEmpty || title == track.title) {
+      return;
+    }
+    await _service.renameTrack(track.id, title);
   }
 
   /// Убрать трек: строку сначала ПЛАВНО схлопываем (см. `_removingTrackIds`),

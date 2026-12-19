@@ -1,7 +1,7 @@
 import 'dart:async';
 
-
 import 'package:material_ui/material_ui.dart';
+
 import '../widgets/press_scale.dart';
 import 'design_tokens.dart';
 
@@ -32,7 +32,7 @@ void dismissBeautifulSnackBar({String? groupKey}) {
     _activeSnackGroup = null;
     return;
   }
-  state.dismissOut(ms: 260);
+  state.dismissOut(ms: state.isUpdate ? 440 : 260);
 }
 
 /// Подменяет текст уже висящей плашки на месте (плавно, без новой панели).
@@ -48,7 +48,13 @@ void updateBeautifulSnackBar(
 }) {
   final state = _activeSnackState;
   if (state == null || !state.mounted) return;
-  state.updateContent(message, icon, iconColor, actionLabel: actionLabel, onAction: onAction);
+  state.updateContent(
+    message,
+    icon,
+    iconColor,
+    actionLabel: actionLabel,
+    onAction: onAction,
+  );
 }
 
 void showBeautifulSnackBar(
@@ -68,7 +74,8 @@ void showBeautifulSnackBar(
   if (!context.mounted) return;
   // Notification actions run with navigatorKey.currentContext. The root
   // Navigator owns its overlay below it, so there is no Overlay ancestor.
-  final overlay = Overlay.maybeOf(context) ?? Navigator.maybeOf(context)?.overlay;
+  final overlay =
+      Overlay.maybeOf(context) ?? Navigator.maybeOf(context)?.overlay;
   if (overlay == null || !overlay.mounted) return;
   final now = DateTime.now();
   final visible = _activeSnackState;
@@ -103,7 +110,8 @@ void showBeautifulSnackBar(
   if (visible != null &&
       visible.mounted &&
       !visible.isLeaving &&
-      visible.hasAction == wantsAction) {
+      visible.hasAction == wantsAction &&
+      visible.isUpdate == (groupKey == 'update')) {
     visible.updateContent(
       message,
       icon,
@@ -134,6 +142,7 @@ void showBeautifulSnackBar(
         iconColor: iconColor ?? colorScheme.onPrimaryContainer,
         theme: theme,
         duration: duration,
+        isUpdate: groupKey == 'update',
         actionLabel: actionLabel,
         onAction: onAction,
         onInit: (state) => _activeSnackState = state,
@@ -187,6 +196,7 @@ class _AnimatedSnackBar extends StatefulWidget {
   final Color iconColor;
   final ThemeData theme;
   final Duration duration;
+  final bool isUpdate;
   final void Function(_AnimatedSnackBarState state)? onInit;
   final VoidCallback? onDispose;
   final VoidCallback? onFinished;
@@ -199,6 +209,7 @@ class _AnimatedSnackBar extends StatefulWidget {
     required this.iconColor,
     required this.theme,
     required this.duration,
+    required this.isUpdate,
     this.onInit,
     this.onDispose,
     this.onFinished,
@@ -234,6 +245,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   /// Плашка уже уплывает — новое сообщение должно идти эстафетой, а не
   /// «оживлять» уходящую.
   bool get isLeaving => _leaving;
+  bool get isUpdate => widget.isUpdate;
 
   @override
   void initState() {
@@ -246,7 +258,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
     shownAt = DateTime.now();
 
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 420),
+      duration: Duration(milliseconds: widget.isUpdate ? 480 : 420),
       vsync: this,
     );
 
@@ -255,7 +267,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
     // мягко (reverseCurve easeInOutCubic) уплывает вниз при скрытии.
     final curved = CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOutCubic,
+      curve: widget.isUpdate ? Curves.easeInOutCubic : Curves.easeOutCubic,
       reverseCurve: Curves.easeInOutCubic,
     );
 
@@ -279,7 +291,11 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     if (DateTime.now().difference(shownAt) > widget.duration) {
-      _finish();
+      if (widget.isUpdate && !_leaving) {
+        dismissOut(ms: 440);
+      } else if (!widget.isUpdate) {
+        _finish();
+      }
     } else {
       _scheduleDismiss();
     }
@@ -360,7 +376,8 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
         .animateTo(
           0.0,
           duration: Duration(milliseconds: ms),
-          curve: Curves.easeInOutCubic,
+          // Update banners ease only once, in the presentation curve.
+          curve: widget.isUpdate ? Curves.linear : Curves.easeInOutCubic,
         )
         .then((_) => _finish());
     // Страховка: если тикер не доехал (быстрый тап, потеря vsync), entry
@@ -380,7 +397,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
     _dismissTimer?.cancel();
     _dismissTimer = Timer(
       widget.duration,
-      () => dismissOut(ms: 900, resumeOnRepeat: true),
+      () => dismissOut(ms: widget.isUpdate ? 520 : 900, resumeOnRepeat: true),
     );
     _armHardStop();
   }
@@ -400,167 +417,162 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   Widget build(BuildContext context) {
     final hasAction = _onAction != null && _actionLabel != null;
     final dark = widget.theme.brightness == Brightness.dark;
-    return IgnorePointer(
-      ignoring: !hasAction,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          if (_fadeAnimation.value <= 0.01) return const SizedBox.shrink();
-          return FadeTransition(
-            opacity: _fadeAnimation,
-            child: SlideTransition(position: _slideAnimation, child: child),
-          );
-        },
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 48, left: 16, right: 16),
-            child: Material(
-              color: Colors.transparent,
-              // Обводка-кольцо как в разделе «Питание»: тонкий градиентный
-              // край (акцент → третичный) вместо плоской белой каймы —
-              // мягкий перелив по периметру, читается и на светлой, и на
-              // тёмной теме. Кольцо — внешний контейнер с padding 1.3
-              // (тонина каймы, как в питании), тень только у него.
-              child: Container(
-                padding: const EdgeInsets.all(1.3),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(Radii.lg),
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: <Color>[
-                      widget.theme.colorScheme.primary.withValues(
-                        alpha: dark ? 0.60 : 0.45,
-                      ),
-                      widget.theme.colorScheme.primary.withValues(
-                        alpha: dark ? 0.12 : 0.10,
-                      ),
-                      widget.theme.colorScheme.tertiary.withValues(
-                        alpha: dark ? 0.48 : 0.30,
-                      ),
-                    ],
-                    stops: const <double>[0, 0.55, 1],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: widget.theme.shadowColor.withValues(alpha: 0.18),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
+    Widget place(Widget child) => Align(
+      alignment: Alignment.bottomCenter,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 48, left: 16, right: 16),
+        child: child,
+      ),
+    );
+    final panel = Material(
+      color: Colors.transparent,
+      // Обводка-кольцо как в разделе «Питание»: тонкий градиентный
+      // край (акцент → третичный) вместо плоской белой каймы —
+      // мягкий перелив по периметру, читается и на светлой, и на
+      // тёмной теме. Кольцо — внешний контейнер с padding 1.3
+      // (тонина каймы, как в питании), тень только у него.
+      child: Container(
+        padding: const EdgeInsets.all(1.3),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Radii.lg),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: <Color>[
+              widget.theme.colorScheme.primary.withValues(
+                alpha: dark ? 0.60 : 0.45,
+              ),
+              widget.theme.colorScheme.primary.withValues(
+                alpha: dark ? 0.12 : 0.10,
+              ),
+              widget.theme.colorScheme.tertiary.withValues(
+                alpha: dark ? 0.48 : 0.30,
+              ),
+            ],
+            stops: const <double>[0, 0.55, 1],
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: widget.theme.shadowColor.withValues(alpha: 0.18),
+              blurRadius: 20,
+              offset: const Offset(0, 10),
+            ),
+          ],
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            // Заметно прозрачный фон: сквозь плашку виден экран под
+            // ней. Без размытия — `BackdropFilter` под анимацией
+            // пересобирал размытие каждый кадр и плашка «мигала».
+            color: widget.theme.colorScheme.primaryContainer.withValues(
+              alpha: dark ? 0.72 : 0.78,
+            ),
+            borderRadius: BorderRadius.circular(Radii.ringInner),
+          ),
+          child: Row(
+            children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 280),
+                transitionBuilder: (child, anim) => ScaleTransition(
+                  scale: Tween<double>(begin: 0.6, end: 1.0).animate(anim),
+                  child: FadeTransition(opacity: anim, child: child),
                 ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
+                child: Icon(
+                  _icon,
+                  key: ValueKey(_icon.codePoint),
+                  size: 20,
+                  color: _iconColor,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: AnimatedSwitcher(
+                  // 320 мс и ЧИСТЫЙ фейд без сдвига: общий префикс
+                  // сообщений («Привычка закреплена» → «…откреплена»)
+                  // остаётся на месте, буквы не «скачут» — меняется
+                  // только хвост, мягко проявляясь.
+                  duration: const Duration(milliseconds: 320),
+                  switchInCurve: Curves.easeInOutCubic,
+                  switchOutCurve: Curves.easeInOutCubic,
+                  // ВАЖНО: текст прижат ВЛЕВО и в стопке остаётся
+                  // только предыдущий вариант.
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.centerLeft,
+                    children: [
+                      if (previous.isNotEmpty) previous.last,
+                      ?current,
+                    ],
                   ),
-                  decoration: BoxDecoration(
-                    // Заметно прозрачный фон: сквозь плашку виден экран под
-                    // ней. Без размытия — `BackdropFilter` под анимацией
-                    // пересобирал размытие каждый кадр и плашка «мигала».
-                    color: widget.theme.colorScheme.primaryContainer
-                        .withValues(alpha: dark ? 0.72 : 0.78),
-                    borderRadius: BorderRadius.circular(Radii.ringInner),
-                  ),
-                  child: Row(
-                        children: [
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 280),
-                            transitionBuilder: (child, anim) => ScaleTransition(
-                              scale: Tween<double>(
-                                begin: 0.6,
-                                end: 1.0,
-                              ).animate(anim),
-                              child: FadeTransition(opacity: anim, child: child),
-                            ),
-                            child: Icon(
-                              _icon,
-                              key: ValueKey(_icon.codePoint),
-                              size: 20,
-                              color: _iconColor,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: AnimatedSwitcher(
-                              // 320 мс и ЧИСТЫЙ фейд без сдвига: общий префикс
-                              // сообщений («Привычка закреплена» → «…откреплена»)
-                              // остаётся на месте, буквы не «скачут» — меняется
-                              // только хвост, мягко проявляясь.
-                              duration: const Duration(milliseconds: 320),
-                              switchInCurve: Curves.easeInOutCubic,
-                              switchOutCurve: Curves.easeInOutCubic,
-                              // ВАЖНО: текст прижат ВЛЕВО и в стопке остаётся
-                              // только предыдущий вариант.
-                              layoutBuilder: (current, previous) => Stack(
-                                alignment: Alignment.centerLeft,
-                                children: [
-                                  if (previous.isNotEmpty) previous.last,
-                                  ?current,
-                                ],
-                              ),
-                              transitionBuilder: (child, anim) =>
-                                  FadeTransition(opacity: anim, child: child),
-                              child: Text(
-                                _message,
-                                key: ValueKey(_message),
-                                style: widget.theme.textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color: widget
-                                          .theme
-                                          .colorScheme
-                                          .onPrimaryContainer,
-                                      fontWeight: FontWeight.w600,
-                                      height: 1.3,
-                                      // «Чуть крупнее»: снекбар — короткое
-                                      // служебное сообщение, мелким быть не
-                                      // должно. +2 к базовому размеру.
-                                      fontSize:
-                                          (widget
-                                                  .theme
-                                                  .textTheme
-                                                  .bodyMedium
-                                                  ?.fontSize ??
-                                              14) +
-                                          2,
-                                    ),
-                              ),
-                            ),
-                          ),
-                          if (hasAction) ...[
-                            const SizedBox(width: 8),
-                            PressScale(
-                              softTilt: true,
-                              maxTiltAngle: 0.18,
-                              pressedScale: 0.93,
-                              minTapProgress: 0.55,
-                              curve: Curves.easeInOutSine,
-                              child: TextButton(
-                                onPressed: _onAction,
-                                style: TextButton.styleFrom(
-                                  foregroundColor:
-                                      widget.theme.colorScheme.primary,
-                                  overlayColor: Colors.transparent,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                  ),
-                                  minimumSize: const Size(0, 36),
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                child: Text(_actionLabel!),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                  transitionBuilder: (child, anim) =>
+                      FadeTransition(opacity: anim, child: child),
+                  child: Text(
+                    _message,
+                    key: ValueKey(_message),
+                    style: widget.theme.textTheme.bodyMedium?.copyWith(
+                      color: widget.theme.colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.w600,
+                      height: 1.3,
+                      // «Чуть крупнее»: снекбар — короткое
+                      // служебное сообщение, мелким быть не
+                      // должно. +2 к базовому размеру.
+                      fontSize:
+                          (widget.theme.textTheme.bodyMedium?.fontSize ?? 14) +
+                          2,
                     ),
                   ),
                 ),
               ),
-            ),
+              if (hasAction) ...[
+                const SizedBox(width: 8),
+                PressScale(
+                  softTilt: true,
+                  maxTiltAngle: 0.18,
+                  pressedScale: 0.93,
+                  minTapProgress: 0.55,
+                  curve: Curves.easeInOutSine,
+                  child: TextButton(
+                    onPressed: _onAction,
+                    style: TextButton.styleFrom(
+                      foregroundColor: widget.theme.colorScheme.primary,
+                      overlayColor: Colors.transparent,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(_actionLabel!),
+                  ),
+                ),
+              ],
+            ],
           ),
+        ),
+      ),
     );
+    final animated = AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final opacity = _fadeAnimation.value;
+        if (!widget.isUpdate && opacity <= 0.01) {
+          return const SizedBox.shrink();
+        }
+        // The update banner moves a few logical pixels, not a fraction
+        // of the entire screen. Keep the panel mounted throughout the fade.
+        return IgnorePointer(
+          ignoring: !hasAction || (widget.isUpdate && opacity < 0.5),
+          child: FadeTransition(
+            opacity: _fadeAnimation,
+            child: widget.isUpdate
+                ? Transform.translate(
+                    offset: Offset(0, 20 * (1 - opacity)),
+                    child: child,
+                  )
+                : SlideTransition(position: _slideAnimation, child: child),
+          ),
+        );
+      },
+      child: widget.isUpdate ? RepaintBoundary(child: panel) : place(panel),
+    );
+    return widget.isUpdate ? place(animated) : animated;
   }
 }

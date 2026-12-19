@@ -1,6 +1,8 @@
 import 'dart:math' as math;
+
 import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
+
 import '../utils/markdown_text.dart';
 
 class StrikeTitleSpace extends InheritedWidget {
@@ -40,13 +42,8 @@ TextSpan _slice(TextSpan source, int start, int end) {
   return TextSpan(style: source.style, children: spans);
 }
 
-/// Плавное зачёркивание текста: при отметке линия «рисуется» слева направо
-/// по каждой строке (эффект пера), при снятии — плавно «стирается» обратно.
-///
-/// Обычный `TextDecoration.lineThrough` переключается мгновенно:
-/// `TextStyle.lerp` меняет decoration скачком на середине анимации, поэтому
-/// «плавного зачёркивания» не выходит даже через AnimatedDefaultTextStyle.
-/// Здесь линия рисуется своим CustomPainter и анимируется контроллером.
+/// Completion fades the text and reveals little cross marks in reading
+/// order. The text itself stays in the same position throughout the animation.
 class AnimatedStrikeText extends StatefulWidget {
   final String text;
   final TextStyle style;
@@ -61,14 +58,14 @@ class AnimatedStrikeText extends StatefulWidget {
   /// передать только если нужно рассогласование.
   final TextScaler? textScaler;
 
-  /// true — текст зачёркнут (линия рисуется), false — чистый текст.
+  /// Whether the item is complete and should draw marks.
   final bool struck;
 
   /// Цвет текста в зачёркнутом состоянии (обычно приглушённый
   /// onSurfaceVariant) — между исходным и этим цветом идёт плавный переход.
   final Color? struckColor;
 
-  /// Цвет самой линии зачёркивания (по умолчанию — [struckColor]).
+  /// Color of the completion marks (defaults to [struckColor]).
   final Color? strikeColor;
 
   final int? maxLines;
@@ -147,14 +144,6 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
     final baseColor = widget.style.color ?? const Color(0xFF000000);
     final struckColor = widget.struckColor ?? baseColor.withValues(alpha: 0.44);
     // Цвет линии берём КАК ЕСТЬ, вместе с его прозрачностью.
-    //
-    // Здесь долго стояло принудительное `withValues(alpha: 1.0)`: «линия
-    // сплошная, иначе полупрозрачное перо над глифами плотнее, чем в
-    // промежутках». Из-за этой строки НЕ РАБОТАЛА настройка прозрачности:
-    // владелец просил «полупрозрачнее», `StrikeStyle.lineAlpha` менялся, а
-    // на экране всё оставалось сплошным алым — отсюда «нихуя не изменилось».
-    // Ровную плотность даёт не непрозрачность цвета, а `PaintingStyle.stroke`
-    // с постоянной толщиной: перо одной ширины кладётся по всей строке.
     final strikeColor = widget.strikeColor ?? struckColor;
     // Масштаб, которым рендерится видимый RichText: если явно не передан,
     // берём из MediaQuery, чтобы линии зачёркивания всегда совпадали
@@ -180,7 +169,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
         final t =
             ((widget.curve.transform(_ctrl.value) - start) / (end - start))
                 .clamp(0.0, 1.0);
-        // Полупрозрачность текста едет ВМЕСТЕ с линией: при отметке текст
+        // Полупрозрачность текста меняется вместе с крестиками: при отметке текст
         // мягко уходит в приглушённый, при снятии — так же мягко
         // возвращается.
         //
@@ -206,9 +195,6 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                 ],
               );
         return CustomPaint(
-          // Линия рисуется ПОВЕРХ текста: под глифами она пряталась за
-          // буквами, и зачёркивание читалось рваным — «то тонкая, то толстая».
-          // С foregroundPainter линия идёт непрерывно по всей строке.
           foregroundPainter: _StrikePainter(
             span: layoutSpan,
             direction: direction,
@@ -360,8 +346,7 @@ class _StrikeLayout {
   }
 }
 
-/// Рисует линию зачёркивания по каждой строке текста. Прогресс 0..1 —
-/// ширина линии; линия растёт слева направо с мягким «пером» на конце.
+/// Draws discrete completion marks in reading order without hiding the text.
 class _StrikePainter extends CustomPainter {
   final TextSpan span;
   final TextDirection direction;
@@ -388,11 +373,6 @@ class _StrikePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (progress <= 0.001) return;
-    // МАСШТАБИРОВАННЫЙ размер: baseline от TextPainter приходит уже в
-    // масштабированных координатах (textScaler применён к раскладке), а
-    // span.style.fontSize — нет. Если брать немасштабированный fontSize,
-    // линия при масштабе > 1.0 рисуется ниже, чем нужно, и «залезает»
-    // в текст/descenders.
     final metrics = layout.metricsFor(
       span: span,
       direction: direction,
@@ -403,65 +383,45 @@ class _StrikePainter extends CustomPainter {
       textScaler: textScaler,
     );
     final fontSize = textScaler.scale(span.style?.fontSize ?? 16.0);
-
-    final linePaint = Paint()
-      ..color = strikeColor
-      // КРИТИЧНО: `PaintingStyle.stroke`. Раньше здесь стоял голый `Paint()`,
-      // а у него по умолчанию `PaintingStyle.fill`. Для заливки `strokeWidth`,
-      // `strokeCap` и `strokeJoin` НЕ ДЕЙСТВУЮТ: `drawPath` закрывал волну в
-      // тонкую замкнутую фигуру высотой в амплитуду, и на экране вместо
-      // толстой змейки появлялась рваная нитка. Именно это и читалось как
-      // «кривое зачёркивание».
+    final paint = Paint()
       ..style = PaintingStyle.stroke
-      // Толщина: теперь тонкая линия-корешок, а не перо. 0.20·fontSize
-      // (≈4.5px на 22.5) владелец всё ещё видел жирным. Держим 0.11·fontSize
-      // с полом 2.4px: на крупном шрифте это ≈2.5px — как аккуратная линия
-      // от руки. Пол держим низко, но не ниже: 1px на экране 2× распадается
-      // на рваные точки, а 2.4px читается ровно.
-      ..strokeWidth = math.max(2.4, fontSize * 0.11)
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Линии рисуются ПОСЛЕДОВАТЕЛЬНО (первая → вторая → третья), а не все
-    // сразу: раньше «перо» телепортировалось между строками, и зачёркивание
-    // выглядело щелчком, а не плавным ходом.
-    final n = metrics.length;
-    for (var i = 0; i < n; i++) {
-      final m = metrics[i];
-      final local = ((progress * n) - i).clamp(0.0, 1.0);
-      final lineWidth = m.width * local;
-      if (lineWidth <= 0.3) continue;
-      // Позиция по реальным метрикам КАЖДОЙ строки: середина строчных букв.
-      // 0.38 от ascent от верха — чуть ниже оптического центра, поэтому у
-      // глифов с хвостиками (у, р, д) линия идёт по их «телу», а не по
-      // выносным элементам.
-      final y = m.baseline - m.ascent * 0.38;
-      // ЗМЕЙКА. Раньше амплитуда была ~1.4px при периоде ~90px: на экране
-      // это читалось не волной, а дрожанием — «почти прямая с заусенцами».
-      // Теперь изгиб виден: амплитуда ~2.6px на 22.5px шрифта (0.115·fontSize,
-      // пол 2px), период 4.2·fontSize — на строке помещается 2–3 плавных
-      // изгиба, как от руки.
-      //
-      // Форма — сглаженный синус: шаг выбирается из периода (≈34 точки на
-      // волну), а не 24 фиксированные точки. `lineTo` по мелкому шагу даёт
-      // ровную полилинию без петель на стыках: при обводке круглым пером
-      // каждая точка — это диск того же диаметра, поэтому толщина постоянна
-      // на всём протяжении, а изгиб остаётся плавным.
-      // Плавнее и спокойнее: волна стала ниже (0.085·fontSize ≈ 1.9px на
-      // 22.5 против прежних 2.6) и длиннее (5.4·fontSize ≈ 121px), поэтому
-      // изгиб читается как лёгкая живая линия от руки, а не как пила.
-      final amp = math.max(1.6, fontSize * 0.085);
-      final period = math.max(72.0, fontSize * 5.4);
-      final phase = 2 * math.pi / period;
-      double waveAt(double x) => math.sin(x * phase) * amp;
-
-      final step = math.max(1.0, period / 34);
-      final path = Path()..moveTo(m.left, y + waveAt(0));
-      for (var x = step; x < lineWidth; x += step) {
-        path.lineTo(m.left + x, y + waveAt(x));
+      ..strokeWidth = (fontSize * .076).clamp(1.0, 2.4)
+      ..strokeCap = StrokeCap.round;
+    final marksPerLine = [
+      for (final m in metrics)
+        m.width < 5
+            ? 0
+            : math.max(1, (m.width / math.max(14.0, fontSize * 1.45)).round()),
+    ];
+    final total = marksPerLine.fold<int>(0, (a, b) => a + b);
+    var markIndex = 0;
+    for (var i = 0; i < metrics.length; i++) {
+      final line = metrics[i];
+      final count = marksPerLine[i];
+      for (var j = 0; j < count; j++, markIndex++) {
+        final phase = (progress * (total + 1) - markIndex).clamp(0.0, 1.0);
+        if (phase <= 0) return;
+        final position = (j + .5) / count;
+        final x =
+            line.left +
+            line.width *
+                (direction == TextDirection.rtl ? 1 - position : position);
+        final variation = const [-.075, .065, -.025, .04][markIndex % 4];
+        final y = line.baseline - line.ascent * (.38 + variation);
+        final radius =
+            math.min((fontSize * .105).clamp(1.6, 3.8), line.width * .26) *
+            (.75 + .25 * phase);
+        paint.color = strikeColor.withValues(alpha: strikeColor.a * phase);
+        // Draw both strokes as one path so the crossing has uniform alpha.
+        canvas.drawPath(
+          Path()
+            ..moveTo(x - radius, y - radius)
+            ..lineTo(x + radius, y + radius)
+            ..moveTo(x - radius, y + radius)
+            ..lineTo(x + radius, y - radius),
+          paint,
+        );
       }
-      path.lineTo(m.left + lineWidth, y + waveAt(lineWidth));
-      canvas.drawPath(path, linePaint);
     }
   }
 

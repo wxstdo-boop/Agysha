@@ -23,9 +23,24 @@ void main() {
         used,
         seed: 'same file hash',
       );
-      expect(title, startsWith('Same File  '));
+      expect(title, matches(RegExp(r'^Same File \S+$')));
       expect(used.add(title), isTrue);
     }
+  });
+
+  test('emoji uses one separator without rewriting filename spacing', () {
+    final first = profileMusicTitleWithEmoji(
+      'Dark  Drift  ',
+      [],
+      seed: 'repeat',
+    );
+    expect(first, matches(RegExp(r'^Dark  Drift \S+$')));
+    final oldTitle = first.replaceFirst('Drift ', 'Drift  ');
+    final next = profileMusicTitleWithEmoji('Dark  Drift', [
+      oldTitle,
+    ], seed: 'repeat');
+    expect(next, isNot(first));
+    expect(next, matches(RegExp(r'^Dark  Drift \S+$')));
   });
 
   test(

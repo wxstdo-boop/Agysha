@@ -213,11 +213,11 @@ void main() {
       isTrue,
       reason: 'удаление категории осталось, но уже на общей карточке',
     );
-    // Там остались ТОЛЬКО окна ВВОДА имени — на общей карточке их нет.
-    expect(
-      RegExp(r'AlertDialog\(').allMatches(addTask).length,
-      2,
-      reason: 'два окна ввода имени (создание и переименование)',
-    );
+    // Создание остаётся локальным, переименование использует общий диалог.
+    expect(RegExp(r'AlertDialog\(').allMatches(addTask).length, 1);
+    expect(RegExp(r'showRenameItemDialog\(').allMatches(addTask).length, 1);
+    final rename = code('lib/widgets/rename_item_dialog.dart');
+    expect(RegExp(r'AlertDialog\(').allMatches(rename).length, 1);
+    expect(rename, contains('TextField('));
   });
 }

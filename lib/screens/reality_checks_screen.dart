@@ -62,6 +62,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
   // сервиса (иначе после сплэша раздел мигает «пусто → список»).
   bool _loaded = false;
   final ScrollController _pillCtrl = ScrollController();
+  List<TimeOfDay> _lastRangeSchedule = const [];
   @override
   void initState() {
     super.initState();
@@ -603,7 +604,11 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
   }
 
   Widget _buildSettingsCard(BuildContext context, ThemeData theme) {
-    final schedule = _service.todaySchedule;
+    // While exact-time mode fades in, keep painting the outgoing range
+    // mode with its own last schedule, not the exact-time list.
+    if (!_service.useExactTimes) {
+      _lastRangeSchedule = _service.todaySchedule;
+    }
     final card = Card(
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -715,7 +720,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                   ? CrossFadeState.showFirst
                   : CrossFadeState.showSecond,
               firstChild: _buildExactMode(context, theme),
-              secondChild: _buildRangeMode(context, theme, schedule),
+              secondChild: _buildRangeMode(context, theme, _lastRangeSchedule),
             ),
           ],
         ),
@@ -882,18 +887,26 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
             ),
         ],
       ),
-      AnimatedSize(
-        duration: _rcDuration(context, 450),
-        alignment: Alignment.topCenter,
-        curve: Curves.easeInOutCubic,
-        child: schedule.isNotEmpty
-            ? Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: _controlInteraction(
-                  _GeneratedTimeStrip(times: schedule, format: _fmtTimeOfDay),
-                ),
-              )
-            : const SizedBox.shrink(),
+      // Keep the row's footprint fixed. In exact mode the service may
+      // temporarily return no times; resizing this hidden part during the
+      // outer time-mode crossfade made the whole card jump.
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: SizedBox(
+          key: const ValueKey('rc_generated_time_slot'),
+          height: 38,
+          child: AnimatedOpacity(
+            duration: _rcDuration(context, 300),
+            curve: Curves.easeInOutSine,
+            opacity: schedule.isNotEmpty ? 1 : 0,
+            child: IgnorePointer(
+              ignoring: schedule.isEmpty,
+              child: _controlInteraction(
+                _GeneratedTimeStrip(times: schedule, format: _fmtTimeOfDay),
+              ),
+            ),
+          ),
+        ),
       ),
     ], // close Column2 children list
   );
@@ -964,20 +977,41 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              Translations.madeWithLoveOf(context),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant.withValues(
-                  alpha: 0.6,
-                ),
-              ),
+        child: DecoratedBox(
+          key: const ValueKey('rc_made_with_love_pill'),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEF5350).withValues(alpha: .12),
+            shape: BoxShape.rectangle,
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(
+              color: const Color(0xFFEF5350).withValues(alpha: .35),
             ),
-            const SizedBox(width: 4),
-            Icon(Icons.favorite, size: 14, color: Colors.pink[300]),
-          ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    Translations.madeWithLoveOf(context),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurface,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const ExcludeSemantics(
+                  child: Icon(
+                    Icons.favorite,
+                    size: 13,
+                    color: Color(0xFFEF5350),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

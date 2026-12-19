@@ -82,7 +82,20 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 32));
     expect(position.pixels, greaterThan(released));
-    expect(position.pixels - released, lessThan(60));
+    expect(position.pixels - released, lessThan(45));
+
+    // Sample equal frame steps: motion continues, never speeds back up, and
+    // doesn't stop in a single frame when a fling is slightly stronger.
+    var lastPixels = position.pixels;
+    var lastStep = (lastPixels - released) / 2;
+    for (var frame = 0; frame < 9; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final step = position.pixels - lastPixels;
+      expect(step, greaterThan(0));
+      expect(step, lessThanOrEqualTo(lastStep + .1));
+      lastPixels = position.pixels;
+      lastStep = step;
+    }
 
     await tester.pumpAndSettle();
     expect(position.pixels, lessThan(released + position.viewportDimension));

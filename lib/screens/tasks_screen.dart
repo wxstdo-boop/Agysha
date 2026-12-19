@@ -1,3 +1,11 @@
+import 'package:flutter/gestures.dart'
+    show
+        DelayedMultiDragGestureRecognizer,
+        Drag,
+        DragEndDetails,
+        DragUpdateDetails,
+        GestureMultiDragStartCallback,
+        MultiDragGestureRecognizer;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -58,6 +66,19 @@ class _TasksScreenState extends State<TasksScreen>
   @override
   bool get wantKeepAlive => true;
   final _service = TaskService();
+  bool _skipNativeTaskEdgeScroll = false;
+
+  void _updateTaskDrag(VoidCallback update) {
+    // Limit this to the synchronous Flutter drag callback. Layout still
+    // sees scrollable physics while the custom edge motion changes extents.
+    _skipNativeTaskEdgeScroll = true;
+    try {
+      update();
+    } finally {
+      _skipNativeTaskEdgeScroll = false;
+    }
+  }
+
   String _filter = '';
 
   // Данные ещё не загружены: показываем пустоту вместо кадра пустого
@@ -813,7 +834,7 @@ class _TasksScreenState extends State<TasksScreen>
       key: const ValueKey('list'),
       controller: _pillCtrl,
       // AlwaysScrollable: иначе на пустом списке не работает pull-to-refresh.
-      physics: const AlwaysScrollableScrollPhysics(),
+      physics: _TaskListScrollPhysics(() => _skipNativeTaskEdgeScroll),
       scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
       slivers: [
         // Карусель категорий — первый (непереставляемый) элемент списка:
@@ -860,9 +881,8 @@ class _TasksScreenState extends State<TasksScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverReorderableList(
         itemCount: list.length,
-        // Slowly autoscroll at the edge. Capture the viewport for painting,
-        // but don't clamp the logical rect: tall cards may exceed its height.
-        autoScrollerVelocityScalar: 10,
+        // Capture the viewport only for paint. The handle drives edge scroll
+        // independently of the card size; the sliver keeps its true geometry.
         dragBoundaryProvider: (context) {
           final viewport = Scrollable.of(context).context.findRenderObject();
           dragViewport = viewport is RenderBox ? viewport : null;
@@ -1236,8 +1256,10 @@ class _TasksScreenState extends State<TasksScreen>
                           builder: (context) => Listener(
                             onPointerDown: (event) =>
                                 PressScale.claimContact(context, event.pointer),
-                            child: ReorderableDelayedDragStartListener(
+                            child: _TaskDragHandle(
                               index: index,
+                              scrollable: Scrollable.maybeOf(context),
+                              updateWithoutNativeEdgeScroll: _updateTaskDrag,
                               child: PressScale(
                                 pressedScale: 0.84,
                                 enableTilt: true,
@@ -1625,10 +1647,160 @@ class _TasksScreenState extends State<TasksScreen>
   }
 }
 
-/// Долгое зажатие задачи (3 секунды): без пульсации, кружка прогресса
-/// и потемнения — карточка просто остаётся на месте, и по истечении 3
-/// секунд плавно открывается меню заметки «Вспомнил, что использую…».
-/// Работает всегда (в настройках остался только старый переключатель).
+/// The stock edge scroller uses the whole proxy rect as its target. A card
+/// taller than the viewport therefore overshoots both edges even while the
+/// finger is stationary in the middle (and the framework asserts in debug).
+/// Keep the built-in gap/drop animation, but opt out of its edge driver
+/// while the task handle is driving the same scroll position by the finger.
+class _TaskListScrollPhysics extends AlwaysScrollableScrollPhysics {
+  const _TaskListScrollPhysics(this.skipNativeEdgeScroll, {super.parent});
+
+  final bool Function() skipNativeEdgeScroll;
+
+  @override
+  _TaskListScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      _TaskListScrollPhysics(
+        skipNativeEdgeScroll,
+        parent: buildParent(ancestor),
+      );
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) =>
+      !skipNativeEdgeScroll();
+}
+
+class _TaskDragHandle extends ReorderableDelayedDragStartListener {
+  const _TaskDragHandle({
+    required super.index,
+    required super.child,
+    required this.scrollable,
+    required this.updateWithoutNativeEdgeScroll,
+  }) : super(enabled: scrollable != null);
+
+  final ScrollableState? scrollable;
+  final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
+
+  @override
+  MultiDragGestureRecognizer createRecognizer() =>
+      _TaskDragRecognizer(scrollable!, updateWithoutNativeEdgeScroll);
+}
+
+class _TaskDragRecognizer extends DelayedMultiDragGestureRecognizer {
+  _TaskDragRecognizer(this.scrollable, this.updateWithoutNativeEdgeScroll);
+
+  final ScrollableState scrollable;
+  final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
+  _TaskFingerDrag? _activeDrag;
+
+  @override
+  set onStart(GestureMultiDragStartCallback? callback) {
+    super.onStart = callback == null
+        ? null
+        : (position) {
+            final drag = callback(position);
+            if (drag == null) return null;
+            return _activeDrag = _TaskFingerDrag(
+              drag,
+              scrollable,
+              position,
+              updateWithoutNativeEdgeScroll,
+            );
+          };
+  }
+
+  @override
+  void dispose() {
+    // When the list resets its reorder state (e.g. filter changes), the
+    // framework disposes the recognizer without forwarding a drag cancel.
+    _activeDrag?._stop(interruptScroll: false);
+    _activeDrag = null;
+    super.dispose();
+  }
+}
+
+class _TaskFingerDrag extends Drag {
+  _TaskFingerDrag(
+    this._delegate,
+    this._scrollable,
+    this._finger,
+    this._updateWithoutNativeEdgeScroll,
+  );
+
+  final Drag _delegate;
+  final ScrollableState _scrollable;
+  final void Function(VoidCallback) _updateWithoutNativeEdgeScroll;
+  Offset _finger;
+  bool _active = true;
+  bool _scrolling = false;
+  static const _edge = 46.0;
+
+  @override
+  void update(DragUpdateDetails details) {
+    if (!_active) return;
+    _finger = details.globalPosition;
+    _updateWithoutNativeEdgeScroll(() => _delegate.update(details));
+    if (!_scrolling) unawaited(_scrollAtFinger());
+  }
+
+  Future<void> _scrollAtFinger() async {
+    _scrolling = true;
+    try {
+      while (_active && _scrollable.mounted) {
+        final box = _scrollable.context.findRenderObject();
+        if (box is! RenderBox || !box.hasSize || box.size.height < 2) break;
+        final localY = box.globalToLocal(_finger).dy;
+        final edge = _edge.clamp(1.0, box.size.height / 2);
+        final pull =
+            ((localY - (box.size.height - edge)) / edge).clamp(0.0, 1.0) -
+            ((edge - localY) / edge).clamp(0.0, 1.0);
+        final position = _scrollable.position;
+        // A squared ramp avoids a jump at the edge of the active zone.
+        final next = (position.pixels + pull * pull.abs() * 18).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        );
+        if ((next - position.pixels).abs() < .3) break;
+        await position.animateTo(
+          next,
+          duration: const Duration(milliseconds: 88),
+          curve: Curves.linear,
+        );
+        if (!_active || !_scrollable.mounted) break;
+        // Re-evaluate the drop gap after the viewport moves without nudging
+        // the overlay, exactly the same as a stationary finger should behave.
+        _updateWithoutNativeEdgeScroll(() {
+          _delegate.update(DragUpdateDetails(globalPosition: _finger));
+        });
+      }
+    } finally {
+      _scrolling = false;
+    }
+  }
+
+  void _stop({bool interruptScroll = true}) {
+    if (!_active) return;
+    _active = false;
+    if (interruptScroll && _scrolling && _scrollable.mounted) {
+      final position = _scrollable.position;
+      if (position is ScrollPositionWithSingleContext) position.goIdle();
+    }
+  }
+
+  @override
+  void end(DragEndDetails details) {
+    if (!_active) return;
+    _stop();
+    _delegate.end(details);
+  }
+
+  @override
+  void cancel() {
+    if (!_active) return;
+    _stop();
+    _delegate.cancel();
+  }
+}
+
 /// Retain the exact live card size and paint an opaque face only in the
 /// overlay. Neighboring labels must not show through a dragged card.
 Widget _taskDragFace(ThemeData theme, Widget child, Animation<double> lift) {
@@ -1729,6 +1901,7 @@ class _RenderTaskDragViewport extends RenderProxyBox {
   }
 }
 
+/// Долгое зажатие задачи открывает заметку без пульсации карточки.
 class _TaskHoldNote extends StatefulWidget {
   final Widget child;
   final VoidCallback onHold;

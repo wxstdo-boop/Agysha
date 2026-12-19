@@ -79,22 +79,25 @@ void main() {
     }
   }
 
-  test('быстрые правки расписания последовательно сохраняются на диск', () async {
-    final service = RealityCheckService();
-    await service.load();
-    service.setExactTimes(const [
-      TimeOfDay(hour: 7, minute: 5),
-      TimeOfDay(hour: 9, minute: 12),
-      TimeOfDay(hour: 11, minute: 24),
-    ]);
-    service.setUseExactTimes(true);
-    service.removeExactTime(0);
-    service.removeExactTime(0);
-    await service.forceSave();
-    await service.load();
-    expect(service.useExactTimes, isTrue);
-    expect(service.exactTimes, const [TimeOfDay(hour: 11, minute: 24)]);
-  });
+  test(
+    'быстрые правки расписания последовательно сохраняются на диск',
+    () async {
+      final service = RealityCheckService();
+      await service.load();
+      service.setExactTimes(const [
+        TimeOfDay(hour: 7, minute: 5),
+        TimeOfDay(hour: 9, minute: 12),
+        TimeOfDay(hour: 11, minute: 24),
+      ]);
+      service.setUseExactTimes(true);
+      service.removeExactTime(0);
+      service.removeExactTime(0);
+      await service.forceSave();
+      await service.load();
+      expect(service.useExactTimes, isTrue);
+      expect(service.exactTimes, const [TimeOfDay(hour: 11, minute: 24)]);
+    },
+  );
 
   testWidgets('411dp, русский', (tester) async {
     await pumpScreen(tester, width: 411, locale: const Locale('ru'));
@@ -148,6 +151,48 @@ void main() {
     expect(shown(), service.checksPerDay);
     expect(halo(), 0);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('режим времени меняет высоту только одной плавной анимацией', (
+    tester,
+  ) async {
+    await pumpScreen(tester, width: 411, locale: const Locale('ru'));
+    final card = find.byKey(const ValueKey('rc_per_day_card_press'));
+    final slot = find.byKey(
+      const ValueKey('rc_generated_time_slot'),
+      skipOffstage: false,
+    );
+    final footer = find.byKey(
+      const ValueKey('rc_made_with_love_pill'),
+      skipOffstage: false,
+    );
+    expect(footer, findsOneWidget);
+    expect(tester.getSize(slot).height, 38);
+    for (final exact in [true, false]) {
+      final start = tester.getSize(card).height;
+      testService.setUseExactTimes(exact);
+      await tester.pump();
+      expect(tester.getSize(card).height, closeTo(start, .1));
+      final heights = <double>[start];
+      for (var i = 0; i < 32; ++i) {
+        await tester.pump(const Duration(milliseconds: 16));
+        heights.add(tester.getSize(card).height);
+        expect(tester.getSize(slot).height, 38);
+      }
+      final end = heights.last;
+      expect((end - start).abs(), greaterThan(1));
+      for (var i = 1; i < heights.length; ++i) {
+        expect((heights[i] - heights[i - 1]).abs(), lessThan(8));
+        expect(
+          heights[i],
+          inInclusiveRange(
+            (start < end ? start : end) - .1,
+            (start < end ? end : start) + .1,
+          ),
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
   });
 
   testWidgets('быстрое удаление двух точных времён не удаляет третье', (

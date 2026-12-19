@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/screens/profile_screen.dart';
 import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/music_service.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
 
@@ -118,6 +120,76 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(svc.tracks.length, 149);
     expect(find.textContaining('Трек номер').evaluate().length, lessThan(80));
+  });
+
+  testWidgets('режим очереди общий, а название меняется без сдвига', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(411, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final music = MusicService();
+    music.setQueueMode(QueueMode.repeat);
+    addTearDown(() => music.setQueueMode(QueueMode.repeat));
+
+    await tester.pumpWidget(
+      const LocaleProvider(
+        locale: Locale('ru'),
+        child: MaterialApp(home: ProfileScreen()),
+      ),
+    );
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+    }
+
+    final repeat = find.byTooltip('Повторять этот трек');
+    final svc = ProfileService();
+    final track = svc.tracks.first;
+    final row = find.byKey(ValueKey('track_${track.id}'));
+    final rename = find.descendant(
+      of: row,
+      matching: find.byTooltip('Переименовать трек'),
+    );
+    final remove = find.descendant(
+      of: row,
+      matching: find.byTooltip('Удалить трек'),
+    );
+    expect(repeat, findsOneWidget);
+    expect(find.descendant(of: row, matching: repeat), findsNothing);
+    expect(remove, findsOneWidget);
+    expect(rename, findsOneWidget);
+    await tester.ensureVisible(repeat);
+    await tester.tap(repeat);
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(music.mode, QueueMode.order);
+
+    await tester.ensureVisible(rename);
+    await tester.tap(rename);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final field = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(TextField),
+    );
+    expect(tester.widget<TextField>(field).controller!.text, track.title);
+
+    await tester.enterText(field, '  Новое имя 🎧  ');
+    await tester.tap(find.text('Сохранить'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    final oldTitle = find.text(track.title);
+    final newTitle = find.text('Новое имя 🎧');
+    expect(oldTitle, findsOneWidget);
+    expect(newTitle, findsOneWidget);
+    expect(tester.getTopLeft(newTitle), tester.getTopLeft(oldTitle));
+
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(oldTitle, findsNothing);
+    expect(newTitle, findsOneWidget);
+    expect(svc.tracks.first.id, track.id);
+    expect(svc.tracks.first.path, track.path);
+    expect(svc.tracks.first.title, 'Новое имя 🎧');
+    expect(tester.takeException(), isNull);
   });
 
   test(

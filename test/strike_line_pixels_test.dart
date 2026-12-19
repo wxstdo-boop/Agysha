@@ -7,13 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agysha/widgets/animated_strike_text.dart';
 
-/// Поведение зачёркивания — по ПИКСЕЛЯМ, а не по словам в исходнике.
-///
-/// Здесь ловится конкретная регрессия, которая дожила до пользователя:
-/// у `Paint` не был выставлен `PaintingStyle.stroke`, поэтому волна рисовалась
-/// ЗАЛИВКОЙ — тонкой рваной ниткой вместо толстой змейки. Любая проверка
-/// «есть ли `strokeWidth` в коде» такое пропускает: свойство было, но не
-/// действовало. Поэтому считаем реальную толщину на отрендеренном изображении.
+/// Verify the painted marks rather than matching painter source literals.
 void main() {
   /// Рисует текст в RepaintBoundary и возвращает пиксели.
   Future<ui.Image> render(
@@ -36,12 +30,13 @@ void main() {
               child: AnimatedStrikeText(
                 text: text,
                 struck: true,
-                // В тестовом окружении шрифт Ahem рисует буквы сплошными
-                // прямоугольниками — для измерения ЛИНИИ это даже удобнее:
-                // линия контрастного цвета, а не чёрные глифы.
+                // Красный контрастирует с чёрными глифами Ahem.
                 strikeColor: const Color(0xFFFF0000).withValues(alpha: 0.45),
                 struckColor: const Color(0xFF000000),
-                style: TextStyle(fontSize: fontSize, color: const Color(0xFF000000)),
+                style: TextStyle(
+                  fontSize: fontSize,
+                  color: const Color(0xFF000000),
+                ),
               ),
             ),
           ),
@@ -62,7 +57,10 @@ void main() {
   }
 
   /// Толщина красной линии по каждому столбцу: сколько пикселей подряд.
-  Future<List<int>> thicknessProfile(WidgetTester tester, ui.Image image) async {
+  Future<List<int>> thicknessProfile(
+    WidgetTester tester,
+    ui.Image image,
+  ) async {
     final data = await tester.runAsync(
       () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
     );
@@ -81,71 +79,55 @@ void main() {
     return result;
   }
 
-  testWidgets('линия нарисована ОБВОДКОЙ нужной толщины, а не заливкой', (
+  testWidgets('маленькие крестики разделены чистыми просветами', (
     tester,
   ) async {
-    const fontSize = 22.0;
-    final image = await render(tester, text: 'Привычка', fontSize: fontSize);
+    final image = await render(tester, text: 'Привычка', fontSize: 22);
     final profile = await thicknessProfile(tester, image);
-
-    // Толщина там, где линия есть (вне концов с полукруглым пером).
-    final filled = profile.where((t) => t > 0).toList();
-    expect(filled, isNotEmpty, reason: 'линии нет вообще');
-
-    // Ожидание из кода: max(2.4, fontSize * 0.11) ≈ 2.4 при 22px. Линия
-    // намеренно ТОНКАЯ, но не нитка: заливка вместо обводки даёт 1-3 px.
-    final median = (filled..sort())[filled.length ~/ 2];
+    final runs = <int>[];
+    var length = 0;
+    for (final thickness in [...profile, 0]) {
+      if (thickness != 0) {
+        length++;
+      } else if (length != 0) {
+        runs.add(length);
+        length = 0;
+      }
+    }
+    expect(runs.length, greaterThanOrEqualTo(3));
+    expect(runs, everyElement(inInclusiveRange(4, 9)));
     expect(
-      median,
-      inInclusiveRange(2, 5),
-      reason: 'толщина $median px: заливка вместо обводки даёт 1-3 px, '
-          'а >5 — снова толсто',
-    );
-
-    // Главный признак заливки: толщина скачет от 1 до десятков пикселей.
-    // При обводке с постоянным пером разброс маленький.
-    final maxThick = filled.last;
-    expect(
-      maxThick,
-      lessThan(median * 2.2),
-      reason: 'толщина $median..$maxThick — это заливка волны, не обводка',
+      profile.where((height) => height > 0).length,
+      lessThan('Привычка'.length * 22 * .4),
     );
   });
 
-  testWidgets('линия — змейка: середина гуляет по вертикали', (tester) async {
-    final image = await render(tester, text: 'Змейка', fontSize: 22);
+  testWidgets('у каждой отметки две диагонали, а не сплошной мазок', (
+    tester,
+  ) async {
+    final image = await render(tester, text: 'Задача', fontSize: 22);
     final data = await tester.runAsync(
       () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
     );
     final bytes = data!.buffer.asUint8List();
-    final w = image.width, h = image.height;
-
-    // Середина линии (среднее y красных пикселей) по столбцам.
-    final mids = <double>[];
-    for (var x = 0; x < w; x++) {
-      var sum = 0.0, count = 0;
-      for (var y = 0; y < h; y++) {
-        final i = (y * w + x) * 4;
-        if (bytes[i] - bytes[i + 1] > 24 && bytes[i] - bytes[i + 2] > 24) {
-          sum += y;
-          count++;
-        }
-      }
-      if (count > 0) mids.add(sum / count);
+    bool marked(int x, int y) {
+      final i = (y * image.width + x) * 4;
+      return bytes[i] - bytes[i + 1] > 24 && bytes[i] - bytes[i + 2] > 24;
     }
-    expect(mids.length, greaterThan(50));
 
-    final amplitude = mids.reduce((a, b) => a > b ? a : b) -
-        mids.reduce((a, b) => a < b ? a : b);
-    // 0.085·22 ≈ 1.9px в каждую сторону → размах ≈ 3.8px. Разрешаем 2..8:
-    // голая прямая (волна ~0) и «пила» тоже не проходят.
-    expect(
-      amplitude,
-      inInclusiveRange(2, 8),
-      reason: 'размах волны $amplitude px — это не змейка',
-    );
+    final profile = await thicknessProfile(tester, image);
+    final left = profile.indexWhere((height) => height > 0);
+    final right = profile.indexWhere((height) => height == 0, left) - 1;
+    final middle = (left + right) ~/ 2;
+    List<int> rows(int x) => [
+      for (var y = 0; y < image.height; y++)
+        if (marked(x, y)) y,
+    ];
+    final edges = rows(left + 1);
+    final center = rows(middle);
+    expect(edges.last - edges.first, greaterThan(center.last - center.first));
+    expect(edges.length, lessThan(edges.last - edges.first + 1));
   });
-
 
   test('все три экрана берут вид зачёркивания из одного места', () {
     // Копипаста уже разъезжалась: в задачах и привычках стояли одинаковые
@@ -204,7 +186,8 @@ void main() {
     expect(
       medianGreen,
       greaterThan(60),
-      reason: 'зелёный $medianGreen: линия сплошная, прозрачность '
+      reason:
+          'зелёный $medianGreen: линия сплошная, прозрачность '
           'не применяется (сплошная дала бы 0)',
     );
     expect(
@@ -240,6 +223,10 @@ void main() {
         key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
     final image = await tester.runAsync(boundary.toImage);
     final profile = await thicknessProfile(tester, image!);
-    expect(profile.every((t) => t == 0), isTrue, reason: 'линия не должна быть');
+    expect(
+      profile.every((t) => t == 0),
+      isTrue,
+      reason: 'линия не должна быть',
+    );
   });
 }
