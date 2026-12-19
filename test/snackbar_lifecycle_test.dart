@@ -96,4 +96,57 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('повторные отметки продлевают одну плашку до паузы', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showBeautifulSnackBar(
+                  context,
+                  message: 'Проверка выполнена',
+                  groupKey: 'reality_check_done',
+                  duration: const Duration(seconds: 1),
+                  extendOnRepeat: true,
+                ),
+                child: const Text('отметить'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final tap = find.text('отметить');
+    final message = find.text('Проверка выполнена');
+
+    await tester.tap(tap);
+    await fadeIn(tester);
+    final original = tester.element(message);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(tap);
+      await tester.pump(const Duration(milliseconds: 660));
+      expect(message, findsOneWidget);
+      expect(tester.element(message), same(original));
+    }
+
+    // One pause starts the fade, but a tap during it reverses the existing
+    // animation instead of booking a second entry or being deduplicated.
+    await tester.pump(const Duration(milliseconds: 390));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(tap);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(message, findsOneWidget);
+    expect(tester.element(message), same(original));
+
+    await tester.pump(const Duration(milliseconds: 950));
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(message, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
 }

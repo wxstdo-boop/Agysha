@@ -223,17 +223,23 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     Haptics.light();
     // Парный мягкий звук отметки.
     Sounds.success();
-    await _service.doCheck(check.id);
-    final shouldCancel = _shouldCancelNotificationsToday();
-    if (shouldCancel) {
+    final previous = check.isDoneToday ? check.doneToday : 0;
+    final saving = _service.doCheck(check.id);
+    // doCheck records the increment in memory before awaiting the disk.
+    // Time the confirmation from the tap, not from disk or score updates.
+    if (mounted && check.isDoneToday && check.doneToday > previous) {
+      showBeautifulSnackBar(
+        context,
+        message: Translations.t('rcDone', context),
+        duration: const Duration(seconds: 1),
+        groupKey: 'reality_check_done',
+        extendOnRepeat: true,
+      );
+    }
+    await saving;
+    if (_shouldCancelNotificationsToday()) {
       notificationService.cancelAllRealityChecks();
     }
-    if (!mounted) return;
-    showBeautifulSnackBar(
-      context,
-      message: Translations.t('rcDone', context),
-      duration: const Duration(seconds: 1),
-    );
   }
 
   bool _shouldCancelNotificationsToday() {
