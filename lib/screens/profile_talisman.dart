@@ -1,12 +1,5 @@
 part of 'profile_screen.dart';
 
-class _TalismanSpot {
-  final double? top;
-  final double? left;
-  final double? right;
-  const _TalismanSpot({this.top, this.left, this.right});
-}
-
 /// Фоновый арт активного талисмана прямо на карточке аватара в профиле (неоновые кибер-руны, созвездия)
 class _HeaderCardTalismanPainter extends CustomPainter {
   final Color color;
