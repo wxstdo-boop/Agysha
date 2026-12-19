@@ -83,6 +83,18 @@ void main() {
 
     final title = find.text('Chrono Crystal');
     final titleBefore = tester.renderObject(title).getTransformTo(null);
+    final center = tester.getCenter(find.byType(GiftCard3D));
+    final hold = await tester.startGesture(center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    final relief = find.byKey(const ValueKey('gift_raised_mark'));
+    expect(
+      tester.widget<Transform>(relief).transform.entry(1, 2).abs(),
+      greaterThan(.12),
+    );
+    await hold.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Transform>(relief).transform.isIdentity(), isTrue);
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(GiftCard3D)),
     );
@@ -103,7 +115,7 @@ void main() {
     final angle = m.entry(0, 2).abs();
     final mark = find.byKey(const ValueKey('gift_raised_mark'));
     final raised = tester.widget<Transform>(mark).transform;
-    expect(raised.entry(0, 2).abs(), greaterThan(.05));
+    expect(raised.entry(0, 2).abs(), greaterThan(.15));
     expect(raised.entry(0, 2).sign, m.entry(0, 2).sign);
     // Владелец: прежние ~0.5 рад «слишком сильные», карточка заваливалась за
     // край плашки. Наклон должен читаться, но оставаться в пределах 0.30 рад

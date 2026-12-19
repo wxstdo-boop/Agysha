@@ -489,9 +489,22 @@ extension _ProfileCards on _ProfileScreenState {
                   Flexible(
                     child: LayoutBuilder(
                       builder: (context, constraints) {
-                        // Measure the legacy pills once per available width.
-                        // Scrolling only builds and paints nearby rows.
-                        final baseStyle = DefaultTextStyle.of(context).style;
+                        // Allow two lines per title and adapt for large system fonts.
+                        final scale =
+                            MediaQuery.textScalerOf(context).scale(12) / 12;
+                        final columns =
+                            (constraints.maxWidth / (94 * math.max(1.0, scale)))
+                                .floor()
+                                .clamp(1, 3)
+                                .toInt();
+                        final rows = [
+                          for (
+                            var i = 0;
+                            i < _prestigeTitles.length;
+                            i += columns
+                          )
+                            _prestigeTitles.skip(i).take(columns).toList(),
+                        ];
                         TextStyle chipStyle(bool isSelected) => TextStyle(
                           fontSize: 12,
                           fontWeight: isSelected
@@ -499,37 +512,6 @@ extension _ProfileCards on _ProfileScreenState {
                               : FontWeight.w500,
                           color: isSelected ? Colors.white : cs.onSurface,
                         );
-                        final painter = TextPainter(
-                          textDirection: Directionality.of(context),
-                          textScaler: MediaQuery.textScalerOf(context),
-                          locale: Localizations.maybeLocaleOf(context),
-                        );
-                        final rows = <List<String>>[[]];
-                        var rowWidth = 0.0;
-                        try {
-                          for (final t in _prestigeTitles) {
-                            final chosen = selected == t;
-                            painter.text = TextSpan(
-                              text: t,
-                              style: baseStyle.merge(chipStyle(chosen)),
-                            );
-                            painter.layout();
-                            final width = (painter.width + 28)
-                                .clamp(0.0, constraints.maxWidth)
-                                .toDouble();
-                            final gap = rows.last.isEmpty ? 0.0 : Spacing.xs;
-                            if (rows.last.isNotEmpty &&
-                                rowWidth + gap + width > constraints.maxWidth) {
-                              rows.add([]);
-                              rowWidth = 0;
-                            }
-                            rowWidth +=
-                                (rows.last.isEmpty ? 0 : Spacing.xs) + width;
-                            rows.last.add(t);
-                          }
-                        } finally {
-                          painter.dispose();
-                        }
                         return ListView.builder(
                           key: const ValueKey('profile_prestige_list'),
                           shrinkWrap: true,
@@ -542,74 +524,100 @@ extension _ProfileCards on _ProfileScreenState {
                             padding: EdgeInsets.only(
                               bottom: index == rows.length - 1 ? 0 : Spacing.xs,
                             ),
-                            child: Wrap(
-                              spacing: Spacing.xs,
-                              runSpacing: Spacing.xs,
-                              children: [
-                                for (final t in rows[index])
-                                  Semantics(
-                                    button: true,
-                                    selected: selected == t,
-                                    child: GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: () {
-                                        unawaited(Haptics.select());
-                                        Navigator.of(ctx).pop(t);
-                                      },
-                                      child: PressScale(
-                                        softTilt: true,
-                                        maxTiltAngle: 0.18,
-                                        curve: Curves.easeInOutSine,
-                                        pressedScale: 0.93,
-                                        child: DecoratedBox(
-                                          key: ValueKey('prestige_chrome_$t'),
-                                          decoration: BoxDecoration(
-                                            color: selected == t
-                                                ? BrandColors.red
-                                                : cs.surfaceContainerHighest
-                                                      .withValues(alpha: 0.48),
-                                            borderRadius: BorderRadius.circular(
-                                              Radii.pill,
-                                            ),
-                                            border: Border.all(
-                                              color: selected == t
-                                                  ? BrandColors.red
-                                                  : cs.outline.withValues(
-                                                      alpha: 0.28,
-                                                    ),
-                                              width: selected == t ? 1.4 : 1,
-                                            ),
-                                            boxShadow: selected == t
-                                                ? [
-                                                    BoxShadow(
-                                                      color: BrandColors.red
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  for (final t in rows[index]) ...[
+                                    if (t != rows[index].first)
+                                      const SizedBox(width: Spacing.xs),
+                                    Expanded(
+                                      child: Semantics(
+                                        button: true,
+                                        selected: selected == t,
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {
+                                            unawaited(Haptics.select());
+                                            Navigator.of(ctx).pop(t);
+                                          },
+                                          child: PressScale(
+                                            softTilt: true,
+                                            maxTiltAngle: 0.18,
+                                            curve: Curves.easeInOutSine,
+                                            pressedScale: 0.93,
+                                            child: DecoratedBox(
+                                              key: ValueKey(
+                                                'prestige_chrome_$t',
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: selected == t
+                                                    ? BrandColors.red
+                                                    : cs.surfaceContainerHighest
                                                           .withValues(
-                                                            alpha: 0.35,
+                                                            alpha: 0.48,
                                                           ),
-                                                      blurRadius: 8,
-                                                      offset: const Offset(
-                                                        0,
-                                                        2,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      Radii.pill,
+                                                    ),
+                                                border: Border.all(
+                                                  color: selected == t
+                                                      ? BrandColors.red
+                                                      : cs.outline.withValues(
+                                                          alpha: 0.28,
+                                                        ),
+                                                  width: selected == t
+                                                      ? 1.4
+                                                      : 1,
+                                                ),
+                                                boxShadow: selected == t
+                                                    ? [
+                                                        BoxShadow(
+                                                          color: BrandColors.red
+                                                              .withValues(
+                                                                alpha: 0.35,
+                                                              ),
+                                                          blurRadius: 8,
+                                                          offset: const Offset(
+                                                            0,
+                                                            2,
+                                                          ),
+                                                        ),
+                                                      ]
+                                                    : null,
+                                              ),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 8,
+                                                    ),
+                                                child: ConstrainedBox(
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                        minHeight: 30,
+                                                      ),
+                                                  child: Center(
+                                                    child: Text(
+                                                      t,
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style: chipStyle(
+                                                        selected == t,
                                                       ),
                                                     ),
-                                                  ]
-                                                : null,
-                                          ),
-                                          child: Padding(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 14,
-                                              vertical: 8,
-                                            ),
-                                            child: Text(
-                                              t,
-                                              style: chipStyle(selected == t),
+                                                  ),
+                                                ),
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                              ],
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
                         );

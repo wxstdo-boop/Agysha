@@ -265,6 +265,14 @@ void main() {
           'prestige_chrome_${ProfileService.defaultPrestigeTitle}',
         ),
       );
+      Rect chip(String title) =>
+          tester.getRect(find.byKey(ValueKey('prestige_chrome_$title')));
+      final first = tester.getRect(firstChip);
+      final third = chip('Хранитель рассвета');
+      expect(chip('Самурай сна').top, first.top);
+      expect(third.top, first.top);
+      expect(third.right, closeTo(tester.getRect(list).right, .01));
+      expect(chip('Нулевой протокол').top, greaterThan(first.bottom));
       final decoration =
           tester.widget<DecoratedBox>(firstChip).decoration as BoxDecoration;
       expect(decoration.borderRadius, isA<BorderRadius>());
@@ -295,6 +303,8 @@ void main() {
       expect(tester.renderObject(chipText).getTransformTo(null).entry(1, 0), 0);
       expect(title, findsNothing); // Off-screen rows are not built eagerly.
       await tester.scrollUntilVisible(title, 175, scrollable: scroll);
+      await tester.pumpAndSettle();
+      expect(title.hitTestable(), findsOneWidget);
       await tester.tapAt(tester.getCenter(title));
       await tester.pump();
       final closingY = tester.getTopLeft(sheetTitle).dy;

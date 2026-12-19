@@ -352,6 +352,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
                   isFavorite: widget.gift.isFavorite,
                   size: 68,
                   tilt: reduceMotion ? null : _tiltNotifier,
+                  press: reduceMotion ? null : _pressController,
                 ),
               ),
             ),
@@ -372,7 +373,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
                           ),
                           decoration: BoxDecoration(
                             color: rarity.color.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(Radii.xs),
+                            borderRadius: BorderRadius.circular(Radii.pill),
                             border: Border.all(
                               color: rarity.color.withValues(alpha: 0.45),
                               width: 0.8,
@@ -486,6 +487,7 @@ class ArtifactEmblem extends StatelessWidget {
   final double size;
   final Color? activeColorOverride;
   final ValueNotifier<Offset>? tilt;
+  final Animation<double>? press;
 
   const ArtifactEmblem({
     super.key,
@@ -496,6 +498,7 @@ class ArtifactEmblem extends StatelessWidget {
     required this.size,
     this.activeColorOverride,
     this.tilt,
+    this.press,
   });
 
   // Keep the frame on the card. Only the raised central relief rotates
@@ -503,16 +506,25 @@ class ArtifactEmblem extends StatelessWidget {
   Widget _raisedMark(Widget mark) {
     final motion = tilt;
     if (motion == null) return mark;
-    return ValueListenableBuilder<Offset>(
-      valueListenable: motion,
+    return AnimatedBuilder(
+      animation: Listenable.merge([motion, press]),
       child: mark,
-      builder: (_, angle, child) {
+      builder: (_, child) {
+        final angle = motion.value;
+        final dip =
+            .19 * (press?.value ?? 0) * math.exp(-4 * angle.distanceSquared);
         final pose = Matrix4.identity();
-        if (angle != Offset.zero) {
+        if (angle != Offset.zero || dip != 0) {
           pose
-            ..setEntry(3, 2, .002)
-            ..rotateY(angle.dx * .20)
-            ..rotateX(-angle.dy * .20);
+            ..setEntry(3, 2, .28 / size)
+            ..translateByDouble(
+              angle.dx * size * .04,
+              angle.dy * size * .04,
+              0,
+              1,
+            )
+            ..rotateY(angle.dx * .50)
+            ..rotateX(-angle.dy * .48 - dip);
         }
         return Transform(
           key: const ValueKey('gift_raised_mark'),
@@ -580,8 +592,8 @@ class ArtifactEmblem extends StatelessWidget {
                     center: const Alignment(-0.34, -0.40),
                     radius: 0.98,
                     colors: [
-                      Colors.white.withValues(alpha: 0.26),
-                      activeColor.withValues(alpha: 0.30),
+                      Color.lerp(const Color(0xff424664), activeColor, .38)!,
+                      Color.lerp(const Color(0xff17172d), activeColor, .15)!,
                       const Color(0xFF0B0D17),
                     ],
                     stops: const [0.0, 0.46, 1.0],
@@ -609,7 +621,11 @@ class ArtifactEmblem extends StatelessWidget {
                   ),
                 ),
               ),
-              // Острый геометрический векторный артефакт
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: const _MatteMedallion()),
+                ),
+              ),
               _raisedMark(
                 SizedBox(
                   width: size * 0.60,
@@ -621,11 +637,6 @@ class ArtifactEmblem extends StatelessWidget {
                       isFavorite: isFavorite,
                     ),
                   ),
-                ),
-              ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(painter: const _MatteMedallion()),
                 ),
               ),
               // Искра на верхней кромке — читается даже на 25–30 px.
@@ -674,12 +685,12 @@ class _MatteMedallion extends CustomPainter {
     canvas.drawRawPoints(
       ui.PointMode.lines,
       _grain[0],
-      paint..color = const Color(0x35030A19),
+      paint..color = const Color(0x27030A19),
     );
     canvas.drawRawPoints(
       ui.PointMode.lines,
       _grain[1],
-      paint..color = const Color(0x2BFFFBF4),
+      paint..color = const Color(0x1CFFFBF4),
     );
     canvas.restore();
   }
@@ -800,7 +811,7 @@ class ArtifactFramePainter extends CustomPainter {
     final r = math.min(size.width, size.height) / 2;
     final line = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = math.max(1.0, r * 0.075)
+      ..strokeWidth = math.max(1.0, r * 0.05)
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..color = color.withValues(alpha: 0.88);
@@ -975,560 +986,280 @@ class SharpArtifactPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final cx = w / 2;
-    final cy = h / 2;
-    final r = math.min(w, h) / 2;
+    // All six reliefs share a 100-unit dial and a top-left light source.
+    canvas.save();
+    canvas.scale(size.width / 100, size.height / 100);
+    canvas.translate(50, 50);
+    const ivory = Color(0xfffff8dd);
+    const ink = Color(0xff191535);
+    const gold = [ivory, Color(0xffffce4d), Color(0xffde660c)];
+    const rose = [Color(0xfffff2fb), Color(0xffff91c8), Color(0xffbc1268)];
+    const iris = [Color(0xffddfaff), Color(0xff9486ff), Color(0xff381ead)];
+    void line(Path path, Color tint, double width) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = tint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = width
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round,
+      );
+    }
 
-    final fill = Paint()..style = PaintingStyle.fill;
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.miter;
+    void enamel(Path path, List<Color> palette, {Color edge = ivory}) {
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: palette,
+          ).createShader(path.getBounds()),
+      );
+      line(path, edge, 1.8);
+    }
+
+    Path disk(double x, double y, double radius) =>
+        Path()..addOval(Rect.fromCircle(center: Offset(x, y), radius: radius));
+    void dot(double x, double y, double radius, Color tint) =>
+        canvas.drawCircle(Offset(x, y), radius, Paint()..color = tint);
+    void mirror(void Function() draw) {
+      draw();
+      canvas.save();
+      canvas.scale(-1, 1);
+      draw();
+      canvas.restore();
+    }
 
     switch (giftId) {
-      case 'chrono_crystal':
-        _drawChronoCrystal(canvas, cx, cy, r, fill, stroke);
-        break;
       case 'cyber_sakura':
-        _drawCyberSakura(canvas, cx, cy, r, fill, stroke);
-        break;
+        final petal = Path()
+          ..moveTo(0, 5)
+          ..cubicTo(-32, -12, -20, -48, -6, -45)
+          ..lineTo(0, -38)
+          ..lineTo(6, -45)
+          ..cubicTo(20, -48, 32, -12, 0, 5)
+          ..close();
+        for (var i = 0; i < 5; i++) {
+          enamel(petal, rose);
+          line(
+            Path()
+              ..moveTo(0, 0)
+              ..quadraticBezierTo(-7, -12, -5, -22),
+            const Color(0xffb01961),
+            2,
+          );
+          dot(-5, -22, 3, ivory);
+          canvas.rotate(2 * math.pi / 5);
+        }
+        dot(0, 0, 12, const Color(0xffa41250));
+        enamel(disk(0, 0, 8), gold);
       case 'neon_lotus':
-        _drawNeonLotus(canvas, cx, cy, r, fill, stroke);
-        break;
+        final leaf = Path()
+          ..moveTo(0, 26)
+          ..quadraticBezierTo(-35, -3, 0, -43)
+          ..quadraticBezierTo(35, -3, 0, 26)
+          ..close();
+        mirror(() {
+          enamel(
+            Path()
+              ..moveTo(0, 25)
+              ..quadraticBezierTo(-38, 30, -46, -6)
+              ..quadraticBezierTo(-13, -12, 0, 25)
+              ..close(),
+            iris,
+          );
+          enamel(
+            Path()
+              ..moveTo(0, 24)
+              ..quadraticBezierTo(-33, 13, -32, -30)
+              ..quadraticBezierTo(-2, -24, 0, 24)
+              ..close(),
+            rose,
+          );
+        });
+        enamel(leaf, iris);
+        enamel(
+          Path()
+            ..moveTo(0, 22)
+            ..quadraticBezierTo(-20, 6, 0, -16)
+            ..quadraticBezierTo(20, 6, 0, 22)
+            ..close(),
+          rose,
+        );
+        line(
+          Path()
+            ..moveTo(-28, 31)
+            ..quadraticBezierTo(0, 42, 28, 31),
+          const Color(0xff80faff),
+          4,
+        );
       case 'golden_bell':
-        _drawGoldenBell(canvas, cx, cy, r, fill, stroke);
-        break;
+        mirror(() {
+          line(
+            Path()
+              ..moveTo(17, 29)
+              ..lineTo(26, 39),
+            gold[1],
+            7,
+          );
+          enamel(
+            Path()
+              ..moveTo(10, -36)
+              ..cubicTo(25, -56, 52, -29, 40, -15)
+              ..close(),
+            gold,
+          );
+        });
+        enamel(disk(0, 3, 35), gold);
+        dot(0, 3, 28, ink);
+        dot(0, 3, 24, ivory);
+        line(
+          Path()
+            ..moveTo(0, -13)
+            ..lineTo(0, 3)
+            ..lineTo(12, 10),
+          ink,
+          5,
+        );
+        dot(0, 3, 4, const Color(0xfff04d32));
       case 'ada_neural_shard':
-        _drawAdaNeuralShard(canvas, cx, cy, r, fill, stroke);
-        break;
+        for (var i = 0; i < 4; i++) {
+          for (final x in [-16.0, 0.0, 16.0]) {
+            line(
+              Path()
+                ..moveTo(x, -27)
+                ..lineTo(x, -41),
+              gold[1],
+              6,
+            );
+          }
+          canvas.rotate(math.pi / 2);
+        }
+        Path core(double side, double radius) => Path()
+          ..addRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(center: Offset.zero, width: side, height: side),
+              Radius.circular(radius),
+            ),
+          );
+        enamel(core(64, 18), gold);
+        canvas.drawPath(core(50, 14), Paint()..color = ink);
+        enamel(
+          Path()
+            ..moveTo(0, -21)
+            ..quadraticBezierTo(3, -4, 21, 0)
+            ..quadraticBezierTo(3, 4, 0, 21)
+            ..quadraticBezierTo(-3, 4, -21, 0)
+            ..quadraticBezierTo(-3, -4, 0, -21)
+            ..close(),
+          gold,
+        );
+        dot(14, -14, 3, ivory);
       case 'samurai_visor':
-        _drawSamuraiVisor(canvas, cx, cy, r, fill, stroke);
-        break;
+        enamel(
+          Path()
+            ..moveTo(-37, 8)
+            ..cubicTo(-33, -48, 33, -48, 37, 8)
+            ..lineTo(44, 23)
+            ..lineTo(0, 13)
+            ..lineTo(-44, 23)
+            ..close(),
+          iris,
+        );
+        enamel(
+          Path()
+            ..moveTo(-31, -3)
+            ..lineTo(0, 4)
+            ..lineTo(31, -3)
+            ..lineTo(21, 28)
+            ..lineTo(0, 43)
+            ..lineTo(-21, 28)
+            ..close(),
+          const [ink, Color(0xff393273), ink],
+        );
+        mirror(() {
+          line(
+            Path()
+              ..moveTo(10, 15)
+              ..lineTo(20, 11),
+            const Color(0xff76faff),
+            5,
+          );
+          line(
+            Path()
+              ..moveTo(6, 30)
+              ..lineTo(14, 24),
+            iris[1],
+            3,
+          );
+        });
+        enamel(
+          Path()
+            ..moveTo(-42, -33)
+            ..quadraticBezierTo(0, 4, 42, -33)
+            ..quadraticBezierTo(0, 32, -42, -33)
+            ..close(),
+          gold,
+        );
+        enamel(disk(0, -9, 7), gold);
       default:
-        _drawDefaultSharpCrystal(canvas, cx, cy, r, fill, stroke);
-        break;
+        final gem = Path()
+          ..moveTo(0, -47)
+          ..lineTo(36, -10)
+          ..lineTo(0, 46)
+          ..lineTo(-36, -10)
+          ..close();
+        enamel(gem, [
+          ivory,
+          Color.lerp(color, const Color(0xffff2044), .75)!,
+          const Color(0xff770c54),
+        ]);
+        mirror(() {
+          canvas.drawPath(
+            Path()
+              ..moveTo(0, -47)
+              ..lineTo(16, -9)
+              ..lineTo(36, -10)
+              ..close(),
+            Paint()..color = const Color(0x9cfff3de),
+          );
+          line(
+            Path()
+              ..moveTo(0, -47)
+              ..lineTo(16, -9)
+              ..lineTo(0, 46),
+            ivory,
+            2,
+          );
+        });
+        line(
+          Path()
+            ..moveTo(-36, -10)
+            ..lineTo(36, -10),
+          ivory,
+          2,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(-16, -9)
+            ..lineTo(0, 46)
+            ..lineTo(0, -9)
+            ..close(),
+          Paint()..color = const Color(0x86ffddb4),
+        );
+        line(
+          Path()
+            ..moveTo(22, -29)
+            ..lineTo(22, -13)
+            ..moveTo(14, -21)
+            ..lineTo(30, -21),
+          Colors.white,
+          4,
+        );
     }
-  }
-
-  void _drawChronoCrystal(
-    Canvas canvas,
-    double cx,
-    double cy,
-    double r,
-    Paint fill,
-    Paint stroke,
-  ) {
-    // Внешняя кристаллическая аура
-    final glow = Paint()
-      ..color = color.withValues(alpha: 0.35)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
-    canvas.drawCircle(Offset(cx, cy), r * 0.80, glow);
-
-    final top = Offset(cx, cy - r * 0.98);
-    final bot = Offset(cx, cy + r * 0.98);
-    final left = Offset(cx - r * 0.82, cy - r * 0.20);
-    final right = Offset(cx + r * 0.82, cy - r * 0.20);
-    final tLeft = Offset(cx - r * 0.44, cy - r * 0.55);
-    final tRight = Offset(cx + r * 0.44, cy - r * 0.55);
-    final mLeft = Offset(cx - r * 0.36, cy + r * 0.24);
-    final mRight = Offset(cx + r * 0.36, cy + r * 0.24);
-
-    // Верхние фасеты (чистый неон + прозрачные кристаллы)
-    final tablePath = Path()
-      ..moveTo(tLeft.dx, tLeft.dy)
-      ..lineTo(tRight.dx, tRight.dy)
-      ..lineTo(top.dx, top.dy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.92);
-    canvas.drawPath(tablePath, fill);
-
-    final fLt = Path()
-      ..moveTo(top.dx, top.dy)
-      ..lineTo(tLeft.dx, tLeft.dy)
-      ..lineTo(left.dx, left.dy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.38);
-    canvas.drawPath(fLt, fill);
-
-    final fRt = Path()
-      ..moveTo(top.dx, top.dy)
-      ..lineTo(tRight.dx, tRight.dy)
-      ..lineTo(right.dx, right.dy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.80);
-    canvas.drawPath(fRt, fill);
-
-    // Центральное плато с белым спекулярным отблеском
-    final fCenter = Path()
-      ..moveTo(tLeft.dx, tLeft.dy)
-      ..lineTo(tRight.dx, tRight.dy)
-      ..lineTo(mRight.dx, mRight.dy)
-      ..lineTo(mLeft.dx, mLeft.dy)
-      ..close();
-    fill.color = Colors.white.withValues(alpha: 0.65);
-    canvas.drawPath(fCenter, fill);
-
-    // Боковые фасеты
-    final fCl = Path()
-      ..moveTo(tLeft.dx, tLeft.dy)
-      ..lineTo(left.dx, left.dy)
-      ..lineTo(mLeft.dx, mLeft.dy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.28);
-    canvas.drawPath(fCl, fill);
-
-    final fCr = Path()
-      ..moveTo(tRight.dx, tRight.dy)
-      ..lineTo(right.dx, right.dy)
-      ..lineTo(mRight.dx, mRight.dy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.70);
-    canvas.drawPath(fCr, fill);
-
-    // Нижние кинжальные грани
-    final fBc = Path()
-      ..moveTo(mLeft.dx, mLeft.dy)
-      ..lineTo(mRight.dx, mRight.dy)
-      ..lineTo(bot.dx, bot.dy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.95);
-    canvas.drawPath(fBc, fill);
-
-    final fBl = Path()
-      ..moveTo(left.dx, left.dy)
-      ..lineTo(mLeft.dx, mLeft.dy)
-      ..lineTo(bot.dx, bot.dy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.22);
-    canvas.drawPath(fBl, fill);
-
-    final fBr = Path()
-      ..moveTo(right.dx, right.dy)
-      ..lineTo(mRight.dx, mRight.dy)
-      ..lineTo(bot.dx, bot.dy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.75);
-    canvas.drawPath(fBr, fill);
-
-    // Брутальная центральная темпоральная трещина (кровавый лазерный разлом)
-    final rift = Path()
-      ..moveTo(cx, cy - r * 0.75)
-      ..lineTo(cx + r * 0.12, cy - r * 0.28)
-      ..lineTo(cx - r * 0.10, cy + r * 0.15)
-      ..lineTo(cx + r * 0.08, cy + r * 0.55)
-      ..lineTo(cx, cy + r * 0.90);
-    stroke.color = Colors.white;
-    stroke.strokeWidth = 1.8;
-    canvas.drawPath(rift, stroke);
-
-    // Острый контур и кристаллическая сетка
-    stroke.color = Colors.white.withValues(alpha: 0.95);
-    stroke.strokeWidth = 1.5;
-    final outline = Path()
-      ..moveTo(top.dx, top.dy)
-      ..lineTo(right.dx, right.dy)
-      ..lineTo(bot.dx, bot.dy)
-      ..lineTo(left.dx, left.dy)
-      ..close();
-    canvas.drawPath(outline, stroke);
-
-    stroke.color = color.withValues(alpha: 0.85);
-    stroke.strokeWidth = 1.2;
-    canvas.drawLine(tLeft, tRight, stroke);
-    canvas.drawLine(mLeft, mRight, stroke);
-    canvas.drawLine(tLeft, mLeft, stroke);
-    canvas.drawLine(tRight, mRight, stroke);
-    canvas.drawLine(tLeft, left, stroke);
-    canvas.drawLine(tRight, right, stroke);
-    canvas.drawLine(mLeft, bot, stroke);
-    canvas.drawLine(mRight, bot, stroke);
-  }
-
-  void _drawCyberSakura(
-    Canvas canvas,
-    double cx,
-    double cy,
-    double r,
-    Paint fill,
-    Paint stroke,
-  ) {
-    const n = 5;
-    // Брутальные лезвия-сюрикены в форме сакуры
-    for (int i = 0; i < n; i++) {
-      final angle = -math.pi / 2 + i * (2 * math.pi / n);
-      final tip = Offset(
-        cx + math.cos(angle) * r * 0.95,
-        cy + math.sin(angle) * r * 0.95,
-      );
-      final wLeft = Offset(
-        cx + math.cos(angle - 0.35) * r * 0.52,
-        cy + math.sin(angle - 0.35) * r * 0.52,
-      );
-      final wRight = Offset(
-        cx + math.cos(angle + 0.35) * r * 0.52,
-        cy + math.sin(angle + 0.35) * r * 0.52,
-      );
-      final base = Offset(
-        cx + math.cos(angle) * r * 0.18,
-        cy + math.sin(angle) * r * 0.18,
-      );
-
-      final petal = Path()
-        ..moveTo(base.dx, base.dy)
-        ..lineTo(wLeft.dx, wLeft.dy)
-        ..lineTo(tip.dx, tip.dy)
-        ..lineTo(wRight.dx, wRight.dy)
-        ..close();
-      fill.color = color.withValues(alpha: 0.70 + 0.22 * math.sin(i * 1.5));
-      canvas.drawPath(petal, fill);
-
-      // Неоновый лазерный желоб по центру каждого лезвия
-      final groove = Path()
-        ..moveTo(base.dx, base.dy)
-        ..lineTo(tip.dx, tip.dy);
-      stroke.color = Colors.white.withValues(alpha: 0.95);
-      stroke.strokeWidth = 1.4;
-      canvas.drawPath(groove, stroke);
-
-      stroke.color = Colors.white.withValues(alpha: 0.80);
-      stroke.strokeWidth = 1.1;
-      canvas.drawPath(petal, stroke);
-    }
-    // Центральный квантовый сердечник
-    final core = Path();
-    for (int i = 0; i < n; i++) {
-      final angle = -math.pi / 2 + i * (2 * math.pi / n);
-      final p = Offset(
-        cx + math.cos(angle) * r * 0.26,
-        cy + math.sin(angle) * r * 0.26,
-      );
-      if (i == 0) {
-        core.moveTo(p.dx, p.dy);
-      } else {
-        core.lineTo(p.dx, p.dy);
-      }
-    }
-    core.close();
-    fill.color = Colors.white;
-    canvas.drawPath(core, fill);
-    stroke.color = color;
-    stroke.strokeWidth = 1.2;
-    canvas.drawPath(core, stroke);
-  }
-
-  void _drawNeonLotus(
-    Canvas canvas,
-    double cx,
-    double cy,
-    double r,
-    Paint fill,
-    Paint stroke,
-  ) {
-    // Центральный боевой клинок-пика
-    final spire = Path()
-      ..moveTo(cx, cy - r * 0.98)
-      ..lineTo(cx + r * 0.26, cy - r * 0.22)
-      ..lineTo(cx + r * 0.15, cy + r * 0.42)
-      ..lineTo(cx - r * 0.15, cy + r * 0.42)
-      ..lineTo(cx - r * 0.26, cy - r * 0.22)
-      ..close();
-    fill.color = color.withValues(alpha: 0.92);
-    canvas.drawPath(spire, fill);
-    stroke.color = Colors.white;
-    stroke.strokeWidth = 1.4;
-    canvas.drawPath(spire, stroke);
-
-    // Левый и правый серповидные боевые закрылки
-    final pL = Path()
-      ..moveTo(cx - r * 0.86, cy - r * 0.38)
-      ..lineTo(cx - r * 0.28, cy - r * 0.12)
-      ..lineTo(cx - r * 0.16, cy + r * 0.48)
-      ..lineTo(cx - r * 0.60, cy + r * 0.22)
-      ..close();
-    fill.color = color.withValues(alpha: 0.65);
-    canvas.drawPath(pL, fill);
-    stroke.color = Colors.white.withValues(alpha: 0.85);
-    canvas.drawPath(pL, stroke);
-
-    final pR = Path()
-      ..moveTo(cx + r * 0.86, cy - r * 0.38)
-      ..lineTo(cx + r * 0.28, cy - r * 0.12)
-      ..lineTo(cx + r * 0.16, cy + r * 0.48)
-      ..lineTo(cx + r * 0.60, cy + r * 0.22)
-      ..close();
-    fill.color = color.withValues(alpha: 0.65);
-    canvas.drawPath(pR, fill);
-    canvas.drawPath(pR, stroke);
-
-    // Неоновая режущая основа
-    final base = Path()
-      ..moveTo(cx - r * 0.65, cy + r * 0.54)
-      ..lineTo(cx + r * 0.65, cy + r * 0.54)
-      ..lineTo(cx + r * 0.42, cy + r * 0.88)
-      ..lineTo(cx - r * 0.42, cy + r * 0.88)
-      ..close();
-    fill.color = Colors.white.withValues(alpha: 0.35);
-    canvas.drawPath(base, fill);
-    canvas.drawPath(base, stroke);
-
-    // Центральный лазерный фокус
-    stroke.color = Colors.white;
-    stroke.strokeWidth = 1.8;
-    canvas.drawLine(
-      Offset(cx, cy - r * 0.75),
-      Offset(cx, cy + r * 0.35),
-      stroke,
-    );
-  }
-
-  void _drawGoldenBell(
-    Canvas canvas,
-    double cx,
-    double cy,
-    double r,
-    Paint fill,
-    Paint stroke,
-  ) {
-    // Массивный колокол-титан с рогатой они-короной
-    final bell = Path()
-      ..moveTo(cx - r * 0.32, cy - r * 0.68)
-      ..lineTo(cx + r * 0.32, cy - r * 0.68)
-      ..lineTo(cx + r * 0.74, cy + r * 0.30)
-      ..lineTo(cx + r * 0.84, cy + r * 0.52)
-      ..lineTo(cx - r * 0.84, cy + r * 0.52)
-      ..lineTo(cx - r * 0.74, cy + r * 0.30)
-      ..close();
-    fill.color = color.withValues(alpha: 0.82);
-    canvas.drawPath(bell, fill);
-    stroke.color = Colors.white;
-    stroke.strokeWidth = 1.5;
-    canvas.drawPath(bell, stroke);
-
-    // Рогатая корона демона-стража
-    final crown = Path()
-      ..moveTo(cx - r * 0.35, cy - r * 0.68)
-      ..lineTo(cx - r * 0.20, cy - r * 0.98)
-      ..lineTo(cx, cy - r * 0.76)
-      ..lineTo(cx + r * 0.20, cy - r * 0.98)
-      ..lineTo(cx + r * 0.35, cy - r * 0.68)
-      ..close();
-    fill.color = Colors.white;
-    canvas.drawPath(crown, fill);
-    stroke.color = color;
-    stroke.strokeWidth = 1.2;
-    canvas.drawPath(crown, stroke);
-
-    // Рунический язык колокола
-    final clapper = Path()
-      ..moveTo(cx - r * 0.20, cy + r * 0.54)
-      ..lineTo(cx + r * 0.20, cy + r * 0.54)
-      ..lineTo(cx, cy + r * 0.92)
-      ..close();
-    fill.color = Colors.white;
-    canvas.drawPath(clapper, fill);
-
-    // Акустические звуковые лезвия по бокам
-    stroke.color = color.withValues(alpha: 0.95);
-    stroke.strokeWidth = 2.0;
-    final arcL = Path()
-      ..moveTo(cx - r * 0.92, cy - r * 0.18)
-      ..lineTo(cx - r * 1.04, cy + r * 0.15)
-      ..lineTo(cx - r * 0.92, cy + r * 0.48);
-    final arcR = Path()
-      ..moveTo(cx + r * 0.92, cy - r * 0.18)
-      ..lineTo(cx + r * 1.04, cy + r * 0.15)
-      ..lineTo(cx + r * 0.92, cy + r * 0.48);
-    canvas.drawPath(arcL, stroke);
-    canvas.drawPath(arcR, stroke);
-  }
-
-  void _drawAdaNeuralShard(
-    Canvas canvas,
-    double cx,
-    double cy,
-    double r,
-    Paint fill,
-    Paint stroke,
-  ) {
-    // Внешняя гексагональная микросхема процессора
-    final hex = Path();
-    const n = 6;
-    final pts = <Offset>[];
-    for (int i = 0; i < n; i++) {
-      final angle = i * math.pi / 3;
-      final p = Offset(
-        cx + math.cos(angle) * r * 0.90,
-        cy + math.sin(angle) * r * 0.90,
-      );
-      pts.add(p);
-      if (i == 0) {
-        hex.moveTo(p.dx, p.dy);
-      } else {
-        hex.lineTo(p.dx, p.dy);
-      }
-    }
-    hex.close();
-    fill.color = color.withValues(alpha: 0.45);
-    canvas.drawPath(hex, fill);
-
-    stroke.color = Colors.white;
-    stroke.strokeWidth = 1.6;
-    canvas.drawPath(hex, stroke);
-
-    // Дорожки нейро-платы
-    stroke.color = Colors.white.withValues(alpha: 0.65);
-    stroke.strokeWidth = 1.1;
-    for (final p in pts) {
-      canvas.drawLine(Offset(cx, cy), p, stroke);
-    }
-
-    // Режущий кристаллический ромб процессора
-    final core = Path()
-      ..moveTo(cx, cy - r * 0.42)
-      ..lineTo(cx + r * 0.42, cy)
-      ..lineTo(cx, cy + r * 0.42)
-      ..lineTo(cx - r * 0.42, cy)
-      ..close();
-    fill.color = isFavorite ? BrandColors.red : color;
-    canvas.drawPath(core, fill);
-    stroke.color = Colors.white;
-    stroke.strokeWidth = 1.8;
-    canvas.drawPath(core, stroke);
-
-    // Центральный квантовый глаз
-    canvas.drawCircle(Offset(cx, cy), r * 0.14, Paint()..color = Colors.white);
-  }
-
-  void _drawSamuraiVisor(
-    Canvas canvas,
-    double cx,
-    double cy,
-    double r,
-    Paint fill,
-    Paint stroke,
-  ) {
-    // Скрещенные кибер-катаны за шлемом
-    stroke.color = color.withValues(alpha: 0.85);
-    stroke.strokeWidth = 2.4;
-    canvas.drawLine(
-      Offset(cx - r * 0.90, cy - r * 0.90),
-      Offset(cx + r * 0.90, cy + r * 0.90),
-      stroke,
-    );
-    canvas.drawLine(
-      Offset(cx + r * 0.90, cy - r * 0.90),
-      Offset(cx - r * 0.90, cy + r * 0.90),
-      stroke,
-    );
-
-    // Белые острые лезвия катан по центру
-    stroke.color = Colors.white;
-    stroke.strokeWidth = 1.2;
-    canvas.drawLine(
-      Offset(cx - r * 0.86, cy - r * 0.86),
-      Offset(cx + r * 0.86, cy + r * 0.86),
-      stroke,
-    );
-    canvas.drawLine(
-      Offset(cx + r * 0.86, cy - r * 0.86),
-      Offset(cx - r * 0.86, cy + r * 0.86),
-      stroke,
-    );
-
-    // Рога Кабуто (демонический полумесяц Они в неоновой оправе)
-    final horns = Path()
-      ..moveTo(cx, cy - r * 0.32)
-      ..lineTo(cx - r * 0.86, cy - r * 1.02)
-      ..lineTo(cx - r * 0.60, cy - r * 1.02)
-      ..lineTo(cx, cy - r * 0.52)
-      ..lineTo(cx + r * 0.60, cy - r * 1.02)
-      ..lineTo(cx + r * 0.86, cy - r * 1.02)
-      ..close();
-    fill.color = const Color(0xFF0C0E1A);
-    canvas.drawPath(horns, fill);
-    stroke.color = color;
-    stroke.strokeWidth = 1.6;
-    canvas.drawPath(horns, stroke);
-
-    // Броня Мэмпо (обсидиановая маска демона-самурая с белым лазерным контуром)
-    final mask = Path()
-      ..moveTo(cx - r * 0.72, cy - r * 0.28)
-      ..lineTo(cx + r * 0.72, cy - r * 0.28)
-      ..lineTo(cx + r * 0.62, cy + r * 0.40)
-      ..lineTo(cx, cy + r * 1.00)
-      ..lineTo(cx - r * 0.62, cy + r * 0.40)
-      ..close();
-    fill.color = const Color(0xFF101322);
-    canvas.drawPath(mask, fill);
-    stroke.color = Colors.white.withValues(alpha: 0.95);
-    stroke.strokeWidth = 1.6;
-    canvas.drawPath(mask, stroke);
-
-    // Неоновые боевые полосы на броне щек
-    stroke.color = color;
-    stroke.strokeWidth = 2.0;
-    canvas.drawLine(
-      Offset(cx - r * 0.50, cy + r * 0.10),
-      Offset(cx - r * 0.25, cy + r * 0.48),
-      stroke,
-    );
-    canvas.drawLine(
-      Offset(cx + r * 0.50, cy + r * 0.10),
-      Offset(cx + r * 0.25, cy + r * 0.48),
-      stroke,
-    );
-
-    // Лазерный оптический разрез глаз / визор
-    fill.color = color;
-    final eyeL = Path()
-      ..moveTo(cx - r * 0.56, cy - r * 0.04)
-      ..lineTo(cx - r * 0.12, cy + r * 0.08)
-      ..lineTo(cx - r * 0.12, cy + r * 0.18)
-      ..lineTo(cx - r * 0.56, cy + r * 0.08)
-      ..close();
-    final eyeR = Path()
-      ..moveTo(cx + r * 0.56, cy - r * 0.04)
-      ..lineTo(cx + r * 0.12, cy + r * 0.08)
-      ..lineTo(cx + r * 0.12, cy + r * 0.18)
-      ..lineTo(cx + r * 0.56, cy + r * 0.08)
-      ..close();
-    canvas.drawPath(eyeL, fill);
-    canvas.drawPath(eyeR, fill);
-
-    final eyeCenter = Paint()..color = Colors.white;
-    canvas.drawCircle(
-      Offset(cx - r * 0.34, cy + r * 0.06),
-      r * 0.04,
-      eyeCenter,
-    );
-    canvas.drawCircle(
-      Offset(cx + r * 0.34, cy + r * 0.06),
-      r * 0.04,
-      eyeCenter,
-    );
-  }
-
-  void _drawDefaultSharpCrystal(
-    Canvas canvas,
-    double cx,
-    double cy,
-    double r,
-    Paint fill,
-    Paint stroke,
-  ) {
-    final p = Path()
-      ..moveTo(cx, cy - r * 0.95)
-      ..lineTo(cx + r * 0.85, cy)
-      ..lineTo(cx, cy + r * 0.95)
-      ..lineTo(cx - r * 0.85, cy)
-      ..close();
-    fill.color = color.withValues(alpha: 0.75);
-    canvas.drawPath(p, fill);
-    stroke.color = Colors.white;
-    stroke.strokeWidth = 1.6;
-    canvas.drawPath(p, stroke);
+    canvas.restore();
   }
 
   @override
