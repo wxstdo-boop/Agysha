@@ -61,6 +61,33 @@ void main() {
     home: LocaleProvider(locale: const Locale('ru'), child: child),
   );
 
+  testWidgets('все 12 клавиш питания наклоняются, сжимаются и возвращаются', (
+    tester,
+  ) async {
+    final ctrl = TextEditingController();
+    addTearDown(ctrl.dispose);
+    await tester.pumpWidget(wrap(Scaffold(body: NumberPad(controller: ctrl))));
+    for (var slot = 0; slot < 12; slot++) {
+      final key = find.byKey(Key('numberpad_$slot'));
+      final face = find.ancestor(
+        of: key,
+        matching: find.byKey(const ValueKey('press_scale_transform')),
+      );
+      Matrix4 pose() => tester.widget<Transform>(face).transform;
+      final finger = await tester.startGesture(
+        tester.getCenter(key) + const Offset(24, 7),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 205));
+      expect(pose().entry(0, 0), lessThan(.95));
+      expect(pose().entry(0, 2).abs(), greaterThan(.01));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(pose().isIdentity(), isTrue);
+    }
+    expect(ctrl.text, isEmpty);
+  });
+
   testWidgets('клавиатура: ведущий ноль и потолок разрядов', (tester) async {
     final ctrl = TextEditingController();
     var limits = 0;

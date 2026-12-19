@@ -66,7 +66,8 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                       PressScale(
                         pressedScale: 0.96,
                         enableTilt: true,
-                        maxTiltAngle: 0.08,
+                        maxTiltAngle: .15,
+                        softTilt: true,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(14),
                           onTap: () {
@@ -206,7 +207,8 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                       PressScale(
                         pressedScale: 0.96,
                         enableTilt: true,
-                        maxTiltAngle: 0.08,
+                        maxTiltAngle: .15,
+                        softTilt: true,
                         child: InkWell(
                           borderRadius: BorderRadius.circular(14),
                           onTap: () {

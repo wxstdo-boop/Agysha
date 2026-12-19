@@ -17,6 +17,36 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/widgets/volumetric_switch.dart';
 
+class _MemoryAlarmService extends ChangeNotifier implements AlarmService {
+  _MemoryAlarmService(this._alarms);
+
+  final List<Alarm> _alarms;
+
+  @override
+  List<Alarm> get alarms => List.unmodifiable(_alarms);
+
+  @override
+  bool get isLoaded => true;
+
+  @override
+  Future<void> load() async {}
+
+  @override
+  Future<void> add(Alarm alarm) async {
+    _alarms.add(alarm);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> remove(String id) async {
+    _alarms.removeWhere((alarm) => alarm.id == id);
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late Directory tmpDir;
 
@@ -232,17 +262,24 @@ void main() {
   testWidgets('empty alarm card fades in and out while timers stay visible', (
     tester,
   ) async {
-    await tester.runAsync(() => SettingsService.saveExperimental(true));
-    addTearDown(() => SettingsService.experimentalEnabled.value = false);
+    final service = _MemoryAlarmService([
+      Alarm(id: 'a1', time: const TimeOfDay(hour: 7, minute: 0)),
+      Alarm(id: 'a2', time: const TimeOfDay(hour: 8, minute: 0)),
+    ]);
+    final experimental = SettingsService.experimentalEnabled;
+    final previous = experimental.value;
+    addTearDown(() => experimental.value = previous);
     await tester.pumpWidget(
       LocaleProvider(
         locale: const Locale('ru'),
-        child: const MaterialApp(home: AlarmsScreen()),
+        child: MaterialApp(home: AlarmsScreen(alarmService: service)),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 600));
+    experimental.value = true;
+    await tester.pump();
 
     final list = find.byType(ReorderableListView);
     final listElement = tester.element(list);
@@ -252,11 +289,8 @@ void main() {
         .first;
     expect(emptyCard, findsNothing);
 
-    final service = AlarmService();
-    await tester.runAsync(() async {
-      await service.remove('a1');
-      await service.remove('a2');
-    });
+    await service.remove('a1');
+    await service.remove('a2');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.element(list), same(listElement));
@@ -267,11 +301,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
     expect(tester.widget<SizeTransition>(resize).sizeFactor.value, 1);
 
-    await tester.runAsync(() async {
-      await service.add(
-        Alarm(id: 'back', time: const TimeOfDay(hour: 9, minute: 0)),
-      );
-    });
+    await service.add(
+      Alarm(id: 'back', time: const TimeOfDay(hour: 9, minute: 0)),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.element(list), same(listElement));
@@ -282,7 +314,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
     expect(emptyCard, findsNothing);
     expect(tester.takeException(), isNull);
-  });
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
+  }, timeout: const Timeout(Duration(seconds: 45)));
 
   test('пока будильник тащат, его отдача и свайп выключены', () {
     final src = File('lib/screens/alarms_screen.dart').readAsStringSync();

@@ -124,7 +124,7 @@ extension _SettingsPermissions on _SettingsScreenState {
             const SizedBox(width: 8),
             // Объёмная кнопка «Выдать» — градиент, ripple, плавное нажатие.
             // Material + InkWell дают настоящую «волну» при тапе (белая
-            // вспышка расходится от пальца), AnimatedScale — мягкое
+            // вспышка расходится от пальца), PressScale — мягкое
             // «продавливание» кнопки, тень-свечение — глубину.
             TweenAnimationBuilder<double>(
               tween: Tween(end: 1.0),
@@ -134,8 +134,9 @@ extension _SettingsPermissions on _SettingsScreenState {
                 opacity: t,
                 child: Transform.scale(scale: t, child: child),
               ),
-              child: AnimatedScale(
-                scale: _grantPressed ? 0.98 : 1.0,
+              child: PressScale(
+                pressedScale: .95,
+                softTilt: true,
                 duration: const Duration(milliseconds: 160),
                 curve: Curves.easeOutCubic,
                 child: Material(
@@ -186,11 +187,7 @@ extension _SettingsPermissions on _SettingsScreenState {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              Translations.t(
-                                'permGrant',
-                                context,
-                                'Выдать',
-                              ),
+                              Translations.t('permGrant', context, 'Выдать'),
                               style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800,

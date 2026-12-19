@@ -165,6 +165,42 @@ void main() {
       }
     }
 
+    testWidgets(
+      'текст и фон настройки плавности наклоняются одной поверхностью',
+      (tester) async {
+        await pushSettings(tester);
+        await settleEntrance(tester);
+        final speed = find.byIcon(Icons.speed_rounded).first;
+        final card = find
+            .ancestor(of: speed, matching: find.byType(Card))
+            .first;
+        final tile = find
+            .ancestor(of: speed, matching: find.byType(ListTile))
+            .first;
+        final label = find
+            .descendant(of: tile, matching: find.byType(Text))
+            .first;
+        final faces = find.ancestor(
+          of: label,
+          matching: find.byKey(const ValueKey('press_scale_transform')),
+        );
+        expect(faces, findsOneWidget);
+        final original = tester.getSize(label);
+        final point = tester.getCenter(card) + const Offset(45, 5);
+        final finger = await tester.startGesture(point);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        final pose = tester.widget<Transform>(faces).transform;
+        expect(pose.entry(0, 0), lessThan(.98));
+        expect(pose.entry(0, 2).abs(), greaterThan(.01));
+        expect(tester.getSize(label), original);
+        await finger.cancel();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.widget<Transform>(faces).transform.isIdentity(), isTrue);
+      },
+    );
+
     testWidgets('первый экран настроек по-прежнему входит каскадом', (
       tester,
     ) async {
