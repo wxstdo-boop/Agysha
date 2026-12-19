@@ -4,6 +4,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:agysha/utils/design_tokens.dart';
 import 'package:agysha/widgets/icon_picker_sheet.dart';
 
+// Match Agysha's app-wide physics. A default Android MaterialApp would
+// already inherit clamping and would hide the picker regression.
+class _BouncingHostBehavior extends MaterialScrollBehavior {
+  const _BouncingHostBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics();
+}
+
 /// Сетка выбора значка листается без «тормозов»: у плиток больше нет своих
 /// неявных анимаций нажатия.
 ///
@@ -94,11 +104,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a fast flick coasts without skipping the icon grid', (
+  testWidgets('paused touch resumes without inheriting a bouncing dead zone', (
     tester,
   ) async {
     await tester.pumpWidget(
       const MaterialApp(
+        scrollBehavior: _BouncingHostBehavior(),
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 420,
+            child: IconPickerSheet(selectedCodePoint: 0),
+          ),
+        ),
+      ),
+    );
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byType(GridView),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    final drag = position.drag(
+      DragStartDetails(sourceTimeStamp: Duration.zero),
+      () {},
+    );
+    void sample(double dy, int milliseconds) {
+      drag.update(
+        DragUpdateDetails(
+          globalPosition: Offset.zero,
+          delta: Offset(0, dy),
+          primaryDelta: dy,
+          sourceTimeStamp: Duration(milliseconds: milliseconds),
+        ),
+      );
+    }
+
+    sample(-52, 16);
+    final beforePause = position.pixels;
+    expect(beforePause, closeTo(52, .01));
+    // A native vertical drag sees a zero primary-axis delta while a finger
+    // pauses/moves sideways, then a short update as the user resumes.
+    sample(0, 100);
+    expect(position.pixels, closeTo(beforePause, .01));
+    sample(-2, 116);
+    expect(position.pixels, closeTo(beforePause + 2, .01));
+    sample(-2, 132);
+    expect(position.pixels, closeTo(beforePause + 4, .01));
+    drag.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('successive fast flicks coast without skipping the icon grid', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        scrollBehavior: _BouncingHostBehavior(),
         home: Scaffold(
           body: SizedBox(
             width: 400,
@@ -115,26 +180,35 @@ void main() {
           find.descendant(of: grid, matching: find.byType(Scrollable)),
         )
         .position;
-    await tester.fling(grid, const Offset(0, -120), 4500);
-    final released = position.pixels;
-    expect(released, greaterThan(40), reason: 'drag still follows the finger');
+    var released = 0.0;
+    for (var swipe = 0; swipe < 3; swipe++) {
+      final beforeFlick = position.pixels;
+      // Do not settle between swipes: the next real gesture catches the
+      // previous coast while it is still active.
+      await tester.fling(grid, const Offset(0, -120), 4500);
+      released = position.pixels;
+      expect(
+        released - beforeFlick,
+        greaterThan(40),
+        reason: 'swipe $swipe still follows the finger',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(position.pixels, greaterThan(released));
+      expect(position.pixels - released, lessThan(45));
 
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 32));
-    expect(position.pixels, greaterThan(released));
-    expect(position.pixels - released, lessThan(45));
-
-    // Sample equal frame steps: motion continues, never speeds back up, and
-    // doesn't stop in a single frame when a fling is slightly stronger.
-    var lastPixels = position.pixels;
-    var lastStep = (lastPixels - released) / 2;
-    for (var frame = 0; frame < 9; frame++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      final step = position.pixels - lastPixels;
-      expect(step, greaterThan(0));
-      expect(step, lessThanOrEqualTo(lastStep + .1));
-      lastPixels = position.pixels;
-      lastStep = step;
+      // Sample equal frame steps: motion continues, never speeds back up,
+      // and doesn't stop in a single frame after a repeated flick.
+      var lastPixels = position.pixels;
+      var lastStep = (lastPixels - released) / 2;
+      for (var frame = 0; frame < 9; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final step = position.pixels - lastPixels;
+        expect(step, greaterThan(0));
+        expect(step, lessThanOrEqualTo(lastStep + .1));
+        lastPixels = position.pixels;
+        lastStep = step;
+      }
     }
 
     await tester.pumpAndSettle();

@@ -25,16 +25,6 @@ void main() {
     await initPrefs();
   });
 
-  test('о версии сообщаем один раз, о следующей — снова', () async {
-    expect(UpdateNotice.shouldAnnounce(info.versionName), isTrue);
-    await globalPrefs.setString(UpdateNotice.shownVersionKey, info.versionName);
-    expect(UpdateNotice.shouldAnnounce(info.versionName), isFalse);
-    // Новый выпуск — новое уведомление.
-    expect(UpdateNotice.shouldAnnounce('1.6.355'), isTrue);
-    // Пустая версия (сломанный ответ API) не считается поводом.
-    expect(UpdateNotice.shouldAnnounce(''), isFalse);
-  });
-
   test('баннер в шторке — один раз на версию, отдельно от плашки', () async {
     expect(UpdateNotice.shouldNotifyShade(info.versionName), isTrue);
     await globalPrefs.setString(
@@ -44,15 +34,10 @@ void main() {
     expect(UpdateNotice.shouldNotifyShade(info.versionName), isFalse);
     expect(UpdateNotice.shouldNotifyShade('1.6.355'), isTrue);
     expect(UpdateNotice.shouldNotifyShade(''), isFalse);
-    // Ключи разные: плашка и баннер не блокируют друг друга.
-    expect(
-      UpdateNotice.shownVersionKey,
-      isNot(UpdateNotice.notifiedVersionKey),
-    );
-    expect(UpdateNotice.shouldAnnounce(info.versionName), isTrue);
+
   });
 
-  testWidgets('плашка показывает версию и кнопку, второй раз не всплывает', (
+  testWidgets('ручная плашка плавно показывает версию и кнопку', (
     tester,
   ) async {
     final anchor = GlobalKey();
@@ -67,11 +52,11 @@ void main() {
       ),
     );
 
-    final shown = await UpdateNotice.instance.announce(
+    UpdateNotice.instance.showOffer(
+      anchor.currentContext!,
       info,
-      context: anchor.currentContext,
+      onAction: () {},
     );
-    expect(shown, isTrue);
     final versionText = find.textContaining('Доступна свежая версия');
     double opacity() => tester
         .widgetList<FadeTransition>(
@@ -105,12 +90,6 @@ void main() {
     expect(released.entry(0, 0), closeTo(1, .001));
     expect(released.entry(0, 2), closeTo(0, .001));
 
-    final again = await UpdateNotice.instance.announce(
-      info,
-      context: anchor.currentContext,
-    );
-    expect(again, isFalse, reason: 'вторая плашка о той же версии не нужна');
-
     dismissBeautifulSnackBar();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 175));
@@ -137,13 +116,7 @@ void main() {
       ),
     );
 
-    expect(
-      await UpdateNotice.instance.announce(
-        null,
-        context: anchor.currentContext,
-      ),
-      isFalse,
-    );
+    await UpdateNotice.instance.notifyShadeFromCache();
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -163,7 +136,7 @@ void main() {
     );
   }
 
-  testWidgets('кэш выпуска переживает перезапуск и доходит в новом процессе', (
+  testWidgets('кэш доступен после запуска и возврата без плашки поверх экрана', (
     tester,
   ) async {
     // Проверка идёт не чаще раза в час, а показ баннера мог не удаться:
@@ -187,18 +160,14 @@ void main() {
 
     final anchor = GlobalKey();
     await pumpAnchor(tester, anchor);
-    expect(
-      await UpdateNotice.instance.announce(
-        null,
-        context: anchor.currentContext,
-      ),
-      isTrue,
-      reason: 'второй запуск обязан повторить показ',
-    );
+    // The app calls this cached system-shade path on launch and resume.
+    await UpdateNotice.instance.notifyShadeFromCache();
+    await UpdateNotice.instance.notifyShadeFromCache();
+    expect(UpdateNotice.instance.knownUpdate()?.versionName, '9.9.9');
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.textContaining('9.9.9'), findsOneWidget);
+    expect(find.textContaining('9.9.9'), findsNothing);
 
     dismissBeautifulSnackBar();
     await tester.pump(const Duration(milliseconds: 600));
@@ -217,14 +186,8 @@ void main() {
     );
     final anchor = GlobalKey();
     await pumpAnchor(tester, anchor);
-    expect(
-      await UpdateNotice.instance.announce(
-        null,
-        context: anchor.currentContext,
-      ),
-      isFalse,
-      reason: 'о своей же версии не сообщаем',
-    );
+    await UpdateNotice.instance.notifyShadeFromCache();
+    expect(UpdateNotice.instance.knownUpdate(), isNull);
     expect(find.textContaining('Доступна свежая версия'), findsNothing);
   });
 

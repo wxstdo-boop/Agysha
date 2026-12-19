@@ -38,7 +38,14 @@ class AlarmsScreen extends StatefulWidget {
 
   /// Индекс этого раздела в PageView — ключ в sectionOffsetByPage.
   final int pillIndex;
-  const AlarmsScreen({super.key, this.scrollOffset, this.pillIndex = 0});
+  final AlarmService? alarmService;
+
+  const AlarmsScreen({
+    super.key,
+    this.scrollOffset,
+    this.pillIndex = 0,
+    this.alarmService,
+  });
 
   @override
   State<AlarmsScreen> createState() => _AlarmsScreenState();
@@ -48,7 +55,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  final _service = AlarmService();
+  late final _service = widget.alarmService ?? AlarmService();
   final _timerSvc = TimerService();
   // FAB-ряд прячется при прокрутке вниз и плавно возвращается у верха.
   final ValueNotifier<bool> _fabVisible = ValueNotifier<bool>(true);
@@ -681,7 +688,34 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                   : const SizedBox(width: double.infinity);
             },
           ),
-          if (alarms.isEmpty) _buildAlarmEmptyCard(context, theme),
+          // While timers remain, the surrounding list does not switch
+          // branches. Animate the empty card in this persistent header.
+          IgnorePointer(
+            ignoring: alarms.isNotEmpty,
+            child: ExcludeSemantics(
+              excluding: alarms.isNotEmpty,
+              child: AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 320),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => SizeTransition(
+                  sizeFactor: animation,
+                  alignment: Alignment.topCenter,
+                  child: FadeTransition(opacity: animation, child: child),
+                ),
+                child: alarms.isEmpty
+                    ? KeyedSubtree(
+                        key: const ValueKey('alarm_inline_empty_card'),
+                        child: _buildAlarmEmptyCard(context, theme),
+                      )
+                    : const SizedBox.shrink(
+                        key: ValueKey('alarm_inline_has_items'),
+                      ),
+              ),
+            ),
+          ),
         ],
       ),
       // Медленнее штатного автоскролла (по умолчанию 50 → ~1000 px/с):

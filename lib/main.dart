@@ -343,7 +343,7 @@ void stopAutoSave() {
 /// [announce] выключают на заблокированном экране: плашка живёт в оверлее
 /// выше маршрутов и легла бы поверх запроса PIN. Такую версию озвучиваем
 /// уже после разблокировки (см. `unlock`).
-Future<void> _checkUpdates({bool announce = true}) async {
+Future<void> _checkUpdates() async {
   if (_shadeBusy) return;
   // Фоновая проверка (WorkManager) пишет кэш выпуска и отметку «баннер уже
   // был» в СВОЁМ изоляте. Главный изолят держит SharedPreferences в памяти,
@@ -363,7 +363,6 @@ Future<void> _checkUpdates({bool announce = true}) async {
   // `notifyShadeFromCache()` повторит его без похода в сеть.
   if (_shadeBusy) return;
   await UpdateNotice.instance.notifyShadeFromCache();
-  if (announce) await UpdateNotice.instance.announce(pendingUpdate.value);
 }
 
 /// Догоняет загрузку обновления, пережившую перезапуск приложения.
@@ -546,19 +545,10 @@ Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
       actionId == 'update' || (payload?.startsWith('update:') ?? false);
   if (!isUpdateAction && payload == null) return;
   if (isUpdateAction) {
-    // Кнопка «Обновить» в шторке СРАЗУ качает APK, не уводя человека в
-    // экран «Что нового»; тап по самому баннеру только показывает плашку.
-    if (actionId == 'update') {
-      await _runUpdateFromShade();
-      return;
-    }
-    if (_shadeBusy) return;
-    var info = UpdateNotice.instance.knownUpdate();
-    if (info == null) {
-      await UpdateService.instance.silentDailyCheck(force: true);
-      info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
-    }
-    await UpdateNotice.instance.announce(info, force: true);
+    // The notification body can bring the app forward, but only the
+    // Settings button offers its in-app snackbar. Keep the explicit system
+    // notification action working independently.
+    if (actionId == 'update') await _runUpdateFromShade();
     return;
   }
   if (payload == null) return;
@@ -2242,7 +2232,7 @@ class AgyshaAppState extends State<AgyshaApp>
     if (kSelfUpdateEnabled) {
       unawaited(
         _consumePendingUpdateAction().then((_) {
-          if (mounted && !_shadeBusy) return _checkUpdates(announce: !_locked);
+          if (mounted && !_shadeBusy) return _checkUpdates();
         }),
       );
     }

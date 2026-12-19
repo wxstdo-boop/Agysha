@@ -426,14 +426,13 @@ class ProfileService extends ChangeNotifier {
   /// Свободное название: если такое уже занято в подборке, добавляем номер
   /// («… 2», «… 3»). Иначе два трека читались бы одним и тем же именем.
   String uniqueTitle(String title) {
-    final base = title.trim().isEmpty ? 'Трек' : title.trim();
+    final stem = title.trim().isEmpty ? 'Трек' : title;
     final taken = _tracks.map((t) => t.title).toSet();
-    if (!taken.contains(base)) return base;
-    var n = 2;
-    while (taken.contains('$base $n')) {
-      n++;
+    var candidate = fitProfileMusicTitle(stem);
+    for (var n = 2; taken.contains(candidate); n++) {
+      candidate = fitProfileMusicTitle(stem, suffix: ' $n');
     }
-    return '$base $n';
+    return candidate;
   }
 
   /// Добавить трек в подборку. Возвращает `false`, если места нет ИЛИ такой
@@ -481,12 +480,18 @@ class ProfileService extends ChangeNotifier {
   }
 
   /// Переименовать трек (своя подпись вместо имени файла).
-  Future<void> renameTrack(String id, String title) async {
+  Future<bool> renameTrack(String id, String title) async {
     final idx = _tracks.indexWhere((t) => t.id == id);
-    if (idx < 0) return;
-    _tracks[idx] = _tracks[idx].copyWith(title: title.trim());
+    if (idx < 0) return false;
+    final name = title.trim();
+    if (name == _tracks[idx].title) return true;
+    if (name.isEmpty || name.characters.length > profileMusicTitleMaxLength) {
+      return false;
+    }
+    _tracks[idx] = _tracks[idx].copyWith(title: name);
     notifyListeners();
     await _save();
+    return true;
   }
 
   /// Очистить всю подборку (кнопка «удалить всё»).
