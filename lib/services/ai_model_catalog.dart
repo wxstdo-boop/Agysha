@@ -131,11 +131,52 @@ class AiModelCatalog {
   }
 
   static const _blockRunPreferred = <String>[
-    'nvidia/nemotron-3.5-bolt',
     'poolside/laguna-xs-2.1',
-    'nvidia/nemotron-3-ultra-550b',
     'nvidia/nemotron-3-super-120b',
     'nvidia/nemotron-3.5-lightning',
+  ];
+
+  /// OpenRouter: бесплатные модели помечены суффиксом `:free`. Набор меняется
+  /// почти каждую неделю, поэтому берём его из каталога, а не из кода.
+  static Future<List<String>?> openRouter() async {
+    final body = await _getText('https://openrouter.ai/api/v1/models');
+    return body == null ? null : parseOpenRouter(body);
+  }
+
+  static List<String>? parseOpenRouter(String body) {
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(body);
+    } on FormatException {
+      return null;
+    }
+    final data = decoded is Map ? decoded['data'] : null;
+    if (data is! List) return null;
+    final free = <(String, int)>[];
+    for (final raw in data) {
+      if (raw is! Map) continue;
+      final id = raw['id'];
+      if (id is! String || !id.endsWith(':free')) continue;
+      final ctx = raw['context_length'];
+      free.add((id, ctx is int ? ctx : 0));
+    }
+    if (free.isEmpty) return null;
+    final ordered = <String>[
+      for (final id in _openRouterPreferred)
+        if (free.any((m) => m.$1 == id)) id,
+    ];
+    final rest = free.where((m) => !ordered.contains(m.$1)).toList()
+      ..sort((a, b) => b.$2.compareTo(a.$2));
+    ordered.addAll(rest.map((m) => m.$1));
+    return ordered.take(8).toList();
+  }
+
+  static const _openRouterPreferred = <String>[
+    'nvidia/nemotron-3-ultra-550b-a55b:free',
+    'google/gemma-4-31b-it:free',
+    'z-ai/glm-5.3:free',
+    'prime-intellect/intellect-4:free',
+    'google/gemma-4-26b-a4b-it:free',
   ];
 
   /// Pollinations: анонимному IP доступны только модели уровня `anonymous`.
@@ -156,8 +197,19 @@ class AiModelCatalog {
       if (name is! String || name.isEmpty) continue;
       if (tier is String && tier.toLowerCase() != 'anonymous') continue;
       anonymous.add(name);
+      // Алиасы того же тарифа: основной алиас у провайдера иногда сломан
+      // (`openai-fast` → 400), а соседний (`openai`) отвечает.
+      final aliases = raw['aliases'];
+      if (aliases is List) {
+        for (final alias in aliases) {
+          if (alias is String && alias.isNotEmpty) anonymous.add(alias);
+        }
+      }
     }
-    return anonymous.isEmpty ? null : anonymous.take(4).toList();
+    if (anonymous.isEmpty) return null;
+    // Рабочий алиас `openai` пробуем первым: остальные — запасные.
+    if (anonymous.remove('openai')) anonymous.insert(0, 'openai');
+    return anonymous.take(6).toList();
   }
 
   /// AI Horde: живая модель — та, у которой есть воркеры и короткая очередь.

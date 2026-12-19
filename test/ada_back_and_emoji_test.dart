@@ -306,8 +306,8 @@ void _widgetBackTests() {
   });
 
   test('заголовок Ады показывает её версию', () {
-    expect(Translations.tFor('ru', 'adaCryTitle'), 'Ада Край (Cry 0.313)');
-    expect(Translations.tFor('en', 'adaCryTitle'), 'Ada Cry 0.313');
+    expect(Translations.tFor('ru', 'adaCryTitle'), 'Ада Край (Cry 0.4)');
+    expect(Translations.tFor('en', 'adaCryTitle'), 'Ada Cry 0.4');
   });
 
   group('клавиатура Ады: каждая клавиша ловит палец', () {

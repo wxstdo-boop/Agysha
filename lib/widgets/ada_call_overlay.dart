@@ -574,7 +574,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     final cs = theme.colorScheme;
     final label = DecoratedBox(
       decoration: BoxDecoration(
-        color: cs.surface.withValues(alpha: 0.38),
+        color: cs.surface.withValues(alpha: 0.56),
         border: Border.all(color: cs.onSurface.withValues(alpha: 0.08)),
         borderRadius: BorderRadius.circular(20),
       ),
@@ -661,8 +661,8 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                   cs.surfaceContainerHigh,
                   cs.primary,
                   0.14,
-                )!.withValues(alpha: 0.72),
-                cs.surface.withValues(alpha: 0.42),
+                )!.withValues(alpha: 0.86),
+                cs.surface.withValues(alpha: 0.68),
               ],
             ),
             shadows: [
@@ -1091,7 +1091,7 @@ class _ElapsedBadgeState extends State<_ElapsedBadge> {
     return DecoratedBox(
       key: const ValueKey('ada_call_elapsed'),
       decoration: BoxDecoration(
-        color: cs.surface.withValues(alpha: 0.42),
+        color: cs.surface.withValues(alpha: 0.60),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.onSurface.withValues(alpha: 0.09)),
       ),
@@ -1173,13 +1173,13 @@ class _GlassControl extends StatelessWidget {
             ),
             border: Border.all(
               color: (prominent ? Colors.white : tint).withValues(
-                alpha: prominent ? 0.37 : 0.28,
+                alpha: prominent ? 0.30 : 0.20,
               ),
             ),
             boxShadow: [
               BoxShadow(
-                color: tint.withValues(alpha: prominent ? 0.32 : 0.14),
-                blurRadius: prominent ? 18 : 12,
+                color: tint.withValues(alpha: prominent ? 0.22 : 0.10),
+                blurRadius: prominent ? 14 : 10,
                 offset: const Offset(0, 5),
               ),
             ],
@@ -1219,7 +1219,7 @@ class _GlassControl extends StatelessWidget {
                             radius: 0.9,
                             colors: [
                               Colors.white.withValues(
-                                alpha: prominent ? 0.32 : 0.19,
+                                alpha: prominent ? 0.20 : 0.10,
                               ),
                               Colors.white.withValues(alpha: 0),
                             ],

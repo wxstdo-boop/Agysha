@@ -9,13 +9,16 @@ internal enum class AdaVoiceProsody(
     val pitchRange: Float,
     val pauseAfterMs: Int,
 ) {
-    NEUTRAL(1.0f, 0.0f, 1.0f, 195),
-    QUESTION(0.99f, 0.010f, 1.10f, 175),
-    BRIGHT(1.015f, 0.010f, 1.12f, 165),
-    GENTLE(0.98f, 0.0f, 1.04f, 225),
-    PLAYFUL(1.01f, 0.010f, 1.12f, 170),
-    REFLECTIVE(0.98f, 0.0f, 1.05f, 215),
-    RELIEVED(0.99f, 0.0f, 1.05f, 215);
+    // Голос намеренно выше и мягче исходного пресета: +0.10 лог-F0 ≈ +1.7
+    // полутона (медиана ~243 Гц вместо ~207), чуть шире интонация и темп
+    // медленнее — меньше «робота» и отчётливее женственная окраска.
+    NEUTRAL(0.97f, 0.100f, 1.12f, 205),
+    QUESTION(0.965f, 0.112f, 1.22f, 185),
+    BRIGHT(0.985f, 0.112f, 1.24f, 170),
+    GENTLE(0.95f, 0.095f, 1.15f, 235),
+    PLAYFUL(0.98f, 0.112f, 1.24f, 175),
+    REFLECTIVE(0.95f, 0.095f, 1.16f, 225),
+    RELIEVED(0.96f, 0.095f, 1.16f, 225);
 
     companion object {
         private val soft = Regex(

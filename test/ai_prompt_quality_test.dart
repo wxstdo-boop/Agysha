@@ -369,7 +369,7 @@ void main() {
       'lib/services/ai_guide_service_providers.dart',
     ).readAsStringSync();
     expect(src, contains('https://blockrun.ai/api/v1/chat/completions'));
-    expect(src, contains("'nvidia/nemotron-3.5-bolt'"));
+    expect(src, contains("'nvidia/nemotron-3-super-120b'"));
     // Шлюз отвечает моделью, которая реально обслужила запрос.
     expect(
       src,
