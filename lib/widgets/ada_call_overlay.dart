@@ -280,20 +280,24 @@ class _AdaCallTransitionState extends State<AdaCallTransition>
 
   @override
   Widget build(BuildContext context) {
-    if (!_active && _progress.isDismissed) return const SizedBox.shrink();
-    return IgnorePointer(
-      ignoring: !_active,
-      child: ExcludeSemantics(
-        excluding: !_active,
-        child: FadeTransition(
-          opacity: _opacity,
-          child: SlideTransition(
-            position: _offset,
-            child: TickerMode(
-              // Keep the last frame for fade-out, without ticking the
-              // portrait/composer affordances behind a departing layer.
-              enabled: _active,
-              child: RepaintBoundary(child: widget.child),
+    // The call layer stays mounted while hidden so its first appearance never
+    // pays for building and laying out the whole overlay on the tap frame.
+    return Offstage(
+      offstage: !_active && _progress.isDismissed,
+      child: IgnorePointer(
+        ignoring: !_active,
+        child: ExcludeSemantics(
+          excluding: !_active,
+          child: FadeTransition(
+            opacity: _opacity,
+            child: SlideTransition(
+              position: _offset,
+              child: TickerMode(
+                // Keep the last frame for fade-out, without ticking the
+                // portrait/composer affordances behind a departing layer.
+                enabled: _active,
+                child: RepaintBoundary(child: widget.child),
+              ),
             ),
           ),
         ),
@@ -333,6 +337,8 @@ class AdaCallOverlay extends StatefulWidget {
 class _AdaCallOverlayState extends State<AdaCallOverlay> {
   AdaCallUiState? _lastActiveFrame;
   DateTime? _endedAt;
+  bool _prewarm = false;
+  Timer? _prewarmTimer;
   final _callCanvasKey = GlobalKey();
   final _starAvatarKey = GlobalKey();
   final _avatarViewportKey = GlobalKey();
@@ -340,6 +346,11 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   final _starHangupKey = GlobalKey();
   final _starAnchors = ValueNotifier<AdaCallStarAnchors?>(null);
   bool _anchorReadScheduled = false;
+
+  static const _callPrewarmFrame = AdaCallUiState(
+    active: false,
+    status: AdaCallStatus.connecting,
+  );
 
   void _scheduleAnchorRead() {
     if (_anchorReadScheduled) return;
@@ -375,6 +386,13 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     super.initState();
     widget.state.addListener(_onState);
     MotionPrefs.enabled.addListener(_onState);
+    // Build the hidden overlay once the chat has settled, so entering a call
+    // reuses a warm element tree instead of hitching on its first frame.
+    _prewarmTimer = Timer(const Duration(milliseconds: 450), () {
+      if (mounted && _lastActiveFrame == null && !_prewarm) {
+        setState(() => _prewarm = true);
+      }
+    });
   }
 
   @override
@@ -388,6 +406,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
 
   @override
   void dispose() {
+    _prewarmTimer?.cancel();
     widget.state.removeListener(_onState);
     MotionPrefs.enabled.removeListener(_onState);
     _starAnchors.dispose();
@@ -429,9 +448,10 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     } else {
       _endedAt ??= DateTime.now();
     }
-    final s = _lastActiveFrame;
     // Состояние микрофона уже сброшено, но переход ещё гасит
     // предыдущий экран. Рисуем последний кадр вместо пустого контейнера.
+    final s =
+        _lastActiveFrame ?? (_prewarm ? _callPrewarmFrame : null);
     if (s == null) return const SizedBox.shrink();
     _scheduleAnchorRead();
 

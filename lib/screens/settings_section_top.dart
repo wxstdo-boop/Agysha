@@ -2,6 +2,101 @@ part of 'settings_screen.dart';
 
 /// Верх настроек: переключатель проверок реальности, предупреждение о разрешениях.
 extension _SettingsSectionTop on _SettingsScreenState {
+  Widget _compactOptimizeTile(BuildContext context, ThemeData theme) {
+    final on = _optimize;
+    final cs = theme.colorScheme;
+    final fg = on ? cs.onPrimaryContainer : cs.glassText;
+    final tile = AnimatedContainer(
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: on ? cs.primaryContainer : cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: on
+              ? cs.primary.withValues(alpha: 0.95)
+              : cs.outline.withValues(alpha: 0.55),
+          width: 1.4,
+        ),
+        boxShadow: [
+          if (on)
+            BoxShadow(
+              color: cs.primary.withValues(alpha: 0.18),
+              blurRadius: 12,
+              spreadRadius: -6,
+              offset: const Offset(0, 4),
+            ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () async {
+          final v = !_optimize;
+          await _setOptimize(v);
+        },
+        onLongPress: () => _openPerformance(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 320),
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: on
+                        ? cs.primary.withValues(alpha: 0.15)
+                        : cs.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: (on ? cs.primary : cs.outlineVariant).withValues(
+                        alpha: on ? 0.55 : 0.45,
+                      ),
+                      width: 1.1,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.speed_rounded,
+                    size: 18,
+                    color: on ? cs.primary : cs.onSurfaceVariant,
+                  ),
+                ),
+                const Spacer(),
+                VolumetricSwitch(
+                  value: on,
+                  onChanged: _setOptimize,
+                  activeColor: cs.primary,
+                  semanticLabel: Translations.t('reduceMotion', context),
+                ),
+              ],
+            ),
+            const SizedBox(height: 9),
+            AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 320),
+              curve: Curves.easeOutCubic,
+              style: theme.textTheme.bodyMedium!.copyWith(
+                fontWeight: FontWeight.w700,
+                height: 1.15,
+                color: fg,
+              ),
+              child: Text(
+                Translations.t('reduceMotion', context),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    // Одна поверхность наклона/сжатия на всю плитку (внутренний PressScale
+    // не нужен — иначе наклон и сжатие удваивались и текст «плавал»).
+    return _settingsCardMotion(tile);
+  }
+
   void _openPerformance(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -17,46 +112,28 @@ extension _SettingsSectionTop on _SettingsScreenState {
     AgyshaAppState appState,
     ThemeData theme,
   ) => <Widget>[
-    // === Beautiful whole-section toggle for Reality Checks, top of Settings.
-    // Adds or removes the 'РП' tab in Home, schedule, and notifications.
-    const _RealityCheckToggleCard(),
-    const SizedBox(height: 8),
-    Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ListTile(
-        contentPadding: const EdgeInsets.only(
-          left: 4,
-          right: 16,
-          top: 4,
-          bottom: 4,
-        ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        leading: IconButton(
-          tooltip: 'Плавность',
-          onPressed: () => _openPerformance(context),
-          icon: Icon(Icons.speed_rounded, color: theme.colorScheme.primary),
-        ),
-        title: Text(Translations.t('reduceMotion', context)),
-        subtitle: Text(
-          Translations.t('reduceMotionDesc', context),
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        onTap: () async {
-          final v = !_optimize;
-          await _setOptimize(v);
-        },
-        onLongPress: () => _openPerformance(context),
-        trailing: VolumetricSwitch(
-          value: _optimize,
-          onChanged: _setOptimize,
-          activeColor: theme.colorScheme.primary,
-          semanticLabel: Translations.t('reduceMotion', context),
+    // Верхние две плашки — одной строкой: два компактных прямоугольника,
+    // только названия (без описаний). Высота выравнивается по большей.
+    _searchable(
+      const [
+        'проверки реальности', 'рп', 'reality check', 'rc',
+        'плавность', 'оптимизация', 'анимации', 'движение',
+        'reduce motion', 'performance', 'motion',
+      ],
+      IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Expanded(child: _RealityCheckToggleCard(compact: true)),
+            const SizedBox(width: 10),
+            Expanded(child: _compactOptimizeTile(context, theme)),
+          ],
         ),
       ),
     ),
     const SizedBox(height: 8),
+    _searchable(
+      const ['тема', 'оформление', 'обои', 'стиль', 'it-шник', 'резидент', 'cyber', 'theme', 'appearance', 'palette'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -98,8 +175,11 @@ extension _SettingsSectionTop on _SettingsScreenState {
         ),
       ),
     ),
+      ),
 
     const SizedBox(height: 8),
+    _searchable(
+      const ['шрифт', 'обычный', 'caveat', 'font', 'текст'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -190,6 +270,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
         ),
       ),
     ),
+      ),
 
     // Проверяем статус уведомлений — если false и предупреждение не скрыто, показываем карточку.
     // На web статус уведомлений не определить (всегда true), поэтому карточку
@@ -213,6 +294,8 @@ extension _SettingsSectionTop on _SettingsScreenState {
               : _buildPermissionWarning(context),
         ),
       ),
+    _searchable(
+      const ['язык', 'перевод', 'локализация', 'language', 'locale'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -284,5 +367,6 @@ extension _SettingsSectionTop on _SettingsScreenState {
         ),
       ),
     ),
+      ),
   ];
 }

@@ -99,6 +99,11 @@ void main() {
       expect(glass, findsWidgets, reason: label);
     }
     final overlay = find.byType(AdaCallOverlay);
+    // The layer is mounted and laid out offstage while the chat is idle, so
+    // entering a call reuses it instead of building the overlay on the tap frame.
+    final prewarmed = find.byType(AdaCallOverlay, skipOffstage: false);
+    expect(prewarmed, findsOneWidget);
+    final prewarmedElement = tester.element(prewarmed);
     final hangUp = find.byIcon(Icons.call_end_rounded);
     final transition = find.descendant(
       of: find.byType(AdaCallTransition),
@@ -111,6 +116,7 @@ void main() {
     await tester.pump();
     expect(opacity(), 0);
     final overlayElement = tester.element(overlay);
+    expect(overlayElement, same(prewarmedElement));
     await tester.pump(const Duration(milliseconds: 75));
     final enteringOpacity = opacity();
     expect(enteringOpacity, inExclusiveRange(0, .5));

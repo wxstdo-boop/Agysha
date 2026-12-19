@@ -10,6 +10,8 @@ import 'package:agysha/screens/settings_screen.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/stagger_in.dart';
+import 'package:agysha/widgets/press_scale.dart';
+import 'package:agysha/widgets/settings_search_icon.dart';
 
 /// Прокрутка настроек: каскадный вход играет только для плиток, видимых при
 /// открытии экрана. Плитки, которые ленивый ListView строит во время
@@ -171,14 +173,13 @@ void main() {
         await pushSettings(tester);
         await settleEntrance(tester);
         final speed = find.byIcon(Icons.speed_rounded).first;
+        // Верхние две плитки объединены в одну строку прямоугольников без
+        // Card/ListTile, поэтому проверяем поверхность наклона по PressScale.
         final card = find
-            .ancestor(of: speed, matching: find.byType(Card))
-            .first;
-        final tile = find
-            .ancestor(of: speed, matching: find.byType(ListTile))
+            .ancestor(of: speed, matching: find.byType(PressScale))
             .first;
         final label = find
-            .descendant(of: tile, matching: find.byType(Text))
+            .descendant(of: card, matching: find.byType(Text))
             .first;
         final faces = find.ancestor(
           of: label,
@@ -240,6 +241,38 @@ void main() {
         await scroll(tester, 700);
         expectEveryTileOpaque(tester, 'возврат наверх, шаг ${i + 1}');
       }
+    });
+
+    testWidgets('поиск раскрывается, фильтрует карточки и закрывается', (
+      tester,
+    ) async {
+      await pushSettings(tester);
+      await settleEntrance(tester);
+
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byType(SettingsSearchIcon));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byKey(const ValueKey('settingsSearchField')), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'пин');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      final filtered = tester.widget<ListView>(find.byType(ListView).last);
+      expect(filtered.childrenDelegate.estimatedChildCount, 1);
+      expect(find.text('Ничего не найдено'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'щщщнеттакого');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Ничего не найдено'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('settingsSearchClose')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byType(TextField), findsNothing);
+      expect(find.byKey(const ValueKey('settingsTitle')), findsOneWidget);
     });
   });
 }

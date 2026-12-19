@@ -10,6 +10,8 @@ extension _SettingsSectionAda on _SettingsScreenState {
   ) => <Widget>[
     const SizedBox(height: 8),
     // === Искусственный проводник: мини-чат с ИИ у кнопки «+». ===
+    _searchable(
+      const ['ада', 'ии', 'голос', 'озвучка', 'нейросеть', 'провайдер', 'api', 'ключ', 'ai', 'ada', 'voice', 'llm', 'провайдеры'],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -289,6 +291,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
         ),
       ),
     ),
+      ),
   ];
 
   Future<void> _addAdaQuickTile() async {
