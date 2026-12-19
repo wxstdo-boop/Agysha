@@ -64,5 +64,5 @@ android/.kotlin/
 /agysha_shot*.png
 /screen_*.png
 
-# Python-кэш инструментов (tool/measure_strike.py)
+# Python-кэш инструментов
 __pycache__/

@@ -1,12 +1,11 @@
-// Визуальная проверка зачёркивания: рисует AnimatedStrikeText в PNG
+// Визуальная проверка выполненного текста: рисует AnimatedStrikeText в PNG
 // с НАСТОЯЩИМИ шрифтами (в обычном `flutter test` Ahem превращает всё
-// в квадраты, и линии не с чем сравнить).
+// в квадраты, и крестики не с чем сравнить).
 //
 // Запуск:
 //   flutter test tool/render_strike_preview.dart
 // PNG: /tmp/strike_preview.png — открыть и посмотреть глазами.
 //
-// ignore_for_file: invalid_use_of_visible_for_testing_member
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -16,9 +15,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agysha/widgets/animated_strike_text.dart';
+import 'package:agysha/widgets/strike_style.dart';
 
 void main() {
-  testWidgets('рендер зачёркивания', (tester) async {
+  testWidgets('рендер выполненного текста', (tester) async {
     final roboto = _findFont();
     expect(roboto, isNotNull, reason: 'нужен настоящий шрифт для проверки');
 
@@ -59,11 +59,11 @@ void main() {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'ДО (как сейчас на телефоне)',
+                    'Выполненные пункты',
                     style: TextStyle(fontSize: 11, color: Colors.grey),
                   ),
                   const SizedBox(height: 8),
-                  ..._samples(tester, const Color(0xFFFFF8F6)),
+                  const _PreviewSamples(),
                 ],
               ),
             ),
@@ -89,34 +89,43 @@ void main() {
   });
 }
 
-List<Widget> _samples(WidgetTester tester, Color bg) {
-  return [
-    _line('Одна строка привычки', 22.5, const TextStyle(height: 1.3)),
-    _line(
-      'Длинная привычка в две строки: пить воду и делать зарядку по утрам',
-      22.5,
-      const TextStyle(height: 1.3),
-    ),
-    _line('Задача поменьше', 19.5, const TextStyle(height: 1.35)),
-  ];
+class _PreviewSamples extends StatelessWidget {
+  const _PreviewSamples();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _line(theme, 'Одна строка привычки', 22.5, 1.3),
+        _line(
+          theme,
+          'Длинная привычка в две строки: пить воду и делать зарядку по утрам',
+          22.5,
+          1.3,
+        ),
+        _line(theme, 'Задача поменьше', 19.5, 1.35),
+      ],
+    );
+  }
 }
 
-Widget _line(String text, double size, TextStyle extra) {
+Widget _line(ThemeData theme, String text, double size, double height) {
   return Padding(
     padding: const EdgeInsets.only(bottom: 22),
     child: AnimatedStrikeText(
       text: text,
       struck: true,
-      // РОВНО цвета приложения (habits/tasks/reality_checks):
-      // текст 26 %, линия — красная, а не серый outline.
-      struckColor: const Color(0xFF53433F),
-      // РОВНО как в приложении: StrikeStyle.lineColor → алый с alpha 0.62.
-      strikeColor: const Color(0xFFEF5350).withValues(alpha: 0.45),
+      struckColor: StrikeStyle.textColor(theme),
+      strikeColor: StrikeStyle.lineColor(theme),
       style: TextStyle(
         fontSize: size,
-        color: const Color(0xFF231917),
+        height: height,
+        color: theme.colorScheme.onSurface,
         fontFamily: 'Roboto',
-      ).merge(extra),
+      ),
     ),
   );
 }
