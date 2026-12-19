@@ -41,27 +41,30 @@ extension _SettingsSectionTop on _SettingsScreenState {
           children: [
             Row(
               children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 320),
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: on
-                        ? cs.primary.withValues(alpha: 0.15)
-                        : cs.surface,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: (on ? cs.primary : cs.outlineVariant).withValues(
-                        alpha: on ? 0.55 : 0.45,
+                Tooltip(
+                  message: 'Плавность',
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 320),
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: on
+                          ? cs.primary.withValues(alpha: 0.15)
+                          : cs.surface,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: (on ? cs.primary : cs.outlineVariant).withValues(
+                          alpha: on ? 0.55 : 0.45,
+                        ),
+                        width: 1.1,
                       ),
-                      width: 1.1,
                     ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    Icons.speed_rounded,
-                    size: 18,
-                    color: on ? cs.primary : cs.onSurfaceVariant,
+                    alignment: Alignment.center,
+                    child: Icon(
+                      Icons.speed_rounded,
+                      size: 18,
+                      color: on ? cs.primary : cs.onSurfaceVariant,
+                    ),
                   ),
                 ),
                 const Spacer(),

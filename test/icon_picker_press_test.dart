@@ -189,18 +189,37 @@ void main() {
       final key = widget.key;
       return key is ValueKey<String> &&
           key.value.startsWith('icon_picker_row_');
-    });
-    expect(tester.widget<ListView>(list).itemExtent, greaterThan(6));
+    }, skipOffstage: false);
+    final extent = tester.widget<ListView>(list).itemExtent!;
+    expect(extent, greaterThan(6));
     final firstRow = find.byKey(const ValueKey('icon_picker_row_0'));
     final tiles = find.descendant(of: firstRow, matching: find.byType(Icon));
     expect(tiles, findsNWidgets(8));
 
+    final viewport = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)),
+    ).position.viewportDimension;
+    final visibleRows = viewport / extent;
+    final cachedRows = rows.evaluate().length;
+    // The title, grip and padding reduce the effective viewport. Include
+    // retained offscreen rows and bound by the three-row prefetch budget.
+    expect(cachedRows, inInclusiveRange(
+      visibleRows.floor(),
+      visibleRows.ceil() + 4,
+    ));
+
     final boundaries = find.descendant(
       of: list,
-      matching: find.byType(RepaintBoundary),
-    );
-    expect(rows.evaluate().length, inInclusiveRange(8, 24));
-    expect(boundaries.evaluate().length, lessThan(rows.evaluate().length + 4));
+      matching: find.byType(RepaintBoundary, skipOffstage: false),
+      skipOffstage: false,
+    ).evaluate().length;
+    final cachedTiles = find.descendant(
+      of: list,
+      matching: find.byType(Icon, skipOffstage: false),
+      skipOffstage: false,
+    ).evaluate().length;
+    expect(boundaries, lessThan(cachedRows + 4));
+    expect(boundaries * 3, lessThan(cachedTiles));
 
     final rowElement = tester.element(firstRow);
     await tester.drag(list, const Offset(0, -28));
