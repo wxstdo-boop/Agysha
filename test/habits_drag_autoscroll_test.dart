@@ -97,12 +97,23 @@ void main() {
         .position;
     expect(pos.maxScrollExtent, greaterThan(0));
 
-    final start = tester.getCenter(
-      find.byType(ReorderableDelayedDragStartListener).first,
-    );
+    final handle = find.byType(ReorderableDelayedDragStartListener).first;
+    final start = tester.getCenter(handle);
+    final card = find.ancestor(of: handle, matching: find.byType(Card)).first;
+    final face = find
+        .ancestor(
+          of: card,
+          matching: find.byKey(const ValueKey('press_scale_transform')),
+        )
+        .first;
     final g = await tester.startGesture(start);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    // The whole card stays neutral before the proxy is mounted. Only the
+    // handle responds, so replacing the original row cannot snap its pose.
+    expect(tester.widget<Transform>(face).transform.isIdentity(), isTrue);
     // Ждём long-press (drag-ручка стартует по удержанию).
-    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pump(const Duration(milliseconds: 460));
     // Уводим прокси в середину экрана и держим там: тикер автоскролла
     // крутится каждый кадр, но t == 0 (вне обеих кромочных зон).
     await g.moveTo(Offset(start.dx, 500));

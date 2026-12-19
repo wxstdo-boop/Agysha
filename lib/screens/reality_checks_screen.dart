@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/haptics.dart';
@@ -14,9 +15,11 @@ import '../widgets/strike_style.dart';
 import '../widgets/section_pill.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../widgets/press_scale.dart';
-import '../widgets/rolling_number.dart';
 import '../widgets/volumetric_switch.dart';
 import '../widgets/manual_time_dialog.dart';
+import '../widgets/norm_sheet.dart' show NormSliderThumb;
+import '../utils/motion_prefs.dart';
+import '../utils/spring_math.dart';
 import '../utils/markdown_text.dart' show sanitizeTextForWrap;
 import '../utils/page_transitions.dart';
 import '../utils/snackbar.dart';
@@ -32,7 +35,15 @@ class RealityChecksScreen extends StatefulWidget {
 
   /// Индекс этого раздела в PageView — ключ в sectionOffsetByPage.
   final int pillIndex;
-  const RealityChecksScreen({super.key, this.scrollOffset, this.pillIndex = 0});
+
+  /// Optional isolated service for previews and widget tests.
+  final RealityCheckService? service;
+  const RealityChecksScreen({
+    super.key,
+    this.scrollOffset,
+    this.pillIndex = 0,
+    this.service,
+  });
 
   @override
   State<RealityChecksScreen> createState() => _RealityChecksScreenState();
@@ -42,7 +53,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     with WidgetsBindingObserver, AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  final _service = RealityCheckService();
+  late final _service = widget.service ?? RealityCheckService();
   final _habitSvc = HabitService();
   final _taskSvc = TaskService();
   // FAB-ряд прячется при прокрутке вниз и плавно возвращается у верха.
@@ -51,12 +62,6 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
   // сервиса (иначе после сплэша раздел мигает «пусто → список»).
   bool _loaded = false;
   final ScrollController _pillCtrl = ScrollController();
-  // Ключ для AnimatedList точных времён — чтобы анимация
-  // добавления/удаления плашки работала плавно при каждом
-  // изменении модели.
-  final GlobalKey<AnimatedListState> _exactTimesKey =
-      GlobalKey<AnimatedListState>();
-
   @override
   void initState() {
     super.initState();
@@ -218,17 +223,23 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     Haptics.light();
     // Парный мягкий звук отметки.
     Sounds.success();
-    await _service.doCheck(check.id);
-    final shouldCancel = _shouldCancelNotificationsToday();
-    if (shouldCancel) {
+    final previous = check.isDoneToday ? check.doneToday : 0;
+    final saving = _service.doCheck(check.id);
+    // doCheck records the increment in memory before awaiting the disk.
+    // Time the confirmation from the tap, not from disk or score updates.
+    if (mounted && check.isDoneToday && check.doneToday > previous) {
+      showBeautifulSnackBar(
+        context,
+        message: Translations.t('rcDone', context),
+        duration: const Duration(seconds: 1),
+        groupKey: 'reality_check_done',
+        extendOnRepeat: true,
+      );
+    }
+    await saving;
+    if (_shouldCancelNotificationsToday()) {
       notificationService.cancelAllRealityChecks();
     }
-    if (!mounted) return;
-    showBeautifulSnackBar(
-      context,
-      message: Translations.t('rcDone', context),
-      duration: const Duration(seconds: 1),
-    );
   }
 
   bool _shouldCancelNotificationsToday() {
@@ -243,59 +254,28 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
   /// благодаря ValueKey).
   String _fmtTimeOfDay(TimeOfDay t) => formatHmValues(t.hour, t.minute);
 
-  /// Открывает time-picker и добавляет новое точное время. Анимация
-  /// вставки плашки в список делается через [AnimatedList.insertItem]
-  /// ПОСЛЕ того, как модель уже отсортировала новое значение: так
-  /// indexOf возвращает правильную позицию и AnimatedList не
-  /// рассинхронизируется с источником.
   Future<void> _addExactTime() async {
     final picked = await showManualTimePicker(
       context,
       initial: TimeOfDay.now(),
     );
-    if (picked == null || !mounted) return;
-    _service.addExactTime(picked);
-    final newIdx = _service.exactTimes.indexOf(picked);
-    if (newIdx >= 0) {
-      _exactTimesKey.currentState?.insertItem(
-        newIdx,
-        duration: const Duration(milliseconds: 280),
-      );
+    if (picked == null || !mounted || _service.exactTimes.contains(picked)) {
+      return;
     }
+    _service.addExactTime(picked);
     _scheduleReminders();
   }
 
-  /// Удаляет точное время по индексу. Сначала запускает анимацию
-  /// исчезновения плашки в [AnimatedList.removeItem], и только после
-  /// её завершения синхронизирует модель — иначе AnimatedList уйдёт
-  /// в невалидное состояние (itemBuilder запросит элемент, которого
-  /// уже нет).
-  void _removeExactTime(int index) {
-    if (index < 0 || index >= _service.exactTimes.length) return;
-    final removed = _service.exactTimes[index];
-    _exactTimesKey.currentState?.removeItem(
-      index,
-      (context, animation) => SizeTransition(
-        sizeFactor: animation,
-        axis: Axis.horizontal,
-        child: FadeTransition(
-          opacity: animation,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: Chip(
-              label: Text(_fmtTimeOfDay(removed)),
-              deleteIcon: const Icon(Icons.close, size: 16),
-            ),
-          ),
-        ),
-      ),
-      duration: const Duration(milliseconds: 280),
-    );
-    Future.delayed(const Duration(milliseconds: 280), () {
-      if (!mounted) return;
-      _service.removeExactTime(index);
-      _scheduleReminders();
-    });
+  void _removeExactTime(int index, TimeOfDay time) {
+    final times = _service.exactTimes;
+    final currentIndex = index < times.length && times[index] == time
+        ? index
+        : times.indexOf(time);
+    if (currentIndex < 0) return;
+    // The outgoing chip animates from its own snapshot. Another deletion
+    // before the next frame still resolves the tapped time, not a stale slot.
+    _service.removeExactTime(currentIndex);
+    _scheduleReminders();
   }
 
   @override
@@ -397,7 +377,9 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                             ),
                           ),
                         ],
-                        SliverToBoxAdapter(child: SizedBox(height: sectionBottomInset(context))),
+                        SliverToBoxAdapter(
+                          child: SizedBox(height: sectionBottomInset(context)),
+                        ),
                       ],
                     ),
                   ),
@@ -443,7 +425,12 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                 // только вдавливается, но и живо наклоняется в сторону пальца.
                 // Раньше здесь был SmoothHover — уменьшение без 3D, и проверки
                 // заметно выбивались из остального приложения.
-                pressedScale: 0.965,
+                pressedScale: 0.96,
+                duration: const Duration(milliseconds: 280),
+                releaseDuration: const Duration(milliseconds: 460),
+                curve: Curves.easeInOutSine,
+                smoothPressOverlay: true,
+                softTilt: true,
                 enableTilt: true,
                 maxTiltAngle: 0.26,
                 pressedOpacity: 0.94,
@@ -457,7 +444,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                   clipBehavior: Clip.antiAlias,
                   shape: RoundedRectangleBorder(
                     side: BorderSide(
-                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withValues(alpha: .065),
                       width: .8,
                     ),
                     borderRadius: BorderRadius.circular(20),
@@ -564,9 +552,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                 // (раньше висело вчерашнее значение до первой
                                 // отметки нового дня).
                                 _AnimatedCount(
-                                  value:
-                                      check.lastDoneDate ==
-                                          RealityCheck.todayKey()
+                                  key: ValueKey('rc_done_count_${check.id}'),
+                                  value: check.isDoneToday
                                       ? check.doneToday
                                       : 0,
                                   style:
@@ -616,87 +603,96 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
   }
 
   Widget _buildSettingsCard(BuildContext context, ThemeData theme) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Card(
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.repeat,
-                    size: 18,
-                    color: theme.colorScheme.primary,
+    final schedule = _service.todaySchedule;
+    final card = Card(
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.repeat, size: 18, color: theme.colorScheme.primary),
+                const SizedBox(width: 8),
+                // Flexible + многоточие: заголовок карточки в узком окне
+                // (или с увеличенным системным шрифтом) ужимается, а не
+                // выпирает за карточку полосатой плашкой.
+                Flexible(
+                  child: Text(
+                    Translations.t('rcChecksPerDay', context),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  // Flexible + многоточие: заголовок карточки в узком окне
-                  // (или с увеличенным системным шрифтом) ужимается, а не
-                  // выпирает за карточку полосатой плашкой.
-                  Flexible(
-                    child: Text(
-                      Translations.t('rcChecksPerDay', context),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: theme.colorScheme.primary,
+                ),
+                const Spacer(),
+                SmoothTooltip(
+                  message: Translations.t('rcReset', context),
+                  preferredAbove: true,
+                  child: _controlInteraction(
+                    PressScale(
+                      key: const ValueKey('rc_reset_stats_press'),
+                      pressedScale: .89,
+                      maxTiltAngle: .34,
+                      softTilt: true,
+                      curve: Curves.easeInOutSine,
+                      minTapProgress: .32,
+                      duration: const Duration(milliseconds: 215),
+                      releaseDuration: const Duration(milliseconds: 410),
+                      child: IconButton(
+                        icon: const Icon(Icons.refresh, size: 20),
+                        onPressed: () async {
+                          final confirm = await showAgyshaConfirm(
+                            context,
+                            title: Translations.t('rcReset', context),
+                            body: Translations.t('rcResetBody', context),
+                            icon: Icons.restart_alt_rounded,
+                            confirmLabel: Translations.t('rcReset', context),
+                            destructive: true,
+                          );
+                          if (mounted && confirm == true) {
+                            _service.resetAllStats();
+                            _scheduleReminders();
+                          }
+                        },
                       ),
                     ),
                   ),
-                  const Spacer(),
-                  SmoothTooltip(
-                    message: Translations.t('rcReset', context),
-                    preferredAbove: true,
-                    child: IconButton(
-                      icon: const Icon(Icons.refresh, size: 20),
-                      onPressed: () async {
-                        final confirm = await showAgyshaConfirm(
-                          context,
-                          title: Translations.t('rcReset', context),
-                          body: Translations.t('rcResetBody', context),
-                          icon: Icons.restart_alt_rounded,
-                          confirmLabel: Translations.t('rcReset', context),
-                          destructive: true,
-                        );
-                        if (confirm == true) {
-                          _service.resetAllStats();
-                          _scheduleReminders();
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
+            _controlInteraction(
               _PerDayControl(
                 value: _service.checksPerDay,
-                onPreview: _service.setChecksPerDayPreview,
                 onCommit: (v) {
                   _service.setChecksPerDay(v);
                   _scheduleReminders();
                 },
                 theme: theme,
               ),
-              const Divider(height: 16),
-              // Режим: рандом или точное время.
-              Row(
-                children: [
-                  Icon(
-                    Icons.access_time,
-                    size: 18,
+            ),
+            const Divider(height: 16),
+            // Режим: рандом или точное время.
+            Row(
+              children: [
+                Icon(
+                  Icons.access_time,
+                  size: 18,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  Translations.t('timeMode', context),
+                  style: theme.textTheme.titleSmall?.copyWith(
                     color: theme.colorScheme.primary,
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    Translations.t('timeMode', context),
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                  const Spacer(),
+                ),
+                const Spacer(),
+                _controlInteraction(
                   VolumetricSwitch(
                     activeColor: theme.colorScheme.primary,
                     semanticLabel: Translations.t('timeMode', context),
@@ -706,266 +702,201 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                       _scheduleReminders();
                     },
                   ),
-                ],
-              ),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
-                switchInCurve: Curves.easeOut,
-                switchOutCurve: Curves.easeIn,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SizeTransition(
-                    sizeFactor: anim,
-                    alignment: Alignment.topCenter,
-                    child: child,
-                  ),
                 ),
-                child: _service.useExactTimes
-                    ? Column(
-                        key: const ValueKey('rc_exact_times'),
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const SizedBox(height: 8),
-                          // Точные времена — горизонтальный AnimatedList
-                          // с плавной вставкой/удалением каждой плашки.
-                          SizedBox(
-                            height: 38,
-                            child: AnimatedList(
-                              key: _exactTimesKey,
-                              scrollDirection: Axis.horizontal,
-                              initialItemCount: _service.exactTimes.length,
-                              itemBuilder: (context, index, animation) {
-                                final t = _service.exactTimes[index];
-                                return SizeTransition(
-                                  sizeFactor: animation,
-                                  axis: Axis.horizontal,
-                                  child: FadeTransition(
-                                    opacity: animation,
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(right: 6),
-                                      child: Chip(
-                                        label: Text(_fmtTimeOfDay(t)),
-                                        deleteIcon: const Icon(
-                                          Icons.close,
-                                          size: 16,
-                                        ),
-                                        onDeleted: () =>
-                                            _removeExactTime(index),
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          SmoothTooltip(
-                            message: Translations.t(
-                              'rcAddTimeHint',
-                              context,
-                              'Добавить точное время проверки',
-                            ),
-                            preferredAbove: false,
-                            child: PressScale(
-                              pressedScale: 0.94,
-                              enableTilt: true,
-                              maxTiltAngle: 0.14,
-                              pressTint: theme.colorScheme.primary,
-                              pressTintStrength: 0.08,
-                              pressTintRadius: BorderRadius.circular(20),
-                              child: ActionChip(
-                                avatar: const Icon(Icons.add, size: 16),
-                                label: Text(Translations.t('addTime', context)),
-                                onPressed: _addExactTime,
-                              ),
-                            ),
-                          ),
-                        ],
-                      )
-                    : Column(
-                        key: const ValueKey('rc_time_range'),
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Divider(height: 16),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.schedule,
-                                size: 18,
-                                color: theme.colorScheme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                Translations.t('rcTimeRange', context),
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              _timeChip(
-                                context,
-                                theme,
-                                label: Translations.t('rcFrom', context),
-                                time: TimeOfDay(
-                                  hour: _service.timeFromHour,
-                                  minute: _service.timeFromMinute,
-                                ),
-                                onTap: () async {
-                                  final picked = await showManualTimePicker(
-                                    context,
-                                    initial: TimeOfDay(
-                                      hour: _service.timeFromHour,
-                                      minute: _service.timeFromMinute,
-                                    ),
-                                  );
-                                  if (picked != null) {
-                                    _service.setTimeFrom(picked);
-                                    _scheduleReminders();
-                                  }
-                                },
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                ),
-                                child: Icon(
-                                  Icons.arrow_forward,
-                                  size: 16,
-                                  color: theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                              _timeChip(
-                                context,
-                                theme,
-                                label: Translations.t('rcTo', context),
-                                time: TimeOfDay(
-                                  hour: _service.timeToHour,
-                                  minute: _service.timeToMinute,
-                                ),
-                                onTap: () async {
-                                  final picked = await showManualTimePicker(
-                                    context,
-                                    initial: TimeOfDay(
-                                      hour: _service.timeToHour,
-                                      minute: _service.timeToMinute,
-                                    ),
-                                  );
-                                  if (picked != null) {
-                                    _service.setTimeTo(picked);
-                                    _scheduleReminders();
-                                  }
-                                },
-                              ),
-                              if (_service.todaySchedule.isNotEmpty)
-                                // Expanded, а не Spacer + Text: обычный Text в
-                                // Row получает НЕОГРАНИЧЕННУЮ ширину и не
-                                // переносится — «12 по расписанию» выпирало за
-                                // карточку на 411dp (замер: строка 501 px при
-                                // 339 доступных). Теперь остаток ширины
-                                // достаётся счётчику, а хвост ужимается
-                                // многоточием.
-                                Expanded(
-                                  child: Text(
-                                    '${_service.todaySchedule.length} ${Translations.t('rcScheduled', context)}',
-                                    textAlign: TextAlign.end,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          AnimatedSize(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeInOut,
-                            child: _service.todaySchedule.isNotEmpty
-                                ? Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: SizedBox(
-                                      height: 32,
-                                      child: ListView.separated(
-                                        scrollDirection: Axis.horizontal,
-                                        itemCount:
-                                            _service.todaySchedule.length,
-                                        separatorBuilder: (_, si) =>
-                                            const SizedBox(width: 6),
-                                        itemBuilder: (_, i) {
-                                          final t = _service.todaySchedule[i];
-                                          final now = TimeOfDay.now();
-                                          final isPast =
-                                              t.hour * 60 + t.minute <=
-                                              now.hour * 60 + now.minute;
-                                          return AnimatedOpacity(
-                                            duration: const Duration(
-                                              milliseconds: 400,
-                                            ),
-                                            opacity: isPast ? 0.5 : 1.0,
-                                            child: AnimatedScale(
-                                              duration: const Duration(
-                                                milliseconds: 300,
-                                              ),
-                                              scale: isPast ? 0.9 : 1.0,
-                                              child: Chip(
-                                                labelPadding: EdgeInsets.zero,
-                                                materialTapTargetSize:
-                                                    MaterialTapTargetSize
-                                                        .shrinkWrap,
-                                                visualDensity:
-                                                    VisualDensity.compact,
-                                                label: Text(
-                                                  _fmtTimeOfDay(t),
-                                                  style: theme
-                                                      .textTheme
-                                                      .bodySmall
-                                                      ?.copyWith(
-                                                        color: isPast
-                                                            ? theme
-                                                                  .colorScheme
-                                                                  .onSurfaceVariant
-                                                            : theme
-                                                                  .colorScheme
-                                                                  .onPrimary,
-                                                        fontWeight: isPast
-                                                            ? null
-                                                            : FontWeight.bold,
-                                                      ),
-                                                ),
-                                                backgroundColor: isPast
-                                                    ? theme
-                                                          .colorScheme
-                                                          .surfaceContainerHighest
-                                                    : theme.colorScheme.primary,
-                                                side: BorderSide.none,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                    ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                  )
-                                : const SizedBox.shrink(),
-                          ),
-                        ], // close Column2 children list
-                      ), // close Column2 constructor
-              ), // close AnimatedSwitcher
-            ], // close parent Column children list
-          ),
+              ],
+            ),
+            AnimatedCrossFade(
+              duration: _rcDuration(context, 480),
+              alignment: Alignment.topCenter,
+              sizeCurve: Curves.easeInOutCubic,
+              firstCurve: Curves.easeInOutSine,
+              secondCurve: Curves.easeInOutSine,
+              crossFadeState: _service.useExactTimes
+                  ? CrossFadeState.showFirst
+                  : CrossFadeState.showSecond,
+              firstChild: _buildExactMode(context, theme),
+              secondChild: _buildRangeMode(context, theme, schedule),
+            ),
+          ],
         ),
       ),
     );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: PressScale(
+        key: const ValueKey('rc_per_day_card_press'),
+        pressedScale: .972,
+        maxTiltAngle: .23,
+        softTilt: true,
+        curve: Curves.easeInOutSine,
+        duration: const Duration(milliseconds: 290),
+        releaseDuration: const Duration(milliseconds: 480),
+        child: card,
+      ),
+    );
   }
+
+  Widget _buildExactMode(BuildContext context, ThemeData theme) => Column(
+    key: const ValueKey('rc_exact_times'),
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const SizedBox(height: 8),
+      SizedBox(
+        height: 38,
+        child: _controlInteraction(
+          _ExactTimeStrip(
+            times: _service.exactTimes,
+            onRemove: _removeExactTime,
+            format: _fmtTimeOfDay,
+          ),
+        ),
+      ),
+      const SizedBox(height: 6),
+      SmoothTooltip(
+        message: Translations.t(
+          'rcAddTimeHint',
+          context,
+          'Добавить точное время проверки',
+        ),
+        preferredAbove: false,
+        child: _controlInteraction(
+          PressScale(
+            pressedScale: 0.94,
+            enableTilt: true,
+            softTilt: true,
+            curve: Curves.easeInOutSine,
+            minTapProgress: .27,
+            duration: const Duration(milliseconds: 245),
+            releaseDuration: const Duration(milliseconds: 440),
+            maxTiltAngle: 0.14,
+            pressTint: theme.colorScheme.primary,
+            pressTintStrength: 0.08,
+            pressTintRadius: BorderRadius.circular(20),
+            child: ActionChip(
+              avatar: const Icon(Icons.add, size: 16),
+              label: Text(Translations.t('addTime', context)),
+              onPressed: _addExactTime,
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildRangeMode(
+    BuildContext context,
+    ThemeData theme,
+    List<TimeOfDay> schedule,
+  ) => Column(
+    key: const ValueKey('rc_time_range'),
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Divider(height: 16),
+      Row(
+        children: [
+          Icon(Icons.schedule, size: 18, color: theme.colorScheme.primary),
+          const SizedBox(width: 8),
+          Text(
+            Translations.t('rcTimeRange', context),
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Row(
+        children: [
+          _timeChip(
+            context,
+            theme,
+            label: Translations.t('rcFrom', context),
+            time: TimeOfDay(
+              hour: _service.timeFromHour,
+              minute: _service.timeFromMinute,
+            ),
+            onTap: () async {
+              final picked = await showManualTimePicker(
+                context,
+                initial: TimeOfDay(
+                  hour: _service.timeFromHour,
+                  minute: _service.timeFromMinute,
+                ),
+              );
+              if (mounted && picked != null) {
+                _service.setTimeFrom(picked);
+                _scheduleReminders();
+              }
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Icon(
+              Icons.arrow_forward,
+              size: 16,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          _timeChip(
+            context,
+            theme,
+            label: Translations.t('rcTo', context),
+            time: TimeOfDay(
+              hour: _service.timeToHour,
+              minute: _service.timeToMinute,
+            ),
+            onTap: () async {
+              final picked = await showManualTimePicker(
+                context,
+                initial: TimeOfDay(
+                  hour: _service.timeToHour,
+                  minute: _service.timeToMinute,
+                ),
+              );
+              if (mounted && picked != null) {
+                _service.setTimeTo(picked);
+                _scheduleReminders();
+              }
+            },
+          ),
+          if (schedule.isNotEmpty)
+            // Expanded, а не Spacer + Text: обычный Text в
+            // Row получает НЕОГРАНИЧЕННУЮ ширину и не
+            // переносится — «12 по расписанию» выпирало за
+            // карточку на 411dp (замер: строка 501 px при
+            // 339 доступных). Теперь остаток ширины
+            // достаётся счётчику, а хвост ужимается
+            // многоточием.
+            Expanded(
+              child: Text(
+                '${schedule.length} ${Translations.t('rcScheduled', context)}',
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ),
+      AnimatedSize(
+        duration: _rcDuration(context, 450),
+        alignment: Alignment.topCenter,
+        curve: Curves.easeInOutCubic,
+        child: schedule.isNotEmpty
+            ? Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: _controlInteraction(
+                  _GeneratedTimeStrip(times: schedule, format: _fmtTimeOfDay),
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
+    ], // close Column2 children list
+  );
 
   Widget _timeChip(
     BuildContext context,
@@ -981,56 +912,47 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
         'Нажми, чтобы поменять время',
       ),
       preferredAbove: true,
-      child: PressScale(
-        pressedScale: 0.94,
-        enableTilt: true,
-        maxTiltAngle: 0.14,
-        pressTint: theme.colorScheme.primary,
-        pressTintStrength: 0.08,
-        pressTintRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: theme.colorScheme.outlineVariant),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                // Время меняется плавно (fade + лёгкий сдвиг), а не прыгает.
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, 0.25),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
+      child: _controlInteraction(
+        PressScale(
+          pressedScale: 0.94,
+          enableTilt: true,
+          softTilt: true,
+          curve: Curves.easeInOutSine,
+          minTapProgress: .28,
+          duration: const Duration(milliseconds: 260),
+          releaseDuration: const Duration(milliseconds: 460),
+          maxTiltAngle: 0.14,
+          pressTint: theme.colorScheme.primary,
+          pressTintStrength: 0.08,
+          pressTintRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  child: Text(
-                    _fmtTimeOfDay(time),
-                    key: ValueKey('${time.hour}:${time.minute}'),
+                  const SizedBox(width: 6),
+                  _TimeLabel(
+                    text: _fmtTimeOfDay(time),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1062,73 +984,278 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
   }
 }
 
-/// Плавная смена числа (ролик): при изменении значения цифра въезжает
-/// сверху/снизу вместо мгновенного «щёлка». Переиспользует RollingNumber.
-class _AnimatedCount extends StatefulWidget {
-  final int value;
-  final TextStyle style;
+Duration _rcDuration(BuildContext context, int milliseconds) =>
+    MotionPrefs.shouldReduceMotion || MediaQuery.disableAnimationsOf(context)
+    ? Duration.zero
+    : Duration(milliseconds: milliseconds);
 
-  /// Пока палец на ползунке, цифра меняется без «ролика»: анимация на
-  /// каждый шаг перетаскивания съедала кадры, и ползунок отзывался
-  /// с задержкой. Ролик включается на отпускании.
-  final bool animate;
+Widget _controlInteraction(Widget child) => Builder(
+  builder: (context) => Listener(
+    behavior: HitTestBehavior.translucent,
+    onPointerDown: (event) => PressScale.claimContact(context, event.pointer),
+    child: child,
+  ),
+);
 
-  const _AnimatedCount({
-    required this.value,
-    required this.style,
-    this.animate = true,
-  });
+class _TimeLabel extends StatelessWidget {
+  const _TimeLabel({required this.text, this.style});
+  final String text;
+  final TextStyle? style;
 
   @override
-  State<_AnimatedCount> createState() => _AnimatedCountState();
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: _rcDuration(context, 430),
+    switchInCurve: Curves.easeInOutSine,
+    switchOutCurve: Curves.easeInOutSine,
+    child: Text(text, key: ValueKey(text), maxLines: 1, style: style),
+  );
 }
 
-class _AnimatedCountState extends State<_AnimatedCount> {
-  int _prev = 0;
+class _ExactTimeStrip extends StatefulWidget {
+  const _ExactTimeStrip({
+    required this.times,
+    required this.onRemove,
+    required this.format,
+  });
+  final List<TimeOfDay> times;
+  final void Function(int, TimeOfDay) onRemove;
+  final String Function(TimeOfDay) format;
 
   @override
-  void initState() {
-    super.initState();
-    _prev = widget.value;
-  }
+  State<_ExactTimeStrip> createState() => _ExactTimeStripState();
+}
+
+class _ExactTimeStripState extends State<_ExactTimeStrip> {
+  final _key = GlobalKey<AnimatedListState>();
+  late final _visible = widget.times.toList();
 
   @override
-  void didUpdateWidget(covariant _AnimatedCount oldWidget) {
+  void didUpdateWidget(covariant _ExactTimeStrip oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.value != widget.value) _prev = oldWidget.value;
+    final list = _key.currentState;
+    if (list == null) {
+      _visible
+        ..clear()
+        ..addAll(widget.times);
+      return;
+    }
+    final duration = _rcDuration(context, 460);
+    void remove(int i) {
+      final time = _visible.removeAt(i);
+      list.removeItem(
+        i,
+        (context, animation) => _reveal(
+          animation,
+          ExcludeSemantics(child: IgnorePointer(child: _chip(time, () {}))),
+        ),
+        duration: duration,
+      );
+    }
+
+    // Reconcile against local slot order, not an earlier service index.
+    // Unchanged times retain their live item and its gliding scroll position.
+    for (var i = 0; i < widget.times.length; i++) {
+      final time = widget.times[i];
+      if (i < _visible.length && _visible[i] == time) continue;
+      final at = i < _visible.length ? _visible.indexOf(time, i) : -1;
+      if (at >= 0) {
+        for (var j = i; j < at; j++) {
+          remove(i);
+        }
+      } else {
+        _visible.insert(i, time);
+        list.insertItem(i, duration: duration);
+      }
+    }
+    while (_visible.length > widget.times.length) {
+      remove(widget.times.length);
+    }
   }
+
+  Widget _reveal(Animation<double> animation, Widget child) {
+    final t = CurveTween(curve: Curves.easeInOutSine).animate(animation);
+    return SizeTransition(
+      sizeFactor: t,
+      axis: Axis.horizontal,
+      alignment: AlignmentDirectional.centerStart,
+      child: FadeTransition(opacity: t, child: child),
+    );
+  }
+
+  Widget _chip(TimeOfDay time, VoidCallback onDeleted) => Padding(
+    padding: const EdgeInsets.only(right: 6),
+    child: PressScale(
+      pressedScale: .915,
+      maxTiltAngle: .24,
+      softTilt: true,
+      curve: Curves.easeInOutSine,
+      duration: const Duration(milliseconds: 245),
+      releaseDuration: const Duration(milliseconds: 430),
+      child: Chip(
+        label: Text(widget.format(time)),
+        deleteIcon: const Icon(Icons.close, size: 16),
+        onDeleted: onDeleted,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AnimatedList(
+    key: _key,
+    scrollDirection: Axis.horizontal,
+    primary: false,
+    initialItemCount: _visible.length,
+    itemBuilder: (context, index, animation) {
+      final time = _visible[index];
+      return _reveal(
+        animation,
+        _chip(time, () => widget.onRemove(index, time)),
+      );
+    },
+  );
+}
+
+class _GeneratedTimeStrip extends StatelessWidget {
+  const _GeneratedTimeStrip({required this.times, required this.format});
+  final List<TimeOfDay> times;
+  final String Function(TimeOfDay) format;
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.animate) {
-      return Text('${widget.value}', style: widget.style);
-    }
-    return RollingNumber(
-      value: '${widget.value}',
-      delta: (widget.value - _prev).sign,
-      style: widget.style,
-      padding: EdgeInsets.zero,
-      duration: const Duration(milliseconds: 180),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final now = TimeOfDay.now();
+    final nowMinutes = now.hour * 60 + now.minute;
+    return SizedBox(
+      height: 38,
+      child: ListView.separated(
+        key: const ValueKey('rc_generated_times'),
+        scrollDirection: Axis.horizontal,
+        primary: false,
+        itemCount: times.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 6),
+        itemBuilder: (context, index) {
+          final time = times[index];
+          final isPast = time.hour * 60 + time.minute <= nowMinutes;
+          return Center(
+            child: PressScale(
+              pressedScale: .92,
+              maxTiltAngle: .24,
+              softTilt: true,
+              curve: Curves.easeInOutSine,
+              duration: const Duration(milliseconds: 235),
+              releaseDuration: const Duration(milliseconds: 430),
+              child: AnimatedContainer(
+                duration: _rcDuration(context, 430),
+                curve: Curves.easeInOutSine,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isPast
+                      ? colors.surfaceContainerHighest
+                      : colors.primary,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: _TimeLabel(
+                  text: format(time),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: isPast ? colors.onSurfaceVariant : colors.onPrimary,
+                    fontWeight: isPast ? FontWeight.w500 : FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }
 
-/// «Проверок в день»: цифра-ролик + непрерывный ползунок.
-///
-/// Две правки против рывков. Первая: дробная позиция бегунка живёт ЗДЕСЬ.
-/// Раньше в `Slider` уходило округлённое значение, и бегунок прыгал по
-/// целым ступенькам (5 → 6 → 7 через каждые ~25 px) — это и читалось как
-/// «дёргано». Вторая: перерисовывается только эта строка, а не весь экран
-/// со списком проверок, как было при уведомлении сервиса на каждый пиксель.
+/// Retarget from the currently displayed position, not the last stored count.
+class _AnimatedCount extends StatelessWidget {
+  const _AnimatedCount({super.key, required this.value, required this.style});
+
+  final int value;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = value.toDouble();
+    return Semantics(
+      label: '$value',
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: target, end: target),
+        duration: _rcDuration(context, 460),
+        curve: Curves.easeInOutCubic,
+        builder: (context, displayed, _) =>
+            _CountReel(value: displayed, style: style),
+      ),
+    );
+  }
+}
+
+/// Reserve two digits for the 0–40 daily count. Only the two neighboring
+/// values are drawn, moving on the same baseline without resizing the row.
+class _CountReel extends StatelessWidget {
+  const _CountReel({required this.value, required this.style});
+
+  final double value;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = value.roundToDouble();
+    final displayValue = (shown - value).abs() < .001 ? shown : value;
+    final lower = displayValue.floor();
+    final upper = displayValue.ceil();
+    final fraction = displayValue - lower;
+    final digits = (style ?? const TextStyle()).copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    Widget text(String label) => Text(
+      label,
+      style: digits,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
+
+    return ClipRect(
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          ExcludeSemantics(child: Opacity(opacity: 0, child: text('00'))),
+          if (lower == upper)
+            text('$lower')
+          else ...[
+            FractionalTranslation(
+              translation: Offset(0, -fraction),
+              child: Opacity(opacity: 1 - fraction, child: text('$lower')),
+            ),
+            FractionalTranslation(
+              translation: Offset(0, 1 - fraction),
+              child: Opacity(opacity: fraction, child: text('$upper')),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The drawn thumb follows the raw, continuous pointer value. Only a
+/// completed gesture changes the schedule; the final rounded step eases in.
 class _PerDayControl extends StatefulWidget {
   final int value;
-  final ValueChanged<int> onPreview;
   final ValueChanged<int> onCommit;
   final ThemeData theme;
 
   const _PerDayControl({
     required this.value,
-    required this.onPreview,
     required this.onCommit,
     required this.theme,
   });
@@ -1137,66 +1264,167 @@ class _PerDayControl extends StatefulWidget {
   State<_PerDayControl> createState() => _PerDayControlState();
 }
 
-class _PerDayControlState extends State<_PerDayControl> {
-  static const double _min = 5;
-  static const double _max = 15;
-
-  late double _drag = widget.value.toDouble();
+class _PerDayControlState extends State<_PerDayControl>
+    with TickerProviderStateMixin {
+  static const _min = 5.0;
+  static const _max = 15.0;
+  late final _shown = ValueNotifier<double>(widget.value.toDouble());
+  late final Ticker _follow;
+  late final _halo = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+    reverseDuration: const Duration(milliseconds: 420),
+  );
+  late double _target = widget.value.toDouble();
+  double _velocity = 0;
+  Duration _lastTick = Duration.zero;
   bool _dragging = false;
+
+  bool get _reduceMotion => _rcDuration(context, 1) == Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    // Initialize from the original widget, not the first external update.
+    _target = _shown.value;
+    _follow = createTicker(_tick);
+  }
 
   @override
   void didUpdateWidget(covariant _PerDayControl oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Пока палец на ползунке, дробную позицию не перебиваем: наружу уходит
-    // только округлённое число, и оно же возвращается сюда как value.
     if (!_dragging && oldWidget.value != widget.value) {
-      _drag = widget.value.toDouble();
+      _followTo(widget.value.toDouble());
     }
+  }
+
+  void _settle() {
+    _follow.stop();
+    _velocity = 0;
+    _shown.value = _target;
+  }
+
+  void _followTo(double value) {
+    _target = value.clamp(_min, _max);
+    final gap = _target - _shown.value;
+    if (_reduceMotion || gap.abs() < .008) {
+      _settle();
+      return;
+    }
+    if (_velocity * gap < 0) _velocity = 0;
+    if (!_follow.isActive) {
+      _lastTick = Duration.zero;
+      _follow.start();
+    }
+  }
+
+  void _tick(Duration elapsed) {
+    final dt = ((elapsed - _lastTick).inMicroseconds / 1e6).clamp(0.0, .05);
+    _lastTick = elapsed;
+    final previous = _shown.value;
+    final next = criticallyDampedStep(
+      value: previous,
+      velocity: _velocity,
+      target: _target,
+      omega: _dragging ? 34 : 19,
+      dt: dt,
+    );
+    _velocity = next.velocity;
+    final gap = _target - next.value;
+    if ((_target - previous) * gap <= 0 ||
+        (gap.abs() < .01 && next.velocity.abs() < .25)) {
+      _settle();
+    } else {
+      _shown.value = next.value.clamp(_min, _max);
+    }
+  }
+
+  void _start(double _) {
+    _dragging = true;
+    if (_reduceMotion) {
+      _halo.value = 1;
+    } else {
+      _halo.forward();
+    }
+  }
+
+  void _end(double value) {
+    _dragging = false;
+    final finalValue = value.round();
+    _followTo(finalValue.toDouble());
+    if (_reduceMotion) {
+      _halo.value = 0;
+    } else {
+      _halo.reverse();
+    }
+    if (finalValue != widget.value) widget.onCommit(finalValue);
+  }
+
+  @override
+  void dispose() {
+    _follow.dispose();
+    _halo.dispose();
+    _shown.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = widget.theme;
+    final colors = theme.colorScheme;
     return Row(
       children: [
-        // Цифра меняется плавным роликом, а не «щёлкает».
-        _AnimatedCount(
-          value: _drag.round().clamp(5, 15),
-          animate: !_dragging,
-          style:
-              theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w800,
-              ) ??
-              const TextStyle(),
+        SizedBox(
+          width: 30,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _shown,
+            builder: (_, value, _) => Semantics(
+              label: '${value.round()}',
+              excludeSemantics: true,
+              child: _CountReel(
+                value: value,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ),
         ),
         Expanded(
-          // Слайдер в своём слое: иначе на каждом его кадре заново
-          // размывалась тень карточки — отсюда «лаганый» ползунок.
           child: RepaintBoundary(
-            child: Slider(
-              value: _drag.clamp(_min, _max),
-              min: _min,
-              max: _max,
-              onChanged: (v) {
-                _dragging = true;
-                setState(() => _drag = v);
-                widget.onPreview(v.round());
-              },
-              // Сохраняем и перепланируем уведомления только по окончании
-              // жеста — иначе слабый телефон «спотыкался».
-              onChangeEnd: (v) {
-                _dragging = false;
-                setState(() => _drag = v.roundToDouble());
-                widget.onCommit(v.round());
-              },
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_shown, _halo]),
+              builder: (context, _) => SliderTheme(
+                data: SliderTheme.of(context).copyWith(
+                  // Keep the normal hit area. The halo is drawn from the
+                  // same moving center and fades on its own slower clock.
+                  overlayColor: Colors.transparent,
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 22,
+                  ),
+                  thumbShape: NormSliderThumb(
+                    Curves.easeInOutSine.transform(_halo.value),
+                    colors.primary,
+                  ),
+                ),
+                child: Slider(
+                  key: const ValueKey('rc_per_day_slider'),
+                  value: _shown.value,
+                  min: _min,
+                  max: _max,
+                  onChangeStart: _start,
+                  onChanged: _followTo,
+                  onChangeEnd: _end,
+                ),
+              ),
             ),
           ),
         ),
         Text(
           '5–15',
           style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+            color: colors.onSurfaceVariant,
           ),
         ),
       ],

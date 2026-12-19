@@ -8,11 +8,6 @@ import '../utils/motion_prefs.dart';
 import '../utils/spring_math.dart';
 import 'swipe_to_delete.dart' show SwipeToDeleteScope;
 
-/// Filter only moving surfaces. This leaves layout, the 3D matrix and
-/// hit testing intact and avoids a permanent offscreen layer in lists.
-FilterQuality? tiltFilter(Matrix4 pose) =>
-    pose.isIdentity() ? null : FilterQuality.high;
-
 /// Small keys and cards need a visible roll even
 /// on a horizontal drag while keeping strokes on a single affine plane.
 void applyLabelSafeTilt(Matrix4 matrix, double pitch, double yaw) {
@@ -896,9 +891,8 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
         final surfaceTransform = Transform(
           key: const ValueKey('press_scale_transform'),
           transform: matrix,
-          // Keep glyphs on a stable pixel grid before applying the live
-          // matrix. At rest paint directly, without an image filter.
-          filterQuality: widget.artworkPerspective ? null : tiltFilter(matrix),
+          // Paint the glyphs with the live matrix. Setting filterQuality
+          // would rasterize the whole face and resample it on every frame.
           alignment: Alignment.center,
           transformHitTests: false,
           child: content,

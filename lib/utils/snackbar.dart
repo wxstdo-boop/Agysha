@@ -58,6 +58,8 @@ void showBeautifulSnackBar(
   Color? iconColor,
   Duration duration = const Duration(seconds: 3),
   String? groupKey,
+  // Opt in for repeated confirmations that should remain on one surface.
+  bool extendOnRepeat = false,
   // Optional inline action-кнопка справа. Если задана, снекбар
   // перестаёт IgnorePointer'ить, иначе — пропускает тапы только внутрь.
   String? actionLabel,
@@ -69,6 +71,18 @@ void showBeautifulSnackBar(
   final overlay = Overlay.maybeOf(context) ?? Navigator.maybeOf(context)?.overlay;
   if (overlay == null || !overlay.mounted) return;
   final now = DateTime.now();
+  final visible = _activeSnackState;
+  final wantsAction = onAction != null && actionLabel != null;
+  if (extendOnRepeat &&
+      groupKey != null &&
+      _activeSnackGroup == groupKey &&
+      _lastSnackMessage == message &&
+      visible != null &&
+      visible.hasAction == wantsAction &&
+      visible.extendForRepeat()) {
+    _lastSnackTime = now;
+    return;
+  }
   // Полный дедуп: точно тот же текст в окне кулдауна — игнорируем.
   if (_lastSnackMessage == message &&
       _lastSnackTime != null &&
@@ -86,8 +100,6 @@ void showBeautifulSnackBar(
     _activeSnackBar!.remove();
     _activeSnackBar = null;
   }
-  final visible = _activeSnackState;
-  final wantsAction = onAction != null && actionLabel != null;
   if (visible != null &&
       visible.mounted &&
       !visible.isLeaving &&
@@ -211,7 +223,9 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   VoidCallback? _onAction;
 
   Timer? _dismissTimer;
+  Timer? _leaveFallback;
   bool _leaving = false;
+  bool _resumeOnRepeat = false;
 
   /// Когда плашка появилась (или обновилась) — окно «шквала» считается от
   /// этого момента.
@@ -309,6 +323,23 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
     _scheduleDismiss();
   }
 
+  /// Keep the same entry and restart its idle timer. If it has just started
+  /// to leave automatically, bring it back from the current pose.
+  bool extendForRepeat() {
+    if (!mounted || _finished || (_leaving && !_resumeOnRepeat)) {
+      return false;
+    }
+    if (_leaving) {
+      _leaveFallback?.cancel();
+      _leaving = false;
+      _resumeOnRepeat = false;
+      _controller.forward();
+    }
+    shownAt = DateTime.now();
+    _scheduleDismiss();
+    return true;
+  }
+
   /// Есть ли у плашки action-кнопка — по этому признаку решается, можно ли
   /// обновить содержимое «на месте» или нужна эстафета плашек.
   bool get hasAction => _onAction != null && _actionLabel != null;
@@ -316,9 +347,14 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   /// Плавный уход вниз. 400 мс — при эстафете сообщений, 900 мс — когда
   /// снекбар сам дотикал до конца. Кривая easeInOutCubic: плашка трогается
   /// мягко и так же мягко «растворяется» в конце, без обрыва.
-  void dismissOut({int ms = 320}) {
-    if (_leaving || !mounted) return;
+  void dismissOut({int ms = 320, bool resumeOnRepeat = false}) {
+    if (!mounted) return;
+    if (_leaving) {
+      if (!resumeOnRepeat) _resumeOnRepeat = false;
+      return;
+    }
     _leaving = true;
+    _resumeOnRepeat = resumeOnRepeat;
     _dismissTimer?.cancel();
     _controller
         .animateTo(
@@ -329,19 +365,23 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
         .then((_) => _finish());
     // Страховка: если тикер не доехал (быстрый тап, потеря vsync), entry
     // всё равно уберётся из overlay и не останется невидимым мусором.
-    Timer(Duration(milliseconds: ms + 150), _finish);
+    _leaveFallback = Timer(Duration(milliseconds: ms + 150), _finish);
   }
 
   bool _finished = false;
   void _finish() {
     if (_finished || !mounted) return;
     _finished = true;
+    _leaveFallback?.cancel();
     widget.onFinished?.call();
   }
 
   void _scheduleDismiss() {
     _dismissTimer?.cancel();
-    _dismissTimer = Timer(widget.duration, () => dismissOut(ms: 900));
+    _dismissTimer = Timer(
+      widget.duration,
+      () => dismissOut(ms: 900, resumeOnRepeat: true),
+    );
     _armHardStop();
   }
 
@@ -350,6 +390,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
     WidgetsBinding.instance.removeObserver(this);
     _hardStop?.cancel();
     _dismissTimer?.cancel();
+    _leaveFallback?.cancel();
     _controller.dispose();
     widget.onDispose?.call();
     super.dispose();

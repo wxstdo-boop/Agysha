@@ -116,10 +116,13 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     ),
                   ),
                 ),
-                PressScale(
-                  pressedScale: 0.9,
-                  duration: const Duration(milliseconds: 160),
+                _DueDateAction(
                   child: IconButton(
+                    tooltip: MaterialLocalizations.of(context)
+                        .closeButtonTooltip,
+                    style: IconButton.styleFrom(
+                      splashFactory: NoSplash.splashFactory,
+                    ),
                     onPressed: () => Navigator.pop(context),
                     icon: Icon(Icons.close_rounded, color: cs.onSurfaceVariant),
                     visualDensity: VisualDensity.compact,
@@ -256,25 +259,34 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: Text(Translations.cancelOf(context)),
+                _DueDateAction(
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      splashFactory: NoSplash.splashFactory,
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(Translations.cancelOf(context)),
+                  ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: cs.primary,
-                    foregroundColor: cs.onPrimary,
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 22,
-                      vertical: 12,
+                _DueDateAction(
+                  filled: true,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: cs.primary,
+                      foregroundColor: cs.onPrimary,
+                      splashFactory: NoSplash.splashFactory,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 12,
+                      ),
                     ),
-                  ),
-                  onPressed: () => Navigator.pop(context, _selected),
-                  child: Text(
-                    Translations.t('done', context, 'Готово'),
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    onPressed: () => Navigator.pop(context, _selected),
+                    child: Text(
+                      Translations.t('done', context, 'Готово'),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ),
               ],
@@ -282,6 +294,33 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A single moving surface for the outline, fill and label. Keep a strong
+/// physical press response while leaving the full button hit area in place.
+class _DueDateAction extends StatelessWidget {
+  const _DueDateAction({required this.child, this.filled = false});
+
+  final Widget child;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(999);
+    return PressScale(
+      pressedScale: .88,
+      softTilt: true,
+      maxTiltAngle: .28,
+      curve: Curves.easeInOutSine,
+      duration: const Duration(milliseconds: 185),
+      releaseDuration: const Duration(milliseconds: 330),
+      pressTint: filled ? null : Theme.of(context).colorScheme.primary,
+      pressTintRadius: radius,
+      pressTintStrength: .12,
+      pressOverlay: filled ? pressGloss(radius) : null,
+      child: child,
     );
   }
 }

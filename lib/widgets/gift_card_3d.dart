@@ -280,14 +280,15 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
           final depth = 1 - .085 * press;
           final tilt = _tilt;
           // Pressing the centre dips the top edge. A drag smoothly replaces
-          // this dip with the tilt and stretch towards the contact point.
+          // this dip with the tilt towards the contact point.
           final dip = .16 * press * math.exp(-4 * tilt.distanceSquared);
           applyBubbleTilt(
             transform,
             -tilt.dy * .34 - dip,
             tilt.dx * .36,
             tilt,
-            .018 * press,
+            // Keep the entire face together without stretching its type.
+            0,
             roll: .19,
             relief: 11,
           );
@@ -295,7 +296,6 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
         }
         return Transform(
           key: const ValueKey('gift_tilt_transform'),
-          filterQuality: tiltFilter(transform),
           transform: transform,
           alignment: Alignment.center,
           transformHitTests: false,
@@ -1826,8 +1826,8 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
                 final transform = Matrix4.identity();
                 if (t != 0) {
                   final flex = math.sin(math.pi * t.abs());
-                  applySurfaceTilt(transform, -.10 * flex, t * .60);
-                  applyPressStretch(transform, Offset(t.sign, 0), .055 * flex);
+                  // Preserve the visible roll without stretching the glyphs.
+                  applySurfaceTilt(transform, -.10 * flex, t * .63);
                   // Keep the tilted corners inside the page without adding
                   // vertical space when the carousel is settled.
                   final projectedHeight =
@@ -1840,7 +1840,6 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
                 }
                 return Transform(
                   key: const ValueKey('gift_details_page_tilt'),
-                  filterQuality: tiltFilter(transform),
                   alignment: Alignment.center,
                   transform: transform,
                   transformHitTests: false,

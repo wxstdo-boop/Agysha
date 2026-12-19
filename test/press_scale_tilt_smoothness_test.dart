@@ -268,6 +268,44 @@ void main() {
     }
   });
 
+  testWidgets('«Вспомнить всё» наклоняется и сжимается целиком', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+    await tester.pumpWidget(
+      const LocaleProvider(
+        locale: Locale('ru'),
+        child: MaterialApp(home: AddHabitScreen()),
+      ),
+    );
+    final card = find.byKey(const ValueKey('habit_reminder_press'));
+    await tester.scrollUntilVisible(
+      card,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(card);
+    final finger = await tester.startGesture(
+      Offset(rect.left + 18, rect.top + 22),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 230));
+    final face = find
+        .descendant(
+          of: card,
+          matching: find.byKey(const ValueKey('press_scale_transform')),
+        )
+        .first;
+    final active = tester.widget<Transform>(face).transform;
+    expect(active.entry(0, 0), lessThan(0.98));
+    expect(active.entry(0, 2).abs(), greaterThan(0.05));
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.widget<Transform>(face).transform.isIdentity(), isTrue);
+  });
+
   testWidgets('дрожание пальца не трясёт карточку', (tester) async {
     await tester.pumpWidget(host(card()));
     await tester.pump();

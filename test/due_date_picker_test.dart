@@ -49,4 +49,55 @@ void main() {
     await tester.pumpAndSettle();
     await future;
   });
+
+  testWidgets('Отмена, Готово и крестик сжимаются и наклоняются', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    late BuildContext context;
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: MaterialApp(
+          home: Builder(
+            builder: (ctx) {
+              context = ctx;
+              return const Scaffold();
+            },
+          ),
+        ),
+      ),
+    );
+
+    final initial = DateTime(2026, 12, 19);
+    final selected = showDueDatePicker(context, initial);
+    await tester.pumpAndSettle();
+    final actions = [
+      find.widgetWithText(TextButton, 'Отмена'),
+      find.widgetWithText(FilledButton, 'Готово'),
+      find.byIcon(Icons.close_rounded),
+    ];
+    for (final action in actions) {
+      final pose = find.ancestor(
+        of: action,
+        matching: find.byKey(const ValueKey('press_scale_transform')),
+      );
+      Transform transform() => tester.widget<Transform>(pose);
+      final finger = await tester.startGesture(
+        tester.getCenter(action) + const Offset(8, 3),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 145));
+      expect(transform().transform.entry(0, 0), lessThan(.97));
+      expect(transform().transform.entry(2, 0).abs(), greaterThan(.001));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(transform().transform.isIdentity(), isTrue);
+    }
+    await tester.tap(actions[1]);
+    await tester.pumpAndSettle();
+    expect(await selected, initial);
+  });
 }

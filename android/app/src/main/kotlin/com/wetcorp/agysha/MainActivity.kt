@@ -71,6 +71,7 @@ class MainActivity : AudioServiceActivity() {
     private val PENDING_UPDATE_ACTION = "pending_action"
 
     private var methodChannel: MethodChannel? = null
+    private var alarmPreview: AlarmPreview? = null
     private var launchChannel: MethodChannel? = null
     private var speechChannel: MethodChannel? = null
     private var ttsChannel: MethodChannel? = null
@@ -802,6 +803,9 @@ class MainActivity : AudioServiceActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        alarmPreview?.close()
+        alarmPreview = AlarmPreview(this, flutterEngine.dartExecutor.binaryMessenger)
 
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
         methodChannel?.setMethodCallHandler { call, result ->
@@ -2491,6 +2495,8 @@ class MainActivity : AudioServiceActivity() {
      * отвязки Activity. Будильники остаются под управлением AlarmManager.
      */
     override fun onDestroy() {
+        alarmPreview?.close()
+        alarmPreview = null
         val closingTask = isFinishing && !isChangingConfigurations
         if (closingTask) {
             taskClosedAfterDestroy = true

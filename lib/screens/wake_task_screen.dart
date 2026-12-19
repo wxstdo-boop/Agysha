@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../models/wake_task.dart';
+import '../services/alarm_preview_player.dart';
 import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
@@ -41,7 +42,7 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
     with WidgetsBindingObserver {
   bool _solved = false;
   bool _allowPop = false;
-  late final AudioPlayer _player;
+  late final AlarmPreviewPlayer? _player;
 
   /// Решение засчитано, но карточка ЕЩЁ не схлопывалась.
   ///
@@ -83,7 +84,7 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _player = AudioPlayer();
+    _player = widget.isTest ? AlarmPreviewPlayer() : null;
     // ReleaseMode выставляется в _playSound перед play: вызов без await отсюда
     // успевал догнать уже запущенный трек, и цикл будильника не держался.
     // Задержка чтобы AudioPlayer инициализировался.
@@ -96,7 +97,7 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
     // предпросмотра («Тест» в редакторе будильника).
     if (widget.isTest) {
       Future.delayed(const Duration(milliseconds: 300), () {
-        if (mounted) _playSound();
+        if (mounted && !_finished) _playSound();
       });
     }
   }
@@ -105,8 +106,7 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _flipGuard?.cancel();
-    _player.stop();
-    _player.dispose();
+    _player?.dispose();
     super.dispose();
   }
 
@@ -182,20 +182,31 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
   int _playTries = 0;
 
   Future<void> _playSound() async {
+    final player = _player;
+    if (player == null || _finished) return;
     try {
       // Порядок важен: режим цикла настраиваем ДО play (без await Android
       // успевал запустить трек в обычном режиме, и «петля» будильника не
       // держалась).
-      await _player.setReleaseMode(ReleaseMode.loop);
-      await _player.play(_sourceFor(_playTries == 0 ? widget.soundName : null));
+      await player.setReleaseMode(ReleaseMode.loop);
+      if (!mounted || _finished) return;
+      await player.play(_sourceFor(_playTries == 0 ? widget.soundName : null));
     } catch (e) {
       _playTries++;
       debugPrint('[wake-sound] попытка $_playTries не сыграла: $e');
-      if (!mounted || _playTries >= 3) return;
+      if (!mounted || _finished || _playTries >= 3 || e is MissingPluginException) return;
       Future.delayed(const Duration(milliseconds: 400), () {
-        if (mounted) _playSound();
+        if (mounted && !_finished) _playSound();
       });
     }
+  }
+
+  Future<void> _stopNativeAlarm() async {
+    try {
+      await const MethodChannel(
+        'com.wetcorp.agysha/alarm_payload',
+      ).invokeMethod('stopAlarmSound');
+    } catch (_) {}
   }
 
   Future<void> _finish() async {
@@ -206,25 +217,21 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
     _finished = true;
     _flipGuard?.cancel();
     _flipGuard = null;
-    // Нативный звонок гасим СРАЗУ, параллельно с плеером предпросмотра:
-    // раньше stopAlarmSound ждал 200 мс, пока отыграет Dart-затухание, и
-    // реальный будильник всё это время звучал на полной громкости.
-    try {
-      const MethodChannel(
-        'com.wetcorp.agysha/alarm_payload',
-      ).invokeMethod('stopAlarmSound');
-    } catch (_) {}
-    // Плавное затухание вместо резкого stop — без «щелчка» на конце.
-    // Последний шаг обязательно НОЛЬ: stop() на громкости 10% обрывает
-    // волну на полупериоде, и на Realme это слышно как щелчок/шум.
-    try {
-      for (var i = 10; i >= 0; i--) {
-        await _player.setVolume(i / 10);
-        await Future.delayed(const Duration(milliseconds: 30));
-      }
-      await _player.stop();
-      await _player.setVolume(1.0);
-    } catch (_) {}
+    if (!widget.isTest) {
+      // The test player must not stop a real alarm that fires concurrently.
+      unawaited(_stopNativeAlarm());
+    }
+    final player = _player;
+    if (player != null) {
+      // Last gain step is zero to avoid cutting the sample mid-wave.
+      try {
+        for (var i = 10; i >= 0; i--) {
+          await player.setVolume(i / 10);
+          await Future<void>.delayed(const Duration(milliseconds: 30));
+        }
+        await player.stop();
+      } catch (_) {}
+    }
     if (!mounted) return;
 
     // Хост (холодный старт по будильнику) сам решает, куда идти дальше.
