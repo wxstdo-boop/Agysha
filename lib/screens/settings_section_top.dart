@@ -29,74 +29,78 @@ extension _SettingsSectionTop on _SettingsScreenState {
         ],
       ),
       padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () async {
-          final v = !_optimize;
-          await _setOptimize(v);
-        },
-        onLongPress: () => _openPerformance(context),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Tooltip(
-                  message: 'Плавность',
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 320),
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: on
-                          ? cs.primary.withValues(alpha: 0.15)
-                          : cs.surface,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: (on ? cs.primary : cs.outlineVariant).withValues(
-                          alpha: on ? 0.55 : 0.45,
+      // Внутреннее сжатие такое же, как у соседней плашки проверок реальности.
+      child: PressScale(
+        pressedScale: 0.955,
+        curve: Curves.easeOutCubic,
+        duration: const Duration(milliseconds: 140),
+        releaseDuration: const Duration(milliseconds: 260),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () async {
+            final v = !_optimize;
+            await _setOptimize(v);
+          },
+          onLongPress: () => _openPerformance(context),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Tooltip(
+                    message: 'Плавность',
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 320),
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: on
+                            ? cs.primary.withValues(alpha: 0.15)
+                            : cs.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: (on ? cs.primary : cs.outlineVariant)
+                              .withValues(alpha: on ? 0.55 : 0.45),
+                          width: 1.1,
                         ),
-                        width: 1.1,
+                      ),
+                      alignment: Alignment.center,
+                      child: Icon(
+                        Icons.speed_rounded,
+                        size: 18,
+                        color: on ? cs.primary : cs.onSurfaceVariant,
                       ),
                     ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      Icons.speed_rounded,
-                      size: 18,
-                      color: on ? cs.primary : cs.onSurfaceVariant,
-                    ),
                   ),
-                ),
-                const Spacer(),
-                VolumetricSwitch(
-                  value: on,
-                  onChanged: _setOptimize,
-                  activeColor: cs.primary,
-                  semanticLabel: Translations.t('reduceMotion', context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 9),
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOutCubic,
-              style: theme.textTheme.bodyMedium!.copyWith(
-                fontWeight: FontWeight.w700,
-                height: 1.15,
-                color: fg,
+                  const Spacer(),
+                  VolumetricSwitch(
+                    value: on,
+                    onChanged: _setOptimize,
+                    activeColor: cs.primary,
+                    semanticLabel: Translations.t('reduceMotion', context),
+                  ),
+                ],
               ),
-              child: Text(
-                Translations.t('reduceMotion', context),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+              const SizedBox(height: 9),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 320),
+                curve: Curves.easeOutCubic,
+                style: theme.textTheme.bodyMedium!.copyWith(
+                  fontWeight: FontWeight.w700,
+                  height: 1.15,
+                  color: fg,
+                ),
+                child: Text(
+                  Translations.t('reduceMotion', context),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
-    // Одна поверхность наклона/сжатия на всю плитку (внутренний PressScale
-    // не нужен — иначе наклон и сжатие удваивались и текст «плавал»).
     return _settingsCardMotion(tile);
   }
 
@@ -119,9 +123,17 @@ extension _SettingsSectionTop on _SettingsScreenState {
     // только названия (без описаний). Высота выравнивается по большей.
     _searchable(
       const [
-        'проверки реальности', 'рп', 'reality check', 'rc',
-        'плавность', 'оптимизация', 'анимации', 'движение',
-        'reduce motion', 'performance', 'motion',
+        'проверки реальности',
+        'рп',
+        'reality check',
+        'rc',
+        'плавность',
+        'оптимизация',
+        'анимации',
+        'движение',
+        'reduce motion',
+        'performance',
+        'motion',
       ],
       IntrinsicHeight(
         child: Row(
@@ -136,144 +148,157 @@ extension _SettingsSectionTop on _SettingsScreenState {
     ),
     const SizedBox(height: 8),
     _searchable(
-      const ['тема', 'оформление', 'обои', 'стиль', 'it-шник', 'резидент', 'cyber', 'theme', 'appearance', 'palette'],
-    Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              Translations.themeOf(context),
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
+      const [
+        'тема',
+        'оформление',
+        'обои',
+        'стиль',
+        'it-шник',
+        'резидент',
+        'cyber',
+        'theme',
+        'appearance',
+        'palette',
+      ],
+      Card(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                Translations.themeOf(context),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            // «IT-шник» — отдельная кнопка под барабаном, а не его камора:
-            // пока тема включена, барабан не показываем вовсе, чтобы он не
-            // подсвечивал чужую камору как выбранную.
-            if (SettingsService.exclusiveThemeKeys.contains(appState.themeKey))
-              _ItshnikCarouselPause(themeKey: appState.themeKey)
-            else
-              _buildThemeCarousel(context),
-            const SizedBox(height: 14),
-            // Обе эксклюзивные темы — одной строкой: две плитки-прямоугольника
-            // рядом, а не два отдельных ряда настроек.
-            _buildExclusiveThemesRow(context, appState),
-            if (appState.themeKey == ItshnikPalette.key) ...[
+              const SizedBox(height: 12),
+              // «IT-шник» — отдельная кнопка под барабаном, а не его камора:
+              // пока тема включена, барабан не показываем вовсе, чтобы он не
+              // подсвечивал чужую камору как выбранную.
+              if (SettingsService.exclusiveThemeKeys.contains(
+                appState.themeKey,
+              ))
+                _ItshnikCarouselPause(themeKey: appState.themeKey)
+              else
+                _buildThemeCarousel(context),
               const SizedBox(height: 14),
-              _buildItshnikStylePanel(context, appState),
+              // Обе эксклюзивные темы — одной строкой: две плитки-прямоугольника
+              // рядом, а не два отдельных ряда настроек.
+              _buildExclusiveThemesRow(context, appState),
+              if (appState.themeKey == ItshnikPalette.key) ...[
+                const SizedBox(height: 14),
+                _buildItshnikStylePanel(context, appState),
+              ],
+              // «Резидент» и «Cyber psychos» — свои варианты вида и свои обои,
+              // отдельно для каждого стиля.
+              if (appState.themeKey == ResidentPalette.key ||
+                  appState.themeKey == CyberPalette.key) ...[
+                const SizedBox(height: 14),
+                _buildStyleVariantPanel(context, appState, appState.themeKey),
+              ],
             ],
-            // «Резидент» и «Cyber psychos» — свои варианты вида и свои обои,
-            // отдельно для каждого стиля.
-            if (appState.themeKey == ResidentPalette.key ||
-                appState.themeKey == CyberPalette.key) ...[
-              const SizedBox(height: 14),
-              _buildStyleVariantPanel(context, appState, appState.themeKey),
-            ],
-          ],
+          ),
         ),
       ),
     ),
-      ),
 
     const SizedBox(height: 8),
     _searchable(
       const ['шрифт', 'обычный', 'caveat', 'font', 'текст'],
-    Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.text_fields_rounded,
-                  color: theme.colorScheme.primary,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  Translations.t('fontSection', context, 'Шрифт'),
-                  style: theme.textTheme.titleSmall?.copyWith(
+      Card(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.text_fields_rounded,
                     color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w800,
+                    size: 20,
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // Шрифт выбирается так же, как язык: тап по плитке открывает
-            // меню-квадрат с иконками, плавной обводкой и галочкой —
-            // окно не закрывается при выборе, только тапом вне квадрата.
-            // Плитка шрифта: та же отдача и 3D-наклон к пальцу.
-            PressScale(
-              pressedScale: 0.965,
-              enableTilt: true,
-              maxTiltAngle: .15,
-              softTilt: true,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _showFontMenu(context, appState),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
+                  const SizedBox(width: 8),
+                  Text(
+                    Translations.t('fontSection', context, 'Шрифт'),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w800,
                     ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      color: theme.colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.3),
-                      border: Border.all(
-                        color: theme.colorScheme.outlineVariant,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              // Шрифт выбирается так же, как язык: тап по плитке открывает
+              // меню-квадрат с иконками, плавной обводкой и галочкой —
+              // окно не закрывается при выборе, только тапом вне квадрата.
+              // Плитка шрифта: та же отдача и 3D-наклон к пальцу.
+              PressScale(
+                pressedScale: 0.965,
+                enableTilt: true,
+                maxTiltAngle: .15,
+                softTilt: true,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _showFontMenu(context, appState),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          appState.fontFamily == 'caveat'
-                              ? Icons.draw_outlined
-                              : Icons.font_download_outlined,
-                          color: theme.colorScheme.onSurfaceVariant,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.3),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
                             appState.fontFamily == 'caveat'
-                                ? 'Caveat'
-                                : Translations.t(
-                                    'fontOrdinary',
-                                    context,
-                                    'Обычный',
-                                  ),
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: theme.colorScheme.glassText,
+                                ? Icons.draw_outlined
+                                : Icons.font_download_outlined,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              appState.fontFamily == 'caveat'
+                                  ? 'Caveat'
+                                  : Translations.t(
+                                      'fontOrdinary',
+                                      context,
+                                      'Обычный',
+                                    ),
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: theme.colorScheme.glassText,
+                              ),
                             ),
                           ),
-                        ),
-                        Icon(
-                          Icons.expand_more,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ],
+                          Icon(
+                            Icons.expand_more,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
-      ),
 
     // Проверяем статус уведомлений — если false и предупреждение не скрыто, показываем карточку.
     // На web статус уведомлений не определить (всегда true), поэтому карточку
@@ -299,77 +324,77 @@ extension _SettingsSectionTop on _SettingsScreenState {
       ),
     _searchable(
       const ['язык', 'перевод', 'локализация', 'language', 'locale'],
-    Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              Translations.languageOf(context),
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
+      Card(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                Translations.languageOf(context),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            // Своё «выпадающее» меню вместо DropdownButton: появляется
-            // мелким квадратом и плавно растёт в полный рост (scale +
-            // fade), по бокам урезано — компактный квадрат со скруглёнными
-            // углами, как просил.
-            // Плитка языка зажимается и наклоняется к пальцу, как карточки
-            // барабана: раньше она «не отвечала» на нажатие вообще.
-            PressScale(
-              pressedScale: 0.965,
-              enableTilt: true,
-              maxTiltAngle: .15,
-              softTilt: true,
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => _showLanguageMenu(context, appState),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      color: theme.colorScheme.surfaceContainerHighest
-                          .withValues(alpha: 0.3),
-                      border: Border.all(
-                        color: theme.colorScheme.outlineVariant,
+              const SizedBox(height: 12),
+              // Своё «выпадающее» меню вместо DropdownButton: появляется
+              // мелким квадратом и плавно растёт в полный рост (scale +
+              // fade), по бокам урезано — компактный квадрат со скруглёнными
+              // углами, как просил.
+              // Плитка языка зажимается и наклоняется к пальцу, как карточки
+              // барабана: раньше она «не отвечала» на нажатие вообще.
+              PressScale(
+                pressedScale: 0.965,
+                enableTilt: true,
+                maxTiltAngle: .15,
+                softTilt: true,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _showLanguageMenu(context, appState),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
                       ),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.language,
-                          color: theme.colorScheme.onSurfaceVariant,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        color: theme.colorScheme.surfaceContainerHighest
+                            .withValues(alpha: 0.3),
+                        border: Border.all(
+                          color: theme.colorScheme.outlineVariant,
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            _languageLabel(context, appState.languageCode),
-                            style: theme.textTheme.bodyLarge,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.language,
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                        ),
-                        Icon(
-                          Icons.expand_more,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              _languageLabel(context, appState.languageCode),
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                          ),
+                          Icon(
+                            Icons.expand_more,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
-      ),
   ];
 }

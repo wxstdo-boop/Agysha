@@ -227,13 +227,13 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
             // Демпфирование почти критическое (26) останавливало колесо
             // рывком в самом конце — на флике это читалось как «жёсткое
             // торможение». 20 даёт мягкий, чуть более длинный выкат.
-            const SpringDescription(mass: 1, stiffness: 190, damping: 20),
+            const SpringDescription(mass: 1, stiffness: 132, damping: 18.5),
             _pos,
             target,
             // Быстрый флик не должен вылетать далеко за цель: пружина с
             // огромной начальной скоростью проскакивала две каморы и
             // возвращалась — читалось как «болтается».
-            velocity.clamp(-7.0, 7.0),
+            velocity.clamp(-5.0, 5.0),
           ),
         )
         .whenComplete(() {
@@ -293,7 +293,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
 
   void _onSpinTick() {
     final target = _spinTarget;
-    if (!_dragging && target != null && (_spin.value - target).abs() < 0.008) {
+    if (!_dragging && target != null && (_spin.value - target).abs() < 0.004) {
       _finishSpring();
       return;
     }
@@ -526,15 +526,33 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       // вставшая под него, и есть выбранная тема.
                       Positioned(
                         top: 0,
-                        child: Icon(
-                          Icons.arrow_drop_down,
-                          size: 30,
-                          // Указатель — единственный цветной акцент барабана:
-                          // приглушённо-красный, чтобы сразу читался как
-                          // стрелка, но не спорил с монохромными каморами.
-                          color: const Color(
-                            0xFFFF3B30,
-                          ).withValues(alpha: 0.55),
+                        child: AnimatedBuilder(
+                          animation: _spin,
+                          builder: (context, child) {
+                            // Указатель плавно «дышит» в такт проезжающим
+                            // каморам: чуть наклоняется и приседает на
+                            // середине шага и замирает ровно над каморой.
+                            // sin(π·pos) = 0 на целой позиции, поэтому в
+                            // покое стрелка стоит неподвижно.
+                            final phase = math.sin(math.pi * _pos);
+                            return Transform.translate(
+                              offset: Offset(0, 2.2 * phase.abs()),
+                              child: Transform.rotate(
+                                angle: 0.11 * phase,
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: Icon(
+                            Icons.arrow_drop_down,
+                            size: 30,
+                            // Указатель — единственный цветной акцент
+                            // барабана: приглушённо-красный, чтобы сразу
+                            // читался как стрелка, но не спорил с каморами.
+                            color: const Color(
+                              0xFFFF3B30,
+                            ).withValues(alpha: 0.62),
+                          ),
                         ),
                       ),
                     ],
@@ -545,29 +563,27 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
               SizedBox(
                 height: 24,
                 child: AnimatedSwitcher(
-                  // ОДНА постоянная скорость смены — и на ходу, и на
-                  // остановке. Раньше длительность зависела от движения
-                  // (0 мс / 280 мс, до того 90/280): подпись то подменялась
-                  // кадром, то затухала, и на границе этих режимов глаз
-                  // ловил рывок. Плюс над подписью висело затемнение
-                  // затемнение, которое приглушало текст на каждом шаге
-                  // барабана — это и читалось как мигание.
-                  // Теперь двухфазное затухание: старая подпись уходит в
-                  // первые 45 %, новая проявляется во второй половине, то
-                  // есть две надписи никогда не лежат друг на друге.
-                  duration: const Duration(milliseconds: 240),
+                  duration: const Duration(milliseconds: 460),
                   switchInCurve: const Interval(
-                    0.45,
+                    0.25,
                     1.0,
-                    curve: Curves.easeOutCubic,
+                    curve: Curves.easeInOutCubic,
                   ),
                   switchOutCurve: const Interval(
                     0.0,
-                    0.45,
-                    curve: Curves.easeInCubic,
+                    0.75,
+                    curve: Curves.easeInOutCubic,
                   ),
-                  transitionBuilder: (child, anim) =>
-                      FadeTransition(opacity: anim, child: child),
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, 0.14),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  ),
                   child: Text(
                     entry.label,
                     // В ключе — сама подпись: у Cyberpunk и персика она
@@ -682,26 +698,16 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
             ),
             child: Center(
               child: AnimatedSwitcher(
-                // Центр НЕ крутится и не пульсирует: меняется только
-                // значок, чистым двухфазным затуханием. Раньше здесь стоял
-                // ещё и масштаб 0.9 → 1 и затемнение на каждом шаге
-                // барабана — значок то вспыхивал, то уходил в
-                // полупрозрачность, и центр читался как «дёргается и
-                // крутится».
-                //
-                // Скорость одна и та же на ходу и на остановке (240 мс):
-                // переключение длительности по «барабан едет» само давало
-                // рывок ровно в момент остановки барабана.
-                duration: const Duration(milliseconds: 240),
+                duration: const Duration(milliseconds: 420),
                 switchInCurve: const Interval(
-                  0.45,
+                  0.25,
                   1.0,
-                  curve: Curves.easeOutCubic,
+                  curve: Curves.easeInOutCubic,
                 ),
                 switchOutCurve: const Interval(
                   0.0,
-                  0.45,
-                  curve: Curves.easeInCubic,
+                  0.75,
+                  curve: Curves.easeInOutCubic,
                 ),
                 transitionBuilder: (child, anim) =>
                     FadeTransition(opacity: anim, child: child),
@@ -827,9 +833,9 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                     // Чистое затухание, без масштаба: на быстром вращении
                     // «подрастающий» глиф читался как рывок, потому что его
                     // край сдвигался относительно уже движущейся каморы.
-                    duration: const Duration(milliseconds: 180),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
+                    duration: const Duration(milliseconds: 340),
+                    switchInCurve: Curves.easeInOutCubic,
+                    switchOutCurve: Curves.easeInOutCubic,
                     transitionBuilder: (child, anim) =>
                         FadeTransition(opacity: anim, child: child),
                     child: Icon(

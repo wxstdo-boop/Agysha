@@ -185,20 +185,30 @@ void main() {
           of: label,
           matching: find.byKey(const ValueKey('press_scale_transform')),
         );
-        expect(faces, findsOneWidget);
+        // У плитки две вложенные поверхности: внешняя — ход всей карточки,
+        // внутренняя — ход содержимого при нажатии (как у Reality Check).
+        expect(faces, findsAtLeastNWidgets(1));
         final original = tester.getSize(label);
         final point = tester.getCenter(card) + const Offset(45, 5);
         final finger = await tester.startGesture(point);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
-        final pose = tester.widget<Transform>(faces).transform;
-        expect(pose.entry(0, 0), lessThan(.98));
-        expect(pose.entry(0, 2).abs(), greaterThan(.01));
+        final poses = tester
+            .widgetList<Transform>(faces)
+            .map((t) => t.transform)
+            .toList();
+        expect(poses.any((m) => m.entry(0, 0) < .98), isTrue);
+        expect(poses.any((m) => m.entry(0, 2).abs() > .01), isTrue);
         expect(tester.getSize(label), original);
         await finger.cancel();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(tester.widget<Transform>(faces).transform.isIdentity(), isTrue);
+        expect(
+          tester
+              .widgetList<Transform>(faces)
+              .every((t) => t.transform.isIdentity()),
+          isTrue,
+        );
       },
     );
 

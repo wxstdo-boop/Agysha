@@ -20,10 +20,15 @@ internal object AdaNeuralTone {
     fun warmFeminine(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
         if (pcm.isEmpty() || sampleRate !in 8_000..96_000) return
         val filters = arrayOf(
-            Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
-            Biquad(FilterType.LOW_SHELF, 240.0, 0.707, 2.2, sampleRate),
-            Biquad(FilterType.PEAKING, 3200.0, 1.05, -3.2, sampleRate),
-            Biquad(FilterType.HIGH_SHELF, 5200.0, 0.707, -4.5, sampleRate),
+            Biquad(FilterType.HIGH_PASS, 65.0, 0.707, 0.0, sampleRate),
+            // Тёплый корпус: мягче низкая середина, широкая, без бубнения.
+            Biquad(FilterType.LOW_SHELF, 200.0, 0.707, 2.6, sampleRate),
+            Biquad(FilterType.PEAKING, 380.0, 0.85, 1.2, sampleRate),
+            // Главный источник «робота» и хрипоты — резкий верх середины.
+            // Широкий провал (Q ниже) забирает дребезг, не делая голос глухим.
+            Biquad(FilterType.PEAKING, 2900.0, 0.72, -4.8, sampleRate),
+            // Сибилянты и шипение вокадера выше 4.5 кГц гасим сильнее.
+            Biquad(FilterType.HIGH_SHELF, 4500.0, 0.707, -7.0, sampleRate),
         )
         for (i in pcm.indices) {
             if (i % 8192 == 0) check(active())
@@ -31,10 +36,39 @@ internal object AdaNeuralTone {
             for (filter in filters) value = filter.process(value)
             pcm[i] = value.roundToInt().coerceIn(-32768, 32767).toShort()
         }
+        addAir(pcm, sampleRate, active)
         check(active())
     }
 
-    private enum class FilterType { HIGH_PASS, LOW_SHELF, PEAKING, HIGH_SHELF }
+    /**
+     * Чуть шепотливая «воздушная» составляющая: детерминированный шум в
+     * полосе 0.9–5 кГц, промодулированный огибающей голоса. На паузах он
+     * молчит (никакого фонового шипения), а на слогах добавляет дыхание,
+     * которое маскирует зернистость вокадера и делает тембр человечнее.
+     */
+    private fun addAir(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
+        val airHp = Biquad(FilterType.HIGH_PASS, 900.0, 0.707, 0.0, sampleRate)
+        val airLp = Biquad(FilterType.LOW_PASS, 5000.0, 0.707, 0.0, sampleRate)
+        val attack = 1 - exp(-1.0 / (0.008 * sampleRate))
+        val release = 1 - exp(-1.0 / (0.055 * sampleRate))
+        var envelope = 0.0
+        var seed = 0x2F6E2B1L
+        for (i in pcm.indices) {
+            if (i % 8192 == 0) check(active())
+            val dry = pcm[i].toDouble()
+            val level = abs(dry)
+            envelope += (if (level > envelope) attack else release) * (level - envelope)
+            seed = seed xor (seed shl 13)
+            seed = seed xor (seed ushr 7)
+            seed = seed xor (seed shl 17)
+            val white = ((seed and 0xFFFF).toDouble() / 32768.0) - 1.0
+            val shaped = airLp.process(airHp.process(white))
+            val wet = dry + shaped * envelope * AIR_LEVEL
+            pcm[i] = wet.roundToInt().coerceIn(-32768, 32767).toShort()
+        }
+    }
+
+    private enum class FilterType { HIGH_PASS, LOW_PASS, LOW_SHELF, PEAKING, HIGH_SHELF }
 
     private class Biquad(
         type: FilterType,
@@ -71,6 +105,14 @@ internal object AdaNeuralTone {
                     rawB0 = (1 + cw) / 2
                     rawB1 = -(1 + cw)
                     rawB2 = (1 + cw) / 2
+                }
+                FilterType.LOW_PASS -> {
+                    rawA0 = 1 + alpha
+                    rawA1 = -2 * cw
+                    rawA2 = 1 - alpha
+                    rawB0 = (1 - cw) / 2
+                    rawB1 = 1 - cw
+                    rawB2 = (1 - cw) / 2
                 }
                 FilterType.LOW_SHELF -> {
                     val k = 2 * sqrt(a) * alpha
@@ -181,6 +223,8 @@ internal object AdaNeuralTone {
         check(active())
     }
 
+    // Около 6% от огибающей: слышно как лёгкое дыхание, а не как шум.
+    private const val AIR_LEVEL = 0.06
     private const val TARGET_RMS = 10_500.0
     private const val MAX_GAIN = 1.584893 // +4 dB: меньше подъёма дыхания/хрипа
     private const val HEADROOM = 29_000.0

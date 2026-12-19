@@ -702,8 +702,9 @@ void main() {
       await gesture.moveTo(point(-90 + 40 * i / steps));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    // Даём подписи доиграть кросс-фейд (240 мс) — палец всё ещё на колесе.
-    await tester.pump(const Duration(milliseconds: 300));
+    // Даём подписи доиграть плавный кросс-фейд (460 мс) — палец всё ещё на
+    // колесе.
+    await tester.pump(const Duration(milliseconds: 520));
 
     expect(
       hubLabel(tester, revolver),

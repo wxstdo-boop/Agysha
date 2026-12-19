@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../main.dart' show preDecodedLogo;
 import '../utils/design_tokens.dart';
 import '../utils/page_transitions.dart';
+import '../widgets/press_scale.dart';
 
 class SplashScreen extends StatefulWidget {
   final VoidCallback? onDone;
@@ -366,18 +367,27 @@ class _SplashScreenState extends State<SplashScreen>
                   opacity: _fadeAnimation.value * (1 - _badgeExit.value),
                   child: child,
                 ),
-                child: SizedBox.square(
-                  key: const ValueKey('splash_glass_rim'),
-                  dimension: 90,
-                  child: preDecodedLogo != null
-                      ? RawImage(
-                          image: preDecodedLogo,
-                          filterQuality: FilterQuality.low,
-                        )
-                      : Image.asset(
-                          'assets/splash_velvet.png',
-                          filterQuality: FilterQuality.low,
-                        ),
+                child: PressScale(
+                  pressedScale: 0.90,
+                  enableTilt: true,
+                  softTilt: true,
+                  maxTiltAngle: 0.22,
+                  curve: Curves.easeInOutCubic,
+                  duration: const Duration(milliseconds: 120),
+                  releaseDuration: const Duration(milliseconds: 300),
+                  child: SizedBox.square(
+                    key: const ValueKey('splash_glass_rim'),
+                    dimension: 90,
+                    child: preDecodedLogo != null
+                        ? RawImage(
+                            image: preDecodedLogo,
+                            filterQuality: FilterQuality.low,
+                          )
+                        : Image.asset(
+                            'assets/splash_velvet.png',
+                            filterQuality: FilterQuality.low,
+                          ),
+                  ),
                 ),
               ),
               const Spacer(),
@@ -421,10 +431,21 @@ class _SplashScreenState extends State<SplashScreen>
                             opacity: ReverseAnimation(_badgeExit),
                             child: FadeTransition(
                               opacity: _fadeAnimation,
-                              child: _LevitationBadge(
-                                t: _float,
-                                color: accent,
-                                isDark: isDark,
+                              child: PressScale(
+                                pressedScale: 0.90,
+                                enableTilt: true,
+                                softTilt: true,
+                                maxTiltAngle: 0.24,
+                                curve: Curves.easeInOutCubic,
+                                duration: const Duration(milliseconds: 120),
+                                releaseDuration: const Duration(
+                                  milliseconds: 300,
+                                ),
+                                child: _LevitationBadge(
+                                  t: _float,
+                                  color: accent,
+                                  isDark: isDark,
+                                ),
                               ),
                             ),
                           ),

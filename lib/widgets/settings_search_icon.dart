@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/haptics.dart';
+import 'press_scale.dart';
 
 /// Чистая лупа поиска в AppBar настроек.
 ///
@@ -57,48 +58,56 @@ class _SettingsSearchIconState extends State<SettingsSearchIcon>
 
     // Полупрозрачный СЕРЫЙ фон плашки — читаемый и на светлой, и на
     // тёмной теме (не брём «чужой» цвет из палитры, а нейтральный серый).
-    final bg =
-        (dark ? const Color(0xFFC5CBD4) : const Color(0xFF8A919C))
-            .withValues(alpha: dark ? 0.18 : 0.15);
+    final bg = (dark ? const Color(0xFFC5CBD4) : const Color(0xFF8A919C))
+        .withValues(alpha: dark ? 0.18 : 0.15);
     final stroke = cs.outlineVariant.withValues(alpha: dark ? 0.55 : 0.65);
     final iconColor = cs.onSurface.withValues(alpha: 0.86);
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: _onTap,
-      child: Padding(
-        // Небольшая «подушка»: палец попадает легко, плашка остаётся
-        // компактной.
-        padding: const EdgeInsets.all(5),
-        child: AnimatedBuilder(
-          animation: _ctrl,
-          builder: (context, _) {
-            final t = _ctrl.value;
-            // Мягкий «взгляд»: подскок полуволной + затухающее покачивание.
-            final pulse = math.sin(math.pi * t);
-            final scale = 1.0 + 0.12 * pulse;
-            final wiggle = 0.14 * math.sin(2 * math.pi * t) * (1 - t);
-            return Transform.rotate(
-              angle: wiggle,
-              child: Transform.scale(
-                scale: scale,
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: bg,
-                    shape: BoxShape.circle,
-                    // Тоненькая красивая обводка по краю круглой плашки.
-                    border: Border.all(color: stroke, width: 1),
-                  ),
-                  child: Center(
-                    // Чёткая кастомная лупа (без «пикселей»).
-                    child: _MagnifierIcon(size: 17, color: iconColor),
+    // Отклик как у остальных кнопок: сжатие + лёгкий 3D-наклон при нажатии.
+    return PressScale(
+      pressedScale: 0.78,
+      enableTilt: true,
+      softTilt: true,
+      maxTiltAngle: 0.22,
+      duration: const Duration(milliseconds: 110),
+      releaseDuration: const Duration(milliseconds: 260),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _onTap,
+        child: Padding(
+          // Небольшая «подушка»: палец попадает легко, плашка остаётся
+          // компактной.
+          padding: const EdgeInsets.all(5),
+          child: AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, _) {
+              final t = _ctrl.value;
+              // Мягкий «взгляд»: подскок полуволной + затухающее покачивание.
+              final pulse = math.sin(math.pi * t);
+              final scale = 1.0 + 0.12 * pulse;
+              final wiggle = 0.14 * math.sin(2 * math.pi * t) * (1 - t);
+              return Transform.rotate(
+                angle: wiggle,
+                child: Transform.scale(
+                  scale: scale,
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: bg,
+                      shape: BoxShape.circle,
+                      // Тоненькая красивая обводка по краю круглой плашки.
+                      border: Border.all(color: stroke, width: 1),
+                    ),
+                    child: Center(
+                      // Чёткая кастомная лупа (без «пикселей»).
+                      child: _MagnifierIcon(size: 17, color: iconColor),
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -115,7 +124,10 @@ class _MagnifierIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(size: Size.square(size), painter: _MagnifierPainter(color: color));
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _MagnifierPainter(color: color),
+    );
   }
 }
 

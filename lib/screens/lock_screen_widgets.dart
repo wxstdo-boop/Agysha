@@ -1705,41 +1705,52 @@ class _PinMedallionState extends State<_PinMedallion>
     // владелец читал это как «синяя светящаяся обводка» на ПИН-экране.
     // Геометрия скина осталась, меняется только цвет.
     const frost = false;
-    return RepaintBoundary(
-      // Граница на всю плашку: перерисовывается только её квадрат, а не
-      // страница с витражом. Статичный нижний слой при этом остаётся чистым
-      // и заново не растеризуется.
-      child: SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Корпус и циферблат — статичный слой: он не должен
-            // перерисовываться ради движения света.
-            CustomPaint(
-              size: Size.square(widget.size),
-              painter: _MedallionPainter(
-                accent: accent,
-                isDark: isDark,
-                frost: frost,
+    // Замок-медальон отвечает на нажатие так же, как клавиши и карточки:
+    // мягкое сжатие и лёгкий 3D-наклон к пальцу.
+    return PressScale(
+      pressedScale: 0.93,
+      enableTilt: true,
+      softTilt: true,
+      maxTiltAngle: 0.20,
+      curve: Curves.easeInOutCubic,
+      duration: const Duration(milliseconds: 120),
+      releaseDuration: const Duration(milliseconds: 320),
+      child: RepaintBoundary(
+        // Граница на всю плашку: перерисовывается только её квадрат, а не
+        // страница с витражом. Статичный нижний слой при этом остаётся чистым
+        // и заново не растеризуется.
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // Корпус и циферблат — статичный слой: он не должен
+              // перерисовываться ради движения света.
+              CustomPaint(
+                size: Size.square(widget.size),
+                painter: _MedallionPainter(
+                  accent: accent,
+                  isDark: isDark,
+                  frost: frost,
+                ),
               ),
-            ),
-            // Единственный анимированный слой: ореол + бегунок по кромке +
-            // скважина, доворачивающаяся вокруг своей оси.
-            Positioned.fill(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _MedallionMotionPainter(
-                    accent: accent,
-                    isDark: isDark,
-                    pulse: _pulse,
-                    frost: frost,
+              // Единственный анимированный слой: ореол + бегунок по кромке +
+              // скважина, доворачивающаяся вокруг своей оси.
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _MedallionMotionPainter(
+                      accent: accent,
+                      isDark: isDark,
+                      pulse: _pulse,
+                      frost: frost,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
