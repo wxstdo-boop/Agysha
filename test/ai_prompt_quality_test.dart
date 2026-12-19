@@ -35,6 +35,48 @@ void main() {
     await initPrefs();
   });
 
+  test(
+    'Ада описывает свои возможности от первого лица и меняет пример',
+    () async {
+      const question = AiMessage(isUser: true, text: 'Что ты умеешь?');
+      final history = <AiMessage>[];
+      final replies = <String>{};
+      for (var i = 0; i < 3; i++) {
+        final reply = await AiGuideService.send(
+          userText: question.text,
+          history: history,
+          languageCode: 'ru',
+        );
+        expect(reply, startsWith('Я '));
+        expect(reply, contains('будильник'));
+        expect(replies.add(reply), isTrue);
+        history.addAll([question, AiMessage(isUser: false, text: reply)]);
+      }
+      expect(AiGuideService.systemPrompt('ru'), contains('от первого лица'));
+    },
+  );
+
+  test('замечание с опечатками относится к предыдущему ответу Ады', () async {
+    for (final (source, corrected) in [
+      (
+        'Приводит в порядок хаос: создаём задачи, будильники или привычки.',
+        'привожу',
+      ),
+      ('Доводит дела до конца.', 'довожу'),
+    ]) {
+      final reply = await AiGuideService.send(
+        userText: 'негрвмотная тф',
+        history: [
+          const AiMessage(isUser: true, text: 'что ты умеешь'),
+          AiMessage(isUser: false, text: source),
+        ],
+        languageCode: 'ru',
+      );
+      expect(reply, contains(corrected));
+      expect(reply, isNot(contains('по делу')));
+    }
+  });
+
   test('в промпте есть блок качества и правила против «воды»', () {
     final prompt = AiGuideService.systemPrompt('ru');
     expect(prompt, contains('КАЧЕСТВО'));

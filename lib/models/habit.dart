@@ -3,6 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import '../utils/icon_map.dart';
 
 class Habit {
+  static const maxNameLength = 300;
+  static const maxNotesLength = 1500;
+
+  String? get lengthError {
+    if (name.characters.length > maxNameLength) {
+      return 'Сократи название привычки до $maxNameLength символов.';
+    }
+    if (notes.characters.length > maxNotesLength) {
+      return 'Сократи заметку до $maxNotesLength символов.';
+    }
+    return null;
+  }
+
   final String id;
   String name;
   String notes;

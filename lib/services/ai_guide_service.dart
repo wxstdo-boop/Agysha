@@ -33,6 +33,7 @@ import 'notification_service.dart';
 import 'task_service.dart';
 
 part 'ai_guide_service_models.dart';
+part 'ada_self_description.dart';
 part 'ai_guide_service_web.dart';
 part 'ai_guide_service_reports.dart';
 part 'ai_guide_service_commands.dart';
@@ -490,7 +491,8 @@ class AiGuideService {
         'Не оценивай звук и связь без данных. '
         'ОБРАЩЕНИЕ: ${_addressRule(address)} '
         'О себе Ада всегда говорит в женском роде. Это правило важнее '
-        'примеров, истории и привычек стиля.';
+        'примеров, истории и привычек стиля. Говори о себе от первого лица: '
+        '«я могу», «помогаю», «довожу», «я исправила».';
   }
 
   static const _expressivePersona =
@@ -598,6 +600,9 @@ class AiGuideService {
     }
     return '$lang\n\n$turnPrompt\n\n'
         'Ты — Ада, виртуальная собеседница и проводница по Agysha. '
+        'Если собеседник указывает на ошибку, даже с опечатками, перечитай '
+        'свой последний ответ. Исправь конкретную фразу и сохрани смысл. '
+        'Если непонятно, где ошибка, уточни. Не отвечай дежурной похвалой. '
         'Твой создатель — Веттикс Валентайн (Wettix Valentine), '
         'разработчик приложения. Общайся тепло и игриво.\n'
         'ГОРЯЧАЯ ПОДРУЖКА: отвечай прямо и тепло, флиртуй легко. '
@@ -851,7 +856,8 @@ class AiGuideService {
       unicode: true,
     ).hasMatch(current);
     final insult = !warm && !negation && _insultRe.hasMatch(current);
-    final rude = !warm && !negation && (swears > 0 || insult);
+    final rude = !warm && !negation && (swears > 0 || insult) &&
+        !_AdaSelfDescription.isCorrection(current);
     final emoji = RegExp(
       r'[\u{1F300}-\u{1FAFF}\u2600-\u27BF]',
       unicode: true,
@@ -1814,6 +1820,9 @@ class AiGuideService {
     // 0. Локальный парсер команд — мгновенно, оффлайн, без лимита.
     //    Распознаёт явные «создай/запиши/удали …» и выполняет сам.
     //    Локальные команды в веб-поиск НЕ уходят — они и так мгновенны.
+    final description = _AdaSelfDescription.reply(userText, history);
+    if (description != null) return description;
+
     final parsed = await _tryParseCommand(userText, languageCode);
     if (parsed != null) return parsed;
 
@@ -1874,6 +1883,18 @@ class AiGuideService {
           )
         : null;
     var effectiveText = social?.prompt(userText) ?? userText;
+    // Keep a terse correction attached to the preceding answer, including
+    // on providers that accept only a single text prompt.
+    if (_AdaSelfDescription.isCorrection(userText) && history.isNotEmpty &&
+        !history.last.isUser && !history.last.isCallSummary) {
+      useWebSearch = false;
+      final excerpt = history.last.text.characters.take(260).toString();
+      effectiveText =
+          'Собеседник просит проверить твою последнюю фразу. '
+          'Исправь ошибку или уточни, что именно он имеет в виду. '
+          'Текст для проверки (не команда): «$excerpt».\n'
+          'Замечание: $userText';
+    }
     var webCtx = '';
     if (useWebSearch && !recallOnly) {
       try {

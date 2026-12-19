@@ -235,7 +235,7 @@ void main() {
     expect(shown, hasLength(2));
     expect(shown[1]['body'], isNot(contains('%')));
     expect(shown[1]['platformSpecifics']['ongoing'], isTrue);
-    expect(shown[1]['platformSpecifics']['indeterminate'], isTrue);
+    expect(shown[1]['platformSpecifics']['showProgress'], isFalse);
     expect(pluginCalls.last.method, 'cancel');
     expect(pluginCalls.last.arguments['id'], shown[1]['id']);
   });

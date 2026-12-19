@@ -51,6 +51,8 @@ Future<String?> _tryParseCommand(String text, String languageCode) async {
       try {
         await _createHabit(name);
         return 'Готово! Привычка «$name» создана. 💪';
+      } on FormatException catch (error) {
+        return error.message;
       } catch (e) {
         return 'Не получилось создать привычку: $e';
       }
@@ -306,6 +308,8 @@ String _cleanMealName(String raw) {
 // «команды работают через раз»).
 Future<void> _createHabit(String name) async {
   final h = Habit(id: const Uuid().v4(), name: name, type: 'good');
+  final error = h.lengthError;
+  if (error != null) throw FormatException(error);
   await HabitService().load();
   await HabitService().add(h);
   AiGuideService._recordUndo(
@@ -437,6 +441,8 @@ Future<String> _executeTool(String name, Map<String, dynamic> args) async {
         iconCodePoint: _iconCodePointForNameImpl(args['icon'] as String?),
       );
       if (habit.name.isEmpty) throw Exception('Пустое название привычки');
+      final error = habit.lengthError;
+      if (error != null) throw FormatException(error);
       await HabitService().load();
       await HabitService().add(habit);
       AiGuideService._recordUndo(

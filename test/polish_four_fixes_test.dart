@@ -96,7 +96,8 @@ void main() {
     expect(
       tomorrowRight,
       closeTo(todayRight, 0.5),
-      reason: 'правый край подписи закреплён — при смене дня не «дёргает вправо»',
+      reason:
+          'правый край подписи закреплён — при смене дня не «дёргает вправо»',
     );
   });
 
@@ -126,6 +127,44 @@ void main() {
       closeTo(before, 0.5),
       reason: 'вес чипа постоянный — соседи по Wrap не сдвигаются',
     );
+  });
+
+  testWidgets('название на 300 и заметка на 1500 сохраняются целиком', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(520, 1100);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final key = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: MaterialApp(navigatorKey: key, home: const Scaffold()),
+      ),
+    );
+    final saved = key.currentState!.push<Habit>(
+      MaterialPageRoute(builder: (_) => const AddHabitScreen()),
+    );
+    await tester.pumpAndSettle();
+    final title = 'я' * 299 + '🏷️';
+    final notes = 'а' * 1499 + '👩‍💻';
+    for (final (limit, text) in [(300, title), (1500, notes)]) {
+      final field = find.byWidgetPredicate(
+        (w) => w is TextField && w.maxLength == limit,
+      );
+      await tester.ensureVisible(field);
+      await tester.enterText(field, '$textх');
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, text);
+    }
+    await tester.tap(find.widgetWithText(TextButton, 'Сохранить'));
+    await tester.pumpAndSettle();
+    final habit = Habit.fromJson((await saved)!.toJson());
+    expect(habit.name, title);
+    expect(habit.notes, notes);
+    expect(habit.lengthError, isNull);
+    expect(habit.copyWith(notes: '$notesх').lengthError, isNotNull);
+    expect(habit.copyWith(name: '$titleх').lengthError, isNotNull);
   });
 
   /// Заметка при смене типа привычки существует в ОДНОМ экземпляре: раньше
@@ -202,10 +241,7 @@ void main() {
     expect(badge, findsOneWidget);
 
     final container = tester.widget<AnimatedContainer>(
-      find.ancestor(
-        of: badge,
-        matching: find.byType(AnimatedContainer),
-      ).first,
+      find.ancestor(of: badge, matching: find.byType(AnimatedContainer)).first,
     );
     final deco = container.decoration! as BoxDecoration;
     final cs = ColorScheme.fromSeed(

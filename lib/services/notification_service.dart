@@ -733,8 +733,7 @@ class NotificationService extends ChangeNotifier {
             ongoing: true,
             autoCancel: false,
             silent: true,
-            showProgress: true,
-            indeterminate: true,
+            showProgress: false,
             colorized: true,
             color: _lightBg,
             largeIcon: const DrawableResourceAndroidBitmap(
