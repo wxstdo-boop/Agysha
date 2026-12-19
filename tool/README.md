@@ -30,8 +30,7 @@ CI (`docs_sync.py`, `check_test_sources.py`, `release_notes.sh`,
 
 | Скрипт | Что делает |
 |---|---|
-| `render_strike_preview.dart` | Рисует зачёркивание настоящими шрифтами в PNG (`/tmp/strike_preview.png`) — в обычном `flutter test` шрифт Ahem превращает буквы в квадраты. |
-| `measure_strike.py` | Меряет по PNG толщину линии, размах волны и рывки. |
+| `render_strike_preview.dart` | Рисует приглушённый выполненный текст и крестики настоящими шрифтами в PNG (`/tmp/strike_preview.png`) — в обычном `flutter test` шрифт Ahem превращает буквы в квадраты. |
 | `screenshots/render_screenshots.dart` | Рисует скриншоты экранов в `fastlane/metadata/android/*/images/phoneScreenshots/`. В CI не запускается. |
 
 Правила текста заметок и релизов — в `AGENTS.md`, раздел про F-Droid и
