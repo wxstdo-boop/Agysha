@@ -25,6 +25,38 @@ import 'package:agysha/services/prefs.dart';
 ///  * отменяет уведомления, которые поставил;
 ///  * уважает переключатель пользователя и сохраняет его в prefs.
 void main() {
+  test(
+    'кнопка обновления восстанавливается по типу действия, но не по тапу на баннер',
+    () {
+      String? action(
+        NotificationResponseType type, {
+        int? id,
+        String? payload,
+        String? actionId,
+      }) => NotificationService.tapAction(
+        NotificationResponse(
+          notificationResponseType: type,
+          id: id,
+          actionId: actionId,
+          payload: payload,
+        ),
+      );
+      const button = NotificationResponseType.selectedNotificationAction;
+      const body = NotificationResponseType.selectedNotification;
+      const update = NotificationService.updateNotificationId;
+      expect(action(button, id: update), 'update');
+      expect(action(button, payload: 'update:1.6.558', actionId: ''), 'update');
+      expect(action(button, actionId: 'update'), 'update');
+      expect(action(button, actionId: 'dismiss', id: update), 'dismiss');
+      expect(action(body, id: update, payload: 'update:1.6.558'), isNull);
+      expect(action(button, payload: 'alarm:42'), isNull);
+      expect(
+        action(NotificationResponseType.notificationDismissed, id: update),
+        isNull,
+      );
+    },
+  );
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const schedulerChannel = MethodChannel('com.wetcorp.agysha/alarm_scheduler');

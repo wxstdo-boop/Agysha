@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
@@ -132,7 +134,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
       0.05,
     );
     _lastTiltTick = elapsed;
-    final omega = _downPos == null ? 15.0 : 19.0;
+    final omega = _downPos == null ? 15.0 : 16.0;
     final x = criticallyDampedStep(
       value: _tilt.dx,
       velocity: _tiltVelocity.dx,
@@ -279,15 +281,15 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
           final tilt = _tilt;
           // Pressing the centre dips the top edge. A drag smoothly replaces
           // this dip with the tilt and stretch towards the contact point.
-          final dip = .115 * press * math.exp(-4 * tilt.distanceSquared);
+          final dip = .16 * press * math.exp(-4 * tilt.distanceSquared);
           applyBubbleTilt(
             transform,
-            -tilt.dy * .255 - dip,
-            tilt.dx * .285,
+            -tilt.dy * .34 - dip,
+            tilt.dx * .36,
             tilt,
-            .066 * press,
+            .018 * press,
             roll: .19,
-            relief: 10,
+            relief: 11,
           );
           transform.scaleByDouble(depth, depth, 1, 1);
         }
@@ -339,7 +341,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
               child: ValueListenableBuilder<Offset>(
                 valueListenable: _tiltNotifier,
                 builder: (_, tilt, emblem) => Transform.translate(
-                  offset: reduceMotion ? Offset.zero : tilt * 5,
+                  offset: reduceMotion ? Offset.zero : tilt * 8,
                   transformHitTests: false,
                   child: emblem,
                 ),
@@ -349,6 +351,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
                   color: rarity.color,
                   isFavorite: widget.gift.isFavorite,
                   size: 68,
+                  tilt: reduceMotion ? null : _tiltNotifier,
                 ),
               ),
             ),
@@ -482,6 +485,7 @@ class ArtifactEmblem extends StatelessWidget {
   final bool isFavorite;
   final double size;
   final Color? activeColorOverride;
+  final ValueNotifier<Offset>? tilt;
 
   const ArtifactEmblem({
     super.key,
@@ -491,7 +495,35 @@ class ArtifactEmblem extends StatelessWidget {
     required this.isFavorite,
     required this.size,
     this.activeColorOverride,
+    this.tilt,
   });
+
+  // Keep the frame on the card. Only the raised central relief rotates
+  // a little farther, following the same spring with no delayed ticker.
+  Widget _raisedMark(Widget mark) {
+    final motion = tilt;
+    if (motion == null) return mark;
+    return ValueListenableBuilder<Offset>(
+      valueListenable: motion,
+      child: mark,
+      builder: (_, angle, child) {
+        final pose = Matrix4.identity();
+        if (angle != Offset.zero) {
+          pose
+            ..setEntry(3, 2, .002)
+            ..rotateY(angle.dx * .20)
+            ..rotateX(-angle.dy * .20);
+        }
+        return Transform(
+          key: const ValueKey('gift_raised_mark'),
+          alignment: Alignment.center,
+          transformHitTests: false,
+          transform: pose,
+          child: child,
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -578,15 +610,22 @@ class ArtifactEmblem extends StatelessWidget {
                 ),
               ),
               // Острый геометрический векторный артефакт
-              SizedBox(
-                width: size * 0.60,
-                height: size * 0.60,
-                child: CustomPaint(
-                  painter: SharpArtifactPainter(
-                    giftId: giftId,
-                    color: activeColor,
-                    isFavorite: isFavorite,
+              _raisedMark(
+                SizedBox(
+                  width: size * 0.60,
+                  height: size * 0.60,
+                  child: CustomPaint(
+                    painter: SharpArtifactPainter(
+                      giftId: giftId,
+                      color: activeColor,
+                      isFavorite: isFavorite,
+                    ),
                   ),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: const _MatteMedallion()),
                 ),
               ),
               // Искра на верхней кромке — читается даже на 25–30 px.
@@ -603,6 +642,50 @@ class ArtifactEmblem extends StatelessWidget {
       },
     );
   }
+}
+
+// Two reusable batches of tiny fibres. No texture generation during tilt.
+class _MatteMedallion extends CustomPainter {
+  const _MatteMedallion();
+  static final _grain = List.generate(2, (layer) {
+    final random = math.Random(41 + layer);
+    final points = Float32List(4 * 950);
+    for (var i = 0; i < points.length; i += 4) {
+      final r = 34 * math.sqrt(random.nextDouble());
+      final angle = 2 * math.pi * random.nextDouble();
+      final x = 50 + r * math.cos(angle);
+      final y = 50 + r * math.sin(angle);
+      final fibre = .6 + .6 * math.sin(y * .25) + random.nextDouble() - .5;
+      final length = .5 + 1.8 * random.nextDouble();
+      points[i] = x;
+      points[i + 1] = y;
+      points[i + 2] = x + length * math.cos(fibre);
+      points[i + 3] = y + length * math.sin(fibre);
+    }
+    return points;
+  });
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 100, size.height / 100);
+    final paint = Paint()
+      ..strokeWidth = .82
+      ..strokeCap = StrokeCap.round;
+    canvas.drawRawPoints(
+      ui.PointMode.lines,
+      _grain[0],
+      paint..color = const Color(0x35030A19),
+    );
+    canvas.drawRawPoints(
+      ui.PointMode.lines,
+      _grain[1],
+      paint..color = const Color(0x2BFFFBF4),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MatteMedallion oldDelegate) => false;
 }
 
 /// Тонкий металлический кант медальона: разнотонное кольцо, блик сверху-слева
@@ -2052,10 +2135,11 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
           pressedScale: 0.94,
           enableTilt: true,
           artworkPerspective: true,
-          maxTiltAngle: 0.22,
+          maxTiltAngle: .48,
+          softTilt: true,
           tiltDepthOnly: false,
-          duration: const Duration(milliseconds: 140),
-          releaseDuration: const Duration(milliseconds: 340),
+          duration: const Duration(milliseconds: 210),
+          releaseDuration: const Duration(milliseconds: 430),
           child: TweenAnimationBuilder<Color?>(
             duration: const Duration(milliseconds: 360),
             curve: Curves.easeInOutCubic,

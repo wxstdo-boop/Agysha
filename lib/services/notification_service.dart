@@ -170,6 +170,20 @@ class NotificationService extends ChangeNotifier {
     return future.whenComplete(() => _initInFlight = null);
   }
 
+  /// Only Update opens the app from an action on this notification.
+  /// A normal body tap and the background Dismiss must remain distinct.
+  static String? tapAction(NotificationResponse? response) {
+    final id = response?.actionId;
+    if (id != null && id.trim().isNotEmpty) return id;
+    if (response?.notificationResponseType ==
+            NotificationResponseType.selectedNotificationAction &&
+        (response?.id == updateNotificationId ||
+            (response?.payload?.startsWith('update:') ?? false))) {
+      return _updateActionId;
+    }
+    return null;
+  }
+
   Future<void> _initOnce() async {
     tz.initializeTimeZones();
     // Устанавливаем часовой пояс устройства через нативный Android API,
@@ -190,7 +204,7 @@ class NotificationService extends ChangeNotifier {
         // Действия баннера обновления: «Обновить» скачивает APK сразу,
         // «Позже» лишь убирает строку из шторки. У обычных уведомлений
         // actionId == null — это обычный тап.
-        final actionId = response.actionId;
+        final actionId = tapAction(response);
         if (actionId == _laterActionId) return;
         onNotificationTap?.call(response.payload, actionId);
       },
@@ -689,7 +703,7 @@ class NotificationService extends ChangeNotifier {
     // шторки): без этого строка прогресса молча пропадала бы.
     if (!_initialized) {
       try {
-        await init();
+        await init().timeout(const Duration(milliseconds: 500));
       } catch (_) {}
     }
     if (!_initialized) return;
@@ -723,6 +737,7 @@ class NotificationService extends ChangeNotifier {
             autoCancel: false,
             silent: true,
             showProgress: true,
+            indeterminate: pct == 0,
             maxProgress: 100,
             progress: pct,
             colorized: true,

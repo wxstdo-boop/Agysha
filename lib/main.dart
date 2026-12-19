@@ -362,6 +362,7 @@ bool _watchingInstallOutcome = false;
 /// выше маршрутов и легла бы поверх запроса PIN. Такую версию озвучиваем
 /// уже после разблокировки (см. `unlock`).
 Future<void> _checkUpdates({bool announce = true}) async {
+  if (_shadeBusy) return;
   // Фоновая проверка (WorkManager) пишет кэш выпуска и отметку «баннер уже
   // был» в СВОЁМ изоляте. Главный изолят держит SharedPreferences в памяти,
   // поэтому без перечитывания он видел старые значения: повторно ставил
@@ -378,6 +379,7 @@ Future<void> _checkUpdates({bool announce = true}) async {
   // внутри приложения там показывать нельзя (она легла бы поверх PIN), а
   // системный баннер живёт своей жизнью. Если показ не удался, следующий
   // `notifyShadeFromCache()` повторит его без похода в сеть.
+  if (_shadeBusy) return;
   await UpdateNotice.instance.notifyShadeFromCache();
   if (announce) await UpdateNotice.instance.announce(pendingUpdate.value);
 }
@@ -481,7 +483,6 @@ void _showInstallOutcome(InstallOutcome outcome, [int attempt = 0]) {
   }
 }
 
-String? _pendingAlarmPayload;
 // Канал будильника: getAlarmPayload / stopAlarmSound / onNewAlarmPayload.
 // Создаётся СРАЗУ (см. комментарий у [_backupChannel]) — иначе первый invoke
 // падал с LateInitializationError и обработчик onNewAlarmPayload не вставал.
@@ -500,6 +501,12 @@ const Duration _updateActionDedupe = Duration(seconds: 3);
 /// Защита самого пути «Обновить из шторки» от двух входов: ответа плагина
 /// и отложенной нативной метки. Оба могут прийти в одном запуске.
 DateTime? _lastShadeUpdateAt;
+DateTime? _shadeStarted;
+bool get _shadeBusy {
+  final started = _shadeStarted;
+  return started != null &&
+      DateTime.now().difference(started) < const Duration(minutes: 12);
+}
 
 /// Кнопка «Обновить» из шторки — единая точка для обоих путей нажатия:
 /// ответа плагина на действие и «просто запуска» (на части прошивок
@@ -512,13 +519,25 @@ Future<void> _runUpdateFromShade() async {
       now.difference(_lastShadeUpdateAt!) < _updateActionDedupe) {
     return;
   }
+  if (_shadeBusy || !kSelfUpdateEnabled) return;
   _lastShadeUpdateAt = now;
+  _shadeStarted = now;
+  try {
+    await _installShadeRelease();
+  } finally {
+    if (_shadeStarted == now) _shadeStarted = null;
+  }
+}
+
+Future<void> _installShadeRelease() async {
   // Нативная сторона могла запомнить нажатие в prefs, даже если канал
   // успел доставить actionId. Забираем флаг здесь же, чтобы возврат в
   // приложение не запустил ту же загрузку второй раз.
   if (!kIsWeb) {
     try {
-      await _alarmPayloadChannel.invokeMethod<String>('consumeUpdateAction');
+      await _alarmPayloadChannel
+          .invokeMethod<String>('consumeUpdateAction')
+          .timeout(const Duration(milliseconds: 600));
     } catch (_) {}
   }
   // Кнопку могли нажать в живом приложении после фоновой проверки. Её кэш
@@ -529,7 +548,7 @@ Future<void> _runUpdateFromShade() async {
   } catch (_) {}
   // О версии могли сообщить раньше, поэтому берём сохранённый выпуск, а
   // если его нет — проверяем принудительно: суточный интервал здесь не указ.
-  var info = UpdateNotice.instance.knownUpdate();
+  var info = UpdateNotice.instance.knownUpdate() ?? pendingUpdate.value;
   // Кэш мог остаться от прошлого выпуска: после установки он уже не новее.
   // Иначе «Обновить» скачивал ту же версию и система отвечала «не установлено».
   if (info != null &&
@@ -538,8 +557,27 @@ Future<void> _runUpdateFromShade() async {
     info = null;
   }
   if (info == null) {
-    await UpdateService.instance.silentDailyCheck(force: true);
-    info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
+    // Network lookup must start even when the notifications plugin is
+    // still waiting for the OS during a cold launch.
+    final indicator = notificationService.showUpdateDownloadProgress(0);
+    try {
+      await UpdateService.instance.silentDailyCheck(force: true);
+      info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
+      if (info != null &&
+          UpdateService.compareVersionNames(
+                info.versionName,
+                AppVersion.current,
+              ) <=
+              0) {
+        info = null;
+      }
+    } finally {
+      await indicator.timeout(
+        const Duration(milliseconds: 600),
+        onTimeout: () {},
+      );
+      unawaited(notificationService.hideUpdateDownloadProgress());
+    }
   }
   if (info != null) {
     // Не показываем баннер заново: кнопка уже закрыла его своим
@@ -608,6 +646,7 @@ Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
       await _runUpdateFromShade();
       return;
     }
+    if (_shadeBusy) return;
     var info = UpdateNotice.instance.knownUpdate();
     if (info == null) {
       await UpdateService.instance.silentDailyCheck(force: true);
@@ -2295,12 +2334,11 @@ class AgyshaAppState extends State<AgyshaApp>
     // Кнопка «Обновить» могла нажать нативную метку, пока приложение было
     // в фоне: забираем её до обычной проверки.
     if (kSelfUpdateEnabled) {
-      unawaited(_consumePendingUpdateAction());
-    }
-    // Пока приложение лежало в фоне, мог выйти новый релиз: проверка
-    // сама держит суточный интервал, а плашка — одну на версию.
-    if (kSelfUpdateEnabled) {
-      unawaited(_checkUpdates(announce: !_locked));
+      unawaited(
+        _consumePendingUpdateAction().then((_) {
+          if (mounted && !_shadeBusy) return _checkUpdates(announce: !_locked);
+        }),
+      );
     }
     unawaited(_scheduleAdaTrackingNotifs());
     // Автоэкспорт «догоняет» пропущенный час, пока приложение было

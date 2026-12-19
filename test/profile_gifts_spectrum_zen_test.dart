@@ -165,6 +165,18 @@ void main() {
           0,
         );
         expect(find.byType(GiftCard3D), findsWidgets);
+        await tester.tap(find.text(ProfileService.defaultPrestigeTitle));
+        await tester.pumpAndSettle();
+        final list = find.byKey(const ValueKey('profile_prestige_list'));
+        final last = find.byKey(
+          const ValueKey('prestige_chrome_Автор маршрута'),
+        );
+        expect(
+          tester.getBottomLeft(list).dy,
+          closeTo(tester.getBottomLeft(last).dy, 2),
+        );
+        await tester.tap(last);
+        await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       },
     );

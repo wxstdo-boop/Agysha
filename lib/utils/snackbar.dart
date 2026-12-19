@@ -57,6 +57,11 @@ void showBeautifulSnackBar(
   String? actionLabel,
   VoidCallback? onAction,
 }) {
+  if (!context.mounted) return;
+  // Notification actions run with navigatorKey.currentContext. The root
+  // Navigator owns its overlay below it, so there is no Overlay ancestor.
+  final overlay = Overlay.maybeOf(context) ?? Navigator.maybeOf(context)?.overlay;
+  if (overlay == null || !overlay.mounted) return;
   final now = DateTime.now();
   // Полный дедуп: точно тот же текст в окне кулдауна — игнорируем.
   if (_lastSnackMessage == message &&
@@ -100,10 +105,9 @@ void showBeautifulSnackBar(
 
   final theme = Theme.of(context);
   final colorScheme = theme.colorScheme;
-  final overlay = Overlay.of(context);
 
   void insert() {
-    if (!context.mounted) return;
+    if (!context.mounted || !overlay.mounted) return;
     late OverlayEntry entry;
     entry = OverlayEntry(
       builder: (ctx) => _AnimatedSnackBar(

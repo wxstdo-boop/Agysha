@@ -413,8 +413,8 @@ class _SectionPillState extends State<SectionPill>
         -_aim.dy * .13 * amount,
         _aim.dx * .12 * amount,
         _aim,
-        .018 * amount,
-        relief: 3,
+        0,
+        relief: 2,
       );
       matrix.scaleByDouble(scale, scale, 1, 1);
     }

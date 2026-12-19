@@ -338,8 +338,9 @@ class _HabitsScreenState extends State<HabitsScreen>
       );
       return;
     }
-    final result = await Navigator.of(context)
-        .push<Habit>(slideUpRoute(const AddHabitScreen()));
+    final result = await Navigator.of(
+      context,
+    ).push<Habit>(slideUpRoute(const AddHabitScreen()));
     if (result != null) await _persist(() => _service.add(result));
   }
 
@@ -366,8 +367,9 @@ class _HabitsScreenState extends State<HabitsScreen>
   }
 
   void _editHabit(Habit habit) async {
-    final result = await Navigator.of(context)
-        .push<Habit>(slideUpRoute(AddHabitScreen(existing: habit)));
+    final result = await Navigator.of(
+      context,
+    ).push<Habit>(slideUpRoute(AddHabitScreen(existing: habit)));
     if (result != null) await _persist(() => _service.update(result));
   }
 
@@ -1259,10 +1261,13 @@ class _HabitsScreenState extends State<HabitsScreen>
         child: Card(
           key: ValueKey('card_${habit.id}'),
           elevation: 0,
-          clipBehavior: Clip.none, // PressTintBehind already matches the rounded card.
+          clipBehavior:
+              Clip.none, // PressTintBehind already matches the rounded card.
           shape: RoundedRectangleBorder(
             side: BorderSide(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: .065),
               width: .8,
             ),
             borderRadius: BorderRadius.circular(20),
@@ -1423,6 +1428,12 @@ class _HabitsScreenState extends State<HabitsScreen>
                         children: [
                           // Занимаем справа только ширину видимых действий.
                           CardTitleActions(
+                            actionHeight:
+                                habit.notes.isNotEmpty ||
+                                    (habit.type == 'good' &&
+                                        habit.status.isNotEmpty)
+                                ? 50
+                                : 26,
                             title: AnimatedStrikeText(
                               text: habit.name,
                               style: StrikeStyle.textStyle(

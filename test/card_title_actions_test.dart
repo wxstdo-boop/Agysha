@@ -1,8 +1,57 @@
+import 'package:agysha/widgets/animated_strike_text.dart';
 import 'package:agysha/widgets/card_title_actions.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  testWidgets('длинный заголовок использует всю ширину под кнопками', (
+    tester,
+  ) async {
+    const text = 'Проверить **длинное название** и отметить выполнение задачи';
+    for (final leading in [false, true]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 240,
+              child: CardTitleActions(
+                leading: leading,
+                actionHeight: 40,
+                actions: const SizedBox(key: _action, width: 54, height: 40),
+                title: const AnimatedStrikeText(
+                  text: text,
+                  style: TextStyle(fontSize: 18, height: 1.2),
+                  struck: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final parts = find.descendant(
+        of: find.byType(AnimatedStrikeText),
+        matching: find.byType(RichText),
+      );
+      expect(parts, findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<RichText>(parts)
+            .map((w) => w.text.toPlainText())
+            .join(),
+        text.replaceAll('**', ''),
+      );
+      final action = tester.getRect(find.byKey(_action));
+      final first = tester.getRect(parts.first);
+      final rest = tester.getRect(parts.last);
+      expect(first.width, 182);
+      expect(action.overlaps(first), isFalse);
+      expect(rest.top, greaterThanOrEqualTo(action.bottom));
+      expect(rest.left, 0);
+      expect(rest.width, 240);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('a short title keeps its trailing action level', (tester) async {
     await _mount(tester, 'Check');
     expect(

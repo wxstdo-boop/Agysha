@@ -1,6 +1,44 @@
 import 'dart:math' as math;
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import '../utils/markdown_text.dart';
+
+class StrikeTitleSpace extends InheritedWidget {
+  const StrikeTitleSpace({
+    super.key,
+    required this.width,
+    required this.actionHeight,
+    required this.leading,
+    required super.child,
+  });
+  final double width;
+  final double actionHeight;
+  final bool leading;
+
+  @override
+  bool updateShouldNotify(StrikeTitleSpace old) =>
+      width != old.width ||
+      actionHeight != old.actionHeight ||
+      leading != old.leading;
+}
+
+// Split the already styled paragraph on a real line boundary. Never count
+// characters to estimate width or parse a cut Markdown token a second time.
+TextSpan _slice(TextSpan source, int start, int end) {
+  final spans = <TextSpan>[];
+  var offset = 0;
+  for (final span in source.children!.cast<TextSpan>()) {
+    final text = span.text!;
+    final from = math.max(0, start - offset);
+    final to = math.min(text.length, end - offset);
+    if (from < to) {
+      spans.add(TextSpan(text: text.substring(from, to), style: span.style));
+    }
+    offset += text.length;
+    if (offset >= end) break;
+  }
+  return TextSpan(style: source.style, children: spans);
+}
 
 /// Плавное зачёркивание текста: при отметке линия «рисуется» слева направо
 /// по каждой строке (эффект пера), при снятии — плавно «стирается» обратно.
@@ -74,6 +112,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
   /// Раскладка строк пересчитывается только при смене текста/стиля/ширины,
   /// но не на каждый кадр анимации: см. [_StrikeLayout].
   final _StrikeLayout _layout = _StrikeLayout();
+  final _StrikeLayout _tail = _StrikeLayout();
 
   @override
   void initState() {
@@ -121,6 +160,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
     // берём из MediaQuery, чтобы линии зачёркивания всегда совпадали
     // со строками текста (при системном масштабе шрифта ≠ 1.0).
     final textScaler = widget.textScaler ?? MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
     // Спан для РАСКЛАДКИ один и тот же на все кадры: цвет в нём не участвует
     // (линии рисуются отдельным _StrikePainter, текст рисует RichText-ребёнок),
     // а сам объект стабильный — по `identical` кэш раскладки понимает, что
@@ -129,10 +169,17 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
       widget.text,
       widget.style.copyWith(decoration: TextDecoration.none),
     );
-    return AnimatedBuilder(
+    Widget paragraph(
+      TextSpan layoutSpan,
+      _StrikeLayout layout,
+      double start,
+      double end,
+    ) => AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {
-        final t = widget.curve.transform(_ctrl.value);
+        final t =
+            ((widget.curve.transform(_ctrl.value) - start) / (end - start))
+                .clamp(0.0, 1.0);
         // Полупрозрачность текста едет ВМЕСТЕ с линией: при отметке текст
         // мягко уходит в приглушённый, при снятии — так же мягко
         // возвращается.
@@ -140,14 +187,23 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
         // Цвет подставляется в САМ InlineSpan: `RichText` не наследует
         // `DefaultTextStyle`, поэтому «прозрачность» через него до букв не
         // доходила вовсе, и текст оставался полностью непрозрачным.
-        final textSpan = t <= 0.001
-            ? layoutSpan // на покое — тот же объект: лишней работы нет
-            : parseMarkdownSpans(
-                widget.text,
-                widget.style.copyWith(
-                  color: Color.lerp(baseColor, struckColor, t),
-                  decoration: TextDecoration.none,
-                ),
+        final color = Color.lerp(baseColor, struckColor, t);
+        final textSpan = t <= .001
+            ? layoutSpan
+            : TextSpan(
+                style: layoutSpan.style?.copyWith(color: color),
+                children: [
+                  for (final part in layoutSpan.children!.cast<TextSpan>())
+                    TextSpan(
+                      text: part.text,
+                      style: part.style?.copyWith(
+                        color: color,
+                        backgroundColor: part.style?.backgroundColor == null
+                            ? null
+                            : color?.withValues(alpha: .1),
+                      ),
+                    ),
+                ],
               );
         return CustomPaint(
           // Линия рисуется ПОВЕРХ текста: под глифами она пряталась за
@@ -155,7 +211,8 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
           // С foregroundPainter линия идёт непрерывно по всей строке.
           foregroundPainter: _StrikePainter(
             span: layoutSpan,
-            layout: _layout,
+            direction: direction,
+            layout: layout,
             maxLines: widget.maxLines,
             overflow: widget.overflow,
             textAlign: widget.textAlign,
@@ -172,6 +229,70 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
             softWrap: true,
           ),
         );
+      },
+    );
+    final space = context
+        .dependOnInheritedWidgetOfExactType<StrikeTitleSpace>();
+    if (space == null || widget.maxLines != null || !space.width.isFinite) {
+      return paragraph(layoutSpan, _layout, 0, 1);
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final painter = TextPainter(
+          text: layoutSpan,
+          textScaler: textScaler,
+          textDirection: Directionality.of(context),
+          locale: Localizations.maybeLocaleOf(context),
+        )..layout(maxWidth: width);
+        try {
+          if (painter.height <= space.actionHeight || width <= 0) {
+            return paragraph(layoutSpan, _layout, 0, 1);
+          }
+          final lines = painter.computeLineMetrics();
+          var count = 0;
+          var height = 0.0;
+          while (count < lines.length && height < space.actionHeight) {
+            height += lines[count++].height;
+          }
+          if (count == lines.length) {
+            return paragraph(layoutSpan, _layout, 0, 1);
+          }
+          final line = lines[count - 1];
+          final pos = painter.getPositionForOffset(
+            Offset(line.left + line.width / 2, line.baseline),
+          );
+          final split = painter.getLineBoundary(pos).end;
+          final plain = layoutSpan.toPlainText();
+          if (split <= 0 || split >= plain.length) {
+            return paragraph(layoutSpan, _layout, 0, 1);
+          }
+          final next = split + (plain[split] == '\n' ? 1 : 0);
+          final fraction = count / lines.length;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              paragraph(_slice(layoutSpan, 0, split), _layout, 0, fraction),
+              OverflowBox(
+                alignment: space.leading
+                    ? AlignmentDirectional.topEnd
+                    : AlignmentDirectional.topStart,
+                fit: OverflowBoxFit.deferToChild,
+                minWidth: space.width,
+                maxWidth: space.width,
+                child: paragraph(
+                  _slice(layoutSpan, next, plain.length),
+                  _tail,
+                  fraction,
+                  1,
+                ),
+              ),
+            ],
+          );
+        } finally {
+          painter.dispose();
+        }
       },
     );
   }
@@ -193,11 +314,13 @@ class _StrikeLayout {
   int? _maxLines;
   TextOverflow? _overflow;
   TextAlign? _textAlign;
+  TextDirection? _direction;
   TextScaler? _textScaler;
   List<LineMetrics> _metrics = const [];
 
   List<LineMetrics> metricsFor({
     required TextSpan span,
+    required TextDirection direction,
     required double width,
     required int? maxLines,
     required TextOverflow overflow,
@@ -208,6 +331,7 @@ class _StrikeLayout {
         width == _width &&
         maxLines == _maxLines &&
         overflow == _overflow &&
+        direction == _direction &&
         textAlign == _textAlign &&
         identical(textScaler, _textScaler)) {
       return _metrics;
@@ -215,7 +339,7 @@ class _StrikeLayout {
     final tp = TextPainter(
       text: span,
       textAlign: textAlign ?? TextAlign.start,
-      textDirection: TextDirection.ltr,
+      textDirection: direction,
       maxLines: maxLines,
       ellipsis: overflow == TextOverflow.ellipsis ? '…' : null,
       // КРИТИЧНО: тот же масштаб, что у видимого RichText. Без него
@@ -223,6 +347,7 @@ class _StrikeLayout {
       // масштабе шрифта ≠ 1.0 «сползают» с текста.
       textScaler: textScaler,
     )..layout(maxWidth: width);
+    _direction = direction;
     _span = span;
     _width = width;
     _maxLines = maxLines;
@@ -230,6 +355,7 @@ class _StrikeLayout {
     _textAlign = textAlign;
     _textScaler = textScaler;
     _metrics = tp.computeLineMetrics();
+    tp.dispose();
     return _metrics;
   }
 }
@@ -238,6 +364,7 @@ class _StrikeLayout {
 /// ширина линии; линия растёт слева направо с мягким «пером» на конце.
 class _StrikePainter extends CustomPainter {
   final TextSpan span;
+  final TextDirection direction;
   final _StrikeLayout layout;
   final int? maxLines;
   final TextOverflow overflow;
@@ -248,6 +375,7 @@ class _StrikePainter extends CustomPainter {
 
   _StrikePainter({
     required this.span,
+    required this.direction,
     required this.layout,
     required this.maxLines,
     required this.overflow,
@@ -267,6 +395,7 @@ class _StrikePainter extends CustomPainter {
     // в текст/descenders.
     final metrics = layout.metricsFor(
       span: span,
+      direction: direction,
       width: size.width,
       maxLines: maxLines,
       overflow: overflow,
@@ -338,6 +467,7 @@ class _StrikePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StrikePainter old) =>
+      old.direction != direction ||
       old.progress != progress ||
       !identical(old.span, span) ||
       old.maxLines != maxLines ||

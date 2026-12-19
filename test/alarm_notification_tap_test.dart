@@ -8,6 +8,8 @@ import 'package:agysha/models/alarm.dart';
 import 'package:agysha/screens/wake_task_screen.dart';
 import 'package:agysha/services/alarm_service.dart';
 import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/installer.dart';
+import 'package:agysha/services/update_service.dart';
 import 'package:agysha/services/prefs.dart';
 
 /// Регресс: тап по уведомлению будильника, когда приложение УЖЕ запущено,
@@ -131,4 +133,62 @@ void main() {
 
     expect(find.byType(WakeTaskScreen), findsNothing);
   });
+
+  testWidgets(
+    'кнопка из шторки передаёт APK установщику один раз даже без payload',
+    (tester) async {
+      const updater = MethodChannel('com.wetcorp.agysha/updater');
+      const info = UpdateInfo(
+        versionCode: 99000,
+        versionName: '9.9.9',
+        downloadUrl: 'https://example.invalid/app.apk',
+        sha256:
+            '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+        size: 1024,
+        notes: '',
+      );
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final requests = <MethodCall>[];
+      Installer.debugForceSupported = true;
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(updater, null);
+        Installer.resetForTesting();
+        pendingUpdate.value = null;
+      });
+      messenger.setMockMethodCallHandler(updater, (call) async {
+        requests.add(call);
+        return switch (call.method) {
+          'startDownload' => {'status': 'done', 'path': '/tmp/example.apk'},
+          'canInstall' || 'installApk' || 'ackDownload' => true,
+          _ => null,
+        };
+      });
+      messenger.setMockMethodCallHandler(payloadChannel, (_) async => null);
+      await UpdateService.savePendingCache(info);
+      await tester.pumpWidget(const AgyshaApp(initialLanguageCode: 'en'));
+      await tester.pump();
+      for (final payload in [null, 'update:9.9.9']) {
+        await messenger.handlePlatformMessage(
+          payloadChannel.name,
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall('onNewNotificationAction', {
+              'actionId': 'update',
+              'payload': payload,
+            }),
+          ),
+          (data) {
+            if (data != null) const StandardMethodCodec().decodeEnvelope(data);
+          },
+        );
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      final start = requests.singleWhere((c) => c.method == 'startDownload');
+      expect(start.arguments['url'], info.downloadUrl);
+      final install = requests.singleWhere((c) => c.method == 'installApk');
+      expect(install.arguments['path'], '/tmp/example.apk');
+      expect(install.arguments['sha256'], info.sha256);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

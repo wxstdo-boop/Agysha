@@ -86,8 +86,9 @@ extension _ProfileCards on _ProfileScreenState {
                           // Значок на обложке тоже наклоняется, как все
                           // кнопки: раньше он только проседал.
                           enableTilt: true,
-                          maxTiltAngle: 0.22,
-                          tiltDepthOnly: true,
+                          maxTiltAngle: .46,
+                          softTilt: true,
+                          artworkPerspective: true,
                           duration: const Duration(milliseconds: 180),
                           releaseDuration: const Duration(milliseconds: 260),
                           child: GestureDetector(
@@ -316,8 +317,8 @@ extension _ProfileCards on _ProfileScreenState {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(
-                            Icons.bolt_rounded,
-                            size: 14,
+                            Icons.workspace_premium_rounded,
+                            size: 16,
                             color: BrandColors.red,
                           ),
                           const SizedBox(width: 4),
@@ -429,14 +430,24 @@ extension _ProfileCards on _ProfileScreenState {
         backgroundColor: Colors.transparent,
         sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
             ? AnimationStyle.noAnimation
-            : _sheetStyle(),
+            : const AnimationStyle(
+                duration: Duration(milliseconds: 465),
+                reverseDuration: Duration(milliseconds: 370),
+                curve: Curves.easeInOutCubic,
+                reverseCurve: Curves.easeInOutCubic,
+              ),
         builder: (ctx) {
           pickerRoute = ModalRoute.of<String>(ctx);
           final sheet = Container(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.sizeOf(ctx).height * 0.62,
             ),
-            padding: const EdgeInsets.all(Spacing.lg),
+            padding: const EdgeInsets.fromLTRB(
+              Spacing.lg,
+              Spacing.lg,
+              Spacing.lg,
+              Spacing.md,
+            ),
             decoration: BoxDecoration(
               color: dark ? const Color(0xFF12121C) : cs.surface,
               borderRadius: const BorderRadius.vertical(
@@ -475,7 +486,7 @@ extension _ProfileCards on _ProfileScreenState {
                     ),
                   ),
                   const SizedBox(height: Spacing.sm),
-                  Expanded(
+                  Flexible(
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         // Measure the legacy pills once per available width.
@@ -521,9 +532,10 @@ extension _ProfileCards on _ProfileScreenState {
                         }
                         return ListView.builder(
                           key: const ValueKey('profile_prestige_list'),
+                          shrinkWrap: true,
                           primary: false,
                           scrollCacheExtent: const ScrollCacheExtent.pixels(64),
-                          padding: const EdgeInsets.only(bottom: Spacing.sm),
+                          padding: EdgeInsets.zero,
                           itemCount: rows.length,
                           addAutomaticKeepAlives: false,
                           itemBuilder: (_, index) => Padding(

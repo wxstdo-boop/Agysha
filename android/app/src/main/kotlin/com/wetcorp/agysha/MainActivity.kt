@@ -213,8 +213,15 @@ class MainActivity : AudioServiceActivity() {
      */
     private fun captureUpdateAction(intent: Intent?) {
         if (intent == null) return
-        val actionId = intent.getStringExtra("actionId") ?: return
+        // The plugin distinguishes a foreground button from a body tap
+        // by intent action even if the OEM drops the custom actionId extra.
+        val actionId = intent.getStringExtra("actionId")?.takeIf { it.isNotBlank() }
+            ?: if (intent.action == "SELECT_FOREGROUND_NOTIFICATION" &&
+                (intent.getIntExtra("notificationId", -1) == 4242 ||
+                    intent.getStringExtra("payload")?.startsWith("update:") == true)
+            ) "update" else return
         if (actionId != "update") return
+        intent.putExtra("actionId", actionId)
         updatePrefs.edit().putString(PENDING_UPDATE_ACTION, actionId).apply()
     }
 
@@ -801,8 +808,15 @@ class MainActivity : AudioServiceActivity() {
             when (call.method) {
                 "getAlarmPayload" -> {
                     val payload = intent?.getStringExtra("payload")
-                    result.success(payload)
-                    intent?.removeExtra("payload")
+                    // An early alarm probe must not consume the plugin's
+                    // launch payload before notification initialization.
+                    val alarmOnly = call.argument<Boolean>("alarmOnly") == true
+                    if (alarmOnly && payload?.startsWith("alarm:") != true) {
+                        result.success(null)
+                    } else {
+                        result.success(payload)
+                        intent?.removeExtra("payload")
+                    }
                 }
                 "stopAlarmSound" -> {
                     // Пользователь решил задачу пробуждения (или отменил

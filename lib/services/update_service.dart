@@ -948,7 +948,8 @@ class UpdateService {
   /// раньше качал Dart-изолят, в фоне его приостанавливали, поток получал
   /// таймаут, и обновление «стопало» на середине.
   Future<String?> _downloadPreferBackground(UpdateInfo info) async {
-    if (!Platform.isAndroid || info.downloadUrl.isEmpty) {
+    // Installer owns platform detection and returns null when unsupported.
+    if (info.downloadUrl.isEmpty) {
       return download(info, onProgress: (v) => downloadProgress.value = v);
     }
     final fileName = 'agysha-${info.versionName}.apk';

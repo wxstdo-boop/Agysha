@@ -71,7 +71,7 @@ Future<String?> _readAlarmBootPayload() async {
   try {
     final p = await const MethodChannel(
       'com.wetcorp.agysha/alarm_payload',
-    ).invokeMethod<String>('getAlarmPayload');
+    ).invokeMethod<String>('getAlarmPayload', const {'alarmOnly': true});
     if (p != null && p.startsWith('alarm:')) return p;
   } catch (error, stack) {
     // Канал не зарегистрирован (например, другой ABI-движок) — идём
@@ -296,9 +296,9 @@ Future<_StartupState> _loadStartupState() async {
   // идём дальше. Сама инициализация продолжается в фоне и доинициализует
   // каналы к моменту, когда её понадобится планировать (будильники
   // создаются уже после сплэша и ждут `_initialized` внутри сервиса).
+  notificationService.onNotificationTap = _handleNotificationTap;
   final notifications = withinBudget<Object?>(
     notificationService.init().then((_) {
-      notificationService.onNotificationTap = _handleNotificationTap;
       return notificationService.getLaunchDetails();
     }),
     const Duration(milliseconds: 1200),
@@ -375,7 +375,9 @@ Future<_StartupState> _loadStartupState() async {
     fontFamily: await fontFamily,
     launchedByNotification: details?.didNotificationLaunchApp == true,
     notificationPayload: details?.notificationResponse?.payload,
-    notificationActionId: details?.notificationResponse?.actionId,
+    notificationActionId: NotificationService.tapAction(
+      details?.notificationResponse,
+    ),
     itshnikVariant: await itshnikVariant,
     itshnikFont: await itshnikFont,
     itshnikWallpaper: (await itshnikWallpaper)?.path,
@@ -957,17 +959,21 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
   // пустым состоянием, пока данные не доедут.
   _dataReady = _loadStartupData();
 
-  // Флаг — уже обработали запуск от будильника, чтобы не открыть
-  // WakeTaskScreen дважды (из getLaunchDetails и getAlarmPayload).
-  bool alarmHandled = false;
-
-  if (ready.launchedByNotification) {
-    _pendingAlarmPayload = ready.notificationPayload;
+  // Capture immutable launch data. The first frame can already have
+  // finished by the time the platform channels return.
+  final launched = ready.launchedByNotification;
+  if (launched && ready.notificationActionId == 'update') {
+    unawaited(_handleNotificationTap(ready.notificationPayload, 'update'));
+  } else if (launched) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _handleNotificationTap(_pendingAlarmPayload, ready.notificationActionId);
-      _pendingAlarmPayload = null;
-      alarmHandled = true;
+      unawaited(
+        _handleNotificationTap(
+          ready.notificationPayload,
+          ready.notificationActionId,
+        ),
+      );
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   // Кнопка «Обновить» из шторки на части прошивок приходит обычным
@@ -994,12 +1000,11 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
       final intentPayload = await _alarmPayloadChannel.invokeMethod<String>(
         'getAlarmPayload',
       );
-      if (!alarmHandled && intentPayload != null && intentPayload.isNotEmpty) {
-        _pendingAlarmPayload = intentPayload;
+      if (!launched && intentPayload != null && intentPayload.isNotEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          _handleNotificationTap(_pendingAlarmPayload);
-          _pendingAlarmPayload = null;
+          unawaited(_handleNotificationTap(intentPayload));
         });
+        WidgetsBinding.instance.ensureVisualUpdate();
       }
     } catch (_) {}
   }

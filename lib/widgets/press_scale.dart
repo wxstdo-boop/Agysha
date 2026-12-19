@@ -875,9 +875,11 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
               tiltX,
               yaw,
               currentTilt,
-              (widget.softTilt ? .035 : .019) * tiltFade * v,
+              // A label shares the rigid face. Directional stretching moved
+              // glyphs relative to one another as the finger changed axes.
+              0,
               roll: widget.softTilt ? .17 : .115,
-              relief: widget.softTilt ? 9 : 4,
+              relief: widget.softTilt ? 3 : 1.5,
             );
           }
         }
