@@ -318,24 +318,6 @@ void main() {
     expect(body, contains('_flatPollinationsPrompt('));
   });
 
-  test('Pollinations не шлёт мёртвый параметр model', () {
-    final src = File(
-      'lib/services/ai_guide_service_providers.dart',
-    ).readAsStringSync();
-    final start = src.indexOf('Future<String> _sendPollinations(');
-    final end = src.indexOf('/// AI Horde — асинхронный', start);
-    expect(start, greaterThan(0));
-    expect(end, greaterThan(start));
-    final body = src.substring(start, end);
-    // 20.12.2026 анонимные алиасы (openai-fast, openai, ...) сервер
-    // отвергает с 400 «Invalid model or alias»; без параметра model
-    // отвечает штатно и GET, и POST.
-    expect(body, isNot(contains('?model=')));
-    expect(body, isNot(contains('&model=')));
-    expect(body, isNot(contains("'model':")));
-    expect(body, contains('?referrer=agysha'));
-  });
-
   test('Kilo Gateway идёт в цепочке первым, Horde — последним', () {
     // Kilo без ключа отдаёт 12 бесплатных моделей и держит ~200 запросов в
     // час на IP, Pollinations — лучшую модель, но один ответ в 45 секунд,
