@@ -116,6 +116,16 @@ class _DecorClock {
       _stop();
       return;
     }
+    // A list scrolling over a full-screen animated backdrop: every backdrop
+    // repaint steals a frame from the scroll, so pause decor completely until
+    // the motion ends (see markScrollMotion).
+    final elapsedSinceScroll =
+        SchedulerBinding.instance.currentSystemFrameTimeStamp -
+        _lastScrollMotion;
+    if (!elapsedSinceScroll.isNegative &&
+        elapsedSinceScroll.inMilliseconds < 90) {
+      return;
+    }
     // Decorative layers yield to page gestures, never the gesture itself.
     final elapsedSinceMotion =
         SchedulerBinding.instance.currentSystemFrameTimeStamp - _lastMotion;
@@ -276,10 +286,19 @@ class FpsCapVsync implements TickerProvider {
 }
 
 Duration _lastMotion = const Duration(seconds: -1);
+Duration _lastScrollMotion = const Duration(seconds: -1);
 
 /// A short renewable window also expires after cancelled page gestures.
 void markPageMotion() {
   _lastMotion = SchedulerBinding.instance.currentSystemFrameTimeStamp;
+}
+
+/// Листание списка поверх живого фона: декор полностью молчит, пока
+/// прокрутка идёт, и просыпается через 90 мс после её конца. Обычный
+/// [markPageMotion] лишь разрежает фон (20–30 Гц), а для сетки значков
+/// даже такой шаг — лишняя перерисовка всего фона в кадре скролла.
+void markScrollMotion() {
+  _lastScrollMotion = SchedulerBinding.instance.currentSystemFrameTimeStamp;
 }
 
 /// Касание экрана — сигнал декора, что он снова нужен.

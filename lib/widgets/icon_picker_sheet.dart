@@ -7,7 +7,45 @@ import '../l10n/translations.dart';
 import '../utils/icon_map.dart';
 import '../utils/design_tokens.dart';
 import '../utils/app_sheet_style.dart';
-import '../utils/ambient_loop.dart' show markPageMotion;
+import '../utils/ambient_loop.dart' show markScrollMotion;
+
+/// Сетка сама просит clamping-инерцию без iOS «мёртвой зоны», но край должен
+/// натягиваться: у приложения на Android отключён системный glow ради
+/// bouncing-поведения, а сетка с clamping осталась вообще без отклика у края.
+class _IconGridScrollBehavior extends MaterialScrollBehavior {
+  const _IconGridScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const ClampingScrollPhysics();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) {
+    return StretchingOverscrollIndicator(
+      axisDirection: details.direction,
+      clipBehavior: details.decorationClipBehavior ?? Clip.hardEdge,
+      child: child,
+    );
+  }
+}
+
+/// Штатная инерция Android, но без разгона до 8000 px/s: сильный флик
+/// пролетал всю сетку за полсекунды. Потолок 2800 оставляет длинный
+/// плавный выкат, не обрывая его, как прежние 900 px/s.
+class _IconGridPhysics extends ClampingScrollPhysics {
+  const _IconGridPhysics({super.parent});
+
+  @override
+  double get maxFlingVelocity => 2800;
+
+  @override
+  _IconGridPhysics applyTo(ScrollPhysics? ancestor) =>
+      _IconGridPhysics(parent: buildParent(ancestor));
+}
 
 class IconPickerSheet extends StatefulWidget {
   final int selectedCodePoint;
@@ -262,12 +300,9 @@ class _IconPickerSheetState extends State<IconPickerSheet>
               // A Scrollable appends its inherited physics to the local
               // chain. The app-wide bouncing behavior was adding iOS's
               // restart dead zone and carried fling momentum to this grid.
-              // Keep stock clamping end to end, including slow drag resumes.
-              behavior: ScrollConfiguration.of(context).copyWith(
-                physics: const ClampingScrollPhysics(),
-                // A stretched Android edge snaps back on release and adds
-                // a full-viewport transform. The picker needs neither.
-                overscroll: false,
+              // Keep stock clamping end to end, including slow drag resumes,
+              // and bring back the stretching edge by ourselves.
+              behavior: const _IconGridScrollBehavior().copyWith(
                 scrollbars: false,
               ),
               child: LayoutBuilder(
@@ -286,10 +321,11 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                   return Stack(
                     children: [
                       NotificationListener<ScrollNotification>(
-                        // Листание сетки — тоже движение страницы: фоновый
-                        // декор под шторкой должен реже просить кадры.
+                        // Листание сетки поверх живого фона: декор полностью
+                        // замолкает на время прокрутки, чтобы не отнимать
+                        // кадры у самой сетки.
                         onNotification: (_) {
-                          markPageMotion();
+                          markScrollMotion();
                           return false;
                         },
                         child: ListView.builder(
@@ -298,14 +334,16 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                           itemExtent: tileHeight + gap,
                           primary: false,
                           padding: EdgeInsets.zero,
-                          // Штатная инерция Android. Свой потолок скорости
-                          // (900 px/s) обрывал флик: сетка вставала колом,
-                          // не доехав и до экрана.
-                          physics: const ClampingScrollPhysics(
+                          // Clamping без «мёртвой зоны» iOS, но с потолком
+                          // скорости флика (см. _IconGridPhysics).
+                          physics: const _IconGridPhysics(
                             parent: AlwaysScrollableScrollPhysics(),
                           ),
+                          // Шесть рядов вперёд: на быстром флике новый ряд
+                          // успевает собраться и отрисоваться до въезда в
+                          // кадр, а не в нём самом.
                           scrollCacheExtent: ScrollCacheExtent.pixels(
-                            3 * (tileHeight + gap),
+                            6 * (tileHeight + gap),
                           ),
                           addAutomaticKeepAlives: false,
                           itemCount: rows,
@@ -561,6 +599,10 @@ class _IconRowState extends State<_IconRow> {
         onTapUp: _onTapUp,
         child: CustomPaint(
           size: Size(rowWidth, widget.tileHeight),
+          // Ряд статичен и дорог в отрисовке (8 глифов TextPainter): подсказка
+          // raster-кэшу держать его готовым растром, пока список листается.
+          isComplex: true,
+          willChange: false,
           painter: _IconRowPainter(
             icons: widget.icons,
             first: widget.first,
