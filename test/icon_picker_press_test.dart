@@ -75,6 +75,12 @@ void main() {
     expect(scale, greaterThan(0.9));
     expect(scale, lessThan(1.0));
 
+    // Палец поехал — это свайп: накладка исчезает сразу, а не едет за
+    // прокруткой ещё 125 мс обратной анимации.
+    await gesture.moveBy(const Offset(0, -30));
+    await tester.pump();
+    expect(tilePresses, findsNothing);
+
     // Отпускание вне тапа (жест отменили) возвращает плитку и снимает канал.
     await gesture.cancel();
     await tester.pumpAndSettle();
@@ -354,7 +360,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('successive fast flicks coast without skipping the icon grid', (
+  testWidgets('быстрый флик едет по инерции, а не встаёт колом', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -376,39 +382,36 @@ void main() {
           find.descendant(of: grid, matching: find.byType(Scrollable)),
         )
         .position;
-    var released = 0.0;
-    for (var swipe = 0; swipe < 3; swipe++) {
-      final beforeFlick = position.pixels;
-      // Do not settle between swipes: the next real gesture catches the
-      // previous coast while it is still active.
-      await tester.fling(grid, const Offset(0, -120), 4500);
-      released = position.pixels;
-      expect(
-        released - beforeFlick,
-        greaterThan(40),
-        reason: 'swipe $swipe still follows the finger',
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 32));
-      expect(position.pixels, greaterThan(released));
-      expect(position.pixels - released, lessThan(45));
+    await tester.fling(grid, const Offset(0, -120), 4500);
+    final released = position.pixels;
+    expect(released, greaterThan(40));
 
-      // Sample equal frame steps: motion continues, never speeds back up,
-      // and doesn't stop in a single frame after a repeated flick.
-      var lastPixels = position.pixels;
-      var lastStep = (lastPixels - released) / 2;
-      for (var frame = 0; frame < 9; frame++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        final step = position.pixels - lastPixels;
-        expect(step, greaterThan(0));
-        expect(step, lessThanOrEqualTo(lastStep + .1));
-        lastPixels = position.pixels;
-        lastStep = step;
-      }
+    // Первый кадр только запускает тикер инерции, движение — со второго.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    final firstStep = position.pixels - released;
+    expect(firstStep, greaterThan(20), reason: 'инерция продолжает движение');
+
+    // Через 160 мс прокрутка всё ещё идёт, но уже медленнее: скорость
+    // естественно гаснет, а не обрывается потолком 900 px/s.
+    await tester.pump(const Duration(milliseconds: 144));
+    final midStep = position.pixels - released - firstStep;
+    expect(midStep, greaterThan(0));
+
+    var lastStep = double.infinity;
+    for (var frame = 0; frame < 30; frame++) {
+      final before = position.pixels;
+      await tester.pump(const Duration(milliseconds: 16));
+      final step = position.pixels - before;
+      expect(step, greaterThanOrEqualTo(-0.01));
+      expect(step, lessThanOrEqualTo(lastStep + .1));
+      lastStep = step;
     }
 
     await tester.pumpAndSettle();
-    expect(position.pixels, lessThan(released + position.viewportDimension));
+    final coast = position.pixels - released;
+    expect(coast, greaterThan(500), reason: 'флик проезжает больше экрана');
+    expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
     expect(position.outOfRange, isFalse);
     expect(tester.takeException(), isNull);
   });
