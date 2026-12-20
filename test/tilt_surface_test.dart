@@ -130,6 +130,7 @@ void main() {
                         onTap: () => tapCount++,
                         child: TiltLabel(
                           key: titleKey,
+                          keepSize: false,
                           child: CustomPaint(
                             foregroundPainter: _InkGridProbe((scale) {
                               inkScale = scale;

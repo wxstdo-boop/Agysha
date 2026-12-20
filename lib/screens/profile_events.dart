@@ -183,14 +183,16 @@ class _AvatarPickerSheet extends StatelessWidget {
                       ),
                       const SizedBox(width: Spacing.sm),
                       Expanded(
-                        child: Text(
-                          Translations.t(
-                            'profileAvatarFromGallery',
-                            context,
-                            'Своя аватарка из галереи',
-                          ),
-                          style: theme.textTheme.bodyLarge?.copyWith(
-                            fontWeight: Weights.semibold,
+                        child: TiltLabel(
+                          child: Text(
+                            Translations.t(
+                              'profileAvatarFromGallery',
+                              context,
+                              'Своя аватарка из галереи',
+                            ),
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              fontWeight: Weights.semibold,
+                            ),
                           ),
                         ),
                       ),

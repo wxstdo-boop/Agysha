@@ -15,6 +15,7 @@ import '../widgets/strike_style.dart';
 import '../widgets/section_pill.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/volumetric_switch.dart';
 import '../widgets/manual_time_dialog.dart';
 import '../widgets/norm_sheet.dart' show NormSliderThumb;
@@ -779,7 +780,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
             pressTintRadius: BorderRadius.circular(20),
             child: ActionChip(
               avatar: const Icon(Icons.add, size: 16),
-              label: Text(Translations.t('addTime', context)),
+              label: TiltLabel(child: Text(Translations.t('addTime', context))),
               onPressed: _addExactTime,
             ),
           ),
@@ -949,10 +950,12 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    label,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  TiltLabel(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -1040,7 +1043,10 @@ class _TimeLabel extends StatelessWidget {
     duration: _rcDuration(context, 430),
     switchInCurve: Curves.easeInOutSine,
     switchOutCurve: Curves.easeInOutSine,
-    child: Text(text, key: ValueKey(text), maxLines: 1, style: style),
+    child: TiltLabel(
+      key: ValueKey(text),
+      child: Text(text, maxLines: 1, style: style),
+    ),
   );
 }
 
@@ -1125,7 +1131,7 @@ class _ExactTimeStripState extends State<_ExactTimeStrip> {
       duration: const Duration(milliseconds: 245),
       releaseDuration: const Duration(milliseconds: 430),
       child: Chip(
-        label: Text(widget.format(time)),
+        label: TiltLabel(child: Text(widget.format(time))),
         deleteIcon: const Icon(Icons.close, size: 16),
         onDeleted: onDeleted,
       ),

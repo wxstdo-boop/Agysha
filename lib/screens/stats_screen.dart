@@ -251,12 +251,14 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                             color: theme.colorScheme.secondary,
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            Translations.t('dailyMotivation', context),
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: theme.colorScheme.onSecondaryContainer,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.2,
+                          TiltLabel(
+                            child: Text(
+                              Translations.t('dailyMotivation', context),
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: theme.colorScheme.onSecondaryContainer,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.2,
+                              ),
                             ),
                           ),
                         ],
@@ -279,18 +281,20 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                           width: 0.6,
                         ),
                       ),
-                      child: Text(
-                        // Кавычки убраны по дизайну: цитата читается как
-                        // обычный мотивационный текст, а не как «вложенная»
-                        // реплика. Визуальный акцент дают панель заголовка,
-                        // иконка «format_quote» и курсив самого текста.
-                        motivationQuote.trim(),
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.onSecondaryContainer,
-                          fontStyle: FontStyle.italic,
-                          height: 1.4,
+                      child: TiltLabel(
+                        child: Text(
+                          // Кавычки убраны по дизайну: цитата читается как
+                          // обычный мотивационный текст, а не как «вложенная»
+                          // реплика. Визуальный акцент дают панель заголовка,
+                          // иконка «format_quote» и курсив самого текста.
+                          motivationQuote.trim(),
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            color: theme.colorScheme.onSecondaryContainer,
+                            fontStyle: FontStyle.italic,
+                            height: 1.4,
+                          ),
+                          textAlign: TextAlign.center,
                         ),
-                        textAlign: TextAlign.center,
                       ),
                     ),
                   ],
@@ -684,12 +688,14 @@ class _MonthChart extends StatelessWidget {
                       // доступных), строка переполнялась на 19 px, и последняя
                       // цифра суммы вылезала за карточку — читалась «иероглифом».
                       Expanded(
-                        child: Text(
-                          Translations.t('monthChartTitle', context),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                        child: TiltLabel(
+                          child: Text(
+                            Translations.t('monthChartTitle', context),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
@@ -790,13 +796,15 @@ class _MonthChart extends StatelessWidget {
                       Opacity(opacity: fade, child: child),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      Translations.t('monthChartHint', context),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontSize: 11,
-                        height: 1.35,
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.62,
+                    child: TiltLabel(
+                      child: Text(
+                        Translations.t('monthChartHint', context),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          height: 1.35,
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.62,
+                          ),
                         ),
                       ),
                     ),

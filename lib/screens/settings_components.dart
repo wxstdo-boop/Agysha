@@ -116,7 +116,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             color: fgColor,
                           ),
-                          child: Text(title),
+                          child: TiltLabel(child: Text(title)),
                         ),
                         const SizedBox(height: 4),
                         AnimatedDefaultTextStyle(
@@ -125,7 +125,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                           style: theme.textTheme.bodySmall!.copyWith(
                             color: fgMuted,
                           ),
-                          child: Text(body),
+                          child: TiltLabel(child: Text(body)),
                         ),
                       ],
                     ),
@@ -680,4 +680,16 @@ class _ThemeEntry {
     this.icon, {
     this.specialMutilated = false,
   });
+}
+
+/// Keep settings descriptions and titles readable while their tile tilts.
+class _SettingsTiltText extends StatelessWidget {
+  const _SettingsTiltText(this.data, {super.key, this.style});
+
+  final String data;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) =>
+      TiltLabel(child: Text(data, style: style));
 }

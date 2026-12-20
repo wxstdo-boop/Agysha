@@ -93,23 +93,19 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    // The label has exactly the same transformed baseline and height as
-    // its face at every frame: no skew/scale correction layer in between.
+    // The chrome still compresses, but the live letters keep their native
+    // width and height and are not sheared. The center follows the chrome.
     void checkFrame() {
       final transform = tester.widget<Transform>(surfaces.first);
       expect(transform.filterQuality, isNull);
-      final pose = transform.transform;
-      Offset project(Offset vector) => Offset(
-        pose.entry(0, 0) * vector.dx + pose.entry(0, 1) * vector.dy,
-        pose.entry(1, 0) * vector.dx + pose.entry(1, 1) * vector.dy,
-      );
       for (var i = 0; i < boxes.length; i++) {
         expect(tester.renderObject<RenderBox>(labels[i]), same(boxes[i]));
         expect(boxes[i].size, sizes[i]);
         final (x, y) = basis(boxes[i]);
         final (x0, y0) = rest[i];
-        expect((x - project(x0)).distance, lessThan(1e-6));
-        expect((y - project(y0)).distance, lessThan(1e-6));
+        expect(x.distance, closeTo(x0.distance, 1e-6));
+        expect(y.distance, closeTo(y0.distance, 1e-6));
+        expect(x.dx * y.dx + x.dy * y.dy, closeTo(0, 1e-6));
       }
     }
 
@@ -142,7 +138,7 @@ void main() {
     expect(tester.takeException(), isNull);
   }
 
-  testWidgets('Общий прогресс: наклон и текст остаются на одной плоскости', (
+  testWidgets('Общий прогресс: размер текста стабилен при наклоне', (
     tester,
   ) async {
     await start(tester, const RealityCheckStatsScreen());

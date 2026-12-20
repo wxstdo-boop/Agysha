@@ -57,10 +57,10 @@ extension _SettingsSectionAda on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(12),
                 ),
                   leading: const _ThemedSettingIcon(Icons.auto_awesome),
-                title: Text(
+                title: _SettingsTiltText(
                   Translations.t('aiGuideToggle', context, 'Enable AI guide'),
                 ),
-                subtitle: Text(
+                subtitle: _SettingsTiltText(
                   Translations.t(
                     'aiGuideDesc',
                     context,
@@ -227,14 +227,14 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                 Icons.wb_sunny_outlined,
                                 color: Color(0xFFE89B3C),
                               ),
-                              title: Text(
+                              title: _SettingsTiltText(
                                 Translations.t(
                                   'adaTracking',
                                   context,
                                   'Ada tracking',
                                 ),
                               ),
-                              subtitle: Text(
+                              subtitle: _SettingsTiltText(
                                 Translations.t(
                                   'adaTrackingDesc',
                                   context,
@@ -269,14 +269,14 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                 leading: const _ThemedSettingIcon(
                                 Icons.widgets_outlined,
                               ),
-                              title: Text(
+                              title: _SettingsTiltText(
                                 Translations.t(
                                   'adaQuickTile',
                                   context,
                                   'Ada in Quick Settings',
                                 ),
                               ),
-                              subtitle: Text(
+                              subtitle: _SettingsTiltText(
                                 Translations.t(
                                   'adaQuickTileDesc',
                                   context,

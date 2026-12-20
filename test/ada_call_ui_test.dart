@@ -297,7 +297,7 @@ void main() {
     expect(button.hitTestable(), findsNothing);
   });
 
-  testWidgets('кнопка перебивания наклоняет фон и надпись вместе', (
+  testWidgets('кнопка перебивания наклоняется без сжатия надписи', (
     tester,
   ) async {
     final state = ValueNotifier(
@@ -340,6 +340,11 @@ void main() {
     Matrix4 position() => tester.renderObject(label).getTransformTo(null);
     Matrix4 chrome() => tester.widget<Transform>(feedback).transform;
 
+    Offset inkBasis() {
+      final pose = position();
+      return Offset(pose.entry(0, 0), pose.entry(1, 0));
+    }
+
     final before = position();
     expect(chrome().entry(0, 0), 1);
     final gesture = await tester.startGesture(
@@ -351,10 +356,7 @@ void main() {
     expect(pressed, lessThan(0.98));
     expect(chrome().entry(3, 2), 0);
     expect(chrome().entry(0, 2).abs(), greaterThan(0.005));
-    expect(
-      position().storage.take(12),
-      orderedEquals(chrome().storage.take(12)),
-    );
+    expect(inkBasis().distance, closeTo(1, 1e-6));
     expect(interruptions, 0);
 
     await gesture.up();
@@ -362,10 +364,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 110));
     expect(interruptions, 1);
     expect(chrome().entry(0, 0), inExclusiveRange(pressed, 1));
-    expect(
-      position().storage.take(12),
-      orderedEquals(chrome().storage.take(12)),
-    );
+    expect(inkBasis().distance, closeTo(1, 1e-6));
     await tester.pump(const Duration(milliseconds: 460));
     expect(chrome().entry(0, 0), 1);
     expect(position().storage, orderedEquals(before.storage));

@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -137,17 +138,144 @@ class RenderTiltSurface extends RenderTransform {
 
 /// Opt-in for live labels on wide or composited tilt surfaces, where a
 /// supersampled copy of the entire face cannot fit inside the viewport.
-/// The paragraph keeps the exact pose, constraints and hit/semantics path
-/// of its surface; only the ink is sampled at a higher source resolution.
+/// By default the ink follows the label's center and roll without inheriting
+/// the face's press compression or affine foreshortening. Layout and the tap
+/// target stay on the original control. Labels that already look right on the
+/// rigid face can retain the original local supersampling instead.
 class TiltLabel extends SingleChildRenderObjectWidget {
-  const TiltLabel({super.key, required super.child});
+  const TiltLabel({super.key, this.keepSize = true, required super.child});
+
+  final bool keepSize;
 
   @override
-  RenderProxyBox createRenderObject(BuildContext context) => _RenderTiltLabel();
+  RenderProxyBox createRenderObject(BuildContext context) =>
+      _RenderTiltLabel(keepSize);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderTiltLabel renderObject,
+  ) {
+    renderObject.keepSize = keepSize;
+  }
 }
 
 class _RenderTiltLabel extends RenderProxyBox {
   static const _ratios = [2.0, 1.5, 1.25];
+
+  _RenderTiltLabel(this._keepSize);
+
+  bool _keepSize;
+  set keepSize(bool value) {
+    if (value == _keepSize) return;
+    _keepSize = value;
+    markNeedsPaint();
+    markNeedsSemanticsUpdate();
+  }
+
+  Matrix4? _inkPose() {
+    if (!_keepSize || !hasSize || size.isEmpty) return null;
+    Matrix4? combined;
+    for (RenderObject? node = parent; node != null; node = node.parent) {
+      if (node is! RenderTiltSurface) continue;
+      final face = node.child;
+      if (face == null) continue;
+      final pose = Matrix4.identity();
+      node.applyPaintTransform(face, pose);
+      if (MatrixUtils.getAsTranslation(pose) != null) continue;
+      if (pose.entry(3, 0) != 0 ||
+          pose.entry(3, 1) != 0 ||
+          pose.entry(3, 2) != 0) {
+        // Projective artwork keeps its full depth; text alone is unwarped.
+        // Fall back for nested moving faces with a projective ancestor.
+        return combined == null ? _perspectiveInk(face, pose) : null;
+      }
+      // Only the 2-D face matters. Multiplying the 3-D matrices would
+      // reintroduce depth between nested surfaces already painted flat.
+      final flat = Matrix4.identity()
+        ..setEntry(0, 0, pose.entry(0, 0))
+        ..setEntry(0, 1, pose.entry(0, 1))
+        ..setEntry(1, 0, pose.entry(1, 0))
+        ..setEntry(1, 1, pose.entry(1, 1));
+      if (combined != null) flat.multiply(combined);
+      combined = flat;
+    }
+    if (combined == null) return null;
+    final a = combined.entry(0, 0);
+    final b = combined.entry(0, 1);
+    final c = combined.entry(1, 0);
+    final d = combined.entry(1, 1);
+    final det = a * d - b * c;
+    final x = a + d;
+    final y = c - b;
+    final length = math.sqrt(x * x + y * y);
+    if (!det.isFinite || det < .45 || !length.isFinite || length == 0) {
+      return null;
+    }
+    // Polar decomposition of the affine 2-D face: A * (A^-1 * R) = R.
+    // Keep the rotation R and the label center; remove just scale/shear.
+    final cos = x / length;
+    final sin = y / length;
+    final center = size.center(Offset.zero);
+    final correction = Matrix4.identity()
+      ..setEntry(0, 0, (d * cos - b * sin) / det)
+      ..setEntry(0, 1, (-d * sin - b * cos) / det)
+      ..setEntry(1, 0, (-c * cos + a * sin) / det)
+      ..setEntry(1, 1, (c * sin + a * cos) / det);
+    final displaced = MatrixUtils.transformPoint(correction, center);
+    return correction
+      ..setEntry(0, 3, center.dx - displaced.dx)
+      ..setEntry(1, 3, center.dy - displaced.dy);
+  }
+
+  Matrix4? _perspectiveInk(RenderBox face, Matrix4 pose) {
+    final baseline = getTransformTo(face);
+    final raw = pose.clone()..multiply(baseline);
+    // z=0 glyphs use a 2-D homography. Invert that plane, not the
+    // 3-D depth transform, so the final ink stays on a readable plane.
+    raw
+      ..setEntry(0, 2, 0)
+      ..setEntry(1, 2, 0)
+      ..setEntry(2, 0, 0)
+      ..setEntry(2, 1, 0)
+      ..setEntry(2, 2, 1)
+      ..setEntry(2, 3, 0)
+      ..setEntry(3, 2, 0);
+    final center = size.center(Offset.zero);
+    final anchor = MatrixUtils.transformPoint(raw, center);
+    final x = MatrixUtils.transformPoint(raw, center + const Offset(.5, 0)) -
+        MatrixUtils.transformPoint(raw, center - const Offset(.5, 0));
+    final y = MatrixUtils.transformPoint(raw, center + const Offset(0, .5)) -
+        MatrixUtils.transformPoint(raw, center - const Offset(0, .5));
+    final sx = Offset(baseline.entry(0, 0), baseline.entry(1, 0)).distance;
+    final sy = Offset(baseline.entry(0, 1), baseline.entry(1, 1)).distance;
+    if (!anchor.isFinite || !x.isFinite || !y.isFinite || sx == 0 || sy == 0) {
+      return null;
+    }
+    final u = x.dx / sx + y.dy / sy;
+    final v = x.dy / sx - y.dx / sy;
+    final norm = math.sqrt(u * u + v * v);
+    if (!norm.isFinite || norm < .8) return null;
+    final target = Matrix4.identity()
+      ..setEntry(0, 0, u * sx / norm)
+      ..setEntry(0, 1, -v * sy / norm)
+      ..setEntry(1, 0, v * sx / norm)
+      ..setEntry(1, 1, u * sy / norm);
+    final displaced = MatrixUtils.transformPoint(target, center);
+    target
+      ..setEntry(0, 3, anchor.dx - displaced.dx)
+      ..setEntry(1, 3, anchor.dy - displaced.dy);
+    final determinant = raw.invert();
+    if (!determinant.isFinite || determinant.abs() < .01) return null;
+    return raw..multiply(target);
+  }
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    super.applyPaintTransform(child, transform);
+    final pose = _inkPose();
+    if (pose != null) transform.multiply(pose);
+  }
 
   bool get _hasAffineMotion {
     var moving = false;
@@ -184,6 +312,20 @@ class _RenderTiltLabel extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final surface = child;
     if (surface == null) return;
+    final ink = _inkPose();
+    if (ink != null) {
+      // Draw the live paragraph at its effective native size. A second
+      // image-filter pass at this point would resample already crisp ink.
+      layer = context.pushTransform(
+        needsCompositing,
+        offset,
+        ink,
+        (ctx, at) => ctx.paintChild(surface, at),
+        oldLayer: layer as TransformLayer?,
+      );
+      return;
+    }
+    layer = null;
     if (!RenderTiltSurface._sampling &&
         !needsCompositing &&
         !size.isEmpty &&

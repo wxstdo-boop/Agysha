@@ -125,7 +125,26 @@ void main() {
       // Название темы полупрозрачное, сквозь него виден фон карточки.
       final title = tester.widget<Text>(find.text('RECYBERPSYCHOS'));
       expect(title.style!.color!.a, lessThan(0.9));
-      await tester.tap(find.byKey(const ValueKey('exclusive_tile_resident')));
+      final card = find.byKey(const ValueKey('exclusive_tile_resident'));
+      final label = find.text('RECYBERPSYCHOS');
+      double inkWidth() =>
+          (tester.getTopRight(label) - tester.getTopLeft(label)).distance;
+      final restWidth = inkWidth();
+      final press = await tester.startGesture(
+        tester.getCenter(card) + const Offset(45, -20),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      final pose = tester.widget<Transform>(
+        find.descendant(
+          of: card,
+          matching: find.byKey(const ValueKey('press_scale_transform')),
+        ),
+      ).transform;
+      expect(pose.entry(3, 2).abs(), greaterThan(.0001));
+      expect(inkWidth(), closeTo(restWidth, 1e-5));
+      await press.up();
+      await tester.pump();
       expect(picked, ResidentPalette.key);
     });
 

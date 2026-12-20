@@ -70,7 +70,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14),
                     leading: const CanaryIcon(size: 40),
-                    title: Text(_developerCornerTitle(context)),
+                    title: _SettingsTiltText(_developerCornerTitle(context)),
                     trailing: const Icon(
                       Icons.arrow_forward_ios_rounded,
                       size: 16,
@@ -139,8 +139,8 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     ),
                   ),
                 ),
-                title: Text(Translations.t('autoExport', context)),
-                subtitle: Text(
+                title: _SettingsTiltText(Translations.t('autoExport', context)),
+                subtitle: _SettingsTiltText(
                   Translations.t('autoExportHourly', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,

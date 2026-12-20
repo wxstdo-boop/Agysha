@@ -12,6 +12,7 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/stagger_in.dart';
 import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/widgets/settings_search_icon.dart';
+import 'package:agysha/widgets/tilt_surface.dart';
 
 /// Прокрутка настроек: каскадный вход играет только для плиток, видимых при
 /// открытии экрана. Плитки, которые ленивый ListView строит во время
@@ -298,6 +299,41 @@ void main() {
       final filtered = tester.widget<ListView>(find.byType(ListView).last);
       expect(filtered.childrenDelegate.estimatedChildCount, 1);
       expect(find.text('Ничего не найдено'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'автозапуск');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      final autostart = find.ancestor(
+        of: find.byIcon(Icons.restart_alt_rounded),
+        matching: find.byType(ListTile),
+      );
+      expect(autostart, findsOneWidget);
+      final labels = find.descendant(
+        of: autostart,
+        matching: find.byType(TiltLabel),
+      );
+      expect(labels, findsNWidgets(2));
+      final surface = find.ancestor(
+        of: autostart,
+        matching: find.byType(TiltSurface),
+      ).first;
+      final description = find.descendant(
+        of: labels.last,
+        matching: find.byType(Text),
+      ).first;
+      Offset inkBasis() =>
+          tester.getTopRight(description) - tester.getTopLeft(description);
+      final width = inkBasis().distance;
+      final press = await tester.startGesture(
+        tester.getCenter(autostart) + const Offset(45, 5),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      final pose = tester.widget<TiltSurface>(surface).transform;
+      expect(pose.entry(0, 2).abs(), greaterThan(.01));
+      expect(inkBasis().distance, closeTo(width, 1e-6));
+      await press.cancel();
+      await tester.pump(const Duration(milliseconds: 500));
 
       await tester.enterText(find.byType(TextField), 'щщщнеттакого');
       await tester.pump();

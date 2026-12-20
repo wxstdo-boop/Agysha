@@ -9,6 +9,7 @@ import '../theme/resident_theme.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 /// Две эксклюзивные темы — двумя 3D-карточками в строку.
 ///
@@ -219,14 +220,16 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              Text(
-                                widget.serial,
-                                style: TextStyle(
-                                  fontSize: 7,
-                                  height: 1,
-                                  letterSpacing: 0.8,
-                                  fontWeight: FontWeight.w700,
-                                  color: accent.withValues(alpha: 0.55),
+                              TiltLabel(
+                                child: Text(
+                                  widget.serial,
+                                  style: TextStyle(
+                                    fontSize: 7,
+                                    height: 1,
+                                    letterSpacing: 0.8,
+                                    fontWeight: FontWeight.w700,
+                                    color: accent.withValues(alpha: 0.55),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 5),
@@ -259,38 +262,40 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
-                              child: Text(
-                                widget.title,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontFamily: widget.titleFont,
-                                  fontSize: widget.emblem == _EmblemKind.itshnik
-                                      ? 17
-                                      : 15,
-                                  height: 1,
-                                  letterSpacing:
-                                      widget.emblem == _EmblemKind.itshnik
-                                      ? 2.0
-                                      : 0.9,
-                                  fontWeight: FontWeight.w700,
-                                  // Полупрозрачное стеклянное название: сквозь
-                                  // буквы мягко просвечивает фон карточки.
-                                  color: Color.alphaBlend(
-                                    accent.withValues(
-                                      alpha: active ? 0.18 : 0.10,
-                                    ),
-                                    Colors.white.withValues(
-                                      alpha: active ? 0.78 : 0.62,
-                                    ),
-                                  ),
-                                  shadows: [
-                                    Shadow(
-                                      color: accent.withValues(
-                                        alpha: active ? 0.75 : 0.35,
+                              child: TiltLabel(
+                                child: Text(
+                                  widget.title,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontFamily: widget.titleFont,
+                                    fontSize: widget.emblem == _EmblemKind.itshnik
+                                        ? 17
+                                        : 15,
+                                    height: 1,
+                                    letterSpacing:
+                                        widget.emblem == _EmblemKind.itshnik
+                                        ? 2.0
+                                        : 0.9,
+                                    fontWeight: FontWeight.w700,
+                                    // Полупрозрачное стеклянное название: сквозь
+                                    // буквы мягко просвечивает фон карточки.
+                                    color: Color.alphaBlend(
+                                      accent.withValues(
+                                        alpha: active ? 0.18 : 0.10,
                                       ),
-                                      blurRadius: active ? 10 : 5,
+                                      Colors.white.withValues(
+                                        alpha: active ? 0.78 : 0.62,
+                                      ),
                                     ),
-                                  ],
+                                    shadows: [
+                                      Shadow(
+                                        color: accent.withValues(
+                                          alpha: active ? 0.75 : 0.35,
+                                        ),
+                                        blurRadius: active ? 10 : 5,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -345,15 +350,17 @@ class _ExclusivePlaque extends StatelessWidget {
           BoxShadow(color: color.withValues(alpha: 0.25), blurRadius: 5),
         ],
       ),
-      child: Text(
-        'EXCLUSIVE',
-        maxLines: 1,
-        style: TextStyle(
-          fontSize: 5.7,
-          height: 1.05,
-          letterSpacing: 0.75,
-          fontWeight: FontWeight.w800,
-          color: color.withValues(alpha: 0.98),
+      child: TiltLabel(
+        child: Text(
+          'EXCLUSIVE',
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 5.7,
+            height: 1.05,
+            letterSpacing: 0.75,
+            fontWeight: FontWeight.w800,
+            color: color.withValues(alpha: 0.98),
+          ),
         ),
       ),
     );
