@@ -4,7 +4,7 @@ import http.server
 import os
 import socketserver
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build', 'web')
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'build', 'web'))
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

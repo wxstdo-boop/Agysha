@@ -162,7 +162,8 @@ class _RenderOrbitArtworkBoundary extends RenderRepaintBoundary {
   }
 }
 
-/// One bounded, finite orbit around the profile avatar. Depth changes paint
+/// Smooth flights separated by idle rests around the profile avatar.
+/// Depth changes paint
 /// order, not a separate fake fade: the rear pass is behind the real avatar.
 class ProfileGiftOrbit extends StatefulWidget {
   const ProfileGiftOrbit({
@@ -189,12 +190,15 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
   static const double _token = 30;
   double get _flight => PerfPrefs.active ? .68 : .84;
   static const double _baseSecondsPerTurn = 22.5;
+  static const _restDuration = Duration(seconds: 6);
   final _rearMask = ValueNotifier<int>(0);
   late final AnimationController _orbit;
   late double _goal;
   final _lanes = <String, double>{};
   final _contacts = <int>{};
   String? _lastSaved;
+  Timer? _restTimer;
+  bool _routeVisible = true;
   bool _reduceForMedia = false;
   bool _reconcileScheduled = false;
 
@@ -289,13 +293,17 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceForMedia = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    _scheduleReconcile();
+    _routeVisible = ModalRoute.isCurrentOf(context) ?? true;
+    onMotionChanged();
   }
 
   @override
   void didUpdateWidget(covariant ProfileGiftOrbit oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.gifts.isNotEmpty && oldWidget.gifts.isEmpty) {
+    if (widget.gifts.isEmpty) {
+      _contacts.clear();
+      _pausePlayback();
+    } else if (oldWidget.gifts.isEmpty) {
       _goal = _orbit.value + _flight;
     }
     _syncLanes();
@@ -312,13 +320,30 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
     _rearMask.value = mask;
   }
 
+  bool get _playbackAllowed =>
+      !motionPaused &&
+      !decorFrozenChanges.value &&
+      !_reduceForMedia &&
+      _routeVisible &&
+      widget.gifts.isNotEmpty;
+
+  void _cancelRest() {
+    _restTimer?.cancel();
+    _restTimer = null;
+  }
+
+  void _pausePlayback() {
+    _cancelRest();
+    _orbit.stop();
+  }
+
   @override
   void onMotionChanged() {
-    if (motionPaused || decorFrozenChanges.value) {
-      _orbit.stop();
-      _save();
-    } else {
+    if (_playbackAllowed) {
       _scheduleReconcile();
+    } else {
+      _pausePlayback();
+      _save();
     }
   }
 
@@ -333,18 +358,25 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
   }
 
   void _syncPlayback() {
-    if (motionPaused ||
-        decorFrozenChanges.value ||
-        _reduceForMedia ||
-        widget.gifts.isEmpty) {
-      _orbit.stop();
+    if (!_playbackAllowed) {
+      _pausePlayback();
       _save();
       return;
     }
-    if (_contacts.isNotEmpty || _orbit.isAnimating) return;
+    if (_contacts.isNotEmpty || _orbit.isAnimating || _restTimer != null) {
+      return;
+    }
     final remaining = _goal - _orbit.value;
     if (remaining <= .0001) {
       _save();
+      // A real idle period: no ticker, and no elapsed time to catch up on
+      // after a route change, pointer hold or return from the background.
+      _restTimer = Timer(_restDuration, () {
+        _restTimer = null;
+        if (!mounted || !_playbackAllowed || _contacts.isNotEmpty) return;
+        _goal = _orbit.value + _flight;
+        _syncPlayback();
+      });
       return;
     }
     final millis = (remaining * _baseSecondsPerTurn * 1000)
@@ -358,14 +390,14 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
           curve: const _OrbitEase(),
         )
         .then<void>((_) {
-          if (mounted) _save();
+          if (mounted) _syncPlayback();
         });
   }
 
   void _grab(PointerDownEvent event) {
     _contacts.add(event.pointer);
     // Keep the tap target under the finger while long-press/3D runs.
-    _orbit.stop();
+    _pausePlayback();
   }
 
   void _release(PointerEvent event) {
@@ -375,6 +407,7 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
 
   @override
   void dispose() {
+    _cancelRest();
     _save();
     decorFrozenChanges.removeListener(onMotionChanged);
     _orbit.dispose();
