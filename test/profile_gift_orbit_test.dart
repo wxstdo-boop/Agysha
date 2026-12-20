@@ -6,6 +6,8 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/utils/ambient_loop.dart';
 import 'package:agysha/utils/motion_prefs.dart';
 import 'package:agysha/widgets/audio_spectrum_ring.dart';
+import 'package:agysha/widgets/gift_card_3d.dart';
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/widgets/profile_gift_orbit.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
@@ -209,6 +211,109 @@ void main() {
       return color;
     });
     expect(green, greaterThan(100));
+  });
+
+  testWidgets('several painted emblems reuse native-resolution sprites with music', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const ids = ['one', 'two', 'three'];
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 280,
+            child: ProfileGiftOrbit(
+              avatarCenterY: 71,
+              background: const ColoredBox(color: Color(0xff000000)),
+              content: const SizedBox(
+                height: 190,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 23),
+                    child: AudioSpectrumRing(
+                      radius: 48,
+                      playing: true,
+                      child: SizedBox.square(dimension: 96),
+                    ),
+                  ),
+                ),
+              ),
+              gifts: [
+                for (final id in ids)
+                  ProfileOrbitGift(
+                    id: id,
+                    child: PressScale(
+                      maxTiltAngle: .46,
+                      artworkPerspective: true,
+                      child: GestureDetector(
+                        key: ValueKey(id),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => taps++,
+                        child: ProfileOrbitArtwork(
+                          child: ArtifactEmblem(
+                            giftId: id,
+                            icon: Icons.star,
+                            color: const Color(0xffe6ba71),
+                            isFavorite: false,
+                            size: 30,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(ArtifactEmblem), findsNWidgets(3));
+    // Scene rasterization uses the native render thread. Yield to it, then
+    // pump the test zone to deliver the Future and swap in each image.
+    for (var i = 0; i < 250 && find.byType(RawImage).evaluate().length < 3; i++) {
+      await tester.runAsync(() => Future<void>.delayed(
+        const Duration(milliseconds: 20),
+      ));
+      await tester.pump();
+    }
+    final raw = find.byType(RawImage);
+    expect(raw, findsNWidgets(3));
+    expect(find.byType(ArtifactEmblem), findsNothing);
+    final sprites = {
+      for (final id in ids)
+        id: tester
+            .widget<RawImage>(
+              find.descendant(of: find.byKey(ValueKey(id)), matching: raw),
+            )
+            .image!,
+    };
+    expect(sprites.values.map((image) => image.width), everyElement(inInclusiveRange(137, 138)));
+    expect(sprites.values.map((image) => image.height), everyElement(inInclusiveRange(137, 138)));
+    await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('one'))));
+    expect(taps, 1);
+
+    final before = tester.widget<Stack>(find.byKey(_scene));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 10));
+    expect(tester.widget<Stack>(find.byKey(_scene)), isNot(same(before)));
+    expect(find.byType(AudioSpectrumRing), findsOneWidget);
+    expect(find.byType(PressScale), findsNWidgets(3));
+    for (final id in ids) {
+      expect(
+        tester
+            .widget<RawImage>(
+              find.descendant(of: find.byKey(ValueKey(id)), matching: raw),
+            )
+            .image,
+        same(sprites[id]),
+      );
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the avatar physically hides a rear NFT; a front pass yields name taps', (

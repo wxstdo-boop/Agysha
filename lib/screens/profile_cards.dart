@@ -60,13 +60,16 @@ extension _ProfileCards on _ProfileScreenState {
                       if (mounted) refreshUi(() {});
                     });
                   },
-                  child: ArtifactEmblem(
-                    giftId: gift.id,
-                    icon: gift.icon,
-                    color: gift.rarity.color,
-                    activeColorOverride: gift.rarity.color,
-                    isFavorite: false,
-                    size: 30,
+                  child: ProfileOrbitArtwork(
+                    key: ValueKey((gift.id, gift.icon, gift.rarity.color)),
+                    child: ArtifactEmblem(
+                      giftId: gift.id,
+                      icon: gift.icon,
+                      color: gift.rarity.color,
+                      activeColorOverride: gift.rarity.color,
+                      isFavorite: false,
+                      size: 30,
+                    ),
                   ),
                 ),
               ),

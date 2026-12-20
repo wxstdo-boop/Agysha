@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart'
     show
@@ -12,6 +13,7 @@ import 'package:flutter/rendering.dart'
         RenderObject,
         RenderObjectVisitor,
         RenderProxyBox,
+        RenderRepaintBoundary,
         TransformLayer;
 import 'package:material_ui/material_ui.dart';
 
@@ -25,6 +27,139 @@ class ProfileOrbitGift {
 
   final String id;
   final Widget child;
+}
+
+/// The orbit moves and fades an already-composited image of the decal. In
+/// particular the 1,900 grain fibres and blurred shadow aren't rasterized
+/// again whenever a moving transform misses the renderer's raster cache.
+/// The live press/tilt and hit target stay outside this artwork widget.
+class ProfileOrbitArtwork extends StatefulWidget {
+  const ProfileOrbitArtwork({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ProfileOrbitArtwork> createState() => _ProfileOrbitArtworkState();
+}
+
+class _ProfileOrbitArtworkState extends State<ProfileOrbitArtwork> {
+  // 30 dp token + 16 dp on every edge for the unchanged shadow. At 4x
+  // a sprite is at most 248 x 248 (242 KiB); the profile has at most five.
+  static const _extent = 62.0;
+  static Future<void> _captureQueue = Future<void>.value();
+  ui.Image? _image;
+  double _ratio = 0;
+  int _revision = 0;
+  bool _queued = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Headroom for the existing orbit's maximum 1.10x scale. Align the
+    // requested dimensions to device pixels without cropping a fuzzy edge.
+    final ratio = (MediaQuery.devicePixelRatioOf(context) * 1.10).clamp(
+      1.0,
+      4.0,
+    );
+    final targetRatio = (_extent * ratio).ceil() / _extent;
+    if (_ratio == targetRatio) return;
+    _ratio = targetRatio;
+    _revision++;
+    _queued = false;
+    final old = _image;
+    _image = null;
+    if (old != null) {
+      // The old RawImage still exists until this build is committed.
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
+  }
+
+  void _recognizePaint(RenderRepaintBoundary boundary) {
+    if (_queued || _image != null) return;
+    _queued = true;
+    final revision = _revision;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Several gifts can become visible the same frame. Keep at most one
+      // raster request in flight so they don't burst on profile entry.
+      _captureQueue = _captureQueue.then<void>((_) async {
+        if (!mounted || revision != _revision || !boundary.attached) return;
+        try {
+          final image = await boundary.toImage(pixelRatio: _ratio);
+          if (!mounted || revision != _revision) {
+            image.dispose();
+            return;
+          }
+          setState(() => _image = image);
+        } catch (_) {
+          // A platform with no snapshot support still has the original
+          // vector artwork; do not retry an expensive failing capture.
+        }
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final image = _image;
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: OverflowBox(
+          minWidth: _extent,
+          maxWidth: _extent,
+          minHeight: _extent,
+          maxHeight: _extent,
+          child: image == null
+              ? _OrbitArtworkBoundary(
+                  onPainted: _recognizePaint,
+                  child: Center(child: widget.child),
+                )
+              : RawImage(
+                  image: image,
+                  fit: BoxFit.fill,
+                  filterQuality: FilterQuality.low,
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Ask for a snapshot only once the decal has really painted. A rear decal
+/// can begin outside the viewport or fully transparent on a narrow screen.
+class _OrbitArtworkBoundary extends SingleChildRenderObjectWidget {
+  const _OrbitArtworkBoundary({required this.onPainted, required super.child});
+
+  final ValueChanged<RenderRepaintBoundary> onPainted;
+
+  @override
+  _RenderOrbitArtworkBoundary createRenderObject(BuildContext context) =>
+      _RenderOrbitArtworkBoundary(onPainted);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderOrbitArtworkBoundary renderObject,
+  ) {
+    renderObject.onPainted = onPainted;
+  }
+}
+
+class _RenderOrbitArtworkBoundary extends RenderRepaintBoundary {
+  _RenderOrbitArtworkBoundary(this.onPainted);
+
+  ValueChanged<RenderRepaintBoundary> onPainted;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    onPainted(this);
+  }
 }
 
 /// One bounded, finite orbit around the profile avatar. Depth changes paint
