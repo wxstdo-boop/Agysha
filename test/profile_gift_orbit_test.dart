@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/utils/ambient_loop.dart';
 import 'package:agysha/utils/motion_prefs.dart';
+import 'package:agysha/widgets/audio_spectrum_ring.dart';
 import 'package:agysha/widgets/profile_gift_orbit.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
@@ -127,6 +128,89 @@ void main() {
     expect((tester.getCenter(token) - settled).distance, lessThan(.001));
   });
 
+  testWidgets('music and NFT share frames without repainting the profile card', (
+    tester,
+  ) async {
+    var cardPaints = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: _paint,
+            child: CustomPaint(
+              painter: _CountCardPaints(() => cardPaints++),
+              child: SizedBox(
+                width: 280,
+                child: ProfileGiftOrbit(
+                  avatarCenterY: 71,
+                  background: const ColoredBox(color: Color(0xff000000)),
+                  gifts: const [
+                    ProfileOrbitGift(
+                      id: 'nft',
+                      child: ColoredBox(key: _token, color: Color(0xff00ff00)),
+                    ),
+                  ],
+                  content: const SizedBox(
+                    height: 190,
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Padding(
+                        padding: EdgeInsets.only(top: 23),
+                        child: AudioSpectrumRing(
+                          radius: 48,
+                          playing: true,
+                          child: SizedBox.square(dimension: 96),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final painter = tester
+        .widget<CustomPaint>(
+          find.descendant(
+            of: find.byType(AudioSpectrumRing),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .painter!;
+    var ringTicks = 0;
+    void countTick() => ringTicks++;
+    painter.addListener(countTick);
+    addTearDown(() => painter.removeListener(countTick));
+
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    final paintsBefore = cardPaints;
+    final before = tester.getCenter(find.byKey(_token));
+    final ringTicksBefore = ringTicks;
+    await tester.pump(const Duration(seconds: 2));
+    final after = tester.getCenter(find.byKey(_token));
+    expect((after - before).distance, greaterThan(10));
+    expect(ringTicks, greaterThan(ringTicksBefore));
+    expect(cardPaints, paintsBefore);
+
+    // Check composited pixels as well as localToGlobal: the retained layer
+    // must actually submit the new pose, not just move the hit target.
+    final paint = tester.renderObject<RenderRepaintBoundary>(find.byKey(_paint));
+    final local = paint.globalToLocal(after);
+    final green = await tester.runAsync(() async {
+      final image = await paint.toImage();
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      final color = bytes.getUint8(
+        4 * (local.dy.round() * image.width + local.dx.round()) + 1,
+      );
+      image.dispose();
+      return color;
+    });
+    expect(green, greaterThan(100));
+  });
+
   testWidgets('the avatar physically hides a rear NFT; a front pass yields name taps', (
     tester,
   ) async {
@@ -210,4 +294,15 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect((tester.getCenter(token) - frozen).distance, greaterThan(2));
   });
+}
+
+class _CountCardPaints extends CustomPainter {
+  _CountCardPaints(this.onPaint);
+  final VoidCallback onPaint;
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint();
+
+  @override
+  bool shouldRepaint(covariant _CountCardPaints oldDelegate) => false;
 }

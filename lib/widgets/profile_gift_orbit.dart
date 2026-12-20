@@ -351,6 +351,10 @@ class _RenderOrbitProjection extends RenderProxyBox {
 
   _OrbitProjection _config;
   final _matrix = Matrix4.identity();
+  // TransformLayer compares matrices in its setter. Keep two independent
+  // matrices so we never mutate the object currently owned by the layer.
+  Matrix4 _paintMatrix = Matrix4.identity();
+  Offset _paintOrigin = Offset.zero;
   final _transformLayer = LayerHandle<TransformLayer>();
   final _opacityLayer = LayerHandle<OpacityLayer>();
   int _alpha = 0;
@@ -420,18 +424,47 @@ class _RenderOrbitProjection extends RenderProxyBox {
       markNeedsSemanticsUpdate();
     }
     _interactive = interactive;
+    final wasVisible = _alpha != 0;
     _alpha = (alpha * 255).round().clamp(0, 255).toInt();
     final centerOffset = token * .5 * (1 - scale);
     _matrix
       ..setIdentity()
       ..translateByDouble(x + centerOffset, lift + centerOffset, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);
-    markNeedsPaint();
+    if (wasVisible != (_alpha != 0)) {
+      // Only a fully hidden/visible edge can change the layer tree.
+      markNeedsPaint();
+      return;
+    }
+    if (_alpha == 0) return;
+    final transformLayer = _transformLayer.layer;
+    final opacityLayer = _opacityLayer.layer;
+    if (transformLayer == null || opacityLayer == null) {
+      markNeedsPaint();
+      return;
+    }
+    // The animation ticker already schedules the frame. Updating retained
+    // layer properties lets the compositor reuse the display lists instead
+    // of repainting the full profile card alongside the live music ring.
+    final previous = transformLayer.transform!;
+    // Same pivot as PaintingContext.pushTransform, which receives the
+    // origin of this render box in its nearest repaint boundary.
+    _paintMatrix
+      ..setIdentity()
+      ..translateByDouble(_paintOrigin.dx, _paintOrigin.dy, 0, 1)
+      ..multiply(_matrix)
+      ..translateByDouble(-_paintOrigin.dx, -_paintOrigin.dy, 0, 1);
+    if (_paintMatrix != previous) {
+      transformLayer.transform = _paintMatrix;
+      _paintMatrix = previous;
+    }
+    opacityLayer.alpha = _alpha;
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
     if (child == null || _alpha == 0) return;
+    _paintOrigin = offset;
     _transformLayer.layer = context.pushTransform(
       true,
       offset,
