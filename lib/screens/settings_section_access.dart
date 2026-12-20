@@ -10,7 +10,15 @@ extension _SettingsSectionAccess on _SettingsScreenState {
   ) => <Widget>[
     const SizedBox(height: 8),
     _searchable(
-      const ['пин', 'пин-код', 'блокировка', 'защита', 'pin', 'lock', 'security'],
+      const [
+        'пин',
+        'пин-код',
+        'блокировка',
+        'защита',
+        'pin',
+        'lock',
+        'security',
+      ],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -68,9 +76,15 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
                     child: RotationTransition(
-                      turns: Tween<double>(begin: -0.12, end: 0).animate(anim),
+                        turns: Tween<double>(
+                          begin: -0.12,
+                          end: 0,
+                        ).animate(anim),
                       child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.85, end: 1).animate(anim),
+                          scale: Tween<double>(
+                            begin: 0.85,
+                            end: 1,
+                          ).animate(anim),
                         child: child,
                       ),
                     ),
@@ -108,7 +122,9 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                         ? PressScale(
                             pressedScale: 0.86,
                             duration: const Duration(milliseconds: 200),
-                            releaseDuration: const Duration(milliseconds: 320),
+                              releaseDuration: const Duration(
+                                milliseconds: 320,
+                              ),
                             child: IconButton(
                               key: const ValueKey('pin_delete_btn'),
                               style: IconButton.styleFrom(
@@ -137,7 +153,14 @@ extension _SettingsSectionAccess on _SettingsScreenState {
       ),
     const SizedBox(height: 8),
     _searchable(
-      const ['уведомления', 'полный экран', 'fullscreen', 'notifications', 'разрешения', 'permissions'],
+      const [
+        'уведомления',
+        'полный экран',
+        'fullscreen',
+        'notifications',
+        'разрешения',
+        'permissions',
+      ],
     ListenableBuilder(
       listenable: notificationService,
       builder: (context, _) {
@@ -179,7 +202,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                           child: child,
                         ),
                       ),
-                      child: Icon(
+                        child: _ThemedSettingIcon(
                         notificationService.enabled
                             ? Icons.notifications_active
                             : Icons.notifications_off,
@@ -207,7 +230,9 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                     },
                     trailing: VolumetricSwitch(
                       value: notificationService.enabled,
-                      semanticLabel: Translations.notificationsDescOf(context),
+                        semanticLabel: Translations.notificationsDescOf(
+                          context,
+                        ),
                       onChanged: (v) async {
                         await notificationService.setEnabled(v);
                         if (v) {
@@ -249,7 +274,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                           child: child,
                         ),
                       ),
-                      child: Icon(
+                        child: _ThemedSettingIcon(
                         fsOn && !fsBlocked
                             ? Icons.fullscreen
                             : Icons.fullscreen_exit,
@@ -305,7 +330,10 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                             key: const ValueKey('fs_blocked'),
                             padding: const EdgeInsets.only(top: 6, bottom: 4),
                             child: Text(
-                              Translations.t('fullScreenGrantMissing', context),
+                                Translations.t(
+                                  'fullScreenGrantMissing',
+                                  context,
+                                ),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.error,
                               ),
@@ -327,7 +355,14 @@ extension _SettingsSectionAccess on _SettingsScreenState {
       ),
     const SizedBox(height: 8),
     _searchable(
-      const ['батарея', 'энергосбережение', 'автозапуск', 'battery', 'autostart', 'фон'],
+      const [
+        'батарея',
+        'энергосбережение',
+        'автозапуск',
+        'battery',
+        'autostart',
+        'фон',
+      ],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -349,13 +384,18 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: const _ThemedSettingIcon(Icons.battery_saver_rounded),
+                  leading: const _ThemedSettingIcon(
+                    Icons.battery_saver_rounded,
+                  ),
                 title: Text(Translations.batteryOptDescOf(context)),
                 trailing: const Icon(Icons.open_in_new, size: 20),
                 onTap: () async {
                   final ctx = context;
                   final batteryText = Translations.batteryOpenedOf(ctx);
-                  final cantOpenText = Translations.t('settingsCantOpen', ctx);
+                    final cantOpenText = Translations.t(
+                      'settingsCantOpen',
+                      ctx,
+                    );
                   final opened = await openAppSettingsAndroid();
                   if (!ctx.mounted) return;
                   if (opened) {
@@ -411,7 +451,9 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: const _ThemedSettingIcon(Icons.notifications_active_rounded),
+                  leading: const _ThemedSettingIcon(
+                    Icons.notifications_active_rounded,
+                  ),
                 title: Text(Translations.t('fullScreenNotifTitle', context)),
                 subtitle: Text(
                   Translations.t('fullScreenNotifBody', context),
@@ -454,7 +496,10 @@ extension _SettingsSectionAccess on _SettingsScreenState {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          leading: const Icon(Icons.warning_amber_outlined),
+            leading: _ThemedSettingIcon(
+              Icons.warning_amber_outlined,
+              color: theme.colorScheme.error,
+            ),
           title: Text(Translations.t('resetWarnings', context)),
           trailing: const Icon(Icons.restart_alt_outlined, size: 20),
           onTap: () async {
@@ -478,18 +523,20 @@ extension _SettingsSectionAccess on _SettingsScreenState {
   ];
 }
 
-
 /// Иконка-плашка строки настроек: форма и свечение в цвет текущей темы,
 /// чтобы системные пункты не пестрели зелёным, оранжевым и красным.
 class _ThemedSettingIcon extends StatelessWidget {
-  const _ThemedSettingIcon(this.icon);
+  const _ThemedSettingIcon(this.icon, {super.key, this.color});
 
   final IconData icon;
+
+  /// Цвет плашки; по умолчанию — акцент текущей темы.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final accent = cs.primary;
+    final accent = color ?? cs.primary;
     return Container(
       width: 40,
       height: 40,

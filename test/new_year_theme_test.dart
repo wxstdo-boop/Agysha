@@ -103,6 +103,13 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('RECYBERPSYCHOS'), findsOneWidget);
+      // Карточки компактнее прежних 150 px.
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('exclusive_tile_resident')))
+            .height,
+        lessThanOrEqualTo(128),
+      );
       // Карточки наклоняются по-настоящему объёмно, как артефакты в профиле.
       final cardScales = tester.widgetList<PressScale>(
         find.descendant(
@@ -113,7 +120,7 @@ void main() {
       expect(cardScales, isNotEmpty);
       for (final scale in cardScales) {
         expect(scale.artworkPerspective, isTrue);
-        expect(scale.maxTiltAngle, greaterThanOrEqualTo(0.28));
+        expect(scale.maxTiltAngle, greaterThanOrEqualTo(0.42));
       }
       // Название темы полупрозрачное, сквозь него виден фон карточки.
       final title = tester.widget<Text>(find.text('RECYBERPSYCHOS'));

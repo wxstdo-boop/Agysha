@@ -912,6 +912,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                             // второго всплеска от InkWell, иначе фон мигал дважды.
                             splashColor: Colors.transparent,
                             highlightColor: Colors.transparent,
+                            hoverColor: Colors.transparent,
+                            focusColor: Colors.transparent,
                             onTap: _closeSearch,
                             child: Center(
                               child: Icon(
@@ -930,9 +932,20 @@ class _SettingsScreenState extends State<SettingsScreen>
           // Постоянные ширина и выравнивание заголовка: строка поиска
           // раскрывается и сворачивается на месте, без скачка вёрстки.
           titleSpacing: 0,
-          title: AnimatedSwitcher(
-            // Та же мягкая кривая и темп, что у нижней таблетки разделов:
-            // поле поиска выезжает снизу-справа, а не раскрывается рывком.
+          // Ширина области заголовка фиксирована на всё время перехода:
+          // иначе AppBar центрировал растущее поле поиска и уводил надпись
+          // «Настройки» к левому краю. Теперь надпись стоит по центру, а
+          // поле раскрывается слева направо поверх той же области.
+          title: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.hasBoundedWidth
+                  ? constraints.maxWidth
+                  : MediaQuery.sizeOf(context).width - 104;
+              return SizedBox(
+                width: width,
+                child: AnimatedSwitcher(
+                  // Та же мягкая кривая и темп, что у нижней таблетки
+                  // разделов: поле поиска выезжает слева направо плавно.
             duration: const Duration(milliseconds: 480),
             reverseDuration: const Duration(milliseconds: 420),
             switchInCurve: Curves.easeInOutSine,
@@ -950,21 +963,26 @@ class _SettingsScreenState extends State<SettingsScreen>
                   child: FadeTransition(opacity: curved, child: child),
                 );
               }
-              // Заголовок «Настройки» стоит на месте: только мягко тает,
-              // без сдвига влево/вниз при открытии и закрытии поиска.
+                    // Заголовок «Настройки» стоит на месте: только мягко
+                    // тает, без сдвига влево/вниз при открытии и закрытии.
               return FadeTransition(opacity: curved, child: child);
             },
             layoutBuilder: (current, previous) => Stack(
-              alignment: Alignment.centerLeft,
+                    alignment: Alignment.center,
               children: [...previous, ?current],
             ),
             child: _searchOpen
                 ? _buildSearchField(context, theme)
-                : Text(
+                      : Center(
+                          child: Text(
                     key: const ValueKey('settingsTitle'),
                     Translations.settingsOf(context),
                     overflow: TextOverflow.ellipsis,
                   ),
+          ),
+                ),
+              );
+            },
           ),
           // Задизайненный «Назад» (тултип), а не голый системный стрелочный —
           // как в остальных экранах. Лупа плавно раскрывает строку поиска.

@@ -11,7 +11,21 @@ extension _SettingsSectionAda on _SettingsScreenState {
     const SizedBox(height: 8),
     // === Искусственный проводник: мини-чат с ИИ у кнопки «+». ===
     _searchable(
-      const ['ада', 'ии', 'голос', 'озвучка', 'нейросеть', 'провайдер', 'api', 'ключ', 'ai', 'ada', 'voice', 'llm', 'провайдеры'],
+      const [
+        'ада',
+        'ии',
+        'голос',
+        'озвучка',
+        'нейросеть',
+        'провайдер',
+        'api',
+        'ключ',
+        'ai',
+        'ada',
+        'voice',
+        'llm',
+        'провайдеры',
+      ],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -42,10 +56,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: Icon(
-                  Icons.auto_awesome,
-                  color: theme.colorScheme.primary,
-                ),
+                  leading: const _ThemedSettingIcon(Icons.auto_awesome),
                 title: Text(
                   Translations.t('aiGuideToggle', context, 'Enable AI guide'),
                 ),
@@ -154,7 +165,9 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                     'Paste your Poolside or Agnes key',
                                   ),
                                   suffixIcon: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 220),
+                                      duration: const Duration(
+                                        milliseconds: 220,
+                                      ),
                                     switchInCurve: Curves.easeOutCubic,
                                     switchOutCurve: Curves.easeInCubic,
                                     transitionBuilder: (child, animation) =>
@@ -177,7 +190,8 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                       ),
                                       onPressed: () {
                                         _refresh(
-                                          () => _aiKeyVisible = !_aiKeyVisible,
+                                            () =>
+                                                _aiKeyVisible = !_aiKeyVisible,
                                         );
                                         // Мягкий «перелив» текста ключа.
                                         _keyPulse.forward(from: 0);
@@ -209,7 +223,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              leading: const Icon(
+                                leading: const _ThemedSettingIcon(
                                 Icons.wb_sunny_outlined,
                                 color: Color(0xFFE89B3C),
                               ),
@@ -252,9 +266,8 @@ extension _SettingsSectionAda on _SettingsScreenState {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              leading: Icon(
+                                leading: const _ThemedSettingIcon(
                                 Icons.widgets_outlined,
-                                color: theme.colorScheme.primary,
                               ),
                               title: Text(
                                 Translations.t(

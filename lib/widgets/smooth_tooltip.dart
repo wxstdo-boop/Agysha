@@ -797,8 +797,12 @@ class BackButtonTooltip extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 customBorder: const CircleBorder(),
-                splashColor: cs.primary.withValues(alpha: 0.22),
-                highlightColor: cs.primary.withValues(alpha: 0.16),
+                // Мягкую подкраску при зажатии рисует только PressScale;
+                // второй слой InkWell давал уродливый фон при лёгком касании.
+                splashColor: Colors.transparent,
+                highlightColor: Colors.transparent,
+                hoverColor: Colors.transparent,
+                focusColor: Colors.transparent,
                 onTap: () => Navigator.of(context).maybePop(),
                 child: Center(
                   child: Icon(

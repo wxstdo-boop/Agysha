@@ -142,6 +142,13 @@ class MainActivity : AudioServiceActivity() {
      */
     private companion object {
         private var activityCreatedOnce = false
+
+        // Женские имена голосов российских движков (RHVoice, Google -ruf и др.).
+        val FEMININE_VOICE_NAMES = setOf(
+            "anna", "alena", "alyona", "elena", "elen", "irina", "katya", "ksenia",
+            "daria", "julia", "yulia", "masha", "maria", "milena", "natasha",
+            "olga", "svetlana", "tatiana", "tatyana", "vera", "lena", "nina",
+        )
     }
 
     private fun captureOpenAdaChat(intent: Intent?) {
@@ -1182,7 +1189,6 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun prepareTts(language: String) {
-        if (isRussianTts(language)) adaVoiceA.prepare()
         // The installed system engine remains a warm local fallback.
         ensureTts(language)
     }
@@ -1260,35 +1266,6 @@ class MainActivity : AudioServiceActivity() {
         pendingTtsFallback = null
         runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
-        if (isRussianTts(language) && adaVoiceA.downloaded) {
-            val id = "ada_local_${++nextTtsId}"
-            activeTtsId = id
-            if (adaVoiceA.speak(
-                    text,
-                    onStarted = {
-                        if (activeTtsId == id) ttsChannel?.invokeMethod("onTtsStarted", null)
-                    },
-                    onDone = { outcome ->
-                        if (activeTtsId == id) {
-                            when (outcome) {
-                                AdaVoiceOutcome.DONE -> completeTts(id, "onTtsDone", null)
-                                AdaVoiceOutcome.UNAVAILABLE -> completeTts(id, "onTtsError", null)
-                                AdaVoiceOutcome.UNSUPPORTED_TEXT, AdaVoiceOutcome.INVALID_PACK -> {
-                                    // Switch only for a demonstrably unusable pack or input.
-                                    // This fallback is still on-device and never replays speech.
-                                    activeTtsId = null
-                                    if (!speakSystemTts(text, language)) {
-                                        ttsChannel?.invokeMethod("onTtsError", null)
-                                    }
-                                }
-                            }
-                        }
-                    },
-                )
-            ) return true
-            activeTtsId = null
-            return false
-        }
         return speakSystemTts(text, language)
     }
 
@@ -1404,11 +1381,19 @@ class MainActivity : AudioServiceActivity() {
         else -> Locale.ENGLISH
     }
 
-    private fun isFeminineVoice(voice: android.speech.tts.Voice): Boolean =
-        (listOf(voice.name) + voice.features.orEmpty()).any {
-            it.lowercase(Locale.ROOT).split('-', '_', ' ', ':', '=')
-                .any { token -> token == "female" || token == "woman" }
+    private fun isFeminineVoice(voice: android.speech.tts.Voice): Boolean {
+        val tokens = (listOf(voice.name) + voice.features.orEmpty())
+            .flatMap { it.lowercase(Locale.ROOT).split('-', '_', ' ', ':', '=') }
+            .filter { it.isNotEmpty() }
+        if (tokens.any { it == "male" || it == "man" || it == "child" || it == "kid" }) {
+            return false
         }
+        if (tokens.any { it == "female" || it == "woman" }) return true
+        // Google TTS кодирует пол в имени голоса суффиксами -ruf (female) и
+        // -rud (male); RHVoice и другие движки — женскими именами.
+        if (voice.name.lowercase(Locale.ROOT).contains("ruf")) return true
+        return tokens.any { it in FEMININE_VOICE_NAMES }
+    }
 
     private fun isInstalledLocalVoice(voice: android.speech.tts.Voice, locale: Locale): Boolean =
         voice.locale.language == locale.language &&
@@ -1423,7 +1408,9 @@ class MainActivity : AudioServiceActivity() {
             .filter { isInstalledLocalVoice(it, locale) }
             .distinctBy { it.name }
             .sortedWith(compareByDescending<android.speech.tts.Voice> { isFeminineVoice(it) }
+                .thenByDescending { it.locale.country == "RU" }
                 .thenByDescending { it.quality }
+                .thenBy { it.latency }
                 .thenBy { it.name })
 
     private fun preferredRussianVoice(
@@ -1432,15 +1419,19 @@ class MainActivity : AudioServiceActivity() {
         voices: List<android.speech.tts.Voice>,
     ): android.speech.tts.Voice? {
         if (locale.language != "ru") return null
-        // Numbers in the picker are device-local. Remember the first
-        // resolved ID so updates to inventory/order don't silently swap it.
+        // Key v2: раньше выбирался пятый голос из списка — у многих движков
+        // это был мужской или детский тембр с хрипотцой. Теперь берём лучший
+        // установленный женский голос (порядок voices уже это гарантирует).
         val prefs = getSharedPreferences("agysha_ada_system_voice", Context.MODE_PRIVATE)
-        val key = "default_ru_voice_v1:" + engine.defaultEngine.orEmpty()
+        val key = "default_ru_voice_v2:" + engine.defaultEngine.orEmpty()
         val previousId = prefs.getString(key, null)
-        if (previousId != null) return voices.firstOrNull { it.name == previousId }
-        val fifth = voices.getOrNull(4) ?: return null
-        prefs.edit().putString(key, fifth.name).apply()
-        return fifth
+        if (previousId != null) {
+            val remembered = voices.firstOrNull { it.name == previousId }
+            if (remembered != null) return remembered
+        }
+        val chosen = voices.firstOrNull() ?: return null
+        prefs.edit().putString(key, chosen.name).apply()
+        return chosen
     }
 
     private fun applyAdaProsody(engine: TextToSpeech, rate: Float, selected: Boolean) {

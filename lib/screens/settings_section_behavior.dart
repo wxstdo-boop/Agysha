@@ -57,7 +57,22 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
   ) => <Widget>[
     const SizedBox(height: 8),
     _searchable(
-      const ['экспериментальные', 'автосохранение', 'кэш', 'очистить кэш', 'вибрация', 'звуки', 'отклик', 'обновления', 'experimental', 'autosave', 'cache', 'haptics', 'sounds', 'updates'],
+      const [
+        'экспериментальные',
+        'автосохранение',
+        'кэш',
+        'очистить кэш',
+        'вибрация',
+        'звуки',
+        'отклик',
+        'обновления',
+        'experimental',
+        'autosave',
+        'cache',
+        'haptics',
+        'sounds',
+        'updates',
+      ],
     Card(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       clipBehavior: Clip.antiAlias,
@@ -84,8 +99,10 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                   ),
                   duration: const Duration(milliseconds: 300),
                   curve: Curves.easeOutCubic,
-                  builder: (context, color, _) =>
-                      Icon(Icons.science_outlined, color: color),
+                    builder: (context, color, _) => _ThemedSettingIcon(
+                      Icons.science_outlined,
+                      color: color,
+                    ),
                 ),
                 title: Text(Translations.t('experimentalSettings', context)),
                 subtitle: Text(
@@ -150,7 +167,8 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                               ),
                             ),
                             ValueListenableBuilder<bool>(
-                              valueListenable: SettingsService.autoSaveEnabled,
+                                valueListenable:
+                                    SettingsService.autoSaveEnabled,
                               builder: (context, on, _) => AnimatedCrossFade(
                                 duration: const Duration(milliseconds: 320),
                                 sizeCurve: Curves.easeOutCubic,
@@ -161,9 +179,8 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                                     : CrossFadeState.showSecond,
                                 firstChild: _AutoSaveStamp(
                                   style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.primary.withValues(
-                                      alpha: 0.85,
-                                    ),
+                                      color: theme.colorScheme.primary
+                                          .withValues(alpha: 0.85),
                                     fontFeatures: const [
                                       FontFeature.tabularFigures(),
                                     ],
@@ -198,9 +215,8 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: Icon(
+                  leading: const _ThemedSettingIcon(
                   Icons.cleaning_services_outlined,
-                  color: theme.colorScheme.primary,
                 ),
                 title: Text(Translations.t('clearCache', context)),
                 subtitle: Text(
@@ -224,10 +240,7 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: Icon(
-                  Icons.touch_app_outlined,
-                  color: theme.colorScheme.primary,
-                ),
+                  leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
                 title: Text(Translations.t('feel', context)),
                 subtitle: Text(
                   Translations.t('feelDesc', context),
@@ -266,9 +279,8 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: Icon(
+                  leading: const _ThemedSettingIcon(
                   Icons.notifications_active_outlined,
-                  color: theme.colorScheme.primary,
                 ),
                 title: Text(
                   Translations.t('updateNotificationsTitle', context),

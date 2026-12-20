@@ -42,6 +42,22 @@ void main() {
     expect(activity, contains('else tryDirectTts(fallback)'));
   });
 
+  test('русский голос берёт лучший женский тембр, а не пятый из списка', () {
+    final activity = read(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
+    );
+    expect(activity.contains('default_ru_voice_v1'), isFalse);
+    expect(activity.contains('default_ru_voice_v2'), isTrue);
+    expect(activity.contains('voices.getOrNull(4)'), isFalse);
+    // Хриплый нейропакет больше не подменяет системный женский голос.
+    expect(
+      activity.contains('isRussianTts(language) && adaVoiceA.downloaded'),
+      isFalse,
+    );
+    expect(activity.contains('adaVoiceA.prepare()'), isFalse);
+    expect(activity.contains('FEMININE_VOICE_NAMES'), isTrue);
+  });
+
   test(
     'Android finishes one shared fade before acknowledging interruption',
     () {

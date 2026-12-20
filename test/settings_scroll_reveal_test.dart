@@ -259,11 +259,33 @@ void main() {
       await pushSettings(tester);
       await settleEntrance(tester);
       final listLeft = tester.getTopLeft(find.byType(ListView).last).dx;
+      final titleCenter = tester.getCenter(
+        find.byKey(const ValueKey('settingsTitle')),
+      );
+      // У «Назад» при легком касании не должно быть второй подложки InkWell:
+      // отклик рисует только PressScale, иначе фон мелькает дважды.
+      final backInk = tester.widget<InkWell>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('settingsBack')),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      expect(backInk.splashColor, Colors.transparent);
+      expect(backInk.highlightColor, Colors.transparent);
 
       expect(find.byType(TextField), findsNothing);
       await tester.tap(find.byType(SettingsSearchIcon));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump(const Duration(milliseconds: 120));
+      // Посреди раскрытия поиска заголовок остаётся ровно по центру и не
+      // съезжает к левому краю вместе с растущим полем.
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('settingsTitle'))).dx,
+        moreOrLessEquals(titleCenter.dx, epsilon: 0.5),
+      );
+      await tester.pump(const Duration(milliseconds: 360));
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byKey(const ValueKey('settingsSearchField')), findsOneWidget);
       // Список настроек не уезжает влево при открытии поиска.

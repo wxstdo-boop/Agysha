@@ -21,7 +21,7 @@ class ExclusiveThemesRow extends StatelessWidget {
     super.key,
     required this.activeKey,
     required this.onSelect,
-    this.height = 150,
+    this.height = 128,
   });
 
   /// Ключ включённой эксклюзивной темы либо null. Для объединённой
@@ -115,7 +115,7 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
     _pulse = ambientRepeat(
       AnimationController(
         vsync: MotionPrefs.ambient(this),
-        duration: const Duration(seconds: 4),
+        duration: const Duration(seconds: 6),
       ),
     );
   }
@@ -140,10 +140,10 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
       selected: active,
       label: '${widget.title} — ${active ? 'включена' : 'выключена'}',
       child: PressScale(
-        pressedScale: 0.95,
+        pressedScale: 0.94,
         enableTilt: true,
         artworkPerspective: true,
-        maxTiltAngle: .30,
+        maxTiltAngle: .46,
         duration: const Duration(milliseconds: 150),
         releaseDuration: const Duration(milliseconds: 380),
         child: Material(
@@ -202,7 +202,7 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+                      padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -236,8 +236,8 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                           Expanded(
                             child: Center(
                               child: SizedBox(
-                                width: 72,
-                                height: 72,
+                                width: 60,
+                                height: 60,
                                 child: AnimatedBuilder(
                                   animation: _pulse,
                                   builder: (context, _) => CustomPaint(
@@ -255,7 +255,7 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                           ),
                           SizedBox(
                             width: double.infinity,
-                            height: 19,
+                            height: 17,
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: Alignment.centerLeft,
@@ -703,11 +703,14 @@ class _EmblemPainter extends CustomPainter {
         ..shader = SweepGradient(
           startAngle: math.pi * 0.55 + phase * 2 * math.pi,
           endAngle: math.pi * 2.25 + phase * 2 * math.pi,
+          // Первый и последний цвет совпадают: при повороте градиента на
+          // полный оборот шов не вспыхивает, перелив идёт без рывка.
           colors: [
             Colors.white.withValues(alpha: 0.48),
             accentAlt.withValues(alpha: 0.42),
             Colors.white.withValues(alpha: 0.04),
             Color.alphaBlend(Colors.white.withValues(alpha: 0.55), accent),
+            Colors.white.withValues(alpha: 0.48),
           ],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
@@ -1199,113 +1202,34 @@ class _CardFramePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final outer = RRect.fromRectAndRadius(
-      rect.deflate(0.6),
-      const Radius.circular(20),
+    final frame = RRect.fromRectAndRadius(
+      rect.deflate(0.8),
+      const Radius.circular(19.2),
     );
-    final inner = RRect.fromRectAndRadius(
-      rect.deflate(3.2),
-      const Radius.circular(17.5),
-    );
-
-    // Внешняя металлическая кромка: белый блик сверху-слева, цвет снизу.
+    // Одна-единственная обводка: раньше внешняя, внутренняя, верхняя и
+    // нижняя линии ложились друг на друга, из-за чего контур «заедал» и
+    // выглядел грязным. Теперь один мягкий перелив по всему периметру.
+    // Первый и последний цвет совпадают — шов при вращении не виден.
+    final glow = active ? 1.0 : 0.7;
     canvas.drawRRect(
-      outer,
+      frame,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        // Световая волна бежит по контуру, как голографическая обводка
-        // артефактов в профиле; фаза общая с эмблемой и бликом.
+        ..strokeWidth = 1.25
         ..shader = SweepGradient(
-          startAngle: math.pi * 0.7 + phase * 2 * math.pi,
-          endAngle: math.pi * 2.7 + phase * 2 * math.pi,
+          startAngle: phase * 2 * math.pi,
+          endAngle: phase * 2 * math.pi + 2 * math.pi,
           colors: [
-            Colors.white.withValues(alpha: active ? 0.82 : 0.58),
-            accent.withValues(alpha: active ? 0.88 : 0.6),
-            Colors.white.withValues(alpha: 0.06),
-            accentAlt.withValues(alpha: active ? 0.7 : 0.45),
-            Colors.white.withValues(alpha: active ? 0.82 : 0.58),
+            Colors.white.withValues(alpha: 0.80 * glow),
+            accent.withValues(alpha: 0.88 * glow),
+            accentAlt.withValues(alpha: 0.70 * glow),
+            Colors.white.withValues(alpha: 0.16 * glow),
+            accentAlt.withValues(alpha: 0.70 * glow),
+            accent.withValues(alpha: 0.88 * glow),
+            Colors.white.withValues(alpha: 0.80 * glow),
           ],
         ).createShader(rect),
     );
-
-    // Внутренняя тонкая линия с лёгким свечением у включённой темы.
-    canvas.drawRRect(
-      inner,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.8
-        ..color = accent.withValues(alpha: active ? 0.42 : 0.18)
-        ..maskFilter = active
-            ? const MaskFilter.blur(BlurStyle.normal, 1.5)
-            : null,
-    );
-
-    // Верхняя стеклянная кромка: тонкий блик, тающий к середине.
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, size.width, size.height * 0.5));
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect.deflate(1.8), const Radius.circular(18.5)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: active ? 0.42 : 0.24),
-            Colors.transparent,
-          ],
-        ).createShader(rect),
-    );
-    canvas.restore();
-
-    // Нижняя цветная кромка: узкой полосой света, без свечения наружу.
-    canvas.save();
-    canvas.clipRect(
-      Rect.fromLTWH(0, size.height * 0.55, size.width, size.height * 0.45),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect.deflate(1.8), const Radius.circular(18.5)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.transparent,
-            accentAlt.withValues(alpha: active ? 0.48 : 0.26),
-          ],
-        ).createShader(rect),
-    );
-    canvas.restore();
-
-    // Уголки-кронштейны: короткие линии, идущие от угла по двум сторонам.
-    final corner = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..color = Color.alphaBlend(
-        accent.withValues(alpha: active ? 0.6 : 0.35),
-        Colors.white,
-      );
-    const inset = 7.0;
-    const len = 13.0;
-    final corners = <(Offset, double, double)>[
-      (Offset(inset, inset), 1, 1),
-      (Offset(size.width - inset, inset), -1, 1),
-      (Offset(inset, size.height - inset), 1, -1),
-      (Offset(size.width - inset, size.height - inset), -1, -1),
-    ];
-    for (final (o, dx, dy) in corners) {
-      final path = Path()
-        ..moveTo(o.dx + dx * len, o.dy)
-        ..lineTo(o.dx, o.dy)
-        ..lineTo(o.dx, o.dy + dy * len);
-      canvas.drawPath(path, corner);
-    }
   }
 
   @override
