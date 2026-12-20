@@ -272,7 +272,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
     final reduceMotion =
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
-    final cardContent = AnimatedBuilder(
+    final foil = AnimatedBuilder(
       animation: Listenable.merge([_tiltNotifier, _pressController]),
       builder: (context, child) {
         final transform = Matrix4.identity();
@@ -288,7 +288,7 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
             -tilt.dy * .34 - dip,
             tilt.dx * .36,
             tilt,
-            // Keep the entire face together without stretching its type.
+            // Keep the foil rigid as it follows the finger.
             0,
             roll: .19,
             relief: 11,
@@ -303,164 +303,165 @@ class _GiftCard3DState extends State<GiftCard3D> with TickerProviderStateMixin {
           child: child,
         );
       },
-      child: AnimatedContainer(
-        width: widget.width,
-        height: widget.height,
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeInOutCubic,
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: dark
-                ? [const Color(0xFF141420), const Color(0xFF0A0A12)]
-                : [Colors.white, const Color(0xFFF0F4F8)],
-          ),
-          border: Border.all(
-            color: widget.gift.isFavorite
-                ? BrandColors.red.withValues(alpha: 0.85)
-                : rarity.color.withValues(alpha: dark ? 0.60 : 0.45),
-            width: widget.gift.isFavorite ? 1.8 : 1.3,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: widget.gift.isFavorite
-                  ? BrandColors.red.withValues(alpha: dark ? 0.40 : 0.26)
-                  : rarity.color.withValues(alpha: dark ? 0.25 : 0.16),
-              blurRadius: widget.gift.isFavorite ? 14 : 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+      child: _foilLayer(),
+    );
+    final cardContent = AnimatedContainer(
+      width: widget.width,
+      height: widget.height,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeInOutCubic,
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? [const Color(0xFF141420), const Color(0xFF0A0A12)]
+              : [Colors.white, const Color(0xFFF0F4F8)],
         ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ClipRRect(borderRadius: radius, child: _foilLayer()),
-            Align(
-              alignment: const Alignment(0, -0.14),
-              child: ValueListenableBuilder<Offset>(
-                valueListenable: _tiltNotifier,
-                builder: (_, tilt, emblem) => Transform.translate(
-                  offset: reduceMotion ? Offset.zero : tilt * 8,
-                  transformHitTests: false,
-                  child: emblem,
-                ),
-                child: ArtifactEmblem(
-                  giftId: widget.gift.id,
-                  icon: widget.gift.icon,
-                  color: rarity.color,
-                  isFavorite: widget.gift.isFavorite,
-                  size: 68,
-                  tilt: reduceMotion ? null : _tiltNotifier,
-                  press: reduceMotion ? null : _pressController,
-                ),
+        border: Border.all(
+          color: widget.gift.isFavorite
+              ? BrandColors.red.withValues(alpha: 0.85)
+              : rarity.color.withValues(alpha: dark ? 0.60 : 0.45),
+          width: widget.gift.isFavorite ? 1.8 : 1.3,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: widget.gift.isFavorite
+                ? BrandColors.red.withValues(alpha: dark ? 0.40 : 0.26)
+                : rarity.color.withValues(alpha: dark ? 0.25 : 0.16),
+            blurRadius: widget.gift.isFavorite ? 14 : 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(borderRadius: radius, child: foil),
+          Align(
+            alignment: const Alignment(0, -0.14),
+            child: ValueListenableBuilder<Offset>(
+              valueListenable: _tiltNotifier,
+              builder: (_, tilt, emblem) => Transform.translate(
+                offset: reduceMotion ? Offset.zero : tilt * 8,
+                transformHitTests: false,
+                child: emblem,
+              ),
+              child: ArtifactEmblem(
+                giftId: widget.gift.id,
+                icon: widget.gift.icon,
+                color: rarity.color,
+                isFavorite: widget.gift.isFavorite,
+                size: 68,
+                tilt: reduceMotion ? null : _tiltNotifier,
+                press: reduceMotion ? null : _pressController,
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(Spacing.sm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Верхний ряд: Редкость и Серийник (плюс звездочка без наезда)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
+          ),
+          Padding(
+            padding: const EdgeInsets.all(Spacing.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Верхний ряд: Редкость и Серийник (плюс звездочка без наезда)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: rarity.color.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(Radii.pill),
+                          border: Border.all(
+                            color: rarity.color.withValues(alpha: 0.45),
+                            width: 0.8,
                           ),
-                          decoration: BoxDecoration(
-                            color: rarity.color.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(Radii.pill),
-                            border: Border.all(
-                              color: rarity.color.withValues(alpha: 0.45),
-                              width: 0.8,
-                            ),
-                          ),
-                          child: Text(
-                            rarity.labelRu.toUpperCase(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              color: rarity.color,
-                              letterSpacing: 0.6,
-                            ),
+                        ),
+                        child: Text(
+                          rarity.labelRu.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            color: rarity.color,
+                            letterSpacing: 0.6,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      // Номер и кровавая звездочка рядом
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (widget.gift.isFavorite) ...[
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 14,
-                              color: BrandColors.red,
-                            ),
-                            const SizedBox(width: 2),
-                          ],
-                          Text(
-                            '#${widget.gift.serialNumber.toString().padLeft(4, '0')}',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontFamily: 'monospace',
-                              fontWeight: FontWeight.w700,
-                              color: widget.gift.isFavorite
-                                  ? BrandColors.red
-                                  : theme.colorScheme.onSurface.withValues(
-                                      alpha: 0.60,
-                                    ),
-                            ),
+                    ),
+                    const SizedBox(width: 4),
+                    // Номер и кровавая звездочка рядом
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.gift.isFavorite) ...[
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 14,
+                            color: BrandColors.red,
                           ),
+                          const SizedBox(width: 2),
                         ],
-                      ),
-                    ],
+                        Text(
+                          '#${widget.gift.serialNumber.toString().padLeft(4, '0')}',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w700,
+                            color: widget.gift.isFavorite
+                                ? BrandColors.red
+                                : theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.60,
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const Spacer(),
+                // Название артефакта
+                Text(
+                  Translations.t(
+                    'giftTitle_${widget.gift.id}',
+                    context,
+                    widget.gift.title,
                   ),
-                  const Spacer(),
-                  // Название артефакта
-                  Text(
-                    Translations.t(
-                      'giftTitle_${widget.gift.id}',
-                      context,
-                      widget.gift.title,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
                   ),
-                  const SizedBox(height: 2),
-                  // Бафф/эффект
-                  Text(
-                    Translations.t(
-                      'giftBuff_${widget.gift.id}',
-                      context,
-                      widget.gift.buffText,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10,
-                      color: widget.gift.isFavorite
-                          ? BrandColors.red
-                          : theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                // Бафф/эффект
+                Text(
+                  Translations.t(
+                    'giftBuff_${widget.gift.id}',
+                    context,
+                    widget.gift.buffText,
                   ),
-                ],
-              ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: widget.gift.isFavorite
+                        ? BrandColors.red
+                        : theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
 

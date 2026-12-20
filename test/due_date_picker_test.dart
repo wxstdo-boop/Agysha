@@ -50,7 +50,7 @@ void main() {
     await future;
   });
 
-  testWidgets('Отмена, Готово и крестик сжимаются и наклоняются', (
+  testWidgets('Подписи даты остаются на месте, крестик наклоняется', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1200, 2400);
@@ -90,8 +90,12 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 145));
-      expect(transform().transform.entry(0, 0), lessThan(.97));
-      expect(transform().transform.entry(2, 0).abs(), greaterThan(.001));
+      if (action == actions.last) {
+        expect(transform().transform.entry(0, 0), lessThan(.97));
+        expect(transform().transform.entry(2, 0).abs(), greaterThan(.001));
+      } else {
+        expect(transform().transform.isIdentity(), isTrue);
+      }
       await finger.cancel();
       await tester.pumpAndSettle();
       expect(transform().transform.isIdentity(), isTrue);

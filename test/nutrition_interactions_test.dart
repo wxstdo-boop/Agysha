@@ -61,9 +61,7 @@ void main() {
     home: LocaleProvider(locale: const Locale('ru'), child: child),
   );
 
-  testWidgets('все 12 клавиш питания наклоняются, сжимаются и возвращаются', (
-    tester,
-  ) async {
+  testWidgets('цифры питания остаются на месте при нажатии', (tester) async {
     final ctrl = TextEditingController();
     addTearDown(ctrl.dispose);
     await tester.pumpWidget(wrap(Scaffold(body: NumberPad(controller: ctrl))));
@@ -79,8 +77,15 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 205));
-      expect(pose().entry(0, 0), lessThan(.95));
-      expect(pose().entry(0, 2).abs(), greaterThan(.01));
+      if (find
+          .descendant(of: key, matching: find.byType(Text))
+          .evaluate()
+          .isNotEmpty) {
+        expect(pose().isIdentity(), isTrue);
+      } else {
+        expect(pose().entry(0, 0), lessThan(.95));
+        expect(pose().entry(0, 2).abs(), greaterThan(.01));
+      }
       await finger.cancel();
       await tester.pumpAndSettle();
       expect(pose().isIdentity(), isTrue);
@@ -365,7 +370,12 @@ void main() {
         Meal(id: 'm1', name: 'Суп', calories: 200, date: DateTime.now()),
       );
       await tester.pumpWidget(wrap(const NutritionScreen()));
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      final heading = find.text('Сегодня');
+      while (heading.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
     });
     // Ждём «въезд» экрана: раньше именно его смена структуры пересоздавала
     // заголовок дня и обнуляла его анимацию ухода.

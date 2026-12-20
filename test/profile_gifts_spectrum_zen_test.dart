@@ -152,10 +152,12 @@ void main() {
         final panel = find
             .ancestor(of: heading, matching: find.byType(PressScale))
             .first;
-        final face = find.descendant(
-          of: panel,
-          matching: find.byKey(const ValueKey('press_scale_transform')),
-        ).first;
+        final face = find
+            .descendant(
+              of: panel,
+              matching: find.byKey(const ValueKey('press_scale_transform')),
+            )
+            .first;
         double inkWidth() =>
             (tester.getTopRight(heading) - tester.getTopLeft(heading)).distance;
         final idleWidth = inkWidth();
@@ -166,8 +168,7 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 220));
         final pose = tester.widget<Transform>(face).transform;
-        expect(pose.entry(0, 0), lessThan(.99));
-        expect(pose.entry(0, 2).abs(), greaterThan(.03));
+        expect(pose.isIdentity(), isTrue);
         expect(inkWidth(), closeTo(idleWidth, 1e-6));
         await hold.cancel();
         await tester.pumpAndSettle();
@@ -223,11 +224,17 @@ void main() {
           'Событие завершено',
         );
         expect(
-          find.descendant(of: events, matching: find.byIcon(Icons.park_rounded)),
+          find.descendant(
+            of: events,
+            matching: find.byIcon(Icons.park_rounded),
+          ),
           findsOneWidget,
         );
         expect(
-          find.descendant(of: events, matching: find.byIcon(Icons.check_rounded)),
+          find.descendant(
+            of: events,
+            matching: find.byIcon(Icons.check_rounded),
+          ),
           findsOneWidget,
         );
         final pill = find.descendant(
@@ -248,9 +255,7 @@ void main() {
       },
     );
 
-    testWidgets('profile music card tilts without squeezing its heading', (
-      tester,
-    ) async {
+    testWidgets('profile music card keeps its heading fixed', (tester) async {
       tester.view.physicalSize = const Size(1200, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -265,10 +270,12 @@ void main() {
       final card = find
           .ancestor(of: heading, matching: find.byType(PressScale))
           .first;
-      final face = find.descendant(
-        of: card,
-        matching: find.byKey(const ValueKey('press_scale_transform')),
-      ).first;
+      final face = find
+          .descendant(
+            of: card,
+            matching: find.byKey(const ValueKey('press_scale_transform')),
+          )
+          .first;
       Matrix4 chrome() => tester.widget<Transform>(face).transform;
       double inkWidth() =>
           (tester.getTopRight(heading) - tester.getTopLeft(heading)).distance;
@@ -283,16 +290,12 @@ void main() {
       expect(start.entry(0, 2).abs(), lessThan(0.01));
       await tester.pump(const Duration(milliseconds: 180));
       final tilt = chrome();
-      expect(tilt.entry(1, 0).abs(), inExclusiveRange(0.008, 0.04));
-      expect(tilt.entry(0, 2).abs(), inExclusiveRange(0.055, 0.17));
-      expect(tilt.entry(0, 0), lessThan(0.99));
-      expect(tilt.entry(3, 0), 0);
-      expect(tilt.entry(3, 1), 0);
+      expect(tilt.isIdentity(), isTrue);
       expect(inkWidth(), closeTo(idleWidth, 1e-6));
       final fade = find
           .ancestor(of: heading, matching: find.byType(Opacity))
           .first;
-      expect(tester.widget<Opacity>(fade).opacity, closeTo(0.96, 0.002));
+      expect(tester.widget<Opacity>(fade).opacity, 1);
       expect(tester.widget<PressScale>(card).pressOverlay, isNull);
       await gesture.cancel();
       await tester.pumpAndSettle();
@@ -369,7 +372,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 220));
       final label = tester.renderObject(chipText).getTransformTo(null);
       final surface = tester.renderObject(firstChip).getTransformTo(null);
-      expect(label.entry(0, 2).abs(), greaterThan(0.02));
+      expect(label.entry(0, 2), 0);
       expect(label.entry(3, 0), 0);
       expect(label.entry(3, 1), 0);
       expect(label.storage.take(12), orderedEquals(surface.storage.take(12)));

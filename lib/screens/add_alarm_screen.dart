@@ -412,19 +412,18 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
         ),
         actions: [
           PressScale(
-            pressedScale: 0.94,
+            stationary: true,
             child: TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: TiltLabel(child: Text(Translations.cancelOf(context))),
             ),
           ),
           PressScale(
-            pressedScale: 0.94,
+            stationary: true,
             pressOverlay: pressGloss(
               BorderRadius.circular(999),
               strength: 0.12,
             ),
-            maxTiltAngle: 0.22,
             child: TextButton(
               onPressed: () async {
                 final raw = ctrl.text.trim();
@@ -574,14 +573,13 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             // что у «Назад» и у остальных кнопок окна (PressScale).
             PressScale(
               curve: Curves.easeInOutSine,
-              pressedScale: 0.92,
+              stationary: true,
               duration: const Duration(milliseconds: 180),
               releaseDuration: const Duration(milliseconds: 240),
               pressOverlay: pressGloss(
                 BorderRadius.circular(999),
                 strength: 0.12,
               ),
-              maxTiltAngle: 0.14,
               child: TextButton(
                 onPressed: _save,
                 child: TiltLabel(child: Text(Translations.saveOf(context))),
@@ -596,7 +594,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             children: [
               PressScale(
                 // Плитка времени — плавная отдача-«вдавливание» всей карточки целиком.
-                pressedScale: 0.94,
+                stationary: true,
                 // Фон отдачи набирается ПЛАВНО, а не вспышкой: при
                 // easeOut и 140 мс тинт выходил на полную за первые 30 мс и
                 // читался мгновенным. Симметричная кривая и 280 мс дают
@@ -734,7 +732,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           padding: const EdgeInsets.only(bottom: 4),
                           child: PressScale(
                             // Плавная отдача-«вдавливание» выбора типа задачи.
-                            pressedScale: 0.97,
+                            stationary: true,
                             duration: const Duration(milliseconds: 160),
                             releaseDuration: const Duration(milliseconds: 220),
                             child: InkWell(
@@ -855,7 +853,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
               const SizedBox(height: 16),
               PressScale(
                 // Строка «Вибрация» — плавная отдача-«вдавливание» всей карточки целиком.
-                pressedScale: 0.94,
+                stationary: true,
                 // Фон отдачи набирается ПЛАВНО, а не вспышкой: при
                 // easeOut и 140 мс тинт выходил на полную за первые 30 мс и
                 // читался мгновенным. Симметричная кривая и 280 мс дают
@@ -1003,7 +1001,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                   // Таблетка звука: вдавливание, наклон под
                                   // палец и блик. Своего угла нет — наклон
                                   // общий, как у остальных плашек.
-                                  pressedScale: 0.93,
+                                  stationary: true,
                                   pressTint: cs.primary,
                                   pressTintStrength: 0.08,
                                   // Радиус тот же, что у плашки (9): слой
@@ -1133,14 +1131,11 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: PressScale(
         key: const ValueKey('alarm_sound_panel_press'),
-        pressedScale: .956,
-        softTilt: true,
-        maxTiltAngle: .18,
+        stationary: true,
         duration: const Duration(milliseconds: 245),
         releaseDuration: const Duration(milliseconds: 370),
         curve: Curves.easeInOutSine,
         pressOverlay: pressTintOverlay(radius, strength: .05),
-        smoothPressOverlay: true,
         child: Card(
           margin: EdgeInsets.zero,
           clipBehavior: Clip.antiAlias,
@@ -1253,7 +1248,7 @@ class _AlarmDayChip extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return PressScale(
       // Плавная отдача-«вдавливание» у чипа дня — как у остальных кнопок окна.
-      pressedScale: 0.90,
+      stationary: true,
       duration: const Duration(milliseconds: 160),
       releaseDuration: const Duration(milliseconds: 220),
       child: AnimatedContainer(

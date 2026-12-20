@@ -385,26 +385,7 @@ class _SectionPillState extends State<SectionPill>
     }
   }
 
-  // Only the two cells touched by the moving highlight can change pose.
-  // A swipe on the page itself should never rebuild the four cell transforms.
-  final _weights = List.generate(
-    sectionIconBuilders.length,
-    (_) => ValueNotifier<double>(0),
-  );
-  void _syncWeights() {
-    final count = sectionCount.value.clamp(1, _weights.length);
-    final pressure = Curves.easeInOutSine.transform(_pressure.value);
-    final page = pressure == 0 ? 0.0 : _position(count);
-    for (var i = 0; i < _weights.length; i++) {
-      final distance = (page - i).abs();
-      _weights[i].value = pressure == 0 || distance >= 1
-          ? 0
-          : pressure * (1 - Curves.easeInOutSine.transform(distance));
-    }
-  }
-
-  // The travelling highlight and the content under it share this pose.
-  // Interpolate across cell boundaries instead of switching on round().
+  // Only the moving highlight changes its press pose.
   Matrix4 _pose(double amount) {
     final scale = 1 - .115 * amount;
     final matrix = Matrix4.identity();
@@ -489,8 +470,6 @@ class _SectionPillState extends State<SectionPill>
       duration: const Duration(milliseconds: 320),
     );
     _pressure.addStatusListener(_onPressure);
-    _motion.addListener(_syncWeights);
-    sectionCount.addListener(_syncWeights);
   }
 
   /// Тап по подписи приходит в момент, когда жестовая арена могла уронить
@@ -515,11 +494,6 @@ class _SectionPillState extends State<SectionPill>
   @override
   void dispose() {
     RealityCheckService().removeListener(_onRcChanged);
-    _motion.removeListener(_syncWeights);
-    sectionCount.removeListener(_syncWeights);
-    for (final weight in _weights) {
-      weight.dispose();
-    }
     _pressure.dispose();
     _preview.dispose();
     _edgeSettle.dispose();
@@ -944,26 +918,21 @@ class _SectionPillState extends State<SectionPill>
                                     sectionCurrentIndex.value = i;
                                     sectionTabTap.value++;
                                   },
-                            child: _DockPose(
-                              key: ValueKey('section_content_$i'),
-                              motion: _weights[i],
-                              matrix: (_) => _pose(_weights[i].value),
-                              child: _enter(
-                                i,
-                                count,
-                                Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                    ),
-                                    child: _PillLabel(
-                                      label: label,
-                                      index: i,
-                                      count: count,
-                                      icon: i < icons.length ? icons[i] : null,
-                                      fading: fading,
-                                      fontSize: fontSize,
-                                    ),
+                            child: _enter(
+                              i,
+                              count,
+                              Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  child: _PillLabel(
+                                    label: label,
+                                    index: i,
+                                    count: count,
+                                    icon: i < icons.length ? icons[i] : null,
+                                    fading: fading,
+                                    fontSize: fontSize,
                                   ),
                                 ),
                               ),
@@ -1311,7 +1280,6 @@ class _PillLabelState extends State<_PillLabel>
 /// adjacent cells needs a transform change, not a widget build or layout.
 class _DockPose extends SingleChildRenderObjectWidget {
   const _DockPose({
-    super.key,
     required this.motion,
     required this.matrix,
     required super.child,

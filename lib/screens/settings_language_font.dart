@@ -108,10 +108,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     return PressScale(
-      pressedScale: 0.96,
-      enableTilt: true,
-      maxTiltAngle: .15,
-      softTilt: true,
+      stationary: true,
       duration: const Duration(milliseconds: 110),
       releaseDuration: const Duration(milliseconds: 240),
       child: InkWell(

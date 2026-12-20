@@ -57,7 +57,7 @@ void main() {
       final first = await tester.startGesture(seam - const Offset(1, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 95));
-      expect(scale(), lessThan(0.94));
+      expect(scale(), 1);
       expect(surface().entry(0, 0), greaterThan(1.1));
       expect(surface().entry(1, 1), lessThan(1));
       final same = await tester.startGesture(seam - const Offset(2, 0));
@@ -67,15 +67,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 105));
       expect(
-        scale(),
-        lessThan(0.94),
+        surface().entry(0, 0),
+        greaterThan(1.1),
         reason: 'другой палец ещё держит клавишу',
       );
       expect(editor.controller!.text, 'ййц');
       await same.up();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
-      expect(scale(), inExclusiveRange(.94, 1));
+      expect(scale(), 1);
       await tester.pump(const Duration(milliseconds: 260));
       expect(scale(), closeTo(1, 0.001));
       expect(surface().isIdentity(), isTrue);

@@ -283,7 +283,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('карточка и сброс вдавливаются раздельно, с живым наклоном', (
+  testWidgets('карточка сохраняет геометрию, отдельная кнопка сброса наклоняется', (
     tester,
   ) async {
     await pumpScreen(tester, width: 411, locale: const Locale('ru'));
@@ -314,8 +314,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 155));
-    expect(cardTransform().transform.entry(0, 0), lessThan(1));
-    expect(cardTransform().transform.entry(0, 2).abs(), greaterThan(.001));
+    expect(cardTransform().transform.isIdentity(), isTrue);
     await cardFinger.cancel();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 540));

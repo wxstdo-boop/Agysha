@@ -26,10 +26,12 @@ void main() {
     await tester.pumpWidget(
       host(
         const PressScale(
+          stationary: false,
           deferToChildPress: true,
           child: Padding(
             padding: EdgeInsets.all(30),
             child: PressScale(
+              stationary: false,
               child: SizedBox(
                 width: 160,
                 height: 48,
@@ -272,7 +274,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('кнопки привычки мягко наклоняются без завала вбок', (
+  testWidgets('подписи кнопок привычки неподвижны при удержании', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -294,33 +296,18 @@ void main() {
         Offset(rect.right - 5, rect.center.dy),
       );
       await tester.pump();
-      var previous = 0.0;
+      final rest = tester.getRect(label);
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 16));
-        final pose = tester.renderObject(label).getTransformTo(null);
-        final yaw = pose.entry(0, 2);
-        expect((yaw - previous).abs(), lessThan(.023));
-        expect(pose.entry(1, 0).abs(), lessThan(.018));
-        expect(
-          Offset(pose.entry(0, 0), pose.entry(1, 0)).distance,
-          closeTo(1, 1e-6),
-        );
-        expect(
-          Offset(pose.entry(0, 1), pose.entry(1, 1)).distance,
-          closeTo(1, 1e-6),
-        );
-        previous = yaw;
+        expect(tester.getRect(label), rest);
       }
-      expect(previous, inExclusiveRange(.06, .14));
       await finger.cancel();
       await tester.pumpAndSettle();
       expect(tester.renderObject(label).getTransformTo(null).entry(0, 2), 0);
     }
   });
 
-  testWidgets('«Вспомнить всё» наклоняется и сжимается целиком', (
-    tester,
-  ) async {
+  testWidgets('«Вспомнить всё» сохраняет геометрию', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
     await tester.pumpWidget(
@@ -349,8 +336,7 @@ void main() {
         )
         .first;
     final active = tester.widget<Transform>(face).transform;
-    expect(active.entry(0, 0), lessThan(0.98));
-    expect(active.entry(0, 2).abs(), greaterThan(0.05));
+    expect(active.isIdentity(), isTrue);
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(tester.widget<Transform>(face).transform.isIdentity(), isTrue);

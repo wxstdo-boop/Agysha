@@ -135,13 +135,15 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
-      final pose = tester.widget<Transform>(
-        find.descendant(
-          of: card,
-          matching: find.byKey(const ValueKey('press_scale_transform')),
-        ),
-      ).transform;
-      expect(pose.entry(3, 2).abs(), greaterThan(.0001));
+      final pose = tester
+          .widget<Transform>(
+            find.descendant(
+              of: card,
+              matching: find.byKey(const ValueKey('press_scale_transform')),
+            ),
+          )
+          .transform;
+      expect(pose.isIdentity(), isTrue);
       expect(inkWidth(), closeTo(restWidth, 1e-5));
       await press.up();
       await tester.pump();

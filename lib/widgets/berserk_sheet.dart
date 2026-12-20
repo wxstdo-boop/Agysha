@@ -86,19 +86,16 @@ Future<void> showBerserkSheet(BuildContext context) async {
         // Никаких дополнительных анимаций поверх системного входа шторки:
         // Opacity-обёртка над всем скроллом создавала saveLayer и на слабых
         // телефонах «тормозила» и открытие, и прокрутку внутри. Шторка сама
-        // плавно выезжает — этого достаточно. RepaintBoundary + отдача
-        // сжатия при нажатии внутри окна.
+        // плавно выезжает. RepaintBoundary изолирует содержимое.
         child: SafeArea(
           top: false,
           child: RepaintBoundary(
-            child: _SheetPress(
-              child: _BerserkContent(
-                isDark: isDark,
-                titleColor: titleColor,
-                bodyColor: bodyColor,
-                bloodSoft: bloodSoft,
-                chipBg: chipBg,
-              ),
+            child: _BerserkContent(
+              isDark: isDark,
+              titleColor: titleColor,
+              bodyColor: bodyColor,
+              bloodSoft: bloodSoft,
+              chipBg: chipBg,
             ),
           ),
         ),
@@ -561,37 +558,6 @@ class BerserkFabStack extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(width: 56, height: 56, child: child);
-  }
-}
-
-/// Плавная «отдача сжатия» всего содержимого окна BERSERK: при нажатии
-/// внутри окна контент очень мягко сжимается (0.985), при отпускании —
-/// так же плавно возвращается. Только визуал, ничего не открывает.
-class _SheetPress extends StatefulWidget {
-  final Widget child;
-  const _SheetPress({required this.child});
-
-  @override
-  State<_SheetPress> createState() => _SheetPressState();
-}
-
-class _SheetPressState extends State<_SheetPress> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Listener(
-      behavior: HitTestBehavior.translucent,
-      onPointerDown: (_) => setState(() => _pressed = true),
-      onPointerUp: (_) => setState(() => _pressed = false),
-      onPointerCancel: (_) => setState(() => _pressed = false),
-      child: AnimatedScale(
-        scale: _pressed ? 0.985 : 1.0,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic,
-        child: widget.child,
-      ),
-    );
   }
 }
 

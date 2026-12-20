@@ -309,11 +309,7 @@ class _PadKey extends StatelessWidget {
                                 style: TextStyle(
                                   fontSize: 19,
                                   fontWeight: FontWeight.w700,
-                                  color: Color.lerp(
-                                    cs.glassText,
-                                    cs.primary,
-                                    t,
-                                  ),
+                                  color: cs.glassText,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],

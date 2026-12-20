@@ -83,6 +83,7 @@ void main() {
     }
 
     final rest = boxes.map(basis).toList();
+    final origins = boxes.map((box) => box.localToGlobal(Offset.zero)).toList();
     final restCenter = boxes.first.localToGlobal(
       boxes.first.size.center(Offset.zero),
     );
@@ -93,40 +94,33 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    // The chrome still compresses, but the live letters keep their native
-    // width and height and are not sheared. The center follows the chrome.
     void checkFrame() {
       final transform = tester.widget<Transform>(surfaces.first);
       expect(transform.filterQuality, isNull);
+      expect(transform.transform.isIdentity(), isTrue);
       for (var i = 0; i < boxes.length; i++) {
         expect(tester.renderObject<RenderBox>(labels[i]), same(boxes[i]));
         expect(boxes[i].size, sizes[i]);
         final (x, y) = basis(boxes[i]);
         final (x0, y0) = rest[i];
-        expect(x.distance, closeTo(x0.distance, 1e-6));
-        expect(y.distance, closeTo(y0.distance, 1e-6));
-        expect(x.dx * y.dx + x.dy * y.dy, closeTo(0, 1e-6));
+        expect(x, x0);
+        expect(y, y0);
+        expect(boxes[i].localToGlobal(Offset.zero), origins[i]);
       }
     }
 
+    for (var i = 0; i < 12; i++) {
+      checkFrame();
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.moveBy(const Offset(-3, 2));
+    await tester.pump(const Duration(milliseconds: 16));
     checkFrame();
-    await tester.pump(const Duration(milliseconds: 180));
-    checkFrame();
-    final surfacePose = tester.widget<Transform>(surfaces.first).transform;
-    expect(surfacePose.entry(0, 2).abs(), greaterThan(.001));
-    // RenderTransform applies its matrix to its child, not its own bounds.
-    final chromeX = Offset(
-      30 * surfacePose.entry(0, 0),
-      30 * surfacePose.entry(1, 0),
-    );
-    expect(chromeX.distance, lessThan(29.7));
-    final heldCenter = boxes.first.localToGlobal(
-      boxes.first.size.center(Offset.zero),
-    );
-    expect((heldCenter - restCenter).distance, greaterThan(.05));
     await gesture.up();
-    await tester.pump(const Duration(milliseconds: 100));
-    checkFrame();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      checkFrame();
+    }
     await tester.pumpAndSettle();
     checkFrame();
     expect(
@@ -229,27 +223,67 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Плашка будильника: при наклоне текст не переключается на фильтр',
-    (tester) async {
-      await tester.runAsync(() async {
-        await AlarmService().load();
-        await AlarmService().add(
-          Alarm(id: 'test_alarm', time: const TimeOfDay(hour: 7, minute: 5)),
-        );
-        await TimerService().load();
-      });
-      await start(tester, const AlarmsScreen());
-      final hero = find.byKey(const ValueKey('next_alarm_hero_pill'));
-      final label = find.descendant(of: hero, matching: find.byType(Text));
-      expect(label, findsOneWidget);
-      expect(
-        find.descendant(of: hero, matching: find.byType(FittedBox)),
-        findsNothing,
+  testWidgets('Плашка будильника сохраняет пиксели текста при удержании', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await AlarmService().load();
+      await AlarmService().add(
+        Alarm(id: 'test_alarm', time: const TimeOfDay(hour: 7, minute: 5)),
       );
-      expect(tester.widget<Text>(label).data, contains('07:05'));
-      await checkLabel(tester, label);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+      await TimerService().load();
+    });
+    await start(tester, const AlarmsScreen());
+    final hero = find.byKey(const ValueKey('next_alarm_hero_pill'));
+    final label = find.descendant(of: hero, matching: find.byType(Text));
+    expect(label, findsOneWidget);
+    expect(
+      find.descendant(of: hero, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    expect(tester.widget<Text>(label).data, contains('07:05'));
+    await checkLabel(tester, label);
+    final repaint = find.ancestor(
+      of: label,
+      matching: find.byType(RepaintBoundary),
+    );
+    final boundary = tester.renderObject<RenderRepaintBoundary>(repaint.first);
+    final rect = tester.getRect(label);
+    final crop = boundary.globalToLocal(rect.topLeft) & rect.size;
+    Future<List<int>?> captureLabel() => tester.runAsync(() async {
+      const ratio = 3.0;
+      final image = await boundary.toImage(pixelRatio: ratio);
+      try {
+        final data = (await image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        final left = (crop.left * ratio).ceil() * 4;
+        final right = (crop.right * ratio).floor() * 4;
+        final top = (crop.top * ratio).ceil();
+        final bottom = (crop.bottom * ratio).floor();
+        return [
+          for (var y = top; y < bottom; y++)
+            ...data.buffer.asUint8List(
+              data.offsetInBytes + y * image.width * 4 + left,
+              right - left,
+            ),
+        ];
+      } finally {
+        image.dispose();
+      }
+    });
+    final before = await captureLabel();
+    expect(before, isNotEmpty);
+    final finger = await tester.startGesture(
+      rect.centerRight - const Offset(10, 0),
+    );
+    await tester.pump();
+    for (final milliseconds in [40, 80, 160]) {
+      await tester.pump(Duration(milliseconds: milliseconds));
+      expect(await captureLabel(), orderedEquals(before!));
+    }
+    await finger.cancel();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }

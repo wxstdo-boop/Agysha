@@ -154,7 +154,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
             child: PressScale(
-              pressedScale: 0.955,
+              stationary: true,
               curve: Curves.easeOutCubic,
               duration: const Duration(milliseconds: 140),
               releaseDuration: const Duration(milliseconds: 260),
@@ -390,10 +390,7 @@ class _SupportPillState extends State<_SupportPill> {
     // Таблетка наклоняется к пальцу вместе с вдавливанием: без наклона
     // окно поддержки выглядело плоским рядом с остальными кнопками.
     return PressScale(
-      pressedScale: .958,
-      softTilt: true,
-      enableTilt: true,
-      maxTiltAngle: .15,
+      stationary: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _setPressed(true),
@@ -636,12 +633,9 @@ class _CtaButtonState extends State<_CtaButton> {
     // 3D-наклоном в сторону пальца и плавным отпусканием. Самодельный
     // AnimatedScale не давал ни наклона, ни плавного возврата.
     return PressScale(
-      pressedScale: 0.965,
-      pressedOpacity: 0.97,
+      stationary: true,
       duration: const Duration(milliseconds: 170),
       releaseDuration: const Duration(milliseconds: 340),
-      enableTilt: true,
-      maxTiltAngle: 0.10,
       pressOverlay: (context, p) => IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(

@@ -81,12 +81,6 @@ void main() {
         )
         .transform
         .entry(0, 0);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 32));
-    expect(scale(), lessThan(0.997), reason: 'short taps show a soft pulse');
-    await tester.pumpAndSettle();
-    expect(scale(), closeTo(1, 0.0001), reason: 'the pulse fully releases');
-
     double capAlpha() {
       final overlay = tester.widget<DecoratedBox>(
         find.descendant(
@@ -97,11 +91,18 @@ void main() {
       return (overlay.decoration as BoxDecoration).color!.a;
     }
 
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(scale(), 1);
+    expect(capAlpha(), greaterThan(0), reason: 'short taps light the key cap');
+    await tester.pumpAndSettle();
+    expect(scale(), closeTo(1, 0.0001), reason: 'the pulse fully releases');
+
     expect(capAlpha(), closeTo(0, 0.001));
     final partial = await tester.startGesture(left, pointer: 21);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
-    expect(scale(), lessThan(0.991));
+    expect(scale(), 1);
     await tester.pump(const Duration(milliseconds: 16));
     final inAlpha = capAlpha();
     final inScale = scale();
@@ -116,7 +117,7 @@ void main() {
     final hold = await tester.startGesture(left, pointer: 22);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 104));
-    expect(scale(), lessThan(0.94));
+    expect(scale(), 1);
     expect(capAlpha(), closeTo(0.07, 0.001));
     await hold.up();
     await tester.pump();

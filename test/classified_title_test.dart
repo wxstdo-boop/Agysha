@@ -39,7 +39,7 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('имя и CLASSIFIED плавно сжимаются и наклоняются целиком', (
+  testWidgets('имя и CLASSIFIED остаются неподвижны при удержании', (
     tester,
   ) async {
     await pumpTitle(tester);
@@ -57,12 +57,10 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 110));
-      final mid = pose().transform.entry(0, 0);
-      expect(mid, lessThan(1));
+      expect(pose().transform.isIdentity(), isTrue);
       expect(pose().filterQuality, isNull);
       await tester.pump(const Duration(milliseconds: 140));
-      expect(pose().transform.entry(0, 0), lessThan(mid));
-      expect(pose().transform.entry(2, 0).abs(), greaterThan(.001));
+      expect(pose().transform.isIdentity(), isTrue);
       await finger.up();
       await tester.pump(const Duration(milliseconds: 900));
       await tester.pump(const Duration(milliseconds: 900));
@@ -195,12 +193,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 105));
     expect(progressOf(tester, 'Agysha'), closeTo(0.146, 0.01));
-    // The press now scales both layers together, without laying them out again.
+    // The crossfade reuses both glyph layers at their original size.
     expect(tester.getSize(name), nameSize);
     expect(tester.getSize(badge), badgeSize);
-    final ratio = tester.getRect(name).width / nameRect.width;
-    expect(ratio, inExclusiveRange(.93, 1));
-    expect(tester.getRect(badge).width / badgeRect.width, closeTo(ratio, .001));
+    expect(tester.getRect(name), nameRect);
+    expect(tester.getRect(badge), badgeRect);
     expect(tester.widget<FadeTransition>(name), same(nameBefore));
     expect(tester.widget<FadeTransition>(badge), same(badgeBefore));
 

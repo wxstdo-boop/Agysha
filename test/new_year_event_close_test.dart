@@ -64,7 +64,12 @@ void main() {
             ),
           ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 35));
+        final deadline = DateTime.now().add(const Duration(seconds: 3));
+        final badge = find.byIcon(Icons.celebration_rounded);
+        while (badge.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
       });
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 700));
@@ -128,11 +133,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(pose().filterQuality, isNull);
-    expect(pose().transform.entry(0, 2).abs(), greaterThan(.001));
-    final halfway = pose().transform.entry(0, 0);
-    expect(halfway, inExclusiveRange(.955, 1));
+    expect(pose().transform.isIdentity(), isTrue);
+    final original = tester.getRect(label);
     await tester.pump(const Duration(milliseconds: 120));
-    expect(pose().transform.entry(0, 0), lessThan(halfway));
+    expect(pose().transform.isIdentity(), isTrue);
+    expect(tester.getRect(label), original);
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(pose().transform.isIdentity(), isTrue);

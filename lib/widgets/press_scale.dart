@@ -85,6 +85,9 @@ class PressScale extends StatefulWidget {
   final Widget child;
   final double pressedScale;
 
+  /// Override the default of keeping text fixed during a press.
+  final bool? stationary;
+
   /// Сколько длится вдавливание.
   final Duration duration;
 
@@ -186,6 +189,7 @@ class PressScale extends StatefulWidget {
     super.key,
     required this.child,
     this.pressedScale = 0.975,
+    this.stationary,
     this.duration = const Duration(milliseconds: 240),
     this.releaseDuration = const Duration(milliseconds: 360),
     this.releaseCurve,
@@ -427,7 +431,9 @@ class _PressScaleState extends State<PressScale> {
     // «Оптимизация» наклон НЕ выключает: это отклик на палец, а не фоновая
     // анимация, и живёт он только пока палец на элементе. Уважаем лишь
     // системное «убрать анимации».
-    if (!widget.enableTilt || MotionPrefs.shouldReduceMotion) {
+    if ((_stationary && widget.keySurface == null) ||
+        !widget.enableTilt ||
+        MotionPrefs.shouldReduceMotion) {
       return;
     }
     final size = context.size;
@@ -528,6 +534,28 @@ class _PressScaleState extends State<PressScale> {
     _tiltNotifier.value = _tilt;
   }
 
+  bool _pressedContentHasText = false;
+
+  bool get _stationary => widget.stationary ?? _pressedContentHasText;
+
+  bool _hasText() {
+    var found = false;
+    void visit(Element element) {
+      if (found || element.widget is Icon) return;
+      final child = element.widget;
+      if (child is Text || child is RichText || child is EditableText) {
+        found = true;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    // Inspect the mounted content once per press. This also covers text
+    // supplied by ListTile, buttons and builders after layout.
+    context.visitChildElements(visit);
+    return found;
+  }
+
   // Проверка `mounted` обязательна: при быстром смахивании элемент успевает
   // размонтироваться до pointer-up, и `reverse()` на уничтоженном
   // контроллере ронял диспетчер жестов (флин в пикере это ловил).
@@ -548,9 +576,10 @@ class _PressScaleState extends State<PressScale> {
     if (_swipeCtrl.value < 1.0) _swipeCtrl.forward();
     _downPos = e.localPosition;
     _dragged = false;
+    _pressedContentHasText = widget.stationary == null && _hasText();
     _pointerDown = true;
     // Наклон включается своим каналом — и гаснет он тоже плавно.
-    if (widget.enableTilt) _tiltFade.forward();
+    if (!_stationary && widget.enableTilt) _tiltFade.forward();
     // Первое касание: угол можно поставить сразу — вход всё равно ведёт
     // кривая _tiltFade (0 → 1), поэтому рывка нет. Если же
     // элемент ещё гасит прошлый наклон, ведём новую цель тикером: иначе
@@ -707,7 +736,7 @@ class _PressScaleState extends State<PressScale> {
           _tintCtrl.stop();
           _tintCtrl.value = 0;
         } else if (_ctrl.value > 0) {
-          if (widget.enableTilt) _tiltFade.forward();
+          if (!_stationary && widget.enableTilt) _tiltFade.forward();
           // Свайп отменили, палец всё ещё на карточке — рампа тона
           // продолжается с того значения, на котором её заморозили.
           // Стартуем после кадра: `forward()` синхронно оповещает
@@ -788,6 +817,14 @@ class _PressScaleState extends State<PressScale> {
           );
         }
 
+        final overlay = _stationary && widget.keySurface == null
+            ? _stationaryPressOutline
+            : widget.pressOverlay;
+        final hasOverlay =
+            widget.stationary != false || widget.pressOverlay != null;
+        final overlayProgress = _stationary || widget.smoothPressOverlay
+            ? tintV
+            : v;
         final surface = widget.keySurface;
         if (surface != null) {
           final glass = Matrix4.identity();
@@ -810,11 +847,9 @@ class _PressScaleState extends State<PressScale> {
                       fit: StackFit.expand,
                       children: [
                         surface,
-                        if (widget.pressOverlay != null)
-                          widget.pressOverlay!(
-                            context,
-                            widget.smoothPressOverlay ? tintV : v,
-                          ),
+                        if (hasOverlay)
+                          overlay?.call(context, overlayProgress) ??
+                              const SizedBox.shrink(),
                       ],
                     ),
                   ),
@@ -823,7 +858,7 @@ class _PressScaleState extends State<PressScale> {
               content,
             ],
           );
-        } else if (widget.pressOverlay != null) {
+        } else if (hasOverlay) {
           // passthrough, а НЕ loose: Stack по умолчанию даёт детям СВОБОДНЫЕ
           // ограничения, и любой ребёнок, который сам не тянется на всю
           // ширину (шляпка клавиши, плитка звука), сжимался до текста и
@@ -834,10 +869,9 @@ class _PressScaleState extends State<PressScale> {
               content,
               Positioned.fill(
                 child: IgnorePointer(
-                  child: widget.pressOverlay!(
-                    context,
-                    widget.smoothPressOverlay ? tintV : v,
-                  ),
+                  child:
+                      overlay?.call(context, overlayProgress) ??
+                      const SizedBox.shrink(),
                 ),
               ),
             ],
@@ -860,6 +894,7 @@ class _PressScaleState extends State<PressScale> {
         // а не декоративный цикл. Дорогой перспективный слой поднимается
         // только пока палец на элементе.
         final tiltActive =
+            !_stationary &&
             widget.enableTilt &&
             !MotionPrefs.shouldReduceMotion &&
             !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) &&
@@ -905,7 +940,8 @@ class _PressScaleState extends State<PressScale> {
         // наклон снаружи перекрывал масштаб нажатия, и кнопка визуально
         // переставала сжиматься. Общая матрица решает оба движения разом:
         // сначала масштаб, затем перспектива и поворот.
-        final matrix = Matrix4.identity()..scaleByDouble(s, s, 1.0, 1.0);
+        final matrix = Matrix4.identity();
+        if (!_stationary) matrix.scaleByDouble(s, s, 1.0, 1.0);
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
         }
@@ -920,7 +956,7 @@ class _PressScaleState extends State<PressScale> {
         // Branch on configuration only, never on a frame of the press.
         if (widget.pressedOpacity == 1) return surfaceTransform;
         return Opacity(
-          opacity: 1.0 - (1.0 - widget.pressedOpacity) * v,
+          opacity: _stationary ? 1 : 1.0 - (1.0 - widget.pressedOpacity) * v,
           child: surfaceTransform,
         );
       },
@@ -1028,6 +1064,22 @@ Widget Function(BuildContext context, double progress) pressGloss(
       ),
     );
   };
+}
+
+Widget _stationaryPressOutline(BuildContext context, double progress) {
+  return Padding(
+    padding: const EdgeInsets.all(2),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.primary.withValues(
+            alpha: .25 * progress.clamp(0.0, 1.0),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Прогресс нажатия текущего [PressScale] для вложенных слоёв.

@@ -61,8 +61,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
-    expect(outer().transform.entry(0, 0), lessThan(1));
-    expect(outer().transform.entry(0, 2).abs(), greaterThan(.01));
+    expect(outer().transform.isIdentity(), isTrue);
     expect(tester.widget<Transform>(transform).transform.isIdentity(), isTrue);
     await edge.up();
     await tester.pumpAndSettle();
@@ -124,11 +123,11 @@ void main() {
       find.text('ЛЕГЕНДАРНЫЙ'),
       find.text('#0007'),
       find.text('+время'),
-      find.byType(ArtifactEmblem),
     ]) {
       final visual = tester.renderObject(content).getTransformTo(null);
-      expect(visual.entry(1, 0).abs(), greaterThan(0.012));
-      expect(visual.storage.take(12), orderedEquals(m.storage.take(12)));
+      expect(visual.entry(1, 0), 0);
+      expect(visual.entry(0, 0), 1);
+      expect(visual.entry(1, 1), 1);
     }
 
     await gesture.up();

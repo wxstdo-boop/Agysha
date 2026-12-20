@@ -1203,15 +1203,13 @@ class _TasksScreenState extends State<TasksScreen>
       confirmDismiss: (_) async => await showAgyshaDeleteConfirm(context),
       onDismissed: (_) => _service.remove(task.id),
       child: PressScale(
-        pressedScale: 0.963,
-        softTilt: true,
+        stationary: true,
         curve: Curves.easeInOutSine,
         // Та же плавная отдача фона, что у карточек будильников: мягкий
         // мягкий тинт под пальцем, а не «вспышка» карточки.
         // Наклон у карточек задач и привычек включается тем же флагом, что
         // у будильников: без него 3D-отдача была видна «через раздел» —
         // на будильниках есть, а здесь карточка читалась плоской.
-        enableTilt: true,
         duration: const Duration(milliseconds: 240),
         releaseDuration: const Duration(milliseconds: 340),
         child: Builder(
@@ -2265,8 +2263,7 @@ class _TaskNoteSheetState extends State<_TaskNoteSheet> {
                   ),
                 const Spacer(),
                 PressScale(
-                  pressedScale: 0.95,
-                  maxTiltAngle: 0.22,
+                  stationary: true,
                   pressOverlay: pressGloss(
                     BorderRadius.circular(14),
                     strength: 0.22,
