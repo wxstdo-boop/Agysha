@@ -54,7 +54,9 @@ android/.kotlin/
 
 # Локальные черновики и собранные файлы.
 /scratch/
-/*.apk
+*.apk
+*.aab
+*.apks
 /*.pid
 /.tmp_*
 /actionlint

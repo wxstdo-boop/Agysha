@@ -121,13 +121,61 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     final settled = tester.getCenter(token);
     expect(globalPrefs.getString(ProfileGiftOrbit.phasePref), isNotNull);
-    await tester.pump(const Duration(seconds: 15));
+    await tester.pump(const Duration(seconds: 3));
     expect(tester.getCenter(token), settled);
     expect(tester.binding.transientCallbackCount, 0);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(_page());
     expect((tester.getCenter(token) - settled).distance, lessThan(.001));
+  });
+
+  testWidgets('NFTs restart after a quiet rest and wait on a covered route', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_page());
+    final token = find.byKey(_token, skipOffstage: false);
+    final start = tester.getCenter(token);
+    await tester.pump(); // Set the epoch of the first flight.
+    await tester.pump(const Duration(seconds: 20));
+    final settled = tester.getCenter(token);
+    expect((settled - start).distance, greaterThan(20));
+    expect(tester.binding.transientCallbackCount, 0);
+
+    final navigator = Navigator.of(tester.element(token));
+    final covered = navigator.push<void>(
+      PageRouteBuilder<void>(
+        opaque: false,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => const SizedBox.shrink(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 20));
+    expect(tester.getCenter(token), settled);
+    expect(tester.binding.transientCallbackCount, 0);
+    navigator.pop();
+    await tester.pump();
+    await covered;
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    expect(tester.getCenter(token), settled);
+    expect(tester.binding.transientCallbackCount, 0);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(); // First transient frame of the second flight.
+    expect((tester.getCenter(token) - settled).distance, lessThan(.001));
+    await tester.pump(const Duration(milliseconds: 250));
+    expect((tester.getCenter(token) - settled).distance, lessThan(2));
+    await tester.pump(const Duration(seconds: 4));
+    expect((tester.getCenter(token) - settled).distance, greaterThan(20));
+    await tester.pump(const Duration(seconds: 16));
+    expect(tester.binding.transientCallbackCount, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 8));
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('music and NFT share frames without repainting the profile card', (
