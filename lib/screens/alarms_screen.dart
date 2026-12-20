@@ -1017,18 +1017,20 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                       if (alarm.label.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                          child: Text(
-                            sanitizeTextForWrap(alarm.label),
-                            // Полный текст без троеточия: метка
-                            // будильника всегда видна целиком.
-                            maxLines: null,
-                            // Метка того же масштаба, что заголовки
-                            // задач и привычек: 20.5 в узкой колонке
-                            // роняло по слову на строку.
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontSize: 19.5,
-                              height: 1.35,
-                              color: theme.colorScheme.glassText,
+                          child: TiltLabel(
+                            child: Text(
+                              sanitizeTextForWrap(alarm.label),
+                              // Полный текст без троеточия: метка
+                              // будильника всегда видна целиком.
+                              maxLines: null,
+                              // Метка того же масштаба, что заголовки
+                              // задач и привычек: 20.5 в узкой колонке
+                              // роняло по слову на строку.
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontSize: 19.5,
+                                height: 1.35,
+                                color: theme.colorScheme.glassText,
+                              ),
                             ),
                           ),
                         ),
@@ -1251,23 +1253,27 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              timer.displayLabel,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: running
-                                    ? theme.colorScheme.primary
-                                    : null,
+                            TiltLabel(
+                              child: Text(
+                                timer.displayLabel,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: running
+                                      ? theme.colorScheme.primary
+                                      : null,
+                                ),
                               ),
                             ),
                             if (timer.label.isNotEmpty)
-                              Text(
-                                timer.label,
-                                // Полный текст без троеточия.
-                                maxLines: null,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
+                              TiltLabel(
+                                child: Text(
+                                  timer.label,
+                                  // Полный текст без троеточия.
+                                  maxLines: null,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  overflow: TextOverflow.clip,
                                 ),
-                                overflow: TextOverflow.clip,
                               ),
                           ],
                         ),
@@ -1368,10 +1374,12 @@ class _AlarmTimeHighlight extends StatelessWidget {
     // (onSurfaceVariant → onSurface), и при вкл/выкл время будильника
     // «подсвечивалось» на мгновение. Теперь переключение не меняет цвет —
     // подсветка при тапе ушла.
-    return Text(
-      label,
-      style: theme.textTheme.headlineSmall?.copyWith(
-        color: theme.colorScheme.glassText,
+    return TiltLabel(
+      child: Text(
+        label,
+        style: theme.textTheme.headlineSmall?.copyWith(
+          color: theme.colorScheme.glassText,
+        ),
       ),
     );
   }
@@ -1485,7 +1493,7 @@ class _TimerLiveTextState extends State<_TimerLiveText> {
                 ]
               : const <Shadow>[],
         );
-        return RollingText(value: _text, style: style);
+        return TiltLabel(child: RollingText(value: _text, style: style));
       },
     );
   }

@@ -42,11 +42,11 @@ extension _SettingsReset on _SettingsScreenState {
               contentPadding: const EdgeInsets.symmetric(horizontal: 14),
               shape: RoundedRectangleBorder(borderRadius: radius),
               leading: _ThemedSettingIcon(Icons.restart_alt_rounded, color: error),
-              title: Text(
+              title: _SettingsTiltText(
                 Translations.t('resetAllData', context, 'Сбросить всё'),
                 style: TextStyle(color: error, fontWeight: Weights.bold),
               ),
-              subtitle: Text(
+              subtitle: _SettingsTiltText(
                 Translations.t(
                   'resetAllDataSubtitle',
                   context,

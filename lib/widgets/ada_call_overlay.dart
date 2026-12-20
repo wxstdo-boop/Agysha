@@ -10,6 +10,7 @@ import '../utils/motion_prefs.dart';
 import 'ada_avatars.dart';
 import 'ada_space_backdrop.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 import 'smooth_tooltip.dart';
 
 enum AdaCallStatus {
@@ -864,7 +865,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
             duration: const Duration(milliseconds: 180),
             child: TextButton(
               onPressed: widget.onRetry,
-              child: Text(Translations.t('adaCallRetry', context, 'Повторить')),
+              child: TiltLabel(child: Text(Translations.t('adaCallRetry', context, 'Повторить'))),
             ),
           ),
         ],
@@ -1024,7 +1025,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
               }),
             ),
             icon: const Icon(Icons.record_voice_over_outlined),
-            label: Text(label),
+            label: TiltLabel(child: Text(label)),
           ),
         ],
       ),

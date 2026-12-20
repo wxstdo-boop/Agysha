@@ -187,7 +187,9 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 PressScale(
                   child: ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(Translations.notificationsDescOf(context)),
+                    title: _SettingsTiltText(
+                      Translations.notificationsDescOf(context),
+                    ),
                     leading: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 240),
                       switchInCurve: Curves.easeOutCubic,
@@ -249,7 +251,9 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 PressScale(
                   child: ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(Translations.fullscreenNotifDescOf(context)),
+                    title: _SettingsTiltText(
+                      Translations.fullscreenNotifDescOf(context),
+                    ),
                     // Переключатель выше — это НАМЕРЕНИЕ пользователя.
                     // Право же выдаёт система (app-op USE_FULL_SCREEN_INTENT),
                     // и с Android 14 оно по умолчанию ЗАПРЕЩЕНО: без него
@@ -387,7 +391,9 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                   leading: const _ThemedSettingIcon(
                     Icons.battery_saver_rounded,
                   ),
-                title: Text(Translations.batteryOptDescOf(context)),
+                title: _SettingsTiltText(
+                  Translations.batteryOptDescOf(context),
+                ),
                 trailing: const Icon(Icons.open_in_new, size: 20),
                 onTap: () async {
                   final ctx = context;
@@ -420,8 +426,8 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 leading: const _ThemedSettingIcon(Icons.restart_alt_rounded),
-                title: Text(Translations.t('autostart', context)),
-                subtitle: Text(
+                title: _SettingsTiltText(Translations.t('autostart', context)),
+                subtitle: _SettingsTiltText(
                   Translations.t('autostartDesc', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -454,8 +460,10 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                   leading: const _ThemedSettingIcon(
                     Icons.notifications_active_rounded,
                   ),
-                title: Text(Translations.t('fullScreenNotifTitle', context)),
-                subtitle: Text(
+                title: _SettingsTiltText(
+                  Translations.t('fullScreenNotifTitle', context),
+                ),
+                subtitle: _SettingsTiltText(
                   Translations.t('fullScreenNotifBody', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,

@@ -31,6 +31,7 @@ import '../utils/snackbar.dart';
 import '../utils/wide_dash_formatter.dart';
 import '../utils/wide_dash_controller.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/animated_strike_text.dart';
 import '../widgets/strike_style.dart';
 import '../widgets/animated_fab_row.dart';
@@ -2283,9 +2284,11 @@ class _TaskNoteSheetState extends State<_TaskNoteSheet> {
                         borderRadius: BorderRadius.circular(14),
                       ),
                     ),
-                    child: Text(
-                      Translations.saveOf(context),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    child: TiltLabel(
+                      child: Text(
+                        Translations.saveOf(context),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ),

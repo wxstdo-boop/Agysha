@@ -104,8 +104,10 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                       color: color,
                     ),
                 ),
-                title: Text(Translations.t('experimentalSettings', context)),
-                subtitle: Text(
+                title: _SettingsTiltText(
+                  Translations.t('experimentalSettings', context),
+                ),
+                subtitle: _SettingsTiltText(
                   Translations.t('experimentalDesc', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -152,12 +154,12 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
+                            _SettingsTiltText(
                               Translations.t('autoSave', context),
                               style: theme.textTheme.bodyLarge,
                             ),
                             const SizedBox(height: 2),
-                            Text(
+                            _SettingsTiltText(
                               Translations.t('autoSaveDesc', context),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
@@ -215,8 +217,8 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                   leading: const _ThemedSettingIcon(
                   Icons.cleaning_services_outlined,
                 ),
-                title: Text(Translations.t('clearCache', context)),
-                subtitle: Text(
+                title: _SettingsTiltText(Translations.t('clearCache', context)),
+                subtitle: _SettingsTiltText(
                   Translations.t('clearCacheDesc', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -238,8 +240,8 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(12),
                 ),
                   leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
-                title: Text(Translations.t('feel', context)),
-                subtitle: Text(
+                title: _SettingsTiltText(Translations.t('feel', context)),
+                subtitle: _SettingsTiltText(
                   Translations.t('feelDesc', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -279,10 +281,10 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                   leading: const _ThemedSettingIcon(
                   Icons.notifications_active_outlined,
                 ),
-                title: Text(
+                title: _SettingsTiltText(
                   Translations.t('updateNotificationsTitle', context),
                 ),
-                subtitle: Text(
+                subtitle: _SettingsTiltText(
                   Translations.t('updateNotificationsDesc', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
@@ -401,7 +403,7 @@ class _AutoSaveStamp extends StatelessWidget {
               : '${_two(lastOk.hour)}:${_two(lastOk.minute)}:${_two(lastOk.second)}';
           return Row(
             children: [
-              Flexible(child: Text('$label: ', style: style)),
+              Flexible(child: _SettingsTiltText('$label: ', style: style)),
               ClipRect(
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 260),
@@ -421,7 +423,11 @@ class _AutoSaveStamp extends StatelessWidget {
                       child: child,
                     ),
                   ),
-                  child: Text(time, key: ValueKey<String>(time), style: style),
+                  child: _SettingsTiltText(
+                    time,
+                    key: ValueKey<String>(time),
+                    style: style,
+                  ),
                 ),
               ),
             ],

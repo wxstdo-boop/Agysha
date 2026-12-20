@@ -152,21 +152,27 @@ void main() {
         final panel = find
             .ancestor(of: heading, matching: find.byType(PressScale))
             .first;
+        final face = find.descendant(
+          of: panel,
+          matching: find.byKey(const ValueKey('press_scale_transform')),
+        ).first;
+        double inkWidth() =>
+            (tester.getTopRight(heading) - tester.getTopLeft(heading)).distance;
+        final idleWidth = inkWidth();
         final bounds = tester.getRect(panel);
         final hold = await tester.startGesture(
           Offset(bounds.left + bounds.width * .78, bounds.top + 22),
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 220));
-        final pose = tester.renderObject(heading).getTransformTo(null);
+        final pose = tester.widget<Transform>(face).transform;
         expect(pose.entry(0, 0), lessThan(.99));
         expect(pose.entry(0, 2).abs(), greaterThan(.03));
+        expect(inkWidth(), closeTo(idleWidth, 1e-6));
         await hold.cancel();
         await tester.pumpAndSettle();
-        expect(
-          tester.renderObject(heading).getTransformTo(null).entry(0, 2),
-          0,
-        );
+        expect(tester.widget<Transform>(face).transform.entry(0, 2), 0);
+        expect(inkWidth(), closeTo(idleWidth, 1e-6));
         expect(find.byType(GiftCard3D), findsWidgets);
         await tester.tap(find.text(ProfileService.defaultPrestigeTitle));
         await tester.pumpAndSettle();
@@ -242,7 +248,7 @@ void main() {
       },
     );
 
-    testWidgets('profile music card and heading tilt together on press', (
+    testWidgets('profile music card tilts without squeezing its heading', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(1200, 2400);
@@ -259,21 +265,30 @@ void main() {
       final card = find
           .ancestor(of: heading, matching: find.byType(PressScale))
           .first;
+      final face = find.descendant(
+        of: card,
+        matching: find.byKey(const ValueKey('press_scale_transform')),
+      ).first;
+      Matrix4 chrome() => tester.widget<Transform>(face).transform;
+      double inkWidth() =>
+          (tester.getTopRight(heading) - tester.getTopLeft(heading)).distance;
+      final idleWidth = inkWidth();
       final bounds = tester.getRect(card);
       final gesture = await tester.startGesture(
         Offset(bounds.left + bounds.width * .8, bounds.top + 16),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 32));
-      final start = tester.renderObject(heading).getTransformTo(null);
+      final start = chrome();
       expect(start.entry(0, 2).abs(), lessThan(0.01));
       await tester.pump(const Duration(milliseconds: 180));
-      final tilt = tester.renderObject(heading).getTransformTo(null);
+      final tilt = chrome();
       expect(tilt.entry(1, 0).abs(), inExclusiveRange(0.008, 0.04));
       expect(tilt.entry(0, 2).abs(), inExclusiveRange(0.055, 0.17));
       expect(tilt.entry(0, 0), lessThan(0.99));
       expect(tilt.entry(3, 0), 0);
       expect(tilt.entry(3, 1), 0);
+      expect(inkWidth(), closeTo(idleWidth, 1e-6));
       final fade = find
           .ancestor(of: heading, matching: find.byType(Opacity))
           .first;

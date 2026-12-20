@@ -493,8 +493,10 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                               height: 48,
                               child: FilledButton(
                                 onPressed: _submit,
-                                child: Text(
-                                  Translations.t('add', context, 'Добавить'),
+                                child: TiltLabel(
+                                  child: Text(
+                                    Translations.t('add', context, 'Добавить'),
+                                  ),
                                 ),
                               ),
                             ),
@@ -782,7 +784,7 @@ class _FriendActionsSheet extends StatelessWidget {
               children: [
                 Icon(icon, color: color),
                 const SizedBox(width: Spacing.md),
-                Text(label, style: TextStyle(color: color)),
+                TiltLabel(child: Text(label, style: TextStyle(color: color))),
               ],
             ),
           ),
@@ -995,11 +997,13 @@ class _FriendScoreSheetState extends State<_FriendScoreSheet> {
                                       );
                                     },
                                     style: _roundButtonStyle(),
-                                    child: Text(
-                                      Translations.t(
-                                        'save',
-                                        context,
-                                        'Сохранить',
+                                    child: TiltLabel(
+                                      child: Text(
+                                        Translations.t(
+                                          'save',
+                                          context,
+                                          'Сохранить',
+                                        ),
                                       ),
                                     ),
                                   ),

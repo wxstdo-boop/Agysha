@@ -311,15 +311,17 @@ extension _ProfileCards on _ProfileScreenState {
                                   _titleMark(_service.prestigeTitle, 16),
                                   const SizedBox(width: 5),
                                   Flexible(
-                                    child: Text(
-                                      _service.prestigeTitle,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                    child: TiltLabel(
+                                      child: Text(
+                                        _service.prestigeTitle,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -811,7 +813,7 @@ extension _ProfileCards on _ProfileScreenState {
             child: FilledButton.tonal(
               onPressed: _saveName,
               style: _roundButtonStyle(),
-              child: Text(Translations.t('save', context, 'Сохранить')),
+              child: TiltLabel(child: Text(Translations.t('save', context, 'Сохранить'))),
             ),
           ),
         ],
@@ -981,18 +983,20 @@ extension _ProfileCards on _ProfileScreenState {
                     onPressed: _service.canAddTrack ? _addMusic : null,
                     style: _roundButtonStyle(),
                     icon: const Icon(Icons.library_music_outlined),
-                    label: Text(
-                      _service.canAddTrack
-                          ? Translations.t(
-                              'profileMusicAdd',
-                              context,
-                              'Добавить',
-                            )
-                          : Translations.t(
-                              'profileMusicFull',
-                              context,
-                              'Уже 499 треков',
-                            ),
+                    label: TiltLabel(
+                      child: Text(
+                        _service.canAddTrack
+                            ? Translations.t(
+                                'profileMusicAdd',
+                                context,
+                                'Добавить',
+                              )
+                            : Translations.t(
+                                'profileMusicFull',
+                                context,
+                                'Уже 499 треков',
+                              ),
+                      ),
                     ),
                   ),
                 ),
@@ -1386,11 +1390,13 @@ extension _ProfileCards on _ProfileScreenState {
               children: [
                 SizedBox(
                   width: 22,
-                  child: Text(
-                    '$rank',
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: rank <= 3 ? cs.primary : cs.onSurfaceVariant,
-                      fontWeight: Weights.bold,
+                  child: TiltLabel(
+                    child: Text(
+                      '$rank',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: rank <= 3 ? cs.primary : cs.onSurfaceVariant,
+                        fontWeight: Weights.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -1405,12 +1411,14 @@ extension _ProfileCards on _ProfileScreenState {
                 ),
                 const SizedBox(width: Spacing.sm),
                 Expanded(
-                  child: Text(
-                    f.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: isMe ? Weights.bold : Weights.regular,
+                  child: TiltLabel(
+                    child: Text(
+                      f.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: isMe ? Weights.bold : Weights.regular,
+                      ),
                     ),
                   ),
                 ),
@@ -1523,20 +1531,24 @@ extension _ProfileCards on _ProfileScreenState {
                             Row(
                               children: [
                                 Flexible(
-                                  child: Text(
-                                    e.title,
-                                    style: theme.textTheme.bodyLarge?.copyWith(
-                                      fontWeight: Weights.semibold,
+                                  child: TiltLabel(
+                                    child: Text(
+                                      e.title,
+                                      style: theme.textTheme.bodyLarge?.copyWith(
+                                        fontWeight: Weights.semibold,
+                                      ),
                                     ),
                                   ),
                                 ),
                                 if (e.banner) _eventCompletion(theme),
                               ],
                             ),
-                            Text(
-                              e.subtitle,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                            TiltLabel(
+                              child: Text(
+                                e.subtitle,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
                           ],
