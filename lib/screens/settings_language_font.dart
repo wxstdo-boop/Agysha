@@ -1,8 +1,13 @@
 part of 'settings_screen.dart';
 
-/// Меню выбора языка и шрифта: компактный квадрат, который появляется
-/// мелким и плавно растёт в полный рост (scale + fade).
+/// Меню выбора языка и шрифта: компактная мини-карточка, которая растёт
+/// прямо из точки нажатия на плитке, а не открывается отдельным окном по
+/// центру экрана.
 extension _SettingsLanguageFont on _SettingsScreenState {
+  static const double _pickerWidth = 228;
+  static const double _pickerItemHeight = 46;
+  static const double _pickerPadV = 6;
+
   /// Название текущего языка для поля выбора.
   String _languageLabel(BuildContext context, String code) {
     switch (code) {
@@ -19,141 +24,32 @@ extension _SettingsLanguageFont on _SettingsScreenState {
     }
   }
 
-  /// Меню выбора языка: компактный квадрат со скруглёнными углами, который
-  /// появляется МЕЛКИМ и плавно растёт в полный рост (scale + fade),
-  /// вместо стандартной анимации выпадашки.
   Future<void> _showLanguageMenu(
     BuildContext context,
     AgyshaAppState appState,
+    Offset origin,
   ) async {
-    // Язык выбирается БЕЗ закрытия окна: тап по пункту сразу переключает
-    // язык и плавно обновляет фон/галочку, а само меню закрывается ТОЛЬКО
-    // тапом вне квадрата (барьер). Раньше тап по пункту сразу «щёлкал»
-    // окно закрытием и не давал попробовать другие языки подряд.
-    await showGeneralDialog<void>(
+    const codes = ['system', 'en', 'ru', 'fr'];
+    await _showAnchoredMiniCard(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: '',
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 340),
-      pageBuilder: (ctx, _, _) {
-        final theme = Theme.of(ctx);
-        final cs = theme.colorScheme;
-        final codes = ['system', 'en', 'ru', 'fr'];
-        return StatefulBuilder(
-          builder: (ctx, setState) => Center(
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                // Урезано по бокам: квадрат, а не растянутая лента.
-                width: 230,
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 24,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final code in codes)
-                      PressScale(
-                        pressedScale: 0.96,
-                        enableTilt: true,
-                        maxTiltAngle: .15,
-                        softTilt: true,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () {
-                            appState.setLanguageCode(code);
-                            _refresh(() {});
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 13,
-                            ),
-                            decoration: BoxDecoration(
-                              color: code == appState.languageCode
-                                  ? cs.primary.withValues(alpha: 0.16)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: AnimatedDefaultTextStyle(
-                                    duration: const Duration(milliseconds: 220),
-                                    curve: Curves.easeOutCubic,
-                                    style: theme.textTheme.bodyLarge!.copyWith(
-                                      color: code == appState.languageCode
-                                          ? cs.primary
-                                          : cs.onSurface,
-                                      fontWeight: code == appState.languageCode
-                                          ? FontWeight.w700
-                                          : FontWeight.w400,
-                                    ),
-                                    child: Text(_languageLabel(context, code)),
-                                  ),
-                                ),
-                                // Галочка плавно появляется/исчезает и
-                                // «проскальзывает» при смене выбранного языка.
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
-                                  switchInCurve: Curves.easeOutBack,
-                                  switchOutCurve: Curves.easeIn,
-                                  transitionBuilder: (child, anim) =>
-                                      ScaleTransition(
-                                        scale: anim,
-                                        child: FadeTransition(
-                                          opacity: anim,
-                                          child: child,
-                                        ),
-                                      ),
-                                  child: code == appState.languageCode
-                                      ? Icon(
-                                          Icons.check_rounded,
-                                          key: const ValueKey('check'),
-                                          size: 20,
-                                          color: cs.primary,
-                                        )
-                                      : const SizedBox(
-                                          key: ValueKey('no_check'),
-                                          width: 20,
-                                          height: 20,
-                                        ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+      origin: origin,
+      itemCount: codes.length,
+      builder: (ctx, setLocal) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final code in codes)
+              _miniPickerRow(
+                context: ctx,
+                selected: code == appState.languageCode,
+                onTap: () {
+                  appState.setLanguageCode(code);
+                  _refresh(() {});
+                  setLocal(() {});
+                },
+                label: Text(_languageLabel(context, code)),
               ),
-            ),
-          ),
-        );
-      },
-      // Мелкий квадрат → плавный полный рост.
-      transitionBuilder: (ctx, anim, _, child) {
-        final curved = CurvedAnimation(
-          parent: anim,
-          curve: Curves.easeOutBack,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return ScaleTransition(
-          scale: Tween<double>(begin: 0.2, end: 1.0).animate(curved),
-          child: FadeTransition(opacity: anim, child: child),
+          ],
         );
       },
     );
@@ -162,157 +58,249 @@ extension _SettingsLanguageFont on _SettingsScreenState {
   Future<void> _showFontMenu(
     BuildContext context,
     AgyshaAppState appState,
+    Offset origin,
   ) async {
-    // Шрифт выбирается ТАК ЖЕ, как язык: меню-квадрат с иконками и
-    // плавной обводкой/галочкой, которое не закрывается при выборе —
-    // только тапом вне квадрата.
+    const fonts = [
+      ('ordinary', Icons.font_download_outlined),
+      ('caveat', Icons.draw_outlined),
+    ];
+    await _showAnchoredMiniCard(
+      context: context,
+      origin: origin,
+      itemCount: fonts.length,
+      builder: (ctx, setLocal) {
+        String fontLabel(String f) => f == 'caveat'
+            ? 'Caveat'
+            : Translations.t('fontOrdinary', ctx, 'Обычный');
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (f, icon) in fonts)
+              _miniPickerRow(
+                context: ctx,
+                selected: f == appState.fontFamily,
+                onTap: () {
+                  appState.setFontFamily(f);
+                  _refresh(() {});
+                  setLocal(() {});
+                },
+                leading: Icon(
+                  icon,
+                  size: 19,
+                  color: f == appState.fontFamily
+                      ? Theme.of(ctx).colorScheme.primary
+                      : Theme.of(ctx).colorScheme.onSurfaceVariant,
+                ),
+                label: Text(
+                  fontLabel(f),
+                  style: f == 'caveat'
+                      ? const TextStyle(fontFamily: 'Caveat', fontSize: 23)
+                      : null,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _miniPickerRow({
+    required BuildContext context,
+    required bool selected,
+    required VoidCallback onTap,
+    required Widget label,
+    Widget? leading,
+  }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return PressScale(
+      pressedScale: 0.96,
+      enableTilt: true,
+      maxTiltAngle: .15,
+      softTilt: true,
+      duration: const Duration(milliseconds: 110),
+      releaseDuration: const Duration(milliseconds: 240),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          height: _pickerItemHeight,
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: selected
+                ? cs.primary.withValues(alpha: 0.16)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              if (leading != null) ...[
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 220),
+                  child: KeyedSubtree(key: ValueKey(leading), child: leading),
+                ),
+                const SizedBox(width: 11),
+              ],
+              Expanded(
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  style: theme.textTheme.bodyLarge!.copyWith(
+                    color: selected ? cs.primary : cs.onSurface,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                  ),
+                  child: label,
+                ),
+              ),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                switchInCurve: Curves.easeOutBack,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (child, anim) => ScaleTransition(
+                  scale: anim,
+                  child: FadeTransition(opacity: anim, child: child),
+                ),
+                child: selected
+                    ? Icon(
+                        Icons.check_rounded,
+                        key: const ValueKey('check'),
+                        size: 20,
+                        color: cs.primary,
+                      )
+                    : const SizedBox(
+                        key: ValueKey('no_check'),
+                        width: 20,
+                        height: 20,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Общий механизм мини-карточки: позиция считается от точки тапа,
+  /// масштаб растёт из этой же точки (alignment), карточка не уезжает за
+  /// край экрана и не закрывается при выборе пункта — только тапом мимо.
+  Future<void> _showAnchoredMiniCard({
+    required BuildContext context,
+    required Offset origin,
+    required int itemCount,
+    required Widget Function(BuildContext, StateSetter) builder,
+  }) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final size = overlay?.size ?? MediaQuery.sizeOf(context);
+    final point = overlay?.globalToLocal(origin) ?? origin;
+    const gap = 10.0;
+    const edge = 12.0;
+    final height = _pickerItemHeight * itemCount + _pickerPadV * 2;
+
+    // Открываем в сторону, где больше места: карточка прижата к пальцу
+    // и не перекрывает саму плитку.
+    var left = point.dx - 22;
+    if (left + _pickerWidth > size.width - edge) {
+      left = point.dx - _pickerWidth + 22;
+    }
+    left = left.clamp(edge, math.max(edge, size.width - _pickerWidth - edge));
+
+    var top = point.dy + gap;
+    if (top + height > size.height - edge) {
+      top = point.dy - height - gap;
+    }
+    top = top.clamp(edge, math.max(edge, size.height - height - edge));
+
+    final alignX = ((point.dx - left) / _pickerWidth).clamp(0.0, 1.0) * 2 - 1;
+    final alignY = ((point.dy - top) / height).clamp(0.0, 1.0) * 2 - 1;
+    final alignment = Alignment(alignX, alignY);
+
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: '',
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 340),
+      barrierColor: Colors.black.withValues(alpha: 0.22),
+      transitionDuration: const Duration(milliseconds: 320),
       pageBuilder: (ctx, _, _) {
-        final theme = Theme.of(ctx);
-        final cs = theme.colorScheme;
-        final fonts = [
-          ('ordinary', Icons.font_download_outlined),
-          ('caveat', Icons.draw_outlined),
-        ];
-        String fontLabel(String f) => f == 'caveat'
-            ? 'Caveat'
-            : Translations.t('fontOrdinary', ctx, 'Обычный');
         return StatefulBuilder(
-          builder: (ctx, setState) => Center(
-            child: Material(
-              color: Colors.transparent,
-              child: Container(
-                width: 230,
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerHigh,
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.25),
-                      blurRadius: 24,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    for (final (f, icon) in fonts)
-                      PressScale(
-                        pressedScale: 0.96,
-                        enableTilt: true,
-                        maxTiltAngle: .15,
-                        softTilt: true,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () {
-                            appState.setFontFamily(f);
-                            _refresh(() {});
-                          },
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 18,
-                              vertical: 13,
-                            ),
-                            decoration: BoxDecoration(
-                              color: f == appState.fontFamily
-                                  ? cs.primary.withValues(alpha: 0.16)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              children: [
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
-                                  child: Icon(
-                                    icon,
-                                    key: ValueKey(icon),
-                                    size: 20,
-                                    color: f == appState.fontFamily
-                                        ? cs.primary
-                                        : cs.onSurfaceVariant,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: AnimatedDefaultTextStyle(
-                                    duration: const Duration(milliseconds: 220),
-                                    curve: Curves.easeOutCubic,
-                                    style: theme.textTheme.bodyLarge!.copyWith(
-                                      color: f == appState.fontFamily
-                                          ? cs.primary
-                                          : cs.onSurface,
-                                      fontWeight: f == appState.fontFamily
-                                          ? FontWeight.w700
-                                          : FontWeight.w400,
-                                    ),
-                                    child: Text(
-                                      fontLabel(f),
-                                      style: f == 'caveat'
-                                          ? const TextStyle(
-                                              fontFamily: 'Caveat',
-                                              fontSize: 24,
-                                            )
-                                          : null,
-                                    ),
-                                  ),
-                                ),
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 220),
-                                  switchInCurve: Curves.easeOutBack,
-                                  switchOutCurve: Curves.easeIn,
-                                  transitionBuilder: (child, anim) =>
-                                      ScaleTransition(
-                                        scale: anim,
-                                        child: FadeTransition(
-                                          opacity: anim,
-                                          child: child,
-                                        ),
-                                      ),
-                                  child: f == appState.fontFamily
-                                      ? Icon(
-                                          Icons.check_rounded,
-                                          key: const ValueKey('check'),
-                                          size: 20,
-                                          color: cs.primary,
-                                        )
-                                      : const SizedBox(
-                                          key: ValueKey('no_check'),
-                                          width: 20,
-                                          height: 20,
-                                        ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+          builder: (ctx, setLocal) {
+            final theme = Theme.of(ctx);
+            final cs = theme.colorScheme;
+            return Stack(
+              children: [
+                Positioned(
+                  left: left,
+                  top: top,
+                  width: _pickerWidth,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      height: height,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: _pickerPadV,
+                        horizontal: 6,
                       ),
-                  ],
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color.alphaBlend(
+                              cs.primary.withValues(alpha: 0.10),
+                              cs.surfaceContainerHigh,
+                            ),
+                            cs.surfaceContainerHigh,
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: cs.primary.withValues(alpha: 0.28),
+                          width: 1,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.42),
+                            blurRadius: 26,
+                            spreadRadius: -4,
+                            offset: const Offset(0, 12),
+                          ),
+                          BoxShadow(
+                            color: cs.primary.withValues(alpha: 0.16),
+                            blurRadius: 18,
+                            spreadRadius: -6,
+                          ),
+                        ],
+                      ),
+                      child: builder(ctx, setLocal),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ),
+              ],
+            );
+          },
         );
       },
-      // Мелкий квадрат → плавный полный рост.
       transitionBuilder: (ctx, anim, _, child) {
-        final curved = CurvedAnimation(
+        final scaleCurved = CurvedAnimation(
           parent: anim,
           curve: Curves.easeOutBack,
           reverseCurve: Curves.easeInCubic,
         );
-        return ScaleTransition(
-          scale: Tween<double>(begin: 0.2, end: 1.0).animate(curved),
-          child: FadeTransition(opacity: anim, child: child),
+        final fadeCurved = CurvedAnimation(
+          parent: anim,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: fadeCurved,
+          child: ScaleTransition(
+            alignment: alignment,
+            scale: Tween<double>(begin: 0.18, end: 1.0).animate(scaleCurved),
+            child: child,
+          ),
         );
       },
     );

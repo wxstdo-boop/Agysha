@@ -5,207 +5,124 @@ import 'package:material_ui/material_ui.dart';
 import '../services/haptics.dart';
 import '../theme/cyber_theme.dart';
 import '../theme/itshnik_theme.dart';
-import '../theme/new_year_theme.dart';
 import '../theme/resident_theme.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
-import 'itshnik_mita.dart';
 import 'press_scale.dart';
 
-/// Две эксклюзивные темы — двумя прямоугольниками В СТРОКУ.
+/// Две эксклюзивные темы — двумя 3D-карточками в строку.
 ///
-/// Раньше «IT-шник» занимал целую плашку под барабаном, и вторая тема
-/// неизбежно съедала ещё одну: список настроек уезжал вниз, а две
-/// «главные» кнопки выглядели как два разных мира. Здесь они стоят рядом,
-/// в одной строке, равной ширины и одинаковой высоты — как два слота в
-/// инвентаре: обе видны сразу, обе жмутся одним пальцем.
-///
-/// Ключи — [ItshnikPalette.key] и [ResidentPalette.key]; включение и
-/// выключение решает вызывающий экран, виджет только рисует состояние.
+/// «Новый год» из эксклюзивных тем убран, «Cyber psychos» объединён с
+/// «Резидентом» в одну карточку «Cyberpsycho Resident». У карточек только
+/// название (без описаний), а эмблема, металлическая рамка, блик и наклон
+/// при нажатии сделаны в духе 3D-NFT из профиля.
 class ExclusiveThemesRow extends StatelessWidget {
   const ExclusiveThemesRow({
     super.key,
     required this.activeKey,
     required this.onSelect,
-    this.height = 104,
-    this.showNewYear = false,
+    this.height = 150,
   });
 
-  /// Ключ включённой эксклюзивной темы либо null.
+  /// Ключ включённой эксклюзивной темы либо null. Для объединённой
+  /// карточки подходят и [ResidentPalette.key], и [CyberPalette.key].
   final String? activeKey;
-
-  /// Нажатие по плитке: отдаёт ключ темы, которую просят включить.
   final ValueChanged<String> onSelect;
-
   final double height;
-
-  /// Показывать ли четвёртую плитку «Новый год».
-  ///
-  /// Её решает не виджет, а `AgyshaAppState.newYearThemeAvailable`: до
-  /// 31.01.2027 плитка есть всегда, после — только если человек вернул тему
-  /// тумблером в «Уголке разработчика». Когда плитки нет, строка остаётся
-  /// прежней: три плитки в один ряд, ничего не сдвигается.
-  final bool showNewYear;
 
   @override
   Widget build(BuildContext context) {
-    final itshnik = _tileItshnik();
-    final resident = _tileResident();
-    final cyber = _tileCyber();
-    if (!showNewYear) {
-      return SizedBox(
-        height: height,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: itshnik),
-            const SizedBox(width: 10),
-            Expanded(child: resident),
-            const SizedBox(width: 10),
-            Expanded(child: cyber),
-          ],
-        ),
-      );
-    }
-    // Четыре плитки в один ряд на телефоне сжались бы до иконок, поэтому
-    // две строки по две: размер плитки и читаемость прежние.
+    final residentActive =
+        activeKey == ResidentPalette.key || activeKey == CyberPalette.key;
     return SizedBox(
-      height: height * 2 + 10,
-      child: Column(
+      height: height,
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: itshnik),
-                const SizedBox(width: 10),
-                Expanded(child: resident),
-              ],
+            child: _ExclusiveThemeCard(
+              key: const ValueKey('exclusive_tile_itshnik'),
+              title: 'IT-ШНИК',
+              active: activeKey == ItshnikPalette.key,
+              accent: ItshnikPalette.phosphor,
+              accentAlt: ItshnikPalette.pink,
+              base: const [Color(0xFF06110F), Color(0xFF0A201C)],
+              titleFont: 'ItsPixel',
+              emblem: _EmblemKind.itshnik,
+              serial: '№ 01',
+              onTap: () => onSelect(ItshnikPalette.key),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(width: 12),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: cyber),
-                const SizedBox(width: 10),
-                Expanded(child: _tileNewYear()),
-              ],
+            child: _ExclusiveThemeCard(
+              key: const ValueKey('exclusive_tile_resident'),
+              title: 'CYBERPSYCHO RESIDENT',
+              active: residentActive,
+              accent: ResidentPalette.blood,
+              accentAlt: CyberPalette.acid,
+              base: const [Color(0xFF10070B), Color(0xFF1B0A1C)],
+              titleFont: 'CyberDisplay',
+              emblem: _EmblemKind.cyberResident,
+              serial: '№ 02',
+              onTap: () => onSelect(ResidentPalette.key),
             ),
           ),
         ],
       ),
     );
   }
-
-  Widget _tileItshnik() => _ExclusiveThemeTile(
-    key: const ValueKey('exclusive_tile_itshnik'),
-    title: 'IT-ШНИК',
-    subtitle: 'MiSide · терминал',
-    active: activeKey == ItshnikPalette.key,
-    accent: ItshnikPalette.phosphor,
-    accentAlt: ItshnikPalette.pink,
-    gradient: const [Color(0xFF07120F), Color(0xFF0B1F1B)],
-    glyph: const _ItGlyph(),
-    texture: _TileTexture.scanlines,
-    onTap: () => onSelect(ItshnikPalette.key),
-  );
-
-  Widget _tileResident() => _ExclusiveThemeTile(
-    key: const ValueKey('exclusive_tile_resident'),
-    title: 'РЕЗИДЕНТ',
-    subtitle: 'Resident Evil · Ада',
-    active: activeKey == ResidentPalette.key,
-    accent: ResidentPalette.blood,
-    accentAlt: ResidentPalette.brass,
-    gradient: const [Color(0xFF140A0C), Color(0xFF1C1012)],
-    glyph: const _AdaGlyph(),
-    texture: _TileTexture.hex,
-    onTap: () => onSelect(ResidentPalette.key),
-  );
-
-  Widget _tileCyber() => _ExclusiveThemeTile(
-    key: const ValueKey('exclusive_tile_cyber'),
-    title: 'CYBER PSYCHOS',
-    subtitle: 'Night City · неон',
-    active: activeKey == CyberPalette.key,
-    accent: CyberPalette.acid,
-    accentAlt: CyberPalette.cyan,
-    gradient: const [Color(0xFF0A0614), Color(0xFF1A0C2E)],
-    glyph: const _CyberGlyph(),
-    texture: _TileTexture.grid,
-    onTap: () => onSelect(CyberPalette.key),
-  );
-
-  Widget _tileNewYear() => _ExclusiveThemeTile(
-    key: const ValueKey('exclusive_tile_newyear'),
-    title: 'НОВЫЙ ГОД',
-    subtitle: 'снег · гирлянды',
-    active: activeKey == NewYearPalette.key,
-    accent: NewYearPalette.gold,
-    accentAlt: NewYearPalette.ice,
-    gradient: const [Color(0xFF08121C), Color(0xFF0E2A22)],
-    glyph: const _NewYearGlyph(),
-    texture: _TileTexture.snow,
-    onTap: () => onSelect(NewYearPalette.key),
-  );
 }
 
-enum _TileTexture { scanlines, hex, grid, snow }
+enum _EmblemKind { itshnik, cyberResident }
 
-class _ExclusiveThemeTile extends StatefulWidget {
-  const _ExclusiveThemeTile({
+class _ExclusiveThemeCard extends StatefulWidget {
+  const _ExclusiveThemeCard({
     super.key,
     required this.title,
-    required this.subtitle,
     required this.active,
     required this.accent,
     required this.accentAlt,
-    required this.gradient,
-    required this.glyph,
-    required this.texture,
+    required this.base,
+    required this.titleFont,
+    required this.emblem,
+    required this.serial,
     required this.onTap,
   });
 
   final String title;
-  final String subtitle;
   final bool active;
   final Color accent;
   final Color accentAlt;
-  final List<Color> gradient;
-  final Widget glyph;
-  final _TileTexture texture;
+  final List<Color> base;
+  final String titleFont;
+  final _EmblemKind emblem;
+  final String serial;
   final VoidCallback onTap;
 
   @override
-  State<_ExclusiveThemeTile> createState() => _ExclusiveThemeTileState();
+  State<_ExclusiveThemeCard> createState() => _ExclusiveThemeCardState();
 }
 
-class _ExclusiveThemeTileState extends State<_ExclusiveThemeTile>
+class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
     with SingleTickerProviderStateMixin, MotionAwareRepeat {
-  /// Медленный «ток» по рамке, пока тема включена: одна бесконечная
-  /// анимация на плитку — дёшево, а глаз цепляется.
+  /// Медленный блик и «дыхание» рамки только у включённой темы.
   late final AnimationController _pulse;
 
   @override
   void initState() {
     super.initState();
-    // «Ток» по рамке — медленный декор: тик через MotionPrefs.ambient,
-    // как у фонов тем. Полная частота экрана тут не видна глазом, но
-    // стоит двух перерисовок плитки каждый кадр на экране настроек.
     _pulse = ambientRepeat(
       AnimationController(
         vsync: MotionPrefs.ambient(this),
-        duration: const Duration(seconds: 3),
+        duration: const Duration(seconds: 4),
       ),
     );
     if (widget.active) _pulse.repeat();
   }
 
   @override
-  void didUpdateWidget(covariant _ExclusiveThemeTile oldWidget) {
+  void didUpdateWidget(covariant _ExclusiveThemeCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.active && !_pulse.isAnimating) {
       _pulse.repeat();
@@ -226,15 +143,6 @@ class _ExclusiveThemeTileState extends State<_ExclusiveThemeTile>
     widget.onTap();
   }
 
-  /// Шрифт плитки: у каждой темы свой характер — пиксели у терминала
-  /// MiSide, широкий неоновый дисплей у «Cyber psychos».
-  String? get _titleFont => switch (widget.texture) {
-    _TileTexture.scanlines => 'ItsPixel',
-    _TileTexture.grid => 'CyberDisplay',
-    _TileTexture.hex => null,
-    _TileTexture.snow => NewYearPalette.displayFamily,
-  };
-
   @override
   Widget build(BuildContext context) {
     final active = widget.active;
@@ -244,122 +152,161 @@ class _ExclusiveThemeTileState extends State<_ExclusiveThemeTile>
       selected: active,
       label: '${widget.title} — ${active ? 'включена' : 'выключена'}',
       child: PressScale(
-        pressedScale: 0.97,
+        pressedScale: 0.965,
+        enableTilt: true,
+        softTilt: true,
+        maxTiltAngle: .16,
+        duration: const Duration(milliseconds: 120),
+        releaseDuration: const Duration(milliseconds: 320),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(20),
             onTap: _handleTap,
             child: AnimatedContainer(
               duration: Motion.normal,
               curve: Motion.emphasized,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(20),
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: widget.gradient,
-                ),
-                border: Border.all(
-                  color: accent.withValues(alpha: active ? 0.85 : 0.28),
-                  width: active ? 1.5 : 1.1,
+                  colors: widget.base,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: accent.withValues(alpha: active ? 0.20 : 0.05),
-                    blurRadius: active ? 18 : 8,
+                    color: accent.withValues(alpha: active ? 0.34 : 0.10),
+                    blurRadius: active ? 22 : 10,
+                    spreadRadius: -2,
+                    offset: const Offset(0, 8),
+                  ),
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 12,
+                    offset: const Offset(0, 5),
                   ),
                 ],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(20),
                 child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: CustomPaint(
-                          painter: _TileTexturePainter(
-                            texture: widget.texture,
-                            accent: accent,
+                    RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _CardBackdropPainter(
+                          emblem: widget.emblem,
+                          accent: accent,
+                          accentAlt: widget.accentAlt,
+                          active: active,
+                        ),
+                      ),
+                    ),
+                    IgnorePointer(
+                      child: AnimatedBuilder(
+                        animation: _pulse,
+                        builder: (context, _) => CustomPaint(
+                          painter: _CardSheenPainter(
+                            progress: active ? _pulse.value : 0.18,
+                            accentAlt: widget.accentAlt,
                           ),
                         ),
                       ),
                     ),
-                    if (active)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: AnimatedBuilder(
-                            animation: _pulse,
-                            builder: (context, _) => CustomPaint(
-                              painter: _TileSweep(
-                                progress: _pulse.value,
-                                color: widget.accentAlt,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
                     Padding(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              SizedBox(
-                                width: 26,
-                                height: 26,
-                                child: widget.glyph,
-                              ),
-                              const SizedBox(width: 4),
-                              // Три плитки в строке: плашка ужимается, а не
-                              // вылезает за край на узких экранах.
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
+                              Expanded(
+                                child: Align(
                                   alignment: Alignment.centerLeft,
-                                  child: _ExclusivePlaque(color: widget.accent),
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: _ExclusivePlaque(color: accent),
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 4),
-                              _StateDot(active: active, color: accent),
+                              Text(
+                                widget.serial,
+                                style: TextStyle(
+                                  fontSize: 7,
+                                  height: 1,
+                                  letterSpacing: 0.8,
+                                  fontWeight: FontWeight.w700,
+                                  color: accent.withValues(alpha: 0.55),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              _StateBadge(active: active, color: accent),
                             ],
                           ),
-                          const Spacer(),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              widget.title,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontFamily: _titleFont,
-                                fontSize: 15,
-                                height: 1.1,
-                                letterSpacing: 1.1,
-                                fontWeight: FontWeight.w700,
-                                color: accent.withValues(
-                                  alpha: active ? 1 : 0.8,
+                          Expanded(
+                            child: Center(
+                              child: SizedBox(
+                                width: 84,
+                                height: 84,
+                                child: CustomPaint(
+                                  painter: _EmblemPainter(
+                                    kind: widget.emblem,
+                                    accent: accent,
+                                    accentAlt: widget.accentAlt,
+                                    active: active,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              widget.subtitle,
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontFamily: _titleFont,
-                                fontSize: 11,
-                                height: 1.2,
-                                color: accent.withValues(alpha: 0.55),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 19,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                widget.title,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: widget.titleFont,
+                                  fontSize: widget.emblem == _EmblemKind.itshnik
+                                      ? 17
+                                      : 15,
+                                  height: 1,
+                                  letterSpacing:
+                                      widget.emblem == _EmblemKind.itshnik
+                                      ? 2.0
+                                      : 0.9,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color.alphaBlend(
+                                    accent.withValues(alpha: active ? 0.10 : 0),
+                                    Colors.white,
+                                  ),
+                                  shadows: [
+                                    Shadow(
+                                      color: accent.withValues(
+                                        alpha: active ? 0.75 : 0.35,
+                                      ),
+                                      blurRadius: active ? 10 : 5,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    IgnorePointer(
+                      child: CustomPaint(
+                        painter: _CardFramePainter(
+                          accent: accent,
+                          accentAlt: widget.accentAlt,
+                          active: active,
+                        ),
                       ),
                     ),
                   ],
@@ -373,8 +320,7 @@ class _ExclusiveThemeTileState extends State<_ExclusiveThemeTile>
   }
 }
 
-/// Плашка «EXCLUSIVE»: эксклюзивные темы помечены на самой плитке, чтобы
-/// сразу было видно — это не ещё одна краска из барабана, а отдельный режим.
+/// Плашка «EXCLUSIVE» в углу карточки.
 class _ExclusivePlaque extends StatelessWidget {
   const _ExclusivePlaque({required this.color});
 
@@ -385,9 +331,9 @@ class _ExclusivePlaque extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(3),
-        border: Border.all(color: color.withValues(alpha: 0.45), width: 0.8),
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: color.withValues(alpha: 0.5), width: 0.8),
       ),
       child: Text(
         'EXCLUSIVE',
@@ -395,431 +341,574 @@ class _ExclusivePlaque extends StatelessWidget {
         style: TextStyle(
           fontSize: 6.5,
           height: 1.1,
-          letterSpacing: 0.6,
+          letterSpacing: 0.7,
           fontWeight: FontWeight.w700,
-          color: color.withValues(alpha: 0.92),
+          color: color.withValues(alpha: 0.95),
         ),
       ),
     );
   }
 }
 
-/// Точка состояния: горит, когда тема включена.
-class _StateDot extends StatelessWidget {
-  const _StateDot({required this.active, required this.color});
+/// Металлический кружок состояния: галочка и свечение у включённой темы.
+class _StateBadge extends StatelessWidget {
+  const _StateBadge({required this.active, required this.color});
 
   final bool active;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 9,
-      height: 9,
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      width: 16,
+      height: 16,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: active ? color : Colors.transparent,
+        gradient: active
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(Colors.white.withValues(alpha: 0.55), color),
+                  color,
+                ],
+              )
+            : const LinearGradient(
+                colors: [Color(0xFF2A2A30), Color(0xFF111114)],
+              ),
         border: Border.all(
-          color: color.withValues(alpha: active ? 0.9 : 0.4),
-          width: 1.2,
+          color: color.withValues(alpha: active ? 0.95 : 0.45),
+          width: 1.1,
         ),
         boxShadow: active
-            ? [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 8)]
+            ? [BoxShadow(color: color.withValues(alpha: 0.65), blurRadius: 9)]
             : null,
       ),
+      child: active
+          ? const Icon(Icons.check_rounded, size: 11, color: Colors.black)
+          : null,
     );
   }
 }
 
-/// Мини-портрет Миты для плитки «IT-шник».
-class _ItGlyph extends StatelessWidget {
-  const _ItGlyph();
+/// Фон карточки: глубокая заливка, тонкая сетка/схема и мягкое цветное
+/// пятно под эмблемой. Рисуется один раз при смене состояния, без анимации.
+class _CardBackdropPainter extends CustomPainter {
+  _CardBackdropPainter({
+    required this.emblem,
+    required this.accent,
+    required this.accentAlt,
+    required this.active,
+  });
 
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFF030807),
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(
-          color: ItshnikPalette.phosphor.withValues(alpha: 0.4),
-        ),
-      ),
-      child: const Center(child: MitaFace(size: 26, mood: MitaMood.wink)),
-    );
-  }
-}
-
-/// Мини-силуэт Ады Вонг: каре, алое платье, латунная брошь.
-class _AdaGlyph extends StatelessWidget {
-  const _AdaGlyph();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFF100709),
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(
-          color: ResidentPalette.blood.withValues(alpha: 0.45),
-        ),
-      ),
-      child: const Center(
-        child: CustomPaint(size: Size(24, 26), painter: _AdaGlyphPainter()),
-      ),
-    );
-  }
-}
-
-class _AdaGlyphPainter extends CustomPainter {
-  const _AdaGlyphPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide / 24.0;
-    canvas.translate((size.width - 24 * s) / 2, (size.height - 26 * s) / 2);
-    canvas.scale(s);
-
-    // Каре: тёмный овал с косой чёлкой.
-    canvas.drawOval(
-      const Rect.fromLTWH(4, 1, 16, 14),
-      Paint()..color = const Color(0xFF1B1216),
-    );
-    // Лицо.
-    canvas.drawOval(
-      const Rect.fromLTWH(7.5, 4, 9, 11),
-      Paint()..color = const Color(0xFFE9C3A8),
-    );
-    // Чёлка.
-    canvas.drawPath(
-      Path()
-        ..moveTo(7.5, 6)
-        ..quadraticBezierTo(12, 1.4, 16.5, 6)
-        ..lineTo(16.5, 4.6)
-        ..quadraticBezierTo(12, 0.6, 7.5, 4.6)
-        ..close(),
-      Paint()..color = const Color(0xFF120B0E),
-    );
-    // Плечи и алое платье.
-    canvas.drawPath(
-      Path()
-        ..moveTo(3.5, 26)
-        ..lineTo(6.5, 15.5)
-        ..quadraticBezierTo(12, 13.4, 17.5, 15.5)
-        ..lineTo(20.5, 26)
-        ..close(),
-      Paint()..color = ResidentPalette.blood,
-    );
-    // Латунная брошь.
-    canvas.drawCircle(
-      const Offset(12, 18.4),
-      1.5,
-      Paint()..color = ResidentPalette.brass,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _AdaGlyphPainter oldDelegate) => false;
-}
-
-/// Мини-визор «Cyber psychos»: тёмный шлем с кислотным визором и циановой
-/// полосой сканирования — как маска из Night City.
-class _CyberGlyph extends StatelessWidget {
-  const _CyberGlyph();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFF0A0614),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: CyberPalette.acid.withValues(alpha: 0.45)),
-        boxShadow: [
-          BoxShadow(
-            color: CyberPalette.cyan.withValues(alpha: 0.22),
-            blurRadius: 6,
-          ),
-        ],
-      ),
-      child: const Center(
-        child: CustomPaint(size: Size(24, 26), painter: _CyberGlyphPainter()),
-      ),
-    );
-  }
-}
-
-class _CyberGlyphPainter extends CustomPainter {
-  const _CyberGlyphPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide / 24.0;
-    canvas.translate((size.width - 24 * s) / 2, (size.height - 26 * s) / 2);
-    canvas.scale(s);
-
-    // Шлем: скруглённый силуэт головы.
-    canvas.drawPath(
-      Path()
-        ..moveTo(5, 24)
-        ..quadraticBezierTo(3.2, 12, 12, 3.4)
-        ..quadraticBezierTo(20.8, 12, 19, 24)
-        ..close(),
-      Paint()..color = const Color(0xFF17102A),
-    );
-    // Визор: два угловатых глаза, соединённых мостом.
-    canvas.drawPath(
-      Path()
-        ..moveTo(6.4, 12.6)
-        ..lineTo(11.2, 11.4)
-        ..lineTo(11.2, 14.6)
-        ..lineTo(6.9, 15.4)
-        ..close(),
-      Paint()..color = CyberPalette.acid,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(17.6, 12.6)
-        ..lineTo(12.8, 11.4)
-        ..lineTo(12.8, 14.6)
-        ..lineTo(17.1, 15.4)
-        ..close(),
-      Paint()..color = CyberPalette.acid,
-    );
-    // Циановая полоса-имплант на виске.
-    canvas.drawRect(
-      const Rect.fromLTWH(15.4, 6.6, 3.6, 0.9),
-      Paint()..color = CyberPalette.cyan,
-    );
-    // Маджентовый шов на подбородке.
-    canvas.drawRect(
-      const Rect.fromLTWH(11.4, 17.6, 1.2, 4.2),
-      Paint()..color = CyberPalette.magenta.withValues(alpha: 0.85),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _CyberGlyphPainter oldDelegate) => false;
-}
-
-/// Фактура плитки: сканлайны терминала либо гексагональная сетка.
-/// Мини-ёлка с золотой звездой для плитки «Новый год».
-class _NewYearGlyph extends StatelessWidget {
-  const _NewYearGlyph();
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xFF06111A),
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: NewYearPalette.gold.withValues(alpha: 0.4)),
-      ),
-      child: const Center(
-        child: CustomPaint(
-          size: Size(24, 26),
-          painter: _NewYearGlyphPainter(),
-        ),
-      ),
-    );
-  }
-}
-
-class _NewYearGlyphPainter extends CustomPainter {
-  const _NewYearGlyphPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide / 24.0;
-    canvas.translate((size.width - 24 * s) / 2, (size.height - 26 * s) / 2);
-    canvas.scale(s);
-
-    // Ствол.
-    canvas.drawRect(
-      const Rect.fromLTWH(11, 20, 2, 5),
-      Paint()..color = const Color(0xFF4A3418),
-    );
-    // Три яруса ели: от широкого низа к узкой верхушке.
-    final pine = Paint()..color = const Color(0xFF1E6B4A);
-    final layers = <List<double>>[
-      [12, 3.5, 5.5, 10],
-      [12, 8.5, 7.5, 16],
-      [12, 14, 9.5, 21],
-    ];
-    for (final l in layers) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(l[0], l[1])
-          ..lineTo(l[0] - l[2], l[3])
-          ..lineTo(l[0] + l[2], l[3])
-          ..close(),
-        pine,
-      );
-    }
-    // Звезда.
-    final star = Path();
-    for (var i = 0; i < 10; i++) {
-      final r = i.isEven ? 3.4 : 1.5;
-      final a = -math.pi / 2 + i * math.pi / 5;
-      final x = 12 + r * math.cos(a);
-      final y = 2.6 + r * math.sin(a);
-      if (i == 0) {
-        star.moveTo(x, y);
-      } else {
-        star.lineTo(x, y);
-      }
-    }
-    canvas.drawPath(star..close(), Paint()..color = NewYearPalette.gold);
-    // Гирлянда: три огонька по ярусам.
-    canvas.drawCircle(
-      const Offset(8.2, 12.6),
-      1.1,
-      Paint()..color = NewYearPalette.berry,
-    );
-    canvas.drawCircle(
-      const Offset(15.4, 16.4),
-      1.1,
-      Paint()..color = NewYearPalette.ice,
-    );
-    canvas.drawCircle(
-      const Offset(10.6, 18.6),
-      1.1,
-      Paint()..color = NewYearPalette.gold,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _NewYearGlyphPainter oldDelegate) => false;
-}
-
-class _TileTexturePainter extends CustomPainter {
-  const _TileTexturePainter({required this.texture, required this.accent});
-
-  final _TileTexture texture;
+  final _EmblemKind emblem;
   final Color accent;
+  final Color accentAlt;
+  final bool active;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (texture == _TileTexture.scanlines) {
-      final paint = Paint()..color = accent.withValues(alpha: 0.05);
-      for (double y = 0; y < size.height; y += 6) {
-        canvas.drawRect(Rect.fromLTWH(0, y, size.width, 1), paint);
-      }
-      return;
-    }
-    if (texture == _TileTexture.snow) {
-      // Снежная крошка и лёгкий сугроб у нижней кромки: плитка «дышит»
-      // зимой, но остаётся тёмной, чтобы текст читался.
-      final dot = Paint()..color = accent.withValues(alpha: 0.16);
-      const rows = 7;
-      for (var r = 0; r < rows; r++) {
-        for (var c = 0; c < 6; c++) {
-          final x = (c + (r.isOdd ? 0.5 : 0)) * (size.width / 6);
-          final y = r * (size.height / rows) + 3;
-          canvas.drawCircle(Offset(x, y), 0.9, dot);
-        }
-      }
-      canvas.drawPath(
-        Path()
-          ..moveTo(0, size.height)
-          ..lineTo(0, size.height - 10)
-          ..quadraticBezierTo(
-            size.width * 0.35,
-            size.height - 18,
-            size.width * 0.62,
-            size.height - 8,
-          )
-          ..quadraticBezierTo(
-            size.width * 0.85,
-            size.height - 2,
-            size.width,
-            size.height - 12,
-          )
-          ..lineTo(size.width, size.height)
-          ..close(),
-        Paint()..color = accent.withValues(alpha: 0.10),
-      );
-      return;
-    }
-    if (texture == _TileTexture.grid) {
-      // Перспективная неоновая сетка: редкие вертикали и горизонтали,
-      // гаснущие к верхнему краю, — как пол Найт-Сити.
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
+    final rect = Offset.zero & size;
+    final center = Offset(size.width * 0.5, size.height * 0.47);
+
+    // Цветное пятно за эмблемой: у включённой темы ярче.
+    final halo = Paint()
+      ..shader =
+          RadialGradient(
+            colors: [
+              accent.withValues(alpha: active ? 0.30 : 0.16),
+              accentAlt.withValues(alpha: active ? 0.10 : 0.05),
+              Colors.transparent,
+            ],
+            stops: const [0.0, 0.55, 1.0],
+          ).createShader(
+            Rect.fromCircle(center: center, radius: size.width * 0.62),
+          );
+    canvas.drawRect(rect, halo);
+
+    // Геометрия фона: у IT-шника — пиксельная сетка, у кибер-резидента —
+    // скошенные штрихи неона.
+    if (emblem == _EmblemKind.itshnik) {
+      final grid = Paint()
+        ..color = accent.withValues(alpha: active ? 0.075 : 0.045)
         ..strokeWidth = 0.6;
-      for (double x = 0; x < size.width + 8; x += 12) {
-        paint.color = accent.withValues(alpha: 0.10);
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      for (double x = 8; x < size.width; x += 16) {
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
       }
-      for (double y = 0; y < size.height + 8; y += 12) {
-        paint.color = accent.withValues(
-          alpha: 0.04 + 0.09 * (y / size.height).clamp(0.0, 1.0),
+      for (double y = 8; y < size.height; y += 16) {
+        canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+      }
+    } else {
+      final streak = Paint()
+        ..color = accentAlt.withValues(alpha: active ? 0.09 : 0.05)
+        ..strokeWidth = 1.1;
+      for (double x = -size.height; x < size.width; x += 18) {
+        canvas.drawLine(
+          Offset(x, size.height),
+          Offset(x + size.height * 0.7, 0),
+          streak,
         );
-        canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
-      }
-      return;
-    }
-    const side = 11.0;
-    final w = math.sqrt(3) * side;
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.6
-      ..color = accent.withValues(alpha: 0.09);
-    for (var col = 0; col * w < size.width + w; col++) {
-      for (var row = 0; row * side * 1.5 < size.height + side; row++) {
-        final cx = col * w + (row.isOdd ? w / 2 : 0);
-        final cy = row * side * 1.5;
-        final path = Path();
-        for (var i = 0; i < 6; i++) {
-          final angle = math.pi / 3 * i - math.pi / 6;
-          final x = cx + side * math.cos(angle);
-          final y = cy + side * math.sin(angle);
-          if (i == 0) {
-            path.moveTo(x, y);
-          } else {
-            path.lineTo(x, y);
-          }
-        }
-        canvas.drawPath(path..close(), paint);
       }
     }
+
+    // Глубокие углы, чтобы центр выглядел объёмнее.
+    final vignette = Paint()
+      ..shader = RadialGradient(
+        colors: [
+          Colors.transparent,
+          Colors.black.withValues(alpha: active ? 0.42 : 0.56),
+        ],
+        stops: const [0.45, 1.0],
+      ).createShader(rect.inflate(4));
+    canvas.drawRect(rect, vignette);
   }
 
   @override
-  bool shouldRepaint(covariant _TileTexturePainter oldDelegate) =>
-      oldDelegate.texture != texture || oldDelegate.accent != accent;
+  bool shouldRepaint(covariant _CardBackdropPainter old) =>
+      old.emblem != emblem ||
+      old.accent != accent ||
+      old.accentAlt != accentAlt ||
+      old.active != active;
 }
 
-/// Бегущий блик по верхней кромке включённой плитки.
-class _TileSweep extends CustomPainter {
-  const _TileSweep({required this.progress, required this.color});
+/// Голографический блик, скользящий по диагонали. У включённой темы
+/// прогресс идёт от [AnimationController], у выключенной стоит на месте.
+class _CardSheenPainter extends CustomPainter {
+  _CardSheenPainter({required this.progress, required this.accentAlt});
 
   final double progress;
-  final Color color;
+  final Color accentAlt;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final x = size.width * progress;
+    // Полоса проходит путь от «до левого края» до «за правым краем».
+    final travel = size.width * 1.9;
+    final x = -size.width * 0.45 + travel * (progress % 1.0);
     final bandWidth = size.width * 0.34;
-    final rect = Rect.fromLTWH(x - bandWidth, 0, bandWidth, 2);
-    final shader = LinearGradient(
-      colors: [
-        color.withValues(alpha: 0),
-        color.withValues(alpha: 0.8),
-        color.withValues(alpha: 0),
-      ],
-    ).createShader(rect);
-    canvas.drawRect(
-      Rect.fromLTWH(
-        rect.left.clamp(0, size.width),
-        0,
-        rect.width.clamp(0, size.width),
-        2,
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(rect);
+    final matrix = Matrix4.skewX(-0.42).storage;
+    canvas.transform(matrix);
+    final band = Rect.fromLTWH(x, -size.height, bandWidth, size.height * 3);
+    final paint = Paint()
+      ..shader = LinearGradient(
+        colors: [
+          Colors.white.withValues(alpha: 0.0),
+          Colors.white.withValues(alpha: 0.10),
+          accentAlt.withValues(alpha: 0.16),
+          Colors.white.withValues(alpha: 0.06),
+          Colors.white.withValues(alpha: 0.0),
+        ],
+        stops: const [0.0, 0.30, 0.5, 0.70, 1.0],
+      ).createShader(band);
+    canvas.drawRect(band, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _CardSheenPainter old) =>
+      old.progress != progress || old.accentAlt != accentAlt;
+}
+
+/// Объёмная эмблема в духе NFT-подарка: толстый металлический обод,
+/// внутренняя плита с градиентом, цветной контровой свет и holographic-полосы.
+class _EmblemPainter extends CustomPainter {
+  _EmblemPainter({
+    required this.kind,
+    required this.accent,
+    required this.accentAlt,
+    required this.active,
+  });
+
+  final _EmblemKind kind;
+  final Color accent;
+  final Color accentAlt;
+  final bool active;
+
+  Path _octagon(Offset c, double r, {double rotation = math.pi / 8}) {
+    final path = Path();
+    for (int i = 0; i < 8; i++) {
+      final a = rotation + i * math.pi / 4;
+      final p = Offset(c.dx + r * math.cos(a), c.dy + r * math.sin(a));
+      if (i == 0) {
+        path.moveTo(p.dx, p.dy);
+      } else {
+        path.lineTo(p.dx, p.dy);
+      }
+    }
+    return path..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide * 0.46;
+
+    // Мягкая тень под эмблемой.
+    canvas.drawCircle(
+      Offset(c.dx, c.dy + r * 0.28),
+      r * 0.92,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.55)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
+    );
+
+    final outer = _octagon(c, r);
+    final bevel = _octagon(c, r * 0.82, rotation: math.pi / 8 - 0.08);
+
+    // Металлический обод: свет сверху-слева, тень снизу-справа.
+    canvas.drawPath(
+      outer,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(Colors.white.withValues(alpha: 0.72), accent),
+            accent.withValues(alpha: 0.95),
+            Color.lerp(accent, Colors.black, 0.62)!,
+            Color(0xFF101014),
+          ],
+          stops: const [0.0, 0.32, 0.68, 1.0],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+
+    // Внутренняя плита: тёмный «материал» под эмблемой.
+    canvas.drawPath(
+      bevel,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.25, -0.35),
+          colors: [
+            Color.lerp(accent, Colors.white, active ? 0.28 : 0.16)!,
+            Color.lerp(accent, Colors.black, 0.72)!,
+            const Color(0xFF07070B),
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(Rect.fromCircle(center: c, radius: r * 0.9)),
+    );
+
+    // Внутренняя фаска: тонкая светлая линия сверху-слева и цветная снизу.
+    final innerRim = _octagon(c, r * 0.74, rotation: math.pi / 8 - 0.08);
+    canvas.drawPath(
+      innerRim,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..shader = SweepGradient(
+          startAngle: math.pi * 0.55,
+          endAngle: math.pi * 2.25,
+          colors: [
+            Colors.white.withValues(alpha: 0.42),
+            accentAlt.withValues(alpha: 0.35),
+            Colors.white.withValues(alpha: 0.04),
+            Color.alphaBlend(Colors.white.withValues(alpha: 0.5), accent),
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+
+    // Holographic-полосы поперёк плиты, обрезанные по восьмиугольнику.
+    canvas.save();
+    canvas.clipPath(bevel);
+    final holo = Paint()
+      ..strokeWidth = r * 0.085
+      ..color = accentAlt.withValues(alpha: active ? 0.24 : 0.16);
+    for (double y = -r; y < r; y += r * 0.34) {
+      final start = Offset(c.dx - r * 1.4, c.dy + y + r * 0.35);
+      canvas.drawLine(start, start + Offset(r * 2.8, -r * 0.7), holo);
+    }
+    // Блик-стекло в верхней половине.
+    final gloss = Path()
+      ..moveTo(c.dx - r, c.dy - r * 0.05)
+      ..lineTo(c.dx - r * 0.35, c.dy - r * 0.95)
+      ..lineTo(c.dx + r * 0.25, c.dy - r * 0.95)
+      ..lineTo(c.dx - r * 0.72, c.dy + r * 0.08)
+      ..close();
+    canvas.drawPath(
+      gloss,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.26),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    canvas.restore();
+
+    if (kind == _EmblemKind.itshnik) {
+      _paintItshnikGlyph(canvas, c, r);
+    } else {
+      _paintCyberGlyph(canvas, c, r);
+    }
+  }
+
+  /// Пиксельный терминал `>_` и дорожки платы для «IT-ШНИКА».
+  void _paintItshnikGlyph(Canvas canvas, Offset c, double r) {
+    final unit = r * 0.085;
+    final glow = Paint()
+      ..color = accent.withValues(alpha: active ? 0.8 : 0.45)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+    final body = Paint()..color = Color.lerp(accent, Colors.white, 0.25)!;
+    final dark = Paint()..color = Color.lerp(accent, Colors.black, 0.45)!;
+
+    // Тень под глифом.
+    Rect block(double gx, double gy, double gw, double gh) =>
+        Rect.fromLTWH(c.dx + gx * unit, c.dy + gy * unit, gw * unit, gh * unit);
+    // `>` из ступенчатых блоков.
+    final chevron = <Rect>[
+      block(-3.6, -3.2, 1.1, 1.6),
+      block(-2.5, -1.6, 1.1, 1.6),
+      block(-1.4, 0.0, 1.1, 1.6),
+      block(-2.5, 1.6, 1.1, 1.6),
+      block(-3.6, 3.2, 1.1, 1.6),
+    ];
+    for (final rect in chevron) {
+      canvas.drawRect(rect.shift(const Offset(0.8, 0.8)), dark);
+      canvas.drawRect(rect.shift(const Offset(0, 0.6)), glow);
+      canvas.drawRect(rect, body);
+    }
+    // `_` справа внизу.
+    final cursor = block(0.6, 3.4, 4.2, 1.2);
+    canvas.drawRect(cursor.shift(const Offset(0.8, 0.8)), dark);
+    canvas.drawRect(cursor.shift(const Offset(0, 0.6)), glow);
+    canvas.drawRect(cursor, body);
+
+    // Дорожки платы и контактные площадки по углам.
+    final trace = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = unit * 0.34
+      ..strokeCap = StrokeCap.round
+      ..color = accent.withValues(alpha: 0.55);
+    for (final dir in [-1.0, 1.0]) {
+      final p = Path()
+        ..moveTo(c.dx + dir * r * 0.82, c.dy - r * 0.46)
+        ..lineTo(c.dx + dir * r * 0.64, c.dy - r * 0.46)
+        ..lineTo(c.dx + dir * r * 0.64, c.dy - r * 0.64)
+        ..lineTo(c.dx + dir * r * 0.5, c.dy - r * 0.64);
+      canvas.drawPath(p, trace);
+    }
+    canvas.drawCircle(
+      Offset(c.dx + r * 0.5, c.dy + r * 0.58),
+      unit * 0.8,
+      Paint()..color = accent.withValues(alpha: 0.85),
+    );
+    canvas.drawCircle(
+      Offset(c.dx - r * 0.52, c.dy + r * 0.52),
+      unit * 0.65,
+      Paint()..color = accentAlt.withValues(alpha: 0.9),
+    );
+  }
+
+  /// Кибер-череп с неоновым визором для «Cyberpsycho Resident».
+  void _paintCyberGlyph(Canvas canvas, Offset c, double r) {
+    final w = r * 0.56;
+    final h = r * 0.64;
+
+    // Алая дуга-разрез позади черепа, как росчерк резидента.
+    final slash = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * 0.13
+      ..strokeCap = StrokeCap.round
+      ..color = accent.withValues(alpha: active ? 0.95 : 0.7)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, active ? 4 : 2);
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.66),
+      math.pi * 0.86,
+      math.pi * 0.62,
+      false,
+      slash,
+    );
+
+    // Пластина черепа: скруглённый щиток с металлическим градиентом.
+    final skullRect = RRect.fromRectAndCorners(
+      Rect.fromCenter(
+        center: c.translate(0, -r * 0.05),
+        width: w * 1.5,
+        height: h * 1.5,
       ),
-      Paint()..shader = shader,
+      topLeft: Radius.circular(w * 0.95),
+      topRight: Radius.circular(w * 0.95),
+      bottomLeft: Radius.circular(w * 0.36),
+      bottomRight: Radius.circular(w * 0.36),
+    );
+    canvas.drawRRect(
+      skullRect.shift(Offset(0, r * 0.07)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.5)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    canvas.drawRRect(
+      skullRect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFFE8E9F2),
+            const Color(0xFF9AA0B8),
+            const Color(0xFF4A4E68),
+            const Color(0xFF1B1D2C),
+          ],
+          stops: const [0.0, 0.35, 0.7, 1.0],
+        ).createShader(skullRect.outerRect),
+    );
+    // Тёмная лицевая маска.
+    final mask = RRect.fromRectAndCorners(
+      Rect.fromCenter(
+        center: c.translate(0, r * 0.04),
+        width: w * 1.15,
+        height: h * 1.05,
+      ),
+      topLeft: Radius.circular(w * 0.7),
+      topRight: Radius.circular(w * 0.7),
+      bottomLeft: Radius.circular(w * 0.24),
+      bottomRight: Radius.circular(w * 0.24),
+    );
+    canvas.drawRRect(mask, Paint()..color = const Color(0xFF0B0C14));
+
+    // Неоновый визор: две скошенные прорези-глаза.
+    final eyeGlow = Paint()
+      ..color = accentAlt.withValues(alpha: active ? 0.9 : 0.55)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+    final eye = Paint()..color = Color.lerp(accentAlt, Colors.white, 0.2)!;
+    for (final dir in [-1.0, 1.0]) {
+      final path = Path()
+        ..moveTo(c.dx + dir * w * 0.12, c.dy - r * 0.04)
+        ..lineTo(c.dx + dir * w * 0.72, c.dy - r * 0.16)
+        ..lineTo(c.dx + dir * w * 0.64, c.dy + r * 0.07)
+        ..lineTo(c.dx + dir * w * 0.16, c.dy + r * 0.08)
+        ..close();
+      canvas.drawPath(path, eyeGlow);
+      canvas.drawPath(path, eye);
+    }
+    // Решётка рта.
+    final vent = Paint()
+      ..color = const Color(0xFF6A7088)
+      ..strokeWidth = r * 0.045
+      ..strokeCap = StrokeCap.round;
+    for (int i = -2; i <= 2; i++) {
+      final x = c.dx + i * w * 0.2;
+      canvas.drawLine(
+        Offset(x, c.dy + r * 0.3),
+        Offset(x, c.dy + r * 0.46),
+        vent,
+      );
+    }
+    // Алая трещина-молния по щеке — отголосок «психоза».
+    canvas.drawPath(
+      Path()
+        ..moveTo(c.dx - w * 0.62, c.dy - r * 0.2)
+        ..lineTo(c.dx - w * 0.38, c.dy + r * 0.02)
+        ..lineTo(c.dx - w * 0.5, c.dy + r * 0.1)
+        ..lineTo(c.dx - w * 0.28, c.dy + r * 0.34),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.055
+        ..strokeJoin = StrokeJoin.miter
+        ..color = accent,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _TileSweep oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.color != color;
+  bool shouldRepaint(covariant _EmblemPainter old) =>
+      old.kind != kind ||
+      old.accent != accent ||
+      old.accentAlt != accentAlt ||
+      old.active != active;
+}
+
+/// Металлическая рамка карточки: тонкая внешняя кромка, внутренняя
+/// цветная линия и уголки-кронштейны, как на гранях NFT-карты.
+class _CardFramePainter extends CustomPainter {
+  _CardFramePainter({
+    required this.accent,
+    required this.accentAlt,
+    required this.active,
+  });
+
+  final Color accent;
+  final Color accentAlt;
+  final bool active;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final outer = RRect.fromRectAndRadius(
+      rect.deflate(0.6),
+      const Radius.circular(20),
+    );
+    final inner = RRect.fromRectAndRadius(
+      rect.deflate(3.2),
+      const Radius.circular(17.5),
+    );
+
+    // Внешняя металлическая кромка: белый блик сверху-слева, цвет снизу.
+    canvas.drawRRect(
+      outer,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..shader = SweepGradient(
+          startAngle: math.pi * 0.7,
+          endAngle: math.pi * 2.7,
+          colors: [
+            Colors.white.withValues(alpha: active ? 0.62 : 0.36),
+            accent.withValues(alpha: active ? 0.8 : 0.5),
+            Colors.white.withValues(alpha: 0.06),
+            accentAlt.withValues(alpha: active ? 0.55 : 0.32),
+            Colors.white.withValues(alpha: active ? 0.62 : 0.36),
+          ],
+        ).createShader(rect),
+    );
+
+    // Внутренняя тонкая линия с лёгким свечением у включённой темы.
+    canvas.drawRRect(
+      inner,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = accent.withValues(alpha: active ? 0.42 : 0.18)
+        ..maskFilter = active
+            ? const MaskFilter.blur(BlurStyle.normal, 1.5)
+            : null,
+    );
+
+    // Уголки-кронштейны: короткие линии, идущие от угла по двум сторонам.
+    final corner = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = Color.alphaBlend(
+        accent.withValues(alpha: active ? 0.6 : 0.35),
+        Colors.white,
+      );
+    const inset = 7.0;
+    const len = 13.0;
+    final corners = <(Offset, double, double)>[
+      (Offset(inset, inset), 1, 1),
+      (Offset(size.width - inset, inset), -1, 1),
+      (Offset(inset, size.height - inset), 1, -1),
+      (Offset(size.width - inset, size.height - inset), -1, -1),
+    ];
+    for (final (o, dx, dy) in corners) {
+      final path = Path()
+        ..moveTo(o.dx + dx * len, o.dy)
+        ..lineTo(o.dx, o.dy)
+        ..lineTo(o.dx, o.dy + dy * len);
+      canvas.drawPath(path, corner);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CardFramePainter old) =>
+      old.accent != accent ||
+      old.accentAlt != accentAlt ||
+      old.active != active;
 }

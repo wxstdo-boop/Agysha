@@ -1,0 +1,2 @@
+- ✨ Сетка значков: вернуть растяжение краёв, умерить флик и погасить фон при листании
+- ✨ Checkpoint: before icon grid stretch and fling tuning

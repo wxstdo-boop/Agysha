@@ -246,4 +246,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 32));
   });
+
+  testWidgets('листание списка полностью останавливает декор поверх фона', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const _Pulse());
+    await tester.pump(const Duration(milliseconds: 32));
+    final before = debugThrottledTicks;
+    for (var i = 0; i < 12; i++) {
+      markScrollMotion();
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(
+      debugThrottledTicks,
+      before,
+      reason: 'в кадре прокрутки фон не перерисовывается вовсе',
+    );
+
+    // Отпустили: 90 мс окно истекает, и декор возвращается.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(
+      debugThrottledTicks,
+      greaterThan(before),
+      reason: 'после остановки прокрутки фон снова живёт',
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 32));
+  });
 }

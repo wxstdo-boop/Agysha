@@ -15,12 +15,26 @@ extension _SettingsItshnikButton on _SettingsScreenState {
     BuildContext context,
     AgyshaAppState appState,
   ) {
+    final themeKey = appState.themeKey;
+    final active = SettingsService.exclusiveThemeKeys.contains(themeKey)
+        ? themeKey
+        : null;
+    // «Cyberpsycho Resident» — одна карточка для двух вариантов вида:
+    // подсвечиваем её и для resident, и для cyber, а повторный тап по ней
+    // выключает текущий вариант, возвращая прежнюю тему.
+    final rowActiveKey = active == CyberPalette.key
+        ? ResidentPalette.key
+        : active;
     return ExclusiveThemesRow(
-      showNewYear: appState.newYearThemeAvailable,
-      activeKey: SettingsService.exclusiveThemeKeys.contains(appState.themeKey)
-          ? appState.themeKey
-          : null,
-      onSelect: (key) => _toggleExclusiveTheme(appState, key),
+      activeKey: rowActiveKey,
+      onSelect: (key) {
+        if (key == ResidentPalette.key &&
+            (themeKey == ResidentPalette.key || themeKey == CyberPalette.key)) {
+          _toggleExclusiveTheme(appState, themeKey);
+          return;
+        }
+        _toggleExclusiveTheme(appState, key);
+      },
     );
   }
 
@@ -75,11 +89,7 @@ class _ItshnikCarouselPause extends StatelessWidget {
         : cyber
         ? const Color(0xFF0A0614)
         : const Color(0xFF050D0B);
-    final title = resident
-        ? '«Резидент»'
-        : cyber
-        ? '«Cyber psychos»'
-        : '«IT-шник»';
+    final title = resident || cyber ? '«Cyberpsycho Resident»' : '«IT-шник»';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),

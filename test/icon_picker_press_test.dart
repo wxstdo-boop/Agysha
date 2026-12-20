@@ -235,10 +235,10 @@ void main() {
     final visibleRows = viewport / extent;
     final cachedRows = rows.evaluate().length;
     // The title, grip and padding reduce the effective viewport. Include
-    // retained offscreen rows and bound by the three-row prefetch budget.
+    // retained offscreen rows and bound by the six-row prefetch budget.
     expect(
       cachedRows,
-      inInclusiveRange(visibleRows.floor(), visibleRows.ceil() + 4),
+      inInclusiveRange(visibleRows.floor(), visibleRows.ceil() + 7),
     );
 
     final boundaries = find
@@ -355,7 +355,8 @@ void main() {
           )
           .evaluate()
           .length,
-      lessThanOrEqualTo(16),
+      // Visible rows plus the six-row prefetch on each side, not hundreds.
+      lessThanOrEqualTo(24),
     );
     expect(tester.takeException(), isNull);
   });
@@ -411,8 +412,67 @@ void main() {
     await tester.pumpAndSettle();
     final coast = position.pixels - released;
     expect(coast, greaterThan(500), reason: 'флик проезжает больше экрана');
+    expect(
+      coast,
+      lessThan(1500),
+      reason: 'потолок 2800 px/s не даёт флику пронести всю сетку',
+    );
+    expect(position.pixels, lessThan(position.maxScrollExtent));
     expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
     expect(position.outOfRange, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('у верхнего края сетка натягивается и отпускает обратно', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 400,
+            height: 420,
+            child: IconPickerSheet(selectedCodePoint: 0),
+          ),
+        ),
+      ),
+    );
+    final list = find.byKey(const ValueKey('icon_picker_rows'));
+    expect(
+      find.descendant(
+        of: find.byType(IconPickerSheet),
+        matching: find.byType(StretchingOverscrollIndicator),
+      ),
+      findsOneWidget,
+      reason: 'у сетки снова есть растягивающийся край',
+    );
+    StretchEffect stretchEffect() => tester.widget<StretchEffect>(
+      find.descendant(
+        of: find.byType(IconPickerSheet),
+        matching: find.byType(StretchEffect),
+      ),
+    );
+    expect(stretchEffect().stretchStrength, 0);
+
+    // Тянем вниз на самом верху: список уже в начале, значит это overscroll.
+    final gesture = await tester.startGesture(tester.getCenter(list));
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(
+      stretchEffect().stretchStrength.abs(),
+      greaterThan(0),
+      reason: 'край натягивается под пальцем',
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      stretchEffect().stretchStrength,
+      0,
+      reason: 'после отпускания край возвращается',
+    );
     expect(tester.takeException(), isNull);
   });
 }
