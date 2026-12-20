@@ -247,6 +247,10 @@ void main() {
       final hero = find.byKey(const ValueKey('next_alarm_hero_pill'));
       final label = find.descendant(of: hero, matching: find.byType(Text));
       expect(label, findsOneWidget);
+      expect(
+        find.descendant(of: hero, matching: find.byType(FittedBox)),
+        findsNothing,
+      );
       expect(tester.widget<Text>(label).data, contains('07:05'));
       await checkLabel(tester, label);
       await tester.pumpWidget(const SizedBox.shrink());

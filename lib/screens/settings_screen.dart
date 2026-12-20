@@ -965,7 +965,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               }
                     // Заголовок «Настройки» стоит на месте: только мягко
                     // тает, без сдвига влево/вниз при открытии и закрытии.
-              return FadeTransition(opacity: curved, child: child);
+              return FadeTransition(opacity: animation, child: child);
             },
             layoutBuilder: (current, previous) => Stack(
                     alignment: Alignment.center,
@@ -977,6 +977,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           child: Text(
                     key: const ValueKey('settingsTitle'),
                     Translations.settingsOf(context),
+                    maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                   ),
           ),
