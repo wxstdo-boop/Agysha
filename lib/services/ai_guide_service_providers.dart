@@ -238,7 +238,9 @@ Future<String> _sendPoolside(
     }
   }
   if (isOpenRouter) {
-    unawaited(AiModelCatalog.refreshNow('OpenRouter', AiModelCatalog.openRouter));
+    unawaited(
+      AiModelCatalog.refreshNow('OpenRouter', AiModelCatalog.openRouter),
+    );
   }
   throw Exception('Poolside/OpenRouter: $lastError');
 }
@@ -573,15 +575,6 @@ String flatPollinationsPromptForTest(
   address: AiGuideService._readAddressPreference(),
 );
 
-/// Анонимный уровень Pollinations — обычно одна модель; список всё равно
-/// тянем из каталога: если завтра откроют посильнее, она попадёт в перебор
-/// без правки кода.
-List<String> _pollinationsModels() => AiModelCatalog.load(
-  'Pollinations',
-  fallback: const ['openai', 'openai-fast'],
-  fetch: AiModelCatalog.pollinations,
-);
-
 Future<String> _sendPollinations(
   String userText,
   List<AiMessage> history,
@@ -589,45 +582,34 @@ Future<String> _sendPollinations(
   required bool spokenReply,
   required String? address,
 }) async {
-  // GET-маршрут идёт ПЕРВЫМ: он не требует тела запроса и ключа, отвечает
-  // за 2–3 секунды даже с выдержками веб-поиска (проверено: промпт 1659
-  // символов → 200 за 2.4 с). POST /openai на анонимном IP сразу отдаёт
-  // 402 FREE_LIMIT («1 ответ в 45 секунд»), поэтому он только запасной.
-  // Алиасов несколько: если основной сломан у провайдера (400), пробуем
-  // следующий, а не считаем весь Pollinations недоступным.
-  for (final getModel in AiModelHealth.order(
-    'Pollinations',
-    _pollinationsModels(),
-  ).take(3)) {
-    try {
-      final getResp = await http
-          .get(
-            Uri.parse(
-              '$_pollinationsUrl'
-              '${Uri.encodeComponent(_flatPollinationsPrompt(userText, history, languageCode, spokenReply: spokenReply, address: address))}'
-              '?model=$getModel&referrer=agysha',
-            ),
-            headers: {
-              'User-Agent':
-                  'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36',
-            },
-          )
-          .timeout(const Duration(seconds: 12));
-      if (getResp.statusCode == 200 && getResp.body.trim().isNotEmpty) {
-        final body = getResp.body.trim();
-        if (!body.startsWith('<')) {
-          final cleaned = AiGuideService._cleanText(body);
-          if (cleaned.isNotEmpty && !AiGuideService._isRefusal(cleaned)) {
-            AiGuideService._noteModelWith('Pollinations', getModel);
-            AiModelHealth.noteOk('Pollinations', getModel);
-            return cleaned;
-          }
+  // GET-маршрут идёт ПЕРВЫМ: он не требует тела запроса и ключа. Параметр
+  // `model` больше не передаём: с 20.12.2026 анонимные алиасы вида
+  // `openai-fast` сервер отвергает с 400 «Invalid model or alias», а без
+  // него тот же запрос отвечает 200 за доли секунды. POST — запасной путь.
+  try {
+    final getResp = await http
+        .get(
+          Uri.parse(
+            '$_pollinationsUrl'
+            '${Uri.encodeComponent(_flatPollinationsPrompt(userText, history, languageCode, spokenReply: spokenReply, address: address))}'
+            '?referrer=agysha',
+          ),
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36',
+          },
+        )
+        .timeout(const Duration(seconds: 12));
+    if (getResp.statusCode == 200 && getResp.body.trim().isNotEmpty) {
+      final body = getResp.body.trim();
+      if (!body.startsWith('<')) {
+        final cleaned = AiGuideService._cleanText(body);
+        if (cleaned.isNotEmpty && !AiGuideService._isRefusal(cleaned)) {
+          AiGuideService._noteModelWith('Pollinations', 'auto');
+          return cleaned;
         }
-      } else if (getResp.statusCode == 400 || getResp.statusCode == 404) {
-        AiModelHealth.noteFail('Pollinations', getModel);
       }
-    } catch (_) {}
-  }
+    }
+  } catch (_) {}
 
   final messages = _providerMessages(
     userText,
@@ -638,48 +620,36 @@ Future<String> _sendPollinations(
   );
 
   // POST — запасной маршрут: он держит массив сообщений (полный системный
-  // промпт и историю), но на анонимном IP упирается в 402 FREE_LIMIT.
-  // Поэтому одна модель и короткий таймаут: если лимит есть, ответ
-  // приходит сразу, и нет смысла ждать ещё три раза.
-  for (final model in AiModelHealth.order(
-    'Pollinations',
-    _pollinationsModels(),
-  )) {
-    try {
-      final resp = await http
-          .post(
-            Uri.parse(_pollinationsUrl),
-            headers: {
-              'Content-Type': 'application/json',
-              'User-Agent':
-                  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-            },
-            body: jsonEncode({
-              'messages': messages,
-              'model': model,
-              'seed': DateTime.now().millisecondsSinceEpoch % 10000,
-              'jsonMode': false,
-            }),
-          )
-          .timeout(const Duration(seconds: 8));
+  // промпт и историю). Модель тоже не указываем: с ней сервер отвечает 400,
+  // без неё — обычный ответ или 402 FREE_LIMIT (1 ответ в 45 секунд на IP).
+  try {
+    final resp = await http
+        .post(
+          Uri.parse(_pollinationsUrl),
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent':
+                'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          },
+          body: jsonEncode({
+            'messages': messages,
+            'seed': DateTime.now().millisecondsSinceEpoch % 10000,
+            'jsonMode': false,
+          }),
+        )
+        .timeout(const Duration(seconds: 8));
 
-      if (resp.statusCode == 200 && resp.body.trim().isNotEmpty) {
-        final body = resp.body.trim();
-        if (!body.startsWith('<')) {
-          final cleaned = AiGuideService._cleanText(body);
-          if (cleaned.isNotEmpty && !AiGuideService._isRefusal(cleaned)) {
-            AiGuideService._noteModelWith('Pollinations', model);
-            AiModelHealth.noteOk('Pollinations', model);
-            return cleaned;
-          }
+    if (resp.statusCode == 200 && resp.body.trim().isNotEmpty) {
+      final body = resp.body.trim();
+      if (!body.startsWith('<')) {
+        final cleaned = AiGuideService._cleanText(body);
+        if (cleaned.isNotEmpty && !AiGuideService._isRefusal(cleaned)) {
+          AiGuideService._noteModelWith('Pollinations', 'auto');
+          return cleaned;
         }
-      } else if (resp.statusCode == 400 || resp.statusCode == 404) {
-        // 402/429 — это лимит на IP, модель тут не виновата: в память её
-        // не пишем, иначе живая модель уходит в конец перебора.
-        AiModelHealth.noteFail('Pollinations', model);
       }
-    } catch (_) {}
-  }
+    }
+  } catch (_) {}
 
   throw Exception('Pollinations unavailable');
 }
