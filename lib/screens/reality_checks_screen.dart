@@ -10,7 +10,6 @@ import '../services/habit_service.dart';
 import '../services/task_service.dart';
 import '../l10n/translations.dart';
 import '../widgets/card_title_actions.dart';
-import '../widgets/edge_stretch_scroll.dart';
 import '../widgets/animated_strike_text.dart';
 import '../widgets/strike_style.dart';
 import '../widgets/section_pill.dart';
@@ -323,11 +322,9 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
               child: RefreshIndicator(
                 edgeOffset: kSectionRefreshEdgeOffset,
                 onRefresh: _onRefresh,
-                child: EdgeStretchPullGuard(
-                  child: CustomScrollView(
+                child: CustomScrollView(
                     key: const ValueKey('rc_scroll'),
                     controller: _pillCtrl,
-                    scrollBehavior: const EdgeStretchScrollBehavior(),
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       const SliverToBoxAdapter(
@@ -391,7 +388,6 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                       ),
                     ],
                   ),
-                ),
               ),
             ),
           ),
@@ -1184,7 +1180,7 @@ class _GeneratedTimeStrip extends StatelessWidget {
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
                     color: isPast ? colors.onSurfaceVariant : colors.onPrimary,
-                    fontWeight: isPast ? FontWeight.w500 : FontWeight.w700,
+                    fontWeight: isPast ? FontWeight.w600 : FontWeight.w700,
                   ),
                 ),
               ),

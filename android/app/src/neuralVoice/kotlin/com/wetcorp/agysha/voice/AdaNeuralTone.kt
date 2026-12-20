@@ -13,16 +13,17 @@ import kotlin.math.sqrt
 internal object AdaNeuralTone {
     /**
      * Мягкая тональная правка уже готового PCM: без синтеза шума и без
-     * сдвига высоты. Подъём присутствия и воздуха (2.7 и 6.5 кГц) выпячивал
-     * металлический призвук и хрип модели, поэтому теперь только лёгкий
-     * срез гула в груди и шелеста наверху — ровный тёплый женский тембр.
+     * сдвига высоты. Тёплая грудь (210 Гц), деликатная «сладкая» середина
+     * (2.6 кГц) и чуть воздуха (6.2 кГц) — естественная хрипотца без
+     * металлического призвука и пронзительных сибилянтов.
      */
     fun warmFeminine(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
         if (pcm.isEmpty() || sampleRate !in 8_000..96_000) return
         val filters = arrayOf(
-            Biquad(FilterType.HIGH_PASS, 75.0, 0.707, 0.0, sampleRate),
-            Biquad(FilterType.LOW_SHELF, 220.0, 0.707, -0.8, sampleRate),
-            Biquad(FilterType.HIGH_SHELF, 5200.0, 0.707, -2.0, sampleRate),
+            Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
+            Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 1.2, sampleRate),
+            Biquad(FilterType.PEAKING, 2600.0, 0.9, 1.0, sampleRate),
+            Biquad(FilterType.HIGH_SHELF, 6200.0, 0.707, 0.8, sampleRate),
         )
         for (i in pcm.indices) {
             if (i % 8192 == 0) check(active())

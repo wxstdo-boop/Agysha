@@ -2128,7 +2128,7 @@ class _ModelCaptionState extends State<_ModelCaption>
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 10.5,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w600,
                   letterSpacing: 0.2,
                   color: cs.onSurfaceVariant.withValues(alpha: 0.45),
                 ),

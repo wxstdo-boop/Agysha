@@ -128,10 +128,10 @@ abstract final class Weights {
   Weights._();
 
   /// Подписи, вспомогательный текст.
-  static const FontWeight regular = FontWeight.w400;
+  static const FontWeight regular = FontWeight.w500;
 
   /// Мелкие подписи, где нужен минимальный акцент.
-  static const FontWeight medium = FontWeight.w500;
+  static const FontWeight medium = FontWeight.w600;
 
   /// Полужирный: заголовки строк, кнопки.
   static const FontWeight semibold = FontWeight.w600;

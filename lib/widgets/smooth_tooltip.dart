@@ -10,7 +10,7 @@ import 'press_scale.dart';
 const TextStyle _kTooltipTextStyle = TextStyle(
   fontSize: 12,
   height: 1.2,
-  fontWeight: FontWeight.w500,
+  fontWeight: FontWeight.w600,
 );
 
 const Duration _kEnter = Duration(milliseconds: 340);

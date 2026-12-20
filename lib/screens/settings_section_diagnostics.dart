@@ -96,12 +96,12 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
           children: [
             Row(
               children: [
-                const _ThemedSettingIcon(
+                Icon(
                   Icons.backup_outlined,
-                  dimension: 32,
-                  glyphSize: 18,
+                  size: 20,
+                  color: theme.colorScheme.primary,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Text(
                   Translations.t('data', context),
                   style: theme.textTheme.titleSmall?.copyWith(
@@ -129,11 +129,12 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                   switchOutCurve: Curves.easeInOutCubic,
                   transitionBuilder: (child, animation) =>
                       FadeTransition(opacity: animation, child: child),
-                  child: _ThemedSettingIcon(
+                  child: Icon(
                     _autoExport
                         ? Icons.cloud_done_outlined
                         : Icons.cloud_sync_outlined,
                     key: ValueKey('autoexport_$_autoExport'),
+                    size: 22,
                     color: theme.colorScheme.primary.withValues(
                       alpha: _autoExport ? 1.0 : 0.55,
                     ),
@@ -182,11 +183,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     maxTiltAngle: 0.1,
                     child: FilledButton.tonalIcon(
                       onPressed: _exportData,
-                      icon: const _ThemedSettingIcon(
-                        Icons.upload_outlined,
-                        dimension: 28,
-                        glyphSize: 16,
-                      ),
+                      icon: const Icon(Icons.upload_outlined, size: 18),
                       label: Text(Translations.t('export', context)),
                     ),
                   ),
@@ -198,11 +195,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     maxTiltAngle: 0.1,
                     child: FilledButton.tonalIcon(
                       onPressed: _importData,
-                      icon: const _ThemedSettingIcon(
-                        Icons.download_outlined,
-                        dimension: 28,
-                        glyphSize: 16,
-                      ),
+                      icon: const Icon(Icons.download_outlined, size: 18),
                       label: Text(Translations.t('import', context)),
                     ),
                   ),

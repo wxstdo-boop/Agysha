@@ -1388,10 +1388,9 @@ class MainActivity : AudioServiceActivity() {
         if (tokens.any { it == "male" || it == "man" || it == "child" || it == "kid" }) {
             return false
         }
-        // Google TTS кодирует пол в имени голоса: -ruf (female), -rud (male),
-        // -ruc (child). Такие голоса отсекаем до проверки на женские признаки.
-        if (tokens.any { it == "rud" || it == "ruc" }) return false
         if (tokens.any { it == "female" || it == "woman" }) return true
+        // Google TTS кодирует пол в имени голоса суффиксами -ruf (female) и
+        // -rud (male); RHVoice и другие движки — женскими именами.
         if (voice.name.lowercase(Locale.ROOT).contains("ruf")) return true
         return tokens.any { it in FEMININE_VOICE_NAMES }
     }
@@ -1420,30 +1419,27 @@ class MainActivity : AudioServiceActivity() {
         voices: List<android.speech.tts.Voice>,
     ): android.speech.tts.Voice? {
         if (locale.language != "ru") return null
-        // Key v3: v2 у части пользователей запомнил мужской тембр (до
-        // проверки пола в имени). Теперь запоминаем только женский голос и
-        // перепроверяем его при каждом чтении; при смене движка — заново.
+        // Прежний выбор возвращён: берём лучший установленный голос из
+        // списка (порядок уже поднимает женские тембры наверх) и запоминаем
+        // его для этого движка.
         val prefs = getSharedPreferences("agysha_ada_system_voice", Context.MODE_PRIVATE)
         val key = "default_ru_voice_v3:" + engine.defaultEngine.orEmpty()
         val previousId = prefs.getString(key, null)
         if (previousId != null) {
-            val remembered = voices.firstOrNull {
-                it.name == previousId && isFeminineVoice(it)
-            }
+            val remembered = voices.firstOrNull { it.name == previousId }
             if (remembered != null) return remembered
         }
-        val chosen = voices.firstOrNull { isFeminineVoice(it) } ?: return null
+        val chosen = voices.firstOrNull() ?: return null
         prefs.edit().putString(key, chosen.name).apply()
         return chosen
     }
 
     private fun applyAdaProsody(engine: TextToSpeech, rate: Float, selected: Boolean) {
-        // Natural pitch only: even a small 1.045 lift made some Russian
-        // engines resample with a dry crackle that read as a broken voice.
-        // A calm, slightly slower pace keeps the installed female timbre soft.
-        engine.setPitch(1.0f)
+        // Лёгкий подъём тона (1.02) делает выбранный женский тембр мягче и
+        // женственнее без «сухого» ресемплинга; темп чуть живее прежнего.
+        engine.setPitch(if (selected) 1.02f else 1.0f)
         engine.setSpeechRate(
-            if (selected) (rate * 0.96f).coerceIn(0.88f, 1.02f) else rate,
+            if (selected) (rate * 1.01f).coerceIn(0.92f, 1.06f) else rate,
         )
     }
 
@@ -1471,12 +1467,9 @@ class MainActivity : AudioServiceActivity() {
                         { it.name },
                     ),
                 )
-            // Явно мужской или детский голос не ставим: пусть движок сам
-            // подберёт свой голос для языка. Женский — всегда предпочтителен.
-            val picked = bestLocal?.takeIf { isFeminineVoice(it) }
-            if (picked != null) {
-                if (picked != current &&
-                    engine.setVoice(picked) != TextToSpeech.SUCCESS
+            if (bestLocal != null) {
+                if (bestLocal != current &&
+                    engine.setVoice(bestLocal) != TextToSpeech.SUCCESS
                 ) engine.setLanguage(locale)
             } else {
                 engine.setLanguage(locale)

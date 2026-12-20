@@ -540,9 +540,13 @@ class _ThemedSettingIcon extends StatelessWidget {
     this.color,
     this.dimension = 40,
     this.glyphSize = 22,
+    this.glyph,
   });
 
   final IconData icon;
+
+  /// Содержимое плашки вместо стандартной иконки (например, флаг-эмодзи).
+  final Widget? glyph;
 
   /// Цвет плашки; по умолчанию — акцент текущей темы.
   final Color? color;
@@ -577,10 +581,13 @@ class _ThemedSettingIcon extends StatelessWidget {
           ),
         ],
       ),
-      child: Icon(
-        icon,
-        size: glyphSize,
-        color: Color.lerp(accent, Colors.white, 0.28),
+      child: Center(
+        child: glyph ??
+            Icon(
+              icon,
+              size: glyphSize,
+              color: Color.lerp(accent, Colors.white, 0.28),
+            ),
       ),
     );
   }

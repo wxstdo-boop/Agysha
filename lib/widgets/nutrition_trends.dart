@@ -232,7 +232,7 @@ class _DayLabels extends StatelessWidget {
                                   : cs.onSurfaceVariant.withValues(alpha: 0.65),
                               fontWeight: i == n - 1
                                   ? FontWeight.w700
-                                  : FontWeight.w500,
+                                  : FontWeight.w600,
                             ),
                           )
                         : const SizedBox.shrink(),

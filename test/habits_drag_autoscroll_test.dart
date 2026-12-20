@@ -18,6 +18,12 @@ class _Bouncing extends MaterialScrollBehavior {
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
       const BouncingScrollPhysics();
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }
 
 /// Регресс на «в самом низу дёргает или вовсе стопорится»: автоскролл у
@@ -175,17 +181,15 @@ void main() {
         )
         .position;
     expect(pos.physics, isA<AlwaysScrollableScrollPhysics>());
-    expect(pos.physics.parent, isA<ClampingScrollPhysics>());
+    expect(pos.physics.parent, isA<BouncingScrollPhysics>());
     expect(
       find.descendant(
         of: list,
         matching: find.byWidgetPredicate(
-          (w) =>
-              w is StretchingOverscrollIndicator &&
-              w.axisDirection == AxisDirection.down,
+          (w) => w is StretchingOverscrollIndicator,
         ),
       ),
-      findsOneWidget,
+      findsNothing,
     );
 
     final finger = await tester.startGesture(tester.getCenter(list));
@@ -193,17 +197,11 @@ void main() {
       await finger.moveBy(const Offset(0, 14));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    final effect = tester.widget<StretchEffect>(
-      find.descendant(
-        of: list,
-        matching: find.byWidgetPredicate(
-          (w) => w is StretchEffect && w.axis == Axis.vertical,
-        ),
-      ),
-    );
-    expect(effect.stretchStrength.abs(), greaterThan(0.001));
+    // Штатный Bouncing: край уходит за ноль и сам отпружинивает обратно.
+    expect(pos.pixels, lessThan(0));
     await finger.up();
     await tester.pumpAndSettle();
+    expect(pos.pixels, closeTo(pos.minScrollExtent, .01));
     expect(tester.takeException(), isNull);
   });
 }

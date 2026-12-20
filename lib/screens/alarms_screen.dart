@@ -622,7 +622,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                             softWrap: false,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                               color: hasActive
                                   ? theme.colorScheme.onSurface
                                   : theme.colorScheme.onSurfaceVariant,

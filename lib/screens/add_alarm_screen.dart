@@ -1305,7 +1305,7 @@ class _AlarmDayChip extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: selected
                             ? FontWeight.w700
-                            : FontWeight.w500,
+                            : FontWeight.w600,
                         color: selected ? cs.onPrimary : cs.onSurfaceVariant,
                       ),
                     ),

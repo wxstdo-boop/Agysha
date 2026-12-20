@@ -952,7 +952,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                   SmoothTyping(
                                     controller: _reminderTextCtrl,
                                     style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: FontWeight.w600,
                                     ),
                                     builder: (style) => TextField(
                                       style: style,
@@ -1097,7 +1097,7 @@ class _DayChip extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: selected
                             ? FontWeight.w700
-                            : FontWeight.w500,
+                            : FontWeight.w600,
                         color: selected ? cs.onPrimary : cs.onSurfaceVariant,
                       ),
                     ),
@@ -1181,7 +1181,7 @@ class _TypeCapsule extends StatelessWidget {
               color: selected
                   ? (isDark ? color : onSelectedColor)
                   : cs.onSurfaceVariant,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
             ),
             child: TiltLabel(child: Text(label)),
           ),

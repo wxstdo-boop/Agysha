@@ -243,7 +243,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                               fontSize: 13.5,
                               fontWeight: selected
                                   ? FontWeight.w800
-                                  : FontWeight.w500,
+                                  : FontWeight.w600,
                               color: selected ? cs.onPrimary : cs.onSurface,
                             ),
                           ),

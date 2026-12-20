@@ -32,7 +32,7 @@ class SmoothCharCounter extends StatelessWidget {
     final style = TextStyle(
       fontSize: 12,
       height: 1,
-      fontWeight: nearLimit ? FontWeight.w700 : FontWeight.w500,
+      fontWeight: nearLimit ? FontWeight.w700 : FontWeight.w600,
       color: nearLimit
           ? scheme.primary
           : scheme.onSurfaceVariant.withValues(alpha: 0.75),

@@ -20,6 +20,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// («С 09:00» → «До 21:00» + счётчик) требовала 501 px при 339 доступных и
 /// уезжала за карточку полосатой плашкой переполнения. Теперь остаток ширины
 /// достаётся счётчику через `Expanded`, хвост ужимается многоточием.
+/// Глобальная физика приложения (main.dart) — BouncingScrollPhysics.
+class _Bouncing extends MaterialScrollBehavior {
+  const _Bouncing();
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics();
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+}
+
 void main() {
   late Directory tmpDir;
   late RealityCheckService testService;
@@ -65,7 +79,10 @@ void main() {
     await tester.pumpWidget(
       LocaleProvider(
         locale: locale,
-        child: MaterialApp(home: RealityChecksScreen(service: testService)),
+        child: MaterialApp(
+          scrollBehavior: const _Bouncing(),
+          home: RealityChecksScreen(service: testService),
+        ),
       ),
     );
     await tester.pump();
@@ -386,17 +403,15 @@ void main() {
         )
         .position;
     expect(pos.physics, isA<AlwaysScrollableScrollPhysics>());
-    expect(pos.physics.parent, isA<ClampingScrollPhysics>());
+    expect(pos.physics.parent, isA<BouncingScrollPhysics>());
     expect(
       find.descendant(
         of: list,
         matching: find.byWidgetPredicate(
-          (w) =>
-              w is StretchingOverscrollIndicator &&
-              w.axisDirection == AxisDirection.down,
+          (w) => w is StretchingOverscrollIndicator,
         ),
       ),
-      findsOneWidget,
+      findsNothing,
     );
 
     final finger = await tester.startGesture(tester.getCenter(list));
@@ -404,17 +419,10 @@ void main() {
       await finger.moveBy(const Offset(0, 14));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    final effect = tester.widget<StretchEffect>(
-      find.descendant(
-        of: list,
-        matching: find.byWidgetPredicate(
-          (w) => w is StretchEffect && w.axis == Axis.vertical,
-        ),
-      ),
-    );
-    expect(effect.stretchStrength.abs(), greaterThan(0.001));
+    expect(pos.pixels, lessThan(0));
     await finger.up();
     await tester.pumpAndSettle();
+    expect(pos.pixels, closeTo(pos.minScrollExtent, .01));
     expect(tester.takeException(), isNull);
   });
 }

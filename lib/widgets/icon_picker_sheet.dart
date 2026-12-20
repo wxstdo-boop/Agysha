@@ -11,66 +11,6 @@ import '../utils/design_tokens.dart';
 import '../utils/app_sheet_style.dart';
 import '../utils/ambient_loop.dart' show markScrollMotion;
 
-class _IconGridScrollBehavior extends MaterialScrollBehavior {
-  const _IconGridScrollBehavior();
-
-  @override
-  ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const _IconGridBounce();
-
-  @override
-  Widget buildOverscrollIndicator(
-    BuildContext context,
-    Widget child,
-    ScrollableDetails details,
-  ) => child;
-}
-
-class _IconGridPhysics extends ScrollPhysics {
-  const _IconGridPhysics({super.parent});
-
-  @override
-  double? get dragStartDistanceMotionThreshold => null;
-
-  @override
-  _IconGridPhysics applyTo(ScrollPhysics? ancestor) =>
-      _IconGridPhysics(parent: buildParent(ancestor));
-}
-
-class _IconGridBounce extends BouncingScrollPhysics {
-  const _IconGridBounce({super.parent});
-
-  @override
-  double carriedMomentum(double existingVelocity) => 0;
-
-  @override
-  double get maxFlingVelocity => 2600;
-
-  @override
-  double frictionFactor(double overscrollFraction) {
-    final remaining = (1 - overscrollFraction).clamp(0.0, 1.0);
-    return .36 * remaining * remaining;
-  }
-
-  @override
-  double applyBoundaryConditions(ScrollMetrics position, double value) {
-    final limit = position.viewportDimension * .18;
-    final min = position.minScrollExtent - limit;
-    final max = position.maxScrollExtent + limit;
-    if (value < min && value < position.pixels) {
-      return value - (position.pixels < min ? position.pixels : min);
-    }
-    if (value > max && value > position.pixels) {
-      return value - (position.pixels > max ? position.pixels : max);
-    }
-    return 0;
-  }
-
-  @override
-  _IconGridBounce applyTo(ScrollPhysics? ancestor) =>
-      _IconGridBounce(parent: buildParent(ancestor));
-}
-
 const _columns = 8;
 const _rowsPerBlock = 6;
 const _blockSize = _columns * _rowsPerBlock;
@@ -140,7 +80,6 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   /// не меняется.
   final ValueNotifier<int?> _pressIndex = ValueNotifier<int?>(null);
   final ScrollController _scroll = ScrollController();
-  final ValueNotifier<double> _edgePull = ValueNotifier(0);
   double _gripTravel = 0;
   // The framework image cache shares the decoded atlas between sheets.
   // Never lay out the whole font catalogue during a drag.
@@ -152,7 +91,6 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(_syncEdgePull);
     _stream = _pickerImage.resolve(ImageConfiguration.empty);
     _listener = ImageStreamListener(
       (info, synchronous) {
@@ -176,7 +114,6 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     _stream.removeListener(_listener);
     _atlas?.dispose();
     _scroll.dispose();
-    _edgePull.dispose();
     _pressCtrl.dispose();
     _pressIndex.dispose();
     super.dispose();
@@ -320,39 +257,6 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     );
   }
 
-  void _syncEdgePull() {
-    final position = _scroll.position;
-    if (!position.hasContentDimensions || position.viewportDimension == 0) {
-      _edgePull.value = 0;
-      return;
-    }
-    final pull =
-        position.pixels -
-        position.pixels.clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        );
-    _edgePull.value = (pull / position.viewportDimension).clamp(-.18, .18);
-  }
-
-  Widget _stretchViewport(Widget child) {
-    return ClipRect(
-      child: ValueListenableBuilder<double>(
-        valueListenable: _edgePull,
-        child: child,
-        builder: (context, pull, child) {
-          // Fill the overscroll gap by stretching from the opposite edge.
-          return Transform(
-            key: const ValueKey('icon_picker_edge_stretch'),
-            alignment: pull < 0 ? Alignment.bottomCenter : Alignment.topCenter,
-            transform: Matrix4.diagonal3Values(1, 1 / (1 - pull.abs()), 1),
-            child: child,
-          );
-        },
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -374,11 +278,7 @@ class _IconPickerSheetState extends State<IconPickerSheet>
           ),
           const SizedBox(height: 16),
           Flexible(
-            child: ScrollConfiguration(
-              behavior: const _IconGridScrollBehavior().copyWith(
-                scrollbars: false,
-              ),
-              child: LayoutBuilder(
+            child: LayoutBuilder(
                 builder: (context, constraints) {
                   const columns = _columns;
                   const gap = 6.0;
@@ -387,8 +287,7 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                           .clamp(0.0, double.infinity);
                   final tileHeight = tileWidth / 1.05;
 
-                  return _stretchViewport(
-                    Stack(
+                  return Stack(
                       children: [
                         NotificationListener<ScrollNotification>(
                           // Листание сетки поверх живого фона: декор полностью
@@ -404,9 +303,7 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                             key: const ValueKey('icon_picker_rows'),
                             controller: _scroll,
                             primary: false,
-                            physics: const _IconGridPhysics(
-                              parent: AlwaysScrollableScrollPhysics(),
-                            ),
+                            physics: const AlwaysScrollableScrollPhysics(),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -458,12 +355,10 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                           normalIcon: normalIcon,
                         ),
                       ],
-                    ),
-                  );
+                    );
                 },
               ),
             ),
-          ),
           const SizedBox(height: 16),
         ],
       ),

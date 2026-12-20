@@ -305,24 +305,24 @@ ThemeData applyItshnikTheme(
       bodyLarge: pixel(
         text.bodyLarge,
         size: 17,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
         height: 1.35,
       ),
       bodyMedium: pixel(
         text.bodyMedium,
         size: 15,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
         height: 1.35,
       ),
       bodySmall: pixel(
         text.bodySmall,
         size: 13,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
         height: 1.3,
       ),
       labelLarge: pixel(text.labelLarge, size: 16, spacing: 0.6),
       labelMedium: pixel(text.labelMedium, size: 14, spacing: 0.6),
-      labelSmall: digits(text.labelSmall, size: 13, weight: FontWeight.w500),
+      labelSmall: digits(text.labelSmall, size: 13, weight: FontWeight.w600),
     ),
     cardTheme: CardThemeData(
       elevation: 0,
@@ -370,11 +370,11 @@ ThemeData applyItshnikTheme(
     listTileTheme: base.listTileTheme.copyWith(
       iconColor: scheme.primary,
       textColor: scheme.onSurface,
-      titleTextStyle: pixel(null, size: 17, weight: FontWeight.w500),
+      titleTextStyle: pixel(null, size: 17, weight: FontWeight.w600),
       subtitleTextStyle: pixel(
         null,
         size: 14,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
       ).copyWith(color: scheme.onSurfaceVariant),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
     ),
@@ -393,7 +393,7 @@ ThemeData applyItshnikTheme(
       textStyle: pixel(
         null,
         size: 14,
-        weight: FontWeight.w500,
+        weight: FontWeight.w600,
       ).copyWith(color: scheme.onSurface),
     ),
     scrollbarTheme: base.scrollbarTheme.copyWith(

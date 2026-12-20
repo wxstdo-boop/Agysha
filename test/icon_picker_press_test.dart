@@ -17,6 +17,12 @@ class _BouncingHostBehavior extends MaterialScrollBehavior {
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
       const BouncingScrollPhysics();
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }
 
 const double _gap = 6.0;
@@ -248,10 +254,12 @@ void main() {
     // pauses/moves sideways, then a short update as the user resumes.
     sample(0, 100);
     expect(position.pixels, closeTo(beforePause, .01));
+    // Штатный Bouncing после паузы копит порог 3.5 px и только потом везёт.
     sample(-2, 116);
-    expect(position.pixels, closeTo(beforePause + 2, .01));
+    expect(position.pixels, closeTo(beforePause, .01));
     sample(-2, 132);
-    expect(position.pixels, closeTo(beforePause + 4, .01));
+    expect(position.pixels, greaterThan(beforePause));
+    expect(position.pixels, lessThan(beforePause + 4));
     drag.cancel();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -446,23 +454,19 @@ void main() {
     await tester.pumpAndSettle();
     final coast = position.pixels - released;
     expect(coast, greaterThan(500), reason: 'флик проезжает больше экрана');
-    expect(
-      coast,
-      lessThan(1500),
-      reason: 'потолок 2600 px/s не даёт флику пронести всю сетку',
-    );
-    expect(position.pixels, lessThan(position.maxScrollExtent));
+    expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
     expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
     expect(position.outOfRange, isFalse);
     expect(tester.takeException(), isNull);
   });
 
   for (final leading in [true, false]) {
-    testWidgets('stretch follows the finger and returns at edge $leading', (
+    testWidgets('край штатно оттягивается и отпружинивает $leading', (
       tester,
     ) async {
       await tester.pumpWidget(
         const MaterialApp(
+          scrollBehavior: _BouncingHostBehavior(),
           home: Scaffold(
             body: SizedBox(
               width: 400,
@@ -478,41 +482,39 @@ void main() {
             find.descendant(of: grid, matching: find.byType(Scrollable)),
           )
           .position;
+      expect(
+        find.byKey(const ValueKey('icon_picker_edge_stretch')),
+        findsNothing,
+        reason: 'растяжения значков нет — только штатный Bouncing',
+      );
       final edge = leading
           ? position.minScrollExtent
           : position.maxScrollExtent;
       position.jumpTo(edge);
       await tester.pump();
-      final stretch = find.byKey(const ValueKey('icon_picker_edge_stretch'));
-      double scale() => stretch.evaluate().isEmpty
-          ? 1
-          : tester.widget<Transform>(stretch).transform.entry(1, 1);
-      expect(scale(), 1);
       final gesture = await tester.startGesture(tester.getCenter(grid));
       final sign = leading ? 1.0 : -1.0;
       await gesture.moveBy(Offset(0, sign * 20));
       await tester.pump();
-      var previous = scale();
+      var previous = (position.pixels - edge).abs();
       for (var i = 0; i < 6; i++) {
         await gesture.moveBy(Offset(0, sign * 5));
         await tester.pump(const Duration(milliseconds: 16));
-        final current = scale();
+        final current = (position.pixels - edge).abs();
         expect(current, greaterThan(previous));
-        expect(current - previous, lessThan(.04));
         previous = current;
       }
       expect(
-        tester.widget<Transform>(stretch).alignment,
-        leading ? Alignment.bottomCenter : Alignment.topCenter,
+        position.pixels,
+        leading ? lessThan(edge) : greaterThan(edge),
+        reason: 'край оттягивается за границу списка',
       );
-      await tester.pump(const Duration(milliseconds: 180));
       await gesture.up();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 32));
-      expect(scale(), inExclusiveRange(1, previous));
+      expect((position.pixels - edge).abs(), lessThan(previous));
       await tester.pumpAndSettle();
       expect(position.pixels, closeTo(edge, .01));
-      expect(scale(), 1);
       expect(tester.takeException(), isNull);
     });
   }

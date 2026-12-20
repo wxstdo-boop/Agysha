@@ -50,13 +50,14 @@ void main() {
     expect(activity.contains('default_ru_voice_v2'), isFalse);
     expect(activity.contains('default_ru_voice_v3'), isTrue);
     expect(activity.contains('voices.getOrNull(4)'), isFalse);
-    // Запомненный голос принимается только если он женский.
+    // Прежний выбор: запомненный голос возвращается как есть, а при первом
+    // запуске берётся лучший установленный тембр из отсортированного списка.
     expect(
-      activity.contains('it.name == previousId && isFeminineVoice(it)'),
+      activity.contains('it.name == previousId'),
       isTrue,
     );
-    // Мужские/детские суффиксы Google TTS отсекаются.
-    expect(activity.contains('it == "rud" || it == "ruc"'), isTrue);
+    expect(activity.contains('it == "rud" || it == "ruc"'), isFalse);
+    expect(activity.contains('engine.setPitch(if (selected) 1.02f else 1.0f)'), isTrue);
     // Хриплый нейропакет больше не подменяет системный женский голос.
     expect(
       activity.contains('isRussianTts(language) && adaVoiceA.downloaded'),
@@ -64,6 +65,20 @@ void main() {
     );
     expect(activity.contains('adaVoiceA.prepare()'), isFalse);
     expect(activity.contains('FEMININE_VOICE_NAMES'), isTrue);
+  });
+
+  test('голос Ады: тёплая «сладкая» тональная правка без металла', () {
+    final neural = read(
+      'android/app/src/neuralVoice/kotlin/com/wetcorp/agysha/voice/AdaNeuralTone.kt',
+    );
+    final tone = read(
+      'android/app/src/main/kotlin/com/wetcorp/agysha/AdaVoiceTone.kt',
+    );
+    expect(neural, contains('FilterType.LOW_SHELF, 210.0, 0.707, 1.2'));
+    expect(neural, contains('FilterType.PEAKING, 2600.0, 0.9, 1.0'));
+    expect(neural, contains('FilterType.HIGH_SHELF, 6200.0, 0.707, 0.8'));
+    expect(tone, contains('sample + low[channel] * 0.12'));
+    expect(tone, contains('5600 / rate'));
   });
 
   test(

@@ -500,7 +500,7 @@ extension _ProfileCards on _ProfileScreenState {
                           fontSize: 12,
                           fontWeight: isSelected
                               ? FontWeight.bold
-                              : FontWeight.w500,
+                              : FontWeight.w600,
                           color: isSelected ? Colors.white : cs.glassText,
                         );
                         return ListView.builder(

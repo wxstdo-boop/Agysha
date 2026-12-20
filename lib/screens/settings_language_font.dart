@@ -24,6 +24,30 @@ extension _SettingsLanguageFont on _SettingsScreenState {
     }
   }
 
+  /// Значок языка для мини-карточки: флаг в той же плашке, что и иконки
+  /// шрифтов; для «как в системе» — глобус.
+  Widget _languageIcon(String code) {
+    switch (code) {
+      case 'ru':
+        return const _ThemedSettingIcon(
+          Icons.language,
+          glyph: Text('🇷🇺', style: TextStyle(fontSize: 20)),
+        );
+      case 'en':
+        return const _ThemedSettingIcon(
+          Icons.language,
+          glyph: Text('🇬🇧', style: TextStyle(fontSize: 20)),
+        );
+      case 'fr':
+        return const _ThemedSettingIcon(
+          Icons.language,
+          glyph: Text('🇫🇷', style: TextStyle(fontSize: 20)),
+        );
+      default:
+        return const _ThemedSettingIcon(Icons.language);
+    }
+  }
+
   Future<void> _showLanguageMenu(
     BuildContext context,
     AgyshaAppState appState,
@@ -47,6 +71,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                   _refresh(() {});
                   setLocal(() {});
                 },
+                leading: _languageIcon(code),
                 label: Text(_languageLabel(context, code)),
               ),
           ],
@@ -141,7 +166,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                   curve: Curves.easeInOutSine,
                   style: theme.textTheme.bodyLarge!.copyWith(
                     color: selected ? cs.primary : cs.onSurface,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   ),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,

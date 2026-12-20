@@ -63,8 +63,8 @@ internal object AdaVoiceTone {
         val block = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
         val low = DoubleArray(channels)
         val smooth = DoubleArray(channels)
-        val lowBlend = 1 - exp(-2 * PI * 170 / rate)
-        val smoothBlend = 1 - exp(-2 * PI * 4300 / rate)
+        val lowBlend = 1 - exp(-2 * PI * 160 / rate)
+        val smoothBlend = 1 - exp(-2 * PI * 5600 / rate)
         var offset = 0L
         while (offset < length && !cancelled()) {
             val count = minOf(block.capacity().toLong(), length - offset).toInt()
@@ -72,13 +72,14 @@ internal object AdaVoiceTone {
             for (i in 0 until count step 2) {
                 val channel = (i / 2) % channels
                 val sample = block.getShort(i).toDouble()
-                // Никакого «эксайтера» и подъёма верха: прошлый подъём
-                // раздувал сибилянты и хрип движка. Только чуть убираем
-                // низ в груди и деликатно сглаживаем самый верх.
+                // Деликатная «сладкая» хрипотца: добавляем чуть тёплого низа
+                // и совсем немного мягкого присутствия, не раздувая верх и
+                // не внося металлического эксайтера.
                 low[channel] += lowBlend * (sample - low[channel])
                 smooth[channel] += smoothBlend * (sample - smooth[channel])
-                val warm = sample - low[channel] * 0.10
-                val mixed = warm * 0.86 + smooth[channel] * 0.14
+                val warm = sample + low[channel] * 0.12
+                val presence = warm + (warm - smooth[channel]) * 0.06
+                val mixed = presence * 0.94 + smooth[channel] * 0.06
                 block.putShort(i, mixed.roundToInt().coerceIn(-32768, 32767).toShort())
             }
             var written = 0

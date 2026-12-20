@@ -179,7 +179,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
     TextStyle? from, {
     required double size,
     double spacing = 1.2,
-    FontWeight weight = FontWeight.w400,
+    FontWeight weight = FontWeight.w500,
     double? height,
   }) {
     return (from ?? const TextStyle()).copyWith(
@@ -194,7 +194,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
   TextStyle body(
     TextStyle? from, {
     required double size,
-    FontWeight weight = FontWeight.w400,
+    FontWeight weight = FontWeight.w500,
     double spacing = 0.2,
     double? height,
   }) {
@@ -245,7 +245,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
           labelSmall: body(
             text.labelSmall,
             size: 12,
-            weight: FontWeight.w500,
+            weight: FontWeight.w600,
             spacing: 1.2,
           ),
         ),
@@ -457,7 +457,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
     listTileTheme: base.listTileTheme.copyWith(
       iconColor: accent,
       textColor: scheme.onSurface,
-      titleTextStyle: body(null, size: 16, weight: FontWeight.w500),
+      titleTextStyle: body(null, size: 16, weight: FontWeight.w600),
       subtitleTextStyle: body(
         null,
         size: 13,

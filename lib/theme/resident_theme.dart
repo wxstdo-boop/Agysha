@@ -175,7 +175,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
   TextStyle sans(
     TextStyle? from, {
     required double size,
-    FontWeight weight = FontWeight.w400,
+    FontWeight weight = FontWeight.w500,
     double spacing = 0.4,
     double? height,
     Color? color,
@@ -251,19 +251,19 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
       bodyLarge: sans(
         text.bodyLarge,
         size: 16.5,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
         height: 1.42,
       ),
       bodyMedium: sans(
         text.bodyMedium,
         size: 15,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
         height: 1.4,
       ),
       bodySmall: sans(
         text.bodySmall,
         size: 13,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
         height: 1.35,
       ),
       labelLarge: sans(
@@ -326,7 +326,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
       contentTextStyle: sans(
         null,
         size: 15,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
         height: 1.4,
       ).copyWith(color: scheme.onSurface),
     ),
@@ -408,7 +408,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
       contentTextStyle: sans(
         null,
         size: 14,
-        weight: FontWeight.w500,
+        weight: FontWeight.w600,
         spacing: 0.5,
       ).copyWith(color: scheme.onSurface),
       shape: RoundedRectangleBorder(
@@ -425,11 +425,11 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
     listTileTheme: base.listTileTheme.copyWith(
       iconColor: scheme.primary,
       textColor: scheme.onSurface,
-      titleTextStyle: sans(null, size: 16.5, weight: FontWeight.w500),
+      titleTextStyle: sans(null, size: 16.5, weight: FontWeight.w600),
       subtitleTextStyle: sans(
         null,
         size: 13.5,
-        weight: FontWeight.w400,
+        weight: FontWeight.w500,
         spacing: 0.3,
       ).copyWith(color: scheme.onSurfaceVariant),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -449,7 +449,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
       textStyle: sans(
         null,
         size: 13,
-        weight: FontWeight.w500,
+        weight: FontWeight.w600,
         spacing: 0.5,
       ).copyWith(color: scheme.onSurface),
     ),

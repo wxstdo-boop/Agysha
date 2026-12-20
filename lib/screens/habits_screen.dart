@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../widgets/card_title_actions.dart';
-import '../widgets/edge_stretch_scroll.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 
 import '../models/habit.dart';
@@ -729,7 +728,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                         ?.copyWith(
                                           height: 1.6,
                                           color: theme.colorScheme.glassText,
-                                          fontWeight: FontWeight.w500,
+                                          fontWeight: FontWeight.w600,
                                         ),
                                   ),
                                 ],
@@ -939,11 +938,9 @@ class _HabitsScreenState extends State<HabitsScreen>
       SliverToBoxAdapter(child: SizedBox(height: sectionBottomInset(context))),
     ];
 
-    final scroll = EdgeStretchPullGuard(
-      child: CustomScrollView(
+    final scroll = CustomScrollView(
         key: const ValueKey('list'),
         controller: _pillCtrl,
-        scrollBehavior: const EdgeStretchScrollBehavior(),
         // AlwaysScrollable: потягивание для RefreshIndicator работает даже
         // при коротком списке — иначе жест «хватается» только у самого
         // края и при отпускании список дёргается.
@@ -958,7 +955,6 @@ class _HabitsScreenState extends State<HabitsScreen>
             sliver: SliverMainAxisGroup(slivers: slivers),
           ),
         ],
-      ),
     );
 
     // Прокрутка самого списка (depth 0) — сигнал для декора: пока листают,
@@ -1760,7 +1756,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                 fontSize: 9.5,
                 height: 1,
                 letterSpacing: 0,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                 color: active
                     ? cs.primary
                     : cs.onSurfaceVariant.withValues(alpha: 0.42),

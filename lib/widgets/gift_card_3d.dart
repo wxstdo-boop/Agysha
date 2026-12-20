@@ -1444,7 +1444,7 @@ class _GiftDetailsSheetState extends State<_GiftDetailsSheet> {
     String text,
     double width, {
     required double fontSize,
-    FontWeight weight = FontWeight.w400,
+    FontWeight weight = FontWeight.w500,
     double? lineHeight,
     int? maxLines,
   }) {

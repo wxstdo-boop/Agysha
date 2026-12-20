@@ -15,6 +15,20 @@ import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/animated_strike_text.dart';
 import 'package:agysha/widgets/press_scale.dart';
 
+/// Глобальная физика приложения (main.dart) — BouncingScrollPhysics.
+class _Bouncing extends MaterialScrollBehavior {
+  const _Bouncing();
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics();
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+}
+
 /// Активные задачи идут одним списком БЕЗ заголовка. Как только появляется
 /// хотя бы одна выполненная, внизу вырастает архивная полка с заголовком
 /// «Архивные» (как Полезные/Вредные в привычках). Галка СНИМАЕТСЯ: повторный
@@ -104,7 +118,11 @@ void main() {
     await tester.pumpWidget(
       LocaleProvider(
         locale: const Locale('ru'),
-        child: MaterialApp(theme: theme, home: const TasksScreen()),
+        child: MaterialApp(
+          theme: theme,
+          scrollBehavior: const _Bouncing(),
+          home: const TasksScreen(),
+        ),
       ),
     );
     await tester.pump();
@@ -792,21 +810,19 @@ void main() {
         .state<ScrollableState>(scrollable.first)
         .position;
 
-    // AlwaysScrollable поверх Clamping: Pull-to-refresh работает даже на
-    // коротком списке, а растяжение края рисует StretchingOverscrollIndicator
-    // (с Bouncing-физикой его не бывает — край просто отпрыгивал).
+    // AlwaysScrollable поверх Bouncing (как в будильниках): Pull-to-refresh
+    // работает даже на коротком списке, а край штатно оттягивается и
+    // отпружинивает обратно, без отдельного StretchingOverscrollIndicator.
     expect(position.physics, isA<AlwaysScrollableScrollPhysics>());
-    expect(position.physics.parent, isA<ClampingScrollPhysics>());
+    expect(position.physics.parent, isA<BouncingScrollPhysics>());
     expect(
       find.descendant(
         of: list,
         matching: find.byWidgetPredicate(
-          (w) =>
-              w is StretchingOverscrollIndicator &&
-              w.axisDirection == AxisDirection.down,
+          (w) => w is StretchingOverscrollIndicator,
         ),
       ),
-      findsOneWidget,
+      findsNothing,
     );
 
     final finger = await tester.startGesture(tester.getCenter(list));
@@ -814,24 +830,10 @@ void main() {
       await finger.moveBy(const Offset(0, 14));
       await tester.pump(const Duration(milliseconds: 16));
     }
-    // Clamping-физика не уводит позицию за край: натяжение живёт в
-    // StretchingOverscrollIndicator и видно по stretchStrength.
-    expect(position.pixels, 0.0);
-    final effect = tester.widget<StretchEffect>(
-      find.descendant(
-        of: list,
-        matching: find.byWidgetPredicate(
-          (w) => w is StretchEffect && w.axis == Axis.vertical,
-        ),
-      ),
-    );
-    expect(
-      effect.stretchStrength.abs(),
-      greaterThan(0.001),
-      reason: 'край должен натянуться',
-    );
+    expect(position.pixels, lessThan(0));
     await finger.up();
     await tester.pumpAndSettle();
+    expect(position.pixels, closeTo(position.minScrollExtent, .01));
     expect(tester.takeException(), isNull);
   });
 

@@ -58,7 +58,7 @@ class NewYearPalette {
     fontSize: size,
     height: 1.18,
     letterSpacing: size * 0.02,
-    fontWeight: FontWeight.w400,
+    fontWeight: FontWeight.w500,
     color: color ?? snow,
   );
 }
@@ -72,7 +72,7 @@ class NewYearPalette {
 ThemeData applyNewYearTheme(ThemeData base) {
   final scheme = base.colorScheme;
   final radius = BorderRadius.circular(16);
-  TextStyle display(double size, {FontWeight weight = FontWeight.w400}) =>
+  TextStyle display(double size, {FontWeight weight = FontWeight.w500}) =>
       TextStyle(
         fontFamily: NewYearPalette.displayFamily,
         fontSize: size,
@@ -81,7 +81,7 @@ ThemeData applyNewYearTheme(ThemeData base) {
         fontWeight: weight,
         color: scheme.onSurface,
       );
-  TextStyle body(double size, {FontWeight weight = FontWeight.w400}) =>
+  TextStyle body(double size, {FontWeight weight = FontWeight.w500}) =>
       TextStyle(
         fontFamily: NewYearPalette.bodyFamily,
         fontSize: size,
@@ -167,7 +167,7 @@ ThemeData applyNewYearTheme(ThemeData base) {
     inputDecorationTheme: base.inputDecorationTheme.copyWith(
       filled: true,
       fillColor: NewYearPalette.nightTop.withValues(alpha: 0.7),
-      hintStyle: body(14, weight: FontWeight.w400).copyWith(
+      hintStyle: body(14, weight: FontWeight.w500).copyWith(
         color: scheme.onSurfaceVariant.withValues(alpha: 0.7),
       ),
       border: OutlineInputBorder(

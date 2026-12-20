@@ -24,7 +24,6 @@ import '../l10n/locale_provider.dart';
 import '../utils/context_menu.dart';
 import '../utils/markdown_text.dart' show sanitizeTextForWrap;
 import '../widgets/card_title_actions.dart';
-import '../widgets/edge_stretch_scroll.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../utils/page_transitions.dart';
 import '../utils/snackbar.dart';
@@ -155,7 +154,14 @@ class _TasksScreenState extends State<TasksScreen>
   /// пропустить пересборку карточки, и драг не дёргается от лишней работы.
   /// Подпись включает всё, что карточка читает при сборке: при любом
   /// изменении задачи, темы, языка или фильтра виджет строится заново.
-  final Map<String, (Object, Widget)> _taskItemCache = {};
+  final Map<String, (ThemeData, Object, Widget)> _taskItemCache = {};
+
+  /// Собранный drag-прокси для последнего перетаскивания. SDK заново
+  /// вызывает proxyDecorator на каждом сдвиге пальца; та же ссылка на
+  /// виджет не даёт дереву прокси (и Theme с глубоким сравнением ThemeData)
+  /// пересобираться в каждом кадре драга.
+  Widget? _taskDragProxyChild;
+  Widget? _taskDragProxyWidget;
   GlobalKey _cardGeoKey(String shelf, String id) => _cardGeoKeys.putIfAbsent(
     '$shelf:$id',
     () => GlobalKey(debugLabel: 'task_${shelf}_$id'),
@@ -868,11 +874,9 @@ class _TasksScreenState extends State<TasksScreen>
       ],
     );
 
-    return EdgeStretchPullGuard(
-      child: CustomScrollView(
+    return CustomScrollView(
       key: const ValueKey('list'),
       controller: _pillCtrl,
-      scrollBehavior: const EdgeStretchScrollBehavior(),
       // AlwaysScrollable: иначе на пустом списке не работает pull-to-refresh.
       physics: _TaskListScrollPhysics(() => _skipNativeTaskEdgeScroll),
       scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
@@ -901,7 +905,6 @@ class _TasksScreenState extends State<TasksScreen>
           child: SizedBox(height: sectionBottomInset(context)),
         ),
       ],
-    ),
     );
   }
 
@@ -930,11 +933,17 @@ class _TasksScreenState extends State<TasksScreen>
           dragViewport = viewport is RenderBox ? viewport : null;
           return null;
         },
-        proxyDecorator: (child, index, animation) => _TaskDragViewport(
-          key: const ValueKey('task_drag_proxy'),
-          viewport: dragViewport,
-          child: RepaintBoundary(child: _taskDragFace(theme, child, animation)),
-        ),
+        proxyDecorator: (child, index, animation) {
+          if (identical(child, _taskDragProxyChild)) return _taskDragProxyWidget!;
+          _taskDragProxyChild = child;
+          return _taskDragProxyWidget = _TaskDragViewport(
+            key: const ValueKey('task_drag_proxy'),
+            viewport: dragViewport,
+            child: RepaintBoundary(
+              child: _taskDragFace(theme, child, animation),
+            ),
+          );
+        },
         onReorderItem: (oldLocal, newLocal) {
           // Пока карточка уезжает, её место в полке занято анимацией —
           // перетаскивание в этот момент сдвигало бы индексы не туда.
@@ -1080,7 +1089,6 @@ class _TasksScreenState extends State<TasksScreen>
           }
           final cacheKey = '$shelf:${task.id}';
           final signature = (
-            theme,
             LocaleProvider.of(context),
             _filter,
             i,
@@ -1102,7 +1110,11 @@ class _TasksScreenState extends State<TasksScreen>
             _returningId,
           );
           final cached = _taskItemCache[cacheKey];
-          if (cached != null && cached.$1 == signature) return cached.$2;
+          if (cached != null &&
+              identical(cached.$1, theme) &&
+              cached.$2 == signature) {
+            return cached.$3;
+          }
           Widget card = Builder(
             builder: (rowContext) => _TaskDragHandle(
               index: i,
@@ -1134,7 +1146,7 @@ class _TasksScreenState extends State<TasksScreen>
             key: ValueKey('item_task_${task.id}'),
             child: KeyedSubtree(key: _cardGeoKey(shelf, task.id), child: card),
           );
-          _taskItemCache[cacheKey] = (signature, item);
+          _taskItemCache[cacheKey] = (theme, signature, item);
           return item;
         },
       ),
