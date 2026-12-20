@@ -36,7 +36,23 @@ void main() {
     return values.reduce((a, b) => a < b ? a : b);
   }
 
-  testWidgets('кнопка «Отключить» окна пробуждения отдаёт вдавливанием', (
+  /// Максимальная непрозрачность заливки среди слоёв PressScale: подложка
+  /// отдачи набегает под пальцем, пока текст и иконка остаются на месте.
+  double tintAlphaOf(WidgetTester tester, Finder pressScale) {
+    var max = 0.0;
+    for (final element in find
+        .descendant(of: pressScale, matching: find.byType(DecoratedBox))
+        .evaluate()) {
+      final decoration = (element.widget as DecoratedBox).decoration;
+      if (decoration is BoxDecoration && decoration.color != null) {
+        final alpha = decoration.color!.a;
+        if (alpha > max) max = alpha;
+      }
+    }
+    return max;
+  }
+
+  testWidgets('кнопка «Отключить» окна пробуждения подсвечивается без сжатия', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -59,14 +75,20 @@ void main() {
     );
 
     expect(scaleOf(tester, pressScale), closeTo(1.0, 0.001));
+    final restTint = tintAlphaOf(tester, pressScale);
 
     final gesture = await tester.startGesture(tester.getCenter(pressScale));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 400));
     expect(
       scaleOf(tester, pressScale),
-      lessThan(0.999),
-      reason: 'под пальцем кнопка должна уменьшаться',
+      closeTo(1.0, 0.001),
+      reason: 'текст кнопки не сжимается под пальцем',
+    );
+    expect(
+      tintAlphaOf(tester, pressScale),
+      greaterThan(restTint + 0.02),
+      reason: 'под пальцем набегает подложка отдачи',
     );
 
     await gesture.up();

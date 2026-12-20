@@ -82,8 +82,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 240));
     final pressed = tester.renderObject(action).getTransformTo(null);
-    expect(pressed.entry(0, 0), lessThan(.97));
-    expect(pressed.entry(0, 2).abs(), greaterThan(.02));
+    expect(pressed.entry(0, 0), closeTo(1, .0001));
+    expect(pressed.entry(0, 2).abs(), lessThan(.0001));
     await hold.cancel();
     await tester.pumpAndSettle();
     final released = tester.renderObject(action).getTransformTo(null);

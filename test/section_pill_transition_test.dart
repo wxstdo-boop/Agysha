@@ -383,8 +383,10 @@ void main() {
         .getTransformTo(null)
         .entry(0, 0);
     final icon = 'section_icon_${sectionRailPage.value.round()}';
+    // Подсветка выбранного раздела по-прежнему отзывается сжатием, а
+    // подпись и значки таблетки остаются неподвижными.
     expect(scale('section_selection'), lessThan(.96));
-    expect(scale(icon), lessThan(.96));
+    expect(scale(icon), 1);
     expect(scale('section_icon_0'), 1);
 
     // Отпускаем: пружина доводит раздел до ближайшего.

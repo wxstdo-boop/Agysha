@@ -109,28 +109,21 @@ void main() {
       return matrix;
     }
 
-    testWidgets('у рисунка мягкая перспектива, у текста ровный масштаб', (
+    testWidgets('у рисунка мягкая перспектива, текст при нажатии не сжимается', (
       tester,
     ) async {
       const size = Size(300, 200);
       final artwork = await matrixWhilePressed(tester, size, artwork: true);
       expect(artwork.entry(3, 2), inExclusiveRange(0, 0.004));
 
+      // Текст не наклоняется и не уменьшается: отклик даёт обводка PressScale.
       final label = await matrixWhilePressed(tester, size, artwork: false);
-      expect(
-        [label.entry(3, 0), label.entry(3, 1), label.entry(3, 2)],
-        [0, 0, 0],
-      );
-      // Tilt and press are both present, not disabled to fix the text.
-      expect([
-        label.entry(1, 2).abs(),
-        label.entry(0, 2).abs(),
-      ], anyElement(greaterThan(0.03)));
-      expect(label.entry(0, 0), lessThan(0.99));
-      expect([
-        label.entry(0, 1).abs(),
-        label.entry(1, 0).abs(),
-      ], anyElement(greaterThan(0.003)));
+      expect(label.entry(0, 0), closeTo(1, .0001));
+      expect(label.entry(3, 2), closeTo(0, .0001));
+      expect(label.entry(0, 2).abs(), lessThan(.0001));
+      expect(label.entry(1, 2).abs(), lessThan(.0001));
+      expect(label.entry(0, 1).abs(), lessThan(.0001));
+      expect(label.entry(1, 0).abs(), lessThan(.0001));
     });
   });
 

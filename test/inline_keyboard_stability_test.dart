@@ -1,4 +1,5 @@
 import 'package:agysha/widgets/inline_keyboard.dart';
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -129,7 +130,18 @@ void main() {
     final pressed = tester.getRect(key);
     expect(
       tester.renderObject(key).getTransformTo(null).entry(0, 2).abs(),
-      greaterThan(0.005),
+      lessThan(0.0001),
+      reason: 'буква не наклоняется — двигается декоративное стекло клавиши',
+    );
+    final glass = find.descendant(
+      of: find.ancestor(of: key, matching: find.byType(PressScale)).first,
+      matching: find.byKey(const ValueKey('key_glass')),
+    );
+    expect(glass, findsOneWidget);
+    expect(
+      tester.widget<Transform>(glass).transform.entry(0, 0),
+      greaterThan(1.001),
+      reason: 'стекло клавиши растягивается в сторону пальца',
     );
     await gesture.up();
     await tester.pumpAndSettle();

@@ -50,11 +50,14 @@ void main() {
       reason: 'наклон не должен зависеть от режима оптимизации',
     );
     expect(
-      press.contains(
-        'if (!widget.enableTilt || MotionPrefs.shouldReduceMotion)',
-      ),
+      press.contains('!widget.enableTilt ||'),
       isTrue,
       reason: 'выключает наклон только системное «уменьшение движения»',
+    );
+    expect(
+      press.contains('MotionPrefs.shouldReduceMotion'),
+      isTrue,
+      reason: 'системное «уменьшение движения» обязано выключать наклон',
     );
   });
 
