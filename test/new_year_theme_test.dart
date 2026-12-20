@@ -8,6 +8,7 @@ import 'package:agysha/theme/cyber_theme.dart';
 import 'package:agysha/theme/new_year_keys.dart';
 import 'package:agysha/theme/resident_theme.dart';
 import 'package:agysha/widgets/exclusive_theme_tiles.dart';
+import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/widgets/new_year_overlay.dart';
 
 /// Четвёртая эксклюзивная тема «Новый год»: срок до 31.01.2027 включительно,
@@ -86,7 +87,7 @@ void main() {
       expect(find.textContaining('Новый год'), findsNothing);
     });
 
-    testWidgets('объединённая карточка называется Cyberpsycho Resident', (
+    testWidgets('объединённая карточка называется RECYBERPSYCHOS', (
       tester,
     ) async {
       String? picked;
@@ -101,7 +102,22 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('CYBERPSYCHO RESIDENT'), findsOneWidget);
+      expect(find.text('RECYBERPSYCHOS'), findsOneWidget);
+      // Карточки наклоняются по-настоящему объёмно, как артефакты в профиле.
+      final cardScales = tester.widgetList<PressScale>(
+        find.descendant(
+          of: find.byType(ExclusiveThemesRow),
+          matching: find.byType(PressScale),
+        ),
+      );
+      expect(cardScales, isNotEmpty);
+      for (final scale in cardScales) {
+        expect(scale.artworkPerspective, isTrue);
+        expect(scale.maxTiltAngle, greaterThanOrEqualTo(0.28));
+      }
+      // Название темы полупрозрачное, сквозь него виден фон карточки.
+      final title = tester.widget<Text>(find.text('RECYBERPSYCHOS'));
+      expect(title.style!.color!.a, lessThan(0.9));
       await tester.tap(find.byKey(const ValueKey('exclusive_tile_resident')));
       expect(picked, ResidentPalette.key);
     });

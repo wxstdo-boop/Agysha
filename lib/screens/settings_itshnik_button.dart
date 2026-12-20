@@ -19,7 +19,7 @@ extension _SettingsItshnikButton on _SettingsScreenState {
     final active = SettingsService.exclusiveThemeKeys.contains(themeKey)
         ? themeKey
         : null;
-    // «Cyberpsycho Resident» — одна карточка для двух вариантов вида:
+    // «RECYBERPSYCHOS» — одна карточка для двух вариантов вида:
     // подсвечиваем её и для resident, и для cyber, а повторный тап по ней
     // выключает текущий вариант, возвращая прежнюю тему.
     final rowActiveKey = active == CyberPalette.key
@@ -89,7 +89,7 @@ class _ItshnikCarouselPause extends StatelessWidget {
         : cyber
         ? const Color(0xFF0A0614)
         : const Color(0xFF050D0B);
-    final title = resident || cyber ? '«Cyberpsycho Resident»' : '«IT-шник»';
+    final title = resident || cyber ? '«RECYBERPSYCHOS»' : '«IT-шник»';
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),

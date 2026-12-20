@@ -14,6 +14,10 @@ import 'package:agysha/widgets/credits_footer.dart';
 /// Подпись тестеров живёт в самом низу настроек: полупрозрачный текст на
 /// красноватой полосе, ниже всех карточек.
 void main() {
+  test('подпись тестеров — LARA POND • Kokos • Lemon Code', () {
+    expect(CreditsFooter.names, 'LARA POND • Kokos • Lemon Code');
+  });
+
   late Directory tmpDir;
 
   setUp(() async {

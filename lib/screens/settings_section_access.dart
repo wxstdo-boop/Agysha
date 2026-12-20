@@ -349,7 +349,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: const Icon(Icons.battery_saver, color: Colors.green),
+                leading: const _ThemedSettingIcon(Icons.battery_saver_rounded),
                 title: Text(Translations.batteryOptDescOf(context)),
                 trailing: const Icon(Icons.open_in_new, size: 20),
                 onTap: () async {
@@ -379,10 +379,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: const Icon(
-                  Icons.power_settings_new,
-                  color: Colors.orange,
-                ),
+                leading: const _ThemedSettingIcon(Icons.restart_alt_rounded),
                 title: Text(Translations.t('autostart', context)),
                 subtitle: Text(
                   Translations.t('autostartDesc', context),
@@ -414,10 +411,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                leading: const Icon(
-                  Icons.notifications_active,
-                  color: Colors.red,
-                ),
+                leading: const _ThemedSettingIcon(Icons.notifications_active_rounded),
                 title: Text(Translations.t('fullScreenNotifTitle', context)),
                 subtitle: Text(
                   Translations.t('fullScreenNotifBody', context),
@@ -482,4 +476,47 @@ extension _SettingsSectionAccess on _SettingsScreenState {
     ),
       ),
   ];
+}
+
+
+/// Иконка-плашка строки настроек: форма и свечение в цвет текущей темы,
+/// чтобы системные пункты не пестрели зелёным, оранжевым и красным.
+class _ThemedSettingIcon extends StatelessWidget {
+  const _ThemedSettingIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final accent = cs.primary;
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(13),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: 0.30),
+            accent.withValues(alpha: 0.08),
+          ],
+        ),
+        border: Border.all(color: accent.withValues(alpha: 0.55)),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withValues(alpha: 0.22),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Icon(
+        icon,
+        size: 22,
+        color: Color.lerp(accent, Colors.white, 0.28),
+      ),
+    );
+  }
 }

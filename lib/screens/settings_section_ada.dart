@@ -92,8 +92,6 @@ extension _SettingsSectionAda on _SettingsScreenState {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const AdaVoicePackTile(),
-                          const Divider(height: 1),
                           const SizedBox(height: 10),
                           Text(
                             Translations.t(

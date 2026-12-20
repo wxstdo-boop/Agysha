@@ -160,6 +160,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
         'cyber',
         'cyberpsycho',
         'cyberpsycho resident',
+        'recyberpsychos',
         'theme',
         'appearance',
         'palette',
@@ -196,7 +197,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
                 const SizedBox(height: 14),
                 _buildItshnikStylePanel(context, appState),
               ],
-              // «Cyberpsycho Resident» — свои варианты вида и обои, включая
+              // «RECYBERPSYCHOS» — свои варианты вида и обои, включая
               // неоновый Night City, отдельно для каждого стиля.
               if (appState.themeKey == ResidentPalette.key ||
                   appState.themeKey == CyberPalette.key) ...[

@@ -18,7 +18,6 @@ import 'package:flutter/rendering.dart'
 import 'package:material_ui/material_ui.dart';
 
 import '../services/prefs.dart';
-import '../utils/ambient_loop.dart' show decorFrozenChanges;
 import '../utils/motion_prefs.dart';
 import '../utils/perf_prefs.dart';
 
@@ -217,7 +216,6 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
     _syncDepthOrder();
     _orbit.addListener(_syncDepthOrder);
     watchMotion();
-    decorFrozenChanges.addListener(onMotionChanged);
   }
 
   double _restore() {
@@ -320,9 +318,10 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
     _rearMask.value = mask;
   }
 
+  // Finite NFT flights are profile content, not ambient background. The
+  // background freeze and its idle clock must not cancel the next flight.
   bool get _playbackAllowed =>
       !motionPaused &&
-      !decorFrozenChanges.value &&
       !_reduceForMedia &&
       _routeVisible &&
       widget.gifts.isNotEmpty;
@@ -409,7 +408,6 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
   void dispose() {
     _cancelRest();
     _save();
-    decorFrozenChanges.removeListener(onMotionChanged);
     _orbit.dispose();
     _rearMask.dispose();
     super.dispose();

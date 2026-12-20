@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Russian voice A, computed locally. Entry points belong to the Activity/main thread;
- * bounded network transfers (explicit install only) and all inference stay on one worker.
+ * bounded background loading of the pack and all inference stay on one worker.
  */
 internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPlayback) : Closeable {
     private val handler = Handler(Looper.getMainLooper())
@@ -52,12 +52,30 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
         return true
     }
 
-    /** Warm model loads in parallel with the caller's first spoken words. Never downloads. */
+    /**
+     * Warm the voice in parallel with the call. If the pack is absent it is
+     * fetched quietly in the background (current reply stays on system TTS),
+     * then cached so later replies use the neural voice without any settings item.
+     */
     fun prepare() {
-        if (closed.get() || !downloaded || updating.get() || !warming.compareAndSet(false, true)) return
+        if (closed.get() || updating.get() || !warming.compareAndSet(false, true)) return
         executor.execute {
-            if (!closed.get() && !updating.get()) runCatching { models() }
-            warming.set(false)
+            try {
+                if (!closed.get() && !pack.installed &&
+                    updating.compareAndSet(false, true)
+                ) {
+                    try {
+                        runCatching { pack.install(closed::get) }
+                    } finally {
+                        updating.set(false)
+                    }
+                }
+                if (!closed.get() && !updating.get() && pack.installed) {
+                    runCatching { models() }
+                }
+            } finally {
+                warming.set(false)
+            }
         }
     }
 

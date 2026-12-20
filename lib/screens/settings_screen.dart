@@ -19,7 +19,6 @@ import '../services/pin_service.dart';
 import '../services/reality_check_service.dart';
 import '../widgets/canary_icon.dart';
 import '../widgets/ada_icon.dart';
-import '../widgets/ada_voice_pack_tile.dart';
 import '../widgets/settings_search_icon.dart';
 import '../widgets/smooth_typing.dart';
 import '../widgets/press_scale.dart';
@@ -860,14 +859,16 @@ class _SettingsScreenState extends State<SettingsScreen>
                       vertical: 5,
                     ),
                     child: PressScale(
-                      pressedScale: 0.95,
+                      pressedScale: 0.90,
                       enableTilt: true,
-                      maxTiltAngle: 0.12,
-                      duration: const Duration(milliseconds: 140),
-                      releaseDuration: const Duration(milliseconds: 220),
+                      softTilt: true,
+                      maxTiltAngle: 0.26,
+                      duration: const Duration(milliseconds: 90),
+                      releaseDuration: const Duration(milliseconds: 260),
+                      minTapProgress: 0.85,
                       pressOverlay: pressTintOverlay(
                         BorderRadius.circular(999),
-                        strength: 0.08,
+                        strength: 0.07,
                       ),
                       child: Container(
                         width: 42,
@@ -907,11 +908,10 @@ class _SettingsScreenState extends State<SettingsScreen>
                           child: InkWell(
                             key: const ValueKey('settingsSearchClose'),
                             customBorder: const CircleBorder(),
-                            splashColor: theme.colorScheme.primary.withValues(
-                              alpha: 0.22,
-                            ),
-                            highlightColor: theme.colorScheme.primary
-                                .withValues(alpha: 0.16),
+                            // Один мягкий слой отдачи из PressScale: без
+                            // второго всплеска от InkWell, иначе фон мигал дважды.
+                            splashColor: Colors.transparent,
+                            highlightColor: Colors.transparent,
                             onTap: _closeSearch,
                             child: Center(
                               child: Icon(
@@ -947,28 +947,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                   sizeFactor: curved,
                   axis: Axis.horizontal,
                   alignment: Alignment.centerLeft,
-                  child: FadeTransition(
-                    opacity: curved,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0.06, 0.38),
-                        end: Offset.zero,
-                      ).animate(curved),
-                      child: child,
-                    ),
-                  ),
+                  child: FadeTransition(opacity: curved, child: child),
                 );
               }
-              return FadeTransition(
-                opacity: curved,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(-0.08, 0.12),
-                    end: Offset.zero,
-                  ).animate(curved),
-                  child: child,
-                ),
-              );
+              // Заголовок «Настройки» стоит на месте: только мягко тает,
+              // без сдвига влево/вниз при открытии и закрытии поиска.
+              return FadeTransition(opacity: curved, child: child);
             },
             layoutBuilder: (current, previous) => Stack(
               alignment: Alignment.centerLeft,
