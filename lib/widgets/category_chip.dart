@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 /// Чип категории с ПЛАВНОЙ шириной.
 ///
@@ -143,11 +144,13 @@ class _CategoryChipState extends State<CategoryChip> {
                             duration: CategoryChip.widthDuration,
                             curve: Curves.easeInOutCubic,
                             style: style,
-                            child: Text(
-                              widget.label,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.clip,
+                            child: TiltLabel(
+                              child: Text(
+                                widget.label,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.clip,
+                              ),
                             ),
                           ),
                         ),

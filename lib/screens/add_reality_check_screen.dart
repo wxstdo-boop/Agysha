@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 import 'package:uuid/uuid.dart';
 import '../models/reality_check.dart';
@@ -106,7 +107,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
               maxTiltAngle: 0.14,
               child: TextButton(
                 onPressed: _save,
-                child: Text(Translations.saveOf(context)),
+                child: TiltLabel(child: Text(Translations.saveOf(context))),
               ),
             ),
           ],
@@ -173,7 +174,9 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                   child: TextButton.icon(
                     onPressed: _pickIcon,
                     icon: const Icon(Icons.touch_app, size: 16),
-                    label: Text(Translations.t('changeIcon', context)),
+                    label: TiltLabel(
+                      child: Text(Translations.t('changeIcon', context)),
+                    ),
                   ),
                 ),
               ),

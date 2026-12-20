@@ -135,7 +135,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('подпись раздела плавно наклоняется вместе с ячейкой', (
+  testWidgets('подпись раздела сохраняет размер при наклоне ячейки', (
     tester,
   ) async {
     await pumpPill(tester);
@@ -146,6 +146,7 @@ void main() {
         )
         .first;
     final rest = tester.getRect(label);
+    final restText = tester.renderObject(label).getTransformTo(null);
 
     // Держим палец на подписи все кадры, пока идёт отдача нажатия.
     final gesture = await tester.startGesture(
@@ -163,15 +164,13 @@ void main() {
     expect(renderer.filterQuality, isNull);
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      final pose = cellPose();
       expect(renderer.filterQuality, isNull);
       final text = tester.renderObject(label).getTransformTo(null);
-      // FittedBox can scale the label down on narrow phones. Its baseline
-      // must still have the same slope as the cell at every frame.
-      expect(
-        text.entry(1, 0) / text.entry(0, 0),
-        closeTo(pose.entry(1, 0) / pose.entry(0, 0), 0.00001),
-      );
+      for (var axis = 0; axis < 2; axis++) {
+        final before = Offset(restText.entry(0, axis), restText.entry(1, axis));
+        final during = Offset(text.entry(0, axis), text.entry(1, axis));
+        expect(during.distance, closeTo(before.distance, .00001));
+      }
       expect(text.entry(3, 0), 0);
       expect(text.entry(3, 1), 0);
     }

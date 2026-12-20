@@ -1,3 +1,7 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,30 +21,95 @@ class _BouncingHostBehavior extends MaterialScrollBehavior {
 
 const double _gap = 6.0;
 
-/// Центр плитки ряда [row] в координатах экрана: ряды рисуются одним
-/// CustomPaint, поэтому координата считается по метрикам списка.
-Offset _tileCenter(WidgetTester tester, Finder row, int col) {
-  final listRect = tester.getRect(
-    find.byKey(const ValueKey('icon_picker_rows')),
+Offset _tileCenter(WidgetTester tester, int index) {
+  final list = find.byKey(const ValueKey('icon_picker_rows'));
+  final rect = tester.getRect(list);
+  final scroll = tester.state<ScrollableState>(
+    find.descendant(of: list, matching: find.byType(Scrollable)),
   );
-  final tileWidth = (listRect.width - _gap * 7) / 8;
-  final tileHeight = tileWidth / 1.05;
-  final rowRect = tester.getRect(row);
-  return Offset(
-    rowRect.left + col * (tileWidth + _gap) + tileWidth / 2,
-    rowRect.top + tileHeight / 2,
-  );
+  final width = (rect.width - _gap * 7) / 8;
+  final height = width / 1.05;
+  return rect.topLeft +
+      Offset(
+        index % 8 * (width + _gap) + width / 2,
+        index ~/ 8 * (height + _gap) + height / 2 - scroll.position.pixels,
+      );
 }
 
-/// Сетка выбора значка листается без «тормозов»: у плиток больше нет своих
-/// неявных анимаций нажатия.
-///
-/// Раньше каждая из ~490 плиток несла `AnimatedScale` (неявный контроллер +
-/// тикер), а `GridView` при прокрутке непрерывно создаёт и уничтожает плитки.
-/// Теперь ряд из восьми иконок — один CustomPaint и один GestureDetector,
-/// а канал сжатия ОДИН на всю шторку: `ScaleTransition` появляется только
-/// в накладке под пальцем.
 void main() {
+  test('picker texture matches the catalogue order', () async {
+    final cells = await File('test/picker_cells.txt').readAsString();
+    expect(
+      HabitTaskIconList.picker.map((icon) => icon.codePoint.toRadixString(16)),
+      orderedEquals(cells.trim().split(' ')),
+      reason: 'Regenerate with flutter test tool/render_picker_atlas.dart',
+    );
+  });
+
+  testWidgets('atlas paints both selected and normal glyphs', (tester) async {
+    final key = GlobalKey();
+    await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    await tester.runAsync(() async {
+      await precacheImage(
+        const ExactAssetImage('assets/picker.png'),
+        tester.element(find.byType(ScaffoldMessenger)),
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RepaintBoundary(
+            key: key,
+            child: SizedBox(
+              width: 400,
+              height: 420,
+              child: IconPickerSheet(
+                selectedCodePoint: HabitTaskIconList.picker.first.codePoint,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(key),
+    );
+    final centers = [
+      for (final i in [0, 1, 23, 24])
+        boundary.globalToLocal(_tileCenter(tester, i)),
+    ];
+    final contrast = await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      final data = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      final values = <int>[];
+      for (final center in centers) {
+        var low = 765, high = 0;
+        for (var y = -18; y < 18; y++) {
+          for (var x = -18; x < 18; x++) {
+            final px =
+                4 *
+                (image.width * ((2 * center.dy).round() + y) +
+                    (2 * center.dx).round() +
+                    x);
+            final sum =
+                data.getUint8(px) +
+                data.getUint8(px + 1) +
+                data.getUint8(px + 2);
+            if (sum < low) low = sum;
+            if (sum > high) high = sum;
+          }
+        }
+        values.add(high - low);
+      }
+      image.dispose();
+      return values;
+    });
+    expect(contrast, everyElement(greaterThan(60)));
+  });
+
   testWidgets('сжатие плитки идёт одним каналом на всю сетку', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -64,8 +133,7 @@ void main() {
     // В покое ни одна плитка не держит анимации нажатия.
     expect(tilePresses, findsNothing);
 
-    final firstRow = find.byKey(const ValueKey('icon_picker_row_0'));
-    final gesture = await tester.startGesture(_tileCenter(tester, firstRow, 0));
+    final gesture = await tester.startGesture(_tileCenter(tester, 0));
     // Press feedback is visible before a tap recognizer's 100 ms deadline.
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 35));
@@ -129,7 +197,7 @@ void main() {
     await tester.fling(grid, const Offset(0, 170), 1700);
     await tester.pumpAndSettle();
     expect(grid, findsOneWidget);
-    await tester.fling(grip, const Offset(0, 100), 1200);
+    await tester.flingFrom(gripRect.center, const Offset(0, 100), 1200);
     await tester.pumpAndSettle();
     expect(picker, findsNothing);
     expect(tester.takeException(), isNull);
@@ -189,9 +257,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the catalogue caches rows rather than eight layers per row', (
-    tester,
-  ) async {
+  testWidgets('a full scroll reuses the same painted blocks', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -204,75 +270,37 @@ void main() {
       ),
     );
     final list = find.byKey(const ValueKey('icon_picker_rows'));
-    final rows = find.byWidgetPredicate((widget) {
+    final blocks = find.byWidgetPredicate((widget) {
       final key = widget.key;
       return key is ValueKey<String> &&
-          key.value.startsWith('icon_picker_row_');
+          key.value.startsWith('icon_picker_block_');
     }, skipOffstage: false);
-    final extent = tester.widget<ListView>(list).itemExtent!;
-    expect(extent, greaterThan(6));
-    final firstRow = find.byKey(const ValueKey('icon_picker_row_0'));
-    // Ряд рисуется целиком одним CustomPaint: восьми виджетов-плиток нет.
-    expect(
-      find.descendant(of: firstRow, matching: find.byType(Icon)),
-      findsNothing,
+    final original = blocks.evaluate().toList();
+    expect(original.length, inInclusiveRange(2, 12));
+    final paints = find.descendant(
+      of: list,
+      matching: find.byType(CustomPaint, skipOffstage: false),
+      skipOffstage: false,
     );
-    expect(
-      find.descendant(of: firstRow, matching: find.byType(CustomPaint)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: firstRow, matching: find.byType(GestureDetector)),
-      findsOneWidget,
-    );
-
-    final viewport = tester
+    final painters = tester
+        .widgetList<CustomPaint>(paints)
+        .map((w) => w.painter)
+        .toList();
+    expect(painters, hasLength(original.length));
+    final position = tester
         .state<ScrollableState>(
           find.descendant(of: list, matching: find.byType(Scrollable)),
         )
-        .position
-        .viewportDimension;
-    final visibleRows = viewport / extent;
-    final cachedRows = rows.evaluate().length;
-    // The title, grip and padding reduce the effective viewport. Include
-    // retained offscreen rows and bound by the three-row prefetch budget.
-    expect(
-      cachedRows,
-      inInclusiveRange(visibleRows.floor(), visibleRows.ceil() + 4),
-    );
-
-    final boundaries = find
-        .descendant(
-          of: list,
-          matching: find.byType(RepaintBoundary, skipOffstage: false),
-          skipOffstage: false,
-        )
-        .evaluate()
-        .length;
-    final rowPainters = find
-        .descendant(
-          of: list,
-          matching: find.byType(CustomPaint, skipOffstage: false),
-          skipOffstage: false,
-        )
-        .evaluate()
-        .length;
-    final cachedTiles = find
-        .descendant(
-          of: list,
-          matching: find.byType(Icon, skipOffstage: false),
-          skipOffstage: false,
-        )
-        .evaluate()
-        .length;
-    expect(boundaries, lessThan(cachedRows + 4));
-    expect(rowPainters, lessThanOrEqualTo(cachedRows));
-    expect(cachedTiles, 0);
-
-    final rowElement = tester.element(firstRow);
-    await tester.drag(list, const Offset(0, -28));
-    await tester.pump();
-    expect(tester.element(firstRow), same(rowElement));
+        .position;
+    for (final fraction in [.25, .6, 1.0, .35, 0.0]) {
+      position.jumpTo(position.maxScrollExtent * fraction);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(blocks.evaluate(), orderedEquals(original));
+      expect(
+        tester.widgetList<CustomPaint>(paints).map((w) => w.painter),
+        orderedEquals(painters),
+      );
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -300,13 +328,19 @@ void main() {
     final scroll = tester.state<ScrollableState>(
       find.descendant(of: list, matching: find.byType(Scrollable)),
     );
+    // A short drag can cancel press feedback before Flutter awards the
+    // vertical scroll gesture. It must not select the tile on release.
+    final drag = await tester.startGesture(_tileCenter(tester, 0));
+    await drag.moveBy(const Offset(0, -12));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(selected, isNull);
+    expect(list, findsOneWidget);
     scroll.position.jumpTo(scroll.position.maxScrollExtent);
     await tester.pumpAndSettle();
     final index = HabitTaskIconList.picker.length - 1;
     final icon = HabitTaskIconList.picker[index];
-    final lastRow = find.byKey(ValueKey('icon_picker_row_${index ~/ 8}'));
-    expect(lastRow, findsOneWidget);
-    await tester.tapAt(_tileCenter(tester, lastRow, index % 8));
+    await tester.tapAt(_tileCenter(tester, index));
     await tester.pumpAndSettle();
     expect(selected, icon.codePoint);
     expect(list, findsNothing);
@@ -355,7 +389,7 @@ void main() {
           )
           .evaluate()
           .length,
-      // Visible rows plus the three-row prefetch on each side, not hundreds.
+      // Each block covers six rows.
       lessThanOrEqualTo(24),
     );
     expect(tester.takeException(), isNull);
@@ -415,7 +449,7 @@ void main() {
     expect(
       coast,
       lessThan(1500),
-      reason: 'потолок 2300 px/s не даёт флику пронести всю сетку',
+      reason: 'потолок 2600 px/s не даёт флику пронести всю сетку',
     );
     expect(position.pixels, lessThan(position.maxScrollExtent));
     expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
@@ -423,56 +457,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('у верхнего края сетка натягивается и отпускает обратно', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 400,
-            height: 420,
-            child: IconPickerSheet(selectedCodePoint: 0),
+  for (final leading in [true, false]) {
+    testWidgets('stretch follows the finger and returns at edge $leading', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 400,
+              height: 420,
+              child: IconPickerSheet(selectedCodePoint: 0),
+            ),
           ),
         ),
-      ),
-    );
-    final list = find.byKey(const ValueKey('icon_picker_rows'));
-    expect(
-      find.descendant(
-        of: find.byType(IconPickerSheet),
-        matching: find.byType(StretchingOverscrollIndicator),
-      ),
-      findsOneWidget,
-      reason: 'у сетки снова есть растягивающийся край',
-    );
-    StretchEffect stretchEffect() => tester.widget<StretchEffect>(
-      find.descendant(
-        of: find.byType(IconPickerSheet),
-        matching: find.byType(StretchEffect),
-      ),
-    );
-    expect(stretchEffect().stretchStrength, 0);
-
-    // Тянем вниз на самом верху: список уже в начале, значит это overscroll.
-    final gesture = await tester.startGesture(tester.getCenter(list));
-    await gesture.moveBy(const Offset(0, 30));
-    await tester.pump();
-    await gesture.moveBy(const Offset(0, 60));
-    await tester.pump();
-    expect(
-      stretchEffect().stretchStrength.abs(),
-      greaterThan(0),
-      reason: 'край натягивается под пальцем',
-    );
-
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(
-      stretchEffect().stretchStrength,
-      0,
-      reason: 'после отпускания край возвращается',
-    );
-    expect(tester.takeException(), isNull);
-  });
+      );
+      final grid = find.byKey(const ValueKey('icon_picker_rows'));
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: grid, matching: find.byType(Scrollable)),
+          )
+          .position;
+      final edge = leading
+          ? position.minScrollExtent
+          : position.maxScrollExtent;
+      position.jumpTo(edge);
+      await tester.pump();
+      final stretch = find.byKey(const ValueKey('icon_picker_edge_stretch'));
+      double scale() => stretch.evaluate().isEmpty
+          ? 1
+          : tester.widget<Transform>(stretch).transform.entry(1, 1);
+      expect(scale(), 1);
+      final gesture = await tester.startGesture(tester.getCenter(grid));
+      final sign = leading ? 1.0 : -1.0;
+      await gesture.moveBy(Offset(0, sign * 20));
+      await tester.pump();
+      var previous = scale();
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(Offset(0, sign * 5));
+        await tester.pump(const Duration(milliseconds: 16));
+        final current = scale();
+        expect(current, greaterThan(previous));
+        expect(current - previous, lessThan(.04));
+        previous = current;
+      }
+      expect(
+        tester.widget<Transform>(stretch).alignment,
+        leading ? Alignment.bottomCenter : Alignment.topCenter,
+      );
+      await tester.pump(const Duration(milliseconds: 180));
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(scale(), inExclusiveRange(1, previous));
+      await tester.pumpAndSettle();
+      expect(position.pixels, closeTo(edge, .01));
+      expect(scale(), 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

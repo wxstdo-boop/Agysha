@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../widgets/smooth_tooltip.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/rename_item_dialog.dart';
 import '../widgets/smooth_tooltip.dart' show SmoothTooltip, BackButtonTooltip;
 import 'package:flutter/services.dart';
@@ -131,7 +132,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             releaseDuration: const Duration(milliseconds: 340),
             child: TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text(Translations.cancelOf(context)),
+              child: TiltLabel(child: Text(Translations.cancelOf(context))),
             ),
           ),
           PressScale(
@@ -140,7 +141,9 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             releaseDuration: const Duration(milliseconds: 340),
             child: TextButton(
               onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-              child: Text(Translations.t('createCategory', context)),
+              child: TiltLabel(
+                child: Text(Translations.t('createCategory', context)),
+              ),
             ),
           ),
         ],
@@ -255,11 +258,13 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 children: [
                   Icon(Icons.add, size: 16, color: theme.colorScheme.primary),
                   const SizedBox(width: 4),
-                  Text(
-                    Translations.t('newCategory', context),
-                    style: TextStyle(
-                      color: theme.colorScheme.primary,
-                      fontWeight: FontWeight.w600,
+                  TiltLabel(
+                    child: Text(
+                      Translations.t('newCategory', context),
+                      style: TextStyle(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -571,7 +576,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               maxTiltAngle: 0.14,
               child: TextButton(
                 onPressed: _save,
-                child: Text(Translations.saveOf(context)),
+                child: TiltLabel(child: Text(Translations.saveOf(context))),
               ),
             ),
           ],
@@ -638,7 +643,9 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                   child: TextButton.icon(
                     onPressed: _pickIcon,
                     icon: const Icon(Icons.touch_app, size: 16),
-                    label: Text(Translations.t('changeIcon', context)),
+                    label: TiltLabel(
+                      child: Text(Translations.t('changeIcon', context)),
+                    ),
                   ),
                 ),
               ),
@@ -1009,16 +1016,18 @@ class _DeadlineChipState extends State<_DeadlineChip> {
                 ),
                 const SizedBox(width: 5),
               ],
-              Text(
-                widget.label,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  // Вес ПОСТОЯННЫЙ. Раньше выбранный чип становился жирнее
-                  // (w500→w700) и ШИРЕ — соседи по Wrap сдвигались вправо,
-                  // это и читалось как «дёргается вправо» при смене срока.
-                  // Выбор показываем цветом и обводкой, а не набором веса.
-                  fontWeight: FontWeight.w600,
-                  color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+              TiltLabel(
+                child: Text(
+                  widget.label,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    // Вес ПОСТОЯННЫЙ. Раньше выбранный чип становился жирнее
+                    // (w500→w700) и ШИРЕ — соседи по Wrap сдвигались вправо,
+                    // это и читалось как «дёргается вправо» при смене срока.
+                    // Выбор показываем цветом и обводкой, а не набором веса.
+                    fontWeight: FontWeight.w600,
+                    color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],

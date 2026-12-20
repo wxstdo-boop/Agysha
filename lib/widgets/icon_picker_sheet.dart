@@ -1,7 +1,5 @@
-import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/semantics.dart' show SemanticsProperties;
@@ -13,43 +11,70 @@ import '../utils/design_tokens.dart';
 import '../utils/app_sheet_style.dart';
 import '../utils/ambient_loop.dart' show markScrollMotion;
 
-/// Сетка сама просит clamping-инерцию без iOS «мёртвой зоны», но край должен
-/// натягиваться: у приложения на Android отключён системный glow ради
-/// bouncing-поведения, а сетка с clamping осталась вообще без отклика у края.
 class _IconGridScrollBehavior extends MaterialScrollBehavior {
   const _IconGridScrollBehavior();
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const ClampingScrollPhysics();
+      const _IconGridBounce();
 
   @override
   Widget buildOverscrollIndicator(
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) {
-    return StretchingOverscrollIndicator(
-      axisDirection: details.direction,
-      clipBehavior: details.decorationClipBehavior ?? Clip.hardEdge,
-      child: child,
-    );
-  }
+  ) => child;
 }
 
-/// Штатная инерция Android, но без разгона до 8000 px/s: сильный флик
-/// пролетал всю сетку за полсекунды. Потолок 2300 оставляет длинный
-/// плавный выкат, не обрывая его, как прежние 900 px/s.
-class _IconGridPhysics extends ClampingScrollPhysics {
+class _IconGridPhysics extends ScrollPhysics {
   const _IconGridPhysics({super.parent});
 
   @override
-  double get maxFlingVelocity => 2300;
+  double? get dragStartDistanceMotionThreshold => null;
 
   @override
   _IconGridPhysics applyTo(ScrollPhysics? ancestor) =>
       _IconGridPhysics(parent: buildParent(ancestor));
 }
+
+class _IconGridBounce extends BouncingScrollPhysics {
+  const _IconGridBounce({super.parent});
+
+  @override
+  double carriedMomentum(double existingVelocity) => 0;
+
+  @override
+  double get maxFlingVelocity => 2600;
+
+  @override
+  double frictionFactor(double overscrollFraction) {
+    final remaining = (1 - overscrollFraction).clamp(0.0, 1.0);
+    return .36 * remaining * remaining;
+  }
+
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) {
+    final limit = position.viewportDimension * .18;
+    final min = position.minScrollExtent - limit;
+    final max = position.maxScrollExtent + limit;
+    if (value < min && value < position.pixels) {
+      return value - (position.pixels < min ? position.pixels : min);
+    }
+    if (value > max && value > position.pixels) {
+      return value - (position.pixels > max ? position.pixels : max);
+    }
+    return 0;
+  }
+
+  @override
+  _IconGridBounce applyTo(ScrollPhysics? ancestor) =>
+      _IconGridBounce(parent: buildParent(ancestor));
+}
+
+const _columns = 8;
+const _rowsPerBlock = 6;
+const _blockSize = _columns * _rowsPerBlock;
+const _pickerImage = ExactAssetImage('assets/picker.png');
 
 class IconPickerSheet extends StatefulWidget {
   final int selectedCodePoint;
@@ -61,10 +86,10 @@ class IconPickerSheet extends StatefulWidget {
   });
 
   static Future<int?> show(BuildContext context, int currentCodePoint) {
+    // Start decoding before the first frame of the route transition.
+    precacheImage(_pickerImage, context, onError: (_, _) {});
     return showModalBottomSheet<int>(
       context: context,
-      // Высоту задаём САМИ и заранее: сетка иконок обязана оставаться
-      // ленивой (см. ниже). Без этого шторка ужималась под содержимое.
       isScrollControlled: true,
       // Give grid scroll and route dismissal separate gesture surfaces.
       enableDrag: false,
@@ -95,14 +120,7 @@ class IconPickerSheet extends StatefulWidget {
 
 class _IconPickerSheetState extends State<IconPickerSheet>
     with SingleTickerProviderStateMixin {
-  /// ОДИН канал нажатия на всю сетку: масштабируется только та плитка, по
-  /// которой палец. Раньше каждая построенная плитка несла свой
-  /// `AnimatedScale` (неявный контроллер + тикер), а сетка ленивая: при
-  /// прокрутке плитки непрерывно создаются и уничтожаются, и контроллеры
-  /// едут вместе с ними — отсюда «жутко стопорится» при листании значков.
-  /// С общим контроллером в живых остаётся максимум один тикер, и во время
-  /// анимации ни одна плитка не перестраивается — двигается только
-  /// RenderTransform.
+  // Only the pressed tile needs an animation controller.
   late final AnimationController _pressCtrl = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 95),
@@ -122,55 +140,31 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   /// не меняется.
   final ValueNotifier<int?> _pressIndex = ValueNotifier<int?>(null);
   final ScrollController _scroll = ScrollController();
+  final ValueNotifier<double> _edgePull = ValueNotifier(0);
   double _gripTravel = 0;
-  final _atlas = ValueNotifier<ui.Image?>(null);
-
-  // A single monochrome texture serves every row and both selection colors.
-  // Build in small batches while the sheet opens. Early frames can still
-  // draw live glyphs before the texture is ready.
-  Future<void> _prepareAtlas() async {
-    final icons = HabitTaskIconList.picker;
-    final rowCount = (icons.length + _atlasColumns - 1) ~/ _atlasColumns;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder);
-    for (var index = 0; index < icons.length; index++) {
-      if (index % 32 == 0) {
-        await SchedulerBinding.instance.endOfFrame;
-        if (!mounted) {
-          recorder.endRecording().dispose();
-          return;
-        }
-      }
-      final glyph = _IconGlyph.of(icons[index], const Color(0xffffffff));
-      final center = _atlasCell(index).center;
-      canvas.save();
-      canvas.translate(center.dx, center.dy);
-      canvas.scale(_atlasRatio);
-      glyph.paint(canvas, Offset(-glyph.width / 2, -glyph.height / 2));
-      canvas.restore();
-    }
-    final picture = recorder.endRecording();
-    try {
-      final image = await picture.toImage(
-        _atlasColumns * _atlasCellSize,
-        rowCount * _atlasCellSize,
-      );
-      if (mounted) {
-        _atlas.value = image;
-      } else {
-        image.dispose();
-      }
-    } on Exception {
-      // Keep the live glyphs if the graphics backend cannot allocate an atlas.
-    } finally {
-      picture.dispose();
-    }
-  }
+  // The framework image cache shares the decoded atlas between sheets.
+  // Never lay out the whole font catalogue during a drag.
+  late final ImageStream _stream;
+  late final ImageStreamListener _listener;
+  ImageInfo? _atlas;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_prepareAtlas());
+    _scroll.addListener(_syncEdgePull);
+    _stream = _pickerImage.resolve(ImageConfiguration.empty);
+    _listener = ImageStreamListener(
+      (info, synchronous) {
+        _atlas?.dispose();
+        _atlas = info;
+        if (!synchronous) setState(() {});
+      },
+      onError: (error, stack) {
+        setState(() => _failed = true);
+      },
+    );
+    _stream.addListener(_listener);
     _pressCtrl.addStatusListener((status) {
       // Палец отпущен, сжатие доиграло до нуля — снимаем канал с плитки.
       if (status == AnimationStatus.dismissed) _pressIndex.value = null;
@@ -179,9 +173,10 @@ class _IconPickerSheetState extends State<IconPickerSheet>
 
   @override
   void dispose() {
-    _atlas.value?.dispose();
-    _atlas.dispose();
+    _stream.removeListener(_listener);
+    _atlas?.dispose();
     _scroll.dispose();
+    _edgePull.dispose();
     _pressCtrl.dispose();
     _pressIndex.dispose();
     super.dispose();
@@ -325,6 +320,39 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     );
   }
 
+  void _syncEdgePull() {
+    final position = _scroll.position;
+    if (!position.hasContentDimensions || position.viewportDimension == 0) {
+      _edgePull.value = 0;
+      return;
+    }
+    final pull =
+        position.pixels -
+        position.pixels.clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        );
+    _edgePull.value = (pull / position.viewportDimension).clamp(-.18, .18);
+  }
+
+  Widget _stretchViewport(Widget child) {
+    return ClipRect(
+      child: ValueListenableBuilder<double>(
+        valueListenable: _edgePull,
+        child: child,
+        builder: (context, pull, child) {
+          // Fill the overscroll gap by stretching from the opposite edge.
+          return Transform(
+            key: const ValueKey('icon_picker_edge_stretch'),
+            alignment: pull < 0 ? Alignment.bottomCenter : Alignment.topCenter,
+            transform: Matrix4.diagonal3Values(1, 1 / (1 - pull.abs()), 1),
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -347,99 +375,90 @@ class _IconPickerSheetState extends State<IconPickerSheet>
           const SizedBox(height: 16),
           Flexible(
             child: ScrollConfiguration(
-              // A Scrollable appends its inherited physics to the local
-              // chain. The app-wide bouncing behavior was adding iOS's
-              // restart dead zone and carried fling momentum to this grid.
-              // Keep stock clamping end to end, including slow drag resumes,
-              // and bring back the stretching edge by ourselves.
               behavior: const _IconGridScrollBehavior().copyWith(
                 scrollbars: false,
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  const columns = 8;
+                  const columns = _columns;
                   const gap = 6.0;
                   final tileWidth =
                       ((constraints.maxWidth - gap * (columns - 1)) / columns)
                           .clamp(0.0, double.infinity);
                   final tileHeight = tileWidth / 1.05;
-                  final rows = (icons.length + columns - 1) ~/ columns;
-                  // A uniform row extent enables fixed-extent sliver layout.
-                  // Each row is ONE custom-painted widget and ONE repaint
-                  // boundary: no per-tile State/Animation/Icon/Paragraph is
-                  // created while the list scrolls.
-                  return Stack(
-                    children: [
-                      NotificationListener<ScrollNotification>(
-                        // Листание сетки поверх живого фона: декор полностью
-                        // замолкает на время прокрутки, чтобы не отнимать
-                        // кадры у самой сетки.
-                        onNotification: (_) {
-                          markScrollMotion();
-                          return false;
-                        },
-                        child: ListView.builder(
-                          key: const ValueKey('icon_picker_rows'),
-                          controller: _scroll,
-                          itemExtent: tileHeight + gap,
-                          primary: false,
-                          padding: EdgeInsets.zero,
-                          // Clamping без «мёртвой зоны» iOS, но с потолком
-                          // скорости флика (см. _IconGridPhysics).
-                          physics: const _IconGridPhysics(
-                            parent: AlwaysScrollableScrollPhysics(),
-                          ),
-                          // The glyph texture is already ready when a row
-                          // comes into view. Prefetch only nearby row layout.
-                          scrollCacheExtent: ScrollCacheExtent.pixels(
-                            3 * (tileHeight + gap),
-                          ),
-                          addAutomaticKeepAlives: false,
-                          itemCount: rows,
-                          itemBuilder: (context, row) {
-                            final first = row * columns;
-                            final count = (icons.length - first).clamp(
-                              0,
-                              columns,
-                            );
-                            return Padding(
-                              key: ValueKey('icon_picker_row_$row'),
-                              padding: const EdgeInsets.only(bottom: gap),
-                              child: _IconRow(
-                                icons: icons,
-                                first: first,
-                                count: count,
-                                tileWidth: tileWidth,
-                                tileHeight: tileHeight,
-                                gap: gap,
-                                selectedCodePoint: widget.selectedCodePoint,
-                                pressedIndex: _pressIndex,
-                                atlas: _atlas,
-                                normalFill: normalFill,
-                                selectedFill: selectedFill,
-                                selectedBorder: selectedBorder,
-                                normalIcon: normalIcon,
-                                onPressStart: _startPress,
-                                onPressEnd: _endPress,
-                                onPressCancel: _cancelPress,
-                                onSelect: _selectIndex,
-                              ),
-                            );
+
+                  return _stretchViewport(
+                    Stack(
+                      children: [
+                        NotificationListener<ScrollNotification>(
+                          // Листание сетки поверх живого фона: декор полностью
+                          // замолкает на время прокрутки, чтобы не отнимать
+                          // кадры у самой сетки.
+                          onNotification: (_) {
+                            markScrollMotion();
+                            return false;
                           },
+                          // Keep a small, fixed number of display lists. A fling
+                          // only translates them, with no row builds or layouts.
+                          child: SingleChildScrollView(
+                            key: const ValueKey('icon_picker_rows'),
+                            controller: _scroll,
+                            primary: false,
+                            physics: const _IconGridPhysics(
+                              parent: AlwaysScrollableScrollPhysics(),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (
+                                  var first = 0;
+                                  first < icons.length;
+                                  first += _blockSize
+                                )
+                                  RepaintBoundary(
+                                    key: ValueKey('icon_picker_block_$first'),
+                                    child: _IconBlock(
+                                      icons: icons,
+                                      first: first,
+                                      count: (icons.length - first).clamp(
+                                        0,
+                                        _blockSize,
+                                      ),
+                                      tileWidth: tileWidth,
+                                      tileHeight: tileHeight,
+                                      gap: gap,
+                                      selectedCodePoint:
+                                          widget.selectedCodePoint,
+                                      pressedIndex: _pressIndex,
+                                      atlas: _atlas?.image,
+                                      fallback: _failed,
+                                      normalFill: normalFill,
+                                      selectedFill: selectedFill,
+                                      selectedBorder: selectedBorder,
+                                      normalIcon: normalIcon,
+                                      onPressStart: _startPress,
+                                      onPressEnd: _endPress,
+                                      onPressCancel: _cancelPress,
+                                      onSelect: _selectIndex,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                      _buildPressedOverlay(
-                        icons: icons,
-                        columns: columns,
-                        tileWidth: tileWidth,
-                        tileHeight: tileHeight,
-                        gap: gap,
-                        normalFill: normalFill,
-                        selectedFill: selectedFill,
-                        selectedBorder: selectedBorder,
-                        normalIcon: normalIcon,
-                      ),
-                    ],
+                        _buildPressedOverlay(
+                          icons: icons,
+                          columns: columns,
+                          tileWidth: tileWidth,
+                          tileHeight: tileHeight,
+                          gap: gap,
+                          normalFill: normalFill,
+                          selectedFill: selectedFill,
+                          selectedBorder: selectedBorder,
+                          normalIcon: normalIcon,
+                        ),
+                      ],
+                    ),
                   );
                 },
               ),
@@ -456,7 +475,7 @@ const double _tileIconSize = 18;
 const double _tileRadius = 10;
 
 /// Внешний вид одной плитки для накладки нажатия. Ряды рисуют себя тем же
-/// набором цветов и радиусов в [_IconRowPainter].
+/// набором цветов и радиусов в [_IconBlockPainter].
 class _IconTileBox extends StatelessWidget {
   final IconData icon;
   final bool selected;
@@ -491,12 +510,11 @@ class _IconTileBox extends StatelessWidget {
   }
 }
 
-/// Один ряд сетки: восемь иконок рисуются одним [CustomPaint] и одним
-/// [RepaintBoundary] списка. При прокрутке создаётся только этот лёгкий
-/// виджет на ряд, а не восемь State/Listener/Icon на каждую новую строку.
-class _IconRow extends StatefulWidget {
+/// A block isolates press feedback from the rest of the catalogue.
+class _IconBlock extends StatefulWidget {
   final List<IconData> icons;
-  final ValueListenable<ui.Image?> atlas;
+  final ui.Image? atlas;
+  final bool fallback;
   final int first;
   final int count;
   final double tileWidth;
@@ -513,9 +531,10 @@ class _IconRow extends StatefulWidget {
   final void Function(int index) onPressCancel;
   final void Function(int index) onSelect;
 
-  const _IconRow({
+  const _IconBlock({
     required this.icons,
     required this.atlas,
+    required this.fallback,
     required this.first,
     required this.count,
     required this.tileWidth,
@@ -534,17 +553,18 @@ class _IconRow extends StatefulWidget {
   });
 
   @override
-  State<_IconRow> createState() => _IconRowState();
+  State<_IconBlock> createState() => _IconBlockState();
 }
 
-class _IconRowState extends State<_IconRow> {
-  /// Локальный индекс сжатой плитки в этом ряду (или null). Уведомляет
-  /// только CustomPainter своего ряда, поэтому анимация нажатия не трогает
-  /// остальные ряды и не вызывает setState.
+class _IconBlockState extends State<_IconBlock> {
+  /// Локальный индекс сжатой плитки в блоке (или null). Уведомляет
+  /// только CustomPainter своего блока, поэтому анимация нажатия не трогает
+  /// остальные блоки и не вызывает setState.
   final ValueNotifier<int?> _pressedLocal = ValueNotifier<int?>(null);
   int? _feedbackPointer;
   Offset _feedbackOrigin = Offset.zero;
   int? _feedbackIndex;
+  int? _tapIndex;
 
   @override
   void initState() {
@@ -554,7 +574,7 @@ class _IconRowState extends State<_IconRow> {
   }
 
   @override
-  void didUpdateWidget(covariant _IconRow oldWidget) {
+  void didUpdateWidget(covariant _IconBlock oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pressedIndex != widget.pressedIndex) {
       oldWidget.pressedIndex.removeListener(_syncPressed);
@@ -581,18 +601,18 @@ class _IconRowState extends State<_IconRow> {
     super.dispose();
   }
 
-  int? _columnAt(Offset local) {
-    final stride = widget.tileWidth + widget.gap;
-    if (local.dy < 0 ||
-        local.dy > widget.tileHeight ||
-        local.dx < 0 ||
-        stride <= 0) {
+  int? _indexAt(Offset local) {
+    final dx = widget.tileWidth + widget.gap;
+    final dy = widget.tileHeight + widget.gap;
+    if (local.dx < 0 ||
+        local.dy < 0 ||
+        local.dx % dx >= widget.tileWidth ||
+        local.dy % dy >= widget.tileHeight) {
       return null;
     }
-    final col = local.dx ~/ stride;
-    if (col >= widget.count) return null;
-    if (local.dx - col * stride > widget.tileWidth) return null;
-    return col;
+    final col = local.dx ~/ dx;
+    final index = (local.dy ~/ dy) * _columns + col;
+    return col < _columns && index < widget.count ? widget.first + index : null;
   }
 
   void _endFeedback(int pointer, {bool cancel = false}) {
@@ -612,9 +632,8 @@ class _IconRowState extends State<_IconRow> {
     if (event.buttons != kPrimaryButton || _feedbackPointer != null) {
       return;
     }
-    final col = _columnAt(event.localPosition);
-    if (col == null) return;
-    final index = widget.first + col;
+    final index = _tapIndex = _indexAt(event.localPosition);
+    if (index == null) return;
     _feedbackPointer = event.pointer;
     _feedbackOrigin = event.position;
     _feedbackIndex = index;
@@ -622,22 +641,22 @@ class _IconRowState extends State<_IconRow> {
   }
 
   void _onPointerMove(PointerMoveEvent event) {
-    if ((event.position - _feedbackOrigin).distanceSquared > 49) {
+    if (_feedbackPointer == event.pointer &&
+        (event.position - _feedbackOrigin).distanceSquared > 49) {
+      _tapIndex = null;
       _endFeedback(event.pointer, cancel: true);
     }
   }
 
   void _onTapUp(TapUpDetails details) {
-    final col = _columnAt(details.localPosition);
-    if (col == null) return;
-    widget.onSelect(widget.first + col);
+    final index = _indexAt(details.localPosition);
+    if (index != null && index == _tapIndex) widget.onSelect(index);
+    _tapIndex = null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final rowWidth =
-        widget.count * widget.tileWidth +
-        (widget.count - 1).clamp(0, 7) * widget.gap;
+    final rows = (widget.count + _columns - 1) ~/ _columns;
     return Listener(
       behavior: HitTestBehavior.opaque,
       // This is visual feedback only: the tap and scroll still arbitrate
@@ -649,11 +668,13 @@ class _IconRowState extends State<_IconRow> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapUp: _onTapUp,
+        onTapCancel: () => _tapIndex = null,
         child: CustomPaint(
-          size: Size(rowWidth, widget.tileHeight),
-          painter: _IconRowPainter(
+          size: Size(double.infinity, rows * (widget.tileHeight + widget.gap)),
+          painter: _IconBlockPainter(
             icons: widget.icons,
             atlas: widget.atlas,
+            fallback: widget.fallback,
             first: widget.first,
             count: widget.count,
             tileWidth: widget.tileWidth,
@@ -673,9 +694,10 @@ class _IconRowState extends State<_IconRow> {
   }
 }
 
-class _IconRowPainter extends CustomPainter {
+class _IconBlockPainter extends CustomPainter {
   final List<IconData> icons;
-  final ValueListenable<ui.Image?> atlas;
+  final ui.Image? atlas;
+  final bool fallback;
   final int first;
   final int count;
   final double tileWidth;
@@ -689,9 +711,10 @@ class _IconRowPainter extends CustomPainter {
   final Color normalIcon;
   final void Function(int index) onSelect;
 
-  _IconRowPainter({
+  _IconBlockPainter({
     required this.icons,
     required this.atlas,
+    required this.fallback,
     required this.first,
     required this.count,
     required this.tileWidth,
@@ -704,7 +727,7 @@ class _IconRowPainter extends CustomPainter {
     required this.selectedBorder,
     required this.normalIcon,
     required this.onSelect,
-  }) : super(repaint: Listenable.merge([pressedLocal, atlas]));
+  }) : super(repaint: pressedLocal);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -713,18 +736,14 @@ class _IconRowPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     final pressed = pressedLocal.value;
-    final image = atlas.value;
-    final glyphPaint = Paint()..filterQuality = FilterQuality.low;
-    for (var col = 0; col < count; col++) {
-      // Сжатую плитку поверх ряда рисует накладка нажатия.
-      if (col == pressed) continue;
-      final rect = Rect.fromLTWH(
-        col * (tileWidth + gap),
-        0,
-        tileWidth,
-        tileHeight,
-      );
-      final icon = icons[first + col];
+    final image = atlas;
+    final transforms = <ui.RSTransform>[];
+    final sources = <Rect>[];
+    final colors = <Color>[];
+    for (var i = 0; i < count; i++) {
+      if (i == pressed) continue;
+      final rect = _tileRect(i);
+      final icon = icons[first + i];
       final selected = icon.codePoint == selectedCodePoint;
       fill.color = selected ? selectedFill : normalFill;
       canvas.drawRRect(
@@ -743,14 +762,12 @@ class _IconRowPainter extends CustomPainter {
       }
       final ink = selected ? selectedBorder : normalIcon;
       if (image != null) {
-        glyphPaint.colorFilter = ColorFilter.mode(ink, BlendMode.srcIn);
-        canvas.drawImageRect(
-          image,
-          _atlasCell(first + col),
-          Rect.fromCenter(center: rect.center, width: 24, height: 24),
-          glyphPaint,
+        transforms.add(
+          ui.RSTransform(1 / 3, 0, rect.center.dx - 12, rect.center.dy - 12),
         );
-      } else {
+        sources.add(_atlasCell(first + i));
+        colors.add(ink);
+      } else if (fallback) {
         final glyph = _IconGlyph.of(icon, ink);
         glyph.paint(
           canvas,
@@ -758,7 +775,25 @@ class _IconRowPainter extends CustomPainter {
         );
       }
     }
+    if (image != null) {
+      canvas.drawAtlas(
+        image,
+        transforms,
+        sources,
+        colors,
+        BlendMode.srcIn,
+        null,
+        Paint()..filterQuality = FilterQuality.low,
+      );
+    }
   }
+
+  Rect _tileRect(int index) => Rect.fromLTWH(
+    index % _columns * (tileWidth + gap),
+    index ~/ _columns * (tileHeight + gap),
+    tileWidth,
+    tileHeight,
+  );
 
   @override
   SemanticsBuilderCallback get semanticsBuilder => (Size size) {
@@ -766,12 +801,7 @@ class _IconRowPainter extends CustomPainter {
       for (var col = 0; col < count; col++)
         CustomPainterSemantics(
           key: ValueKey<int>(first + col),
-          rect: Rect.fromLTWH(
-            col * (tileWidth + gap),
-            0,
-            tileWidth,
-            tileHeight,
-          ),
+          rect: _tileRect(col),
           properties: SemanticsProperties(
             button: true,
             selected: icons[first + col].codePoint == selectedCodePoint,
@@ -782,8 +812,9 @@ class _IconRowPainter extends CustomPainter {
   };
 
   @override
-  bool shouldRepaint(covariant _IconRowPainter oldDelegate) {
+  bool shouldRepaint(covariant _IconBlockPainter oldDelegate) {
     return oldDelegate.atlas != atlas ||
+        oldDelegate.fallback != fallback ||
         oldDelegate.icons != icons ||
         oldDelegate.first != first ||
         oldDelegate.count != count ||
@@ -798,8 +829,7 @@ class _IconRowPainter extends CustomPainter {
   }
 }
 
-const _atlasColumns = 16;
-const _atlasRatio = 3.0;
+const _atlasColumns = 24;
 const _atlasCellSize = 72;
 Rect _atlasCell(int index) => Rect.fromLTWH(
   (index % _atlasColumns * _atlasCellSize).toDouble(),

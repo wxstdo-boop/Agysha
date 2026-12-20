@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show SmoothTooltip, BackButtonTooltip;
 import 'package:uuid/uuid.dart';
 import '../models/habit.dart';
@@ -212,7 +213,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
             releaseDuration: const Duration(milliseconds: 340),
             child: TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text(Translations.cancelOf(context)),
+              child: TiltLabel(child: Text(Translations.cancelOf(context))),
             ),
           ),
           // Отдача «вдавливанием» у кнопки окна: палец чувствует нажатие,
@@ -233,7 +234,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                 setState(() => _statusCtrl.text = ctrl.text.trim());
                 Navigator.pop(ctx);
               },
-              child: Text(Translations.saveOf(context)),
+              child: TiltLabel(child: Text(Translations.saveOf(context))),
             ),
           ),
         ],
@@ -308,7 +309,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                 maxTiltAngle: 0.14,
                 child: TextButton(
                   onPressed: _save,
-                  child: Text(Translations.saveOf(context)),
+                  child: TiltLabel(child: Text(Translations.saveOf(context))),
                 ),
               ),
             ],
@@ -375,7 +376,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                       child: TextButton.icon(
                         onPressed: _pickIcon,
                         icon: const Icon(Icons.touch_app, size: 16),
-                        label: Text(Translations.t('changeIcon', context)),
+                        label: TiltLabel(
+                          child: Text(Translations.t('changeIcon', context)),
+                        ),
                       ),
                     ),
                     // Лампочка-статус плавно появляется/исчезает при смене
@@ -657,8 +660,10 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                   Icons.calendar_month_outlined,
                                   size: 18,
                                 ),
-                                label: Text(
-                                  Translations.t('everyDay', context),
+                                label: TiltLabel(
+                                  child: Text(
+                                    Translations.t('everyDay', context),
+                                  ),
                                 ),
                               ),
                             ),
@@ -673,7 +678,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                 onPressed: () =>
                                     setState(() => _activeDays = []),
                                 icon: const Icon(Icons.block, size: 18),
-                                label: Text(Translations.t('clear', context)),
+                                label: TiltLabel(
+                                  child: Text(Translations.t('clear', context)),
+                                ),
                               ),
                             ),
                           ],
@@ -771,27 +778,35 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          Translations.t('remindAll', context, 'Вспомнить всё'),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
+                        TiltLabel(
+                          child: Text(
+                            Translations.t(
+                              'remindAll',
+                              context,
+                              'Вспомнить всё',
+                            ),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          _reminderTime == null
-                              ? Translations.t(
-                                  'remindOffHint',
-                                  context,
-                                  'Напомнит о привычке в выбранное время',
-                                )
-                              : Translations.t(
-                                  'remindOnHint',
-                                  context,
-                                  'Каждый день или по выбранным дням',
-                                ),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                        TiltLabel(
+                          child: Text(
+                            _reminderTime == null
+                                ? Translations.t(
+                                    'remindOffHint',
+                                    context,
+                                    'Напомнит о привычке в выбранное время',
+                                  )
+                                : Translations.t(
+                                    'remindOnHint',
+                                    context,
+                                    'Каждый день или по выбранным дням',
+                                  ),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ],
@@ -842,28 +857,32 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                     ),
                                     const SizedBox(width: 10),
                                     Expanded(
-                                      child: Text(
-                                        Translations.t(
-                                          'remindAt',
-                                          context,
-                                          'Напоминать в',
+                                      child: TiltLabel(
+                                        child: Text(
+                                          Translations.t(
+                                            'remindAt',
+                                            context,
+                                            'Напоминать в',
+                                          ),
+                                          style: theme.textTheme.bodyMedium,
                                         ),
-                                        style: theme.textTheme.bodyMedium,
                                       ),
                                     ),
-                                    Text(
-                                      formatHmValues(
-                                        _reminderTime!.hour,
-                                        _reminderTime!.minute,
+                                    TiltLabel(
+                                      child: Text(
+                                        formatHmValues(
+                                          _reminderTime!.hour,
+                                          _reminderTime!.minute,
+                                        ),
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                              color: theme.colorScheme.primary,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
                                       ),
-                                      style: theme.textTheme.titleLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                            color: theme.colorScheme.primary,
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
                                     ),
                                     const SizedBox(width: 6),
                                     Icon(
@@ -911,18 +930,20 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                       ),
                                       const SizedBox(width: 10),
                                       Expanded(
-                                        child: Text(
-                                          Translations.t(
-                                            "remindCustomText",
-                                            context,
-                                            "Текст напоминания (до 60 симв.)",
+                                        child: TiltLabel(
+                                          child: Text(
+                                            Translations.t(
+                                              "remindCustomText",
+                                              context,
+                                              "Текст напоминания (до 60 симв.)",
+                                            ),
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: theme
+                                                      .colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
                                           ),
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color: theme
-                                                    .colorScheme
-                                                    .onSurfaceVariant,
-                                              ),
                                         ),
                                       ),
                                     ],
@@ -1069,12 +1090,16 @@ class _DayChip extends StatelessWidget {
                         : const SizedBox(key: ValueKey('day_off'), width: 14),
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+                  TiltLabel(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],
@@ -1158,7 +1183,7 @@ class _TypeCapsule extends StatelessWidget {
                   : cs.onSurfaceVariant,
               fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             ),
-            child: Text(label),
+            child: TiltLabel(child: Text(label)),
           ),
         ),
       ),

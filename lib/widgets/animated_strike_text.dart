@@ -212,7 +212,8 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                       for (var i = 0; i < lines.length; i++)
                         TextSpan(
                           children: [
-                            for (final part in lines[i].children!.cast<TextSpan>())
+                            for (final part
+                                in lines[i].children!.cast<TextSpan>())
                               TextSpan(
                                 text: part.text,
                                 style: part.style?.copyWith(
@@ -221,7 +222,8 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                                     struckColor,
                                     lineFade(i),
                                   ),
-                                  backgroundColor: part.style?.backgroundColor == null
+                                  backgroundColor:
+                                      part.style?.backgroundColor == null
                                       ? null
                                       : Color.lerp(
                                           baseColor,
@@ -234,20 +236,19 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                         ),
                     ],
                   );
-            return CustomPaint(
-              foregroundPainter: _StrikePainter(
-                span: layoutSpan,
-                direction: direction,
-                layout: layout,
-                maxLines: widget.maxLines,
-                overflow: widget.overflow,
-                textAlign: widget.textAlign,
-                progress: t,
-                strikeColor: strikeColor,
-                textScaler: textScaler,
-              ),
-              child: TiltLabel(
-                keepSize: false,
+            return TiltLabel(
+              child: CustomPaint(
+                foregroundPainter: _StrikePainter(
+                  span: layoutSpan,
+                  direction: direction,
+                  layout: layout,
+                  maxLines: widget.maxLines,
+                  overflow: widget.overflow,
+                  textAlign: widget.textAlign,
+                  progress: t,
+                  strikeColor: strikeColor,
+                  textScaler: textScaler,
+                ),
                 child: RichText(
                   text: textSpan,
                   textScaler: textScaler,
@@ -305,23 +306,23 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
             excludeSemantics: true,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              paragraph(_slice(layoutSpan, 0, split), _layout, 0, fraction),
-              OverflowBox(
-                alignment: space.leading
-                    ? AlignmentDirectional.topEnd
-                    : AlignmentDirectional.topStart,
-                fit: OverflowBoxFit.deferToChild,
-                minWidth: space.width,
-                maxWidth: space.width,
-                child: paragraph(
-                  _slice(layoutSpan, next, plain.length),
-                  _tail,
-                  fraction,
-                  1,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                paragraph(_slice(layoutSpan, 0, split), _layout, 0, fraction),
+                OverflowBox(
+                  alignment: space.leading
+                      ? AlignmentDirectional.topEnd
+                      : AlignmentDirectional.topStart,
+                  fit: OverflowBoxFit.deferToChild,
+                  minWidth: space.width,
+                  maxWidth: space.width,
+                  child: paragraph(
+                    _slice(layoutSpan, next, plain.length),
+                    _tail,
+                    fraction,
+                    1,
+                  ),
                 ),
-              ),
               ],
             ),
           );
@@ -353,7 +354,6 @@ class _StrikeLayout {
   TextScaler? _textScaler;
   List<LineMetrics> _metrics = const [];
   List<TextSpan> lines = const [];
-
 
   List<LineMetrics> metricsFor({
     required TextSpan span,

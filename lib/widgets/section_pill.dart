@@ -1269,33 +1269,35 @@ class _PillLabelState extends State<_PillLabel>
           ),
           const SizedBox(height: 2),
           Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Text(
-                    widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: baseStyle,
-                  ),
-                  // Текст верхнего слоя собран ОДИН раз и приходит в
-                  // `child`: иначе каждый кадр кросс-фейда создавал новый
-                  // Text/TextSpan, и Flutter заново раскладывал подпись —
-                  // ровно то, чего этот файл старается избегать.
-                  FadeTransition(
-                    opacity: _glow,
-                    child: Text(
+            child: TiltLabel(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Text(
                       widget.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: activeStyle,
+                      style: baseStyle,
                     ),
-                  ),
-                ],
+                    // Текст верхнего слоя собран ОДИН раз и приходит в
+                    // `child`: иначе каждый кадр кросс-фейда создавал новый
+                    // Text/TextSpan, и Flutter заново раскладывал подпись —
+                    // ровно то, чего этот файл старается избегать.
+                    FadeTransition(
+                      opacity: _glow,
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: activeStyle,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

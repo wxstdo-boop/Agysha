@@ -24,6 +24,7 @@ import '../widgets/smooth_typing.dart';
 import '../widgets/smooth_keyboard_body.dart';
 import '../widgets/blood_speck.dart' show BloodSpeck, BloodSpeckPainter;
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/auto_save_on_exit.dart';
 import '../widgets/smooth_caret.dart';
 
@@ -414,7 +415,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             pressedScale: 0.94,
             child: TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text(Translations.cancelOf(context)),
+              child: TiltLabel(child: Text(Translations.cancelOf(context))),
             ),
           ),
           PressScale(
@@ -482,7 +483,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                   );
                 }
               },
-              child: Text(Translations.saveOf(context)),
+              child: TiltLabel(child: Text(Translations.saveOf(context))),
             ),
           ),
         ],
@@ -583,7 +584,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
               maxTiltAngle: 0.14,
               child: TextButton(
                 onPressed: _save,
-                child: Text(Translations.saveOf(context)),
+                child: TiltLabel(child: Text(Translations.saveOf(context))),
               ),
             ),
           ],
@@ -625,32 +626,38 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                     ),
                     child: ListTile(
                       leading: const Icon(Icons.access_time),
-                      title: ClipRect(
+                      title: TiltLabel(
                         // Выбранное время в окне правки плавно «проезжает»
                         // при смене (как ролик в пикере), а не щёлкает.
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 260),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, animation) =>
-                              SlideTransition(
-                                position: Tween(
-                                  begin: const Offset(0, 0.4),
-                                  end: Offset.zero,
-                                ).animate(animation),
-                                child: FadeTransition(
-                                  opacity: animation,
-                                  child: child,
+                        child: ClipRect(
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 260),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) =>
+                                SlideTransition(
+                                  position: Tween(
+                                    begin: const Offset(0, 0.4),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: FadeTransition(
+                                    opacity: animation,
+                                    child: child,
+                                  ),
                                 ),
+                            child: Text(
+                              _time.format(context),
+                              key: ValueKey(
+                                'alarmedit_${_time.format(context)}',
                               ),
-                          child: Text(
-                            _time.format(context),
-                            key: ValueKey('alarmedit_${_time.format(context)}'),
-                            style: theme.textTheme.headlineMedium,
+                              style: theme.textTheme.headlineMedium,
+                            ),
                           ),
                         ),
                       ),
-                      subtitle: Text(Translations.tapToChangeOf(context)),
+                      subtitle: TiltLabel(
+                        child: Text(Translations.tapToChangeOf(context)),
+                      ),
                       onTap: _pickTime,
                     ),
                   ),
@@ -759,10 +766,12 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                     Icon(icon, size: 20),
                                     const SizedBox(width: 12),
                                     Expanded(
-                                      child: Text(
-                                        Translations.t(task.key, context),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                      child: TiltLabel(
+                                        child: Text(
+                                          Translations.t(task.key, context),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
                                       ),
                                     ),
                                     AnimatedSwitcher(
@@ -874,7 +883,9 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                       highlightColor: Colors.transparent,
                     ),
                     child: ListTile(
-                      title: Text(Translations.vibrateOf(context)),
+                      title: TiltLabel(
+                        child: Text(Translations.vibrateOf(context)),
+                      ),
                       leading: const Icon(Icons.vibration),
                       onTap: () => setState(() => _vibrate = !_vibrate),
                       trailing: VolumetricSwitch(
@@ -899,10 +910,12 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                       // отступом: строка не прилипает к кромке.
                       Padding(
                         padding: const EdgeInsets.only(left: 8),
-                        child: Text(
-                          Translations.soundOf(context),
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            color: theme.colorScheme.primary,
+                        child: TiltLabel(
+                          child: Text(
+                            Translations.soundOf(context),
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: theme.colorScheme.primary,
+                            ),
                           ),
                         ),
                       ),
@@ -1073,18 +1086,21 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                               fontWeight: FontWeight.w600,
                                               color: selFg,
                                             ),
-                                            child: AnimatedSwitcher(
-                                              duration: _soundMotion(context),
-                                              switchInCurve:
-                                                  Curves.easeInOutSine,
-                                              switchOutCurve:
-                                                  Curves.easeInOutSine,
-                                              child: Text(
-                                                displayName,
-                                                key: ValueKey(displayName),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                textAlign: TextAlign.center,
+                                            child: TiltLabel(
+                                              child: AnimatedSwitcher(
+                                                duration: _soundMotion(context),
+                                                switchInCurve:
+                                                    Curves.easeInOutSine,
+                                                switchOutCurve:
+                                                    Curves.easeInOutSine,
+                                                child: Text(
+                                                  displayName,
+                                                  key: ValueKey(displayName),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                ),
                                               ),
                                             ),
                                           ),
@@ -1287,12 +1303,16 @@ class _AlarmDayChip extends StatelessWidget {
                           ),
                   ),
                   const SizedBox(width: 5),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+                  TiltLabel(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],

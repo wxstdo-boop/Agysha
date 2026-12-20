@@ -301,6 +301,14 @@ void main() {
         final yaw = pose.entry(0, 2);
         expect((yaw - previous).abs(), lessThan(.023));
         expect(pose.entry(1, 0).abs(), lessThan(.018));
+        expect(
+          Offset(pose.entry(0, 0), pose.entry(1, 0)).distance,
+          closeTo(1, 1e-6),
+        );
+        expect(
+          Offset(pose.entry(0, 1), pose.entry(1, 1)).distance,
+          closeTo(1, 1e-6),
+        );
         previous = yaw;
       }
       expect(previous, inExclusiveRange(.06, .14));
