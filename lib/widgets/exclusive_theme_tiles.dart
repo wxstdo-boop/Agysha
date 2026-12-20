@@ -220,8 +220,17 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                         children: [
                           Row(
                             children: [
-                              _ExclusivePlaque(color: accent),
-                              const Spacer(),
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerLeft,
+                                    child: _ExclusivePlaque(color: accent),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
                               Text(
                                 widget.serial,
                                 style: TextStyle(
