@@ -57,7 +57,7 @@ class ExclusiveThemesRow extends StatelessWidget {
           Expanded(
             child: _ExclusiveThemeCard(
               key: const ValueKey('exclusive_tile_resident'),
-              title: 'CYBERPSYCHO RESIDENT',
+              title: 'RECYBERPSYCHOS',
               active: residentActive,
               accent: ResidentPalette.blood,
               accentAlt: CyberPalette.acid,
@@ -118,18 +118,6 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
         duration: const Duration(seconds: 4),
       ),
     );
-    if (widget.active) _pulse.repeat();
-  }
-
-  @override
-  void didUpdateWidget(covariant _ExclusiveThemeCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.active && !_pulse.isAnimating) {
-      _pulse.repeat();
-    } else if (!widget.active && _pulse.isAnimating) {
-      _pulse.stop();
-      _pulse.value = 0;
-    }
   }
 
   @override
@@ -152,12 +140,12 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
       selected: active,
       label: '${widget.title} — ${active ? 'включена' : 'выключена'}',
       child: PressScale(
-        pressedScale: 0.965,
+        pressedScale: 0.95,
         enableTilt: true,
-        softTilt: true,
-        maxTiltAngle: .16,
-        duration: const Duration(milliseconds: 120),
-        releaseDuration: const Duration(milliseconds: 320),
+        artworkPerspective: true,
+        maxTiltAngle: .30,
+        duration: const Duration(milliseconds: 150),
+        releaseDuration: const Duration(milliseconds: 380),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
@@ -248,14 +236,18 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                           Expanded(
                             child: Center(
                               child: SizedBox(
-                                width: 66,
-                                height: 66,
-                                child: CustomPaint(
-                                  painter: _EmblemPainter(
-                                    kind: widget.emblem,
-                                    accent: accent,
-                                    accentAlt: widget.accentAlt,
-                                    active: active,
+                                width: 72,
+                                height: 72,
+                                child: AnimatedBuilder(
+                                  animation: _pulse,
+                                  builder: (context, _) => CustomPaint(
+                                    painter: _EmblemPainter(
+                                      kind: widget.emblem,
+                                      accent: accent,
+                                      accentAlt: widget.accentAlt,
+                                      active: active,
+                                      phase: _pulse.value,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -281,9 +273,15 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                       ? 2.0
                                       : 0.9,
                                   fontWeight: FontWeight.w700,
+                                  // Полупрозрачное стеклянное название: сквозь
+                                  // буквы мягко просвечивает фон карточки.
                                   color: Color.alphaBlend(
-                                    accent.withValues(alpha: active ? 0.10 : 0),
-                                    Colors.white,
+                                    accent.withValues(
+                                      alpha: active ? 0.18 : 0.10,
+                                    ),
+                                    Colors.white.withValues(
+                                      alpha: active ? 0.78 : 0.62,
+                                    ),
                                   ),
                                   shadows: [
                                     Shadow(
@@ -301,11 +299,15 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                       ),
                     ),
                     IgnorePointer(
-                      child: CustomPaint(
-                        painter: _CardFramePainter(
-                          accent: accent,
-                          accentAlt: widget.accentAlt,
-                          active: active,
+                      child: AnimatedBuilder(
+                        animation: _pulse,
+                        builder: (context, _) => CustomPaint(
+                          painter: _CardFramePainter(
+                            accent: accent,
+                            accentAlt: widget.accentAlt,
+                            active: active,
+                            phase: _pulse.value,
+                          ),
                         ),
                       ),
                     ),
@@ -559,12 +561,14 @@ class _EmblemPainter extends CustomPainter {
     required this.accent,
     required this.accentAlt,
     required this.active,
+    this.phase = 0,
   });
 
   final _EmblemKind kind;
   final Color accent;
   final Color accentAlt;
   final bool active;
+  final double phase;
 
   Path _octagon(Offset c, double r, {double rotation = math.pi / 8}) {
     final path = Path();
@@ -599,12 +603,44 @@ class _EmblemPainter extends CustomPainter {
       c,
       r * 0.98,
       Paint()
-        ..color = accent.withValues(alpha: active ? 0.26 : 0.14)
+        ..color = accent.withValues(alpha: active ? 0.28 : 0.16)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
     );
 
     final outer = _octagon(c, r);
     final bevel = _octagon(c, r * 0.82, rotation: math.pi / 8 - 0.08);
+
+    // Толщина медали: тёмная боковая грань уходит вниз, как у объёмного
+    // артефакта в профиле; при наклоне карточки она читается как торец.
+    for (int i = 5; i >= 1; i--) {
+      canvas.drawPath(
+        _octagon(c.translate(0, r * 0.035 * i), r),
+        Paint()
+          ..color = Color.lerp(
+            accent,
+            Colors.black,
+            0.72 - i * 0.05,
+          )!.withValues(alpha: 0.90),
+      );
+    }
+    canvas.drawPath(
+      _octagon(c.translate(0, r * 0.18), r),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.42)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    // Блик на боковой грани снизу — металл, а не плоская заливка.
+    canvas.drawArc(
+      Rect.fromCircle(center: c.translate(0, r * 0.135), radius: r * 0.90),
+      math.pi * 0.18,
+      math.pi * 0.64,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.055
+        ..strokeCap = StrokeCap.round
+        ..color = accentAlt.withValues(alpha: active ? 0.75 : 0.5),
+    );
 
     // Металлический обод: свет сверху-слева, тень снизу-справа.
     canvas.drawPath(
@@ -665,13 +701,13 @@ class _EmblemPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.1
         ..shader = SweepGradient(
-          startAngle: math.pi * 0.55,
-          endAngle: math.pi * 2.25,
+          startAngle: math.pi * 0.55 + phase * 2 * math.pi,
+          endAngle: math.pi * 2.25 + phase * 2 * math.pi,
           colors: [
-            Colors.white.withValues(alpha: 0.42),
-            accentAlt.withValues(alpha: 0.35),
+            Colors.white.withValues(alpha: 0.48),
+            accentAlt.withValues(alpha: 0.42),
             Colors.white.withValues(alpha: 0.04),
-            Color.alphaBlend(Colors.white.withValues(alpha: 0.5), accent),
+            Color.alphaBlend(Colors.white.withValues(alpha: 0.55), accent),
           ],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
@@ -682,8 +718,9 @@ class _EmblemPainter extends CustomPainter {
     final holo = Paint()
       ..strokeWidth = r * 0.085
       ..color = accentAlt.withValues(alpha: active ? 0.24 : 0.16);
-    for (double y = -r; y < r; y += r * 0.34) {
-      final start = Offset(c.dx - r * 1.4, c.dy + y + r * 0.35);
+    final shift = (phase * r * 0.34) % (r * 0.34);
+    for (double y = -r - r * 0.34; y < r + r * 0.34; y += r * 0.34) {
+      final start = Offset(c.dx - r * 1.4, c.dy + y + shift + r * 0.35);
       canvas.drawLine(start, start + Offset(r * 2.8, -r * 0.7), holo);
     }
     // Блик-стекло в верхней половине.
@@ -783,113 +820,355 @@ class _EmblemPainter extends CustomPainter {
     );
   }
 
-  /// Кибер-череп с неоновым визором для «Cyberpsycho Resident».
+  /// Расколотая кибер-маска для «RECYBERPSYCHOS»: левая половина —
+  /// хромированный человеческий череп, правая — тёмный металл с неоновой
+  /// оптикой и платами, между ними — рваная трещина и глитч-полосы.
   void _paintCyberGlyph(Canvas canvas, Offset c, double r) {
-    final w = r * 0.56;
-    final h = r * 0.64;
+    final red = accent;
+    final acid = accentAlt;
 
-    // Алая дуга-разрез позади черепа, как росчерк резидента.
-    final slash = Paint()
+    // Разорванное неоновое кольцо позади маски — «сбой реальности».
+    final halo = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = r * 0.13
-      ..strokeCap = StrokeCap.round
-      ..color = accent.withValues(alpha: active ? 0.95 : 0.7)
-      ..maskFilter = MaskFilter.blur(BlurStyle.normal, active ? 4 : 2);
-    canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r * 0.66),
-      math.pi * 0.86,
-      math.pi * 0.62,
-      false,
-      slash,
+      ..strokeWidth = r * 0.085
+      ..strokeCap = StrokeCap.butt
+      ..color = red.withValues(alpha: active ? 0.85 : 0.6);
+    final haloRect = Rect.fromCircle(center: c, radius: r * 0.84);
+    canvas.drawArc(haloRect, -0.28, 0.92, false, halo);
+    canvas.drawArc(haloRect, 1.02, 1.12, false, halo);
+    canvas.drawArc(haloRect, 2.48, 0.78, false, halo);
+    final haloAcid = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * 0.055
+      ..color = acid.withValues(alpha: active ? 0.8 : 0.55);
+    canvas.drawArc(haloRect, 3.55, 0.5, false, haloAcid);
+    canvas.drawArc(haloRect, 4.72, 0.36, false, haloAcid);
+
+    // Осколки, отколовшиеся от маски.
+    void shard(Offset at, double size, Color color) {
+      final path = Path()
+        ..moveTo(at.dx, at.dy - size)
+        ..lineTo(at.dx + size * 0.72, at.dy)
+        ..lineTo(at.dx - size * 0.15, at.dy + size * 0.85)
+        ..lineTo(at.dx - size * 0.62, at.dy - size * 0.1)
+        ..close();
+      canvas.drawPath(path, Paint()..color = color);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = r * 0.03
+          ..color = Colors.white.withValues(alpha: 0.55),
+      );
+    }
+
+    shard(
+      c.translate(r * 0.72, -r * 0.52),
+      r * 0.12,
+      red.withValues(alpha: 0.9),
+    );
+    shard(
+      c.translate(r * 0.84, r * 0.20),
+      r * 0.09,
+      acid.withValues(alpha: 0.85),
+    );
+    shard(
+      c.translate(-r * 0.80, r * 0.34),
+      r * 0.10,
+      red.withValues(alpha: 0.8),
+    );
+    shard(
+      c.translate(-r * 0.62, -r * 0.66),
+      r * 0.07,
+      acid.withValues(alpha: 0.7),
     );
 
-    // Пластина черепа: скруглённый щиток с металлическим градиентом.
-    final skullRect = RRect.fromRectAndCorners(
-      Rect.fromCenter(
-        center: c.translate(0, -r * 0.05),
-        width: w * 1.5,
-        height: h * 1.5,
-      ),
-      topLeft: Radius.circular(w * 0.95),
-      topRight: Radius.circular(w * 0.95),
-      bottomLeft: Radius.circular(w * 0.36),
-      bottomRight: Radius.circular(w * 0.36),
-    );
-    canvas.drawRRect(
-      skullRect.shift(Offset(0, r * 0.07)),
+    // Силуэт головы: округлый череп, скулы, угловатая челюсть.
+    Path headAt(Offset o) => Path()
+      ..moveTo(o.dx, o.dy - r * 0.70)
+      ..cubicTo(
+        o.dx + r * 0.20,
+        o.dy - r * 0.80,
+        o.dx + r * 0.56,
+        o.dy - r * 0.60,
+        o.dx + r * 0.58,
+        o.dy - r * 0.20,
+      )
+      ..lineTo(o.dx + r * 0.68, o.dy + r * 0.06)
+      ..lineTo(o.dx + r * 0.44, o.dy + r * 0.22)
+      ..lineTo(o.dx + r * 0.36, o.dy + r * 0.56)
+      ..lineTo(o.dx, o.dy + r * 0.70)
+      ..lineTo(o.dx - r * 0.36, o.dy + r * 0.56)
+      ..lineTo(o.dx - r * 0.44, o.dy + r * 0.22)
+      ..lineTo(o.dx - r * 0.68, o.dy + r * 0.06)
+      ..lineTo(o.dx - r * 0.58, o.dy - r * 0.20)
+      ..cubicTo(
+        o.dx - r * 0.56,
+        o.dy - r * 0.60,
+        o.dx - r * 0.20,
+        o.dy - r * 0.80,
+        o.dx,
+        o.dy - r * 0.70,
+      )
+      ..close();
+    final head = headAt(c);
+
+    // Толщина и тень: маска приподнята над тарелкой эмблемы.
+    canvas.drawPath(
+      headAt(c.translate(0, r * 0.12)),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.5)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+        ..color = Colors.black.withValues(alpha: 0.55)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
-    canvas.drawRRect(
-      skullRect,
+    canvas.drawPath(
+      headAt(c.translate(0, r * 0.085)),
+      Paint()..color = Color.lerp(red, Colors.black, 0.72)!,
+    );
+
+    final headRect = Rect.fromCircle(center: c, radius: r * 0.72);
+    canvas.save();
+    canvas.clipPath(head);
+
+    // Левая половина: холодный хром человека.
+    canvas.drawRect(
+      headRect,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            const Color(0xFFE8E9F2),
-            const Color(0xFF9AA0B8),
-            const Color(0xFF4A4E68),
-            const Color(0xFF1B1D2C),
+          colors: const [
+            Color(0xFFF4F5FA),
+            Color(0xFFB9BECD),
+            Color(0xFF6C7188),
+            Color(0xFF2A2D3E),
           ],
-          stops: const [0.0, 0.35, 0.7, 1.0],
-        ).createShader(skullRect.outerRect),
+          stops: const [0.0, 0.32, 0.66, 1.0],
+        ).createShader(headRect),
     );
-    // Тёмная лицевая маска.
-    final mask = RRect.fromRectAndCorners(
-      Rect.fromCenter(
-        center: c.translate(0, r * 0.04),
-        width: w * 1.15,
-        height: h * 1.05,
-      ),
-      topLeft: Radius.circular(w * 0.7),
-      topRight: Radius.circular(w * 0.7),
-      bottomLeft: Radius.circular(w * 0.24),
-      bottomRight: Radius.circular(w * 0.24),
+    // Правая половина: чёрный карбон машины.
+    final splitX = c.dx + r * 0.02;
+    canvas.drawRect(
+      Rect.fromLTRB(splitX, c.dy - r * 0.9, c.dx + r * 0.9, c.dy + r * 0.9),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [
+            Color(0xFF20222E),
+            Color(0xFF0C0D15),
+            Color(0xFF05060A),
+          ],
+        ).createShader(headRect),
     );
-    canvas.drawRRect(mask, Paint()..color = const Color(0xFF0B0C14));
-
-    // Неоновый визор: две скошенные прорези-глаза.
-    final eyeGlow = Paint()
-      ..color = accentAlt.withValues(alpha: active ? 0.9 : 0.55)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-    final eye = Paint()..color = Color.lerp(accentAlt, Colors.white, 0.2)!;
-    for (final dir in [-1.0, 1.0]) {
-      final path = Path()
-        ..moveTo(c.dx + dir * w * 0.12, c.dy - r * 0.04)
-        ..lineTo(c.dx + dir * w * 0.72, c.dy - r * 0.16)
-        ..lineTo(c.dx + dir * w * 0.64, c.dy + r * 0.07)
-        ..lineTo(c.dx + dir * w * 0.16, c.dy + r * 0.08)
-        ..close();
-      canvas.drawPath(path, eyeGlow);
-      canvas.drawPath(path, eye);
-    }
-    // Решётка рта.
-    final vent = Paint()
-      ..color = const Color(0xFF6A7088)
+    // Неоновая дорожка-плата на машинной половине.
+    final trace = Paint()
+      ..style = PaintingStyle.stroke
       ..strokeWidth = r * 0.045
-      ..strokeCap = StrokeCap.round;
-    for (int i = -2; i <= 2; i++) {
-      final x = c.dx + i * w * 0.2;
-      canvas.drawLine(
-        Offset(x, c.dy + r * 0.3),
-        Offset(x, c.dy + r * 0.46),
-        vent,
-      );
-    }
-    // Алая трещина-молния по щеке — отголосок «психоза».
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = acid.withValues(alpha: active ? 0.95 : 0.7);
     canvas.drawPath(
       Path()
-        ..moveTo(c.dx - w * 0.62, c.dy - r * 0.2)
-        ..lineTo(c.dx - w * 0.38, c.dy + r * 0.02)
-        ..lineTo(c.dx - w * 0.5, c.dy + r * 0.1)
-        ..lineTo(c.dx - w * 0.28, c.dy + r * 0.34),
+        ..moveTo(c.dx + r * 0.14, c.dy + r * 0.30)
+        ..lineTo(c.dx + r * 0.34, c.dy + r * 0.30)
+        ..lineTo(c.dx + r * 0.42, c.dy + r * 0.42)
+        ..lineTo(c.dx + r * 0.58, c.dy + r * 0.42),
+      trace,
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(c.dx + r * 0.16, c.dy + r * 0.50)
+        ..lineTo(c.dx + r * 0.28, c.dy + r * 0.50),
+      trace,
+    );
+    for (final dot in [
+      Offset(c.dx + r * 0.60, c.dy + r * 0.42),
+      Offset(c.dx + r * 0.30, c.dy + r * 0.30),
+    ]) {
+      canvas.drawCircle(dot, r * 0.05, Paint()..color = acid);
+    }
+
+    // Рваная трещина-разлом между человеком и машиной.
+    final crack = Path()
+      ..moveTo(c.dx + r * 0.08, c.dy - r * 0.76)
+      ..lineTo(c.dx - r * 0.03, c.dy - r * 0.46)
+      ..lineTo(c.dx + r * 0.07, c.dy - r * 0.34)
+      ..lineTo(c.dx - r * 0.05, c.dy - r * 0.08)
+      ..lineTo(c.dx + r * 0.06, c.dy + r * 0.06)
+      ..lineTo(c.dx - r * 0.04, c.dy + r * 0.34)
+      ..lineTo(c.dx + r * 0.05, c.dy + r * 0.50)
+      ..lineTo(c.dx, c.dy + r * 0.76);
+    canvas.drawPath(
+      crack,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.15
+        ..strokeJoin = StrokeJoin.miter
+        ..color = red.withValues(alpha: 0.85)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawPath(
+      crack,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.065
+        ..strokeJoin = StrokeJoin.miter
+        ..color = Color.lerp(red, Colors.white, 0.72)!,
+    );
+
+    // Левый глаз: узкая человеческая прорезь с алым отсветом.
+    final humanEye = Path()
+      ..moveTo(c.dx - r * 0.52, c.dy - r * 0.08)
+      ..quadraticBezierTo(
+        c.dx - r * 0.33,
+        c.dy - r * 0.24,
+        c.dx - r * 0.14,
+        c.dy - r * 0.10,
+      )
+      ..quadraticBezierTo(
+        c.dx - r * 0.32,
+        c.dy + r * 0.03,
+        c.dx - r * 0.52,
+        c.dy - r * 0.08,
+      )
+      ..close();
+    canvas.drawPath(
+      humanEye,
+      Paint()
+        ..color = red.withValues(alpha: 0.65)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawPath(humanEye, Paint()..color = const Color(0xFF120A0E));
+    canvas.drawCircle(
+      Offset(c.dx - r * 0.33, c.dy - r * 0.10),
+      r * 0.075,
+      Paint()..color = Color.lerp(red, Colors.white, 0.45)!,
+    );
+    canvas.drawCircle(
+      Offset(c.dx - r * 0.33, c.dy - r * 0.10),
+      r * 0.032,
+      Paint()..color = Colors.white,
+    );
+
+    // Правый глаз: кибернетическая оптика с прицелом.
+    final optic = Offset(c.dx + r * 0.33, c.dy - r * 0.10);
+    final opticGlow = Paint()
+      ..color = red.withValues(alpha: active ? 0.75 : 0.5)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
+    canvas.drawCircle(optic, r * 0.24, opticGlow);
+    canvas.drawCircle(
+      optic,
+      r * 0.22,
+      Paint()..color = const Color(0xFF06070C),
+    );
+    canvas.drawCircle(
+      optic,
+      r * 0.22,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = r * 0.055
-        ..strokeJoin = StrokeJoin.miter
-        ..color = accent,
+        ..color = red,
+    );
+    canvas.drawCircle(
+      optic,
+      r * 0.125,
+      Paint()..color = acid.withValues(alpha: 0.95),
+    );
+    canvas.drawCircle(optic, r * 0.06, Paint()..color = Colors.white);
+    final reticle = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = r * 0.04
+      ..strokeCap = StrokeCap.round
+      ..color = red;
+    for (final (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)]) {
+      canvas.drawLine(
+        optic.translate(dx * r * 0.12, dy * r * 0.12),
+        optic.translate(dx * r * 0.30, dy * r * 0.30),
+        reticle,
+      );
+    }
+
+    // Решётка рта: металлические зубы, у машины — с неоновой подсветкой.
+    final teeth = Paint()
+      ..strokeWidth = r * 0.075
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF8D93AA);
+    final teethHot = Paint()
+      ..strokeWidth = r * 0.075
+      ..strokeCap = StrokeCap.round
+      ..color = red.withValues(alpha: active ? 0.95 : 0.75);
+    for (int i = 0; i < 5; i++) {
+      final x = c.dx + (i - 2) * r * 0.125;
+      canvas.drawLine(
+        Offset(x, c.dy + r * 0.30),
+        Offset(x, c.dy + r * 0.48),
+        x > splitX ? teethHot : teeth,
+      );
+    }
+
+    // Глянцевый блик по верхней левой скуле — металл читается объёмным.
+    canvas.drawPath(
+      Path()
+        ..moveTo(c.dx - r * 0.54, c.dy - r * 0.30)
+        ..quadraticBezierTo(
+          c.dx - r * 0.36,
+          c.dy - r * 0.64,
+          c.dx - r * 0.06,
+          c.dy - r * 0.68,
+        )
+        ..quadraticBezierTo(
+          c.dx - r * 0.34,
+          c.dy - r * 0.46,
+          c.dx - r * 0.46,
+          c.dy - r * 0.20,
+        )
+        ..close(),
+      Paint()..color = Colors.white.withValues(alpha: 0.42),
+    );
+    canvas.restore();
+
+    // Тонкий светлый контур маски.
+    canvas.drawPath(
+      head,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = r * 0.045
+        ..strokeJoin = StrokeJoin.round
+        ..shader = SweepGradient(
+          startAngle: phase * 2 * math.pi,
+          endAngle: phase * 2 * math.pi + 2 * math.pi,
+          colors: [
+            Colors.white.withValues(alpha: 0.85),
+            red.withValues(alpha: 0.75),
+            Colors.white.withValues(alpha: 0.25),
+            acid.withValues(alpha: 0.75),
+            Colors.white.withValues(alpha: 0.85),
+          ],
+        ).createShader(headRect),
+    );
+
+    // Глитч-полосы: цифровой сбой срывает правую половину маски.
+    final glitch = Paint()..color = acid.withValues(alpha: active ? 0.55 : 0.4);
+    final glitchRed = Paint()
+      ..color = red.withValues(alpha: active ? 0.6 : 0.45);
+    canvas.save();
+    canvas.clipPath(head);
+    canvas.drawRect(
+      Rect.fromLTWH(c.dx + r * 0.02, c.dy - r * 0.30, r * 0.86, r * 0.07),
+      glitch,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(c.dx - r * 0.10, c.dy + r * 0.10, r * 0.9, r * 0.055),
+      glitchRed,
+    );
+    canvas.restore();
+    canvas.drawRect(
+      Rect.fromLTWH(c.dx + r * 0.58, c.dy - r * 0.30, r * 0.22, r * 0.07),
+      glitch,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(c.dx + r * 0.56, c.dy + r * 0.10, r * 0.18, r * 0.055),
+      glitchRed,
     );
   }
 
@@ -898,7 +1177,8 @@ class _EmblemPainter extends CustomPainter {
       old.kind != kind ||
       old.accent != accent ||
       old.accentAlt != accentAlt ||
-      old.active != active;
+      old.active != active ||
+      old.phase != phase;
 }
 
 /// Металлическая рамка карточки: тонкая внешняя кромка, внутренняя
@@ -908,11 +1188,13 @@ class _CardFramePainter extends CustomPainter {
     required this.accent,
     required this.accentAlt,
     required this.active,
+    this.phase = 0,
   });
 
   final Color accent;
   final Color accentAlt;
   final bool active;
+  final double phase;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -932,15 +1214,17 @@ class _CardFramePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
+        // Световая волна бежит по контуру, как голографическая обводка
+        // артефактов в профиле; фаза общая с эмблемой и бликом.
         ..shader = SweepGradient(
-          startAngle: math.pi * 0.7,
-          endAngle: math.pi * 2.7,
+          startAngle: math.pi * 0.7 + phase * 2 * math.pi,
+          endAngle: math.pi * 2.7 + phase * 2 * math.pi,
           colors: [
-            Colors.white.withValues(alpha: active ? 0.62 : 0.36),
-            accent.withValues(alpha: active ? 0.8 : 0.5),
+            Colors.white.withValues(alpha: active ? 0.82 : 0.58),
+            accent.withValues(alpha: active ? 0.88 : 0.6),
             Colors.white.withValues(alpha: 0.06),
-            accentAlt.withValues(alpha: active ? 0.55 : 0.32),
-            Colors.white.withValues(alpha: active ? 0.62 : 0.36),
+            accentAlt.withValues(alpha: active ? 0.7 : 0.45),
+            Colors.white.withValues(alpha: active ? 0.82 : 0.58),
           ],
         ).createShader(rect),
     );
@@ -1028,5 +1312,6 @@ class _CardFramePainter extends CustomPainter {
   bool shouldRepaint(covariant _CardFramePainter old) =>
       old.accent != accent ||
       old.accentAlt != accentAlt ||
-      old.active != active;
+      old.active != active ||
+      old.phase != phase;
 }

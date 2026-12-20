@@ -1444,12 +1444,12 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun applyAdaProsody(engine: TextToSpeech, rate: Float, selected: Boolean) {
-        // Keep the installed timbre and intonation. The previous 0.95 pitch
-        // dropped the Russian female voice into a dull hoarse register; a
-        // small lift keeps it feminine and clear. Reset to neutral on fallback.
-        engine.setPitch(if (selected) 1.045f else 1.01f)
+        // Natural pitch only: even a small 1.045 lift made some Russian
+        // engines resample with a dry crackle that read as a broken voice.
+        // A calm, slightly slower pace keeps the installed female timbre soft.
+        engine.setPitch(1.0f)
         engine.setSpeechRate(
-            if (selected) (rate * 0.98f).coerceIn(0.90f, 1.05f) else rate,
+            if (selected) (rate * 0.96f).coerceIn(0.88f, 1.02f) else rate,
         )
     }
 

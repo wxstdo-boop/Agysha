@@ -282,6 +282,34 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('Ничего не найдено'), findsOneWidget);
 
+      // Заголовок не уезжает: в переходе только размер поля и прозрачность.
+      expect(
+        find.ancestor(
+          of: find.byKey(const ValueKey('settingsTitle')),
+          matching: find.byType(SlideTransition),
+        ),
+        findsNothing,
+      );
+      // Крестик закрытия поиска: уменьшение и 3D-наклон есть, а второй
+      // подсветки от InkWell нет (иначе фон мигал дважды).
+      final closeScale = tester.widget<PressScale>(
+        find
+            .ancestor(
+              of: find.byKey(const ValueKey('settingsSearchClose')),
+              matching: find.byType(PressScale),
+            )
+            .first,
+      );
+      expect(closeScale.pressedScale, lessThan(0.95));
+      expect(closeScale.enableTilt, isTrue);
+      expect(closeScale.softTilt, isTrue);
+      expect(closeScale.maxTiltAngle, greaterThan(0.15));
+      final closeInk = tester.widget<InkWell>(
+        find.byKey(const ValueKey('settingsSearchClose')),
+      );
+      expect(closeInk.splashColor, Colors.transparent);
+      expect(closeInk.highlightColor, Colors.transparent);
+
       await tester.tap(find.byKey(const ValueKey('settingsSearchClose')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 450));

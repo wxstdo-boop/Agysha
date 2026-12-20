@@ -8,7 +8,7 @@ import javax.net.ssl.HttpsURLConnection
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
-/** Artifact-only network downloader. Call solely after the user explicitly taps install. */
+/** Pinned-only pack downloader. Runs quietly when a call warms the voice, never on launch. */
 internal class VoicePack(
     private val root: File,
     private val open: (URI) -> HttpsURLConnection = { it.toURL().openConnection() as HttpsURLConnection },

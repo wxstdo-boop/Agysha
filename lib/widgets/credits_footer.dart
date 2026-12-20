@@ -8,7 +8,7 @@ import '../l10n/translations.dart';
 class CreditsFooter extends StatelessWidget {
   const CreditsFooter({super.key});
 
-  static const String names = 'Kokos · Laraf · Lemon';
+  static const String names = 'LARA POND • Kokos • Lemon Code';
 
   @override
   Widget build(BuildContext context) {
