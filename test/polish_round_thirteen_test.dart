@@ -159,7 +159,9 @@ void main() {
     final src = read('lib/screens/profile_screen.dart');
     final row = src.indexOf('Widget _leaderRow(');
     expect(row, greaterThan(0));
-    final body = src.substring(row, row + 2600);
+    final end = src.indexOf('Widget _eventCompletion(', row);
+    expect(end, greaterThan(row));
+    final body = src.substring(row, end);
     expect(
       body.contains('SmoothDigits('),
       isTrue,
