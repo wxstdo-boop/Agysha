@@ -959,20 +959,16 @@ class _HomeScreenState extends State<HomeScreen>
                       context,
                       'Статистика',
                     ),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const RealityCheckStatsScreen(),
-                      ),
-                    ),
+                    onTap: () => Navigator.of(
+                      context,
+                    ).push(profileRoute(const RealityCheckStatsScreen())),
                   ),
                   buildAppBarButton(
                     icon: Icons.restaurant_outlined,
                     tooltip: Translations.t('nutrition', context, 'Питание'),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const NutritionScreen(),
-                      ),
-                    ),
+                    onTap: () => Navigator.of(
+                      context,
+                    ).push(profileRoute(const NutritionScreen())),
                   ),
                   buildAppBarButton(
                     icon: Icons.settings_outlined,

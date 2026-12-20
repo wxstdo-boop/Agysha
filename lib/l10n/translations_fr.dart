@@ -835,7 +835,7 @@ const Map<String, String> _fr = {
   'forgeNoChanges': 'Aucune modification cette fois',
   'showPassword': 'Afficher le code',
   'hidePassword': 'Masquer le code',
-  'patchDeveloping': "Comment l'application évolue",
+  'patchRoadmapTitle': 'Feuille de route',
   'patchRoadmap': 'Petites retouches, PR en 2027',
   'changeSwipeUp': "Glissez vers le haut sur l'accueil pour actualiser",
   'changeAdaGuide':

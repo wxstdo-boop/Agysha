@@ -812,7 +812,7 @@ const Map<String, String> _en = {
   'forgeNoChanges': 'No edits this turn',
   'showPassword': 'Show code',
   'hidePassword': 'Hide code',
-  'patchDeveloping': 'How the app is developing',
+  'patchRoadmapTitle': 'Roadmap',
   'patchRoadmap': 'Minor tweaks, PR in 2027',
   'changeSwipeUp': 'Swipe up on the home screen to refresh',
   'changeAdaGuide':

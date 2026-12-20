@@ -820,7 +820,7 @@ const Map<String, String> _ru = {
   'forgeNoChanges': 'В этот раз правок нет',
   'showPassword': 'Показать код',
   'hidePassword': 'Скрыть код',
-  'patchDeveloping': 'Как развивается приложение',
+  'patchRoadmapTitle': 'Дорожная карта',
   'patchRoadmap': 'Мелкие доработки, PR в 2027',
   'changeSwipeUp': 'Свайп вверх на главном экране для обновления',
   'changeAdaGuide':

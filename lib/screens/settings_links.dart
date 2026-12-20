@@ -43,9 +43,7 @@ extension _SettingsLinks on _SettingsScreenState {
 
   Future<void> _openChangelog() async {
     if (!mounted) return;
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute(builder: (_) => const ChangelogScreen()));
+    await Navigator.of(context).push(profileRoute(const ChangelogScreen()));
   }
 
   Future<void> _openGitHub() async {

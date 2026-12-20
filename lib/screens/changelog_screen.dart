@@ -226,7 +226,7 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
   Widget _buildHeader(ThemeData theme, int totalReleases, int shownReleases) {
     return PressScale(
       key: const ValueKey('changelog_developing_card'),
-      // Плашка «Как развивается приложение» живёт в одном языке с
+      // Плашка «Дорожная карта» живёт в одном языке с
       // карточками релизов: мягкое уменьшение под пальцем и тот же
       // тактильный 3D-наклон, а не «мёртвая» цветная плашка.
       pressedScale: 0.975,
@@ -252,7 +252,7 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Заголовок плашки — сразу «Как развивается приложение» (без
+            // Заголовок плашки — сразу «Дорожная карта» (без
             // отдельной строки «Список изменений»), а под ним мелким текстом
             // план работ. В конце заголовка — красное сердечко: приложение
             // растёт «с любовью», тем же тёплым акцентом, что и свежий релиз.
@@ -261,9 +261,9 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                 children: [
                   TextSpan(
                     text: Translations.t(
-                      'patchDeveloping',
+                      'patchRoadmapTitle',
                       context,
-                      'How the app is developing',
+                      'Roadmap',
                     ),
                   ),
                   const TextSpan(text: '  '),
