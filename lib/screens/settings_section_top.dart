@@ -90,10 +90,12 @@ extension _SettingsSectionTop on _SettingsScreenState {
                   height: 1.15,
                   color: fg,
                 ),
-                child: Text(
-                  Translations.t('reduceMotion', context),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
+                child: TiltLabel(
+                  child: Text(
+                    Translations.t('reduceMotion', context),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ],
@@ -280,16 +282,21 @@ extension _SettingsSectionTop on _SettingsScreenState {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Text(
-                              appState.fontFamily == 'caveat'
-                                  ? 'Caveat'
-                                  : Translations.t(
-                                      'fontOrdinary',
-                                      context,
-                                      'Обычный',
-                                    ),
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: theme.colorScheme.glassText,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TiltLabel(
+                                child: Text(
+                                  appState.fontFamily == 'caveat'
+                                      ? 'Caveat'
+                                      : Translations.t(
+                                          'fontOrdinary',
+                                          context,
+                                          'Обычный',
+                                        ),
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    color: theme.colorScheme.glassText,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -391,9 +398,14 @@ extension _SettingsSectionTop on _SettingsScreenState {
                           ),
                           const SizedBox(width: 12),
                           Expanded(
-                            child: Text(
-                              _languageLabel(context, appState.languageCode),
-                              style: theme.textTheme.bodyLarge,
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TiltLabel(
+                                child: Text(
+                                  _languageLabel(context, appState.languageCode),
+                                  style: theme.textTheme.bodyLarge,
+                                ),
+                              ),
                             ),
                           ),
                           Icon(

@@ -130,7 +130,7 @@ void main() {
     expect((tester.getCenter(token) - settled).distance, lessThan(.001));
   });
 
-  testWidgets('NFTs restart after a quiet rest and wait on a covered route', (
+  testWidgets('NFTs respect covered routes and restart with ambient decor frozen', (
     tester,
   ) async {
     await tester.pumpWidget(_page());
@@ -142,6 +142,8 @@ void main() {
     expect((settled - start).distance, greaterThan(20));
     expect(tester.binding.transientCallbackCount, 0);
 
+    // Freeze the actual shared background clock during the quiet rest.
+    setDecorFrozen(true);
     final navigator = Navigator.of(tester.element(token));
     final covered = navigator.push<void>(
       PageRouteBuilder<void>(
@@ -170,6 +172,7 @@ void main() {
     expect((tester.getCenter(token) - settled).distance, lessThan(2));
     await tester.pump(const Duration(seconds: 4));
     expect((tester.getCenter(token) - settled).distance, greaterThan(20));
+    expect(decorFrozen, isTrue);
     await tester.pump(const Duration(seconds: 16));
     expect(tester.binding.transientCallbackCount, 0);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -416,7 +419,7 @@ void main() {
     expect(giftTaps, 0);
   });
 
-  testWidgets('freeze and pointer hold keep position; exposed gift remains tappable', (
+  testWidgets('reduced motion and pointer hold keep the gift still and tappable', (
     tester,
   ) async {
     var taps = 0;
@@ -435,12 +438,12 @@ void main() {
     final frozen = tester.getCenter(token);
     expect((frozen - start).distance, greaterThan(2));
 
-    setDecorFrozen(true);
+    MotionPrefs.enabled.value = true;
     await tester.pump(const Duration(seconds: 10));
     expect(tester.getCenter(token), frozen);
     expect(tester.binding.transientCallbackCount, 0);
 
-    setDecorFrozen(false);
+    MotionPrefs.enabled.value = false;
     await tester.pump(); // Runs the post-frame playback reconciliation.
     await tester.pump(); // First transient frame: resumed ticker time is 0.
     expect((tester.getCenter(token) - frozen).distance, lessThan(.001));

@@ -81,10 +81,15 @@ class _Card extends StatelessWidget {
                       const SizedBox(width: Spacing.xs),
                     ],
                     Expanded(
-                      child: Text(
-                        title!,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: Weights.semibold,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TiltLabel(
+                          child: Text(
+                            title!,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: Weights.semibold,
+                            ),
+                          ),
                         ),
                       ),
                     ),

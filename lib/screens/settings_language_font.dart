@@ -152,7 +152,10 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                     color: selected ? cs.primary : cs.onSurface,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
                   ),
-                  child: label,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TiltLabel(child: label),
+                  ),
                 ),
               ),
               AnimatedSwitcher(

@@ -210,10 +210,12 @@ class _RealityCheckToggleCard extends StatelessWidget {
                         height: 1.15,
                         color: fgColor,
                       ),
-                      child: Text(
-                        title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      child: TiltLabel(
+                        child: Text(
+                          title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ),
                   ],

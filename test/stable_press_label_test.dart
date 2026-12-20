@@ -66,6 +66,12 @@ void main() {
     );
     final surface = tester.renderObject<RenderBox>(surfaces.first);
     final labels = [label, ?otherLabel];
+    for (final item in labels) {
+      expect(
+        find.ancestor(of: item, matching: find.byType(TiltLabel)),
+        findsOneWidget,
+      );
+    }
     final boxes = labels.map(tester.renderObject<RenderBox>).toList();
     final sizes = boxes.map((box) => box.size).toList();
     (Offset, Offset) basis(RenderBox box) {

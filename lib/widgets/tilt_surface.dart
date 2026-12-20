@@ -84,34 +84,7 @@ class RenderTiltSurface extends RenderTransform {
       final mid = size.center(Offset.zero) - offset;
       final center =
           offset + Offset(mid.dx.roundToDouble(), mid.dy.roundToDouble());
-      final source = Matrix4.identity()
-        ..translateByDouble(center.dx, center.dy, 0, 1)
-        ..scaleByDouble(2, 2, 1, 1)
-        ..translateByDouble(-center.dx, -center.dy, 0, 1);
-      final sampler = pose.clone()
-        ..translateByDouble(center.dx, center.dy, 0, 1)
-        ..scaleByDouble(.5, .5, 1, 1)
-        ..translateByDouble(-center.dx, -center.dy, 0, 1);
-      final canvas = context.canvas;
-      canvas.save();
-      canvas.translate(offset.dx, offset.dy);
-      canvas.saveLayer(
-        MatrixUtils.transformRect(source, surface.paintBounds).inflate(4),
-        Paint()
-          ..imageFilter = ui.ImageFilter.matrix(
-            sampler.storage,
-            filterQuality: FilterQuality.medium,
-          ),
-      );
-      canvas.transform(source.storage);
-      _sampling = true;
-      try {
-        context.paintChild(surface, Offset.zero);
-      } finally {
-        _sampling = false;
-        canvas.restore();
-        canvas.restore();
-      }
+      _paintSampled(context, surface, offset, pose, center, 2);
       return;
     }
     layer = context.pushTransform(
@@ -121,5 +94,127 @@ class RenderTiltSurface extends RenderTransform {
       (ctx, at) => ctx.paintChild(surface, at),
       oldLayer: layer as TransformLayer?,
     );
+  }
+
+  static void _paintSampled(
+    PaintingContext context,
+    RenderBox surface,
+    Offset offset,
+    Matrix4 pose,
+    Offset center,
+    double ratio,
+  ) {
+    final source = Matrix4.identity()
+      ..translateByDouble(center.dx, center.dy, 0, 1)
+      ..scaleByDouble(ratio, ratio, 1, 1)
+      ..translateByDouble(-center.dx, -center.dy, 0, 1);
+    final sampler = pose.clone()
+      ..translateByDouble(center.dx, center.dy, 0, 1)
+      ..scaleByDouble(1 / ratio, 1 / ratio, 1, 1)
+      ..translateByDouble(-center.dx, -center.dy, 0, 1);
+    final canvas = context.canvas;
+    canvas.save();
+    canvas.translate(offset.dx, offset.dy);
+    canvas.saveLayer(
+      MatrixUtils.transformRect(source, surface.paintBounds).inflate(4),
+      Paint()
+        ..imageFilter = ui.ImageFilter.matrix(
+          sampler.storage,
+          filterQuality: FilterQuality.medium,
+        ),
+    );
+    canvas.transform(source.storage);
+    _sampling = true;
+    try {
+      context.paintChild(surface, Offset.zero);
+    } finally {
+      _sampling = false;
+      canvas.restore();
+      canvas.restore();
+    }
+  }
+}
+
+/// Opt-in for live labels on wide or composited tilt surfaces, where a
+/// supersampled copy of the entire face cannot fit inside the viewport.
+/// The paragraph keeps the exact pose, constraints and hit/semantics path
+/// of its surface; only the ink is sampled at a higher source resolution.
+class TiltLabel extends SingleChildRenderObjectWidget {
+  const TiltLabel({super.key, required super.child});
+
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) => _RenderTiltLabel();
+}
+
+class _RenderTiltLabel extends RenderProxyBox {
+  static const _ratios = [2.0, 1.5, 1.25];
+
+  bool get _hasAffineMotion {
+    var moving = false;
+    for (RenderObject? node = parent; node != null; node = node.parent) {
+      if (node is! RenderTiltSurface) continue;
+      final surface = node.child;
+      if (surface == null) continue;
+      final pose = Matrix4.identity();
+      node.applyPaintTransform(surface, pose);
+      if (pose.entry(3, 0) != 0 ||
+          pose.entry(3, 1) != 0 ||
+          pose.entry(3, 2) != 0) {
+        return false;
+      }
+      moving |= MatrixUtils.getAsTranslation(pose) == null;
+    }
+    return moving;
+  }
+
+  // Solve the source bounds rather than requiring equal room on both sides
+  // of the label. This lets a label near the bottom of a compact tile grow
+  // its source upwards without shifting the final paragraph position.
+  double? _anchor(double start, double end, double lo, double hi, double r) {
+    final min = (r * end - hi) / (r - 1);
+    final max = (r * start - lo) / (r - 1);
+    if (!min.isFinite || !max.isFinite) return null;
+    final first = min.ceilToDouble();
+    final last = max.floorToDouble();
+    if (first > last) return null;
+    return ((start + end) / 2).roundToDouble().clamp(first, last).toDouble();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final surface = child;
+    if (surface == null) return;
+    if (!RenderTiltSurface._sampling &&
+        !needsCompositing &&
+        !size.isEmpty &&
+        size.width <= 320 &&
+        size.height <= 64 &&
+        _hasAffineMotion) {
+      final clip = context.canvas.getLocalClipBounds().shift(-offset);
+      final bounds = surface.paintBounds;
+      final output = bounds.inflate(1);
+      if (clip.contains(output.topLeft) && clip.contains(output.bottomRight)) {
+        final inner = clip.deflate(5);
+        for (final ratio in _ratios) {
+          final x = _anchor(
+            bounds.left, bounds.right, inner.left, inner.right, ratio,
+          );
+          final y = _anchor(
+            bounds.top, bounds.bottom, inner.top, inner.bottom, ratio,
+          );
+          if (x == null || y == null) continue;
+          RenderTiltSurface._paintSampled(
+            context,
+            surface,
+            offset,
+            Matrix4.identity(),
+            Offset(x, y),
+            ratio,
+          );
+          return;
+        }
+      }
+    }
+    super.paint(context, offset);
   }
 }

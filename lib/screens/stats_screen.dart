@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:material_ui/material_ui.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/design_tokens.dart';
 import '../services/reality_check_service.dart';
@@ -380,10 +381,12 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
             padding: const EdgeInsets.all(20),
             child: Column(
               children: [
-                Text(
-                  Translations.t('overallCompletion', context),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.onPrimaryContainer,
+                TiltLabel(
+                  child: Text(
+                    Translations.t('overallCompletion', context),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -447,12 +450,17 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                       // реальности») не выпирает за карточку — ужимается
                       // многоточием, а счётчик справа остаётся целым.
                       Expanded(
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TiltLabel(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -570,15 +578,15 @@ class _StatNumber extends StatelessWidget {
   const _StatNumber(this.text, {this.style});
 
   @override
-  Widget build(BuildContext context) {
-    return Text(
+  Widget build(BuildContext context) => TiltLabel(
+    child: Text(
       text,
       maxLines: 1,
       softWrap: false,
       overflow: TextOverflow.visible,
       style: style,
-    );
-  }
+    ),
+  );
 }
 
 /// То же число, но «досчитывающееся» до нового значения: счётчики и
