@@ -31,6 +31,7 @@ import 'add_alarm_screen.dart';
 import 'add_timer_screen.dart';
 import '../widgets/agysha_confirm_dialog.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show SmoothTooltip;
 
 class AlarmsScreen extends StatefulWidget {
@@ -609,17 +610,19 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                         ),
                         transitionBuilder: (child, animation) =>
                             FadeTransition(opacity: animation, child: child),
-                        child: Text(
-                          text,
+                        child: TiltLabel(
                           key: ValueKey(text),
-                          maxLines: 1,
-                          softWrap: false,
-                          overflow: TextOverflow.clip,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                            color: hasActive
-                                ? theme.colorScheme.onSurface
-                                : theme.colorScheme.onSurfaceVariant,
+                          child: Text(
+                            text,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.clip,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w500,
+                              color: hasActive
+                                  ? theme.colorScheme.onSurface
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
                           ),
                         ),
                       ),

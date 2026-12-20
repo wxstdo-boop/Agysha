@@ -100,6 +100,82 @@ void main() {
       }
     },
   );
+  testWidgets('clipped wide face samples live ink without moving the label', (
+    tester,
+  ) async {
+    final boundaryKey = GlobalKey();
+    final titleKey = GlobalKey();
+    var tapCount = 0;
+    var inkScale = 0.0;
+    final pose = Matrix4.identity()..scaleByDouble(.95, .95, 1, 1);
+    applyBubbleTilt(pose, -.13, .15, const Offset(.4, .3), 0);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: RepaintBoundary(
+            key: boundaryKey,
+            child: SizedBox(
+              width: 200,
+              height: 72,
+              child: ClipRect(
+                child: TiltSurface(
+                  transform: pose,
+                  transformHitTests: false,
+                  child: Align(
+                    alignment: Alignment.bottomRight,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: GestureDetector(
+                        onTap: () => tapCount++,
+                        child: TiltLabel(
+                          key: titleKey,
+                          child: CustomPaint(
+                            foregroundPainter: _InkGridProbe((scale) {
+                              inkScale = scale;
+                            }),
+                            child: const Text(
+                              'Live',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Color(0xff00ff00),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final label = find.text('Live');
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(boundaryKey),
+    );
+    final wrapper = tester.renderObject<RenderBox>(find.byKey(titleKey));
+    final paragraph = tester.renderObject<RenderParagraph>(label);
+    expect(paragraph.getTransformTo(wrapper).isIdentity(), isTrue);
+    expect(inkScale, greaterThan(1.5));
+    final visibleInk = await tester.runAsync(() async {
+      final image = await boundary.toImage(pixelRatio: 2);
+      final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      var ink = 0;
+      for (var i = 0; i < data.lengthInBytes; i += 4) {
+        if (data.getUint8(i + 1) > 160 && data.getUint8(i + 3) > 100) ink++;
+      }
+      image.dispose();
+      return ink;
+    });
+    expect(visibleInk, greaterThan(100));
+    await tester.tap(label);
+    expect(tapCount, 1);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('Вложенная кнопка видна при наклоне на краю области прокрутки', (
     tester,
   ) async {
@@ -168,4 +244,16 @@ void main() {
       expect(counts[1], greaterThan(850));
     }
   });
+}
+
+class _InkGridProbe extends CustomPainter {
+  _InkGridProbe(this.onPaint);
+
+  final ValueChanged<double> onPaint;
+
+  @override
+  void paint(Canvas canvas, Size size) => onPaint(canvas.getTransform()[0]);
+
+  @override
+  bool shouldRepaint(covariant _InkGridProbe oldDelegate) => false;
 }

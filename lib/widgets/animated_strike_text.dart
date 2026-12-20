@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../utils/markdown_text.dart';
 import 'strike_style.dart';
+import 'tilt_surface.dart';
 
 class StrikeTitleSpace extends InheritedWidget {
   const StrikeTitleSpace({
@@ -245,13 +246,15 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                 strikeColor: strikeColor,
                 textScaler: textScaler,
               ),
-              child: RichText(
-                text: textSpan,
-                textScaler: textScaler,
-                maxLines: widget.maxLines,
-                overflow: widget.overflow,
-                textAlign: widget.textAlign ?? TextAlign.start,
-                softWrap: true,
+              child: TiltLabel(
+                child: RichText(
+                  text: textSpan,
+                  textScaler: textScaler,
+                  maxLines: widget.maxLines,
+                  overflow: widget.overflow,
+                  textAlign: widget.textAlign ?? TextAlign.start,
+                  softWrap: true,
+                ),
               ),
             );
           },

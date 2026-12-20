@@ -23,6 +23,7 @@ import '../widgets/ada_voice_pack_tile.dart';
 import '../widgets/settings_search_icon.dart';
 import '../widgets/smooth_typing.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/robot_glyph.dart';
 import '../services/alarm_service.dart';
 import '../services/app_version.dart';
