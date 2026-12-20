@@ -154,9 +154,9 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   @override
   void updateRenderObject(
     BuildContext context,
-    covariant _RenderTiltLabel renderObject,
+    RenderProxyBox renderObject,
   ) {
-    renderObject.keepSize = keepSize;
+    (renderObject as _RenderTiltLabel).keepSize = keepSize;
   }
 }
 
