@@ -838,31 +838,90 @@ class _SettingsScreenState extends State<SettingsScreen>
       child: Scaffold(
         appBar: AppBar(
           leading: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
-            switchInCurve: Curves.easeInOutCubic,
-            switchOutCurve: Curves.easeInOutCubic,
+            duration: const Duration(milliseconds: 300),
+            switchInCurve: Curves.easeInOutSine,
+            switchOutCurve: Curves.easeInOutSine,
             transitionBuilder: (child, animation) => FadeTransition(
               opacity: animation,
               child: ScaleTransition(
-                scale: Tween(begin: 0.88, end: 1.0).animate(animation),
+                scale: Tween(begin: 0.94, end: 1.0).animate(animation),
                 child: child,
               ),
             ),
             child: _searchOpen
-                // Такая же 3D-отдача и сжатие, как у остальных кнопок.
-                ? PressScale(
+                // Круглая подложка та же, что у «Назад»: при переходе в поиск
+                // кнопка не вспыхивает и не меняет форму — только мягко
+                // сменяет стрелку на закрытие поиска.
+                ? Padding(
                     key: const ValueKey('settingsSearchCloseMotion'),
-                    pressedScale: 0.78,
-                    enableTilt: true,
-                    softTilt: true,
-                    maxTiltAngle: 0.22,
-                    duration: const Duration(milliseconds: 110),
-                    releaseDuration: const Duration(milliseconds: 260),
-                    child: IconButton(
-                      key: const ValueKey('settingsSearchClose'),
-                      tooltip: 'Закрыть поиск',
-                      icon: const Icon(Icons.arrow_back_rounded),
-                      onPressed: _closeSearch,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 5,
+                    ),
+                    child: PressScale(
+                      pressedScale: 0.95,
+                      enableTilt: true,
+                      maxTiltAngle: 0.12,
+                      duration: const Duration(milliseconds: 140),
+                      releaseDuration: const Duration(milliseconds: 220),
+                      pressOverlay: pressTintOverlay(
+                        BorderRadius.circular(999),
+                        strength: 0.08,
+                      ),
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: theme.colorScheme.surfaceContainerHigh
+                              .withValues(
+                                alpha: theme.brightness == Brightness.dark
+                                    ? 0.32
+                                    : 0.42,
+                              ),
+                          border: Border.all(
+                            color: theme.colorScheme.outlineVariant.withValues(
+                              alpha: theme.brightness == Brightness.dark
+                                  ? 0.22
+                                  : 0.30,
+                            ),
+                            width: 1.0,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: theme.brightness == Brightness.dark
+                                    ? 0.14
+                                    : 0.04,
+                              ),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Material(
+                          color: Colors.transparent,
+                          shape: const CircleBorder(),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            key: const ValueKey('settingsSearchClose'),
+                            customBorder: const CircleBorder(),
+                            splashColor: theme.colorScheme.primary.withValues(
+                              alpha: 0.22,
+                            ),
+                            highlightColor: theme.colorScheme.primary
+                                .withValues(alpha: 0.16),
+                            onTap: _closeSearch,
+                            child: Center(
+                              child: Icon(
+                                Icons.arrow_back_rounded,
+                                size: 20,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   )
                 : const BackButtonTooltip(key: ValueKey('settingsBack')),
@@ -943,13 +1002,9 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
         resizeToAvoidBottomInset: false,
         body: SmoothKeyboardBody(
-          // При поиске настройки плавно уезжают к левому краю и так же
-          // плавно возвращаются обратно — без рывка и без просадки вниз.
-          child: AnimatedSlide(
-            offset: Offset(_searchOpen ? -0.065 : 0, 0),
-            duration: const Duration(milliseconds: 520),
-            curve: Curves.easeInOutSine,
-            child: AnimatedSwitcher(
+          // Список остаётся на месте: при поиске текст настроек не уезжает
+          // влево и не сползает к центру — меняется только содержимое.
+          child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 340),
               switchInCurve: Curves.easeInOutCubic,
               switchOutCurve: Curves.easeInOutCubic,
@@ -1018,7 +1073,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                       },
                     ),
             ),
-          ),
         ),
       ),
     );

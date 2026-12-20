@@ -248,8 +248,8 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                           Expanded(
                             child: Center(
                               child: SizedBox(
-                                width: 84,
-                                height: 84,
+                                width: 66,
+                                height: 66,
                                 child: CustomPaint(
                                   painter: _EmblemPainter(
                                     kind: widget.emblem,
@@ -329,21 +329,29 @@ class _ExclusivePlaque extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: color.withValues(alpha: 0.5), width: 0.8),
+        gradient: LinearGradient(
+          colors: [
+            color.withValues(alpha: 0.22),
+            color.withValues(alpha: 0.08),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.55), width: 0.7),
+        boxShadow: [
+          BoxShadow(color: color.withValues(alpha: 0.25), blurRadius: 5),
+        ],
       ),
       child: Text(
         'EXCLUSIVE',
         maxLines: 1,
         style: TextStyle(
-          fontSize: 6.5,
-          height: 1.1,
-          letterSpacing: 0.7,
-          fontWeight: FontWeight.w700,
-          color: color.withValues(alpha: 0.95),
+          fontSize: 5.7,
+          height: 1.05,
+          letterSpacing: 0.75,
+          fontWeight: FontWeight.w800,
+          color: color.withValues(alpha: 0.98),
         ),
       ),
     );
@@ -453,6 +461,36 @@ class _CardBackdropPainter extends CustomPainter {
       }
     }
 
+    // Мягкий диагональный свет из верхнего левого угла: карточка выглядит
+    // стеклянной, а не плоской заливкой.
+    final beam = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: active ? 0.13 : 0.08),
+          Colors.white.withValues(alpha: 0.02),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.34, 0.62],
+      ).createShader(rect);
+    canvas.drawRect(rect, beam);
+
+    // Тонкая световая кромка-горизонт под эмблемой.
+    canvas.drawLine(
+      Offset(size.width * 0.12, size.height * 0.76),
+      Offset(size.width * 0.88, size.height * 0.76),
+      Paint()
+        ..strokeWidth = 0.7
+        ..shader = LinearGradient(
+          colors: [
+            Colors.transparent,
+            accent.withValues(alpha: active ? 0.45 : 0.25),
+            Colors.transparent,
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
+    );
+
     // Глубокие углы, чтобы центр выглядел объёмнее.
     final vignette = Paint()
       ..shader = RadialGradient(
@@ -556,6 +594,15 @@ class _EmblemPainter extends CustomPainter {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
     );
 
+    // Мягкое цветное сияние вокруг эмблемы — глубина без лишних деталей.
+    canvas.drawCircle(
+      c,
+      r * 0.98,
+      Paint()
+        ..color = accent.withValues(alpha: active ? 0.26 : 0.14)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+    );
+
     final outer = _octagon(c, r);
     final bevel = _octagon(c, r * 0.82, rotation: math.pi / 8 - 0.08);
 
@@ -573,6 +620,25 @@ class _EmblemPainter extends CustomPainter {
             Color(0xFF101014),
           ],
           stops: const [0.0, 0.32, 0.68, 1.0],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+
+    // Тонкий белый блик по верхней грани обода.
+    canvas.drawPath(
+      outer,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.3
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.75),
+            Colors.white.withValues(alpha: 0.12),
+            Colors.transparent,
+            accentAlt.withValues(alpha: 0.4),
+          ],
+          stops: const [0.0, 0.3, 0.65, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
 
@@ -639,6 +705,18 @@ class _EmblemPainter extends CustomPainter {
           ],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
+    // Стеклянный купол: мягкий блик сверху-слева, обрезанный по ободу.
+    final dome = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(-0.45, -0.55),
+        colors: [
+          Colors.white.withValues(alpha: active ? 0.30 : 0.22),
+          Colors.white.withValues(alpha: 0.05),
+          Colors.transparent,
+        ],
+        stops: const [0.0, 0.45, 1.0],
+      ).createShader(Rect.fromCircle(center: c, radius: r));
+    canvas.drawPath(outer, dome);
     canvas.restore();
 
     if (kind == _EmblemKind.itshnik) {
@@ -878,6 +956,46 @@ class _CardFramePainter extends CustomPainter {
             ? const MaskFilter.blur(BlurStyle.normal, 1.5)
             : null,
     );
+
+    // Верхняя стеклянная кромка: тонкий блик, тающий к середине.
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width, size.height * 0.5));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.deflate(1.8), const Radius.circular(18.5)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: active ? 0.42 : 0.24),
+            Colors.transparent,
+          ],
+        ).createShader(rect),
+    );
+    canvas.restore();
+
+    // Нижняя цветная кромка: узкой полосой света, без свечения наружу.
+    canvas.save();
+    canvas.clipRect(
+      Rect.fromLTWH(0, size.height * 0.55, size.width, size.height * 0.45),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.deflate(1.8), const Radius.circular(18.5)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.transparent,
+            accentAlt.withValues(alpha: active ? 0.48 : 0.26),
+          ],
+        ).createShader(rect),
+    );
+    canvas.restore();
 
     // Уголки-кронштейны: короткие линии, идущие от угла по двум сторонам.
     final corner = Paint()

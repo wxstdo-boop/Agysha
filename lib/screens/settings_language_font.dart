@@ -124,8 +124,8 @@ extension _SettingsLanguageFont on _SettingsScreenState {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeInOutSine,
           height: _pickerItemHeight,
           width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -146,8 +146,8 @@ extension _SettingsLanguageFont on _SettingsScreenState {
               ],
               Expanded(
                 child: AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
+                  duration: const Duration(milliseconds: 280),
+                  curve: Curves.easeInOutSine,
                   style: theme.textTheme.bodyLarge!.copyWith(
                     color: selected ? cs.primary : cs.onSurface,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
@@ -156,8 +156,8 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                 ),
               ),
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                switchInCurve: Curves.easeOutBack,
+                duration: const Duration(milliseconds: 280),
+                switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeIn,
                 transitionBuilder: (child, anim) => ScaleTransition(
                   scale: anim,
@@ -214,16 +214,12 @@ extension _SettingsLanguageFont on _SettingsScreenState {
     }
     top = top.clamp(edge, math.max(edge, size.height - height - edge));
 
-    final alignX = ((point.dx - left) / _pickerWidth).clamp(0.0, 1.0) * 2 - 1;
-    final alignY = ((point.dy - top) / height).clamp(0.0, 1.0) * 2 - 1;
-    final alignment = Alignment(alignX, alignY);
-
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
       barrierLabel: '',
       barrierColor: Colors.black.withValues(alpha: 0.22),
-      transitionDuration: const Duration(milliseconds: 320),
+      transitionDuration: const Duration(milliseconds: 240),
       pageBuilder: (ctx, _, _) {
         return StatefulBuilder(
           builder: (ctx, setLocal) {
@@ -284,23 +280,29 @@ extension _SettingsLanguageFont on _SettingsScreenState {
         );
       },
       transitionBuilder: (ctx, anim, _, child) {
-        final scaleCurved = CurvedAnimation(
-          parent: anim,
-          curve: Curves.easeOutBack,
-          reverseCurve: Curves.easeInCubic,
-        );
-        final fadeCurved = CurvedAnimation(
-          parent: anim,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: fadeCurved,
-          child: ScaleTransition(
-            alignment: alignment,
-            scale: Tween<double>(begin: 0.18, end: 1.0).animate(scaleCurved),
-            child: child,
-          ),
+        // Карточка проявляется на месте: лёгкое увеличение с 0.96 и мягкое
+        // проявление, без «вылета из пальца» и без пружинного перелёта.
+        // После завершения анимации обёртка снимается совсем, чтобы
+        // 3D-наклон строк рисовался тем же чётким сглаженным путём, что и
+        // везде в приложении.
+        return AnimatedBuilder(
+          animation: anim,
+          child: child,
+          builder: (context, child) {
+            if (anim.status == AnimationStatus.completed) return child!;
+            final t = CurvedAnimation(
+              parent: anim,
+              curve: Curves.easeOutCubic,
+              reverseCurve: Curves.easeInCubic,
+            ).value;
+            return Opacity(
+              opacity: t,
+              child: Transform.scale(
+                scale: 0.96 + 0.04 * t,
+                child: child,
+              ),
+            );
+          },
         );
       },
     );

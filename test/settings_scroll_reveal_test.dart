@@ -258,6 +258,7 @@ void main() {
     ) async {
       await pushSettings(tester);
       await settleEntrance(tester);
+      final listLeft = tester.getTopLeft(find.byType(ListView).last).dx;
 
       expect(find.byType(TextField), findsNothing);
       await tester.tap(find.byType(SettingsSearchIcon));
@@ -265,6 +266,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 450));
       expect(find.byType(TextField), findsOneWidget);
       expect(find.byKey(const ValueKey('settingsSearchField')), findsOneWidget);
+      // Список настроек не уезжает влево при открытии поиска.
+      expect(find.byType(AnimatedSlide), findsNothing);
+      expect(tester.getTopLeft(find.byType(ListView).last).dx, listLeft);
 
       await tester.enterText(find.byType(TextField), 'пин');
       await tester.pump();

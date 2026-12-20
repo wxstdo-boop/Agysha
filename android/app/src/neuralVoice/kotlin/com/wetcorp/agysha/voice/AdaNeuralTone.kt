@@ -12,18 +12,18 @@ import kotlin.math.sqrt
 /** Level control on existing Voice A PCM only; no tonal filter or exciter. */
 internal object AdaNeuralTone {
     /**
-     * Мягкая тональная правка уже готового PCM: без синтеза шума, без
-     * «воздуха» и без сдвига высоты. Прошлая попытка с шумовой составляющей
-     * и сильным срезом верха давала «инопланетную» хрипоту, поэтому здесь
-     * только спокойный низкий подъём и умеренный срез жёсткого верха.
+     * Мягкая тональная правка уже готового PCM: без синтеза шума и без
+     * сдвига высоты. Прошлый сильный срез верха и подъём низа делал голос
+     * тусклым, узким и хриплым; теперь лёгкий срез гула в груди и
+     * аккуратный подъём присутствия и воздуха — тембр яснее и женственнее.
      */
     fun warmFeminine(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
         if (pcm.isEmpty() || sampleRate !in 8_000..96_000) return
         val filters = arrayOf(
-            Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
-            Biquad(FilterType.LOW_SHELF, 230.0, 0.707, 1.6, sampleRate),
-            Biquad(FilterType.PEAKING, 2800.0, 0.90, -2.6, sampleRate),
-            Biquad(FilterType.HIGH_SHELF, 5500.0, 0.707, -2.8, sampleRate),
+            Biquad(FilterType.HIGH_PASS, 85.0, 0.707, 0.0, sampleRate),
+            Biquad(FilterType.LOW_SHELF, 240.0, 0.707, -1.0, sampleRate),
+            Biquad(FilterType.PEAKING, 2700.0, 0.90, 1.4, sampleRate),
+            Biquad(FilterType.HIGH_SHELF, 6500.0, 0.707, 1.2, sampleRate),
         )
         for (i in pcm.indices) {
             if (i % 8192 == 0) check(active())

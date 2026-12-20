@@ -7,7 +7,7 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** Small high-shelf cut for the installed Russian voice; no resynthesis or pitch shift. */
+/** Gentle warmth and presence for the installed Russian voice; no resynthesis or pitch shift. */
 internal object AdaVoiceTone {
     fun soften(input: FileChannel, output: FileChannel, cancelled: () -> Boolean) {
         val size = input.size()
@@ -62,7 +62,9 @@ internal object AdaVoiceTone {
     ) {
         val block = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
         val low = DoubleArray(channels)
-        val blend = 1 - exp(-2 * PI * 3150 / rate)
+        val air = DoubleArray(channels)
+        val abdomenBlend = 1 - exp(-2 * PI * 180 / rate)
+        val airBlend = 1 - exp(-2 * PI * 3400 / rate)
         var offset = 0L
         while (offset < length && !cancelled()) {
             val count = minOf(block.capacity().toLong(), length - offset).toInt()
@@ -70,9 +72,13 @@ internal object AdaVoiceTone {
             for (i in 0 until count step 2) {
                 val channel = (i / 2) % channels
                 val sample = block.getShort(i).toDouble()
-                low[channel] += blend * (sample - low[channel])
-                val mixed = sample * 0.88 + low[channel] * 0.12
-                block.putShort(i, mixed.roundToInt().toShort())
+                // Мягко убираем низах в груди и возвращаем присутствие вверху:
+                // прежний срез выше 3 кГц давал тусклый «узкий» тембр.
+                low[channel] += abdomenBlend * (sample - low[channel])
+                air[channel] += airBlend * (sample - air[channel])
+                val warm = sample - low[channel] * 0.14
+                val mixed = warm + (warm - air[channel]) * 0.20
+                block.putShort(i, mixed.roundToInt().coerceIn(-32768, 32767).toShort())
             }
             var written = 0
             while (block.hasRemaining()) {

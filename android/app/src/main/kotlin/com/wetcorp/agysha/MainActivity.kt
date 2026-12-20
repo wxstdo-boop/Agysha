@@ -1444,10 +1444,13 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun applyAdaProsody(engine: TextToSpeech, rate: Float, selected: Boolean) {
-        // Keep the installed timbre and intonation. Reset to the standard
-        // profile when a call uses a fallback or another locale.
-        engine.setPitch(if (selected) 0.95f else 1.01f)
-        engine.setSpeechRate(if (selected) (rate * 0.94f).coerceAtLeast(0.85f) else rate)
+        // Keep the installed timbre and intonation. The previous 0.95 pitch
+        // dropped the Russian female voice into a dull hoarse register; a
+        // small lift keeps it feminine and clear. Reset to neutral on fallback.
+        engine.setPitch(if (selected) 1.045f else 1.01f)
+        engine.setSpeechRate(
+            if (selected) (rate * 0.98f).coerceIn(0.90f, 1.05f) else rate,
+        )
     }
 
     private fun applyTtsLanguage(language: String) {
