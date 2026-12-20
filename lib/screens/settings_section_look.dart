@@ -55,7 +55,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                   ),
                   child: Row(
                     children: [
-                      Icon(icon, size: 19, color: theme.colorScheme.primary),
+                      _ThemedSettingIcon(icon),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -286,12 +286,12 @@ extension _SettingsSectionLook on _SettingsScreenState {
             children: [
               Row(
                 children: [
-                  Icon(
+                  const _ThemedSettingIcon(
                     Icons.person_outline,
-                    size: 20,
-                    color: theme.colorScheme.primary,
+                    dimension: 32,
+                    glyphSize: 18,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Text(
                     Translations.t('aboutAuthorTitle', context),
                     style: theme.textTheme.titleSmall?.copyWith(
@@ -367,10 +367,11 @@ extension _SettingsSectionLook on _SettingsScreenState {
             children: [
               Row(
                 children: [
-                  const Icon(
+                  const _ThemedSettingIcon(
                     Icons.volunteer_activism_outlined,
                     color: Color(0xFFE91E63),
-                    size: 24,
+                    dimension: 34,
+                    glyphSize: 19,
                   ),
                   const SizedBox(width: 10),
                   Expanded(

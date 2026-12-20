@@ -23,7 +23,6 @@ import '../widgets/settings_search_icon.dart';
 import '../widgets/smooth_typing.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
-import '../widgets/robot_glyph.dart';
 import '../services/alarm_service.dart';
 import '../services/app_version.dart';
 import '../services/display_mode.dart';
@@ -866,10 +865,6 @@ class _SettingsScreenState extends State<SettingsScreen>
                       duration: const Duration(milliseconds: 90),
                       releaseDuration: const Duration(milliseconds: 260),
                       minTapProgress: 0.85,
-                      pressOverlay: pressTintOverlay(
-                        BorderRadius.circular(999),
-                        strength: 0.07,
-                      ),
                       child: Container(
                         width: 42,
                         height: 42,
@@ -908,12 +903,12 @@ class _SettingsScreenState extends State<SettingsScreen>
                           child: InkWell(
                             key: const ValueKey('settingsSearchClose'),
                             customBorder: const CircleBorder(),
-                            // Один мягкий слой отдачи из PressScale: без
-                            // второго всплеска от InkWell, иначе фон мигал дважды.
-                            splashColor: Colors.transparent,
-                            highlightColor: Colors.transparent,
-                            hoverColor: Colors.transparent,
-                            focusColor: Colors.transparent,
+                            // Тот же круглый отклик InkWell, что у «Назад».
+                            splashColor: theme.colorScheme.primary.withValues(
+                              alpha: 0.22,
+                            ),
+                            highlightColor: theme.colorScheme.primary
+                                .withValues(alpha: 0.16),
                             onTap: _closeSearch,
                             child: Center(
                               child: Icon(
@@ -965,7 +960,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               }
                     // Заголовок «Настройки» стоит на месте: только мягко
                     // тает, без сдвига влево/вниз при открытии и закрытии.
-              return FadeTransition(opacity: curved, child: child);
+              return FadeTransition(opacity: animation, child: child);
             },
             layoutBuilder: (current, previous) => Stack(
                     alignment: Alignment.center,
@@ -977,6 +972,8 @@ class _SettingsScreenState extends State<SettingsScreen>
                           child: Text(
                     key: const ValueKey('settingsTitle'),
                     Translations.settingsOf(context),
+                    maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                   ),
           ),

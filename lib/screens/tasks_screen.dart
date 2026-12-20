@@ -20,9 +20,11 @@ import '../services/task_service.dart';
 import '../services/ai_guide_service.dart';
 import '../services/settings_service.dart';
 import '../l10n/translations.dart';
+import '../l10n/locale_provider.dart';
 import '../utils/context_menu.dart';
 import '../utils/markdown_text.dart' show sanitizeTextForWrap;
 import '../widgets/card_title_actions.dart';
+import '../widgets/edge_stretch_scroll.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../utils/page_transitions.dart';
 import '../utils/snackbar.dart';
@@ -146,6 +148,14 @@ class _TasksScreenState extends State<TasksScreen>
   /// (схлопывается в старой, приезжает в новой), а два одинаковых GlobalKey
   /// в дереве — это исключение.
   final Map<String, GlobalKey> _cardGeoKeys = {};
+
+  /// Готовые виджеты карточек по «полка:id». SliverReorderableList на каждом
+  /// сдвиге пальца вызывает setState и заново зовёт itemBuilder для всех
+  /// видимых строк; та же самая ссылка на виджет заставляет Flutter
+  /// пропустить пересборку карточки, и драг не дёргается от лишней работы.
+  /// Подпись включает всё, что карточка читает при сборке: при любом
+  /// изменении задачи, темы, языка или фильтра виджет строится заново.
+  final Map<String, (Object, Widget)> _taskItemCache = {};
   GlobalKey _cardGeoKey(String shelf, String id) => _cardGeoKeys.putIfAbsent(
     '$shelf:$id',
     () => GlobalKey(debugLabel: 'task_${shelf}_$id'),
@@ -858,9 +868,11 @@ class _TasksScreenState extends State<TasksScreen>
       ],
     );
 
-    return CustomScrollView(
+    return EdgeStretchPullGuard(
+      child: CustomScrollView(
       key: const ValueKey('list'),
       controller: _pillCtrl,
+      scrollBehavior: const EdgeStretchScrollBehavior(),
       // AlwaysScrollable: иначе на пустом списке не работает pull-to-refresh.
       physics: _TaskListScrollPhysics(() => _skipNativeTaskEdgeScroll),
       scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
@@ -889,6 +901,7 @@ class _TasksScreenState extends State<TasksScreen>
           child: SizedBox(height: sectionBottomInset(context)),
         ),
       ],
+    ),
     );
   }
 
@@ -1065,6 +1078,31 @@ class _TasksScreenState extends State<TasksScreen>
               ),
             );
           }
+          final cacheKey = '$shelf:${task.id}';
+          final signature = (
+            theme,
+            LocaleProvider.of(context),
+            _filter,
+            i,
+            shelf,
+            reveal,
+            task.title,
+            task.done,
+            task.iconCodePoint,
+            task.category,
+            task.priority,
+            task.note,
+            task.dueAt,
+            task.estimateMinutes,
+            task.createdAt,
+            task.isOverdue,
+            _leavingTask?.id,
+            _leavingWasDone,
+            _justCompletedId,
+            _returningId,
+          );
+          final cached = _taskItemCache[cacheKey];
+          if (cached != null && cached.$1 == signature) return cached.$2;
           Widget card = Builder(
             builder: (rowContext) => _TaskDragHandle(
               index: i,
@@ -1092,10 +1130,12 @@ class _TasksScreenState extends State<TasksScreen>
           }
           // Ключ — на самом внешнем узле: SliverReorderableList требует ключ у
           // элемента, и обёртка SizeTransition его не должна «съедать».
-          return KeyedSubtree(
+          final item = KeyedSubtree(
             key: ValueKey('item_task_${task.id}'),
             child: KeyedSubtree(key: _cardGeoKey(shelf, task.id), child: card),
           );
+          _taskItemCache[cacheKey] = (signature, item);
+          return item;
         },
       ),
     );

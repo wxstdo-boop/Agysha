@@ -235,10 +235,10 @@ void main() {
     final visibleRows = viewport / extent;
     final cachedRows = rows.evaluate().length;
     // The title, grip and padding reduce the effective viewport. Include
-    // retained offscreen rows and bound by the six-row prefetch budget.
+    // retained offscreen rows and bound by the three-row prefetch budget.
     expect(
       cachedRows,
-      inInclusiveRange(visibleRows.floor(), visibleRows.ceil() + 7),
+      inInclusiveRange(visibleRows.floor(), visibleRows.ceil() + 4),
     );
 
     final boundaries = find
@@ -355,7 +355,7 @@ void main() {
           )
           .evaluate()
           .length,
-      // Visible rows plus the six-row prefetch on each side, not hundreds.
+      // Visible rows plus the three-row prefetch on each side, not hundreds.
       lessThanOrEqualTo(24),
     );
     expect(tester.takeException(), isNull);
@@ -415,7 +415,7 @@ void main() {
     expect(
       coast,
       lessThan(1500),
-      reason: 'потолок 2800 px/s не даёт флику пронести всю сетку',
+      reason: 'потолок 2300 px/s не даёт флику пронести всю сетку',
     );
     expect(position.pixels, lessThan(position.maxScrollExtent));
     expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));

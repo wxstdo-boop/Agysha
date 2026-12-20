@@ -147,4 +147,63 @@ void main() {
       reason: 'автоскролл у кромки не должен прыгать кадром',
     );
   });
+
+
+  testWidgets('лента привычек натягивает верхний край вместе с обновлением', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(411, 891) * 3;
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: const MaterialApp(
+          scrollBehavior: _Bouncing(),
+          home: Scaffold(body: HabitsScreen()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 600));
+    final lists = find.byKey(const ValueKey('list'));
+    final list = lists.first;
+    final pos = tester
+        .state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    expect(pos.physics, isA<AlwaysScrollableScrollPhysics>());
+    expect(pos.physics.parent, isA<ClampingScrollPhysics>());
+    expect(
+      find.descendant(
+        of: list,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is StretchingOverscrollIndicator &&
+              w.axisDirection == AxisDirection.down,
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    final finger = await tester.startGesture(tester.getCenter(list));
+    for (var i = 0; i < 8; i++) {
+      await finger.moveBy(const Offset(0, 14));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final effect = tester.widget<StretchEffect>(
+      find.descendant(
+        of: list,
+        matching: find.byWidgetPredicate(
+          (w) => w is StretchEffect && w.axis == Axis.vertical,
+        ),
+      ),
+    );
+    expect(effect.stretchStrength.abs(), greaterThan(0.001));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

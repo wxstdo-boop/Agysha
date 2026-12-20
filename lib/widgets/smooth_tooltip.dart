@@ -766,11 +766,6 @@ class BackButtonTooltip extends StatelessWidget {
           maxTiltAngle: 0.12,
           duration: const Duration(milliseconds: 140),
           releaseDuration: const Duration(milliseconds: 220),
-          // Круглая подкраска при зажатии — как у кнопок в шапке главной.
-          pressOverlay: pressTintOverlay(
-            BorderRadius.circular(999),
-            strength: 0.08,
-          ),
           child: Container(
             width: 42,
             height: 42,
@@ -797,12 +792,10 @@ class BackButtonTooltip extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 customBorder: const CircleBorder(),
-                // Мягкую подкраску при зажатии рисует только PressScale;
-                // второй слой InkWell давал уродливый фон при лёгком касании.
-                splashColor: Colors.transparent,
-                highlightColor: Colors.transparent,
-                hoverColor: Colors.transparent,
-                focusColor: Colors.transparent,
+                // Тот самый круглый отклик InkWell: волна и мягкая
+                // подсветка в цвет темы при каждом касании.
+                splashColor: cs.primary.withValues(alpha: 0.22),
+                highlightColor: cs.primary.withValues(alpha: 0.16),
                 onTap: () => Navigator.of(context).maybePop(),
                 child: Center(
                   child: Icon(

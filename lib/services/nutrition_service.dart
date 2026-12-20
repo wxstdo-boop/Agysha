@@ -60,11 +60,18 @@ enum MealKind {
   bread(Icons.bakery_dining_outlined, 0.20, 0.15, 0.65),
   fruit(Icons.apple_outlined, 0.05, 0.05, 0.90),
   porridge(Icons.breakfast_dining_outlined, 0.20, 0.20, 0.60),
+  rice(Icons.rice_bowl_outlined, 0.14, 0.14, 0.72),
+  noodles(Icons.ramen_dining_outlined, 0.16, 0.22, 0.62),
+  pizza(Icons.local_pizza_outlined, 0.18, 0.42, 0.40),
   fastFood(Icons.lunch_dining_outlined, 0.20, 0.45, 0.35),
+  snack(Icons.tapas_outlined, 0.18, 0.45, 0.37),
   dessert(Icons.cake_outlined, 0.08, 0.42, 0.50),
+  iceCream(Icons.icecream_outlined, 0.06, 0.45, 0.49),
   egg(Icons.egg_outlined, 0.45, 0.45, 0.10),
   dairy(Icons.local_drink_outlined, 0.45, 0.35, 0.20),
-  other(Icons.fastfood_outlined, 0.25, 0.35, 0.40);
+  drink(Icons.local_cafe_outlined, 0.05, 0.15, 0.80),
+  alcohol(Icons.liquor_outlined, 0.03, 0.00, 0.97),
+  other(Icons.restaurant_outlined, 0.25, 0.35, 0.40);
 
   const MealKind(this.icon, this.proteinShare, this.fatShare, this.carbShare);
 
@@ -84,37 +91,76 @@ enum MealKind {
   static MealKind of(String name) {
     final lower = name.toLowerCase();
     bool has(List<String> keys) => keys.any(lower.contains);
-    if (has(['салат', 'овощ', 'огурц', 'помидор', 'salad', 'veg'])) {
+    if (has(['салат', 'овощ', 'огурц', 'помидор', 'капуст', 'морков',
+        'картошк', 'картофел', 'брокколи', 'тыкв', 'свекл', 'зелень',
+        'salad', 'veg'])) {
       return MealKind.veggies;
     }
-    if (has(['мяс', 'куриц', 'говядин', 'свин', 'индейк', 'meat', 'chicken'])) {
+    if (has(['мяс', 'куриц', 'курин', 'цыплен', 'говядин', 'свин', 'индейк', 'колбас', 'сосиск',
+        'бекон', 'шашлык', 'котлет', 'фарш', 'meat', 'chicken', 'beef', 'pork',
+        'steak', 'sausage'])) {
       return MealKind.meat;
     }
-    if (has(['рыб', 'лосос', 'треск', 'fish', 'tuna', 'salmon'])) {
+    if (has(['рыб', 'лосос', 'треск', 'селед', 'кревет', 'морепродукт',
+        'икр', 'fish', 'tuna', 'salmon', 'shrimp', 'seafood'])) {
       return MealKind.fish;
     }
-    if (has(['суп', 'борщ', 'бульон', 'soup'])) {
+    if (has(['суп', 'борщ', 'бульон', 'солянк', 'окрошк', 'уха', 'щи', 'soup'])) {
       return MealKind.soup;
     }
-    if (has(['хлеб', 'тост', 'булк', 'батон', 'bread', 'toast'])) {
-      return MealKind.bread;
+    // Алкоголь проверяем раньше напитков: «винный напиток» — не чай.
+    if (has(['пиво', 'вино', 'винн', 'водк', 'шампан', 'виски', 'коньяк',
+        'алкогол', 'beer', 'wine', 'vodka', 'whiskey', 'alcohol'])) {
+      return MealKind.alcohol;
     }
-    if (has(['фрукт', 'ягод', 'яблок', 'банан', 'fruit', 'berry'])) {
-      return MealKind.fruit;
+    if (has(['кофе', 'латте', 'капучино', 'эспрессо', 'чай', 'какао', 'сок',
+        'компот', 'морс', 'лимонад', 'газиров', 'смузи', 'напит', 'coffee',
+        'tea', 'juice', 'smoothie', 'soda', 'cocoa'])) {
+      return MealKind.drink;
     }
-    if (has(['каш', 'овсян', 'гречк', 'рис', 'porridge'])) {
-      return MealKind.porridge;
+    if (has(['морожен', 'пломбир', 'ice cream', 'icecream', 'gelato'])) {
+      return MealKind.iceCream;
     }
-    if (has(['пицц', 'бургер', 'доно', 'fries', 'fast'])) {
-      return MealKind.fastFood;
-    }
-    if (has(['печен', 'торт', 'десерт', 'шоколад', 'cake', 'cookie'])) {
+    if (has(['печен', 'торт', 'десерт', 'шоколад', 'конфет', 'вафл', 'пряник',
+        'пирожн', 'cake', 'cookie', 'candy', 'chocolate', 'dessert'])) {
       return MealKind.dessert;
     }
-    if (has(['яйц', 'омлет', 'egg'])) {
+    if (has(['пицц', 'pizza'])) {
+      return MealKind.pizza;
+    }
+    if (has(['бургер', 'гамбургер', 'чизбургер', 'доно', 'наггетс', 'шаурм',
+        'хот-дог', 'хот дог', 'фри', 'fries', 'burger', 'hotdog', 'shawarma',
+        'fast'])) {
+      return MealKind.fastFood;
+    }
+    if (has(['бутерброд', 'сэндвич', 'сендвич', 'чипс', 'орех', 'сухарик',
+        'снек', 'снэк', 'крекер', 'sandwich', 'snack', 'nuts', 'chips'])) {
+      return MealKind.snack;
+    }
+    if (has(['макарон', 'паст', 'лапш', 'спагет', 'пельмен', 'вареник',
+        'noodle', 'pasta', 'spaghetti'])) {
+      return MealKind.noodles;
+    }
+    if (has(['рис', 'плов', 'суши', 'ролл', 'rice', 'sushi'])) {
+      return MealKind.rice;
+    }
+    if (has(['каш', 'овсян', 'гречк', 'хлопья', 'мюсли', 'porridge', 'oat'])) {
+      return MealKind.porridge;
+    }
+    if (has(['хлеб', 'тост', 'булк', 'батон', 'булочк', 'круассан', 'пирог',
+        'блин', 'олад', 'bread', 'toast', 'bun', 'croissant', 'pancake', 'pie'])) {
+      return MealKind.bread;
+    }
+    if (has(['фрукт', 'ягод', 'яблок', 'банан', 'груш', 'апельсин', 'мандарин',
+        'виноград', 'арбуз', 'дын', 'киви', 'персик', 'слив', 'вишн', 'черешн',
+        'fruit', 'berry', 'banana', 'orange', 'grape'])) {
+      return MealKind.fruit;
+    }
+    if (has(['яйц', 'омлет', 'яичн', 'egg', 'omelet'])) {
       return MealKind.egg;
     }
-    if (has(['молоч', 'творог', 'йогурт', 'сыр', 'milk', 'yogurt', 'cheese'])) {
+    if (has(['молоч', 'творог', 'йогурт', 'сыр', 'кефир', 'сметан', 'ряженк',
+        'milk', 'yogurt', 'cheese', 'kefir'])) {
       return MealKind.dairy;
     }
     return MealKind.other;

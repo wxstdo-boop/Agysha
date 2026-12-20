@@ -214,7 +214,20 @@ class PressScale extends StatefulWidget {
   State<PressScale> createState() => _PressScaleState();
 }
 
-class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
+/// Тикеры отдачи не глушатся [TickerMode]: палец уже отпущен, и наклон
+/// должен доехать до плоскости своей кривой, даже если в этот момент поверх
+/// открывается шторка (профиль выключает TickerMode списку на время выбора
+/// статуса). Иначе AnimationController замирает на середине, а после
+/// включения TickerMode перескакивает в конец кадром — карточка «выдёргивается».
+class _PressTickerProvider implements TickerProvider {
+  const _PressTickerProvider();
+
+  @override
+  Ticker createTicker(TickerCallback onTick) => Ticker(onTick);
+}
+
+class _PressScaleState extends State<PressScale> {
+  static const TickerProvider _vsync = _PressTickerProvider();
   late final AnimationController _ctrl;
 
   /// Отдельный канал ПОДЛОЖКИ отдачи: фон под пальцем живёт своей, более
@@ -311,9 +324,9 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: widget.duration);
+    _ctrl = AnimationController(vsync: _vsync, duration: widget.duration);
     _tintCtrl = AnimationController(
-      vsync: this,
+      vsync: _vsync,
       // Вход 420 мс, выход 760 мс: фон набегает ещё медленнее и дольше
       // растворяется. 300/560 всё ещё читались как «вспышка под пальцем»,
       // особенно на длинном зажатии карточки.
@@ -330,7 +343,7 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       reverseCurve: Curves.easeInOutSine,
     );
     _swipeCtrl = AnimationController(
-      vsync: this,
+      vsync: _vsync,
       value: 1.0,
       duration: const Duration(milliseconds: 280),
     );
@@ -339,10 +352,10 @@ class _PressScaleState extends State<PressScale> with TickerProviderStateMixin {
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInOutCubic,
     );
-    _tiltTicker = createTicker(_onTiltTick);
+    _tiltTicker = _vsync.createTicker(_onTiltTick);
     _tiltFade =
         AnimationController(
-          vsync: this,
+          vsync: _vsync,
           duration: Duration(milliseconds: widget.softTilt ? 215 : 175),
           reverseDuration: Duration(milliseconds: widget.softTilt ? 440 : 350),
         )..addStatusListener((status) {

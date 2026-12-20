@@ -147,11 +147,8 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Row(
                     children: [
-                      Icon(
-                        Icons.save_outlined,
-                        color: theme.colorScheme.primary,
-                      ),
-                      const SizedBox(width: 16),
+                      const _ThemedSettingIcon(Icons.save_outlined),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

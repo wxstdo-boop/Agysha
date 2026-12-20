@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/semantics.dart' show SemanticsProperties;
@@ -34,13 +38,13 @@ class _IconGridScrollBehavior extends MaterialScrollBehavior {
 }
 
 /// Штатная инерция Android, но без разгона до 8000 px/s: сильный флик
-/// пролетал всю сетку за полсекунды. Потолок 2800 оставляет длинный
+/// пролетал всю сетку за полсекунды. Потолок 2300 оставляет длинный
 /// плавный выкат, не обрывая его, как прежние 900 px/s.
 class _IconGridPhysics extends ClampingScrollPhysics {
   const _IconGridPhysics({super.parent});
 
   @override
-  double get maxFlingVelocity => 2800;
+  double get maxFlingVelocity => 2300;
 
   @override
   _IconGridPhysics applyTo(ScrollPhysics? ancestor) =>
@@ -119,10 +123,54 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   final ValueNotifier<int?> _pressIndex = ValueNotifier<int?>(null);
   final ScrollController _scroll = ScrollController();
   double _gripTravel = 0;
+  final _atlas = ValueNotifier<ui.Image?>(null);
+
+  // A single monochrome texture serves every row and both selection colors.
+  // Build in small batches while the sheet opens. Early frames can still
+  // draw live glyphs before the texture is ready.
+  Future<void> _prepareAtlas() async {
+    final icons = HabitTaskIconList.picker;
+    final rowCount = (icons.length + _atlasColumns - 1) ~/ _atlasColumns;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    for (var index = 0; index < icons.length; index++) {
+      if (index % 32 == 0) {
+        await SchedulerBinding.instance.endOfFrame;
+        if (!mounted) {
+          recorder.endRecording().dispose();
+          return;
+        }
+      }
+      final glyph = _IconGlyph.of(icons[index], const Color(0xffffffff));
+      final center = _atlasCell(index).center;
+      canvas.save();
+      canvas.translate(center.dx, center.dy);
+      canvas.scale(_atlasRatio);
+      glyph.paint(canvas, Offset(-glyph.width / 2, -glyph.height / 2));
+      canvas.restore();
+    }
+    final picture = recorder.endRecording();
+    try {
+      final image = await picture.toImage(
+        _atlasColumns * _atlasCellSize,
+        rowCount * _atlasCellSize,
+      );
+      if (mounted) {
+        _atlas.value = image;
+      } else {
+        image.dispose();
+      }
+    } on Exception {
+      // Keep the live glyphs if the graphics backend cannot allocate an atlas.
+    } finally {
+      picture.dispose();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    unawaited(_prepareAtlas());
     _pressCtrl.addStatusListener((status) {
       // Палец отпущен, сжатие доиграло до нуля — снимаем канал с плитки.
       if (status == AnimationStatus.dismissed) _pressIndex.value = null;
@@ -131,6 +179,8 @@ class _IconPickerSheetState extends State<IconPickerSheet>
 
   @override
   void dispose() {
+    _atlas.value?.dispose();
+    _atlas.dispose();
     _scroll.dispose();
     _pressCtrl.dispose();
     _pressIndex.dispose();
@@ -339,11 +389,10 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                           physics: const _IconGridPhysics(
                             parent: AlwaysScrollableScrollPhysics(),
                           ),
-                          // Шесть рядов вперёд: на быстром флике новый ряд
-                          // успевает собраться и отрисоваться до въезда в
-                          // кадр, а не в нём самом.
+                          // The glyph texture is already ready when a row
+                          // comes into view. Prefetch only nearby row layout.
                           scrollCacheExtent: ScrollCacheExtent.pixels(
-                            6 * (tileHeight + gap),
+                            3 * (tileHeight + gap),
                           ),
                           addAutomaticKeepAlives: false,
                           itemCount: rows,
@@ -365,6 +414,7 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                                 gap: gap,
                                 selectedCodePoint: widget.selectedCodePoint,
                                 pressedIndex: _pressIndex,
+                                atlas: _atlas,
                                 normalFill: normalFill,
                                 selectedFill: selectedFill,
                                 selectedBorder: selectedBorder,
@@ -446,6 +496,7 @@ class _IconTileBox extends StatelessWidget {
 /// виджет на ряд, а не восемь State/Listener/Icon на каждую новую строку.
 class _IconRow extends StatefulWidget {
   final List<IconData> icons;
+  final ValueListenable<ui.Image?> atlas;
   final int first;
   final int count;
   final double tileWidth;
@@ -464,6 +515,7 @@ class _IconRow extends StatefulWidget {
 
   const _IconRow({
     required this.icons,
+    required this.atlas,
     required this.first,
     required this.count,
     required this.tileWidth,
@@ -599,12 +651,9 @@ class _IconRowState extends State<_IconRow> {
         onTapUp: _onTapUp,
         child: CustomPaint(
           size: Size(rowWidth, widget.tileHeight),
-          // Ряд статичен и дорог в отрисовке (8 глифов TextPainter): подсказка
-          // raster-кэшу держать его готовым растром, пока список листается.
-          isComplex: true,
-          willChange: false,
           painter: _IconRowPainter(
             icons: widget.icons,
+            atlas: widget.atlas,
             first: widget.first,
             count: widget.count,
             tileWidth: widget.tileWidth,
@@ -626,6 +675,7 @@ class _IconRowState extends State<_IconRow> {
 
 class _IconRowPainter extends CustomPainter {
   final List<IconData> icons;
+  final ValueListenable<ui.Image?> atlas;
   final int first;
   final int count;
   final double tileWidth;
@@ -641,6 +691,7 @@ class _IconRowPainter extends CustomPainter {
 
   _IconRowPainter({
     required this.icons,
+    required this.atlas,
     required this.first,
     required this.count,
     required this.tileWidth,
@@ -653,7 +704,7 @@ class _IconRowPainter extends CustomPainter {
     required this.selectedBorder,
     required this.normalIcon,
     required this.onSelect,
-  }) : super(repaint: pressedLocal);
+  }) : super(repaint: Listenable.merge([pressedLocal, atlas]));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -662,6 +713,8 @@ class _IconRowPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     final pressed = pressedLocal.value;
+    final image = atlas.value;
+    final glyphPaint = Paint()..filterQuality = FilterQuality.low;
     for (var col = 0; col < count; col++) {
       // Сжатую плитку поверх ряда рисует накладка нажатия.
       if (col == pressed) continue;
@@ -688,11 +741,22 @@ class _IconRowPainter extends CustomPainter {
           border,
         );
       }
-      final glyph = _IconGlyph.of(icon, selected ? selectedBorder : normalIcon);
-      glyph.paint(
-        canvas,
-        rect.center - Offset(glyph.width / 2, glyph.height / 2),
-      );
+      final ink = selected ? selectedBorder : normalIcon;
+      if (image != null) {
+        glyphPaint.colorFilter = ColorFilter.mode(ink, BlendMode.srcIn);
+        canvas.drawImageRect(
+          image,
+          _atlasCell(first + col),
+          Rect.fromCenter(center: rect.center, width: 24, height: 24),
+          glyphPaint,
+        );
+      } else {
+        final glyph = _IconGlyph.of(icon, ink);
+        glyph.paint(
+          canvas,
+          rect.center - Offset(glyph.width / 2, glyph.height / 2),
+        );
+      }
     }
   }
 
@@ -719,7 +783,8 @@ class _IconRowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _IconRowPainter oldDelegate) {
-    return oldDelegate.icons != icons ||
+    return oldDelegate.atlas != atlas ||
+        oldDelegate.icons != icons ||
         oldDelegate.first != first ||
         oldDelegate.count != count ||
         oldDelegate.tileWidth != tileWidth ||
@@ -732,6 +797,16 @@ class _IconRowPainter extends CustomPainter {
         oldDelegate.normalIcon != normalIcon;
   }
 }
+
+const _atlasColumns = 16;
+const _atlasRatio = 3.0;
+const _atlasCellSize = 72;
+Rect _atlasCell(int index) => Rect.fromLTWH(
+  (index % _atlasColumns * _atlasCellSize).toDouble(),
+  (index ~/ _atlasColumns * _atlasCellSize).toDouble(),
+  _atlasCellSize.toDouble(),
+  _atlasCellSize.toDouble(),
+);
 
 /// Готовые [TextPainter] для глифов MaterialIcons. Раскладка каждого глифа
 /// считается один раз на цвет, а не при каждом входе ряда в видимую область.

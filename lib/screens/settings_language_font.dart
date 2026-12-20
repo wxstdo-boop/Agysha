@@ -84,13 +84,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                   _refresh(() {});
                   setLocal(() {});
                 },
-                leading: Icon(
-                  icon,
-                  size: 19,
-                  color: f == appState.fontFamily
-                      ? Theme.of(ctx).colorScheme.primary
-                      : Theme.of(ctx).colorScheme.onSurfaceVariant,
-                ),
+                leading: _ThemedSettingIcon(icon),
                 label: Text(
                   fontLabel(f),
                   style: f == 'caveat'

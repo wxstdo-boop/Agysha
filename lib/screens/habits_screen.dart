@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../widgets/card_title_actions.dart';
+import '../widgets/edge_stretch_scroll.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 
 import '../models/habit.dart';
@@ -939,23 +940,26 @@ class _HabitsScreenState extends State<HabitsScreen>
       SliverToBoxAdapter(child: SizedBox(height: sectionBottomInset(context))),
     ];
 
-    final scroll = CustomScrollView(
-      key: const ValueKey('list'),
-      controller: _pillCtrl,
-      // AlwaysScrollable: потягивание для RefreshIndicator работает даже
-      // при коротком списке — иначе жест «хватается» только у самого
-      // края и при отпускании список дёргается.
-      physics: const AlwaysScrollableScrollPhysics(),
-      scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
-      // Внешний отступ 16 по бокам — общая сетка страницы, как у задач и
-      // будильников: карточки, заголовки секций и полоса перфекционизма
-      // стоят на одной вертикали (своего отступа у карточек больше нет).
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          sliver: SliverMainAxisGroup(slivers: slivers),
-        ),
-      ],
+    final scroll = EdgeStretchPullGuard(
+      child: CustomScrollView(
+        key: const ValueKey('list'),
+        controller: _pillCtrl,
+        scrollBehavior: const EdgeStretchScrollBehavior(),
+        // AlwaysScrollable: потягивание для RefreshIndicator работает даже
+        // при коротком списке — иначе жест «хватается» только у самого
+        // края и при отпускании список дёргается.
+        physics: const AlwaysScrollableScrollPhysics(),
+        scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
+        // Внешний отступ 16 по бокам — общая сетка страницы, как у задач и
+        // будильников: карточки, заголовки секций и полоса перфекционизма
+        // стоят на одной вертикали (своего отступа у карточек больше нет).
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverMainAxisGroup(slivers: slivers),
+          ),
+        ],
+      ),
     );
 
     // Прокрутка самого списка (depth 0) — сигнал для декора: пока листают,

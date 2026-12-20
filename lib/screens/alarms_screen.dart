@@ -224,8 +224,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       );
       return;
     }
-    final result = await Navigator.of(context)
-        .push<Alarm>(slideUpRoute(const AddAlarmScreen()));
+    final result = await Navigator.of(
+      context,
+    ).push<Alarm>(slideUpRoute(const AddAlarmScreen()));
     if (result != null) {
       await _service.add(result);
       if (result.enabled) {
@@ -253,8 +254,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
   }
 
   void _editAlarm(Alarm alarm) async {
-    final result = await Navigator.of(context)
-        .push<Alarm>(slideUpRoute(AddAlarmScreen(existing: alarm)));
+    final result = await Navigator.of(
+      context,
+    ).push<Alarm>(slideUpRoute(AddAlarmScreen(existing: alarm)));
     if (result != null) {
       await _service.update(result);
       await notificationService.cancelAlarm(result.id);
@@ -289,8 +291,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       );
       return;
     }
-    final result = await Navigator.of(context)
-        .push<AppTimer>(slideUpRoute(const AddTimerScreen()));
+    final result = await Navigator.of(
+      context,
+    ).push<AppTimer>(slideUpRoute(const AddTimerScreen()));
     if (result != null) {
       _timerSvc.add(result);
       // Таймер сохраняем всегда, а перерисовку — только если экран ещё жив:
@@ -300,8 +303,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
   }
 
   void _editTimer(AppTimer timer) async {
-    final result = await Navigator.of(context)
-        .push<AppTimer>(slideUpRoute(AddTimerScreen(existing: timer)));
+    final result = await Navigator.of(
+      context,
+    ).push<AppTimer>(slideUpRoute(AddTimerScreen(existing: timer)));
     if (result != null) _timerSvc.update(result);
   }
 
@@ -570,22 +574,21 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      hasActive
-                          ? Icons.alarm_on_rounded
-                          : Icons.alarm_off_rounded,
-                      size: 16,
-                      color: hasActive
-                          ? theme.colorScheme.primary
-                          : theme.colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    AnimatedSize(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    hasActive
+                        ? Icons.alarm_on_rounded
+                        : Icons.alarm_off_rounded,
+                    size: 16,
+                    color: hasActive
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: AnimatedSize(
                       duration: const Duration(milliseconds: 260),
                       curve: Curves.easeOutCubic,
                       alignment: Alignment.centerLeft,
@@ -594,20 +597,21 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                         duration: const Duration(milliseconds: 260),
                         switchInCurve: Curves.easeOutCubic,
                         switchOutCurve: Curves.easeInCubic,
-                        layoutBuilder: (currentChild, previousChildren) => Stack(
-                          alignment: Alignment.centerLeft,
-                          children: [
-                            ...previousChildren.map(
-                              (p) => Positioned.fill(
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: p,
+                        layoutBuilder: (currentChild, previousChildren) =>
+                            Stack(
+                              alignment: Alignment.centerLeft,
+                              children: [
+                                ...previousChildren.map(
+                                  (p) => Positioned.fill(
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: p,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                ?currentChild,
+                              ],
                             ),
-                            ?currentChild,
-                          ],
-                        ),
                         transitionBuilder: (child, animation) =>
                             FadeTransition(opacity: animation, child: child),
                         child: TiltLabel(
@@ -616,7 +620,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                             text,
                             maxLines: 1,
                             softWrap: false,
-                            overflow: TextOverflow.clip,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w500,
                               color: hasActive
@@ -627,8 +631,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -654,10 +658,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       header: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(
-            height: kSectionTopInset,
-            width: double.infinity,
-          ),
+          const SizedBox(height: kSectionTopInset, width: double.infinity),
           _buildNextAlarmPill(context, theme, alarms),
           ListenableBuilder(
             listenable: _timerSvc,
@@ -771,10 +772,13 @@ class _AlarmsScreenState extends State<AlarmsScreen>
               child: Card(
                 key: ValueKey('card_${alarm.id}'),
                 elevation: 0,
-                clipBehavior: Clip.none, // PressTintBehind already matches the rounded card.
+                clipBehavior: Clip
+                    .none, // PressTintBehind already matches the rounded card.
                 shape: RoundedRectangleBorder(
                   side: BorderSide(
-                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withValues(alpha: .065),
                     width: .8,
                   ),
                   borderRadius: BorderRadius.circular(20),
@@ -830,9 +834,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                                   // 54 × .9 leaves breathing room inside the
                                   // 56 dp slot even when the thumb is pressed.
                                   scale: 0.9,
-                                  activeColor: Theme.of(context)
-                                      .colorScheme
-                                      .primary,
+                                  activeColor: Theme.of(
+                                    context,
+                                  ).colorScheme.primary,
                                   semanticLabel:
                                       '${Translations.t('alarms', context)} ${alarm.timeLabel}',
                                   value: alarm.enabled,
@@ -1225,7 +1229,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             side: BorderSide(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .065),
+              color: Theme.of(
+                context,
+              ).colorScheme.onSurface.withValues(alpha: .065),
               width: .8,
             ),
             borderRadius: BorderRadius.circular(16),
