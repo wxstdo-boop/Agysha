@@ -7,19 +7,7 @@ import '../l10n/translations.dart';
 import '../utils/icon_map.dart';
 import '../utils/design_tokens.dart';
 import '../utils/app_sheet_style.dart';
-
-/// Use Android's standard inertial model, with the speed cap applied to
-/// the release gesture only. The sheet grip, not the grid, owns dismissal.
-class _IconGridPhysics extends ClampingScrollPhysics {
-  const _IconGridPhysics({super.parent});
-
-  @override
-  _IconGridPhysics applyTo(ScrollPhysics? ancestor) =>
-      _IconGridPhysics(parent: buildParent(ancestor));
-
-  @override
-  double get maxFlingVelocity => 900;
-}
+import '../utils/ambient_loop.dart' show markPageMotion;
 
 class IconPickerSheet extends StatefulWidget {
   final int selectedCodePoint;
@@ -130,6 +118,15 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     }
   }
 
+  /// Палец поехал — это прокрутка, а не тап. Снимаем плитку сразу, не гоняя
+  /// обратную анимацию и накладку поверх каждого кадра листания.
+  void _cancelPress(int index) {
+    if (_pressIndex.value != index) return;
+    _pressCtrl.stop();
+    _pressCtrl.value = 0;
+    _pressIndex.value = null;
+  }
+
   Widget _buildGrip(BuildContext context) {
     final dismiss = widget.onDismissGrip;
     final grip = SizedBox(
@@ -200,29 +197,38 @@ class _IconPickerSheetState extends State<IconPickerSheet>
         final icon = icons[index];
         final col = index % columns;
         final row = index ~/ columns;
-        return AnimatedBuilder(
-          animation: _scroll,
-          builder: (context, child) {
-            final offset = _scroll.hasClients ? _scroll.offset : 0.0;
-            return Positioned(
-              left: col * (tileWidth + gap),
-              top: row * (tileHeight + gap) - offset,
-              width: tileWidth,
-              height: tileHeight,
-              child: child!,
-            );
-          },
+        final origin = Offset(
+          col * (tileWidth + gap),
+          row * (tileHeight + gap),
+        );
+        return Positioned(
+          left: 0,
+          top: 0,
+          width: tileWidth,
+          height: tileHeight,
           child: IgnorePointer(
-            child: ScaleTransition(
-              key: const ValueKey('icon_picker_pressed_tile'),
-              scale: _pressScale,
-              child: _IconTileBox(
-                icon: icon,
-                selected: icon.codePoint == widget.selectedCodePoint,
-                normalFill: normalFill,
-                selectedFill: selectedFill,
-                selectedBorder: selectedBorder,
-                normalIcon: normalIcon,
+            child: AnimatedBuilder(
+              animation: _scroll,
+              builder: (context, child) {
+                final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+                // Transform двигает только отрисовку: Positioned и размеры
+                // постоянны, поэтому Stack и ListView не переразмечаются.
+                return Transform.translate(
+                  offset: origin - Offset(0, offset),
+                  child: child,
+                );
+              },
+              child: ScaleTransition(
+                key: const ValueKey('icon_picker_pressed_tile'),
+                scale: _pressScale,
+                child: _IconTileBox(
+                  icon: icon,
+                  selected: icon.codePoint == widget.selectedCodePoint,
+                  normalFill: normalFill,
+                  selectedFill: selectedFill,
+                  selectedBorder: selectedBorder,
+                  normalIcon: normalIcon,
+                ),
               ),
             ),
           ),
@@ -279,48 +285,60 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                   // created while the list scrolls.
                   return Stack(
                     children: [
-                      ListView.builder(
-                        key: const ValueKey('icon_picker_rows'),
-                        controller: _scroll,
-                        itemExtent: tileHeight + gap,
-                        primary: false,
-                        padding: EdgeInsets.zero,
-                        physics: const _IconGridPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        scrollCacheExtent: ScrollCacheExtent.pixels(
-                          3 * (tileHeight + gap),
-                        ),
-                        addAutomaticKeepAlives: false,
-                        itemCount: rows,
-                        itemBuilder: (context, row) {
-                          final first = row * columns;
-                          final count = (icons.length - first).clamp(
-                            0,
-                            columns,
-                          );
-                          return Padding(
-                            key: ValueKey('icon_picker_row_$row'),
-                            padding: const EdgeInsets.only(bottom: gap),
-                            child: _IconRow(
-                              icons: icons,
-                              first: first,
-                              count: count,
-                              tileWidth: tileWidth,
-                              tileHeight: tileHeight,
-                              gap: gap,
-                              selectedCodePoint: widget.selectedCodePoint,
-                              pressedIndex: _pressIndex,
-                              normalFill: normalFill,
-                              selectedFill: selectedFill,
-                              selectedBorder: selectedBorder,
-                              normalIcon: normalIcon,
-                              onPressStart: _startPress,
-                              onPressEnd: _endPress,
-                              onSelect: _selectIndex,
-                            ),
-                          );
+                      NotificationListener<ScrollNotification>(
+                        // Листание сетки — тоже движение страницы: фоновый
+                        // декор под шторкой должен реже просить кадры.
+                        onNotification: (_) {
+                          markPageMotion();
+                          return false;
                         },
+                        child: ListView.builder(
+                          key: const ValueKey('icon_picker_rows'),
+                          controller: _scroll,
+                          itemExtent: tileHeight + gap,
+                          primary: false,
+                          padding: EdgeInsets.zero,
+                          // Штатная инерция Android. Свой потолок скорости
+                          // (900 px/s) обрывал флик: сетка вставала колом,
+                          // не доехав и до экрана.
+                          physics: const ClampingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          scrollCacheExtent: ScrollCacheExtent.pixels(
+                            3 * (tileHeight + gap),
+                          ),
+                          addAutomaticKeepAlives: false,
+                          itemCount: rows,
+                          itemBuilder: (context, row) {
+                            final first = row * columns;
+                            final count = (icons.length - first).clamp(
+                              0,
+                              columns,
+                            );
+                            return Padding(
+                              key: ValueKey('icon_picker_row_$row'),
+                              padding: const EdgeInsets.only(bottom: gap),
+                              child: _IconRow(
+                                icons: icons,
+                                first: first,
+                                count: count,
+                                tileWidth: tileWidth,
+                                tileHeight: tileHeight,
+                                gap: gap,
+                                selectedCodePoint: widget.selectedCodePoint,
+                                pressedIndex: _pressIndex,
+                                normalFill: normalFill,
+                                selectedFill: selectedFill,
+                                selectedBorder: selectedBorder,
+                                normalIcon: normalIcon,
+                                onPressStart: _startPress,
+                                onPressEnd: _endPress,
+                                onPressCancel: _cancelPress,
+                                onSelect: _selectIndex,
+                              ),
+                            );
+                          },
+                        ),
                       ),
                       _buildPressedOverlay(
                         icons: icons,
@@ -403,6 +421,7 @@ class _IconRow extends StatefulWidget {
   final Color normalIcon;
   final void Function(int index) onPressStart;
   final void Function(int index) onPressEnd;
+  final void Function(int index) onPressCancel;
   final void Function(int index) onSelect;
 
   const _IconRow({
@@ -420,6 +439,7 @@ class _IconRow extends StatefulWidget {
     required this.normalIcon,
     required this.onPressStart,
     required this.onPressEnd,
+    required this.onPressCancel,
     required this.onSelect,
   });
 
@@ -485,12 +505,17 @@ class _IconRowState extends State<_IconRow> {
     return col;
   }
 
-  void _endFeedback(int pointer) {
+  void _endFeedback(int pointer, {bool cancel = false}) {
     if (_feedbackPointer != pointer) return;
     _feedbackPointer = null;
     final index = _feedbackIndex;
     _feedbackIndex = null;
-    if (index != null) widget.onPressEnd(index);
+    if (index == null) return;
+    if (cancel) {
+      widget.onPressCancel(index);
+    } else {
+      widget.onPressEnd(index);
+    }
   }
 
   void _onPointerDown(PointerDownEvent event) {
@@ -508,7 +533,7 @@ class _IconRowState extends State<_IconRow> {
 
   void _onPointerMove(PointerMoveEvent event) {
     if ((event.position - _feedbackOrigin).distanceSquared > 49) {
-      _endFeedback(event.pointer);
+      _endFeedback(event.pointer, cancel: true);
     }
   }
 
