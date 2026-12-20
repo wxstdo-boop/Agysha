@@ -595,7 +595,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
     final cs = theme.colorScheme;
     final label = DecoratedBox(
       decoration: BoxDecoration(
-        color: cs.surface.withValues(alpha: 0.56),
+        color: cs.surface.withValues(alpha: 0.86),
         border: Border.all(color: cs.onSurface.withValues(alpha: 0.08)),
         borderRadius: BorderRadius.circular(20),
       ),
@@ -682,8 +682,8 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                   cs.surfaceContainerHigh,
                   cs.primary,
                   0.14,
-                )!.withValues(alpha: 0.86),
-                cs.surface.withValues(alpha: 0.68),
+                )!.withValues(alpha: 0.94),
+                cs.surface.withValues(alpha: 0.90),
               ],
             ),
             shadows: [
@@ -1112,7 +1112,7 @@ class _ElapsedBadgeState extends State<_ElapsedBadge> {
     return DecoratedBox(
       key: const ValueKey('ada_call_elapsed'),
       decoration: BoxDecoration(
-        color: cs.surface.withValues(alpha: 0.60),
+        color: cs.surface.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: cs.onSurface.withValues(alpha: 0.09)),
       ),

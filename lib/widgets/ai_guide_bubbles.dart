@@ -147,9 +147,9 @@ class _MessageBubble extends StatelessWidget {
                           )
                         : BoxDecoration(
                             color: isUser
-                                ? cs.primaryContainer.withValues(alpha: 0.88)
+                                ? cs.primaryContainer.withValues(alpha: 0.96)
                                 : cs.surfaceContainerHigh.withValues(
-                                    alpha: 0.82,
+                                    alpha: 0.95,
                                   ),
                             borderRadius: BorderRadius.only(
                               topLeft: const Radius.circular(20),

@@ -63,7 +63,9 @@ void main() {
       activity.contains('isRussianTts(language) && adaVoiceA.downloaded'),
       isFalse,
     );
-    expect(activity.contains('adaVoiceA.prepare()'), isFalse);
+    // Теперь русскую речь ведёт встроенный Piper Irina, и prepare() греет
+    // его в фоне заранее, чтобы первый ответ не ждал загрузки модели.
+    expect(activity.contains('adaVoiceA.prepare()'), isTrue);
     expect(activity.contains('FEMININE_VOICE_NAMES'), isTrue);
   });
 

@@ -73,7 +73,7 @@ internal class TinyVocaVoice private constructor(
             check(active())
             speak(it).also { clip ->
                 total += clip.size
-                require(total <= 768_000)
+                require(total <= 1_200_000)
             }
         }
         check(active())
@@ -123,7 +123,7 @@ internal class TinyVocaVoice private constructor(
                 pauses[i] = (target - present).coerceIn(minOf(minimum, target), target)
             }
             val total = clips.sumOf { it.size } + pauses.sum()
-            require(total in 1..768_000)
+            require(total in 1..1_200_000)
             return ShortArray(total).also { pcm ->
                 var offset = 0
                 clips.forEachIndexed { index, clip ->
@@ -165,8 +165,8 @@ internal class TinyVocaVoice private constructor(
         }
 
         /** Write one PCM16 mono WAV to a caller-owned stream (e.g. existing anonymous playback FD). */
-        fun writeWave(output: OutputStream, pcm: ShortArray) {
-            require(pcm.size in 1..768_000)
+        fun writeWave(output: OutputStream, pcm: ShortArray, sampleRate: Int = SAMPLE_RATE) {
+            require(pcm.size in 1..1_200_000 && sampleRate in 8_000..96_000)
             val byteCount = pcm.size * 2
             val le16 = { value: Int -> output.write(value and 255); output.write(value ushr 8 and 255) }
             val le32 = { value: Int -> le16(value); le16(value ushr 16) }
@@ -176,8 +176,8 @@ internal class TinyVocaVoice private constructor(
             le32(16)
             le16(1)
             le16(1)
-            le32(SAMPLE_RATE)
-            le32(SAMPLE_RATE * 2)
+            le32(sampleRate)
+            le32(sampleRate * 2)
             le16(2)
             le16(16)
             output.write("data".toByteArray(Charsets.US_ASCII))

@@ -4130,7 +4130,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                   // отвечает за каретку, выделение и ввод.
                                   SmoothTyping(
                                     controller: _inputCtrl,
-                                    initialOpacity: 0.68,
+                                    initialOpacity: 0.86,
                                     duration: const Duration(milliseconds: 115),
                                     cursorColor: cs.primary,
                                     style: TextStyle(

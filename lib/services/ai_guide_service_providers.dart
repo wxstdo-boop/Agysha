@@ -795,21 +795,23 @@ Future<String> _sendHorde(
 const _kiloUrl = 'https://api.kilo.ai/api/gateway/chat/completions';
 const _kiloModelsUrl = 'https://api.kilo.ai/api/gateway/models';
 
-/// Порядок попыток: сначала самые сильные и быстрые, `kilo-auto/free` —
-/// последним (он сам роутит в `reflection/beam` и отвечает медленнее).
+/// Порядок попыток: сначала модели, которые реально отвечают через шлюз Kilo
+/// без ключа. 19.12.2026 проверено запросом: solar-mini, lightning, auto,
+/// glyph-cluster и super-vl дают 200; nemotron-3-ultra отвечает 400
+/// «Provider returned error», intellect-4 — 429, поэтому они в конце.
 const _kiloPreferred = <String>[
-  'nvidia/nemotron-3-ultra-550b-a55b:free',
-  'prime-intellect/intellect-4:free',
   'upstage/solar-mini-4-5-free',
   'nvidia/nemotron-3.5-lightning:free',
   'kilo-auto/free',
+  'stealth/glyph-cluster',
+  'nvidia/nemotron-3.5-super-vl:free',
+  'nvidia/nemotron-3-ultra-550b-a55b:free',
+  'prime-intellect/intellect-4:free',
 ];
 
 /// Запасной перечень (проверено 2026-12-19): нужен, пока каталог не пришёл.
 const _kiloFallback = <String>[
   ..._kiloPreferred,
-  'stealth/glyph-cluster',
-  'nvidia/nemotron-3.5-super-vl:free',
   'openrouter/free',
 ];
 

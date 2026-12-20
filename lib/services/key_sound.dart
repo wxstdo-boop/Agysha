@@ -81,7 +81,7 @@ class KeySound {
       final dir = await getTemporaryDirectory();
       // Имя с версией: у старого семпла другой тембр, и без смены имени
       // телефон играл бы из кэша прежний гулкий и громкий клик.
-      final file = File('${dir.path}/ada_key_click_v5.wav');
+      final file = File('${dir.path}/ada_key_click_v6.wav');
       final bytes = renderKeyClickWav();
       if (!file.existsSync() || file.lengthSync() != bytes.length) {
         await file.writeAsBytes(bytes, flush: true);

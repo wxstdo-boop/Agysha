@@ -147,10 +147,10 @@ abstract final class Weights {
 /// use the original scheme, including any user-selected accent.
 extension GlassTextColors on ColorScheme {
   Color get glassText => onSurface.withValues(
-    alpha: onSurface.a * (brightness == Brightness.dark ? .91 : .94),
+    alpha: onSurface.a * (brightness == Brightness.dark ? .97 : .99),
   );
 
   Color get glassCardTitle => onSurface.withValues(
-    alpha: onSurface.a * (brightness == Brightness.dark ? .84 : .88),
+    alpha: onSurface.a * (brightness == Brightness.dark ? .92 : .95),
   );
 }

@@ -18,16 +18,23 @@ import java.util.concurrent.atomic.AtomicLong
 internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPlayback) : Closeable {
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
-    private val pack = VoicePack(File(context.applicationContext.noBackupFilesDir, "ada-voice-a-v1"))
+    private val pack = VoicePack(
+        context.applicationContext.assets,
+        File(context.applicationContext.noBackupFilesDir, "ada-voice-a-v2"),
+    )
     private val generation = AtomicLong()
     private val updating = AtomicBoolean()
     private val warming = AtomicBoolean()
     private val closed = AtomicBoolean()
     private var frontend: TinyVocaRussian? = null // worker owns both native sessions
-    private var engine: TinyVocaVoice? = null
+    private var engine: PiperVoice? = null
+    private var packReady = false // worker-only
 
     val supported get() = true
-    val downloaded get() = pack.installed
+
+    // The model and stress frontend ship inside the neuralVoice APK assets;
+    // the first utterance extracts them from the APK, never from the network.
+    val downloaded get() = true
 
     /** Bind only to an explicit press on a screen showing the download size. */
     fun installOnExplicitTap(onDone: (Boolean) -> Unit): Boolean {
@@ -45,6 +52,7 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
         if (closed.get() || !updating.compareAndSet(false, true)) return false
         executor.execute {
             closeModels()
+            packReady = false
             val ok = runCatching { pack.remove() }.isSuccess
             updating.set(false)
             handler.post { onDone(ok && !closed.get()) }
@@ -52,27 +60,12 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
         return true
     }
 
-    /**
-     * Warm the voice in parallel with the call. If the pack is absent it is
-     * fetched quietly in the background (current reply stays on system TTS),
-     * then cached so later replies use the neural voice without any settings item.
-     */
+    /** Warm in parallel with the call: unpack bundled assets and load ONNX once. */
     fun prepare() {
         if (closed.get() || updating.get() || !warming.compareAndSet(false, true)) return
         executor.execute {
             try {
-                if (!closed.get() && !pack.installed &&
-                    updating.compareAndSet(false, true)
-                ) {
-                    try {
-                        runCatching { pack.install(closed::get) }
-                    } finally {
-                        updating.set(false)
-                    }
-                }
-                if (!closed.get() && !updating.get() && pack.installed) {
-                    runCatching { models() }
-                }
+                if (!closed.get() && !updating.get()) runCatching { models() }
             } finally {
                 warming.set(false)
             }
@@ -80,7 +73,12 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
     }
 
     /** A local turn stays local through a transient failure, including a slow background start. */
-    fun speak(text: String, onStarted: () -> Unit, onDone: (AdaVoiceOutcome) -> Unit): Boolean {
+    fun speak(
+        text: String,
+        rate: Float = 0.98f,
+        onStarted: () -> Unit,
+        onDone: (AdaVoiceOutcome) -> Unit,
+    ): Boolean {
         if (!downloaded || updating.get() || closed.get()) return false
         val turn = generation.incrementAndGet()
         playback.clear()
@@ -109,11 +107,11 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                         try {
                             val (phones, synth) = models()
                             val sequence = try {
-                                phones.plan(text)
+                                phones.piperPlan(text)
                             } catch (_: IllegalArgumentException) {
                                 return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
                             }
-                            pcm = synth.speakPlan(sequence, ::stillCurrent)
+                            pcm = synth.speakPlan(sequence, rate, ::stillCurrent)
                             break
                         } catch (_: InvalidVoicePackException) {
                             closeModels()
@@ -124,9 +122,12 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                         }
                     }
                     val audio = checkNotNull(pcm)
-                    AdaNeuralTone.warmFeminine(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
-                    AdaNeuralTone.raisePlaybackLevel(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
-                    TinyVocaVoice.writeWave(out, audio)
+                    // Piper Irina уже живой женский голос: только деликатная
+                    // тёплая правка и выравнивание громкости. Старый soften()
+                    // с ФНЧ 5.6 кГц глушил согласные и делал речь ватной.
+                    AdaNeuralTone.warmFeminine(audio, PiperVoice.SAMPLE_RATE, ::stillCurrent)
+                    AdaNeuralTone.raisePlaybackLevel(audio, PiperVoice.SAMPLE_RATE, ::stillCurrent)
+                    TinyVocaVoice.writeWave(out, audio, PiperVoice.SAMPLE_RATE)
                     AdaVoiceOutcome.DONE
                 }
             }.getOrDefault(AdaVoiceOutcome.UNAVAILABLE)
@@ -158,12 +159,18 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
     }
 
     private companion object {
-        const val STARTUP_TIMEOUT_MS = 7_000L
+        const val STARTUP_TIMEOUT_MS = 12_000L
     }
 
-    private fun models(): Pair<TinyVocaRussian, TinyVocaVoice> {
+    // Worker-only. The first call extracts and hashes the bundled assets;
+    // subsequent calls reuse the verified files in no-backup storage.
+    private fun models(): Pair<TinyVocaRussian, PiperVoice> {
+        if (!packReady) {
+            pack.install(closed::get)
+            packReady = true
+        }
         val phones = frontend ?: TinyVocaRussian.open(pack.dictionary, pack.accent).also { frontend = it }
-        val synth = engine ?: TinyVocaVoice.open(pack.weights).also { engine = it }
+        val synth = engine ?: PiperVoice.open(pack.weights).also { engine = it }
         return phones to synth
     }
 

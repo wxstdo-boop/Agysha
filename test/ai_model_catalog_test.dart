@@ -19,18 +19,25 @@ void main() {
   });
 
   group('Каталог Kilo', () {
-    test('берёт только бесплатные и ставит сильные вперёд', () {
+    test('берёт только бесплатные и ставит проверенные вперёд', () {
       final body = jsonEncode({
         'data': [
           {'id': 'openai/gpt-6.2-astra', 'isFree': false, 'context_length': 32},
           {'id': 'boring/small:free', 'isFree': false, 'context_length': 8000},
           {'id': 'nvidia/nemotron-3-ultra-550b-a55b:free', 'isFree': true},
+          {'id': 'upstage/solar-mini-4-5-free', 'isFree': true},
           {'id': 'kilo-auto/free', 'isFree': true},
           {'id': 'stealth/glyph-cluster', 'isFree': true, 'context_length': 2000},
         ],
       });
       final models = parseKiloCatalog(body)!;
-      expect(models.first, 'nvidia/nemotron-3-ultra-550b-a55b:free');
+      // solar-mini отвечает 200, а nemotron-3-ultra через шлюз Kilo отдаёт
+      // 400 «Provider returned error» — он не должен идти первым.
+      expect(models.first, 'upstage/solar-mini-4-5-free');
+      expect(
+        models.indexOf('nvidia/nemotron-3-ultra-550b-a55b:free'),
+        greaterThan(models.indexOf('kilo-auto/free')),
+      );
       expect(models, contains('kilo-auto/free'));
       expect(models, contains('stealth/glyph-cluster'));
       expect(models, isNot(contains('openai/gpt-6.2-astra')));

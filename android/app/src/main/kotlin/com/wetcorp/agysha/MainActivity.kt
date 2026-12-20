@@ -1189,7 +1189,11 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun prepareTts(language: String) {
-        // The installed system engine remains a warm local fallback.
+        // Russian answers use the bundled neural voice; keep the system engine
+        // warm only as a fast local fallback for unsupported text or errors.
+        if (isRussianTts(language)) {
+            runCatching { adaVoiceA.prepare() }
+        }
         ensureTts(language)
     }
 
@@ -1266,6 +1270,25 @@ class MainActivity : AudioServiceActivity() {
         pendingTtsFallback = null
         runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
+        if (isRussianTts(language) && adaVoiceA.supported) {
+            val accepted = adaVoiceA.speak(
+                text = text,
+                rate = ttsRate,
+                onStarted = { ttsChannel?.invokeMethod("onTtsStarted", null) },
+                onDone = { outcome ->
+                    if (isDestroyed || isFinishing) return@speak
+                    if (outcome == AdaVoiceOutcome.DONE) {
+                        ttsChannel?.invokeMethod("onTtsDone", null)
+                    } else {
+                        Log.w("AgyshaTts", "Ada neural voice unavailable: $outcome; falling back")
+                        if (!speakSystemTts(text, language)) {
+                            ttsChannel?.invokeMethod("onTtsError", null)
+                        }
+                    }
+                },
+            )
+            if (accepted) return true
+        }
         return speakSystemTts(text, language)
     }
 

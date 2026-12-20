@@ -9,3 +9,14 @@ by Evgeniy Chetvertkov (Creative Commons Attribution 4.0).
 ONNX Runtime 1.23.2 © Microsoft and contributors, MIT.
 https://github.com/microsoft/onnxruntime/tree/v1.23.2
 The Russian frontend code is adapted to Kotlin for Agysha.
+
+Piper voice ru_RU-irina-medium (INT8) from the Piper / sherpa-onnx model
+package vits-piper-ru_RU-irina-medium-int8:
+https://github.com/k2-fsa/sherpa-onnx/releases
+https://github.com/rhasspy/piper
+Model card: piper/MODEL_CARD.txt. Training dataset: RHVoice
+(https://github.com/RHVoice/RHVoice, license listed as Unknown).
+Stress dictionary (stress.txt.gz) and accent model (accent.onnx) are from
+ruaccent (MIT), https://github.com/Den4ikAI/ruaccent.
+The ONNX graph is run locally with ONNX Runtime (MIT); no text or audio
+leaves the device.

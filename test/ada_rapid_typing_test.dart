@@ -34,7 +34,7 @@ void main() {
     final input = tester.widget<TextField>(find.byType(TextField).last);
     final typing = tester.widget<SmoothTyping>(find.byType(SmoothTyping).last);
     expect(typing.controller, same(input.controller));
-    expect(typing.initialOpacity, 0.68);
+    expect(typing.initialOpacity, 0.86);
     expect(typing.duration, const Duration(milliseconds: 115));
 
     Finder key(String glyph) => find
