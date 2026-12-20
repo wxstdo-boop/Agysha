@@ -31,7 +31,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
       padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
       // Внутреннее сжатие такое же, как у соседней плашки проверок реальности.
       child: PressScale(
-        stationary: true,
+        pressedScale: 0.955,
         curve: Curves.easeOutCubic,
         duration: const Duration(milliseconds: 140),
         releaseDuration: const Duration(milliseconds: 260),
@@ -244,7 +244,10 @@ extension _SettingsSectionTop on _SettingsScreenState {
               // окно не закрывается при выборе, только тапом вне квадрата.
               // Плитка шрифта: та же отдача и 3D-наклон к пальцу.
               PressScale(
-                stationary: true,
+                pressedScale: 0.965,
+                enableTilt: true,
+                maxTiltAngle: .15,
+                softTilt: true,
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
@@ -358,7 +361,10 @@ extension _SettingsSectionTop on _SettingsScreenState {
               // Плитка языка зажимается и наклоняется к пальцу, как карточки
               // барабана: раньше она «не отвечала» на нажатие вообще.
               PressScale(
-                stationary: true,
+                pressedScale: 0.965,
+                enableTilt: true,
+                maxTiltAngle: .15,
+                softTilt: true,
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(

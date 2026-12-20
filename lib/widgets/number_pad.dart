@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../l10n/translations.dart';
@@ -304,15 +305,21 @@ class _PadKey extends StatelessWidget {
                       child: Center(
                         child: icon != null
                             ? Icon(icon, size: 22, color: foreground)
-                            : Text(
-                                label,
-                                style: TextStyle(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w700,
-                                  color: cs.glassText,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                            : TiltLabel(
+                                child: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color.lerp(
+                                      cs.glassText,
+                                      cs.primary,
+                                      t,
+                                    ),
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               ),
                       ),

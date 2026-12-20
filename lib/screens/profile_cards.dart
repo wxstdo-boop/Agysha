@@ -601,12 +601,14 @@ extension _ProfileCards on _ProfileScreenState {
                                                         const SizedBox(
                                                           height: 4,
                                                         ),
-                                                        Text(
-                                                          t,
-                                                          textAlign:
-                                                              TextAlign.center,
-                                                          style: chipStyle(
-                                                            selected == t,
+                                                        TiltLabel(
+                                                          child: Text(
+                                                            t,
+                                                            textAlign:
+                                                                TextAlign.center,
+                                                            style: chipStyle(
+                                                              selected == t,
+                                                            ),
                                                           ),
                                                         ),
                                                       ],
@@ -809,6 +811,7 @@ extension _ProfileCards on _ProfileScreenState {
           // Отдача «вдавливанием», как у значка «Назад»: кнопка мягко
           // уменьшается под пальцем и так же возвращается.
           PressScale(
+            minTapProgress: .32,
             pressedScale: 0.94,
             child: FilledButton.tonal(
               onPressed: _saveName,

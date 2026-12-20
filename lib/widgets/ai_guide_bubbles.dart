@@ -814,13 +814,15 @@ class _QuickChips extends StatelessWidget {
                         color: cs.primary.withValues(alpha: 0.9),
                       ),
                       const SizedBox(width: 6),
-                      Text(
-                        shown,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.1,
-                          color: cs.onSurface.withValues(alpha: 0.94),
+                      TiltLabel(
+                        child: Text(
+                          shown,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.1,
+                            color: cs.onSurface.withValues(alpha: 0.94),
+                          ),
                         ),
                       ),
                     ],

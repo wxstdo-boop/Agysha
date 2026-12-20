@@ -5,6 +5,7 @@ import '../utils/context_menu.dart';
 import '../utils/wide_dash_controller.dart';
 import '../utils/wide_dash_formatter.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 import 'smooth_char_counter.dart';
 import 'smooth_typing.dart';
 
@@ -93,7 +94,7 @@ class _RenameItemDialogState extends State<_RenameItemDialog> {
         releaseDuration: const Duration(milliseconds: 340),
         child: TextButton(
           onPressed: () => Navigator.pop(context),
-          child: Text(Translations.cancelOf(context)),
+          child: TiltLabel(child: Text(Translations.cancelOf(context))),
         ),
       ),
       PressScale(
@@ -105,7 +106,7 @@ class _RenameItemDialogState extends State<_RenameItemDialog> {
         maxTiltAngle: 0.14,
         child: TextButton(
           onPressed: () => Navigator.pop(context, _controller.text.trim()),
-          child: Text(Translations.saveOf(context)),
+          child: TiltLabel(child: Text(Translations.saveOf(context))),
         ),
       ),
     ],

@@ -352,7 +352,10 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 160));
-    expect(chrome().isIdentity(), isTrue);
+    final pressed = chrome().entry(0, 0);
+    expect(pressed, lessThan(0.98));
+    expect(chrome().entry(3, 2), 0);
+    expect(chrome().entry(0, 2).abs(), greaterThan(0.005));
     expect(inkBasis().distance, closeTo(1, 1e-6));
     expect(interruptions, 0);
 
@@ -360,7 +363,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 110));
     expect(interruptions, 1);
-    expect(chrome().isIdentity(), isTrue);
+    expect(chrome().entry(0, 0), inExclusiveRange(pressed, 1));
     expect(inkBasis().distance, closeTo(1, 1e-6));
     await tester.pump(const Duration(milliseconds: 460));
     expect(chrome().entry(0, 0), 1);

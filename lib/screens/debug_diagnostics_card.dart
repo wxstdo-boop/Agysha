@@ -9,6 +9,7 @@ import '../utils/android_settings.dart';
 import '../utils/snackbar.dart';
 import '../utils/time_format.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 
 /// Служебная диагностика: пробные уведомления будильника и проверок реальности
 /// и прослушивание звука будильника.
@@ -186,7 +187,7 @@ class _DiagTile extends StatelessWidget {
           size: 20,
           color: theme.colorScheme.onSurfaceVariant,
         ),
-        title: Text(label, style: theme.textTheme.bodyMedium),
+        title: TiltLabel(child: Text(label, style: theme.textTheme.bodyMedium)),
         trailing: const Icon(Icons.play_arrow_outlined, size: 20),
         dense: true,
         onTap: onTap,

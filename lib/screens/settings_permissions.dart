@@ -186,20 +186,22 @@ extension _SettingsPermissions on _SettingsScreenState {
                               color: Colors.white,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              Translations.t('permGrant', context, 'Выдать'),
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 13.5,
-                                letterSpacing: 0.4,
-                                shadows: const [
-                                  Shadow(
-                                    color: Colors.black26,
-                                    blurRadius: 4,
-                                    offset: Offset(0, 1),
-                                  ),
-                                ],
+                            TiltLabel(
+                              child: Text(
+                                Translations.t('permGrant', context, 'Выдать'),
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13.5,
+                                  letterSpacing: 0.4,
+                                  shadows: const [
+                                    Shadow(
+                                      color: Colors.black26,
+                                      blurRadius: 4,
+                                      offset: Offset(0, 1),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ],

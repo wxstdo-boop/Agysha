@@ -47,7 +47,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 90));
     expect(tester.widget<Transform>(transform).filterQuality, isNull);
     final pose = tester.widget<Transform>(transform).transform;
-    expect(pose.isIdentity(), isTrue);
+    expect(pose.entry(0, 0), lessThan(1.0));
+    expect(pose.entry(0, 2).abs(), greaterThan(.001));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.widget<Transform>(transform).filterQuality, isNull);

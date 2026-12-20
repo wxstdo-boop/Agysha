@@ -82,8 +82,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 240));
     final pressed = tester.renderObject(action).getTransformTo(null);
-    expect(pressed.entry(0, 0), closeTo(1, .0001));
-    expect(pressed.entry(0, 2).abs(), lessThan(.0001));
+    final face = find.ancestor(
+      of: action,
+      matching: find.byKey(const ValueKey('press_scale_transform')),
+    );
+    final chrome = tester.widget<Transform>(face).transform;
+    expect(chrome.entry(0, 0), lessThan(.97));
+    expect(
+      Offset(pressed.entry(0, 1), pressed.entry(1, 1)).distance,
+      closeTo(1, 1e-6),
+    );
+    expect(pressed.entry(0, 2).abs(), greaterThan(.02));
     await hold.cancel();
     await tester.pumpAndSettle();
     final released = tester.renderObject(action).getTransformTo(null);

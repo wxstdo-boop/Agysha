@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 import 'section_pill.dart' show kSectionTopInset, sectionBottomInset;
 
 /// Внешний отступ карточки пустого состояния — один на привычки, задачи и
@@ -135,7 +136,7 @@ class PremiumEmptyCard extends StatelessWidget {
                 child: FilledButton.icon(
                   onPressed: onPressed,
                   icon: const Icon(Icons.add_rounded),
-                  label: Text(actionLabel),
+                  label: TiltLabel(child: Text(actionLabel)),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                     backgroundColor: tint,

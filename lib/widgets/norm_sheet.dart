@@ -10,6 +10,7 @@ import '../services/haptics.dart';
 import '../services/nutrition_service.dart';
 import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 import 'rolling_counter.dart';
 
 /// Лист настройки личной суточной нормы калорий.
@@ -350,7 +351,7 @@ class _NormSheetState extends State<NormSheet> with TickerProviderStateMixin {
                   ),
                   onPressed: _save,
                   icon: const Icon(Icons.check_rounded, size: 19),
-                  label: Text(Translations.saveOf(context)),
+                  label: TiltLabel(child: Text(Translations.saveOf(context))),
                 ),
               ),
             ],
@@ -493,7 +494,7 @@ class _PresetChip extends StatelessWidget {
                 color: selected ? cs.primary : cs.onSurfaceVariant,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              child: Text('$value', maxLines: 1),
+              child: TiltLabel(child: Text('$value', maxLines: 1)),
             ),
           ),
         ),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import 'design_tokens.dart';
 
 // Глобальный дедуп и мягкая замена: пока плашка висит, новое сообщение
@@ -540,7 +541,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                       minimumSize: const Size(0, 36),
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    child: Text(_actionLabel!),
+                    child: TiltLabel(child: Text(_actionLabel!)),
                   ),
                 ),
               ],

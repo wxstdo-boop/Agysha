@@ -64,7 +64,7 @@ void main() {
             ),
           ),
         );
-        final deadline = DateTime.now().add(const Duration(seconds: 3));
+        final deadline = DateTime.now().add(const Duration(seconds: 10));
         final badge = find.byIcon(Icons.celebration_rounded);
         while (badge.evaluate().isEmpty && DateTime.now().isBefore(deadline)) {
           await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -79,6 +79,7 @@ void main() {
     final victory = find.byIcon(Icons.celebration_rounded);
     final wish = find.text('С Новым годом!');
     await showAt(11);
+    expect(victory, findsOneWidget);
     expect(wish, findsNothing);
     expect(
       tester
@@ -133,11 +134,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(pose().filterQuality, isNull);
-    expect(pose().transform.isIdentity(), isTrue);
-    final original = tester.getRect(label);
+    expect(pose().transform.entry(0, 2).abs(), greaterThan(.001));
+    final halfway = pose().transform.entry(0, 0);
+    expect(halfway, inExclusiveRange(.955, 1));
     await tester.pump(const Duration(milliseconds: 120));
-    expect(pose().transform.isIdentity(), isTrue);
-    expect(tester.getRect(label), original);
+    expect(pose().transform.entry(0, 0), lessThan(halfway));
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(pose().transform.isIdentity(), isTrue);

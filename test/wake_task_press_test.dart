@@ -37,7 +37,7 @@ void main() {
   }
 
   /// Максимальная непрозрачность заливки среди слоёв PressScale: подложка
-  /// отдачи набегает под пальцем, пока текст и иконка остаются на месте.
+  /// отдачи набегает под пальцем.
   double tintAlphaOf(WidgetTester tester, Finder pressScale) {
     var max = 0.0;
     for (final element in find
@@ -52,7 +52,7 @@ void main() {
     return max;
   }
 
-  testWidgets('кнопка «Отключить» окна пробуждения подсвечивается без сжатия', (
+  testWidgets('кнопка «Отключить» окна пробуждения подсвечивается и вдавливается', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -82,8 +82,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(
       scaleOf(tester, pressScale),
-      closeTo(1.0, 0.001),
-      reason: 'текст кнопки не сжимается под пальцем',
+      lessThan(0.999),
+      reason: 'кнопка уменьшается под пальцем',
     );
     expect(
       tintAlphaOf(tester, pressScale),

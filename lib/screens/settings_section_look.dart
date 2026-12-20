@@ -58,14 +58,16 @@ extension _SettingsSectionLook on _SettingsScreenState {
                       _ThemedSettingIcon(icon),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
-                          label,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: theme.colorScheme.glassText,
-                            fontWeight: FontWeight.w600,
-                            decoration: isUnderline
-                                ? TextDecoration.underline
-                                : null,
+                        child: TiltLabel(
+                          child: Text(
+                            label,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.glassText,
+                              fontWeight: FontWeight.w600,
+                              decoration: isUnderline
+                                  ? TextDecoration.underline
+                                  : null,
+                            ),
                           ),
                         ),
                       ),

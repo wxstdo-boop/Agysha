@@ -8,6 +8,7 @@ import '../main.dart';
 import '../services/new_year_event_service.dart';
 import '../services/haptics.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 import '../utils/design_tokens.dart';
 import '../utils/date_keys.dart';
 import '../utils/snackbar.dart';
@@ -1646,14 +1647,16 @@ class _NyMarkButtonState extends State<_NyMarkButton> {
                   duration: const Duration(milliseconds: 380),
                   switchInCurve: Curves.easeInOut,
                   switchOutCurve: Curves.easeInOut,
-                  child: Text(
-                    label,
+                  child: TiltLabel(
                     key: ValueKey(label),
-                    style: labelStyle,
-                    textAlign: TextAlign.center,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
+                    child: Text(
+                      label,
+                      style: labelStyle,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ),
               ),

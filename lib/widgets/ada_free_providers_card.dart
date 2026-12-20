@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 /// The free provider summary shown under Ada’s API key field.
 class AdaFreeProvidersCard extends StatelessWidget {
@@ -34,24 +35,28 @@ class AdaFreeProvidersCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    Translations.t(
-                      'adaFreeProviders',
-                      context,
-                      'Бесплатно, без ключа',
+                  TiltLabel(
+                    child: Text(
+                      Translations.t(
+                        'adaFreeProviders',
+                        context,
+                        'Бесплатно, без ключа',
+                      ),
+                      style: theme.textTheme.labelLarge,
                     ),
-                    style: theme.textTheme.labelLarge,
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    Translations.t(
-                      'adaFreeProvidersDesc',
-                      context,
-                      'Kilo, Pollinations и AI Horde '
-                          'отвечают без всякого ключа.',
-                    ),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  TiltLabel(
+                    child: Text(
+                      Translations.t(
+                        'adaFreeProvidersDesc',
+                        context,
+                        'Kilo, Pollinations и AI Horde '
+                            'отвечают без всякого ключа.',
+                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ),
                 ],

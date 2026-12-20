@@ -4,6 +4,7 @@ import '../l10n/translations.dart';
 
 import '../utils/design_tokens.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 /// Единая «стеклянная» карточка подтверждения — вместо системного
 /// [AlertDialog].
@@ -176,8 +177,10 @@ class AgyshaConfirmDialog extends StatelessWidget {
                                 minimumSize: const Size(0, 46),
                                 shape: const StadiumBorder(),
                               ),
-                              child: Text(
-                                cancelLabel ?? Translations.cancelOf(context),
+                              child: TiltLabel(
+                                child: Text(
+                                  cancelLabel ?? Translations.cancelOf(context),
+                                ),
                               ),
                             ),
                           ),
@@ -204,9 +207,11 @@ class AgyshaConfirmDialog extends StatelessWidget {
                                     : cs.primary,
                                 foregroundColor: Colors.white,
                               ),
-                              child: Text(
-                                confirmLabel ??
-                                    Translations.t('ok', context, 'ОК'),
+                              child: TiltLabel(
+                                child: Text(
+                                  confirmLabel ??
+                                      Translations.t('ok', context, 'ОК'),
+                                ),
                               ),
                             ),
                           ),

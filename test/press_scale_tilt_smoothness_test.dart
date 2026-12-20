@@ -20,18 +20,40 @@ void main() {
     home: Scaffold(body: Center(child: child)),
   );
 
+  testWidgets('раннее отпускание не меняет масштаб скачком', (tester) async {
+    await tester.pumpWidget(
+      host(
+        const PressScale(
+          pressedScale: .92,
+          curve: Curves.easeOutCubic,
+          releaseCurve: Curves.easeInOutCubic,
+          child: SizedBox(width: 200, height: 56, child: Text('Сохранить')),
+        ),
+      ),
+    );
+    final target = find.text('Сохранить');
+    final finger = await tester.startGesture(tester.getCenter(target));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    final width = tester.getRect(target).width;
+    expect(width, lessThan(194));
+    await finger.up();
+    await tester.pump();
+    expect(tester.getRect(target).width, closeTo(width, .01));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(target).width, closeTo(200, .01));
+  });
+
   testWidgets('своя кнопка внутри карточки настроек обрабатывает наклон одна', (
     tester,
   ) async {
     await tester.pumpWidget(
       host(
         const PressScale(
-          stationary: false,
           deferToChildPress: true,
           child: Padding(
             padding: EdgeInsets.all(30),
             child: PressScale(
-              stationary: false,
               child: SizedBox(
                 width: 160,
                 height: 48,
@@ -274,7 +296,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('подписи кнопок привычки неподвижны при удержании', (
+  testWidgets('кнопки привычки мягко наклоняются без завала вбок', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -296,18 +318,33 @@ void main() {
         Offset(rect.right - 5, rect.center.dy),
       );
       await tester.pump();
-      final rest = tester.getRect(label);
+      var previous = 0.0;
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 16));
-        expect(tester.getRect(label), rest);
+        final pose = tester.renderObject(label).getTransformTo(null);
+        final yaw = pose.entry(0, 2);
+        expect((yaw - previous).abs(), lessThan(.023));
+        expect(pose.entry(1, 0).abs(), lessThan(.018));
+        expect(
+          Offset(pose.entry(0, 0), pose.entry(1, 0)).distance,
+          closeTo(1, 1e-6),
+        );
+        expect(
+          Offset(pose.entry(0, 1), pose.entry(1, 1)).distance,
+          closeTo(1, 1e-6),
+        );
+        previous = yaw;
       }
+      expect(previous, inExclusiveRange(.06, .14));
       await finger.cancel();
       await tester.pumpAndSettle();
       expect(tester.renderObject(label).getTransformTo(null).entry(0, 2), 0);
     }
   });
 
-  testWidgets('«Вспомнить всё» сохраняет геометрию', (tester) async {
+  testWidgets('«Вспомнить всё» наклоняется и сжимается целиком', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
     await tester.pumpWidget(
@@ -336,7 +373,8 @@ void main() {
         )
         .first;
     final active = tester.widget<Transform>(face).transform;
-    expect(active.isIdentity(), isTrue);
+    expect(active.entry(0, 0), lessThan(0.98));
+    expect(active.entry(0, 2).abs(), greaterThan(0.05));
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(tester.widget<Transform>(face).transform.isIdentity(), isTrue);

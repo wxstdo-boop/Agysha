@@ -21,6 +21,7 @@ import '../widgets/norm_sheet.dart';
 import '../widgets/progress_ring.dart';
 import '../widgets/nutrition_trends.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/rolling_counter.dart';
 import '../widgets/smooth_digits.dart';
 import '../widgets/agysha_confirm_dialog.dart';
@@ -408,7 +409,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                           ),
                           onPressed: _addMeal,
                           icon: const Icon(Icons.add_rounded, size: 20),
-                          label: Text(Translations.t('add', context)),
+                          label: TiltLabel(child: Text(Translations.t('add', context))),
                         ),
                       )
                     : const SizedBox(
@@ -645,10 +646,12 @@ class _NutritionScreenState extends State<NutritionScreen>
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  '${Translations.t('ofPrefix', context, 'из')} ',
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: cs.onSurfaceVariant,
+                                TiltLabel(
+                                  child: Text(
+                                    '${Translations.t('ofPrefix', context, 'из')} ',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
                                   ),
                                 ),
                                 TweenAnimationBuilder<double>(
@@ -678,21 +681,25 @@ class _NutritionScreenState extends State<NutritionScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              Translations.t(
-                                'calorieNorm',
-                                context,
-                                'Суточная норма',
-                              ),
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: cs.primary,
-                                fontWeight: FontWeight.w700,
+                            TiltLabel(
+                              child: Text(
+                                Translations.t(
+                                  'calorieNorm',
+                                  context,
+                                  'Суточная норма',
+                                ),
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: cs.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                            Text(
-                              Translations.tapToChangeOf(context),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: cs.onSurfaceVariant,
+                            TiltLabel(
+                              child: Text(
+                                Translations.tapToChangeOf(context),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: cs.onSurfaceVariant,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -1573,14 +1580,16 @@ class _NutritionScreenState extends State<NutritionScreen>
                             title: Row(
                               children: [
                                 Expanded(
-                                  child: Text(
-                                    meal.name.isEmpty
-                                        ? Translations.t(
-                                            'water',
-                                            context,
-                                            'Вода',
-                                          )
-                                        : meal.name,
+                                  child: TiltLabel(
+                                    child: Text(
+                                      meal.name.isEmpty
+                                          ? Translations.t(
+                                              'water',
+                                              context,
+                                              'Вода',
+                                            )
+                                          : meal.name,
+                                    ),
                                   ),
                                 ),
                                 AnimatedSize(
@@ -1623,7 +1632,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                                 ),
                               ],
                             ),
-                            subtitle: Text(subtitle),
+                            subtitle: TiltLabel(child: Text(subtitle)),
                             trailing: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
@@ -1633,14 +1642,16 @@ class _NutritionScreenState extends State<NutritionScreen>
                                 color: accent.withValues(alpha: 0.1),
                                 borderRadius: BorderRadius.circular(20),
                               ),
-                              child: Text(
-                                meal.isWaterOnly
-                                    ? '$water ${Translations.t('mlShort', context, 'мл')}'
-                                    : '${meal.calories}',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  color: accent,
-                                  fontSize: 12,
+                              child: TiltLabel(
+                                child: Text(
+                                  meal.isWaterOnly
+                                      ? '$water ${Translations.t('mlShort', context, 'мл')}'
+                                      : '${meal.calories}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: accent,
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
                             ),
@@ -2165,28 +2176,32 @@ class _NutritionScreenState extends State<NutritionScreen>
                         Icon(tipIcon, size: 22, color: tipColor),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text(
-                            tipTitle,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w700,
+                          child: TiltLabel(
+                            child: Text(
+                              tipTitle,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: theme.colorScheme.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 10),
                     Expanded(
-                      child: Text(
-                        tipBody,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          height: 1.3,
+                      child: TiltLabel(
+                        child: Text(
+                          tipBody,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            height: 1.3,
+                          ),
+                          maxLines: 4,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 4,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],

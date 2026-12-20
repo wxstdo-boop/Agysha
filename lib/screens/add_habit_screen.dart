@@ -299,6 +299,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
             actions: [
               PressScale(
                 curve: Curves.easeInOutSine,
+                minTapProgress: .32,
                 pressedScale: 0.96,
                 duration: const Duration(milliseconds: 200),
                 releaseDuration: const Duration(milliseconds: 340),

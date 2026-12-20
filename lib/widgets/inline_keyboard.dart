@@ -966,11 +966,13 @@ class InlineKeyboardHandle extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.glassText,
-                  fontWeight: Weights.semibold,
+              TiltLabel(
+                child: Text(
+                  label,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.glassText,
+                    fontWeight: Weights.semibold,
+                  ),
                 ),
               ),
             ],
@@ -1153,7 +1155,7 @@ class _KeyState extends State<_Key> {
                       color: widget.active ? Colors.white : cs.onSurfaceVariant,
                     ),
                   )
-                : _buildLabel(theme),
+                : TiltLabel(child: _buildLabel(theme)),
           ),
         ),
       ),
@@ -1342,10 +1344,12 @@ class _CaseGlyph extends StatelessWidget {
         color: theme.colorScheme.glassText,
       ),
     );
-    if (!wide) return label;
-    return _WideGlyph(
-      key: const ValueKey('ada_wide_keyboard_letter'),
-      child: label,
+    if (!wide) return TiltLabel(child: label);
+    return TiltLabel(
+      child: _WideGlyph(
+        key: const ValueKey('ada_wide_keyboard_letter'),
+        child: label,
+      ),
     );
   }
 }

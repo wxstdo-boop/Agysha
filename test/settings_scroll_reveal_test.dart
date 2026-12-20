@@ -169,7 +169,7 @@ void main() {
     }
 
     testWidgets(
-      'текст настройки плавности остаётся на месте при зажатии',
+      'текст и фон настройки плавности наклоняются одной поверхностью',
       (tester) async {
         await pushSettings(tester);
         await settleEntrance(tester);
@@ -189,7 +189,7 @@ void main() {
         // У плитки две вложенные поверхности: внешняя — ход всей карточки,
         // внутренняя — ход содержимого при нажатии (как у Reality Check).
         expect(faces, findsAtLeastNWidgets(1));
-        final original = tester.getRect(label);
+        final original = tester.getSize(label);
         final point = tester.getCenter(card) + const Offset(45, 5);
         final finger = await tester.startGesture(point);
         await tester.pump();
@@ -198,8 +198,9 @@ void main() {
             .widgetList<Transform>(faces)
             .map((t) => t.transform)
             .toList();
-        expect(poses.every((m) => m.isIdentity()), isTrue);
-        expect(tester.getRect(label), original);
+        expect(poses.any((m) => m.entry(0, 0) < .98), isTrue);
+        expect(poses.any((m) => m.entry(0, 2).abs() > .01), isTrue);
+        expect(tester.getSize(label), original);
         await finger.cancel();
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
@@ -340,7 +341,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       final pose = tester.widget<TiltSurface>(surface).transform;
-      expect(pose.isIdentity(), isTrue);
+      expect(pose.entry(0, 2).abs(), greaterThan(.01));
       expect(inkBasis().distance, closeTo(width, 1e-6));
       await press.cancel();
       await tester.pump(const Duration(milliseconds: 500));

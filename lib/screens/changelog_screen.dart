@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 import '../widgets/stagger_in.dart';
 import '../l10n/translations.dart';
@@ -279,22 +280,24 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
               ),
             ),
             const SizedBox(height: Spacing.xxs),
-            Text(
-              widget.detailed
-                  // В подробном режиме плашка — счётчик, а не лирика: сразу
-                  // видно, сколько релизов подтянулось и сколько показано.
-                  ? '${Translations.t('changelogDetailedHint', context, 'Все выпуски и все пункты без купюр')} · '
-                        '$shownReleases/$totalReleases'
-                  : Translations.t(
-                      'patchRoadmap',
-                      context,
-                      'Minor tweaks, PR in 2027',
-                    ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer.withValues(
-                  alpha: 0.86,
+            TiltLabel(
+              child: Text(
+                widget.detailed
+                    // В подробном режиме плашка — счётчик, а не лирика: сразу
+                    // видно, сколько релизов подтянулось и сколько показано.
+                    ? '${Translations.t('changelogDetailedHint', context, 'Все выпуски и все пункты без купюр')} · '
+                          '$shownReleases/$totalReleases'
+                    : Translations.t(
+                        'patchRoadmap',
+                        context,
+                        'Minor tweaks, PR in 2027',
+                      ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onPrimaryContainer.withValues(
+                    alpha: 0.86,
+                  ),
+                  fontStyle: FontStyle.italic,
                 ),
-                fontStyle: FontStyle.italic,
               ),
             ),
           ],
@@ -352,20 +355,24 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                   if (isLatest)
                     _LatestVersion(version: entry.version)
                   else
-                    Text(
-                      entry.version,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: theme.colorScheme.primary,
-                        fontWeight: Weights.bold,
+                    TiltLabel(
+                      child: Text(
+                        entry.version,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: Weights.bold,
+                        ),
                       ),
                     ),
                   const Spacer(),
                   if (stamp.isNotEmpty)
-                    Text(
-                      stamp,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.85,
+                    TiltLabel(
+                      child: Text(
+                        stamp,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: 0.85,
+                          ),
                         ),
                       ),
                     ),
@@ -392,17 +399,19 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                       Expanded(
                         // Размер — как у обычного bodyMedium: увеличенный
                         // кегль ломал сетку карточки на узких экранах.
-                        child: Text(
-                          entry.changes[j],
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            height: 1.4,
-                            // Подробный журнал читается как протокол:
-                            // курсив — только у тёплой выжимки для человека.
-                            fontStyle: widget.detailed
-                                ? FontStyle.normal
-                                : FontStyle.italic,
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.94,
+                        child: TiltLabel(
+                          child: Text(
+                            entry.changes[j],
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              height: 1.4,
+                              // Подробный журнал читается как протокол:
+                              // курсив — только у тёплой выжимки для человека.
+                              fontStyle: widget.detailed
+                                  ? FontStyle.normal
+                                  : FontStyle.italic,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.94,
+                              ),
                             ),
                           ),
                         ),

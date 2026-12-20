@@ -37,6 +37,10 @@ class RenderTiltSurface extends RenderTransform {
   // multiply the size of the parent's intermediate canvas a second time.
   static bool _sampling = false;
 
+  // A protected label must be sampled after its scale correction. Enlarging
+  // the face first would rasterize the changing inverse scale on every frame.
+  int _protectedLabels = 0;
+
   // If a list viewport or rounded panel clips the enlarged source, draw
   // directly instead. A clipped source cannot recover its missing pixels.
   bool _fitsClip(Canvas canvas, Offset offset) {
@@ -73,7 +77,8 @@ class RenderTiltSurface extends RenderTransform {
       ..setEntry(2, 1, 0)
       ..setEntry(2, 2, 1)
       ..setEntry(2, 3, 0);
-    if (!_sampling &&
+    if (_protectedLabels == 0 &&
+        !_sampling &&
         !needsCompositing &&
         !size.isEmpty &&
         size.width <= 360 &&
@@ -105,14 +110,18 @@ class RenderTiltSurface extends RenderTransform {
     Offset center,
     double ratio,
   ) {
-    final source = Matrix4.identity()
-      ..translateByDouble(center.dx, center.dy, 0, 1)
-      ..scaleByDouble(ratio, ratio, 1, 1)
-      ..translateByDouble(-center.dx, -center.dy, 0, 1);
-    final sampler = pose.clone()
-      ..translateByDouble(center.dx, center.dy, 0, 1)
-      ..scaleByDouble(1 / ratio, 1 / ratio, 1, 1)
-      ..translateByDouble(-center.dx, -center.dy, 0, 1);
+    final source = Matrix4.identity();
+    final sampler = pose.clone();
+    if (ratio != 1) {
+      source
+        ..translateByDouble(center.dx, center.dy, 0, 1)
+        ..scaleByDouble(ratio, ratio, 1, 1)
+        ..translateByDouble(-center.dx, -center.dy, 0, 1);
+      sampler
+        ..translateByDouble(center.dx, center.dy, 0, 1)
+        ..scaleByDouble(1 / ratio, 1 / ratio, 1, 1)
+        ..translateByDouble(-center.dx, -center.dy, 0, 1);
+    }
     final canvas = context.canvas;
     canvas.save();
     canvas.translate(offset.dx, offset.dy);
@@ -121,7 +130,7 @@ class RenderTiltSurface extends RenderTransform {
       Paint()
         ..imageFilter = ui.ImageFilter.matrix(
           sampler.storage,
-          filterQuality: FilterQuality.medium,
+          filterQuality: ratio == 1 ? FilterQuality.low : FilterQuality.medium,
         ),
     );
     canvas.transform(source.storage);
@@ -152,10 +161,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
       _RenderTiltLabel(keepSize);
 
   @override
-  void updateRenderObject(
-    BuildContext context,
-    RenderProxyBox renderObject,
-  ) {
+  void updateRenderObject(BuildContext context, RenderProxyBox renderObject) {
     (renderObject as _RenderTiltLabel).keepSize = keepSize;
   }
 }
@@ -165,9 +171,36 @@ class _RenderTiltLabel extends RenderProxyBox {
 
   _RenderTiltLabel(this._keepSize);
 
+  final _faces = <RenderTiltSurface>[];
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    for (RenderObject? node = parent; node != null; node = node.parent) {
+      if (node is RenderTiltSurface) {
+        _faces.add(node);
+        if (_keepSize) node._protectedLabels++;
+      }
+    }
+  }
+
+  @override
+  void detach() {
+    if (_keepSize) {
+      for (final face in _faces) {
+        face._protectedLabels--;
+      }
+    }
+    _faces.clear();
+    super.detach();
+  }
+
   bool _keepSize;
   set keepSize(bool value) {
     if (value == _keepSize) return;
+    for (final face in _faces) {
+      face._protectedLabels += value ? 1 : -1;
+    }
     _keepSize = value;
     markNeedsPaint();
     markNeedsSemanticsUpdate();
@@ -176,8 +209,7 @@ class _RenderTiltLabel extends RenderProxyBox {
   Matrix4? _inkPose() {
     if (!_keepSize || !hasSize || size.isEmpty) return null;
     Matrix4? combined;
-    for (RenderObject? node = parent; node != null; node = node.parent) {
-      if (node is! RenderTiltSurface) continue;
+    for (final node in _faces) {
       final face = node.child;
       if (face == null) continue;
       final pose = Matrix4.identity();
@@ -243,9 +275,11 @@ class _RenderTiltLabel extends RenderProxyBox {
       ..setEntry(3, 2, 0);
     final center = size.center(Offset.zero);
     final anchor = MatrixUtils.transformPoint(raw, center);
-    final x = MatrixUtils.transformPoint(raw, center + const Offset(.5, 0)) -
+    final x =
+        MatrixUtils.transformPoint(raw, center + const Offset(.5, 0)) -
         MatrixUtils.transformPoint(raw, center - const Offset(.5, 0));
-    final y = MatrixUtils.transformPoint(raw, center + const Offset(0, .5)) -
+    final y =
+        MatrixUtils.transformPoint(raw, center + const Offset(0, .5)) -
         MatrixUtils.transformPoint(raw, center - const Offset(0, .5));
     final sx = Offset(baseline.entry(0, 0), baseline.entry(1, 0)).distance;
     final sy = Offset(baseline.entry(0, 1), baseline.entry(1, 1)).distance;
@@ -279,8 +313,7 @@ class _RenderTiltLabel extends RenderProxyBox {
 
   bool get _hasAffineMotion {
     var moving = false;
-    for (RenderObject? node = parent; node != null; node = node.parent) {
-      if (node is! RenderTiltSurface) continue;
+    for (final node in _faces) {
       final surface = node.child;
       if (surface == null) continue;
       final pose = Matrix4.identity();
@@ -308,14 +341,84 @@ class _RenderTiltLabel extends RenderProxyBox {
     return ((start + end) / 2).roundToDouble().clamp(first, last).toDouble();
   }
 
+  // Paint live glyphs on their resting pixel grid. Only the small patch of
+  // ink is rotated and translated by the sampler. This avoids changing font
+  // hinting at each fractional position, including on wide, clipped cards.
+  bool _paintStableInk(
+    PaintingContext context,
+    RenderBox surface,
+    Offset offset,
+    Matrix4 correction,
+  ) {
+    if (needsCompositing ||
+        RenderTiltSurface._sampling ||
+        size.isEmpty ||
+        size.width * size.height > 64000) {
+      return false;
+    }
+    RenderTiltSurface? active;
+    late Matrix4 pose;
+    for (final face in _faces) {
+      final matrix = Matrix4.identity();
+      face.applyPaintTransform(face.child!, matrix);
+      if (MatrixUtils.getAsTranslation(matrix) != null) continue;
+      if (active != null ||
+          matrix.entry(3, 2) != 0 ||
+          matrix.entry(3, 0) != 0 ||
+          matrix.entry(3, 1) != 0) {
+        return false;
+      }
+      active = face;
+      pose = matrix;
+    }
+    if (active == null) return false;
+    // Convert the face's rotation about its pivot to label-local coordinates.
+    final layout = getTransformTo(active.child);
+    final origin = MatrixUtils.getAsTranslation(layout);
+    if (origin == null) return false;
+    final delta = MatrixUtils.transformPoint(pose, origin) - origin;
+    final local = Matrix4.identity()
+      ..setEntry(0, 0, pose.entry(0, 0))
+      ..setEntry(0, 1, pose.entry(0, 1))
+      ..setEntry(1, 0, pose.entry(1, 0))
+      ..setEntry(1, 1, pose.entry(1, 1))
+      ..setTranslationRaw(delta.dx, delta.dy, 0);
+    final sampler = local.clone()..multiply(correction);
+    final canvas = context.canvas;
+    canvas.save();
+    try {
+      canvas.translate(offset.dx, offset.dy);
+      canvas.transform(Matrix4.inverted(local).storage);
+      final clip = canvas.getLocalClipBounds();
+      final bounds = surface.paintBounds;
+      if (!clip.contains(bounds.topLeft) ||
+          !clip.contains(bounds.bottomRight)) {
+        return false;
+      }
+      RenderTiltSurface._paintSampled(
+        context,
+        surface,
+        Offset.zero,
+        sampler,
+        Offset.zero,
+        1,
+      );
+    } finally {
+      canvas.restore();
+    }
+    return true;
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final surface = child;
     if (surface == null) return;
     final ink = _inkPose();
     if (ink != null) {
-      // Draw the live paragraph at its effective native size. A second
-      // image-filter pass at this point would resample already crisp ink.
+      if (_paintStableInk(context, surface, offset, ink)) {
+        layer = null;
+        return;
+      }
       layer = context.pushTransform(
         needsCompositing,
         offset,
@@ -339,10 +442,18 @@ class _RenderTiltLabel extends RenderProxyBox {
         final inner = clip.deflate(5);
         for (final ratio in _ratios) {
           final x = _anchor(
-            bounds.left, bounds.right, inner.left, inner.right, ratio,
+            bounds.left,
+            bounds.right,
+            inner.left,
+            inner.right,
+            ratio,
           );
           final y = _anchor(
-            bounds.top, bounds.bottom, inner.top, inner.bottom, ratio,
+            bounds.top,
+            bounds.bottom,
+            inner.top,
+            inner.bottom,
+            ratio,
           );
           if (x == null || y == null) continue;
           RenderTiltSurface._paintSampled(

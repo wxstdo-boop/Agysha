@@ -148,17 +148,19 @@ void main() {
     await tester.pump();
     for (var i = 0; i < 16; i++) {
       await tester.pump(const Duration(milliseconds: 16));
+      final pose = tester.widget<Transform>(plate.first).transform;
       final digit = tester.renderObject(label).getTransformTo(null);
-      expect(digit.entry(1, 0), closeTo(initial.entry(1, 0), .00001));
-      expect(digit.entry(0, 2), closeTo(initial.entry(0, 2), .00001));
+      expect(
+        Offset(digit.entry(0, 1), digit.entry(1, 1)).distance,
+        closeTo(1, .00001),
+      );
+      expect(digit.entry(0, 2), closeTo(pose.entry(0, 2), .00001));
       expect(digit.entry(3, 0), 0);
       expect(digit.entry(3, 1), 0);
     }
-    // Цифра остаётся неподвижной, а наклон и растяжение несёт стекло.
     final held = tester.renderObject(label).getTransformTo(null);
-    expect(held.storage, orderedEquals(initial.storage));
-    final heldPlate = tester.widget<Transform>(plate.first).transform;
-    expect(heldPlate.entry(0, 2).abs(), greaterThan(.20));
+    expect(held.entry(0, 2).abs(), greaterThan(.20));
+    expect(held.entry(1, 0).abs(), greaterThan(.05));
     await finger.cancel();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

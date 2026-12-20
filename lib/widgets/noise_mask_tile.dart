@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/locale_provider.dart';
 import '../services/noise_mask_service.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 import 'volumetric_switch.dart';
 
 /// «Шумоподавление»: тихий дождь в наушниках.
@@ -167,15 +168,17 @@ class NoiseMaskTile extends StatelessWidget {
                           ),
                         ),
                       ),
-                      title: Text(title),
+                      title: TiltLabel(child: Text(title)),
                       subtitle: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
-                            hint,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                          TiltLabel(
+                            child: Text(
+                              hint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                           const SizedBox(height: 2),
                           // Строка состояния перетекает: «ждёт наушников» →
@@ -226,10 +229,12 @@ class NoiseMaskTile extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 6),
                                 Flexible(
-                                  child: Text(
-                                    state,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  child: TiltLabel(
+                                    child: Text(
+                                      state,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
                                 ),
                               ],

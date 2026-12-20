@@ -17,9 +17,11 @@ import '../l10n/translations.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../widgets/blood_speck.dart' show BloodSpeck, BloodSpeckPainter;
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../utils/page_transitions.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/snackbar.dart';
+import '../widgets/smooth_hover.dart';
 import '../widgets/drag_proxy.dart';
 import '../widgets/animated_strike_text.dart';
 import '../widgets/strike_style.dart';
@@ -1242,13 +1244,15 @@ class _HabitsScreenState extends State<HabitsScreen>
           await showAgyshaDeleteConfirm(context) ?? false,
       onDismissed: (_) => _service.remove(habit.id),
       child: PressScale(
-        stationary: true,
+        pressedScale: 0.963,
+        softTilt: true,
         curve: Curves.easeInOutSine,
         // Та же плавная отдача фона, что у карточек будильников: мягкий
         // мягкий тинт под пальцем, а не «вспышка» карточки.
         // Наклон у карточек задач и привычек включается тем же флагом, что
         // у будильников: без него 3D-отдача была видна «через раздел» —
         // на будильниках есть, а здесь карточка читалась плоской.
+        enableTilt: true,
         duration: const Duration(milliseconds: 240),
         releaseDuration: const Duration(milliseconds: 340),
         child: Card(
@@ -1661,18 +1665,20 @@ class _HabitsScreenState extends State<HabitsScreen>
                                             ),
                                             const SizedBox(width: 6),
                                             Expanded(
-                                              child: Text(
-                                                habit.status,
-                                                style: theme
-                                                    .textTheme
-                                                    .bodyMedium
-                                                    ?.copyWith(
-                                                      color: theme
-                                                          .colorScheme
-                                                          .onSurface,
-                                                      height: 1.5,
-                                                    ),
-                                                softWrap: true,
+                                              child: TiltLabel(
+                                                child: Text(
+                                                  habit.status,
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodyMedium
+                                                      ?.copyWith(
+                                                        color: theme
+                                                            .colorScheme
+                                                            .onSurface,
+                                                        height: 1.5,
+                                                      ),
+                                                  softWrap: true,
+                                                ),
                                               ),
                                             ),
                                           ],
@@ -1681,15 +1687,17 @@ class _HabitsScreenState extends State<HabitsScreen>
                                           const SizedBox(height: 8),
                                       ],
                                       if (habit.notes.isNotEmpty)
-                                        Text(
-                                          habit.notes,
-                                          style: theme.textTheme.bodyMedium
-                                              ?.copyWith(
-                                                color:
-                                                    theme.colorScheme.glassText,
-                                                height: 1.5,
-                                              ),
-                                          softWrap: true,
+                                        TiltLabel(
+                                          child: Text(
+                                            habit.notes,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.glassText,
+                                                  height: 1.5,
+                                                ),
+                                            softWrap: true,
+                                          ),
                                         ),
                                     ],
                                   ),
@@ -1926,9 +1934,10 @@ class _HabitsScreenState extends State<HabitsScreen>
                         separatorBuilder: (_, _) => const SizedBox(width: 10),
                         itemBuilder: (context, i) {
                           final p = plaques[i];
-                          return PressScale(
-                            stationary: true,
+                          return SmoothHover(
+                            hoverScale: 1.025,
                             duration: const Duration(milliseconds: 280),
+                            pressAlignment: Alignment.center,
                             child: Material(
                               color: Colors.transparent,
                               child: InkWell(

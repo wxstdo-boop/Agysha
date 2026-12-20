@@ -425,10 +425,19 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                 _scheduleReminders();
               },
               child: PressScale(
-                stationary: true,
+                // Та же отдача, что у карточек привычек и задач: карточка не
+                // только вдавливается, но и живо наклоняется в сторону пальца.
+                // Раньше здесь был SmoothHover — уменьшение без 3D, и проверки
+                // заметно выбивались из остального приложения.
+                pressedScale: 0.96,
                 duration: const Duration(milliseconds: 280),
                 releaseDuration: const Duration(milliseconds: 460),
                 curve: Curves.easeInOutSine,
+                smoothPressOverlay: true,
+                softTilt: true,
+                enableTilt: true,
+                maxTiltAngle: 0.26,
+                pressedOpacity: 0.94,
                 pressOverlay: pressGloss(
                   BorderRadius.circular(20),
                   strength: 0.10,
@@ -560,11 +569,13 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                       const TextStyle(),
                                 ),
                                 const SizedBox(width: 4),
-                                Text(
-                                  Translations.t('doneToday', context),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
+                                TiltLabel(
+                                  child: Text(
+                                    Translations.t('doneToday', context),
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: theme.colorScheme.primary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -721,7 +732,9 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: PressScale(
         key: const ValueKey('rc_per_day_card_press'),
-        stationary: true,
+        pressedScale: .972,
+        maxTiltAngle: .23,
+        softTilt: true,
         curve: Curves.easeInOutSine,
         duration: const Duration(milliseconds: 290),
         releaseDuration: const Duration(milliseconds: 480),
@@ -756,11 +769,14 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
         preferredAbove: false,
         child: _controlInteraction(
           PressScale(
-            stationary: true,
+            pressedScale: 0.94,
+            enableTilt: true,
+            softTilt: true,
             curve: Curves.easeInOutSine,
             minTapProgress: .27,
             duration: const Duration(milliseconds: 245),
             releaseDuration: const Duration(milliseconds: 440),
+            maxTiltAngle: 0.14,
             pressTint: theme.colorScheme.primary,
             pressTintStrength: 0.08,
             pressTintRadius: BorderRadius.circular(20),
@@ -913,11 +929,14 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
       preferredAbove: true,
       child: _controlInteraction(
         PressScale(
-          stationary: true,
+          pressedScale: 0.94,
+          enableTilt: true,
+          softTilt: true,
           curve: Curves.easeInOutSine,
           minTapProgress: .28,
           duration: const Duration(milliseconds: 260),
           releaseDuration: const Duration(milliseconds: 460),
+          maxTiltAngle: 0.14,
           pressTint: theme.colorScheme.primary,
           pressTintStrength: 0.08,
           pressTintRadius: BorderRadius.circular(12),
@@ -1107,7 +1126,9 @@ class _ExactTimeStripState extends State<_ExactTimeStrip> {
   Widget _chip(TimeOfDay time, VoidCallback onDeleted) => Padding(
     padding: const EdgeInsets.only(right: 6),
     child: PressScale(
-      stationary: true,
+      pressedScale: .915,
+      maxTiltAngle: .24,
+      softTilt: true,
       curve: Curves.easeInOutSine,
       duration: const Duration(milliseconds: 245),
       releaseDuration: const Duration(milliseconds: 430),

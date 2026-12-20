@@ -268,14 +268,16 @@ class _ItshnikChoiceChip extends StatelessWidget {
                     ]
                   : null,
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontFamily: fontFamily ?? 'ItsPixel',
-                fontSize: 13.5,
-                height: 1.1,
-                letterSpacing: 0.6,
-                color: selected ? color : color.withValues(alpha: 0.72),
+            child: TiltLabel(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: fontFamily ?? 'ItsPixel',
+                  fontSize: 13.5,
+                  height: 1.1,
+                  letterSpacing: 0.6,
+                  color: selected ? color : color.withValues(alpha: 0.72),
+                ),
               ),
             ),
           ),
@@ -320,13 +322,15 @@ class _ItshnikActionButton extends StatelessWidget {
               children: [
                 Icon(icon, size: 16, color: color),
                 const SizedBox(width: 7),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'ItsPixel',
-                    fontSize: 13,
-                    height: 1.1,
-                    color: color,
+                TiltLabel(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontFamily: 'ItsPixel',
+                      fontSize: 13,
+                      height: 1.1,
+                      color: color,
+                    ),
                   ),
                 ),
               ],

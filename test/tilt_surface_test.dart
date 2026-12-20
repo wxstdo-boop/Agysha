@@ -8,6 +8,105 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('Сохранить: штрихи не мигают при наклоне и отдаче', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      final font = FontLoader('PressCyrillic')
+        ..addFont(rootBundle.load('assets/fonts/RobotoDash-700.ttf'));
+      await font.load();
+    });
+    final key = GlobalKey();
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: RepaintBoundary(
+            key: key,
+            child: const SizedBox(
+              width: 184,
+              height: 66,
+              child: PressScale(
+                pressedScale: .94,
+                child: ColoredBox(
+                  color: Color(0x00000000),
+                  child: Center(
+                    child: TiltLabel(
+                      child: Text(
+                        'Сохранить',
+                        style: TextStyle(
+                          fontFamily: 'PressCyrillic',
+                          fontSize: 14,
+                          color: Color(0xffffffff),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(key),
+    );
+    final text = tester.renderObject<RenderParagraph>(find.text('Сохранить'));
+    Future<(double, double, double)> frame() async {
+      final flat = text.getTransformTo(boundary)
+        ..setEntry(0, 2, 0)
+        ..setEntry(1, 2, 0);
+      final inv = Matrix4.inverted(flat);
+      return (await tester.runAsync(() async {
+        const dpr = 3.0;
+        final img = await boundary.toImage(pixelRatio: dpr);
+        final data = (await img.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        var ink = 0.0, sum = 0.0, square = 0.0;
+        for (var y = 0; y < img.height; y++) {
+          for (var x = 0; x < img.width; x++) {
+            final a = data.getUint8(4 * (y * img.width + x) + 3);
+            if (a == 0) continue;
+            final dy = MatrixUtils.transformPoint(
+              inv,
+              Offset((x + .5) / dpr, (y + .5) / dpr),
+            ).dy;
+            ink += a;
+            sum += a * dy;
+            square += a * dy * dy;
+          }
+        }
+        img.dispose();
+        final center = sum / ink;
+        return (ink, center, square / ink - center * center);
+      }))!;
+    }
+
+    final rest = await frame();
+    expect(rest.$1, greaterThan(10000));
+    final press = await tester.startGesture(
+      tester.getCenter(find.byKey(key)) + const Offset(64, -18),
+    );
+    await tester.pump();
+    for (var i = 0; i < 42; i++) {
+      if (i == 17) {
+        expect(
+          text.getTransformTo(boundary).entry(1, 0).abs(),
+          greaterThan(.004),
+        );
+        await press.up();
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      final sample = await frame();
+      expect(sample.$1 / rest.$1, closeTo(1, .01), reason: 'ink frame $i');
+      expect(sample.$2, closeTo(rest.$2, .06), reason: 'baseline frame $i');
+      expect(sample.$3 / rest.$3, closeTo(1, .015), reason: 'height frame $i');
+    }
+    expect(await frame(), rest);
+  });
+
   testWidgets(
     '«Получено» сохраняет положение обеих половин слова при наклоне',
     (tester) async {
@@ -164,7 +263,9 @@ void main() {
     expect(inkScale, greaterThan(1.5));
     final visibleInk = await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 2);
-      final data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+      final data = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
       var ink = 0;
       for (var i = 0; i < data.lengthInBytes; i += 4) {
         if (data.getUint8(i + 1) > 160 && data.getUint8(i + 3) > 100) ink++;

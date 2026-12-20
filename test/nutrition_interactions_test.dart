@@ -61,7 +61,7 @@ void main() {
     home: LocaleProvider(locale: const Locale('ru'), child: child),
   );
 
-  testWidgets('цифры питания остаются на месте при нажатии', (tester) async {
+  testWidgets('клавиши питания наклоняются без сжатия цифр', (tester) async {
     final ctrl = TextEditingController();
     addTearDown(ctrl.dispose);
     await tester.pumpWidget(wrap(Scaffold(body: NumberPad(controller: ctrl))));
@@ -77,14 +77,15 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 205));
-      if (find
-          .descendant(of: key, matching: find.byType(Text))
-          .evaluate()
-          .isNotEmpty) {
-        expect(pose().isIdentity(), isTrue);
-      } else {
-        expect(pose().entry(0, 0), lessThan(.95));
-        expect(pose().entry(0, 2).abs(), greaterThan(.01));
+      expect(pose().entry(0, 0), lessThan(.95));
+      expect(pose().entry(0, 2).abs(), greaterThan(.01));
+      final digits = find.descendant(of: key, matching: find.byType(Text));
+      if (digits.evaluate().isNotEmpty) {
+        final ink = tester.renderObject(digits.first).getTransformTo(null);
+        expect(
+          Offset(ink.entry(0, 1), ink.entry(1, 1)).distance,
+          closeTo(1, 1e-5),
+        );
       }
       await finger.cancel();
       await tester.pumpAndSettle();

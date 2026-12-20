@@ -184,7 +184,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     child: FilledButton.tonalIcon(
                       onPressed: _exportData,
                       icon: const Icon(Icons.upload_outlined, size: 18),
-                      label: Text(Translations.t('export', context)),
+                      label: TiltLabel(child: Text(Translations.t('export', context))),
                     ),
                   ),
                 ),
@@ -196,7 +196,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     child: FilledButton.tonalIcon(
                       onPressed: _importData,
                       icon: const Icon(Icons.download_outlined, size: 18),
-                      label: Text(Translations.t('import', context)),
+                      label: TiltLabel(child: Text(Translations.t('import', context))),
                     ),
                   ),
                 ),
@@ -235,11 +235,13 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     vertical: 4,
                     horizontal: 6,
                   ),
-                  child: Text(
-                    'Agysha',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.5,
+                  child: TiltLabel(
+                    child: Text(
+                      'Agysha',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.5,
+                        ),
                       ),
                     ),
                   ),

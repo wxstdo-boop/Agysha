@@ -6,6 +6,7 @@ import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
 import '../widgets/canary_icon.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_char_counter.dart';
 import '../widgets/smooth_typing.dart';
 import '../widgets/stagger_in.dart';
@@ -488,7 +489,7 @@ class _DeveloperModePasswordDialogState
                                 ),
                                 child: TextButton(
                                   onPressed: _busy ? null : widget.onCancel,
-                                  child: Text(widget.cancelLabel),
+                                  child: TiltLabel(child: Text(widget.cancelLabel)),
                                 ),
                               ),
                             ),
@@ -514,7 +515,7 @@ class _DeveloperModePasswordDialogState
                                             size: 18,
                                           ),
                                   ),
-                                  label: Text(widget.unlockLabel),
+                                  label: TiltLabel(child: Text(widget.unlockLabel)),
                                   style: FilledButton.styleFrom(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 15,
@@ -632,21 +633,25 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      widget.title,
-                                      style: theme.textTheme.titleLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w800,
-                                          ),
+                                    TiltLabel(
+                                      child: Text(
+                                        widget.title,
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
                                     ),
                                     const SizedBox(height: 5),
-                                    Text(
-                                      widget.subtitle,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: colors.onSurfaceVariant,
-                                            height: 1.4,
-                                          ),
+                                    TiltLabel(
+                                      child: Text(
+                                        widget.subtitle,
+                                        style: theme.textTheme.bodyMedium
+                                            ?.copyWith(
+                                              color: colors.onSurfaceVariant,
+                                              height: 1.4,
+                                            ),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -703,7 +708,7 @@ class _DeveloperCornerScreenState extends State<DeveloperCornerScreen> {
                             Icons.lock_outline_rounded,
                             size: 18,
                           ),
-                          label: Text(widget.disableLabel),
+                          label: TiltLabel(child: Text(widget.disableLabel)),
                           style: TextButton.styleFrom(
                             foregroundColor: colors.error,
                             padding: const EdgeInsets.symmetric(

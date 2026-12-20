@@ -308,12 +308,14 @@ class _StyleVariantChip extends StatelessWidget {
                 color: accent.withValues(alpha: selected ? 0.85 : 0.28),
               ),
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: selected ? accent : Colors.white70,
+            child: TiltLabel(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? accent : Colors.white70,
+                ),
               ),
             ),
           ),
@@ -361,10 +363,12 @@ class _StyleWallpaperButton extends StatelessWidget {
                 Icon(icon, size: 16, color: accent),
                 const SizedBox(width: 6),
                 Flexible(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: accent),
+                  child: TiltLabel(
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: accent),
+                    ),
                   ),
                 ),
               ],

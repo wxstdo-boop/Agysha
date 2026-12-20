@@ -130,8 +130,8 @@ void main() {
     final pressed = tester.getRect(key);
     expect(
       tester.renderObject(key).getTransformTo(null).entry(0, 2).abs(),
-      lessThan(0.0001),
-      reason: 'буква не наклоняется — двигается декоративное стекло клавиши',
+      greaterThan(.005),
+      reason: 'буква поворачивается вместе с клавишей',
     );
     final glass = find.descendant(
       of: find.ancestor(of: key, matching: find.byType(PressScale)).first,

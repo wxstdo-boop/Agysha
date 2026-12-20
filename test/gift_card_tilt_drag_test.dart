@@ -33,7 +33,7 @@ void main() {
     return Offset(m.entry(1, 2), m.entry(0, 2));
   }
 
-  testWidgets('нажатие и потяг наклоняют подложку, заголовок стоит на месте', (
+  testWidgets('нажатие по центру и потяг в бок наклоняют карточку', (
     tester,
   ) async {
     await tester.pumpWidget(host());
@@ -52,8 +52,13 @@ void main() {
     );
 
     await tester.pump(const Duration(milliseconds: 150));
+    final compressed = tester.getRect(title);
     expect(tester.getSize(title), titleSize);
-    expect(tester.getRect(title), rest);
+    expect(compressed.width / rest.width, closeTo(1, 0.008));
+    expect(
+      (compressed.center.dy - center.dy).abs(),
+      lessThan((rest.center.dy - center.dy).abs()),
+    );
     final shell = tester.widget<Transform>(
       find.byKey(const ValueKey('gift_tilt_transform')),
     );
@@ -74,10 +79,16 @@ void main() {
 
     await gesture.cancel();
     await tester.pump();
+    var maxScale = 0.0;
     for (var frame = 0; frame < 32; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.getRect(title), rest);
+      final scale = tester
+          .widget<Transform>(find.byKey(const ValueKey('gift_tilt_transform')))
+          .transform
+          .entry(0, 0);
+      if (scale > maxScale) maxScale = scale;
     }
+    expect(maxScale, inExclusiveRange(1.001, 1.012));
     await tester.pumpAndSettle();
     expect(tester.getRect(title), rest);
   });

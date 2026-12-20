@@ -10,6 +10,7 @@ import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_typing.dart';
 import '../widgets/smooth_keyboard_body.dart';
 import '../utils/wide_dash_formatter.dart';
@@ -1802,11 +1803,13 @@ class _RedPillButton extends StatelessWidget {
                         color: _red.withValues(alpha: enabled ? 1.0 : 0.45),
                         shadows: null,
                       ),
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
+                      child: TiltLabel(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
                   ),

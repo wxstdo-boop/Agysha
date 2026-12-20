@@ -3,6 +3,7 @@ import '../utils/design_tokens.dart' show GlassTextColors;
 import '../services/haptics.dart';
 import '../l10n/translations.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 import 'rolling_number.dart';
 import 'smooth_tooltip.dart';
 
@@ -155,7 +156,7 @@ class _ManualTimeDialogState extends State<_ManualTimeDialog> {
                   pressedScale: 0.94,
                   child: TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: Text(Translations.cancelOf(context)),
+                    child: TiltLabel(child: Text(Translations.cancelOf(context))),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -168,7 +169,7 @@ class _ManualTimeDialogState extends State<_ManualTimeDialog> {
                       ),
                     ),
                     onPressed: _submit,
-                    child: Text(Translations.okOf(context)),
+                    child: TiltLabel(child: Text(Translations.okOf(context))),
                   ),
                 ),
               ],

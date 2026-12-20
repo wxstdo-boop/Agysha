@@ -551,7 +551,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       padding: const EdgeInsets.only(bottom: 12),
       child: Center(
         child: PressScale(
-          stationary: true,
+          pressedScale: 0.96,
           duration: const Duration(milliseconds: 140),
           releaseDuration: const Duration(milliseconds: 220),
           child: AnimatedContainer(
@@ -739,10 +739,25 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             await _service.remove(alarm.id);
           },
           child: PressScale(
-            // Stop the press feedback while the reorder proxy is visible.
+            // «Вдавливание» при зажатии + тот же 3D-наклон по направлению
+            // пальца, что у карточек привычек и задач: раньше будильники
+            // были единственным разделом без наклона, и карточка читалась
+            // «плоской» на фоне соседних экранов.
+            //
+            // Пока карточку тащат, отдача выключена: прокси встаёт на её
+            // место без нажатия, и если бы исходная карточка оставалась
+            // вдавленной, при подъёме она «глотала» свой фон — тень и
+            // затемнение оставались под пальцем, а прокси приходил чистым.
             enabled: !_reordering,
-            stationary: true,
+            pressedScale: 0.963,
+            softTilt: true,
             curve: Curves.easeInOutSine,
+            enableTilt: true,
+            // Альфа берётся от того же прогресса нажатия, что и вдавливание,
+            // через PressTintBehind внутри Card: тон набегает под пальцем,
+            // но текст и значки остаются чистыми (слой pressOverlay лежал
+            // поверх содержимого и накрывал их красноватой плёнкой).
+            // Мягкий мягкий разгон — фон набухает, а не вспыхивает.
             duration: const Duration(milliseconds: 240),
             releaseDuration: const Duration(milliseconds: 340),
             // Тап ловим на ВСЕЙ карточке, а не только на правой колонке с
@@ -1199,8 +1214,13 @@ class _AlarmsScreenState extends State<AlarmsScreen>
         if (_lastTimerGoing) setState(() => _lastTimerGoing = false);
       },
       child: PressScale(
-        stationary: true,
+        // «Вдавливание» и 3D-наклон — как у карточек будильников, привычек
+        // и задач. Раньше наклон жил только на блоке текста внутри карточки:
+        // нажимаешь на правый край таймера — карточка не отзывается вовсе.
+        pressedScale: 0.963,
+        softTilt: true,
         curve: Curves.easeInOutSine,
+        enableTilt: true,
         duration: const Duration(milliseconds: 200),
         releaseDuration: const Duration(milliseconds: 320),
         child: Card(
@@ -1473,9 +1493,7 @@ class _TimerLiveTextState extends State<_TimerLiveText> {
                 ]
               : const <Shadow>[],
         );
-        return TiltLabel(
-          child: RollingText(value: _text, style: style),
-        );
+        return TiltLabel(child: RollingText(value: _text, style: style));
       },
     );
   }

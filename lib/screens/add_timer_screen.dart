@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../widgets/agysha_confirm_dialog.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/rolling_text.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip, SmoothTooltip;
 
@@ -160,7 +161,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                   releaseDuration: const Duration(milliseconds: 340),
                   child: TextButton(
                     onPressed: () => Navigator.pop(ctx),
-                    child: Text(Translations.cancelOf(context)),
+                    child: TiltLabel(child: Text(Translations.cancelOf(context))),
                   ),
                 ),
                 PressScale(
@@ -170,7 +171,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                   child: FilledButton(
                     onPressed: () =>
                         Navigator.pop(ctx, {'h': th, 'm': tm, 's': ts}),
-                    child: Text(Translations.okOf(context)),
+                    child: TiltLabel(child: Text(Translations.okOf(context))),
                   ),
                 ),
               ],
@@ -347,7 +348,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
               // чужим элементом.
               child: TextButton(
                 onPressed: _save,
-                child: Text(Translations.saveOf(context)),
+                child: TiltLabel(child: Text(Translations.saveOf(context))),
               ),
             ),
           ],
@@ -379,7 +380,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                         pressedScale: 0.96,
                         child: FilledButton.tonal(
                           onPressed: _pickDuration,
-                          child: Text(Translations.t('timerDuration', context)),
+                          child: TiltLabel(child: Text(Translations.t('timerDuration', context))),
                         ),
                       ),
                     ],
@@ -496,7 +497,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                   ),
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    title: Text(Translations.vibrateOf(context)),
+                    title: TiltLabel(child: Text(Translations.vibrateOf(context))),
                     leading: Icon(
                       _vibrate ? Icons.vibration : Icons.music_note,
                       color: theme.colorScheme.primary,
@@ -540,7 +541,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                       minimumSize: const Size.fromHeight(52),
                       textStyle: theme.textTheme.titleMedium,
                     ),
-                    child: Text(Translations.saveOf(context)),
+                    child: TiltLabel(child: Text(Translations.saveOf(context))),
                   ),
                 ),
               ),

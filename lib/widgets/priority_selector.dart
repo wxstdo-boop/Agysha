@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 /// Цвет приоритета — тот же язык, что у таблетки приоритета в списке задач.
 Color priorityColor(int p, ThemeData theme) => switch (p) {
@@ -343,11 +344,13 @@ class _PriorityOption extends StatelessWidget {
                   duration: const Duration(milliseconds: 360),
                   curve: Curves.easeInOutCubic,
                   style: style,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
+                  child: TiltLabel(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               ),

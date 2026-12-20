@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderTransform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/l10n/locale_provider.dart';
@@ -41,7 +42,7 @@ void main() {
     expect(scaleOf(tester, selection), 1);
   });
 
-  testWidgets('при удержании сжимается бегунок, значки стоят на месте', (
+  testWidgets('при удержании сжимается только бегунок и содержимое вкладки', (
     tester,
   ) async {
     await pumpPill(tester);
@@ -54,7 +55,10 @@ void main() {
     expect(tester.getCenter(selection).dx, closeTo(target.dx, 1));
     expect(sectionCurrentIndex.value, 0);
     expect(scaleOf(tester, selection), inExclusiveRange(.86, .92));
-    expect(scaleOf(tester, find.byKey(const ValueKey('section_icon_2'))), 1);
+    expect(
+      scaleOf(tester, find.byKey(const ValueKey('section_icon_2'))),
+      closeTo(scaleOf(tester, selection), .00001),
+    );
     expect(scaleOf(tester, find.byKey(const ValueKey('section_icon_0'))), 1);
     expect(
       find.descendant(
@@ -148,15 +152,36 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(label) + const Offset(8, 0),
     );
+    final chrome = find.byKey(const ValueKey('section_content_1'));
+    // Measure the actual transform applied to the child, including
+    // animation updates that do not rebuild a Transform widget.
+    final content = find.byKey(const ValueKey('section_reveal_1'));
+    Matrix4 cellPose() => tester
+        .renderObject(content)
+        .getTransformTo(tester.renderObject(chrome));
+    final restChrome = cellPose();
+    final renderer = tester.renderObject<RenderTransform>(chrome);
+    expect(renderer.filterQuality, isNull);
     for (var i = 0; i < 30; i++) {
       await tester.pump(const Duration(milliseconds: 16));
-      expect(tester.getRect(label), rest);
-      expect(tester.renderObject(label).getTransformTo(null), restText);
+      expect(renderer.filterQuality, isNull);
+      final text = tester.renderObject(label).getTransformTo(null);
+      for (var axis = 0; axis < 2; axis++) {
+        final before = Offset(restText.entry(0, axis), restText.entry(1, axis));
+        final during = Offset(text.entry(0, axis), text.entry(1, axis));
+        expect(during.distance, closeTo(before.distance, .00001));
+      }
+      expect(text.entry(3, 0), 0);
+      expect(text.entry(3, 1), 0);
     }
-    expect(scaleOf(tester, selection), lessThan(.91));
+    final pressedChrome = cellPose();
+    expect(pressedChrome.entry(0, 0), lessThan(0.91));
+    expect(pressedChrome.entry(1, 0).abs(), greaterThan(0.001));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(tester.getRect(label), rest);
+    expect(cellPose(), restChrome);
+    expect(renderer.filterQuality, isNull);
 
     // A tap within a single frame still compresses the moving indicator.
     final previousTap = sectionTabTap.value;

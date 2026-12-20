@@ -10,6 +10,7 @@ import '../utils/decor_prefs.dart';
 import '../utils/jank_probe.dart';
 import '../utils/perf_prefs.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 
 /// Панель «Плавность»: открывается долгим нажатием на «Оптимизацию».
 ///
@@ -188,7 +189,7 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
                         setState(() {});
                       },
                       icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                      label: const Text('Сброс'),
+                      label: const TiltLabel(child: Text('Сброс')),
                     ),
                   ),
                 ),
@@ -201,7 +202,7 @@ class _PerfPanelScreenState extends State<PerfPanelScreen> {
                         _copied ? Icons.check_rounded : Icons.copy_rounded,
                         size: 18,
                       ),
-                      label: Text(_copied ? 'Скопировано' : 'Скопировать'),
+                      label: TiltLabel(child: Text(_copied ? 'Скопировано' : 'Скопировать')),
                     ),
                   ),
                 ),

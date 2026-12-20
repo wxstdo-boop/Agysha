@@ -154,7 +154,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
             clipBehavior: Clip.antiAlias,
             padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
             child: PressScale(
-              stationary: true,
+              pressedScale: 0.955,
               curve: Curves.easeOutCubic,
               duration: const Duration(milliseconds: 140),
               releaseDuration: const Duration(milliseconds: 260),
@@ -390,7 +390,10 @@ class _SupportPillState extends State<_SupportPill> {
     // Таблетка наклоняется к пальцу вместе с вдавливанием: без наклона
     // окно поддержки выглядело плоским рядом с остальными кнопками.
     return PressScale(
-      stationary: true,
+      pressedScale: .958,
+      softTilt: true,
+      enableTilt: true,
+      maxTiltAngle: .15,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) => _setPressed(true),
@@ -453,32 +456,36 @@ class _SupportPillState extends State<_SupportPill> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: fg,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                        letterSpacing: 0.4,
-                        height: 1.15,
+                    TiltLabel(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: fg,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          letterSpacing: 0.4,
+                          height: 1.15,
+                        ),
                       ),
                     ),
                     if (widget.subtitle != null) ...[
                       const SizedBox(height: 2),
                       // Две строки: на длинных русских подписях одна строка
                       // обрезалась многоточием посреди слова.
-                      Text(
-                        widget.subtitle!,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: fg.withValues(alpha: 0.58),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 11.5,
-                          letterSpacing: 0.1,
-                          height: 1.25,
+                      TiltLabel(
+                        child: Text(
+                          widget.subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: fg.withValues(alpha: 0.58),
+                            fontWeight: FontWeight.w600,
+                            fontSize: 11.5,
+                            letterSpacing: 0.1,
+                            height: 1.25,
+                          ),
                         ),
                       ),
                     ],
@@ -633,9 +640,12 @@ class _CtaButtonState extends State<_CtaButton> {
     // 3D-наклоном в сторону пальца и плавным отпусканием. Самодельный
     // AnimatedScale не давал ни наклона, ни плавного возврата.
     return PressScale(
-      stationary: true,
+      pressedScale: 0.965,
+      pressedOpacity: 0.97,
       duration: const Duration(milliseconds: 170),
       releaseDuration: const Duration(milliseconds: 340),
+      enableTilt: true,
+      maxTiltAngle: 0.10,
       pressOverlay: (context, p) => IgnorePointer(
         child: DecoratedBox(
           decoration: BoxDecoration(

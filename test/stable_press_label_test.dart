@@ -7,6 +7,7 @@ import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/models/alarm.dart';
 import 'package:agysha/screens/alarms_screen.dart';
 import 'package:agysha/screens/stats_screen.dart';
+import 'package:agysha/screens/profile_screen.dart';
 import 'package:agysha/services/alarm_service.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
@@ -59,6 +60,7 @@ void main() {
     WidgetTester tester,
     Finder label, {
     Finder? otherLabel,
+    Future<void> Function()? onHold,
   }) async {
     final surfaces = find.ancestor(
       of: label,
@@ -83,7 +85,6 @@ void main() {
     }
 
     final rest = boxes.map(basis).toList();
-    final origins = boxes.map((box) => box.localToGlobal(Offset.zero)).toList();
     final restCenter = boxes.first.localToGlobal(
       boxes.first.size.center(Offset.zero),
     );
@@ -94,33 +95,41 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+    // The chrome still compresses, but the live letters keep their native
+    // width and height and are not sheared. The center follows the chrome.
     void checkFrame() {
       final transform = tester.widget<Transform>(surfaces.first);
       expect(transform.filterQuality, isNull);
-      expect(transform.transform.isIdentity(), isTrue);
       for (var i = 0; i < boxes.length; i++) {
         expect(tester.renderObject<RenderBox>(labels[i]), same(boxes[i]));
         expect(boxes[i].size, sizes[i]);
         final (x, y) = basis(boxes[i]);
         final (x0, y0) = rest[i];
-        expect(x, x0);
-        expect(y, y0);
-        expect(boxes[i].localToGlobal(Offset.zero), origins[i]);
+        expect(x.distance, closeTo(x0.distance, 1e-6));
+        expect(y.distance, closeTo(y0.distance, 1e-6));
+        expect(x.dx * y.dx + x.dy * y.dy, closeTo(0, 1e-6));
       }
     }
 
-    for (var i = 0; i < 12; i++) {
-      checkFrame();
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await gesture.moveBy(const Offset(-3, 2));
-    await tester.pump(const Duration(milliseconds: 16));
     checkFrame();
+    await tester.pump(const Duration(milliseconds: 180));
+    checkFrame();
+    final surfacePose = tester.widget<Transform>(surfaces.first).transform;
+    expect(surfacePose.entry(0, 2).abs(), greaterThan(.001));
+    // RenderTransform applies its matrix to its child, not its own bounds.
+    final chromeX = Offset(
+      30 * surfacePose.entry(0, 0),
+      30 * surfacePose.entry(1, 0),
+    );
+    expect(chromeX.distance, lessThan(29.7));
+    final heldCenter = boxes.first.localToGlobal(
+      boxes.first.size.center(Offset.zero),
+    );
+    expect((heldCenter - restCenter).distance, greaterThan(.05));
+    await onHold?.call();
     await gesture.up();
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      checkFrame();
-    }
+    await tester.pump(const Duration(milliseconds: 100));
+    checkFrame();
     await tester.pumpAndSettle();
     checkFrame();
     expect(
@@ -131,6 +140,36 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   }
+
+  testWidgets('Назад и Сохранить в профиле сжимаются и отпускаются', (
+    tester,
+  ) async {
+    await start(tester, const ProfileScreen());
+    for (final item in [
+      find.byIcon(Icons.arrow_back_rounded),
+      find.text('Сохранить'),
+    ]) {
+      final face = find
+          .ancestor(
+            of: item,
+            matching: find.byKey(const ValueKey('press_scale_transform')),
+          )
+          .first;
+      Matrix4 pose() => tester.widget<Transform>(face).transform;
+      final rect = tester.getRect(face);
+      final pointer = await tester.startGesture(
+        rect.centerRight - const Offset(10, 0),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(pose().entry(0, 0), lessThan(.97));
+      expect(pose().entry(0, 2).abs(), greaterThan(.02));
+      await pointer.cancel();
+      await tester.pumpAndSettle();
+      expect(pose().isIdentity(), isTrue);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Общий прогресс: размер текста стабилен при наклоне', (
     tester,
@@ -242,7 +281,6 @@ void main() {
       findsNothing,
     );
     expect(tester.widget<Text>(label).data, contains('07:05'));
-    await checkLabel(tester, label);
     final repaint = find.ancestor(
       of: label,
       matching: find.byType(RepaintBoundary),
@@ -274,16 +312,20 @@ void main() {
     });
     final before = await captureLabel();
     expect(before, isNotEmpty);
-    final finger = await tester.startGesture(
-      rect.centerRight - const Offset(10, 0),
+    await checkLabel(
+      tester,
+      label,
+      onHold: () async {
+        await tester.pump(const Duration(milliseconds: 220));
+        final held = await captureLabel();
+        expect(held, isNot(orderedEquals(before!)));
+        for (final milliseconds in [40, 80, 160]) {
+          await tester.pump(Duration(milliseconds: milliseconds));
+          expect(await captureLabel(), orderedEquals(held!));
+        }
+      },
     );
-    await tester.pump();
-    for (final milliseconds in [40, 80, 160]) {
-      await tester.pump(Duration(milliseconds: milliseconds));
-      expect(await captureLabel(), orderedEquals(before!));
-    }
-    await finger.cancel();
-    await tester.pumpAndSettle();
+    expect(await captureLabel(), orderedEquals(before!));
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

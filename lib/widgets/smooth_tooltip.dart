@@ -761,6 +761,7 @@ class BackButtonTooltip extends StatelessWidget {
         message: Translations.t('back', context, 'Назад'),
         preferredAbove: false,
         child: PressScale(
+          minTapProgress: .32,
           pressedScale: 0.95,
           enableTilt: true,
           maxTiltAngle: 0.12,

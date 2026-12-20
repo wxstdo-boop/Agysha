@@ -122,7 +122,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 260));
     final pressed = tester.widget<Transform>(panelTransform).transform;
-    expect(pressed.isIdentity(), isTrue);
+    expect(pressed.entry(0, 0), lessThan(.98));
+    expect(pressed.entry(0, 2).abs(), greaterThan(.05));
     await finger.cancel();
     await tester.pumpAndSettle();
     expect(

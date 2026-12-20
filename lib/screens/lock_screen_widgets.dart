@@ -453,12 +453,14 @@ class _ExitCapsuleButtonState extends State<_ExitCapsuleButton> {
                   children: [
                     Icon(Icons.logout_rounded, size: 14, color: accent),
                     const SizedBox(width: 4),
-                    Text(
-                      Translations.t('exit', context),
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: accent,
+                    TiltLabel(
+                      child: Text(
+                        Translations.t('exit', context),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: accent,
+                        ),
                       ),
                     ),
                   ],
@@ -737,11 +739,13 @@ Future<void> _showExitDialog(
                                       MaterialTapTargetSize.shrinkWrap,
                                 ),
                                 onPressed: () => Navigator.pop(ctx),
-                                child: Text(
-                                  Translations.t('cancel', context),
-                                  style: TextStyle(
-                                    color: cs.onSurfaceVariant,
-                                    fontSize: 12,
+                                child: TiltLabel(
+                                  child: Text(
+                                    Translations.t('cancel', context),
+                                    style: TextStyle(
+                                      color: cs.onSurfaceVariant,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -787,12 +791,14 @@ Future<void> _showExitDialog(
                                     SystemNavigator.pop,
                                   );
                                 },
-                                child: Text(
-                                  Translations.t('exit', context),
-                                  style: TextStyle(
-                                    color: cs.error,
-                                    fontWeight: FontWeight.w600,
-                                    fontSize: 12,
+                                child: TiltLabel(
+                                  child: Text(
+                                    Translations.t('exit', context),
+                                    style: TextStyle(
+                                      color: cs.error,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1405,74 +1411,81 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
                   (1 - lift);
               final aimLen = math.max(aim.distance, 0.30);
               final stretchK = stretchT * aimLen;
-              // The glass carries the press while the digit stays fixed.
-              final stretch = Matrix4.identity();
+              // The number and glass rotate together. Only the glass
+              // stretches along the drag axis to preserve glyph proportions.
+              final glass = Matrix4.identity();
               if (stretchK > 0.001) {
                 final angle = aim.distance < 0.04
                     ? math.pi / 2
                     : math.atan2(aim.dy, aim.dx);
-                stretch.rotateZ(angle);
+                glass.rotateZ(angle);
                 // Поперечное сжатие держим примерно вдвое слабее
                 // продольного: так клавиша «течёт» в сторону пальца, но
                 // не превращается в сплюснутую каплю.
-                stretch.scaleByDouble(
+                glass.scaleByDouble(
                   1 + 0.275 * stretchK,
                   1 - 0.105 * stretchK,
                   1.0,
                   1.0,
                 );
-                stretch.rotateZ(-angle);
+                glass.rotateZ(-angle);
               }
               return SizedBox(
                 width: 80,
                 height: 80,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    TiltSurface(
-                      transform: matrix..multiply(stretch),
-                      transformHitTests: false,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(color: outline, width: 1.2),
-                          boxShadow: [
-                            // Мягкий подъём под обводкой: клавиша «стеклянная», а
-                            // не плоский квадрат. Тень статична (без blur-фильтра
-                            // на кадр) и не спорит с наклоном.
-                            BoxShadow(
-                              color: cs.shadow.withValues(
-                                alpha: isDark ? 0.22 : 0.10,
-                              ),
-                              blurRadius: 10,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              cs.surfaceContainerHighest.withValues(
-                                alpha: isDark ? 0.14 : 0.30,
-                              ),
-                              cs.surface.withValues(
-                                alpha: isDark ? 0.05 : 0.14,
+                child: TiltSurface(
+                  transform: matrix,
+                  alignment: Alignment.center,
+                  transformHitTests: false,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Transform(
+                        transform: glass,
+                        alignment: Alignment.center,
+                        transformHitTests: false,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(26),
+                            border: Border.all(color: outline, width: 1.2),
+                            boxShadow: [
+                              // Мягкий подъём под обводкой: клавиша «стеклянная», а
+                              // не плоский квадрат. Тень статична (без blur-фильтра
+                              // на кадр) и не спорит с наклоном.
+                              BoxShadow(
+                                color: cs.shadow.withValues(
+                                  alpha: isDark ? 0.22 : 0.10,
+                                ),
+                                blurRadius: 10,
+                                offset: const Offset(0, 3),
                               ),
                             ],
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                cs.surfaceContainerHighest.withValues(
+                                  alpha: isDark ? 0.14 : 0.30,
+                                ),
+                                cs.surface.withValues(
+                                  alpha: isDark ? 0.05 : 0.14,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        child: CustomPaint(
-                          painter: _SplatHighlightPainter(
-                            t: t,
-                            spread: spread,
-                            color: pigment,
-                            seed: widget.seed,
+                          child: CustomPaint(
+                            painter: _SplatHighlightPainter(
+                              t: t,
+                              spread: spread,
+                              color: pigment,
+                              seed: widget.seed,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    Center(child: widget.child),
-                  ],
+                      Center(child: TiltLabel(child: widget.child)),
+                    ],
+                  ),
                 ),
               );
             },
