@@ -775,4 +775,99 @@ void main() {
       );
     },
   );
+
+  testWidgets('лента задач натягивает край и не ломает pull-to-refresh', (
+    tester,
+  ) async {
+    await seedAndPump(tester, [
+      Task(id: 's1', title: 'Первая'),
+      Task(id: 's2', title: 'Вторая'),
+    ]);
+    final list = find.byKey(const ValueKey('list'));
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    final position = tester
+        .state<ScrollableState>(scrollable.first)
+        .position;
+
+    // AlwaysScrollable поверх Clamping: Pull-to-refresh работает даже на
+    // коротком списке, а растяжение края рисует StretchingOverscrollIndicator
+    // (с Bouncing-физикой его не бывает — край просто отпрыгивал).
+    expect(position.physics, isA<AlwaysScrollableScrollPhysics>());
+    expect(position.physics.parent, isA<ClampingScrollPhysics>());
+    expect(
+      find.descendant(
+        of: list,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is StretchingOverscrollIndicator &&
+              w.axisDirection == AxisDirection.down,
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    final finger = await tester.startGesture(tester.getCenter(list));
+    for (var i = 0; i < 8; i++) {
+      await finger.moveBy(const Offset(0, 14));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    // Clamping-физика не уводит позицию за край: натяжение живёт в
+    // StretchingOverscrollIndicator и видно по stretchStrength.
+    expect(position.pixels, 0.0);
+    final effect = tester.widget<StretchEffect>(
+      find.descendant(
+        of: list,
+        matching: find.byWidgetPredicate(
+          (w) => w is StretchEffect && w.axis == Axis.vertical,
+        ),
+      ),
+    );
+    expect(
+      effect.stretchStrength.abs(),
+      greaterThan(0.001),
+      reason: 'край должен натянуться',
+    );
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('драг карточки не пересобирает соседние карточки', (
+    tester,
+  ) async {
+    await seedAndPump(tester, [
+      Task(id: 'r1', title: 'Первая'),
+      Task(id: 'r2', title: 'Вторая'),
+      Task(id: 'r3', title: 'Третья'),
+    ]);
+    final neighbor = find.byKey(const ValueKey('item_task_r1'));
+    final before = tester.widget(neighbor);
+    final third = find.byKey(const ValueKey('r3'));
+    final title = find
+        .descendant(of: third, matching: find.byType(AnimatedStrikeText))
+        .first;
+    final finger = await tester.startGesture(tester.getCenter(title));
+    await tester.pump(const Duration(milliseconds: 560));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byKey(const ValueKey('task_drag_proxy')), findsOneWidget);
+    expect(
+      identical(tester.widget(neighbor), before),
+      isTrue,
+      reason: 'соседняя карточка должна остаться той же виджет-ссылки',
+    );
+
+    await finger.moveBy(const Offset(0, -70));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(
+      identical(tester.widget(neighbor), before),
+      isTrue,
+      reason: 'сдвиг пальца тоже не должен пересобирать соседей',
+    );
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

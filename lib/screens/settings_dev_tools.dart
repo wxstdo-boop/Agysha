@@ -297,7 +297,7 @@ extension _SettingsDevTools on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const RobotGlyph(size: 24, color: Color(0xFF8D6E63)),
+                leading: const _ThemedSettingIcon(Icons.hardware_outlined),
                 title: Text(
                   Translations.t('forgeTitle', routeContext, 'Кузница'),
                 ),
@@ -354,9 +354,8 @@ extension _SettingsDevTools on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const Icon(
+                leading: const _ThemedSettingIcon(
                   Icons.auto_awesome_rounded,
-                  color: Color(0xFFB39DDB),
                 ),
                 title: Text(Translations.t('perfectionism', routeContext)),
                 subtitle: Text(
@@ -390,9 +389,8 @@ extension _SettingsDevTools on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const Icon(
+                leading: const _ThemedSettingIcon(
                   Icons.lightbulb_outline_rounded,
-                  color: Color(0xFFD3A7FF),
                 ),
                 title: Text(Translations.t('taskNotesTitle', routeContext)),
                 subtitle: Text(
@@ -420,9 +418,8 @@ extension _SettingsDevTools on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const Icon(
+                leading: const _ThemedSettingIcon(
                   Icons.local_fire_department_rounded,
-                  color: Color(0xFFFF5265),
                 ),
                 title: Text(Translations.t('berserkCardTitle', routeContext)),
                 subtitle: Text(
@@ -450,10 +447,7 @@ extension _SettingsDevTools on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const Icon(
-                  Icons.speed_rounded,
-                  color: Color(0xFF7FD3C0),
-                ),
+                leading: const _ThemedSettingIcon(Icons.speed_rounded),
                 title: Text(Translations.t('highRefreshTitle', routeContext)),
                 subtitle: Text(
                   Translations.t('highRefreshSubtitle', routeContext),
@@ -489,9 +483,8 @@ extension _SettingsDevTools on _SettingsScreenState {
                       borderRadius: BorderRadius.circular(20),
                     ),
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                    leading: const Icon(
+                    leading: const _ThemedSettingIcon(
                       Icons.bug_report_outlined,
-                      color: Color(0xFF4DB6AC),
                     ),
                     title: Text(
                       Translations.t(

@@ -526,22 +526,32 @@ extension _SettingsSectionAccess on _SettingsScreenState {
 /// Иконка-плашка строки настроек: форма и свечение в цвет текущей темы,
 /// чтобы системные пункты не пестрели зелёным, оранжевым и красным.
 class _ThemedSettingIcon extends StatelessWidget {
-  const _ThemedSettingIcon(this.icon, {super.key, this.color});
+  const _ThemedSettingIcon(
+    this.icon, {
+    super.key,
+    this.color,
+    this.dimension = 40,
+    this.glyphSize = 22,
+  });
 
   final IconData icon;
 
   /// Цвет плашки; по умолчанию — акцент текущей темы.
   final Color? color;
 
+  /// Размер плашки и самой иконки: компактный вариант для кнопок и заголовков.
+  final double dimension;
+  final double glyphSize;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final accent = color ?? cs.primary;
     return Container(
-      width: 40,
-      height: 40,
+      width: dimension,
+      height: dimension,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: BorderRadius.circular(dimension * 0.325),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -554,14 +564,14 @@ class _ThemedSettingIcon extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: accent.withValues(alpha: 0.22),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            blurRadius: dimension * 0.25,
+            offset: Offset(0, dimension * 0.075),
           ),
         ],
       ),
       child: Icon(
         icon,
-        size: 22,
+        size: glyphSize,
         color: Color.lerp(accent, Colors.white, 0.28),
       ),
     );

@@ -230,7 +230,9 @@ void main() {
     ) async {
       await pushSettings(tester);
       await settleEntrance(tester);
-      await scroll(tester, -700);
+      // Плитки с тематическими плашками стали выше — прокручиваем
+      // глубже, чтобы в кадр попали именно ленивые, а не первые девять.
+      await scroll(tester, -900);
 
       expectLazyTilesSkipEntrance(tester, 'прокрутка вниз');
       expectEveryTileOpaque(tester, 'прокрутка вниз');
@@ -262,8 +264,8 @@ void main() {
       final titleCenter = tester.getCenter(
         find.byKey(const ValueKey('settingsTitle')),
       );
-      // У «Назад» при легком касании не должно быть второй подложки InkWell:
-      // отклик рисует только PressScale, иначе фон мелькает дважды.
+      // У «Назад» штатный круглый отклик InkWell (волна + подсветка в цвет
+      // темы), без отдельной подложки PressScale.
       final backInk = tester.widget<InkWell>(
         find
             .descendant(
@@ -272,8 +274,17 @@ void main() {
             )
             .first,
       );
-      expect(backInk.splashColor, Colors.transparent);
-      expect(backInk.highlightColor, Colors.transparent);
+      expect(backInk.splashColor!.a, moreOrLessEquals(0.22, epsilon: 0.01));
+      expect(backInk.highlightColor!.a, moreOrLessEquals(0.16, epsilon: 0.01));
+      final backScale = tester.widget<PressScale>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('settingsBack')),
+              matching: find.byType(PressScale),
+            )
+            .first,
+      );
+      expect(backScale.pressOverlay, isNull);
 
       expect(find.byType(TextField), findsNothing);
       await tester.tap(find.byType(SettingsSearchIcon));
@@ -312,8 +323,8 @@ void main() {
         ),
         findsNothing,
       );
-      // Крестик закрытия поиска: уменьшение и 3D-наклон есть, а второй
-      // подсветки от InkWell нет (иначе фон мигал дважды).
+      // Крестик закрытия поиска: уменьшение и 3D-наклон есть, фон — штатная
+      // круглая волна InkWell, как у «Назад».
       final closeScale = tester.widget<PressScale>(
         find
             .ancestor(
@@ -326,11 +337,12 @@ void main() {
       expect(closeScale.enableTilt, isTrue);
       expect(closeScale.softTilt, isTrue);
       expect(closeScale.maxTiltAngle, greaterThan(0.15));
+      expect(closeScale.pressOverlay, isNull);
       final closeInk = tester.widget<InkWell>(
         find.byKey(const ValueKey('settingsSearchClose')),
       );
-      expect(closeInk.splashColor, Colors.transparent);
-      expect(closeInk.highlightColor, Colors.transparent);
+      expect(closeInk.splashColor!.a, moreOrLessEquals(0.22, epsilon: 0.01));
+      expect(closeInk.highlightColor!.a, moreOrLessEquals(0.16, epsilon: 0.01));
 
       await tester.tap(find.byKey(const ValueKey('settingsSearchClose')));
       await tester.pump();

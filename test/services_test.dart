@@ -456,6 +456,25 @@ void main() {
       expect(kcal, closeTo(500, 12));
     });
 
+    test('значки блюд разнообразны и узнаются по названию', () {
+      final names = [
+        'Салат', 'Куриная грудка', 'Лосось', 'Борщ', 'Хлеб', 'Яблоко',
+        'Овсянка', 'Плов', 'Макароны', 'Пицца', 'Бургер', 'Бутерброд',
+        'Торт', 'Мороженое', 'Яйца', 'Йогурт', 'Кофе', 'Пиво',
+        'Нечто непонятное',
+      ];
+      final icons = {for (final name in names) MealKind.of(name).icon};
+      expect(icons.length, names.length);
+      expect(MealKind.of('Пицца'), MealKind.pizza);
+      expect(MealKind.of('Макароны'), MealKind.noodles);
+      expect(MealKind.of('Плов'), MealKind.rice);
+      expect(MealKind.of('Бутерброд'), MealKind.snack);
+      expect(MealKind.of('Мороженое'), MealKind.iceCream);
+      expect(MealKind.of('Кофе'), MealKind.drink);
+      expect(MealKind.of('Пиво'), MealKind.alcohol);
+      expect(MealKind.of('Нечто непонятное'), MealKind.other);
+    });
+
     test('график тренда — всегда полная ширина окна истории', () async {
       await resetNutrition();
       await NutritionService().add(

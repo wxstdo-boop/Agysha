@@ -10,6 +10,7 @@ import '../services/habit_service.dart';
 import '../services/task_service.dart';
 import '../l10n/translations.dart';
 import '../widgets/card_title_actions.dart';
+import '../widgets/edge_stretch_scroll.dart';
 import '../widgets/animated_strike_text.dart';
 import '../widgets/strike_style.dart';
 import '../widgets/section_pill.dart';
@@ -321,71 +322,74 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
               child: RefreshIndicator(
                 edgeOffset: kSectionRefreshEdgeOffset,
                 onRefresh: _onRefresh,
-                child: CustomScrollView(
-                  key: const ValueKey('rc_scroll'),
-                  controller: _pillCtrl,
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  slivers: [
-                    const SliverToBoxAdapter(
-                      child: SizedBox(height: kSectionTopInset),
-                    ),
-                    SliverToBoxAdapter(
-                      child: _buildSettingsCard(context, theme),
-                    ),
-                    TweenAnimationBuilder<double>(
-                      duration: sectionEmptyMotionDuration(context),
-                      curve: sectionEmptyMotionCurve,
-                      tween: Tween<double>(end: hasChecks ? 0 : 1),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 12, bottom: 8),
-                        child: RepaintBoundary(
-                          child: _buildEmptyState(context),
-                        ),
+                child: EdgeStretchPullGuard(
+                  child: CustomScrollView(
+                    key: const ValueKey('rc_scroll'),
+                    controller: _pillCtrl,
+                    scrollBehavior: const EdgeStretchScrollBehavior(),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: kSectionTopInset),
                       ),
-                      builder: (context, emptyProgress, empty) {
-                        return SliverMainAxisGroup(
-                          slivers: [
-                            SliverToBoxAdapter(
-                              child: emptyProgress == 0
-                                  ? const SizedBox.shrink()
-                                  : ClipRect(
-                                      child: Align(
-                                        alignment: Alignment.topCenter,
-                                        heightFactor: emptyProgress,
-                                        child: IgnorePointer(
-                                          ignoring: hasChecks,
-                                          child: ExcludeSemantics(
-                                            excluding: hasChecks,
-                                            child: Opacity(
-                                              opacity: emptyProgress,
-                                              child: empty,
+                      SliverToBoxAdapter(
+                        child: _buildSettingsCard(context, theme),
+                      ),
+                      TweenAnimationBuilder<double>(
+                        duration: sectionEmptyMotionDuration(context),
+                        curve: sectionEmptyMotionCurve,
+                        tween: Tween<double>(end: hasChecks ? 0 : 1),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 12, bottom: 8),
+                          child: RepaintBoundary(
+                            child: _buildEmptyState(context),
+                          ),
+                        ),
+                        builder: (context, emptyProgress, empty) {
+                          return SliverMainAxisGroup(
+                            slivers: [
+                              SliverToBoxAdapter(
+                                child: emptyProgress == 0
+                                    ? const SizedBox.shrink()
+                                    : ClipRect(
+                                        child: Align(
+                                          alignment: Alignment.topCenter,
+                                          heightFactor: emptyProgress,
+                                          child: IgnorePointer(
+                                            ignoring: hasChecks,
+                                            child: ExcludeSemantics(
+                                              excluding: hasChecks,
+                                              child: Opacity(
+                                                opacity: emptyProgress,
+                                                child: empty,
+                                              ),
                                             ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                            ),
-                            SliverOpacity(
-                              opacity: 1 - emptyProgress,
-                              sliver: SliverMainAxisGroup(
-                                slivers: listSlivers,
                               ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Align(
-                        alignment: Alignment.bottomCenter,
-                        child: _footer(context, theme),
+                              SliverOpacity(
+                                opacity: 1 - emptyProgress,
+                                sliver: SliverMainAxisGroup(
+                                  slivers: listSlivers,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                    ),
-                    SliverToBoxAdapter(
-                      child: SizedBox(height: sectionBottomInset(context)),
-                    ),
-                  ],
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: _footer(context, theme),
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: SizedBox(height: sectionBottomInset(context)),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

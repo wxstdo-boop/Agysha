@@ -41,7 +41,7 @@ extension _SettingsReset on _SettingsScreenState {
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 14),
               shape: RoundedRectangleBorder(borderRadius: radius),
-              leading: Icon(Icons.restart_alt_rounded, color: error),
+              leading: _ThemedSettingIcon(Icons.restart_alt_rounded, color: error),
               title: Text(
                 Translations.t('resetAllData', context, 'Сбросить всё'),
                 style: TextStyle(color: error, fontWeight: Weights.bold),

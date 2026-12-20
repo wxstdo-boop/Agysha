@@ -374,4 +374,48 @@ void main() {
   // «шрифт» переполняет даже те строки, которые на телефоне помещаются, и
   // тест ловил бы артефакт стенда, а не баг. Настоящая защита от узкого окна
   // и увеличенного системного шрифта — `Expanded`/`Flexible` + многоточие.
+
+
+  testWidgets('лента проверок натягивает верхний край вместе с обновлением', (
+    tester,
+  ) async {
+    await pumpScreen(tester, width: 411, locale: const Locale('ru'));
+    final list = find.byKey(const ValueKey('rc_scroll'));
+    final pos = tester
+        .state<ScrollableState>(
+          find.descendant(of: list, matching: find.byType(Scrollable)).first,
+        )
+        .position;
+    expect(pos.physics, isA<AlwaysScrollableScrollPhysics>());
+    expect(pos.physics.parent, isA<ClampingScrollPhysics>());
+    expect(
+      find.descendant(
+        of: list,
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is StretchingOverscrollIndicator &&
+              w.axisDirection == AxisDirection.down,
+        ),
+      ),
+      findsOneWidget,
+    );
+
+    final finger = await tester.startGesture(tester.getCenter(list));
+    for (var i = 0; i < 8; i++) {
+      await finger.moveBy(const Offset(0, 14));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final effect = tester.widget<StretchEffect>(
+      find.descendant(
+        of: list,
+        matching: find.byWidgetPredicate(
+          (w) => w is StretchEffect && w.axis == Axis.vertical,
+        ),
+      ),
+    );
+    expect(effect.stretchStrength.abs(), greaterThan(0.001));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -223,12 +223,12 @@ extension _SettingsSectionTop on _SettingsScreenState {
             children: [
               Row(
                 children: [
-                  Icon(
+                  const _ThemedSettingIcon(
                     Icons.text_fields_rounded,
-                    color: theme.colorScheme.primary,
-                    size: 20,
+                    dimension: 32,
+                    glyphSize: 18,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Text(
                     Translations.t('fontSection', context, 'Шрифт'),
                     style: theme.textTheme.titleSmall?.copyWith(
@@ -274,11 +274,10 @@ extension _SettingsSectionTop on _SettingsScreenState {
                       ),
                       child: Row(
                         children: [
-                          Icon(
+                          _ThemedSettingIcon(
                             appState.fontFamily == 'caveat'
                                 ? Icons.draw_outlined
                                 : Icons.font_download_outlined,
-                            color: theme.colorScheme.onSurfaceVariant,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -392,10 +391,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
                       ),
                       child: Row(
                         children: [
-                          Icon(
-                            Icons.language,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                          const _ThemedSettingIcon(Icons.language),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Align(

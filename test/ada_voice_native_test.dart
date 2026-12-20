@@ -47,8 +47,16 @@ void main() {
       'android/app/src/main/kotlin/com/wetcorp/agysha/MainActivity.kt',
     );
     expect(activity.contains('default_ru_voice_v1'), isFalse);
-    expect(activity.contains('default_ru_voice_v2'), isTrue);
+    expect(activity.contains('default_ru_voice_v2'), isFalse);
+    expect(activity.contains('default_ru_voice_v3'), isTrue);
     expect(activity.contains('voices.getOrNull(4)'), isFalse);
+    // Запомненный голос принимается только если он женский.
+    expect(
+      activity.contains('it.name == previousId && isFeminineVoice(it)'),
+      isTrue,
+    );
+    // Мужские/детские суффиксы Google TTS отсекаются.
+    expect(activity.contains('it == "rud" || it == "ruc"'), isTrue);
     // Хриплый нейропакет больше не подменяет системный женский голос.
     expect(
       activity.contains('isRussianTts(language) && adaVoiceA.downloaded'),
