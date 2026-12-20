@@ -156,6 +156,8 @@ extension _SettingsSectionTop on _SettingsScreenState {
         'it-шник',
         'резидент',
         'cyber',
+        'cyberpsycho',
+        'cyberpsycho resident',
         'theme',
         'appearance',
         'palette',
@@ -185,15 +187,15 @@ extension _SettingsSectionTop on _SettingsScreenState {
               else
                 _buildThemeCarousel(context),
               const SizedBox(height: 14),
-              // Обе эксклюзивные темы — одной строкой: две плитки-прямоугольника
-              // рядом, а не два отдельных ряда настроек.
+              // Две эксклюзивные темы — одной строкой: 3D-карточки рядом,
+              // «Новый год» из эксклюзивных тем убран.
               _buildExclusiveThemesRow(context, appState),
               if (appState.themeKey == ItshnikPalette.key) ...[
                 const SizedBox(height: 14),
                 _buildItshnikStylePanel(context, appState),
               ],
-              // «Резидент» и «Cyber psychos» — свои варианты вида и свои обои,
-              // отдельно для каждого стиля.
+              // «Cyberpsycho Resident» — свои варианты вида и обои, включая
+              // неоновый Night City, отдельно для каждого стиля.
               if (appState.themeKey == ResidentPalette.key ||
                   appState.themeKey == CyberPalette.key) ...[
                 const SizedBox(height: 14),
@@ -247,7 +249,13 @@ extension _SettingsSectionTop on _SettingsScreenState {
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () => _showFontMenu(context, appState),
+                    onTapDown: (d) => _pickerTapOrigin = d.globalPosition,
+                    onTap: () => _showFontMenu(
+                      context,
+                      appState,
+                      _pickerTapOrigin ??
+                          MediaQuery.sizeOf(context).center(Offset.zero),
+                    ),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -354,7 +362,13 @@ extension _SettingsSectionTop on _SettingsScreenState {
                   color: Colors.transparent,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: () => _showLanguageMenu(context, appState),
+                    onTapDown: (d) => _pickerTapOrigin = d.globalPosition,
+                    onTap: () => _showLanguageMenu(
+                      context,
+                      appState,
+                      _pickerTapOrigin ??
+                          MediaQuery.sizeOf(context).center(Offset.zero),
+                    ),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,

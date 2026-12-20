@@ -4,8 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/settings_service.dart';
+import 'package:agysha/theme/cyber_theme.dart';
 import 'package:agysha/theme/new_year_keys.dart';
-import 'package:agysha/theme/new_year_theme.dart';
+import 'package:agysha/theme/resident_theme.dart';
 import 'package:agysha/widgets/exclusive_theme_tiles.dart';
 import 'package:agysha/widgets/new_year_overlay.dart';
 
@@ -57,61 +58,73 @@ void main() {
     });
   });
 
-  group('плитка темы', () {
-    Widget wrap({required bool showNewYear, String? activeKey}) => MaterialApp(
+  group('эксклюзивные карточки без Нового года', () {
+    Widget wrap({String? activeKey}) => MaterialApp(
       home: Scaffold(
-        body: ExclusiveThemesRow(
-          activeKey: activeKey,
-          showNewYear: showNewYear,
-          onSelect: (_) {},
-        ),
+        body: ExclusiveThemesRow(activeKey: activeKey, onSelect: (_) {}),
       ),
     );
 
-    testWidgets('без четвёртой плитки прежние три на месте', (tester) async {
-      await tester.pumpWidget(wrap(showNewYear: false));
+    testWidgets('Нового года и отдельного Cyber psychos больше нет', (
+      tester,
+    ) async {
+      await tester.pumpWidget(wrap());
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byKey(const ValueKey('exclusive_tile_itshnik')), findsOneWidget);
-      expect(find.byKey(const ValueKey('exclusive_tile_resident')), findsOneWidget);
-      expect(find.byKey(const ValueKey('exclusive_tile_cyber')), findsOneWidget);
-      expect(find.byKey(const ValueKey('exclusive_tile_newyear')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('exclusive_tile_itshnik')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('exclusive_tile_resident')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('exclusive_tile_cyber')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('exclusive_tile_newyear')),
+        findsNothing,
+      );
+      expect(find.textContaining('Новый год'), findsNothing);
     });
 
-    testWidgets('четвёртая плитка появляется и отдаёт ключ темы', (tester) async {
+    testWidgets('объединённая карточка называется Cyberpsycho Resident', (
+      tester,
+    ) async {
       String? picked;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: ExclusiveThemesRow(
               activeKey: null,
-              showNewYear: true,
               onSelect: (key) => picked = key,
             ),
           ),
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('НОВЫЙ ГОД'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('exclusive_tile_newyear')));
-      expect(picked, NewYearPalette.key);
+      expect(find.text('CYBERPSYCHO RESIDENT'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('exclusive_tile_resident')));
+      expect(picked, ResidentPalette.key);
     });
 
-    testWidgets('активная новогодняя плитка отмечена', (tester) async {
-      await tester.pumpWidget(
-        wrap(showNewYear: true, activeKey: NewYearPalette.key),
-      );
+    testWidgets('стиль Night City подсвечивает объединённую карточку', (
+      tester,
+    ) async {
+      await tester.pumpWidget(wrap(activeKey: CyberPalette.key));
       await tester.pump(const Duration(milliseconds: 300));
-      final row = tester.widget<ExclusiveThemesRow>(find.byType(ExclusiveThemesRow));
-      expect(row.activeKey, NewYearPalette.key);
+      final selected = tester.widgetList<Semantics>(
+        find.descendant(
+          of: find.byType(ExclusiveThemesRow),
+          matching: find.byType(Semantics),
+        ),
+      );
+      expect(selected.any((node) => node.properties.selected ?? false), isTrue);
     });
   });
 
   group('фон «Нового года»', () {
     testWidgets('рисует снег и гирлянды под содержимым', (tester) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: NewYearBackdrop(child: SizedBox.expand()),
-        ),
+        const MaterialApp(home: NewYearBackdrop(child: SizedBox.expand())),
       );
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.byType(CustomPaint), findsWidgets);

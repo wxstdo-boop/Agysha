@@ -217,6 +217,10 @@ class _SettingsScreenState extends State<SettingsScreen>
   // Применённый к списку запрос: обновляется с короткой паузой после ввода,
   // чтобы быстрый набор не перетряхивал карточки на каждой букве.
   String _appliedQuery = '';
+
+  /// Где пользователь коснулся плитки языка/шрифта: от этой точки растёт
+  /// мини-карточка выбора.
+  Offset? _pickerTapOrigin;
   Timer? _searchDebounce;
 
   // Пульсация поля ключа при переключении глазка: текст плавно
@@ -600,116 +604,152 @@ class _SettingsScreenState extends State<SettingsScreen>
     final cs = theme.colorScheme;
     final dark = theme.brightness == Brightness.dark;
     final textStyle = theme.textTheme.bodyMedium?.copyWith(color: cs.onSurface);
-    return ListenableBuilder(
-      listenable: _searchFocus,
-      builder: (context, _) {
-        final focused = _searchFocus.hasFocus;
-        return AnimatedContainer(
-          key: const ValueKey('settingsSearchField'),
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeInOutCubic,
-          height: 42,
-          decoration: BoxDecoration(
-            // Та же спокойная заливка и радиус, что у остальных полей.
-            color: cs.surfaceContainerHighest.withValues(
-              alpha: dark ? 0.42 : 0.6,
-            ),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: (focused ? cs.primary : cs.outlineVariant).withValues(
-                alpha: focused ? 0.75 : (dark ? 0.5 : 0.7),
+    return PressScale(
+      pressedScale: 0.972,
+      enableTilt: true,
+      softTilt: true,
+      maxTiltAngle: 0.10,
+      duration: const Duration(milliseconds: 120),
+      releaseDuration: const Duration(milliseconds: 300),
+      child: ListenableBuilder(
+        listenable: _searchFocus,
+        builder: (context, _) {
+          final focused = _searchFocus.hasFocus;
+          return AnimatedContainer(
+            key: const ValueKey('settingsSearchField'),
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeInOutCubic,
+            height: 42,
+            decoration: BoxDecoration(
+              // Та же спокойная заливка и радиус, что у остальных полей.
+              color: cs.surfaceContainerHighest.withValues(
+                alpha: dark ? 0.42 : 0.6,
               ),
-              width: focused ? 1.4 : 1.1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: cs.primary.withValues(alpha: focused ? 0.14 : 0.0),
-                blurRadius: 12,
-                spreadRadius: -5,
-                offset: const Offset(0, 3),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: (focused ? cs.primary : cs.outlineVariant).withValues(
+                  alpha: focused ? 0.75 : (dark ? 0.5 : 0.7),
+                ),
+                width: focused ? 1.4 : 1.1,
               ),
-            ],
-          ),
-          child: SmoothTyping(
-            controller: _searchCtrl,
-            style: textStyle,
-            cursorColor: cs.primary,
-            duration: const Duration(milliseconds: 260),
-            builder: (style) => TextField(
+              boxShadow: [
+                BoxShadow(
+                  color: cs.primary.withValues(alpha: focused ? 0.14 : 0.0),
+                  blurRadius: 12,
+                  spreadRadius: -5,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: SmoothTyping(
               controller: _searchCtrl,
-              focusNode: _searchFocus,
-              autofocus: true,
-              onChanged: _onSearchChanged,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _searchFocus.unfocus(),
+              style: textStyle,
               cursorColor: cs.primary,
-              cursorOpacityAnimates: true,
-              style: style,
-              // Без лупы, без меню копирования/вставки и без выделения:
-              // поле только для набора запроса.
-              enableInteractiveSelection: false,
-              magnifierConfiguration: TextMagnifierConfiguration.disabled,
-              contextMenuBuilder: (_, _) => const SizedBox.shrink(),
-              enableSuggestions: false,
-              autocorrect: false,
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.fromLTRB(
-                  14,
-                  10,
-                  _query.isEmpty ? 14 : 0,
-                  10,
-                ),
-                hintText: Translations.t(
-                  'settingsSearchHint',
-                  context,
-                  'Поиск',
-                ),
-                hintMaxLines: 1,
-                hintStyle: theme.textTheme.bodyMedium?.copyWith(
-                  color: cs.onSurfaceVariant.withValues(alpha: 0.75),
-                ),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : PressScale(
-                        pressedScale: 0.72,
-                        enableTilt: true,
-                        softTilt: true,
-                        maxTiltAngle: 0.22,
-                        duration: const Duration(milliseconds: 110),
-                        releaseDuration: const Duration(milliseconds: 240),
-                        child: IconButton(
-                          key: const ValueKey('settingsSearchClear'),
-                          tooltip: 'Очистить',
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints.tightFor(
+              duration: const Duration(milliseconds: 260),
+              builder: (style) => TextField(
+                controller: _searchCtrl,
+                focusNode: _searchFocus,
+                autofocus: true,
+                onChanged: _onSearchChanged,
+                inputFormatters: [LengthLimitingTextInputFormatter(40)],
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _searchFocus.unfocus(),
+                cursorColor: cs.primary,
+                cursorOpacityAnimates: true,
+                style: style,
+                // Без лупы, без меню копирования/вставки и без выделения:
+                // поле только для набора запроса.
+                enableInteractiveSelection: false,
+                magnifierConfiguration: TextMagnifierConfiguration.disabled,
+                contextMenuBuilder: (_, _) => const SizedBox.shrink(),
+                enableSuggestions: false,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  contentPadding: EdgeInsets.fromLTRB(
+                    14,
+                    10,
+                    _query.isEmpty ? 14 : 0,
+                    10,
+                  ),
+                  hintText: Translations.t(
+                    'settingsSearchHint',
+                    context,
+                    'Поиск',
+                  ),
+                  hintMaxLines: 1,
+                  hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.75),
+                  ),
+                  suffixIcon: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    reverseDuration: const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) {
+                      final curved = CurvedAnimation(
+                        parent: animation,
+                        curve: Curves.easeOutBack,
+                        reverseCurve: Curves.easeInCubic,
+                      );
+                      return FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween(begin: 0.68, end: 1.0).animate(curved),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: _query.isEmpty
+                        ? const SizedBox(
+                            key: ValueKey('settingsSearchClearHidden'),
                             width: 36,
                             height: 36,
+                          )
+                        : PressScale(
+                            key: const ValueKey('settingsSearchClearMotion'),
+                            pressedScale: 0.72,
+                            enableTilt: true,
+                            softTilt: true,
+                            maxTiltAngle: 0.22,
+                            duration: const Duration(milliseconds: 110),
+                            releaseDuration: const Duration(milliseconds: 240),
+                            child: IconButton(
+                              key: const ValueKey('settingsSearchClear'),
+                              tooltip: 'Очистить',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints.tightFor(
+                                width: 36,
+                                height: 36,
+                              ),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () {
+                                _searchDebounce?.cancel();
+                                _searchCtrl.clear();
+                                _onSearchChanged('');
+                                _searchFocus.requestFocus();
+                              },
+                              icon: Icon(
+                                Icons.cancel_rounded,
+                                size: 18,
+                                color: cs.onSurfaceVariant.withValues(
+                                  alpha: 0.8,
+                                ),
+                              ),
+                            ),
                           ),
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () {
-                            _searchDebounce?.cancel();
-                            _searchCtrl.clear();
-                            _onSearchChanged('');
-                            _searchFocus.requestFocus();
-                          },
-                          icon: Icon(
-                            Icons.cancel_rounded,
-                            size: 18,
-                            color: cs.onSurfaceVariant.withValues(alpha: 0.8),
-                          ),
-                        ),
-                      ),
-                suffixIconConstraints: const BoxConstraints(
-                  minWidth: 38,
-                  minHeight: 38,
+                  ),
+                  suffixIconConstraints: const BoxConstraints(
+                    minWidth: 38,
+                    minHeight: 38,
+                  ),
                 ),
               ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -831,27 +871,39 @@ class _SettingsScreenState extends State<SettingsScreen>
           // раскрывается и сворачивается на месте, без скачка вёрстки.
           titleSpacing: 0,
           title: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 400),
-            switchInCurve: Curves.easeInOutCubic,
-            switchOutCurve: Curves.easeInOutCubic,
+            // Та же мягкая кривая и темп, что у нижней таблетки разделов:
+            // поле поиска выезжает снизу-справа, а не раскрывается рывком.
+            duration: const Duration(milliseconds: 480),
+            reverseDuration: const Duration(milliseconds: 420),
+            switchInCurve: Curves.easeInOutSine,
+            switchOutCurve: Curves.easeInOutSine,
             transitionBuilder: (child, animation) {
               final curved = CurvedAnimation(
                 parent: animation,
-                curve: Curves.easeInOutCubic,
+                curve: Curves.easeInOutSine,
               );
               if (child.key == const ValueKey('settingsSearchField')) {
                 return SizeTransition(
                   sizeFactor: curved,
                   axis: Axis.horizontal,
                   alignment: Alignment.centerLeft,
-                  child: FadeTransition(opacity: curved, child: child),
+                  child: FadeTransition(
+                    opacity: curved,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0.06, 0.38),
+                        end: Offset.zero,
+                      ).animate(curved),
+                      child: child,
+                    ),
+                  ),
                 );
               }
               return FadeTransition(
                 opacity: curved,
                 child: SlideTransition(
                   position: Tween<Offset>(
-                    begin: const Offset(-0.05, 0),
+                    begin: const Offset(-0.08, 0.12),
                     end: Offset.zero,
                   ).animate(curved),
                   child: child,
@@ -876,8 +928,8 @@ class _SettingsScreenState extends State<SettingsScreen>
           actions: [
             AnimatedOpacity(
               opacity: _searchOpen ? 0 : 1,
-              duration: const Duration(milliseconds: 260),
-              curve: Curves.easeInOutCubic,
+              duration: const Duration(milliseconds: 340),
+              curve: Curves.easeInOutSine,
               child: IgnorePointer(
                 ignoring: _searchOpen,
                 child: SettingsSearchIcon(onTap: _openSearch),
@@ -891,12 +943,12 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
         resizeToAvoidBottomInset: false,
         body: SmoothKeyboardBody(
-          // Появление строки поиска чуть-чуть (на ~1% высоты) опускает
-          // настройки и так же мягко возвращает их обратно — без рывка.
+          // При поиске настройки плавно уезжают к левому краю и так же
+          // плавно возвращаются обратно — без рывка и без просадки вниз.
           child: AnimatedSlide(
-            offset: Offset(0, _searchOpen ? 0.012 : 0),
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.easeInOutCubic,
+            offset: Offset(_searchOpen ? -0.065 : 0, 0),
+            duration: const Duration(milliseconds: 520),
+            curve: Curves.easeInOutSine,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 340),
               switchInCurve: Curves.easeInOutCubic,

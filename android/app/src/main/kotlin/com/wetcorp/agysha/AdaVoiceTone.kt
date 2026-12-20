@@ -7,7 +7,7 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** Мягкий тёплый фильтр для системного русского голоса; без пересинтеза. */
+/** Small high-shelf cut for the installed Russian voice; no resynthesis or pitch shift. */
 internal object AdaVoiceTone {
     fun soften(input: FileChannel, output: FileChannel, cancelled: () -> Boolean) {
         val size = input.size()
@@ -62,7 +62,7 @@ internal object AdaVoiceTone {
     ) {
         val block = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
         val low = DoubleArray(channels)
-        val blend = 1 - exp(-2 * PI * 2600 / rate)
+        val blend = 1 - exp(-2 * PI * 3150 / rate)
         var offset = 0L
         while (offset < length && !cancelled()) {
             val count = minOf(block.capacity().toLong(), length - offset).toInt()
@@ -71,7 +71,7 @@ internal object AdaVoiceTone {
                 val channel = (i / 2) % channels
                 val sample = block.getShort(i).toDouble()
                 low[channel] += blend * (sample - low[channel])
-                val mixed = sample * 0.76 + low[channel] * 0.24
+                val mixed = sample * 0.88 + low[channel] * 0.12
                 block.putShort(i, mixed.roundToInt().toShort())
             }
             var written = 0
