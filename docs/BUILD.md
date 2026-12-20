@@ -66,7 +66,7 @@ flutter build appbundle --release
 
 ```bash
 flutter build web --release
-python tool/web_server.py      # http://127.0.0.1:8080 без кэша
+python3 tool/web_server.py     # http://127.0.0.1:8081 без кэша
 ```
 
 `tool/web_server.py` отдаёт `build/web` с заголовками `no-store`, чтобы
@@ -79,8 +79,11 @@ python tool/web_server.py      # http://127.0.0.1:8080 без кэша
 adb install -r build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
 
-Если падает с `INSTALL_FAILED_VERSION_DOWNGRADE` — поднять `versionCode` в
-`pubspec.yaml`. Подробности в [RELEASE.md](RELEASE.md).
+Если ADB отвечает `INSTALL_FAILED_VERSION_DOWNGRADE`, на устройстве уже стоит
+сборка с большим `versionCode`. Установите APK той же или более новой версии.
+Для проверки старой сборки используйте отдельное тестовое устройство или эмулятор:
+удаление установленного приложения может стереть локальные данные.
+Версию в `pubspec.yaml` поднимает релизный процесс, см. [RELEASE.md](RELEASE.md).
 
 ## Подпись релизной сборки
 
