@@ -49,7 +49,7 @@ dependencies:
   audio_session: ^0.2.4
   just_audio: ^0.10.6
   just_audio_background: ^0.0.1-beta.17
-  file_picker: ^13.4.1
+  file_picker: ^13.6.3
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.2
   url_launcher: ^6.3.1
