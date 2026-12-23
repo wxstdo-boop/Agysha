@@ -1,26 +1,8 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:agysha/widgets/music_pulse_ring.dart';
 import 'source_scope.dart';
 
-/// Регресс-тест круга 12: жалобы на плавность и на «иероглиф» в кантах.
-///
-/// Проверяем не поведение пикселей (в CI его не снять), а инварианты кода,
-/// каждый из которых закрывал конкретную жалобу:
-///  * кант карточек статистики — ОДНА линия, а не диагональный градиент
-///    (градиент давал разный цвет на сторонах — «иероглиф»);
-///  * окно обновления затемняет барьер маршрута, а не второй слой
-///    (два затемнения складывались — окно «мигало»);
-///  * прыжок зайчика без округления до целых пикселей (пять ступеней на 4 px
-///    читались дёргаными);
-///  * сигма блюра кольца музыки постоянна (динамическая пересобирала растр
-///    каждый кадр — пульс «лагал»);
-///  * строка «Очки/Удалить» лежит на своём `Material` (иначе ink-волна
-///    уходила под фон листа);
-///  * схлопывание и растворение строки питания идут одной длительностью и
-///    кривой (разнобой давал вспышку текста при удалении).
 void main() {
   String read(String path) {
     final f = File(path);
@@ -78,36 +60,6 @@ void main() {
     );
   });
 
-  test('свечение кольца музыки — без блюра (квадратной кромки нет)', () {
-    final src = read('lib/widgets/music_pulse_ring.dart');
-    // Блюр на Impeller применяется к ПРЯМОУГОЛЬНИКУ слоя и вокруг круглой
-    // обводки давал светящуюся квадратную кромку.
-    expect(
-      src.contains('MaskFilter'),
-      isFalse,
-      reason: 'блюр режется по прямоугольнику слоя — «квадратное» свечение',
-    );
-    // Пульс МОНОТОННЫЙ: один тон темы, никакого перелива по окружности —
-    // прежний sweep-градиент читался пёстрым «мигающим» кольцом.
-    expect(
-      src.contains('SweepGradient'),
-      isFalse,
-      reason: 'перелив тона по кругу — ровно то «мигание», от которого ушли',
-    );
-    // Волны — расходящиеся ОБВОДКИ (stroke), без заливки: опорная кромка у
-    // кнопки плюс три волны в пути.
-    expect(
-      RegExp(r'PaintingStyle\.stroke').allMatches(src).length,
-      greaterThanOrEqualTo(2),
-      reason: 'волны рисуются тонкой линией, а не залитым кругом',
-    );
-    expect(
-      RegExp(r'canvas\.drawCircle\(').allMatches(src).length,
-      2,
-      reason: 'опорная кромка и волны рисуются из одного места',
-    );
-  });
-
   test('строка листа действий лежит на своём Material', () {
     final src = read('lib/screens/profile_screen.dart');
     final start = src.indexOf('Widget _actionTile(');
@@ -139,24 +91,5 @@ void main() {
       isTrue,
       reason: 'переезд при закреплении идёт своим сдвигом, а не схлопыванием',
     );
-  });
-
-  testWidgets('кольцо музыки собирается и не роняет кадр', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: MusicPulseRing(
-              active: true,
-              child: SizedBox(width: 64, height: 64),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(CustomPaint), findsWidgets);
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(tester.takeException(), isNull);
   });
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Держит числа и версии в документации синхронными с кодом.
 
-Числа в README, ARCHITECTURE, TESTS и AGENTS уже трижды расходились с
+Числа в README, ARCHITECTURE, TESTS и MAINTENANCE уже трижды расходились с
 репозиторием (199→234→245→424 теста, 33→39→42→75 файла, 49→56→65
 компонентов), а версия Flutter в бейдже отставала от CI. Поэтому цифры не
 переписываются руками: этот скрипт считает их по исходникам и либо проверяет
@@ -100,8 +100,8 @@ def rules() -> list[tuple[str, str, str, int]]:
         # Состояние тестов: версия CI и цифры.
         ("docs/TESTS.md", r"Flutter \*\*\d+\.\d+\.\d+\*\*", f"Flutter **{fv}**", 1),
         ("docs/TESTS.md", r"^Цифры: .*$", stats, 1),
-        # Память агента: строка живёт внутри пункта списка, отступ сохраняем.
-        ("AGENTS.md", r"^(\s*)Цифры: .*$", lambda m: m.group(1) + stats, 1),
+        # В MAINTENANCE строка живёт внутри пункта списка, отступ сохраняем.
+        ("docs/MAINTENANCE.md", r"^(\s*)Цифры: .*$", lambda m: m.group(1) + stats, 1),
         # Сборка и релиз.
         ("docs/BUILD.md", r"\| Flutter \| \d+\.\d+\.\d+", f"| Flutter | {fv}", 1),
         ("docs/RELEASE.md", r"Flutter зафиксирован на `\d+\.\d+\.\d+`", f"Flutter зафиксирован на `{fv}`", 1),

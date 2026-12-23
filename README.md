@@ -169,6 +169,7 @@ flutter run
 |---|---|
 | [docs/BUILD.md](docs/BUILD.md) | Сборка, запуск, требования, типовые поломки |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Слои, хранение, нативный слой, локализация |
+| [docs/MAINTENANCE.md](docs/MAINTENANCE.md) | Особенности платформы, диагностика и сопровождение |
 | [docs/TESTS.md](docs/TESTS.md) | Что и как проверяется |
 | [docs/RELEASE.md](docs/RELEASE.md) | Релизный процесс и версии |
 | [docs/publishing-fdroid.md](docs/publishing-fdroid.md) | F-Droid и другие каталоги |
@@ -205,7 +206,7 @@ third_party/
 └── flutter_keyboard_visibility/ форк: поднят compileSdk
 ```
 
-Цифры: тестов объявлено 1377, файлов тестов 255, файлов в lib/screens 55, в lib/services 72, в lib/widgets 94.
+Цифры: тестов объявлено 1356, файлов тестов 252, файлов в lib/screens 55, в lib/services 72, в lib/widgets 88.
 
 ### Токены дизайна
 
@@ -276,10 +277,7 @@ git push --tags
 
 ## Лицензия
 
-MIT, см. [LICENSE](LICENSE). Приложение бесплатное. Твои данные никуда не
-уходят, кроме запросов Ады к ИИ-провайдеру: по умолчанию это сторонние
-бесплатные шлюзы, и в запрос уходит сводка твоих задач, привычек и
-будильников. Подробнее — в разделе «Куда уходит текст».
+[MIT](LICENSE). Подробнее о передаче данных см. в разделе [«Куда уходит текст»](#куда-уходит-текст).
 
 ## Спасибо
 

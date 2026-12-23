@@ -14,7 +14,6 @@ import 'package:agysha/theme/app_theme.dart';
 import 'package:agysha/theme/itshnik_theme.dart';
 import 'package:agysha/theme/resident_theme.dart';
 import 'package:agysha/widgets/exclusive_theme_tiles.dart';
-import 'package:agysha/widgets/resident_dossier.dart';
 import 'package:agysha/widgets/resident_overlay.dart';
 import 'package:agysha/widgets/resident_tap_effects.dart';
 
@@ -234,7 +233,7 @@ void main() {
     });
   });
 
-  group('шрифты и досье', () {
+  group('шрифты', () {
     test('тема ставит ResidentSans на текст и ResidentSerif на заголовки', () {
       final themed = applyResidentTheme(ThemeData.dark());
       expect(themed.textTheme.bodyMedium?.fontFamily, 'ResidentSans');
@@ -244,50 +243,6 @@ void main() {
       expect(ResidentPalette.serifFamily, 'ResidentSerif');
       expect(ResidentPalette.blood, const Color(0xFFE01B2C));
       expect(ResidentPalette.brass, const Color(0xFFE8BC5A));
-    });
-
-    testWidgets('досье рисует штамп, серийный номер, печать и содержимое', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(
-            body: SingleChildScrollView(
-              padding: EdgeInsets.all(16),
-              child: ResidentDossier(child: Text('Запись 0117')),
-            ),
-          ),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 80));
-
-      expect(tester.takeException(), isNull);
-      expect(find.text('CLASSIFIED'), findsOneWidget);
-      expect(find.text('UMB-AD-0117'), findsOneWidget);
-      expect(find.text('АДА ВОНГ'), findsOneWidget);
-      expect(find.text('Запись 0117'), findsOneWidget);
-      expect(find.byType(ResidentSigil), findsOneWidget);
-    });
-
-    testWidgets('печать рисуется отдельно и держит заданный размер', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const MaterialApp(
-          home: Scaffold(body: Center(child: ResidentSigil(size: 90))),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 60));
-
-      expect(tester.takeException(), isNull);
-      expect(tester.getSize(find.byType(ResidentSigil)), const Size.square(90));
-      expect(
-        find.descendant(
-          of: find.byType(ResidentSigil),
-          matching: find.byType(CustomPaint),
-        ),
-        findsWidgets,
-      );
     });
   });
 

@@ -8,6 +8,7 @@ import 'package:agysha/screens/lock_screen.dart';
 import 'package:agysha/screens/splash_screen.dart';
 import 'package:agysha/services/pin_service.dart';
 import 'package:agysha/services/prefs.dart';
+import 'package:agysha/utils/page_transitions.dart';
 
 void main() {
   Future<void> waitForHome(WidgetTester tester) async {
@@ -22,6 +23,7 @@ void main() {
   }
 
   Future<void> boot(WidgetTester tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     tester.view.physicalSize = const Size(1233, 2673);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -32,7 +34,9 @@ void main() {
       'popup_warning_shown': true,
     });
     await initPrefs();
-    await tester.pumpWidget(const AgyshaApp(initialLanguageCode: 'ru'));
+    await tester.pumpWidget(
+      const AgyshaApp(initialLanguageCode: 'ru', initialTheme: 'light'),
+    );
     await waitForHome(tester);
   }
 
@@ -118,9 +122,26 @@ void main() {
     expect(find.byType(LockScreen), findsOneWidget);
     expect(find.byType(SplashScreen), findsNothing);
     expect(find.byType(HomeScreen).hitTestable(), findsNothing);
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(opacity(tester, 'refresh_cover'), 1);
-    expect(opacity(tester, 'refresh_reveal'), inExclusiveRange(0, 1));
+    expect(find.byKey(const ValueKey('refresh_cover')), findsNothing);
+    expect(find.byKey(const ValueKey('lock_cover')), findsNothing);
+    final route = ModalRoute.of(tester.element(find.byType(LockScreen)))!;
+    expect(route, isA<HomePinRoute>());
+    expect(route.transitionDuration, const Duration(milliseconds: 300));
+    final fade = find
+        .ancestor(
+          of: find.byType(LockScreen),
+          matching: find.byType(FadeTransition),
+        )
+        .first;
+    final start = route.animation!.value;
+    expect(start, lessThan(0.1));
+    for (var step = 1; step <= 3; step++) {
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(
+        tester.widget<FadeTransition>(fade).opacity.value,
+        closeTo(Curves.easeInOutCubic.transform(start + step / 4), 0.001),
+      );
+    }
     await tester.binding.handlePopRoute();
     await tester.pump(const Duration(milliseconds: 16));
     expect(find.byType(HomeScreen).hitTestable(), findsNothing);
@@ -128,5 +149,34 @@ void main() {
     expect(find.byType(HomeScreen), findsNothing);
     expect(find.byType(LockScreen), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('сворачивание во время перехода сразу скрывает главный экран', (
+    tester,
+  ) async {
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(navigatorKey: nav, home: const Text('Home')),
+    );
+    var entered = 0;
+    final route = HomePinRoute(
+      const Scaffold(body: Text('PIN')),
+      onEntered: () => entered++,
+    );
+    nav.currentState!.pushAndRemoveUntil<void>(route, (_) => false);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(route.animation!.value, inExclusiveRange(0, 1));
+    expect(entered, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    try {
+      expect(route.animation!.value, 1);
+    } finally {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+    await tester.pumpAndSettle();
+    expect(entered, 1);
+    expect(find.text('Home'), findsNothing);
+    expect(find.text('PIN'), findsOneWidget);
   });
 }

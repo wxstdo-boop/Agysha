@@ -14,23 +14,9 @@ import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
 import 'package:agysha/widgets/ada_avatars.dart';
-import 'package:agysha/widgets/music_pulse_ring.dart';
 import 'package:agysha/widgets/press_splat.dart' show GlassFabTile;
 import 'source_scope.dart';
 
-/// Регресс-тест круга 13: жалобы на канты, «квадратное» свечение, тормозные
-/// переходы и щёлкающие очки.
-///
-/// Проверяем инварианты кода, каждый из которых закрывал конкретную жалобу:
-///  * окно обновления — кант с четырьмя опорными точками (кромка не гаснет
-///    в середине периметра);
-///  * у кольца музыки ОТКЛЮЧЁН клип `Stack`: иначе размытое свечение
-///    обрезалось по прямоугольнику и читалось «светящимся квадратом»;
-///  * лист над другом — ОДИН маршрут на оба шага: второе затемнение не
-///    складывается в «двойной тёмный фон» за окном очков;
-///  * строки «Очки/Удалить» — `InkWell` со скруглением, а не `ListTile`
-///    (чернильная волна `ListTile` заливала квадрат на всю ширину);
-///  * очки рейтинга меняются барабаном `AnimatedCounter`, а не мгновенно.
 void main() {
   late Directory tmpDir;
 
@@ -52,7 +38,7 @@ void main() {
           },
         );
     // Профиль читается в настоящей async-зоне: внутри testWidgets
-    // (fake-async) реальный файловый I/O виснет — см. AGENTS.md.
+    // (fake-async) реальный файловый I/O виснет — см. docs/MAINTENANCE.md.
     await ProfileService().load();
   });
 
@@ -81,38 +67,6 @@ void main() {
     final src = read('lib/services/update_notice.dart');
     expect(src.contains("groupKey: 'update'"), isTrue);
     expect(src.contains('showBeautifulSnackBar'), isTrue);
-  });
-
-  testWidgets('кольцо музыки не обрезает свечение по прямоугольнику', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: MusicPulseRing(
-              active: true,
-              child: SizedBox(width: 64, height: 64),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-
-    final stack = tester.widget<Stack>(
-      find
-          .descendant(
-            of: find.byType(MusicPulseRing),
-            matching: find.byType(Stack),
-          )
-          .first,
-    );
-    expect(
-      stack.clipBehavior,
-      Clip.none,
-      reason: '`Clip.hardEdge` резал блюр по краям — квадратное свечение',
-    );
   });
 
   test('лист над другом — один маршрут, без второго затемнения', () {
@@ -180,7 +134,7 @@ void main() {
   ) async {
     final svc = ProfileService();
     // Друзья создаются в реальной async-зоне: внутри fake-async запись файла
-    // виснет (см. AGENTS.md).
+    // виснет (см. docs/MAINTENANCE.md).
     await tester.runAsync(() async {
       await svc.addFriend(name: 'Гончар', colorIndex: 1, score: 10);
     });

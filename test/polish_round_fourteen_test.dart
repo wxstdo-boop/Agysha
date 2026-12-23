@@ -1,25 +1,13 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:agysha/utils/motion_prefs.dart';
 import 'package:agysha/widgets/agysha_bunny.dart';
-import 'package:agysha/widgets/music_pulse_ring.dart';
 
 import 'source_scope.dart';
 
-/// Регресс-тест четырнадцатого круга (правки после 12-го):
-///  * значок таблетки обновления — не зайчик, а «стрелка обновления», и он
-///    «дышит» вечным циклом с плавными началом/концом;
-///  * пятна на «+» — крупные и КРОВАВЫЕ (брендовый алый), как отпечаток;
-///  * у кольца музыки нет размытия: оно давало квадратную светящуюся кромку;
-///  * переход «действия → очки» в листе друга — плавный (slide + fade) и без
-///    искусственной паузы;
-///  * кнопки ПИН в настройках отдают нажатие вдавливанием;
-///  * со сплэша убрано «разбитое стекло», кровавые пятна остались.
 void main() {
   String read(String path) {
     final f = File(path);
@@ -161,112 +149,6 @@ void main() {
     );
   });
 
-  test('у кольца музыки нет размытия — квадратной кромке взяться неоткуда', () {
-    final src = read('lib/widgets/music_pulse_ring.dart');
-    expect(
-      src.contains('MaskFilter'),
-      isFalse,
-      reason: 'блюр режется по прямоугольнику слоя — «квадратное» свечение',
-    );
-    // Мягкость даёт сама линия: волна истончается к краю и гаснет, без
-    // широкой полупрозрачной обводки-«ауры» (она читалась размытой кляксой).
-    expect(
-      src.contains('strokeWidth'),
-      isTrue,
-      reason: 'толщина волны считается на каждом кадре',
-    );
-    // Волны идут расходящимися кругами: опорная кромка + три волны.
-    expect(
-      RegExp(r'canvas\.drawCircle\(').allMatches(src).length,
-      2,
-      reason: 'опорная кромка и волны — из одного места, без лишних обходов',
-    );
-  });
-
-  testWidgets('кольцо музыки светится кругом, углы остаются чистыми', (
-    tester,
-  ) async {
-    final key = GlobalKey();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          backgroundColor: Colors.white,
-          body: Center(
-            child: RepaintBoundary(
-              key: key,
-              child: const SizedBox(
-                width: 200,
-                height: 200,
-                child: Center(
-                  child: SizedBox(
-                    width: 64,
-                    height: 64,
-                    child: MusicPulseRing(
-                      active: true,
-                      child: SizedBox(width: 64, height: 64),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-
-    final boundary =
-        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-    await tester.runAsync(() async {
-      final image = await boundary.toImage(pixelRatio: 1);
-      final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-      final bytes = data!.buffer.asUint8List();
-      final w = image.width;
-      // «Цветность» пикселя: 0 на белом фоне, >0 на красном кольце. Так
-      // отличим свет кольца от белого фона без опоры на альфу.
-      int chroma(int x, int y) {
-        if (x < 0 || y < 0 || x >= w || y >= image.height) return 0;
-        final i = (y * w + x) * 4;
-        final r = bytes[i], g = bytes[i + 1], b = bytes[i + 2];
-        final mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
-        final mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
-        return mx - mn;
-      }
-
-      // Углы окна — далеко от кольца: там не должно быть ни капли цвета.
-      for (final c in [
-        [0, 0],
-        [199, 0],
-        [0, 199],
-        [199, 199],
-      ]) {
-        expect(
-          chroma(c[0], c[1]),
-          lessThan(10),
-          reason:
-              'угол (${c[0]},${c[1]}) окрашен — свечение обрезано квадратом',
-        );
-      }
-      // А по кромке кольца цвет ЕСТЬ: свечение рисуется, просто круглое.
-      // Радиус кольца ≈ 30 px (окно 64, отступ на свечение), поэтому берём
-      // точки ровно на окружности сверху/снизу/слева/справа от центра.
-      var ringChroma = 0;
-      for (final c in [
-        [100, 70],
-        [100, 130],
-        [70, 100],
-        [130, 100],
-      ]) {
-        ringChroma += chroma(c[0], c[1]);
-      }
-      expect(
-        ringChroma,
-        greaterThan(10),
-        reason: 'кольцо должно светиться по периметру',
-      );
-    });
-  });
-
   test('переход «действия → очки» — плавный и без паузы', () {
     final src = read('lib/screens/profile_screen.dart');
     expect(
@@ -337,8 +219,6 @@ void main() {
     );
   });
 
-
   // «Кольцо не замерзает на паузе» проверяется поведением:
   // test/widget_polish_behaviour_test.dart — тикер обязан встать после фейда.
-
 }

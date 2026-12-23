@@ -70,7 +70,7 @@ void main() {
   testWidgets('onNewAlarmPayload открывает экран задачи', (tester) async {
     const alarmId = 'alarm-tap-1';
     // Сидим будильник ДО монтирования. Реальный файловый I/O здесь нельзя:
-    // тело testWidgets крутится в fake-async зоне (см. AGENTS.md), поэтому
+    // тело testWidgets крутится в fake-async зоне (см. docs/MAINTENANCE.md), поэтому
     // запись делаем через runAsync.
     await tester.runAsync(() async {
       await AlarmService().load();

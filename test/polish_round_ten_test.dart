@@ -10,11 +10,9 @@ import 'package:agysha/screens/profile_screen.dart';
 import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
-import 'package:agysha/utils/animated_delete.dart';
 import 'package:agysha/widgets/profile_avatar.dart';
 
 /// Регрессы полировки десятого круга:
-///  * фон свайп-удаления — ПОЛУПРОЗРАЧНО-красный, а не глухая заливка;
 ///  * у сгенерированной аватарки (без своей картинки) размытие реально
 ///    применяется — раньше оно работало только для своей фотографии;
 ///  * карточка музыки меняет состояние ОДНИМ механизмом (AnimatedCrossFade),
@@ -53,41 +51,11 @@ void main() {
     } catch (_) {}
   });
 
-  testWidgets('фон свайп-удаления — полупрозрачно-красный', (tester) async {
-    await tester.pumpWidget(
-      LocaleProvider(
-        locale: const Locale('ru'),
-        child: MaterialApp(
-          theme: ThemeData(useMaterial3: true),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => animatedDeleteBackground(context),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-
-    final container = tester.widget<Container>(find.byType(Container).first);
-    final gradient =
-        (container.decoration! as BoxDecoration).gradient! as LinearGradient;
-    for (final c in gradient.colors) {
-      // Красный остаётся красным, но альфа меньше единицы — сквозь плашку
-      // видно карточку, а не глухая заливка.
-      expect(c.r, greaterThan(c.g));
-      expect(c.a, lessThan(1.0));
-      expect(c.a, greaterThan(0.0));
-    }
-  });
-
   testWidgets('размытие работает и у сгенерированной аватарки', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
-          body: Center(
-            child: ProfileAvatar(index: 0, size: 96, blur: 6),
-          ),
+          body: Center(child: ProfileAvatar(index: 0, size: 96, blur: 6)),
         ),
       ),
     );

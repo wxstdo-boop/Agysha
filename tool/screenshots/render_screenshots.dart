@@ -6,7 +6,7 @@
 // настоящей теме (lib/theme/app_theme.dart), поэтому каталог не расходится
 // с видом приложения.
 //
-// Запуск (нужен Flutter SDK и настоящие шрифты — см. AGENTS.md):
+// Запуск (нужен Flutter SDK и настоящие шрифты — см. docs/MAINTENANCE.md):
 //   flutter test tool/screenshots/render_screenshots.dart
 // PNG кладутся в fastlane/metadata/android/<локаль>/images/phoneScreenshots/
 // (F-Droid/IzzyOnDroid).

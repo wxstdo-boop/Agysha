@@ -27,7 +27,7 @@ void main() {
     JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 7));
     tmpDir = await Directory.systemTemp.createTemp('agysha_round19');
     // Профиль читает путь приватной папки через `path_provider`: без мока
-    // канала плагин бросает MissingPluginException (см. AGENTS.md).
+    // канала плагин бросает MissingPluginException (см. docs/MAINTENANCE.md).
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),

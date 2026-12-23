@@ -1712,15 +1712,13 @@ class AgyshaAppState extends State<AgyshaApp>
         ready: _dataReady,
       );
       nav.pushAndRemoveUntil(
-        fromRefresh
-            ? refreshEntryRoute(splash, protected: false)
-            : unlockSplashRoute(splash),
+        fromRefresh ? refreshSplashRoute(splash) : unlockSplashRoute(splash),
         (route) => false,
       );
     });
   }
 
-  void _goLock({bool fromRefresh = false}) {
+  void _goLock({VoidCallback? onHomeRefresh}) {
     _splashEpoch++;
     _homeToken++;
     _homeScheduled = false;
@@ -1746,15 +1744,18 @@ class AgyshaAppState extends State<AgyshaApp>
       _pushBootRoute(() {
         final nav = navigatorKey.currentState;
         if (nav == null || !nav.mounted) return;
-        // Плавная симметричная проявка (см. [lockRoute]) вместо выезда снизу:
-        // «в блок» и «из блока» — одно движение, без рывка на разблокировке.
         final lock = LockScreen(onUnlock: () => unlock());
-        nav.pushAndRemoveUntil(
-          fromRefresh
-              ? refreshEntryRoute(lock, protected: true)
-              : lockRoute(lock, coverContent: true),
-          (route) => false,
-        );
+        if (onHomeRefresh != null &&
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.resumed) {
+          nav.pushAndRemoveUntil<void>(
+            HomePinRoute(lock, onEntered: onHomeRefresh),
+            (route) => false,
+          );
+        } else {
+          nav.pushAndRemoveUntil<void>(lockRoute<void>(lock), (route) => false);
+          onHomeRefresh?.call();
+        }
         _lockPushed = true;
       });
     }
@@ -1839,7 +1840,7 @@ class AgyshaAppState extends State<AgyshaApp>
     }
   }
 
-  Future<void> refreshApp() async {
+  Future<void> refreshApp({bool fromHome = false}) async {
     final hasPin = PinService.hasPinKnown ?? await _resolveStartupHasPin();
     if (!mounted || _wakeScreenShowing) return;
     // Пересборка не должна откатывать аватарку Ады на первый вариант, если
@@ -1851,12 +1852,23 @@ class AgyshaAppState extends State<AgyshaApp>
     // Заменяем стек через действующий навигатор. Смена ключа MaterialApp
     // одновременно с push теряла маршрут PIN или сплэша при пересборке.
     if (hasPin) {
-      _goLock(fromRefresh: true);
+      if (fromHome && !_lockPushed) {
+        // Чтение палитры и перепланирование будильников могут занять
+        // несколько кадров. Запускаем их после проявления клавиатуры.
+        _goLock(onHomeRefresh: _refreshServices);
+        return;
+      }
+      _goLock();
     } else {
       if (_locked) setState(() => _locked = false);
       aiLockScreenVisible.value = false;
       _goSplash(fromRefresh: true);
     }
+    _refreshServices();
+  }
+
+  void _refreshServices() {
+    if (!mounted) return;
     unawaited(_refreshDynamicColor());
     unawaited(rescheduleAllNotifications());
   }

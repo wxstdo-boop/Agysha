@@ -9,7 +9,7 @@ CI (`docs_sync.py`, `check_test_sources.py`, `release_notes.sh`,
 
 | Скрипт | Что делает | Запуск |
 |---|---|---|
-| `docs_sync.py` | Сверяет числа и версии в README, `AGENTS.md` и `docs/*.md` с кодом, `pubspec.yaml` и тегом; обновляет рецепт F-Droid. Без `--write` только проверяет. | `python3 tool/docs_sync.py --check` |
+| `docs_sync.py` | Сверяет числа и версии в README, `docs/MAINTENANCE.md` и `docs/*.md` с кодом, `pubspec.yaml` и тегом; обновляет рецепт F-Droid. Без `--write` только проверяет. | `python3 tool/docs_sync.py --check` |
 | `check_test_sources.py` | Не даёт тестам читать исходник строками. Исключения — `test_source_allowlist.txt`, у каждого причина. | `python3 tool/check_test_sources.py` |
 | `release_notes.sh` | Фильтр заметок релиза: оставляет пункты, понятные человеку, снимает префиксы и служебные коммиты. | `git log … \| bash tool/release_notes.sh --sections` |
 | `notes_from_log.py` | Превращает вывод `git log` с телом коммитов в строки для `release_notes.sh`. | см. `ship.yml`, шаг «Заметки из коммитов» |
@@ -33,6 +33,6 @@ CI (`docs_sync.py`, `check_test_sources.py`, `release_notes.sh`,
 | `render_strike_preview.dart` | Рисует приглушённый выполненный текст и крестики настоящими шрифтами в PNG (`/tmp/strike_preview.png`) — в обычном `flutter test` шрифт Ahem превращает буквы в квадраты. |
 | `screenshots/render_screenshots.dart` | Рисует скриншоты экранов в `fastlane/metadata/android/*/images/phoneScreenshots/`. В CI не запускается. |
 
-Правила текста заметок и релизов — в `AGENTS.md`, раздел про F-Droid и
+Правила текста заметок и релизов — в `docs/MAINTENANCE.md`, раздел про F-Droid и
 патчноуты. Скрипты проверяют ровно эти правила, поэтому меняя одно, правьте
 и второе.

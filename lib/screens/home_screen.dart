@@ -933,7 +933,7 @@ class _HomeScreenState extends State<HomeScreen>
             buildAppBarButton(
               icon: Icons.refresh_outlined,
               tooltip: Translations.refreshOf(context),
-              onTap: () => AgyshaApp.of(context).refreshApp(),
+              onTap: () => AgyshaApp.of(context).refreshApp(fromHome: true),
             ),
           ],
         ),

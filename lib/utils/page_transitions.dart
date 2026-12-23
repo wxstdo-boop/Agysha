@@ -63,45 +63,20 @@ Route<T> slideUpRoute<T>(Widget page) {
 /// Сколько длится закрытие [lockRoute] (обратная анимация).
 const Duration lockRouteReverseDuration = Duration(milliseconds: 340);
 
-/// Переход к PIN-экрану и обратно — СИММЕТРИЧНЫЙ кросс-фейд.
-///
-/// Раньше блокировка «въезжала» снизу ([slideUpRoute]): домашний экран
-/// уезжал вверх, а на разблокировке (в сплэш) шёл уже другой переход —
-/// вход и выход выглядели как два разных жеста, и «замок» читался рывком.
-/// Здесь одна и та же мягкая проявка в обе стороны (время вперёд = время
-/// назад) плюс едва заметный масштаб: экран будто наплывает на место, без
-/// движения вверх-вниз. Без blur/saveLayer — дёшево для слабого GPU.
-///
-/// [coverContent] — непрозрачная подложка под проявкой. Нужна в ОБЕ
-/// стороны: при блокировке поверх открытого приложения (иначе приватный
-/// контент просвечивает все 340 мс), а при разблокировке — потому что
-/// `pushAndRemoveUntil` уже снёс PIN-маршрут, и чистая проявка нового
-/// экрана показывает пустой навигатор, пока прозрачность не дойдёт до 1.
-/// Подложка стоит НЕ под `FadeTransition`, а вокруг него: фон непрозрачен
-/// с первого кадра, а проявляется только содержимое.
-Route<T> lockRoute<T>(Widget page, {bool coverContent = false}) {
+/// При автоматической блокировке данные скрыты с первого кадра.
+Route<T> lockRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
     transitionDuration: _routeDuration(lockRouteReverseDuration),
     reverseTransitionDuration: _routeDuration(lockRouteReverseDuration),
-    pageBuilder: (context, animation, secondaryAnimation) => page,
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeInOutCubic,
-      );
-      // Только fade — БЕЗ масштаба. Масштаб на весь экран ПИН-экрана
-      // (медальон с бесконечным циклом + стеклянный витраж) заставлял GPU
-      // каждый кадр перефильтровывать большой слой, и разблокировка
-      // («после ввода пинкода») читалась лагом. Чистая проявка дешёвая.
-      final fade = FadeTransition(opacity: curved, child: child);
-      if (!coverContent) return fade;
-      return ColoredBox(
-        key: const ValueKey('lock_cover'),
-        color: Theme.of(context).colorScheme.surface,
-        child: fade,
-      );
-    },
+    pageBuilder: (context, animation, secondaryAnimation) =>
+        PopScope(canPop: false, child: page),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) =>
+        ColoredBox(
+          key: const ValueKey('lock_cover'),
+          color: Theme.of(context).colorScheme.surface,
+          child: _profileFade(context, animation, secondaryAnimation, child),
+        ),
   );
 }
 
@@ -184,9 +159,8 @@ BoxDecoration bootScreenDecoration(BuildContext context) {
   );
 }
 
-/// Обновление через один переход с непрозрачной подложкой между экранами.
-/// С PIN подложка закрывает прежний экран сразу, до появления цифр.
-Route<T> refreshEntryRoute<T>(Widget page, {required bool protected}) {
+/// Обновление без PIN проходит через фон заставки.
+Route<T> refreshSplashRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
     transitionDuration: _routeDuration(const Duration(milliseconds: 420)),
@@ -194,20 +168,14 @@ Route<T> refreshEntryRoute<T>(Widget page, {required bool protected}) {
     pageBuilder: (context, animation, secondaryAnimation) =>
         PopScope(canPop: false, child: page),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final cover = protected
-          ? const AlwaysStoppedAnimation<double>(1)
-          : animation.drive(
-              CurveTween(
-                curve: const Interval(0, 0.48, curve: Curves.easeInOutCubic),
-              ),
-            );
+      final cover = animation.drive(
+        CurveTween(
+          curve: const Interval(0, 0.48, curve: Curves.easeInOutCubic),
+        ),
+      );
       final reveal = animation.drive(
         CurveTween(
-          curve: Interval(
-            protected ? 0 : 0.48,
-            1,
-            curve: Curves.easeInOutCubic,
-          ),
+          curve: const Interval(0.48, 1, curve: Curves.easeInOutCubic),
         ),
       );
       return Stack(
@@ -292,31 +260,62 @@ Route<T> fadeRoute<T>(Widget page) {
   );
 }
 
-/// Вход и выход профиля — симметричная мягкая проявка, без движения слоя.
-///
-/// Профиль тяжёлый (аватарка, талисманы, музыка, рейтинг), и любой
-/// полноэкранный слайд — даже на 3.5 % — на слабом GPU читался рывком на
-/// выходе. Здесь не двигается ничего: только прозрачность, одна и та же
-/// кривая в обе стороны. Выход не «выскакивает» и не догоняется отдельной
-/// анимацией.
+const _profileDuration = Duration(milliseconds: 300);
+
+Widget _profileFade(
+  BuildContext context,
+  Animation<double> animation,
+  Animation<double> secondaryAnimation,
+  Widget child,
+) => FadeTransition(
+  opacity: animation.drive(CurveTween(curve: Curves.easeInOutCubic)),
+  child: RepaintBoundary(child: child),
+);
+
 Route<T> profileRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
-    transitionDuration: _routeDuration(const Duration(milliseconds: 300)),
+    transitionDuration: _routeDuration(_profileDuration),
     reverseTransitionDuration: _routeDuration(
       const Duration(milliseconds: 240),
     ),
     pageBuilder: (context, animation, secondaryAnimation) => page,
-    transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      return FadeTransition(
-        opacity: CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeInOutCubic,
-        ),
-        child: RepaintBoundary(child: child),
-      );
-    },
+    transitionsBuilder: _profileFade,
   );
+}
+
+/// Только для кнопки на разблокированном главном экране. Если приложение
+/// свернули во время перехода, при возврате PIN уже полностью непрозрачен.
+class HomePinRoute extends PageRouteBuilder<void> {
+  HomePinRoute(Widget page, {required this.onEntered})
+    : super(
+        settings: RouteSettings(name: page.runtimeType.toString()),
+        transitionDuration: _routeDuration(_profileDuration),
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            PopScope(canPop: false, child: page),
+        transitionsBuilder: _profileFade,
+      );
+
+  @override
+  TickerFuture didPush() {
+    final listener = AppLifecycleListener(onStateChange: _onLifecycleChange);
+    final transition = super.didPush();
+    transition.whenCompleteOrCancel(() {
+      listener.dispose();
+      onEntered();
+    });
+    return transition;
+  }
+
+  final VoidCallback onEntered;
+
+  void _onLifecycleChange(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed &&
+        animation?.status == AnimationStatus.forward) {
+      controller!.value = 1;
+    }
+  }
 }
 
 /// Плавный боковой переход (справа налево для входа, слева направо для выхода)

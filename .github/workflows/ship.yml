@@ -238,7 +238,7 @@ jobs:
 
       - name: Проверка заметок
         if: ${{ steps.notes.outputs.skip != 'true' }}
-        # Правила заметок записаны в AGENTS.md, а здесь они проверяются на
+        # Правила заметок записаны в docs/MAINTENANCE.md, а здесь они проверяются на
         # настоящем тексте до публикации. Плохие заметки (шаблонные фразы,
         # подписи git, номера правок, повторы прошлых сборок, огрызки вместо
         # фраз) не должны уходить в релиз — сборка останавливается, пока
@@ -319,7 +319,7 @@ jobs:
       - name: Документация под новую версию
         # `docs_sync.py --check` — жёсткий гейт CI, а бамп версии меняет
         # pubspec.yaml. Без этого шага релизный коммит расходился с
-        # README/AGENTS/рецептом F-Droid, и CI на нём краснел.
+        # README/docs/рецептом F-Droid, и CI на нём краснел.
         if: ${{ inputs.dry_run != 'true' && steps.notes.outputs.skip != 'true' }}
         run: python3 tool/docs_sync.py --write
 
@@ -334,7 +334,7 @@ jobs:
           # changelog кладём в тот же коммит: fdroiddata читает его именно
           # из коммита рецепта, иначе «Что нового» пустое.
           git add pubspec.yaml pubspec.lock lib/services/app_version.dart \
-            README.md AGENTS.md docs/ARCHITECTURE.md docs/TESTS.md \
+            README.md docs/MAINTENANCE.md docs/ARCHITECTURE.md docs/TESTS.md \
             docs/BUILD.md docs/RELEASE.md docs/publishing-fdroid.md \
             fdroid/metadata/com.wetcorp.agysha.yml \
             "fastlane/metadata/android/en-US/changelogs/${{ steps.ver.outputs.code }}.txt"

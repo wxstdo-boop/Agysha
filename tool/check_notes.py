@@ -3,7 +3,7 @@
 
 Скрипт стоит на двух местах: в `ship.yml` перед публикацией (плохие заметки
 не выходят в свет) и в ночном обходе живых релизов. Правила — те же, что
-записаны в AGENTS.md, поэтому проверка и правило не расходятся.
+записаны в docs/MAINTENANCE.md, поэтому проверка и правило не расходятся.
 
     python3 tool/check_notes.py notes.txt
     python3 tool/check_notes.py notes.txt --history old1.md --history old2.md

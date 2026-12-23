@@ -118,7 +118,7 @@ def main() -> int:
             # «checkpoint: …» — служебная метка рабочей ветки.
             if line.lower().startswith("checkpoint:"):
                 continue
-            # Трейлеры git и подпись агента в заметку не идут: в v1.6.408
+            # Трейлеры git и подписи в заметку не идут: в v1.6.408
             # под пунктом стояло «Co-authored-by: Wetidom <…>».
             if line.lower().startswith(TRAILERS):
                 continue

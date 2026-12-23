@@ -44,7 +44,7 @@ void main() {
           },
         );
     // Профиль читается здесь, в настоящей async-зоне: внутри testWidgets
-    // (fake-async) реальный файловый I/O виснет — см. AGENTS.md.
+    // (fake-async) реальный файловый I/O виснет — см. docs/MAINTENANCE.md.
     await ProfileService().load();
   });
 
@@ -173,7 +173,7 @@ void main() {
 
   group('шапка с именем юзера', () {
     // Имя ставим в setUp (реальная async-зона), а не внутри testWidgets:
-    // запись профиля — файловый I/O, а он в fake-async виснет (см. AGENTS.md).
+    // запись профиля — файловый I/O, а он в fake-async виснет (см. docs/MAINTENANCE.md).
     setUp(() async {
       await ProfileService().load();
       await ProfileService().setName('Гончар');
@@ -304,7 +304,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     // Профиль в setUp уже пустой (временная папка) — имя не задаём: запись
-    // профиля делает файловый I/O, а он в fake-async виснет (см. AGENTS.md).
+    // профиля делает файловый I/O, а он в fake-async виснет (см. docs/MAINTENANCE.md).
     await tester.pumpWidget(
       LocaleProvider(
         locale: const Locale('ru'),

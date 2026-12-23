@@ -29,7 +29,7 @@ void main() {
     JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 5));
     tmpDir = await Directory.systemTemp.createTemp('agysha_score');
     // Сервисы пишут на диск через `path_provider`: без мока канала плагин
-    // бросает MissingPluginException (см. AGENTS.md).
+    // бросает MissingPluginException (см. docs/MAINTENANCE.md).
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),

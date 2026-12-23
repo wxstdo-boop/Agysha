@@ -61,6 +61,7 @@ jobs:
       name: ${{ steps.cmp.outputs.name }}
       code: ${{ steps.cmp.outputs.code }}
       tag: ${{ steps.cmp.outputs.tag }}
+      notes: ${{ steps.cmp.outputs.notes }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -142,6 +143,19 @@ jobs:
             skip "Опоздание на $TAG, но активен чужой ship/release-прогон (${ACTIVE}) — догоним в следующем цикле."
           fi
 
+          changelog="fastlane/metadata/android/en-US/changelogs/$CODE.txt"
+          if ! python3 tool/check_notes.py "$changelog"; then
+            echo "::error::Некорректный список изменений для $TAG"
+            exit 1
+          fi
+          delimiter="notes_$(openssl rand -hex 16)"
+          {
+            echo "notes<<$delimiter"
+            cat "$changelog"
+            echo
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
           echo "::notice::Publishing missed release $TAG (latest: ${LTAG:-нет}, active builds: ${ACTIVE})."
           echo "missing=true" >> "$GITHUB_OUTPUT"
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
@@ -164,6 +178,6 @@ jobs:
       version_name: ${{ needs.check.outputs.name }}
       version_code: ${{ needs.check.outputs.code }}
       tag: ${{ needs.check.outputs.tag }}
-      notes: 'Автодогон релиза (release-watchdog): сборка основного прогона зависла или не успела опубликоваться.'
+      notes: ${{ needs.check.outputs.notes }}
       # dry_run не передаём: в release.yml у него default 'false'.
     secrets: inherit

@@ -63,9 +63,7 @@ void main() {
       ),
     );
 
-    nav.currentState!.push(
-      lockRoute(const Scaffold(body: Text('PIN')), coverContent: true),
-    );
+    nav.currentState!.push(lockRoute(const Scaffold(body: Text('PIN'))));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
 

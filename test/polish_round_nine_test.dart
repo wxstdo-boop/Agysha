@@ -37,7 +37,7 @@ void main() {
           },
         );
     // Профиль читается в настоящей async-зоне: внутри testWidgets
-    // (fake-async) реальный файловый I/O виснет — см. AGENTS.md.
+    // (fake-async) реальный файловый I/O виснет — см. docs/MAINTENANCE.md.
     await ProfileService().load();
   });
 
@@ -84,7 +84,7 @@ void main() {
 
     final svc = ProfileService();
     // Друзья создаются в реальной async-зоне: внутри fake-async запись файла
-    // виснет (см. AGENTS.md).
+    // виснет (см. docs/MAINTENANCE.md).
     await tester.runAsync(() async {
       await svc.addFriend(name: 'Низ', colorIndex: 0, score: 1);
       await svc.addFriend(name: 'Верх', colorIndex: 1, score: 500);

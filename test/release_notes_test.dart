@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 ///
 /// Раньше фильтр был одной строкой `grep -v '^- release:'` прямо в ship.yml,
 /// и в релиз утекали заголовки вида «F-Droid: рецепт на тег…» и
-/// «docs(AGENTS): …» — пользователь видел внутреннюю кухню. Теперь фильтр
+/// «docs(maintenance): …» — пользователь видел внутреннюю кухню. Теперь фильтр
 /// живёт в `tool/release_notes.sh` и проверяется здесь на реальном запуске.
 void main() {
   /// Есть ли в системе настоящий `bash`.
@@ -151,7 +151,7 @@ void main() {
 - Зайчик обновления ожил: живой подскок и читаемый глиф
 - F-Droid: зафиксировать результаты валидации и шаги подачи
 - F-Droid: рецепт на тег v1.6.170+45242
-- docs(AGENTS): Impeller-блюр, дыхание значка
+- docs(maintenance): Impeller-блюр, дыхание значка
 - docs: актуализировать счётчики и версию Dart
 - ship: класть changelog версии в релизный коммит
 - release: v1.6.171+45243
@@ -374,7 +374,7 @@ void main() {
 
   test('в репозитории нет changelog со служебными пунктами', () {
     // Историю уже чистили вручную: до появления фильтра в changelog успели
-    // просочиться «F-Droid: …» и «docs(AGENTS): …». Тест не даёт им вернуться.
+    // просочиться «F-Droid: …» и «docs(maintenance): …». Тест не даёт им вернуться.
     final dir = Directory('fastlane/metadata/android');
     final files = dir
         .listSync(recursive: true)

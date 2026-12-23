@@ -12,14 +12,12 @@ import 'package:agysha/services/json_file.dart';
 import 'package:agysha/main.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/animated_blur_title.dart';
-import 'package:agysha/widgets/music_pulse_ring.dart';
 import 'package:agysha/widgets/online_dot.dart';
 import 'package:agysha/widgets/press_scale.dart';
 
 /// Регрессы второго круга полировки:
 ///  * кружок онлайна в шапке крупнее и стоит справа от буквы;
 ///  * плашки «О приложении» отдают нажатие через [PressScale];
-///  * кольцо музыки гаснет на паузе;
 ///  * у профиля при прокрутке появляется верхний blur-слой.
 void main() {
   late Directory tmpDir;
@@ -105,39 +103,6 @@ void main() {
     // Догоняем страховочные таймеры главного экрана, иначе тест завершится
     // с висящим Timer.
     await tester.pump(const Duration(seconds: 8));
-  });
-
-  testWidgets('кольцо музыки гаснет на паузе', (tester) async {
-    Widget wrap(bool active) => MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: MusicPulseRing(
-            active: active,
-            child: const Icon(Icons.play_arrow),
-          ),
-        ),
-      ),
-    );
-
-    // Кольцо живёт ОДНИМ слоем `CustomPaint`: прозрачность считает painter,
-    // поэтому «погашено» видно по исчезновению самого слоя кольца, а не по
-    // чужому `AnimatedOpacity` над ним.
-    Finder ringPaint() => find.descendant(
-      of: find.byType(MusicPulseRing),
-      matching: find.byType(CustomPaint),
-    );
-
-    await tester.pumpWidget(wrap(true));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(ringPaint(), findsWidgets, reason: 'играет — кольцо нарисовано');
-
-    await tester.pumpWidget(wrap(false));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(
-      ringPaint(),
-      findsNothing,
-      reason: 'на паузе кольцо полностью погашено и слой снят',
-    );
   });
 
   testWidgets('профиль: при прокрутке аватарка расплывается, а не сдвигается', (

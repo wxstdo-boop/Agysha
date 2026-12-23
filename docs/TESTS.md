@@ -11,7 +11,7 @@ flutter analyze                    →  No issues found!
 flutter test --concurrency=1       →  All tests passed!
 ```
 
-Цифры: тестов объявлено 1377, файлов тестов 255, файлов в lib/screens 55, в lib/services 72, в lib/widgets 94.
+Цифры: тестов объявлено 1356, файлов тестов 252, файлов в lib/screens 55, в lib/services 72, в lib/widgets 88.
 
 Прогон зелёный целиком, падений нет. Часть проверок помечена `skip` — это
 ручные прогоны «Кузницы», которым нужны сеть и токен (`live_forge_test.dart`,
@@ -37,7 +37,7 @@ flutter test --concurrency=1       →  All tests passed!
 | Настройки и «убрать анимации» | `preferences_test` (переживают перезапуск, гасят вечные петли), `app_version_test` |
 | Будильники и уведомления | `alarm_scheduler_test`, `notification_service_test`, `remind_all_chip_test` |
 | ИИ-проводник Ада и «Кузница» | `services_test`, `forge_service_test`, `forge_screen_test`, `live_forge_test` (ручной, `skip`) |
-| Данные и миграции | `json_file_test`, `migration_test`, `move_ledger_test` |
+| Данные и миграции | `json_file_test`, `migration_test` |
 | Локализация и тексты | `translations_parity_test`, `exit_dialog_localization_test`, `wide_dash_test` |
 | Экраны (смоук) | `smoke_test`, `nutrition_interactions_test`, `stats_stretch_test`, `task_shelves_test`, `developer_corner_screen_test`, `changelog_screen_test` |
 
