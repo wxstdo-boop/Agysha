@@ -7,6 +7,7 @@ import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ada_call_overlay.dart';
 import 'package:agysha/widgets/ada_space_backdrop.dart';
+import 'package:agysha/widgets/ada_winter.dart';
 import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/widgets/smooth_tooltip.dart';
 
@@ -591,6 +592,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     final title = find.byKey(const ValueKey('ada_call_heading'));
     expect(tester.widget<Text>(title).data, 'Пограничье с Адой');
+    final snow = find.ancestor(of: title, matching: find.byType(AdaSnow));
+    expect(snow, findsOneWidget);
+    expect(tester.getTopLeft(snow).dy, greaterThanOrEqualTo(11));
     final paragraph = tester.renderObject<RenderParagraph>(
       find.descendant(of: title, matching: find.byType(RichText)),
     );

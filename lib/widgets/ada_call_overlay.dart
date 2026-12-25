@@ -9,6 +9,7 @@ import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import 'ada_avatars.dart';
 import 'ada_space_backdrop.dart';
+import 'ada_winter.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
 import 'smooth_tooltip.dart';
@@ -593,7 +594,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   Widget _topBar(BuildContext context, AdaCallUiState s) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final label = DecoratedBox(
+    final badge = DecoratedBox(
       decoration: BoxDecoration(
         color: cs.surface.withValues(alpha: 0.86),
         border: Border.all(color: cs.onSurface.withValues(alpha: 0.08)),
@@ -629,6 +630,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         ),
       ),
     );
+    final label = AdaSnow(child: badge);
     final elapsed = _ElapsedBadge(
       start: s.startedAt,
       endedAt: _endedAt,

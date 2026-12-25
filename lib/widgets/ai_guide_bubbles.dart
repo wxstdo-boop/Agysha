@@ -483,26 +483,21 @@ class _TypingIndicator extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Keep the text opaque and animate its tint, not visibility.
+                // У косинуса нулевая скорость на обоих концах цикла.
                 AnimatedBuilder(
                   animation: animation,
-                  builder: (context, child) {
-                    final wave =
-                        0.5 + 0.5 * math.sin(animation.value * 2 * math.pi);
-                    return DefaultTextStyle.merge(
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Color.lerp(
-                          cs.onSurfaceVariant,
-                          cs.error,
-                          0.25 + 0.55 * wave,
-                        ),
-                      ),
-                      child: child!,
-                    );
-                  },
-                  child: Text(Translations.t('aiComposing', context)),
+                  builder: (context, child) => Opacity(
+                    opacity: 0.80 + 0.18 * math.cos(animation.value * 2 * math.pi),
+                    child: child,
+                  ),
+                  child: Text(
+                    Translations.t('aiComposing', context),
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 7),
                 Row(
@@ -515,7 +510,7 @@ class _TypingIndicator extends StatelessWidget {
                             0.5 +
                             0.5 *
                                 math.sin(
-                                  (animation.value * 2 * math.pi) - i * 0.9,
+                                  (animation.value * 4 * math.pi) - i * 0.9,
                                 );
                         final scale = 0.65 + 0.35 * wave;
                         final alpha = 0.50 + 0.50 * wave;

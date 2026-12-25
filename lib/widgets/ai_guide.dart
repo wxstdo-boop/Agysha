@@ -1051,14 +1051,10 @@ class _AiChatBodyState extends State<_AiChatBody>
   // вечный repeat() гонял кадры даже когда индикатор не виден — на
   // слабых устройствах это постоянный расход CPU/батареи.
   late final AnimationController _dotsCtrl = AnimationController(
-    // Троеточие — три точки с периодом 900 мс. Vsync — прямой, без
-    // «спящих» часов AmbientLoop: их тикер глушится между шагами, и если
-    // будильник часов опаздывал, «Сочиняю…» замирало на середине вдоха
-    // (владелец: «анимация с точками встаёт намертво»). Пока идёт ответ,
-    // 900-мс дыхание стоит двух десятков лишних кадров — это дешевле
-    // застывшего индикатора.
+    // Прямой vsync, чтобы индикатор не засыпал вместе с фоновым декором.
+    // За один цикл надписи волна дважды проходит по точкам.
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: const Duration(milliseconds: 2400),
   );
 
   /// Сторож «Сочиняю…»: если значение контроллера не сдвинулось за 400 мс,
@@ -2137,8 +2133,13 @@ class _AiChatBodyState extends State<_AiChatBody>
       // ленту вверх и читалось как «рефреш дёргает окно».
       if (!keepUserBubble) _error = false;
     });
-    _dotsCtrl.repeat();
-    _guardDots();
+    if (!MotionPrefs.shouldReduceMotion &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _dotsCtrl
+        ..reset()
+        ..repeat();
+      _guardDots();
+    }
     // Сохраняем ДО сетевого запроса: если окно закроют, фоновый ответ
     // допишется в уже сохранённую историю и не потеряет сообщение.
     // Таймаут — чтобы зависшая запись не держала «Сочиняю…» вечно.
@@ -3817,11 +3818,14 @@ class _AiChatBodyState extends State<_AiChatBody>
                               addRepaintBoundaries: false,
                               itemBuilder: (context, i) {
                                 if (_busy && i == 0) {
+                                  final reduced = MotionPrefs.shouldReduceMotion ||
+                                      MediaQuery.disableAnimationsOf(context);
                                   final indicator = _TypingIndicator(
-                                    animation: _dotsCtrl,
+                                    animation: reduced
+                                        ? const AlwaysStoppedAnimation(0.0)
+                                        : _dotsCtrl,
                                   );
-                                  if (MotionPrefs.shouldReduceMotion ||
-                                      MediaQuery.disableAnimationsOf(context)) {
+                                  if (reduced) {
                                     return KeyedSubtree(
                                       key: const ValueKey('typing_slot'),
                                       child: _typingFade
