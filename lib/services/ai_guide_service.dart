@@ -67,8 +67,7 @@ class AiGuideService {
   /// живой резерв почти мгновенно.
   static final Map<String, DateTime> _cooldownUntil = {};
 
-  /// Канал, который ответил последним. Идёт первым в переборе: повтор
-  /// уходит туда же, где только что работало, а не в холодную очередь.
+  /// Последний рабочий канал для приоритета среди резервов.
   static String _lastGoodChannel = '';
 
   /// Счётчик подряд идущих неудач провайдера: чем чаще падает, тем дольше
@@ -106,6 +105,7 @@ class AiGuideService {
 
   static const List<String> _knownProviders = [
     'Agnes AI',
+    'OpenRouter',
     'Poolside',
     'Kilo',
     'Pollinations',
@@ -487,12 +487,12 @@ class AiGuideService {
         : 'Сейчас письменный чат. Не утверждай, что слышишь микрофон, '
               'если получила только текст.';
     return 'РЕЖИМ ЭТОЙ РЕПЛИКИ: $mode '
-        'Отвечай по сути, без дежурного подтверждения приёма. '
+        'Ответь по сути. '
+        'Учти уточнения и ограничения. '
+        'Проверь числа, даты и полноту ответа. Отделяй факты от догадок. '
         'Не оценивай звук и связь без данных. '
         'ОБРАЩЕНИЕ: ${_addressRule(address)} '
-        'О себе Ада всегда говорит в женском роде. Это правило важнее '
-        'примеров, истории и привычек стиля. Говори о себе от первого лица: '
-        '«я могу», «помогаю», «довожу», «я исправила».';
+        'О себе Ада всегда говорит в женском роде, от первого лица.';
   }
 
   static const _expressivePersona =
@@ -2288,7 +2288,8 @@ class AiGuideService {
     // съедал бюджет — до Agnes дело доходило уже без времени.
     var keyRejected = false;
     final agnesBudget = budget(5);
-    if (userKey.isNotEmpty && agnesBudget > 0) {
+    final openRouter = SettingsService.providerKeyKindOf(userKey) == 'openrouter';
+    if (!openRouter && userKey.isNotEmpty && agnesBudget > 0) {
       final answer = await attempt(
         'Agnes AI',
         (stream) => _sendAgnes(
@@ -2310,13 +2311,14 @@ class AiGuideService {
       }
       keyRejected = keyRejected || _traceHasKeyRejection('Agnes AI');
     } else {
-      _recordProviderTrace('Agnes AI: пропущен, ключ не задан');
+      _recordProviderTrace(openRouter ? 'Agnes AI: выбран OpenRouter' : 'Agnes AI: пропущен');
     }
 
+    final keyedProvider = openRouter ? 'OpenRouter' : 'Poolside';
     final poolsideBudget = budget(6);
     if (userKey.isNotEmpty && poolsideBudget > 0) {
       final answer = await attempt(
-        'Poolside',
+        keyedProvider,
         (_) => _sendPoolside(
           userText,
           history,
@@ -2333,7 +2335,7 @@ class AiGuideService {
         commitStaged();
         return answer;
       }
-      keyRejected = keyRejected || _traceHasKeyRejection('Poolside');
+      keyRejected = keyRejected || _traceHasKeyRejection(keyedProvider);
     } else {
       _recordProviderTrace('Poolside: пропущен, ключ не задан');
     }
@@ -2427,10 +2429,11 @@ class AiGuideService {
           ),
         ),
     ];
-    // Живой канал прошлого ответа — первым в очереди.
-    if (_lastGoodChannel.isNotEmpty) {
+    // Полный контекст Kilo остаётся первым. Успешный резерв получает
+    // следующую попытку, если Kilo на паузе или не принял запрос.
+    if (_lastGoodChannel.isNotEmpty && _lastGoodChannel != 'AI Horde') {
       final index = providers.indexWhere((p) => p.$1 == _lastGoodChannel);
-      if (index > 0) providers.insert(0, providers.removeAt(index));
+      if (index > 1) providers.insert(1, providers.removeAt(index));
     }
     var lastChanceUsed = false;
     for (final (name, want, send) in providers) {

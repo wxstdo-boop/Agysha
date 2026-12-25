@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/ai_guide_service.dart';
+import 'package:agysha/widgets/ada_chat_reveal.dart';
 import 'package:agysha/services/prefs.dart';
+import 'package:agysha/utils/date_keys.dart';
 import 'package:agysha/widgets/ai_guide.dart';
 import 'package:agysha/widgets/inline_keyboard.dart';
 import 'package:flutter/services.dart';
@@ -14,7 +17,9 @@ void main() {
   testWidgets(
     'Отправка из истории ведёт одним плавным движением к новым сообщениям',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'ada_proactive_day': localDayKey(),
+      });
       await initPrefs();
       tester.view.physicalSize = const Size(1290, 2796);
       tester.view.devicePixelRatio = 3;
@@ -79,6 +84,46 @@ void main() {
       );
       final scroll = tester.widget<ListView>(list).controller!;
       expect(scroll.position.maxScrollExtent, greaterThan(900));
+      scroll.jumpTo(860);
+      await tester.pump();
+      // Разбор, пришедший во время чтения, не должен менять позицию.
+      const report = 'Вечерний разбор за сегодня';
+      Future<void> deliverReport() async {
+        final raw = await JsonFile.read('ai_chat_history');
+        final history = jsonDecode(raw!) as List;
+        history.add({'isUser': false, 'text': report, 'ts': 41});
+        await JsonFile.writeReplacing('ai_chat_history', jsonEncode(history));
+        AiGuideService.adaReportTick.value++;
+      }
+
+      var delivered = false;
+      deliverReport().then((_) => delivered = true);
+      for (var i = 0; i < 50 && !delivered; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 15)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      expect(delivered, isTrue);
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(scroll.offset, closeTo(860, 1));
+      scroll.jumpTo(0);
+      final row = find.text(report, findRichText: true);
+      for (var i = 0; i < 30 && row.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+      final reveal = find.ancestor(
+        of: row,
+        matching: find.byType(AdaChatReveal),
+      );
+      expect(reveal, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 220));
+      final partialHeight = tester.getSize(reveal).height;
+      await tester.pump(adaChatTurnDuration);
+      expect(partialHeight, inExclusiveRange(0, tester.getSize(reveal).height));
       scroll.jumpTo(860);
       await tester.pump();
       final input = tester.widget<TextField>(find.byType(TextField).last);

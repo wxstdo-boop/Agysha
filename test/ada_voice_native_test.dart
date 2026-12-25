@@ -58,13 +58,14 @@ void main() {
     );
     expect(activity.contains('it == "rud" || it == "ruc"'), isFalse);
     expect(activity.contains('engine.setPitch(if (selected) 1.02f else 1.0f)'), isTrue);
-    // Хриплый нейропакет больше не подменяет системный женский голос.
+    // Встроенный голос доступен без скачивания.
     expect(
       activity.contains('isRussianTts(language) && adaVoiceA.downloaded'),
       isFalse,
     );
-    // Теперь русскую речь ведёт встроенный Piper Irina, и prepare() греет
+    // Теперь русскую речь ведёт встроенный TinyVoca F, и prepare() греет
     // его в фоне заранее, чтобы первый ответ не ждал загрузки модели.
+    expect(activity, contains("isRussianTts(language) && adaVoiceA.supported"));
     expect(activity.contains('adaVoiceA.prepare()'), isTrue);
     expect(activity.contains('FEMININE_VOICE_NAMES'), isTrue);
   });

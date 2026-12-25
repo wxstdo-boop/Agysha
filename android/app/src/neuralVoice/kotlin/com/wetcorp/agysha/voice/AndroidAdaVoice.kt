@@ -27,7 +27,7 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
     private val warming = AtomicBoolean()
     private val closed = AtomicBoolean()
     private var frontend: TinyVocaRussian? = null // worker owns both native sessions
-    private var engine: PiperVoice? = null
+    private var engine: TinyVocaVoice? = null
     private var packReady = false // worker-only
 
     val supported get() = true
@@ -107,7 +107,7 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                         try {
                             val (phones, synth) = models()
                             val sequence = try {
-                                phones.piperPlan(text)
+                                phones.plan(text)
                             } catch (_: IllegalArgumentException) {
                                 return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
                             }
@@ -122,12 +122,9 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                         }
                     }
                     val audio = checkNotNull(pcm)
-                    // Piper Irina уже живой женский голос: только деликатная
-                    // тёплая правка и выравнивание громкости. Старый soften()
-                    // с ФНЧ 5.6 кГц глушил согласные и делал речь ватной.
-                    AdaNeuralTone.warmFeminine(audio, PiperVoice.SAMPLE_RATE, ::stillCurrent)
-                    AdaNeuralTone.raisePlaybackLevel(audio, PiperVoice.SAMPLE_RATE, ::stillCurrent)
-                    TinyVocaVoice.writeWave(out, audio, PiperVoice.SAMPLE_RATE)
+                    AdaNeuralTone.warmFeminine(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
+                    AdaNeuralTone.raisePlaybackLevel(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
+                    TinyVocaVoice.writeWave(out, audio, TinyVocaVoice.SAMPLE_RATE)
                     AdaVoiceOutcome.DONE
                 }
             }.getOrDefault(AdaVoiceOutcome.UNAVAILABLE)
@@ -164,13 +161,13 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
 
     // Worker-only. The first call extracts and hashes the bundled assets;
     // subsequent calls reuse the verified files in no-backup storage.
-    private fun models(): Pair<TinyVocaRussian, PiperVoice> {
+    private fun models(): Pair<TinyVocaRussian, TinyVocaVoice> {
         if (!packReady) {
             pack.install(closed::get)
             packReady = true
         }
         val phones = frontend ?: TinyVocaRussian.open(pack.dictionary, pack.accent).also { frontend = it }
-        val synth = engine ?: PiperVoice.open(pack.weights).also { engine = it }
+        val synth = engine ?: TinyVocaVoice.open(pack.weights).also { engine = it }
         return phones to synth
     }
 

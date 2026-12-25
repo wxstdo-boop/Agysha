@@ -552,7 +552,7 @@ const Map<String, String> _ru = {
   'readReceipt': 'Прочитано',
   'readReceiptAt': 'Прочитано в',
   'sentReceipt': 'Доставлено голубиной почтой 🕊️',
-  'aiGuideHint': 'Спроси меня',
+  'aiGuideHint': 'Модель AloeShat 2.1?',
   'aiComposing': 'Сочиняю',
   'aiEmptyAnswer': 'Хм, я не смогла собрать ответ. Попробуй ещё раз!',
   'share': 'Поделиться',
@@ -1122,7 +1122,7 @@ const Map<String, String> _ru = {
   'aiErrorTimeout':
       'Ада не успела получить ответ. Попробуй ещё раз через мгновение.',
   'aiFloatingMode': 'Режим в пузыре',
-  'adaRecap': 'Итоги Ады',
+  'adaRoadmap': 'Дорожная карта',
   'clearChat': 'Очистить чат',
   'close': 'Закрыть',
   'copied': 'Скопировано',

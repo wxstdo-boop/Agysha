@@ -64,82 +64,6 @@ internal class TinyVocaRussian private constructor(
         }
     }
 
-    /** Long replies are split by punctuation and, only if a sentence is still
-     * too long for Piper's encoder, at word boundaries. Stress, ё and all
-     * Russian G2P rules come from the same frontend as tiny-voca. */
-    @Synchronized
-    fun piperPlan(text:String):List<PiperVoice.Utterance> {
-        val normalized = AdaVoiceText.markSplitGreetings(AdaVoiceText.normalize(text))
-        val sentences=mutableListOf<String>()
-        var pending=""
-        for(piece in sentenceEnd.split(normalized.trim())) {
-            pending=if(pending.isEmpty()) piece else "$pending $piece"
-            if(!abbreviation.matches(pending.substringAfterLast(' '))) {
-                sentences.add(pending)
-                pending=""
-            }
-        }
-        if(pending.isNotEmpty()) sentences.add(pending)
-        val chunks=sentences.flatMap { splitLong(it.trim()) }
-        require(chunks.size in 1..32)
-        return chunks.map { sentence ->
-            val spoken=sentence.trimEnd()
-            val terminated=if(spoken.trimEnd('"', '\'', '»', ')').lastOrNull() in ".!?…,;:".toList()) {
-                spoken
-            } else {
-                "$spoken."
-            }
-            val utterance=tokenize(terminated)
-            PiperVoice.Utterance(piperTokens(utterance),AdaVoiceProsody.forPhrase(spoken))
-        }
-    }
-
-    private fun splitLong(sentence:String,max:Int=160):List<String> {
-        if(sentence.length<=max) return listOf(sentence)
-        val out=mutableListOf<String>()
-        var start=0
-        while(start<sentence.length) {
-            var end=minOf(sentence.length,start+max)
-            if(end<sentence.length) {
-                val cut=sentence.lastIndexOfAny(charArrayOf(' ', ',', ';', ':'),end)
-                if(cut>start+max/2) end=cut+1
-            }
-            val piece=sentence.substring(start,end).trim()
-            if(piece.isNotEmpty()) out.add(piece)
-            start=end
-            while(start<sentence.length && sentence[start].isWhitespace()) start++
-        }
-        return out
-    }
-
-    private fun piperTokens(utterance:TinyVocaVoice.Utterance):LongArray {
-        val out=mutableListOf(1L) // ^
-        fun add(symbol:String) {
-            for(c in symbol) {
-                val id=piperIds[c] ?: throw IllegalArgumentException("Unsupported Piper phoneme: $c")
-                out.add(id)
-            }
-        }
-        for(i in utterance.tokens.indices) {
-            val id=utterance.tokens[i]
-            if(id<=2L) continue
-            val symbol=t.SYMBOLS.getOrNull(id.toInt()) ?: continue
-            when {
-                symbol=="<sp>" -> if(out.lastOrNull()!=3L) out.add(3L)
-                symbol=="\"" -> continue
-                symbol in t.PUNCTUATION -> add(symbol)
-                else -> {
-                    if(utterance.stress.getOrNull(i)==1L) add("ˈ")
-                    add(symbol)
-                }
-            }
-        }
-        if(out.lastOrNull()==3L) out.removeAt(out.lastIndex)
-        out.add(2L) // $
-        require(out.size in 3..512 && out.first()==1L && out.last()==2L)
-        return out.toLongArray()
-    }
-
     // Accept only already-normalized Cyrillic prose, not numbers/Latin/URLs that would be
     // silently mispronounced. Caller can fall back to platform TTS until the full port lands.
     @Synchronized
@@ -500,18 +424,6 @@ internal class TinyVocaRussian private constructor(
     override fun close()=accent.close()
 
     companion object {
-        // espeak-ng IPA symbols of the Sherpa/Piper ru_RU-irina medium model.
-        private val piperIds:Map<Char,Long> = mapOf(
-            ' ' to 3L, '!' to 4L, '(' to 6L, ')' to 7L, ',' to 8L, '-' to 9L,
-            '.' to 10L, ':' to 11L, ';' to 12L, '?' to 13L,
-            'a' to 14L, 'b' to 15L, 'd' to 17L, 'e' to 18L, 'f' to 19L,
-            'i' to 21L, 'j' to 22L, 'k' to 23L, 'm' to 25L, 'n' to 26L,
-            'o' to 27L, 'p' to 28L, 'r' to 30L, 's' to 31L, 't' to 32L,
-            'u' to 33L, 'v' to 34L, 'x' to 36L, 'z' to 38L,
-            'ɐ' to 50L, 'ɕ' to 55L, 'ə' to 59L, 'ɡ' to 66L, 'ɨ' to 73L,
-            'ʂ' to 95L, 'ʐ' to 106L, 'ʲ' to 119L, 'ˈ' to 120L,
-        )
-
         fun open(dict:File, stressModel:File):TinyVocaRussian {
             Pin.requireApproved(dict, Pin.DICT)
             Pin.requireApproved(stressModel, Pin.ACCENT)

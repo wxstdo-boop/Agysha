@@ -594,7 +594,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   Widget _topBar(BuildContext context, AdaCallUiState s) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final badge = DecoratedBox(
+    final label = DecoratedBox(
       decoration: BoxDecoration(
         color: cs.surface.withValues(alpha: 0.86),
         border: Border.all(color: cs.onSurface.withValues(alpha: 0.08)),
@@ -630,7 +630,6 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
         ),
       ),
     );
-    final label = AdaSnow(child: badge);
     final elapsed = _ElapsedBadge(
       start: s.startedAt,
       endedAt: _endedAt,
@@ -667,43 +666,45 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
   Widget _characterPreviewBadge(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return SizedBox(
-      width: double.infinity,
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
       child: Center(
-        child: DecoratedBox(
-          key: const ValueKey('ada_call_3d_preview_badge'),
-          decoration: ShapeDecoration(
-            shape: StadiumBorder(
-              side: BorderSide(color: cs.primary.withValues(alpha: 0.26)),
-            ),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color.lerp(
-                  cs.surfaceContainerHigh,
-                  cs.primary,
-                  0.14,
-                )!.withValues(alpha: 0.94),
-                cs.surface.withValues(alpha: 0.90),
+        child: AdaSnow(
+          child: DecoratedBox(
+            key: const ValueKey('ada_call_3d_preview_badge'),
+            decoration: ShapeDecoration(
+              shape: StadiumBorder(
+                side: BorderSide(color: cs.primary.withValues(alpha: 0.26)),
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.lerp(
+                    cs.surfaceContainerHigh,
+                    cs.primary,
+                    0.14,
+                  )!.withValues(alpha: 0.94),
+                  cs.surface.withValues(alpha: 0.90),
+                ],
+              ),
+              shadows: [
+                BoxShadow(
+                  color: cs.shadow.withValues(alpha: 0.13),
+                  blurRadius: 10,
+                  offset: const Offset(0, 3),
+                ),
               ],
             ),
-            shadows: [
-              BoxShadow(
-                color: cs.shadow.withValues(alpha: 0.13),
-                blurRadius: 10,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            child: Text(
-              Translations.t('adaCall3dSoon', context),
-              textAlign: TextAlign.center,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: cs.glassText,
-                fontWeight: FontWeight.w600,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Text(
+                Translations.t('adaCall3dSoon', context),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: cs.glassText,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'forge_service.dart';
+import 'ai_model_catalog.dart';
 
 /// Вызов инструмента, который вернула модель.
 class ForgeToolCall {
@@ -1357,7 +1358,7 @@ class FreePoolForgeChat implements ForgeChat {
       if (hasKey && !openRouter)
         const ForgeModelOption(
           id: 'agnes-3.0-flash',
-          name: 'Agnes 3.0 Flash',
+          name: 'Agnes',
           vendor: 'Agnes AI',
           power: 104,
           needsKey: true,
@@ -1365,7 +1366,7 @@ class FreePoolForgeChat implements ForgeChat {
       if (hasKey && !openRouter)
         const ForgeModelOption(
           id: 'poolside-laguna',
-          name: 'Laguna S 2.1',
+          name: 'Laguna',
           vendor: 'Poolside',
           power: 100,
           needsKey: true,
@@ -1373,7 +1374,7 @@ class FreePoolForgeChat implements ForgeChat {
       if (hasKey && openRouter)
         const ForgeModelOption(
           id: 'openrouter-laguna',
-          name: 'Laguna S 2.1 free',
+          name: 'Free',
           vendor: 'OpenRouter',
           power: 98,
           needsKey: true,
@@ -1394,7 +1395,7 @@ class FreePoolForgeChat implements ForgeChat {
       ),
       const ForgeModelOption(
         id: 'ovh-mistral',
-        name: 'Mistral Nemo',
+        name: 'Auto',
         vendor: 'OVHcloud',
         power: 56,
       ),
@@ -1432,10 +1433,10 @@ class FreePoolForgeChat implements ForgeChat {
   static const _poolsideUrl =
       'https://inference.poolside.ai/v1/chat/completions';
   static const _agnesUrl = 'https://apihub.agnes-ai.com/v1/chat/completions';
-  static const _agnesModel = 'agnes-3.0-flash';
+  static const _agnesModel = 'agnes-3.0-pro';
   static const _openrouterUrl = 'https://openrouter.ai/api/v1/chat/completions';
   static const _poolsideModel = 'poolside/laguna-s-2.1';
-  static const _openrouterModel = 'poolside/laguna-s-2.1:free';
+  static const _openrouterModel = 'z-ai/glm-5.3:free';
 
   static const _kiloUrl = 'https://api.kilo.ai/api/gateway/chat/completions';
   static const _murakumoUrl = 'https://api.murakumo.cloud/v1/chat/completions';
@@ -1553,7 +1554,7 @@ class FreePoolForgeChat implements ForgeChat {
         id: 'ovh-mistral',
         label: 'OVHcloud',
         url: _ovhUrl,
-        model: 'Mistral-Nemo-Instruct-2407',
+        model: 'Qwen3.5-397B-A17B',
         userAgent: 'AgyshaApp/1.6.0',
       ),
     ];
@@ -1600,6 +1601,22 @@ class FreePoolForgeChat implements ForgeChat {
     }
   }
 
+  // Только при обращении к выбранному сервису. Бесплатные маршрутизаторы
+  // Kilo и Murakumo сами выбирают модель по своему текущему пулу.
+  String _activeModel(_FreeProvider provider) {
+    final Future<List<String>?> Function()? fetch = switch (provider.label) {
+      'Agnes AI' => AiModelCatalog.agnes,
+      'OpenRouter' => AiModelCatalog.openRouter,
+      'Poolside' => () => AiModelCatalog.poolside(apiKey),
+      'OVHcloud' => AiModelCatalog.ovh,
+      _ => null,
+    };
+    if (fetch == null) return provider.model;
+    final name = provider.label == 'Agnes AI' ? 'Agnes' : provider.label;
+    final models = AiModelCatalog.load(name, fallback: [provider.model], fetch: fetch);
+    return AiModelHealth.order(name, models, preferQuality: true).first;
+  }
+
   Future<ForgeChatReply> _sendOnce(
     _FreeProvider provider,
     List<Map<String, dynamic>> messages,
@@ -1614,12 +1631,13 @@ class FreePoolForgeChat implements ForgeChat {
       headers['Authorization'] = 'Bearer ${provider.apiKey}';
     }
 
+    final model = _activeModel(provider);
     final resp = await _client
         .post(
           Uri.parse(provider.url),
           headers: headers,
           body: jsonEncode({
-            'model': provider.model,
+            'model': model,
             'messages': messages,
             'tools': tools,
             'tool_choice': 'auto',
@@ -1633,6 +1651,9 @@ class FreePoolForgeChat implements ForgeChat {
         .timeout(timeout);
 
     if (resp.statusCode != 200) {
+      if (resp.statusCode == 404 || resp.statusCode == 429 || resp.statusCode >= 500) {
+        AiModelHealth.noteFail(provider.label == 'Agnes AI' ? 'Agnes' : provider.label, model);
+      }
       throw Exception('HTTP ${resp.statusCode}');
     }
     final raw = utf8.decode(resp.bodyBytes).trim();
@@ -1683,7 +1704,7 @@ class FreePoolForgeChat implements ForgeChat {
 
     _lastModel = served is String && served.trim().isNotEmpty
         ? '${provider.label} · ${served.trim()}'
-        : '${provider.label} · ${provider.model}';
+        : '${provider.label} · $model';
     final text = message['content'];
     return ForgeChatReply(
       text: text is String && text.trim().isNotEmpty ? text : null,

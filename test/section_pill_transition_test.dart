@@ -18,6 +18,7 @@ import 'package:agysha/services/task_service.dart';
 import 'package:agysha/services/timer_service.dart';
 import 'package:agysha/widgets/animated_fab_row.dart';
 import 'package:agysha/widgets/section_pill.dart';
+import 'package:agysha/widgets/ada_winter.dart';
 
 void main() {
   late Directory tmpDir;
@@ -151,6 +152,8 @@ void main() {
       final background = find.byKey(const ValueKey('section_background'));
       expect(tester.getRect(background).left, closeTo(0, .01));
       final width = tester.getSize(background).width;
+      final cap = find.ancestor(of: background, matching: find.byType(AdaSnow));
+      expect(tester.getRect(cap), tester.getRect(background));
       final fullWidth = tester.getSize(pill).width;
       if (progress == 0 || progress == 1) {
         expect(width, closeTo(fullWidth * progress, .01));

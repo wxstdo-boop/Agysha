@@ -147,6 +147,8 @@ class MainActivity : AudioServiceActivity() {
         val FEMININE_VOICE_NAMES = setOf(
             "anna", "alena", "alyona", "elena", "elen", "irina", "katya", "ksenia",
             "daria", "julia", "yulia", "masha", "maria", "milena", "natasha",
+            "анна", "ирина", "алёна", "елена", "милена", "оксана", "наталья",
+            "mariya", "oksana", "victoria", "arina", "evgeniya",
             "olga", "svetlana", "tatiana", "tatyana", "vera", "lena", "nina",
         )
     }
@@ -1414,7 +1416,7 @@ class MainActivity : AudioServiceActivity() {
         if (tokens.any { it == "female" || it == "woman" }) return true
         // Google TTS кодирует пол в имени голоса суффиксами -ruf (female) и
         // -rud (male); RHVoice и другие движки — женскими именами.
-        if (voice.name.lowercase(Locale.ROOT).contains("ruf")) return true
+        if (tokens.any { it.startsWith("ruf") || it == "женский" }) return true
         return tokens.any { it in FEMININE_VOICE_NAMES }
     }
 
@@ -1442,17 +1444,16 @@ class MainActivity : AudioServiceActivity() {
         voices: List<android.speech.tts.Voice>,
     ): android.speech.tts.Voice? {
         if (locale.language != "ru") return null
-        // Прежний выбор возвращён: берём лучший установленный голос из
-        // списка (порядок уже поднимает женские тембры наверх) и запоминаем
-        // его для этого движка.
+        // Обновление TTS может добавить женский голос лучшего качества.
+        // Старый выбор сохраняем только при равных условиях.
         val prefs = getSharedPreferences("agysha_ada_system_voice", Context.MODE_PRIVATE)
         val key = "default_ru_voice_v3:" + engine.defaultEngine.orEmpty()
         val previousId = prefs.getString(key, null)
-        if (previousId != null) {
-            val remembered = voices.firstOrNull { it.name == previousId }
-            if (remembered != null) return remembered
-        }
         val chosen = voices.firstOrNull() ?: return null
+        val remembered = voices.firstOrNull { it.name == previousId }
+        if (remembered != null && isFeminineVoice(remembered) &&
+            remembered.quality >= chosen.quality && remembered.locale == chosen.locale
+        ) return remembered
         prefs.edit().putString(key, chosen.name).apply()
         return chosen
     }
@@ -1478,6 +1479,13 @@ class MainActivity : AudioServiceActivity() {
             ) {
                 ttsSoftVoiceId = fixedRussian.name
                 return
+            }
+            for (alternative in ordered) {
+                if (alternative == fixedRussian || !isFeminineVoice(alternative)) continue
+                if (engine.setVoice(alternative) == TextToSpeech.SUCCESS) {
+                    ttsSoftVoiceId = alternative.name
+                    return
+                }
             }
 
             val current = engine.voice

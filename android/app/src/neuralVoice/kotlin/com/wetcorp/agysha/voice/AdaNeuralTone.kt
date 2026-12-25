@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Level control on existing Voice A PCM only; no tonal filter or exciter. */
+/** Preserve the F preset’s natural grain and keep loud syllables below clipping. */
 internal object AdaNeuralTone {
     /**
      * Мягкая тональная правка уже готового PCM: без синтеза шума и без
@@ -22,6 +22,7 @@ internal object AdaNeuralTone {
         val filters = arrayOf(
             Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
             Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 1.2, sampleRate),
+            Biquad(FilterType.PEAKING, 1450.0, 0.85, 1.5, sampleRate),
             Biquad(FilterType.PEAKING, 2600.0, 0.9, 1.0, sampleRate),
             Biquad(FilterType.HIGH_SHELF, 6200.0, 0.707, 0.8, sampleRate),
         )
@@ -157,7 +158,7 @@ internal object AdaNeuralTone {
         // Smooth gain across several pitch cycles around peaks. A very short
         // attack imposed a near-6 dB moving envelope on otherwise unchanged
         // model PCM, changing syllable dynamics near peaks.
-        val attack = exp(-stepSeconds / 0.020)
+        val attack = exp(-stepSeconds / 0.028)
         val release = exp(-stepSeconds / 0.075)
         // Audio has already been rendered locally: look ahead rather than delay
         // playback or wait for peaks to distort. A slower release avoids pumping.
@@ -182,6 +183,6 @@ internal object AdaNeuralTone {
     }
 
     private const val TARGET_RMS = 10_500.0
-    private const val MAX_GAIN = 1.584893 // +4 dB: без перекачки и хрипа
+    private const val MAX_GAIN = 1.883649 // +5.5 dB for quiet phrases, limited by HEADROOM
     private const val HEADROOM = 29_000.0
 }

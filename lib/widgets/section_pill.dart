@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart' show PipelineOwner;
 import 'package:material_ui/material_ui.dart';
 
 import 'tilt_surface.dart';
+import 'ada_winter.dart';
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../services/reality_check_service.dart';
@@ -739,7 +740,7 @@ class _SectionPillState extends State<SectionPill>
           AnimatedBuilder(
             animation: Listenable.merge([widget.progress, sectionCount]),
             // The moving selection must not repaint the dock shadow.
-            child: RepaintBoundary(child: background),
+            child: RepaintBoundary(child: AdaSnow(child: background)),
             builder: (_, child) {
               final count = sectionCount.value.clamp(
                 1,

@@ -476,6 +476,7 @@ void main() {
     final badge = find.byKey(const ValueKey('ada_call_3d_preview_badge'));
     await showCall(realStage: false);
     expect(find.text('3D-режим · скоро'), findsOneWidget);
+    expect(find.ancestor(of: badge, matching: find.byType(AdaSnow)), findsOneWidget);
     expect(
       find.descendant(of: badge, matching: find.byType(ButtonStyleButton)),
       findsNothing,
@@ -593,8 +594,7 @@ void main() {
     final title = find.byKey(const ValueKey('ada_call_heading'));
     expect(tester.widget<Text>(title).data, 'Пограничье с Адой');
     final snow = find.ancestor(of: title, matching: find.byType(AdaSnow));
-    expect(snow, findsOneWidget);
-    expect(tester.getTopLeft(snow).dy, greaterThanOrEqualTo(11));
+    expect(snow, findsNothing);
     final paragraph = tester.renderObject<RenderParagraph>(
       find.descendant(of: title, matching: find.byType(RichText)),
     );

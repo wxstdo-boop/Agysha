@@ -18,6 +18,54 @@ void main() {
     await initPrefs();
   });
 
+  test(
+    'Актуальные версии чата отделены от генерации видео и тестовых моделей',
+    () {
+      final catalog = jsonEncode({
+        'data': [
+          for (final id in [
+            'agnes-3.9-pro',
+            'agnes-3.10-flash',
+            'agnes-3.10-pro',
+            'agnes-image-4.1-flash',
+            'agnes-3.0-pro-alpha',
+            'poolside/laguna-xs-2.1',
+            'poolside/laguna-s-2.1',
+          ])
+            {'id': id},
+        ],
+      });
+      expect(AiModelCatalog.parseChatModels(catalog, agnes: true), [
+        'agnes-3.10-pro',
+        'agnes-3.10-flash',
+        'agnes-3.9-pro',
+      ]);
+      expect(AiModelCatalog.parseChatModels(catalog, agnes: false), [
+        'poolside/laguna-s-2.1',
+        'poolside/laguna-xs-2.1',
+      ]);
+      expect(
+        AiModelCatalog.parseCloudflare(
+          '@cf/qwen/qwen3-embedding-0.6b @cf/openai/gpt-oss-120b @cf/zai-org/glm-5.3',
+        ),
+        ['@cf/zai-org/glm-5.3', '@cf/openai/gpt-oss-120b'],
+      );
+    },
+  );
+
+  test(
+    'Приоритет качества сохраняется до сбоя, рабочий резерв подхватывает запрос',
+    () {
+      const models = ['pro', 'mini'];
+      AiModelHealth.noteOk('Agnes', 'mini');
+      expect(AiModelHealth.order('Agnes', models, preferQuality: true), models);
+      AiModelHealth.noteFail('Agnes', 'pro');
+      expect(AiModelHealth.order('Agnes', models, preferQuality: true), [
+        'mini',
+      ]);
+    },
+  );
+
   group('Каталог Kilo', () {
     test('берёт только бесплатные и ставит проверенные вперёд', () {
       final body = jsonEncode({
@@ -27,7 +75,11 @@ void main() {
           {'id': 'nvidia/nemotron-3-ultra-550b-a55b:free', 'isFree': true},
           {'id': 'upstage/solar-mini-4-5-free', 'isFree': true},
           {'id': 'kilo-auto/free', 'isFree': true},
-          {'id': 'stealth/glyph-cluster', 'isFree': true, 'context_length': 2000},
+          {
+            'id': 'stealth/glyph-cluster',
+            'isFree': true,
+            'context_length': 2000,
+          },
         ],
       });
       final models = parseKiloCatalog(body)!;
@@ -133,7 +185,11 @@ void main() {
           'tier': 'anonymous',
           'aliases': ['openai', 'gpt-oss', 'ovh-reasoning'],
         },
-        {'name': 'locked', 'tier': 'seed', 'aliases': ['secret']},
+        {
+          'name': 'locked',
+          'tier': 'seed',
+          'aliases': ['secret'],
+        },
       ]);
       expect(AiModelCatalog.parsePollinations(body), [
         'openai',
@@ -175,10 +231,11 @@ void main() {
   group('Память о живучести моделей', () {
     test('ответившая модель поднимается наверх', () {
       AiModelHealth.noteOk('Kilo', 'reflection/beam-free');
-      expect(
-        AiModelHealth.order('Kilo', ['a/free', 'b/free', 'c/free']),
-        ['a/free', 'b/free', 'c/free'],
-      );
+      expect(AiModelHealth.order('Kilo', ['a/free', 'b/free', 'c/free']), [
+        'a/free',
+        'b/free',
+        'c/free',
+      ]);
       expect(
         AiModelHealth.order('Kilo', [
           'a/free',
@@ -201,20 +258,20 @@ void main() {
     test('успех снимает прежнюю отметку об отказе', () {
       AiModelHealth.noteFail('Kilo', 'a/free');
       AiModelHealth.noteOk('Kilo', 'a/free');
-      expect(
-        AiModelHealth.order('Kilo', ['a/free', 'b/free']),
-        ['a/free', 'b/free'],
-      );
+      expect(AiModelHealth.order('Kilo', ['a/free', 'b/free']), [
+        'a/free',
+        'b/free',
+      ]);
     });
 
     test('если плохие все — перебор не пустеет', () {
       for (final model in ['a/free', 'b/free']) {
         AiModelHealth.noteFail('Cloudflare', model);
       }
-      expect(
-        AiModelHealth.order('Cloudflare', ['a/free', 'b/free']),
-        ['a/free', 'b/free'],
-      );
+      expect(AiModelHealth.order('Cloudflare', ['a/free', 'b/free']), [
+        'a/free',
+        'b/free',
+      ]);
     });
   });
 

@@ -46,10 +46,15 @@ List<Map<String, dynamic>> providerMessagesForTest(
 // ---- Agnes AI (нужен свой ключ) ----
 const _agnesUrl = 'https://apihub.agnes-ai.com/v1/chat/completions';
 
-/// Живые модели Agnes на 2026-11: `agnes-2.0-flash` удалён из каталога,
-/// из-за чего валидный ключ получал ошибку и Ада уходила на бесплатные
-/// модели. Сначала самая быстрая, затем запасная.
-const _agnesModels = <String>['agnes-3.0-flash', 'agnes-2.5-flash'];
+List<String> get _agnesModels => AiModelHealth.order(
+  'Agnes',
+  AiModelCatalog.load(
+    'Agnes',
+    fallback: const ['agnes-3.0-pro', 'agnes-3.0-flash', 'agnes-2.5-flash'],
+    fetch: AiModelCatalog.agnes,
+  ),
+  preferQuality: true,
+).take(4).toList();
 
 Future<String> _sendAgnes(
   String userText,
@@ -84,6 +89,7 @@ Future<String> _sendAgnes(
         if (AiGuideService._isRefusal(answer.text)) {
           throw Exception('Agnes refusal');
         }
+        AiModelHealth.noteOk('Agnes', model);
         AiGuideService._noteModelWith('Agnes', answer.model);
         return answer.text;
       }
@@ -106,6 +112,11 @@ Future<String> _sendAgnes(
       if (resp.statusCode != 200) {
         // Тело ответа обычно объясняет причину (401 — ключ, 429 — лимит),
         // поэтому кладём короткий фрагмент в ошибку: он виден в трассе.
+        if (resp.statusCode == 404 ||
+            resp.statusCode == 429 ||
+            resp.statusCode >= 500) {
+          AiModelHealth.noteFail('Agnes', model);
+        }
         final snippet = AiGuideService._shortBody(resp.body);
         lastError = Exception(
           'Agnes $model ${resp.statusCode}'
@@ -149,6 +160,7 @@ Future<String> _sendAgnes(
         lastError = Exception('Agnes refusal');
         continue;
       }
+      AiModelHealth.noteOk('Agnes', model);
       AiGuideService._noteModelWith('Agnes', model);
       return cleaned;
     } catch (e) {
@@ -157,6 +169,7 @@ Future<String> _sendAgnes(
       lastError = e;
     }
   }
+  unawaited(AiModelCatalog.refreshNow('Agnes', AiModelCatalog.agnes));
   throw lastError ?? Exception('Agnes unavailable');
 }
 
@@ -198,16 +211,19 @@ Future<String> _sendPoolside(
     address: address,
   );
 
-  final models = isOpenRouter
-      ? AiModelHealth.order(
-          'OpenRouter',
-          AiModelCatalog.load(
-            'OpenRouter',
-            fallback: _openrouterFreeFallback,
-            fetch: AiModelCatalog.openRouter,
-          ),
-        ).take(4).toList()
-      : const <String>[_poolsideModel];
+  final provider = isOpenRouter ? 'OpenRouter' : 'Poolside';
+  final fetch = isOpenRouter
+      ? AiModelCatalog.openRouter
+      : () => AiModelCatalog.poolside(apiKey);
+  final models = AiModelHealth.order(
+    provider,
+    AiModelCatalog.load(
+      provider,
+      fallback: isOpenRouter ? _openrouterFreeFallback : const [_poolsideModel],
+      fetch: fetch,
+    ),
+    preferQuality: true,
+  ).take(4);
   Object? lastError;
   for (final model in models) {
     try {
@@ -217,7 +233,7 @@ Future<String> _sendPoolside(
           isOpenRouter ? 'OpenRouter' : 'Poolside',
           model,
         );
-        if (isOpenRouter) AiModelHealth.noteOk('OpenRouter', model);
+        AiModelHealth.noteOk(provider, model);
         return body; // обычный текстовый ответ
       }
       final answer = await _poolsideRoundWithTools(
@@ -227,19 +243,15 @@ Future<String> _sendPoolside(
         apiKey,
         url,
       );
-      AiGuideService._noteModelWith(
-        isOpenRouter ? 'OpenRouter' : 'Poolside',
-        model,
-      );
+      AiModelHealth.noteOk(provider, model);
+      AiGuideService._noteModelWith(provider, model);
       return answer;
     } catch (e) {
       lastError = e;
-      if (isOpenRouter) AiModelHealth.noteFail('OpenRouter', model);
+      AiModelHealth.noteFail(provider, model);
     }
   }
-  if (isOpenRouter) {
-    unawaited(AiModelCatalog.refreshNow('OpenRouter', AiModelCatalog.openRouter));
-  }
+  unawaited(AiModelCatalog.refreshNow(provider, fetch));
   throw Exception('Poolside/OpenRouter: $lastError');
 }
 
@@ -349,6 +361,16 @@ Future<String> _poolsideRoundWithTools(
 
 // ---- Бесплатные фолбэки без ключа ----
 
+/// Оставляем место и для условий в начале, и для вопроса в конце.
+String _fitQuestion(String text, int limit) {
+  if (text.length <= limit) return text;
+  if (limit <= 3) return '';
+  final tail = (limit - 3).clamp(0, 350);
+  final head = limit - tail - 3;
+  return '${_voicePromptSlice(text, 0, head).trim()} … '
+      '${_voicePromptSlice(text, text.length - tail, text.length).trim()}';
+}
+
 /// Промпт для бесплатных анонимных провайдеров: короткий текст + ЖЁСТКОЕ
 /// указание языка прямо в запросе (system-промпт до них не доезжает,
 /// а модели любят «уплывать» в английский).
@@ -358,13 +380,8 @@ String _freePrompt(
   required bool spokenReply,
   required String? address,
 }) {
-  // Голова + хвост: с веб-поиском вопрос стоит В КОНЦЕ длинного текста, и
-  // обрезка «первые 500 символов» выбрасывала сам вопрос — модель видела
-  // только выдержки и здоровалась вместо ответа.
-  final short = userText.length <= 500
-      ? userText
-      : '${userText.substring(0, 260).trim()} … '
-            '${userText.substring(userText.length - 300).trim()}';
+  String withQuestion(String base) =>
+      '$base\n\n${_fitQuestion(userText, (1997 - base.length).clamp(0, 560))}';
   if (spokenReply) {
     final turnPrompt = AiGuideService._turnPrompt(
       spokenReply: true,
@@ -375,8 +392,10 @@ String _freePrompt(
       'fr' => 'Réponds en russe.',
       _ => 'Answer in Russian.',
     };
-    return '$turnPrompt Ты Ада, виртуальная собеседница в Agysha. '
-        '$speechLanguage ${AiGuideService._spokenPersona}\n\n$short';
+    return withQuestion(
+      '$turnPrompt Ты Ада, виртуальная собеседница в Agysha. '
+      '$speechLanguage ${AiGuideService._spokenPersona}',
+    );
   }
   final lang = switch (languageCode) {
     'ru' =>
@@ -413,9 +432,11 @@ String _freePrompt(
     spokenReply: spokenReply,
     address: address,
   );
-  return '$turnPrompt $lang $turnRules '
-      '${AiGuideService._expressivePersona} '
-      '${AiGuideService._russianQuantityStyle} $compactStyle\n\n$short';
+  return withQuestion(
+    '$turnPrompt $lang $turnRules '
+    '${AiGuideService._expressivePersona} '
+    '${AiGuideService._russianQuantityStyle} $compactStyle',
+  );
 }
 
 @visibleForTesting
@@ -433,36 +454,6 @@ String freePromptForTest(
 /// Pollinations AI — 100% бесплатный, сверхбыстрый и надёжный LLM API без ключа.
 /// Работает анонимно, стабильно отвечает на русском языке и следует системному промпту.
 const _pollinationsUrl = 'https://text.pollinations.ai/';
-
-/// Промпт для GET-маршрута Pollinations: там нет массива сообщений, поэтому
-/// последние реплики вклеиваем в текст — коротко, по одной строке на реплику.
-String _pollinationsPrompt(
-  String userText,
-  List<AiMessage> history,
-  String languageCode, {
-  required bool spokenReply,
-  required String? address,
-}) {
-  final ctx = AiGuideService._trimContext(history);
-  final buf = StringBuffer(
-    _freePrompt(
-      userText,
-      languageCode,
-      spokenReply: spokenReply,
-      address: address,
-    ),
-  );
-  if (ctx.isNotEmpty) {
-    buf.write('\n\nПРЕДЫДУЩИЙ РАЗГОВОР (для связи реплик):');
-    for (final m in ctx) {
-      final t = m.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-      final cut = t.length > 160 ? '${t.substring(0, 160)}…' : t;
-      buf.write('\n${m.isUser ? 'пользователь' : 'Ада'}: $cut');
-    }
-    buf.write('\n\nОтвечай на ПОСЛЕДНЕЕ сообщение пользователя.');
-  }
-  return buf.toString();
-}
 
 /// Preserve complete Unicode scalars when cutting a UTF-16 budget. A half
 /// surrogate at the edge would break URI encoding and drop the GET fallback.
@@ -494,70 +485,42 @@ String _flatPollinationsPrompt(
   // tail in calls and shared chat, instead of dropping the entire history
   // when the formatted prompt exceeds the URL budget.
   final shared = history.any((row) => row is AdaConversationExcerpt);
-  if (spokenReply || shared) {
-    final rawBase = flat(
-      _freePrompt('', languageCode, spokenReply: spokenReply, address: address),
-    );
-    final base = shared
-        ? '$rawBase · ${AdaConversationContext.compactMemoryGuidance}'
-        : rawBase;
-    const contextHeader = ' · Недавние реплики:';
-    const currentHeader = ' · Текущая реплика: ';
-    final compactUser = flat(userText);
-    final current = compactUser.length <= 560
-        ? compactUser
-        : '${_voicePromptSlice(compactUser, 0, 180).trim()} … '
-              '${_voicePromptSlice(compactUser, compactUser.length - 350, compactUser.length).trim()}';
-    final lines = <String>[];
-    var remaining =
-        1999 -
-        base.length -
-        contextHeader.length -
-        currentHeader.length -
-        current.length;
-    for (final m in history.reversed) {
-      if (lines.length == 6) break;
-      final t = flat(m.text);
-      if (t.isEmpty || m.isCallSummary) continue;
-      final role = m.isUser ? 'Собеседник' : 'Ада';
-      final cap = remaining - ' · $role: '.length;
-      if (cap < 40) break;
-      final cut = cap < 150 ? cap : 150;
-      final line =
-          ' · $role: '
-          '${t.length > cut ? '${_voicePromptSlice(t, 0, cut - 1)}…' : t}';
-      lines.add(line);
-      remaining -= line.length;
-    }
-    return '$base${lines.isEmpty ? '' : contextHeader}'
-        '${lines.reversed.join()}$currentHeader$current';
-  }
-
-  var prompt = flat(
-    _pollinationsPrompt(
-      userText,
-      history,
-      languageCode,
-      spokenReply: spokenReply,
-      address: address,
-    ),
+  final rawBase = flat(
+    _freePrompt('', languageCode, spokenReply: spokenReply, address: address),
   );
-  if (prompt.length > 2000) {
-    // Длинный промпт режем по истории, а не по хвосту: вопрос стоит в
-    // конце и должен дойти до модели целиком.
-    final short = userText.length > 300
-        ? userText.substring(userText.length - 300)
-        : userText;
-    prompt = flat(
-      _freePrompt(
-        short,
-        languageCode,
-        spokenReply: spokenReply,
-        address: address,
-      ),
-    );
+  final base = shared
+      ? '$rawBase · ${AdaConversationContext.compactMemoryGuidance}'
+      : rawBase;
+  const contextHeader = ' · Недавние реплики:';
+  const currentHeader = ' · Текущая реплика: ';
+  final compactUser = flat(userText);
+  final current = _fitQuestion(
+    compactUser,
+    (1999 - base.length - currentHeader.length).clamp(0, 560),
+  );
+  final lines = <String>[];
+  var remaining =
+      1999 -
+      base.length -
+      contextHeader.length -
+      currentHeader.length -
+      current.length;
+  for (final m in history.reversed) {
+    if (lines.length == 6) break;
+    final t = flat(m.text);
+    if (t.isEmpty || m.isCallSummary) continue;
+    final role = m.isUser ? 'Собеседник' : 'Ада';
+    final cap = remaining - ' · $role: '.length;
+    if (cap < 40) break;
+    final cut = cap < 150 ? cap : 150;
+    final line =
+        ' · $role: '
+        '${t.length > cut ? '${_voicePromptSlice(t, 0, cut - 1)}…' : t}';
+    lines.add(line);
+    remaining -= line.length;
   }
-  return prompt;
+  return '$base${lines.isEmpty ? '' : contextHeader}'
+      '${lines.reversed.join()}$currentHeader$current';
 }
 
 @visibleForTesting
@@ -720,18 +683,18 @@ Future<String> _sendHorde(
         headers: headers,
         body: jsonEncode({
           'prompt': prompt,
+          'models': AiModelHealth.order(
+            'AI Horde',
+            AiModelCatalog.load(
+              'AI Horde',
+              fallback: _hordeModels,
+              fetch: AiModelCatalog.horde,
+            ),
+          ).take(4).toList(),
           'params': {
             'max_length': 320,
             'temperature': 0.7,
             'top_p': 0.9,
-            'models': AiModelHealth.order(
-              'AI Horde',
-              AiModelCatalog.load(
-                'AI Horde',
-                fallback: _hordeModels,
-                fetch: AiModelCatalog.horde,
-              ),
-            ).take(4).toList(),
             'stop_sequence': ['</s>', '<|endoftext|>', '<|im_end|>'],
           },
           'r2': false,
@@ -800,20 +763,17 @@ const _kiloModelsUrl = 'https://api.kilo.ai/api/gateway/models';
 /// glyph-cluster и super-vl дают 200; nemotron-3-ultra отвечает 400
 /// «Provider returned error», intellect-4 — 429, поэтому они в конце.
 const _kiloPreferred = <String>[
+  'nvidia/nemotron-3.5-super-vl:free',
   'upstage/solar-mini-4-5-free',
   'nvidia/nemotron-3.5-lightning:free',
   'kilo-auto/free',
   'stealth/glyph-cluster',
-  'nvidia/nemotron-3.5-super-vl:free',
   'nvidia/nemotron-3-ultra-550b-a55b:free',
   'prime-intellect/intellect-4:free',
 ];
 
 /// Запасной перечень (проверено 2026-12-19): нужен, пока каталог не пришёл.
-const _kiloFallback = <String>[
-  ..._kiloPreferred,
-  'openrouter/free',
-];
+const _kiloFallback = <String>[..._kiloPreferred, 'openrouter/free'];
 
 /// Бесплатные модели Kilo из каталога `/models` (флаг `isFree`). Список
 /// меняется раз в пару недель, поэтому он не зашит в код целиком: сильные
@@ -888,7 +848,11 @@ Future<String> _sendKilo(
   Object? lastError;
   // Три модели на попытку: бюджет провайдера — секунды, а не минуты.
   // Порядок даёт память: сначала то, что отвечало в прошлые разы.
-  final models = AiModelHealth.order('Kilo', _kiloFreeModels()).take(3);
+  final models = AiModelHealth.order(
+    'Kilo',
+    _kiloFreeModels(),
+    preferQuality: true,
+  ).take(3);
   for (final model in models) {
     if (stream?.active == false) break;
     try {
@@ -983,9 +947,9 @@ const _blockRunUrl = 'https://blockrun.ai/api/v1/chat/completions';
 /// Запасной перечень: нужен, пока каталог BlockRun не пришёл или в нём не
 /// осталось живых моделей.
 const _blockRunFallback = <String>[
-  'poolside/laguna-xs-2.1',
-  'nvidia/nemotron-3-super-120b',
   'nvidia/nemotron-3.5-lightning',
+  'nvidia/nemotron-3-super-120b',
+  'poolside/laguna-xs-2.1',
 ];
 
 Future<String> _sendBlockRun(
@@ -1010,7 +974,11 @@ Future<String> _sendBlockRun(
     fetch: AiModelCatalog.blockRun,
   );
   Object? lastError;
-  for (final model in AiModelHealth.order('BlockRun', catalogue)) {
+  for (final model in AiModelHealth.order(
+    'BlockRun',
+    catalogue,
+    preferQuality: true,
+  )) {
     if (stream?.active == false) break;
     try {
       final answer = await _askOpenAiStyle(
@@ -1079,7 +1047,16 @@ Future<String> _sendCloudflare(
   // ожидание раньше, чем закроется сокет, и он повисит открытым.
   final deadline = DateTime.now().add(const Duration(seconds: 8));
   Object? lastError;
-  for (final model in AiModelHealth.order('Cloudflare', _cloudflareModels)) {
+  final models = AiModelCatalog.load(
+    'Cloudflare',
+    fallback: _cloudflareModels,
+    fetch: AiModelCatalog.cloudflare,
+  );
+  for (final model in AiModelHealth.order(
+    'Cloudflare',
+    models,
+    preferQuality: true,
+  )) {
     final left = deadline.difference(DateTime.now()).inMilliseconds;
     if (left < 2500 || stream?.active == false) break;
     WebSocket? socket;

@@ -58,6 +58,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   // новый ответ выдёргивал ленту из-под пальца (владелец: «при скролле
   // дёргает экран»).
   bool _stickToBottom = true;
+  bool _pendingHistory = false;
   // Плавное появление/исчезание окошка при переключении режима «в окне».
   // Всегда стартуем с 0 — если включено из prefs, анимируем к 1.0 медленно
   // (очень плавно, без рывка после сплэша).
@@ -68,8 +69,8 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   );
   // Троеточие «Ада печатает…» в мини-окошке (repeat пока busy).
   late final AnimationController _dotsCtrlMini = AnimationController(
-    vsync: MotionPrefs.capped(this),
-    duration: const Duration(milliseconds: 900),
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
   );
 
   /// Превращение «окно ↔ пузырь». Раньше размер скакал в AnimatedContainer
@@ -91,6 +92,10 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
     _scrollCtrl.addListener(() {
       if (!_scrollCtrl.hasClients) return;
       _stickToBottom = _scrollCtrl.position.pixels < 72;
+      if (_pendingHistory && _scrollCtrl.offset <= 1) {
+        _pendingHistory = false;
+        _onHistoryTick();
+      }
     });
     aiFloating.addListener(_onFloatChanged);
     // Второй вид того же чата (полный экран) мог очистить или дописать
@@ -170,17 +175,16 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
     if (_busy) return;
     _historyTickTimer?.cancel();
     _historyTickTimer = Timer(const Duration(milliseconds: 120), () {
-      if (mounted && !_busy) _loadHistory();
+      if (mounted && !_busy) _loadHistory(update: true);
     });
   }
 
   /// Загружаем ПОЛНУЮ историю диалога — единый контекст с полным чатом.
   /// Раньше здесь брался «хвост» из 20 сообщений и сохранялся обратно —
   /// из-за этого общий чат обрезался и контекст расходился.
-  Future<void> _loadHistory() async {
+  Future<void> _loadHistory({bool update = false}) async {
     try {
       final raw = await JsonFile.read(_historyKey);
-      _historySnapshot = raw;
       if (raw != null && raw.isNotEmpty) {
         final clearedAt = await AiGuideService.chatClearedAtFresh();
         // Как и в полном чате: без явной очистки ничего не отбрасываем,
@@ -188,14 +192,25 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
         final loaded = AiChatStore.parse(
           raw,
         ).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList();
-        if (mounted) {
+        if (mounted && !(update && _busy)) {
+          if (update &&
+              _scrollCtrl.hasClients &&
+              _scrollCtrl.offset > 1 &&
+              loaded.length > _messages.length) {
+            _pendingHistory = true;
+            return;
+          }
+          _historySnapshot = raw;
+          final previous = _messages.length;
           setState(() {
             _messages
               ..clear()
               ..addAll(loaded);
-            _openedCount = _messages.length;
+            _openedCount = update
+                ? math.min(previous, loaded.length)
+                : loaded.length;
           });
-          _scrollToBottom(animate: false, force: true);
+          if (!update) _scrollToBottom(animate: false, force: true);
         }
       }
     } catch (error, stackTrace) {
@@ -310,7 +325,10 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
       _busy = true;
       _typingFade = false;
     });
-    _dotsCtrlMini.repeat();
+    if (!MotionPrefs.shouldReduceMotion &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _dotsCtrlMini.repeat();
+    }
     await _saveHistory();
     _scrollToBottom();
     try {
@@ -342,7 +360,6 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
       if (gen != adaChatGeneration) return;
       // Эстафета «печатает…» → ответ: точки плавно гаснут, потом ответ
       // всплывает — как в полном чате, без резкого щелчка.
-      _dotsCtrlMini.stop();
       setState(() => _typingFade = true);
       await Future.delayed(const Duration(milliseconds: 220));
       if (!mounted || gen != adaChatGeneration) return;
@@ -371,6 +388,8 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
         _busy = false;
         _typingFade = false;
       });
+    } finally {
+      if (mounted && gen == adaChatGeneration) _dotsCtrlMini.stop();
     }
   }
 
@@ -865,7 +884,10 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                               child: Opacity(opacity: fade, child: child),
                             ),
                           ),
-                          child: _TypingDotsMini(animation: _dotsCtrlMini),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: AdaTypingThread(animation: _dotsCtrlMini),
+                          ),
                         );
                       }
                       final mi = _busy
@@ -879,13 +901,21 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                           ),
                         );
                       }
+                      final m = _messages[mi];
                       return _MiniBubble(
+                        key: ValueKey(AiChatStore.identity(_messages[mi])),
                         message: _messages[mi],
                         colorScheme: cs,
                         avatar: 0,
                         // Анимация входа — только у новых сообщений
                         // (добавленных после открытия окошка).
                         animate: mi >= _openedCount,
+                        onRevealed: () {
+                          if (mi < _messages.length &&
+                              identical(_messages[mi], m)) {
+                            _openedCount = math.max(_openedCount, mi + 1);
+                          }
+                        },
                       );
                     },
                   ),
@@ -1030,57 +1060,6 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   }
 }
 
-/// Плавное «троеточие» Ада печатает… — три точки, прыгающие по очереди.
-/// [animation] — внешний AnimationController (останавливается в _send),
-/// чтобы точки не тикали, когда ответ уже пришёл.
-class _TypingDotsMini extends StatefulWidget {
-  final Animation<double> animation;
-  const _TypingDotsMini({required this.animation});
-
-  @override
-  State<_TypingDotsMini> createState() => _TypingDotsMiniState();
-}
-
-class _TypingDotsMiniState extends State<_TypingDotsMini> {
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-        child: AnimatedBuilder(
-          animation: widget.animation,
-          builder: (context, _) {
-            final t = widget.animation.value;
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < 3; i++)
-                  Container(
-                    width: 6,
-                    height: 6,
-                    margin: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: cs.primary,
-                    ),
-                    // Волна: каждая точка прыгает со своим сдвигом.
-                    transform: Matrix4.translationValues(
-                      0,
-                      -4 * (0.5 - 0.5 * math.cos((t * 2 * math.pi) - i * 0.9)),
-                      0,
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
 /// Компактный пузырь сообщения в мини-окошке. Появление — плавное:
 /// сообщение мягко всплывает (fade + slide вверх), как в полном чате.
 /// Только у НОВЫХ сообщений ([animate] true) — старые при открытии
@@ -1090,11 +1069,14 @@ class _MiniBubble extends StatelessWidget {
   final int avatar;
   final ColorScheme colorScheme;
   final bool animate;
+  final VoidCallback? onRevealed;
   const _MiniBubble({
+    super.key,
     required this.message,
     required this.avatar,
     required this.colorScheme,
     this.animate = true,
+    this.onRevealed,
   });
 
   @override
@@ -1133,22 +1115,11 @@ class _MiniBubble extends StatelessWidget {
         ),
       ),
     );
-    if (!animate) return bubble;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 340),
-      curve: Curves.easeOutCubic,
-      child: bubble,
-      builder: (context, value, child) {
-        final e = Curves.easeOutCubic.transform(value);
-        return Opacity(
-          opacity: e,
-          child: Transform.translate(
-            offset: Offset(0, 12 * (1 - e)),
-            child: child,
-          ),
-        );
-      },
-    );
+    if (!animate ||
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return bubble;
+    }
+    return AdaChatReveal(visible: true, onEnd: onRevealed, child: bubble);
   }
 }

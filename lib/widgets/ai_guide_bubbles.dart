@@ -16,23 +16,26 @@ class _EmptyChatPlaceholder extends StatelessWidget {
           index: 0,
           child: GentleFloat(
             amplitude: 4,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  Translations.t('adaEmptyChat', context),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 22,
-                    height: 1.35,
-                    fontWeight: FontWeight.w800,
-                    color: cs.onSurfaceVariant,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    Translations.t('adaEmptyChat', context),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 22,
+                      height: 1.35,
+                      fontWeight: FontWeight.w800,
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                // Компактный стрик: появляется плавно, когда есть что показать.
-                const SizedBox(height: 14),
-                const HotStreakPill(),
-              ],
+                  // Компактный стрик: появляется плавно, когда есть что показать.
+                  const SizedBox(height: 14),
+                  const HotStreakPill(),
+                ],
+              ),
             ),
           ),
         ),
@@ -46,6 +49,7 @@ class _MessageBubble extends StatelessWidget {
   final AiMessage message;
   final bool firstInGroup;
   final bool animate;
+  final VoidCallback? onRevealed;
 
   /// Моё сообщение «прочитано»: за ним уже есть ответ Ады.
   final bool read;
@@ -63,6 +67,7 @@ class _MessageBubble extends StatelessWidget {
     required this.message,
     required this.firstInGroup,
     this.animate = true,
+    this.onRevealed,
     this.read = false,
     this.readAt,
     this.liked = false,
@@ -273,7 +278,7 @@ class _MessageBubble extends StatelessWidget {
       return bubble;
     }
     // Готовый ответ растёт тем же движением, что сворачивает индикатор.
-    return AdaChatReveal(visible: true, child: bubble);
+    return AdaChatReveal(visible: true, onEnd: onRevealed, child: bubble);
   }
 }
 
@@ -487,7 +492,8 @@ class _TypingIndicator extends StatelessWidget {
                 AnimatedBuilder(
                   animation: animation,
                   builder: (context, child) => Opacity(
-                    opacity: 0.80 + 0.18 * math.cos(animation.value * 2 * math.pi),
+                    opacity:
+                        0.80 + 0.18 * math.cos(animation.value * 2 * math.pi),
                     child: child,
                   ),
                   child: Text(
@@ -499,36 +505,8 @@ class _TypingIndicator extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 7),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(3, (i) {
-                    return AnimatedBuilder(
-                      animation: animation,
-                      builder: (context, _) {
-                        final wave =
-                            0.5 +
-                            0.5 *
-                                math.sin(
-                                  (animation.value * 4 * math.pi) - i * 0.9,
-                                );
-                        final scale = 0.65 + 0.35 * wave;
-                        final alpha = 0.50 + 0.50 * wave;
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2.5),
-                          child: Transform.scale(
-                            scale: scale,
-                            child: Icon(
-                              Icons.circle,
-                              size: 7,
-                              color: cs.primary.withValues(alpha: alpha),
-                            ),
-                          ),
-                        );
-                      },
-                    );
-                  }),
-                ),
+                const SizedBox(height: 2),
+                AdaTypingThread(animation: animation),
               ],
             ),
           ),
@@ -954,101 +932,114 @@ class _SendButtonState extends State<_SendButton>
   }
 }
 
-/// Панель закреплённых сообщений Ады: плашки с булавкой и текстом,
-/// тап на крестик — открепить. Появляются/исчезают плавно.
-class _PinnedBar extends StatelessWidget {
+/// Закрепы занимают одну строку. Нажатие или свайп листает их по кругу.
+class _PinnedBar extends StatefulWidget {
   final List<AiMessage> pinned;
   final ValueChanged<AiMessage> onUnpin;
-  const _PinnedBar({super.key, required this.pinned, required this.onUnpin});
+  const _PinnedBar({required this.pinned, required this.onUnpin});
+
+  @override
+  State<_PinnedBar> createState() => _PinnedBarState();
+}
+
+class _PinnedBarState extends State<_PinnedBar> {
+  late int index = widget.pinned.length - 1;
+
+  @override
+  void didUpdateWidget(_PinnedBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.pinned.length > oldWidget.pinned.length) {
+      index = widget.pinned.length - 1;
+    } else {
+      index = math.min(index, widget.pinned.length - 1);
+    }
+  }
+
+  void move(int delta) {
+    setState(() => index = (index + delta) % widget.pinned.length);
+  }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final m = widget.pinned[index];
+    final count = widget.pinned.length;
     return Container(
-      constraints: const BoxConstraints(maxHeight: 132),
-      padding: const EdgeInsets.fromLTRB(14, 6, 14, 2),
-      child: ListView.separated(
-        shrinkWrap: true,
-        itemCount: pinned.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 4),
-        itemBuilder: (context, i) {
-          final m = pinned[i];
-          return AnimatedSwitcher(
-            // Плавное появление/исчезание: выезжает сверху и занимает
-            // своё место, при откреплении мягко «уезжает» вверх и
-            // сжимается, освобождая строку.
-            duration: const Duration(milliseconds: 320),
-            switchInCurve: Curves.easeOutBack,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: SizeTransition(
-                sizeFactor: anim,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, -0.4),
-                    end: Offset.zero,
-                  ).animate(anim),
-                  child: child,
-                ),
-              ),
-            ),
-            child: Container(
-              key: ValueKey('pin_${m.text.hashCode}_${m.isUser}'),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: cs.primaryContainer.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: cs.primary.withValues(alpha: 0.45)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.push_pin, size: 13, color: cs.primary),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      m.text,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: cs.onPrimaryContainer,
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      padding: const EdgeInsets.only(left: 10),
+      decoration: BoxDecoration(
+        color: cs.primaryContainer.withValues(alpha: .48),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: count > 1 ? () => move(1) : null,
+              onHorizontalDragEnd: count > 1
+                  ? (d) => move((d.primaryVelocity ?? 0) > 0 ? -1 : 1)
+                  : null,
+              child: SizedBox(
+                height: 36,
+                child: Row(
+                  children: [
+                    Icon(Icons.push_pin_rounded, size: 14, color: cs.primary),
+                    if (count > 1)
+                      Text(
+                        ' ${index + 1}/$count',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: cs.onPrimaryContainer,
+                        ),
                       ),
-                    ),
-                  ),
-                  SmoothTooltip(
-                    message: Translations.t('unpinMsg', context, 'Unpin'),
-                    child: PressScale(
-                      // Отдача как у остальных кнопок Ады: крестик заметно
-                      // сжимается под пальцем и мягко возвращается.
-                      pressedScale: 0.72,
-                      enableTilt: false,
-                      duration: const Duration(milliseconds: 110),
-                      releaseDuration: const Duration(milliseconds: 240),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => onUnpin(m),
-                        // Зона нажатия шире самого крестика, чтобы не
-                        // промахиваться по строке закреплённого.
-                        child: SizedBox(
-                          width: 38,
-                          height: 30,
-                          child: Center(
-                            child: Icon(
-                              Icons.close,
-                              size: 14,
-                              color: cs.primary,
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        duration:
+                            MotionPrefs.shouldReduceMotion ||
+                                MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 280),
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
+                        child: Align(
+                          key: ValueKey(m.text),
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            m.displayText,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onPrimaryContainer,
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          );
-        },
+          ),
+          SmoothTooltip(
+            message: Translations.t('unpinMsg', context, 'Unpin'),
+            child: PressScale(
+              pressedScale: .85,
+              enableTilt: false,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => widget.onUnpin(m),
+                child: SizedBox(
+                  width: 40,
+                  height: 36,
+                  child: Icon(Icons.close_rounded, size: 16, color: cs.primary),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

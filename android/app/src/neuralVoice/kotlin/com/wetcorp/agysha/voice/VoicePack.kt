@@ -4,7 +4,7 @@ import android.content.res.AssetManager
 import java.io.File
 
 /**
- * Bundled: the Irina medium voice and stress frontend ship inside the APK
+ * Bundled: the TinyVoca F voice and stress frontend ship inside the APK
  * (neuralVoice source set), so the first call never waits for a download.
  * Assets are copied once, verified by SHA-256, then reused from no-backup storage.
  */
@@ -12,10 +12,10 @@ internal class VoicePack(
     private val assets: AssetManager,
     private val root: File,
 ) {
-    val weights get() = File(root,"irina-medium-int8.onnx")
+    val weights get() = File(root,"model.onnx")
     val dictionary get() = File(root,"stress.txt.gz")
     val accent get() = File(root,"accent.onnx")
-    private val marker get() = File(root,"installed-v2")
+    private val marker get() = File(root,"installed-v3")
     val installed get() = marker.isFile && weights.isFile && dictionary.isFile && accent.isFile
 
     fun remove() {
@@ -36,7 +36,7 @@ internal class VoicePack(
         check(root.isDirectory || root.mkdirs())
         marker.delete()
         val files=listOf(
-            Triple(ASSET_ROOT+"/irina-medium-int8.onnx",weights,Pin.MODEL),
+            Triple(ASSET_ROOT+"/model.onnx",weights,Pin.MODEL),
             Triple(ASSET_ROOT+"/stress.txt.gz",dictionary,Pin.DICT),
             Triple(ASSET_ROOT+"/accent.onnx",accent,Pin.ACCENT),
         )
@@ -55,6 +55,9 @@ internal class VoicePack(
             }
             check(!cancelled()) { "Voice install cancelled" }
             check(marker.createNewFile())
+            // Убираем прежние веса только после проверки нового комплекта.
+            File(root, "irina-medium-int8.onnx").delete()
+            File(root, "installed-v2").delete()
         } finally {
             temps.forEach { it.delete() }
         }
@@ -80,6 +83,6 @@ internal class VoicePack(
     }
 
     private companion object {
-        const val ASSET_ROOT="voice_a/piper"
+        const val ASSET_ROOT="voice_a/tiny-voca"
     }
 }

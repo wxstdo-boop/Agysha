@@ -38,6 +38,7 @@ import 'ada_chat_reveal.dart';
 import 'ada_call_overlay.dart';
 import 'ada_space_backdrop.dart';
 import 'ada_winter.dart';
+import 'ada_thread.dart';
 import 'ada_message_meta.dart';
 import '../services/ada_transcript_format.dart';
 import '../services/ada_voice_service.dart';
@@ -1054,7 +1055,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     // Прямой vsync, чтобы индикатор не засыпал вместе с фоновым декором.
     // За один цикл надписи волна дважды проходит по точкам.
     vsync: this,
-    duration: const Duration(milliseconds: 2400),
+    duration: const Duration(milliseconds: 2000),
   );
 
   /// Сторож «Сочиняю…»: если значение контроллера не сдвинулось за 400 мс,
@@ -1117,6 +1118,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     // Открытый чат слушает доставку и перечитывает историю — отчёт
     // появляется в ленте в момент доставки, без переоткрытия.
     AiGuideService.adaReportTick.addListener(_onAdaReportTick);
+    _scrollCtrl.addListener(_flushReports);
     // При фокусе сохраняем текущую позицию чтения: прокрутка одновременно
     // с движением клавиатуры давала заметный скачок ленты.
     _inputFocus.addListener(_onInputFocus);
@@ -1277,8 +1279,8 @@ class _AiChatBodyState extends State<_AiChatBody>
   /// плавно, когда ИИ допишет.
   Future<void> _ensureReports() async {
     try {
-      final delivered = await AiGuideService.maybeDeliverAdaReports('');
-      if (delivered.isNotEmpty) await _loadHistory();
+      // Успешная запись уже уведомляет _onAdaReportTick.
+      await AiGuideService.maybeDeliverAdaReports('');
     } catch (error, stackTrace) {
       _reportStorageFailure(error, stackTrace);
     }
@@ -1401,8 +1403,20 @@ class _AiChatBodyState extends State<_AiChatBody>
     // focus competes with the keyboard's own movement.
   }
 
+  bool _pendingReport = false;
+
   void _onAdaReportTick() {
-    _loadHistory();
+    _pendingReport = true;
+    _flushReports();
+  }
+
+  void _flushReports() {
+    if (!_pendingReport || !mounted) return;
+    // В обратной ленте вставка под видимым участком сдвигает весь текст.
+    // Отчёт уже сохранён на диске и войдёт, когда читатель вернётся вниз.
+    if (_scrollCtrl.hasClients && _scrollCtrl.offset > 1) return;
+    _pendingReport = false;
+    unawaited(_loadHistory(fromReport: true));
   }
 
   void _onModelLabelTick() {
@@ -1473,12 +1487,12 @@ class _AiChatBodyState extends State<_AiChatBody>
     super.dispose();
   }
 
-  Future<void> _loadHistory() async {
+  Future<void> _loadHistory({bool fromReport = false}) async {
     final epoch = _historyEpoch;
     try {
       final raw = await JsonFile.read(_historyKey);
       if (epoch != _historyEpoch) return;
-      _historySnapshot = raw;
+      if (raw == null || raw.isEmpty) _historySnapshot = raw;
       if (raw != null && raw.isNotEmpty) {
         final clearedAt = await AiGuideService.chatClearedAtFresh();
         // Отсекаем только то, что старше явной очистки чата. При
@@ -1495,7 +1509,20 @@ class _AiChatBodyState extends State<_AiChatBody>
           final local = _messages
               .where((m) => AiGuideService.visibleInChat(m, clearedAt))
               .toList();
+          if (fromReport && _scrollCtrl.hasClients && _scrollCtrl.offset > 1) {
+            _pendingReport = true;
+            return;
+          }
+          _historySnapshot = raw;
           final merged = AiChatStore.union(loaded, local);
+          if (fromReport || _historyLoaded) {
+            final known = {for (final m in local) AiChatStore.identity(m)};
+            for (final m in merged.reversed.take(3)) {
+              if (m.ts != null && !known.contains(AiChatStore.identity(m))) {
+                _freshTs.add(m.ts!);
+              }
+            }
+          }
           setState(() {
             // Лимит истории — держим ПОСЛЕДНИЕ 1000 сообщений, а не стираем
             // ленту целиком. Раньше на тысячном сообщении чат при открытии
@@ -1517,16 +1544,14 @@ class _AiChatBodyState extends State<_AiChatBody>
           });
           // История была длиннее лимита: подрезаем файл до хвоста.
           if (merged.length > 1000) _saveHistory();
-          // Открытие чата: мгновенно на последнее сообщение, без
-          // «проезда» по всей истории.
-          _scrollToBottom(animate: false);
+          // reverse:true уже открывается внизу. Повторное чтение не скроллит.
         }
       }
     } catch (error, stackTrace) {
       _reportStorageFailure(error, stackTrace);
     }
     _historyCache = List<AiMessage>.of(_messages);
-    if (mounted) setState(() => _historyLoaded = true);
+    if (mounted && !_historyLoaded) setState(() => _historyLoaded = true);
   }
 
   Future<void> _saveHistory() {
@@ -2175,7 +2200,6 @@ class _AiChatBodyState extends State<_AiChatBody>
       }
       if (gen != adaChatGeneration) return;
       // Индикатор сворачивается с первого кадра роста ответа.
-      _dotsCtrl.stop();
       // Пустой ответ («три точки») никогда не показываем — вместо него
       // запасная фраза, чтобы не выглядело, будто Ада «промолчала».
       final finalText = answer.trim().isEmpty
@@ -2198,6 +2222,8 @@ class _AiChatBodyState extends State<_AiChatBody>
         await Future.delayed(adaChatTurnDuration);
       }
       if (!mounted || gen != adaChatGeneration) return;
+      _dotsCtrl.stop();
+      _dotsWatch?.cancel();
       setState(() {
         _busy = false;
         _typingFade = false;
@@ -2214,12 +2240,13 @@ class _AiChatBodyState extends State<_AiChatBody>
       }
     } catch (e) {
       if (!mounted || gen != adaChatGeneration) return;
-      _dotsCtrl.stop();
       setState(() => _typingFade = true);
       await Future.delayed(
         MotionPrefs.shouldReduceMotion ? Duration.zero : adaChatTurnDuration,
       );
       if (!mounted || gen != adaChatGeneration) return;
+      _dotsCtrl.stop();
+      _dotsWatch?.cancel();
       setState(() {
         _busy = false;
         _error = true;
@@ -2588,7 +2615,9 @@ class _AiChatBodyState extends State<_AiChatBody>
           _callMuted) {
         return;
       }
-      unawaited(AdaVoiceService.instance.prepareTts(languageCode: _callLanguage));
+      unawaited(
+        AdaVoiceService.instance.prepareTts(languageCode: _callLanguage),
+      );
       unawaited(_startListening());
     });
   }
@@ -3328,6 +3357,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         _busy = false;
         _error = false;
       });
+      _pendingReport = false;
       _freshTs.clear();
       _dotsCtrl.stop();
       _clearCtrl.reset();
@@ -3513,7 +3543,7 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   @override
   Widget build(BuildContext context) {
-    final recap = Translations.t('adaRecap', context, 'Итоги Ады');
+    final roadmap = Translations.t('adaRoadmap', context, 'Дорожная карта');
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -3649,14 +3679,14 @@ class _AiChatBodyState extends State<_AiChatBody>
                     ),
                   ),
                   _buildHeaderButton(
-                    icon: const AdaRecapIcon(),
-                    tooltip: recap,
+                    icon: const AdaRoadmapIcon(),
+                    tooltip: roadmap,
                     onTap: () => showBeautifulSnackBar(
                       context,
                       message:
-                          '$recap · ${Translations.t('soon', context, 'Скоро')}',
-                      icon: Icons.bar_chart_rounded,
-                      groupKey: 'ada-recap',
+                          '$roadmap · ${Translations.t('soon', context, 'Скоро')}',
+                      icon: Icons.route_rounded,
+                      groupKey: 'ada-roadmap',
                     ),
                     cs: cs,
                     isDark: isDark,
@@ -3704,35 +3734,25 @@ class _AiChatBodyState extends State<_AiChatBody>
             const Divider(height: 1),
             // Закреплённые сообщения Ады — живут над чатом, не стираются
             // очисткой. Открепляются тапом на крестик.
-            AnimatedSize(
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOutCubic,
-              alignment: Alignment.topCenter,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 320),
-                switchInCurve: Curves.easeOutBack,
-                switchOutCurve: Curves.easeIn,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, -0.35),
-                      end: Offset.zero,
-                    ).animate(anim),
-                    child: child,
-                  ),
-                ),
-                child: _pinned.isEmpty
-                    ? const SizedBox(
-                        key: ValueKey('pins_none'),
-                        width: double.infinity,
-                      )
-                    : _PinnedBar(
-                        key: const ValueKey('pins_bar'),
-                        pinned: _pinned,
-                        onUnpin: _unpin,
-                      ),
+            AnimatedSwitcher(
+              duration:
+                  MediaQuery.disableAnimationsOf(context) ||
+                      MotionPrefs.shouldReduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 360),
+              switchInCurve: Curves.easeInOutSine,
+              switchOutCurve: Curves.easeInOutSine,
+              transitionBuilder: (child, anim) => SizeTransition(
+                sizeFactor: anim,
+                alignment: Alignment.topCenter,
+                child: FadeTransition(opacity: anim, child: child),
               ),
+              child: _pinned.isEmpty
+                  ? const SizedBox.shrink()
+                  : _PinnedBar(
+                      pinned: List.unmodifiable(_pinned),
+                      onUnpin: _unpin,
+                    ),
             ),
             // Сообщения (гаснут при очистке).
             //
@@ -3777,15 +3797,17 @@ class _AiChatBodyState extends State<_AiChatBody>
                               // reverse:true — индекс 0 это НИЗ чата: открытие сразу
                               // показывает последние сообщения, никаких прыжков.
                               reverse: true,
-                              // bottom: 112 — статичный запас под полем ввода:
+                              // В низком окне оставляем место для самих сообщений:
                               // последнее сообщение не ложится вровень с полем.
                               // Паддинг не зависит от клавиатуры — лента не
                               // пересчитывается при её анимации.
-                              padding: const EdgeInsets.only(
+                              padding: EdgeInsets.only(
                                 left: 14,
                                 right: 14,
                                 top: 12,
-                                bottom: 116,
+                                bottom: MediaQuery.sizeOf(context).height < 700
+                                    ? 8
+                                    : 116,
                               ),
                               itemCount: _messages.length + (_busy ? 1 : 0),
                               // Ключ пузыря — метка времени, а не индекс. В
@@ -3818,7 +3840,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                               addRepaintBoundaries: false,
                               itemBuilder: (context, i) {
                                 if (_busy && i == 0) {
-                                  final reduced = MotionPrefs.shouldReduceMotion ||
+                                  final reduced =
+                                      MotionPrefs.shouldReduceMotion ||
                                       MediaQuery.disableAnimationsOf(context);
                                   final indicator = _TypingIndicator(
                                     animation: reduced
@@ -3886,6 +3909,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                     return AdaChatReveal(
                                       key: bubbleKey,
                                       visible: true,
+                                      onEnd: () => _freshTs.remove(msgTs),
                                       child: _AdaCallRecord(message: m),
                                     );
                                   }
@@ -3903,6 +3927,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                         above == null ||
                                         above.isUser != m.isUser,
                                     animate: animate,
+                                    onRevealed: () => _freshTs.remove(msgTs),
                                     read: read,
                                     readAt: readAt,
                                     liked: _liked.contains(_msgKey(m)),
@@ -4212,7 +4237,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                       ),
                                     ),
                                   ),
-                                  // Плавная подсказка «Спроси меня»: гаснет, когда
+                                  // Плавная подсказка модели: гаснет, когда
                                   // начинаешь вводить, и мягко возвращается, когда
                                   // поле пустое — вместо резкого щелчка.
                                   IgnorePointer(
@@ -4235,7 +4260,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                                 Translations.t(
                                                   'aiGuideHint',
                                                   context,
-                                                  'Ask me…',
+                                                  'Модель AloeShat 2.1?',
                                                 ),
                                                 style: TextStyle(
                                                   fontSize: 18,
@@ -4276,6 +4301,10 @@ class _AiChatBodyState extends State<_AiChatBody>
             // кросс-фейдом. После сворачивания панель снова раскрывается
             // до полного размера — раньше «не поднималась».
             InlineKeyboardShelf(
+              keyHeight: ((MediaQuery.sizeOf(context).height - 420) / 6).clamp(
+                30.0,
+                46.0,
+              ),
               open: _keyboardOpen,
               onExpand: _expandKeyboard,
               onCollapse: _collapseKeyboard,
