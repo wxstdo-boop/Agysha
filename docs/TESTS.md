@@ -11,7 +11,7 @@ flutter analyze                    →  No issues found!
 flutter test --concurrency=1       →  All tests passed!
 ```
 
-Цифры: тестов объявлено 1356, файлов тестов 252, файлов в lib/screens 55, в lib/services 72, в lib/widgets 88.
+Цифры: тестов объявлено 1357, файлов тестов 253, файлов в lib/screens 55, в lib/services 72, в lib/widgets 89.
 
 Прогон зелёный целиком, падений нет. Часть проверок помечена `skip` — это
 ручные прогоны «Кузницы», которым нужны сеть и токен (`live_forge_test.dart`,
