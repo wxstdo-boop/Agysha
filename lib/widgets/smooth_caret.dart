@@ -55,6 +55,7 @@ class _SmoothCaretScrollPosition extends ScrollPositionWithSingleContext {
   });
 
   final double maxAnimated;
+  double? _target;
 
   /// Как часто поле просит «покажи курсор»: [EditableText] делает это через
   /// `animateTo` с собственными 100 мс и кривой `fastOutSlowIn` — за сотню
@@ -75,6 +76,10 @@ class _SmoothCaretScrollPosition extends ScrollPositionWithSingleContext {
     if (distance < 0.5 || distance > maxAnimated) {
       return super.animateTo(to, duration: duration, curve: curve);
     }
+    if (_target == target && activity is DrivenScrollActivity) {
+      return Future.value();
+    }
+    _target = target;
     return super.animateTo(
       target,
       duration: SmoothCaretController._duration,
@@ -95,7 +100,7 @@ class _SmoothCaretScrollPosition extends ScrollPositionWithSingleContext {
       return;
     }
     unawaited(
-      super.animateTo(
+      animateTo(
         target,
         duration: SmoothCaretController._duration,
         curve: Curves.easeOutCubic,
@@ -108,7 +113,8 @@ class _SmoothCaretScrollPosition extends ScrollPositionWithSingleContext {
 /// убирает его за собой. Всё остальное — в [builder], чтобы поля не
 /// переписывались целиком.
 class SmoothCaret extends StatefulWidget {
-  const SmoothCaret({super.key, required this.builder});
+  const SmoothCaret({super.key, required this.builder, this.followEnd});
+  final TextEditingController? followEnd;
 
   final Widget Function(BuildContext context, ScrollController controller)
   builder;
@@ -120,8 +126,54 @@ class SmoothCaret extends StatefulWidget {
 class _SmoothCaretState extends State<SmoothCaret> {
   final SmoothCaretController _controller = SmoothCaretController();
 
+  bool _queued = false;
+  String? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.followEnd?.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(SmoothCaret oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.followEnd == widget.followEnd) return;
+    oldWidget.followEnd?.removeListener(_changed);
+    widget.followEnd?.addListener(_changed);
+    _last = null;
+  }
+
+  void _changed() {
+    final text = widget.followEnd?.text;
+    if (_last == text) return;
+    _last = text;
+    if (_queued) return;
+    _queued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _queued = false;
+      if (!mounted || !_controller.hasClients) return;
+      final value = widget.followEnd?.value;
+      if (value == null ||
+          !value.selection.isCollapsed ||
+          value.selection.extentOffset != value.text.length) {
+        return;
+      }
+      final p = _controller.position;
+      if (!p.hasContentDimensions || p.maxScrollExtent - p.pixels < .5) return;
+      unawaited(
+        _controller.animateTo(
+          p.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    });
+  }
+
   @override
   void dispose() {
+    widget.followEnd?.removeListener(_changed);
     _controller.dispose();
     super.dispose();
   }

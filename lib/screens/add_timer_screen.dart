@@ -335,7 +335,8 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
           actions: [
             PressScale(
               curve: Curves.easeInOutSine,
-              pressedScale: 0.92,
+              minTapProgress: .52,
+              pressedScale: .93,
               duration: const Duration(milliseconds: 180),
               releaseDuration: const Duration(milliseconds: 240),
               pressOverlay: pressGloss(
@@ -523,7 +524,8 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
               ),
               const SizedBox(height: 24),
               PressScale(
-                pressedScale: 0.97,
+                minTapProgress: .52,
+                pressedScale: .93,
                 duration: const Duration(milliseconds: 260),
                 releaseDuration: const Duration(milliseconds: 380),
                 pressOverlay: pressGloss(

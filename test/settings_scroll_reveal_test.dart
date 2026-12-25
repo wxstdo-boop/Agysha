@@ -342,7 +342,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       final pose = tester.widget<TiltSurface>(surface).transform;
       expect(pose.entry(0, 2).abs(), greaterThan(.01));
-      expect(inkBasis().distance, closeTo(width, 1e-6));
+      expect(inkBasis().distance, closeTo(width * Offset(pose.entry(0,0),pose.entry(1,0)).distance, 1e-6));
       await press.cancel();
       await tester.pump(const Duration(milliseconds: 500));
 

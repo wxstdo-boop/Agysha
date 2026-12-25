@@ -71,7 +71,7 @@ void main() {
         lessThan(0.94),
         reason: 'другой палец ещё держит клавишу',
       );
-      expect(editor.controller!.text, 'ййц');
+      expect(editor.controller!.text, 'Ййц');
       await same.up();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
@@ -87,7 +87,7 @@ void main() {
         await left.up();
       }
       await tester.pumpAndSettle();
-      expect(editor.controller!.text, 'ййцйцйцйцйцйцйц');
+      expect(editor.controller!.text, 'Ййцйцйцйцйцйцйц');
       expect(editor.controller!.selection.extentOffset, 15);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 4));

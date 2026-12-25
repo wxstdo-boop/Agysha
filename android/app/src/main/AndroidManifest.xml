@@ -101,6 +101,12 @@
              разбудить процесс через PendingIntent на некоторых прошивках (MIUI/Samsung). -->
         <receiver android:name=".AlarmReceiver" android:exported="true" />
 
+        <service
+            android:name=".AdaReplyService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="shortService" />
+
         <!-- Уведомление с отбоем для уже начатого голосового звонка. -->
         <service
             android:name=".AdaCallForegroundService"

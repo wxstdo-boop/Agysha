@@ -811,8 +811,8 @@ extension _ProfileCards on _ProfileScreenState {
           // Отдача «вдавливанием», как у значка «Назад»: кнопка мягко
           // уменьшается под пальцем и так же возвращается.
           PressScale(
-            minTapProgress: .32,
-            pressedScale: 0.94,
+            minTapProgress: .52,
+            pressedScale: .93,
             child: FilledButton.tonal(
               onPressed: _saveName,
               style: _roundButtonStyle(),

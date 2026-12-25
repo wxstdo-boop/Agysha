@@ -25,6 +25,7 @@ import '../services/ada_call_channel.dart';
 import '../services/ada_call_history.dart';
 import '../services/ai_guide_service.dart';
 import '../services/ai_chat_store.dart';
+import '../services/ada_turns.dart';
 import '../services/json_file.dart';
 import '../utils/spring_math.dart';
 import '../utils/wide_dash_formatter.dart';
@@ -39,6 +40,7 @@ import 'ada_call_overlay.dart';
 import 'ada_space_backdrop.dart';
 import 'ada_winter.dart';
 import 'ada_thread.dart';
+import 'rolling_counter.dart';
 import 'ada_message_meta.dart';
 import '../services/ada_transcript_format.dart';
 import '../services/ada_voice_service.dart';
@@ -877,7 +879,7 @@ class _AiChatBody extends StatefulWidget {
 class _AiChatBodyState extends State<_AiChatBody>
     with WidgetsBindingObserver, TickerProviderStateMixin {
   static const _historyKey = 'ai_chat_history';
-  static const _pinsKey = 'ai_pinned_messages';
+  static const _pinsKey = AdaTurns.pinsKey;
   static const int _maxPins = 10;
 
   final _inputCtrl = WideDashController();
@@ -1013,7 +1015,14 @@ class _AiChatBodyState extends State<_AiChatBody>
           ? AiGuideService.lastUsedModel.trim()
           : _modelLabel.trim();
       if (label.isNotEmpty) {
-        m = AiMessage(isUser: false, text: m.text, ts: m.ts, model: label);
+        m = AiMessage(
+          isUser: false,
+          text: m.text,
+          ts: m.ts,
+          model: label,
+          replyTo: m.replyTo,
+          notice: m.notice,
+        );
       }
     }
     _messages.add(m);
@@ -1102,6 +1111,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     // анимации открытия и был тем «лагающим входом» — выход шёл плавно,
     // потому что читать уже было нечего.
     _loadLiked();
+    _busy = AdaTurns.busy;
+    if (_busy && !MotionPrefs.shouldReduceMotion) _dotsCtrl.repeat();
+    AdaTurns.active.addListener(_followRequest);
     // Кэш истории — сразу в первом кадре (см. _historyCache). Если кэша
     // ещё нет (первый вход за запуск), читаем файл прямо сейчас, а не
     // после въезда окна: к концу анимации лента уже на месте.
@@ -1111,6 +1123,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         ..clear()
         ..addAll(cached);
       _seedLastTs();
+      _historySnapshot = jsonEncode(cached);
       _historyLoaded = true;
     } else {
       _loadHistory();
@@ -1311,6 +1324,10 @@ class _AiChatBodyState extends State<_AiChatBody>
   void _insertChar(String ch) {
     final t = _inputCtrl.text;
     final sel = _inputCtrl.selection;
+    if (t.length - (sel.isValid ? sel.end - sel.start : 0) + ch.length >
+        13000) {
+      return;
+    }
     if (sel.isValid && sel.start >= 0 && sel.end >= sel.start) {
       final newText = t.replaceRange(sel.start, sel.end, ch);
       _inputCtrl.value = TextEditingValue(
@@ -1334,15 +1351,13 @@ class _AiChatBodyState extends State<_AiChatBody>
         text: t.replaceRange(sel.start, sel.end, ''),
         selection: TextSelection.collapsed(offset: sel.start),
       );
-    } else if (sel.isValid && sel.start > 0) {
-      _inputCtrl.value = TextEditingValue(
-        text: t.replaceRange(sel.start - 1, sel.start, ''),
-        selection: TextSelection.collapsed(offset: sel.start - 1),
-      );
     } else {
+      final end = sel.isValid ? sel.start : t.length;
+      if (end == 0) return;
+      final start = end - t.substring(0, end).characters.last.length;
       _inputCtrl.value = TextEditingValue(
-        text: t.substring(0, t.length - 1),
-        selection: TextSelection.collapsed(offset: t.length - 1),
+        text: t.replaceRange(start, end, ''),
+        selection: TextSelection.collapsed(offset: start),
       );
     }
   }
@@ -1406,6 +1421,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   bool _pendingReport = false;
 
   void _onAdaReportTick() {
+    if (_editingTurn || _ownsRequest) return;
     _pendingReport = true;
     _flushReports();
   }
@@ -1425,6 +1441,7 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   Timer? _syncTimer;
   int _lastSyncAvatar = -1;
+  int? _syncRevision;
   String _lastSyncModel = '';
 
   /// Опрос файла синхронизации: применяет смену аватарки/модели из
@@ -1433,6 +1450,11 @@ class _AiChatBodyState extends State<_AiChatBody>
     try {
       final s = await readAdaSyncState();
       if (s.isEmpty) return;
+      final revision = s['historyRev'];
+      if (revision is int && revision != _syncRevision) {
+        _syncRevision = revision;
+        _onAdaReportTick();
+      }
       final av = s['avatar'];
       if (av is int && av >= 0 && av != _lastSyncAvatar) {
         _lastSyncAvatar = av;
@@ -1465,6 +1487,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    AdaTurns.active.removeListener(_followRequest);
     AiGuideService.adaReportTick.removeListener(_onAdaReportTick);
     AiGuideService.modelLabelTick.removeListener(_onModelLabelTick);
     _chatRouteAnimation?.removeStatusListener(_onChatRouteStatus);
@@ -1513,8 +1536,9 @@ class _AiChatBodyState extends State<_AiChatBody>
             _pendingReport = true;
             return;
           }
+          if (_editingTurn) return;
+          final merged = AiChatStore.reconcile(loaded, local, _historySnapshot);
           _historySnapshot = raw;
-          final merged = AiChatStore.union(loaded, local);
           if (fromReport || _historyLoaded) {
             final known = {for (final m in local) AiChatStore.identity(m)};
             for (final m in merged.reversed.take(3)) {
@@ -1550,8 +1574,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     } catch (error, stackTrace) {
       _reportStorageFailure(error, stackTrace);
     }
+    if (!mounted || epoch != _historyEpoch) return;
     _historyCache = List<AiMessage>.of(_messages);
-    if (mounted && !_historyLoaded) setState(() => _historyLoaded = true);
+    if (!_historyLoaded) setState(() => _historyLoaded = true);
   }
 
   Future<void> _saveHistory() {
@@ -1681,12 +1706,12 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   bool _isPinned(AiMessage m) =>
-      _pinned.any((p) => p.text == m.text && p.isUser == m.isUser);
+      _pinned.any((p) => AiChatStore.identity(p) == AiChatStore.identity(m));
 
   /// Копировать сообщение Ады — всегда доступно кнопкой на пузыре, даже если
   /// системный тулбар выделения не появился.
   Future<void> _copyMessage(AiMessage m) async {
-    await Clipboard.setData(ClipboardData(text: m.text));
+    await Clipboard.setData(ClipboardData(text: m.displayText));
     if (!mounted) return;
     showBeautifulSnackBar(
       context,
@@ -1704,7 +1729,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     var limitHit = false;
     setState(() {
       final idx = _pinned.indexWhere(
-        (p) => p.text == m.text && p.isUser == m.isUser,
+        (p) => AiChatStore.identity(p) == AiChatStore.identity(m),
       );
       if (idx >= 0) {
         _pinned.removeAt(idx);
@@ -2098,66 +2123,144 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     final message = (text ?? _inputCtrl.text).trim();
-    if (message.isEmpty || _busy || _preparingSend) return;
-    // Поколение на момент отправки: если чат очистят, пока Ада думает,
-    // ответ не попадёт в пустой чат.
-    final gen = adaChatGeneration;
-    // Выключаем звонок сразу, даже пока ждём локальную подготовку.
-    setState(() => _preparingSend = true);
-    Haptics.light();
-    final glide = keepUserBubble ? null : _glideToComposerBeforeSend();
-    // Клавиатуру закрываем после принятия нового сообщения в историю.
-    _inputCtrl.clear();
-    // Горячий стрик: первое сообщение нового дня растит счётчик. Строку
-    // вставляем сами тем же кадром, что и сообщение, — без перечитывания
-    // истории из файла и без лишних перестроек ленты. Таймаут — страховка
-    // от зависших prefs: без него «Сочиняю…» могло остаться навсегда.
-    String? hotLine;
-    try {
-      hotLine = await AiGuideService.bumpAdaStreak().timeout(
-        const Duration(seconds: 2),
-        onTimeout: () => null,
-      );
-    } catch (e) {
-      // Стрик необязателен: сбой локального счётчика не блокирует чат.
-      debugPrint('Ada streak: $e');
-    }
-    if (glide != null) await glide;
-    if (!mounted) return;
-    if (gen != adaChatGeneration) {
-      setState(() => _preparingSend = false);
+    if (message.isEmpty ||
+        _busy ||
+        _preparingSend ||
+        AdaTurns.busy ||
+        _editingTurn) {
       return;
     }
-    final retryIndex = keepUserBubble
-        ? _messages.lastIndexWhere((row) => row.isUser && row.text == message)
+    final gen = adaChatGeneration;
+    final retry = keepUserBubble
+        ? _messages.lastIndexWhere((m) => m.isUser && m.text == message)
         : -1;
-    final currentRow = keepUserBubble
-        ? (retryIndex >= 0 ? _messages[retryIndex] : null)
+    final question = retry >= 0
+        ? _messages[retry]
         : AiMessage(isUser: true, text: message, ts: _nextTs());
-    final priorMessages = _messages
-        .take(retryIndex >= 0 ? retryIndex : _messages.length)
+    final prior = _messages
+        .take(retry >= 0 ? retry : _messages.length)
         .toList();
-    final streakMessage = hotLine;
-    final collapseAfterSend = !keepUserBubble && text == null;
-    if (collapseAfterSend) _inputFocus.unfocus();
-    setState(() {
-      if (collapseAfterSend) _keyboardOpen = false;
-      _preparingSend = false;
-      // Лимит чата: 1000 сообщений, дальше — стереть и начать новый диалог.
-      if (_messages.length >= 1000) _messages.clear();
-      if (!keepUserBubble && currentRow != null) {
-        _pushMessage(currentRow);
+    _ownsRequest = true;
+    setState(() => _preparingSend = true);
+    Haptics.light();
+    if (!keepUserBubble) _inputCtrl.clear();
+    final glide = keepUserBubble ? null : _glideToComposerBeforeSend();
+    final ready = _presentQuestion(
+      question,
+      glide,
+      gen,
+      keepUserBubble,
+      text == null,
+    );
+    try {
+      final result = await AdaTurns.send(
+        question: question,
+        history: prior,
+        language: _lang,
+        web: _webSearch,
+        screenAware: _screenAware,
+        replay: keepUserBubble,
+        onNotice: (notice) async {
+          await ready;
+          if (mounted && gen == adaChatGeneration) {
+            setState(() => _pushMessage(notice));
+          }
+        },
+      );
+      await ready;
+      if (gen != adaChatGeneration) return;
+      if (!mounted) {
+        _historyCache = null;
+        return;
       }
-      if (streakMessage != null) {
-        _pushMessage(
-          AiMessage(isUser: false, text: streakMessage, ts: _nextTs()),
-        );
+      if (result == null) throw StateError('No answer');
+      setState(() {
+        _typingFade = true;
+        if (!_messages.any((m) => m.replyTo == question.ts)) {
+          _pushMessage(result);
+        }
+        _seedLastTs();
+        if (_messages.length > 1000) {
+          _messages.removeRange(0, _messages.length - 1000);
+        }
+        _error = false;
+        _retrying = false;
+      });
+      _historyCache = List.of(_messages);
+      _historySnapshot = jsonEncode(_messages);
+      if (!MotionPrefs.shouldReduceMotion) {
+        await Future.delayed(adaChatTurnDuration);
+      }
+      if (!mounted || gen != adaChatGeneration) return;
+      AiGuideService.hfRemainingToday().then((n) {
+        if (mounted) setState(() => _quotaLeft = n);
+      });
+      _refreshModelLabel();
+    } catch (e) {
+      await ready;
+      if (!mounted || gen != adaChatGeneration) return;
+      setState(() {
+        _error = true;
+        _errorMsg = _friendlyAiError(e);
+        _retrying = false;
+      });
+    } finally {
+      _ownsRequest = false;
+      if (mounted && gen == adaChatGeneration) {
+        _dotsCtrl.stop();
+        _dotsWatch?.cancel();
+        setState(() {
+          _busy = false;
+          _preparingSend = false;
+          _typingFade = false;
+        });
+      }
+    }
+  }
+
+  bool _ownsRequest = false;
+  bool _editingTurn = false;
+  int? _regenerating;
+  final _deleting = <String>{};
+
+  void _followRequest() {
+    if (!mounted ||
+        _ownsRequest ||
+        _callActive ||
+        _editingTurn ||
+        _clearCtrl.isAnimating) {
+      return;
+    }
+    setState(() => _busy = AdaTurns.busy);
+    if (_busy) {
+      if (!MotionPrefs.shouldReduceMotion) _dotsCtrl.repeat();
+    } else {
+      _dotsCtrl.stop();
+      _dotsWatch?.cancel();
+      unawaited(_loadHistory(fromReport: true));
+    }
+  }
+
+  Future<void> _presentQuestion(
+    AiMessage row,
+    Future<void>? glide,
+    int gen,
+    bool retry,
+    bool collapse,
+  ) async {
+    if (glide != null) await glide;
+    if (!mounted || gen != adaChatGeneration) return;
+    if (collapse) _inputFocus.unfocus();
+    setState(() {
+      _preparingSend = false;
+      if (collapse) _keyboardOpen = false;
+      if (!retry && !_messages.any((m) => m.isUser && m.ts == row.ts)) {
+        _pushMessage(row);
       }
       _busy = true;
-      // При повторе с плашки плашку НЕ убираем: её исчезновение сдвигало
-      // ленту вверх и читалось как «рефреш дёргает окно».
-      if (!keepUserBubble) _error = false;
+      _error = false;
     });
+    _historyCache = List.of(_messages);
     if (!MotionPrefs.shouldReduceMotion &&
         !MediaQuery.disableAnimationsOf(context)) {
       _dotsCtrl
@@ -2165,100 +2268,114 @@ class _AiChatBodyState extends State<_AiChatBody>
         ..repeat();
       _guardDots();
     }
-    // Сохраняем ДО сетевого запроса: если окно закроют, фоновый ответ
-    // допишется в уже сохранённую историю и не потеряет сообщение.
-    // Таймаут — чтобы зависшая запись не держала «Сочиняю…» вечно.
-    await _saveHistory().timeout(const Duration(seconds: 3), onTimeout: () {});
+  }
+
+  Future<void> _regenerate(AiMessage previous) async {
+    if (_busy ||
+        _preparingSend ||
+        _editingTurn ||
+        AdaTurns.busy ||
+        _callActive) {
+      return;
+    }
+    final at = _messages.indexOf(previous);
+    if (at < 0) return;
+    final index = AdaTurns.questionIndex(_messages, at);
+    if (index < 0) return;
+    final gen = adaChatGeneration;
+    setState(() {
+      _editingTurn = true;
+      _regenerating = previous.ts;
+    });
     try {
-      // Снимок экрана — тоже с таймаутом: служба доступности может не
-      // ответить, а без него запрос к Аде не начинался бы вовсе.
-      final screenCtx = _screenAware
-          ? await ScreenReaderService.snapshot().timeout(
-              const Duration(seconds: 2),
-              onTimeout: () => '',
-            )
-          : null;
-      final answer = await AiGuideService.send(
-        userText: message,
-        history: priorMessages,
-        shareConversation: true,
-        beforeTypedTurn: currentRow?.ts,
-        languageCode: _lang,
-        useWebSearch: _webSearch,
-        screenContext: screenCtx,
-        screenAware: _screenAware,
+      final replacement = await AdaTurns.send(
+        question: _messages[index],
+        history: _messages.take(index).toList(),
+        language: _lang,
+        web: _webSearch,
+        replace: previous,
       );
-      // Окно закрыли, пока Ада думала: дописываем ответ в историю, чтобы
-      // он ждал при следующем открытии. Чат очистили вручную — ответ
-      // выбрасываем (gen изменился).
       if (!mounted) {
-        // Чат очистили, пока окно было закрыто: ответ в пустую историю
-        // не дописываем (иначе тексты «возвращались» после перезапуска).
-        if (gen != adaChatGeneration) return;
-        await AiGuideService.appendBackgroundAnswer(answer);
+        _historyCache = null;
         return;
       }
-      if (gen != adaChatGeneration) return;
-      // Индикатор сворачивается с первого кадра роста ответа.
-      // Пустой ответ («три точки») никогда не показываем — вместо него
-      // запасная фраза, чтобы не выглядело, будто Ада «промолчала».
-      final finalText = answer.trim().isEmpty
-          ? Translations.t(
-              'aiEmptyAnswer',
-              context,
-              'Хм, я не смогла собрать ответ. Попробуй ещё раз!',
-            )
-          : answer;
-      setState(() {
-        _typingFade = true;
-        _pushMessage(AiMessage(isUser: false, text: finalText, ts: _nextTs()));
-        if (_messages.length > 1000) {
-          _messages.removeRange(0, _messages.length - 1000);
-        }
-        _error = false;
-        _retrying = false;
-      });
-      if (!MotionPrefs.shouldReduceMotion) {
-        await Future.delayed(adaChatTurnDuration);
-      }
-      if (!mounted || gen != adaChatGeneration) return;
-      _dotsCtrl.stop();
-      _dotsWatch?.cancel();
-      setState(() {
-        _busy = false;
-        _typingFade = false;
-      });
-      _saveHistory();
-      AiGuideService.hfRemainingToday().then((n) {
-        if (mounted) setState(() => _quotaLeft = n);
-      });
-      _refreshModelLabel();
-      // Синхронизируем «кто ответил» с мини-окошком (отдельный движок).
-      final used = AiGuideService.lastUsedModel;
-      if (used.isNotEmpty) {
-        writeAdaSyncState(model: used);
-      }
-    } catch (e) {
-      if (!mounted || gen != adaChatGeneration) return;
-      setState(() => _typingFade = true);
-      await Future.delayed(
-        MotionPrefs.shouldReduceMotion ? Duration.zero : adaChatTurnDuration,
+      if (gen != adaChatGeneration || replacement == null) return;
+      final target = _messages.indexWhere(
+        (m) => AiChatStore.identity(m) == AiChatStore.identity(previous),
       );
-      if (!mounted || gen != adaChatGeneration) return;
-      _dotsCtrl.stop();
-      _dotsWatch?.cancel();
+      if (target < 0) return;
       setState(() {
-        _busy = false;
-        _error = true;
-        _retrying = false;
-        _errorMsg = _friendlyAiError(e);
-        _typingFade = false;
+        _messages[target] = replacement;
+        final pin = _pinned.indexWhere(
+          (m) => AiChatStore.identity(m) == AiChatStore.identity(previous),
+        );
+        if (pin >= 0) {
+          _pinned[pin] = replacement;
+          unawaited(_savePins());
+        }
       });
-      // Плашка «ИИ на курорте» остаётся видимой, пока пользователь не
-      // нажмёт «обновить» или не отправит новое сообщение: иначе при
-      // медленной/заблокированной сети создаётся впечатление, что Ада
-      // «просто не ответила на сообщение».
-      // (Скрывается в начале _send при новом сообщении: _error = false.)
+      _historyCache = List.of(_messages);
+      _historySnapshot = jsonEncode(_messages);
+    } catch (e) {
+      if (mounted && gen == adaChatGeneration) {
+        showBeautifulSnackBar(context, message: _friendlyAiError(e));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _editingTurn = false;
+          _regenerating = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _deleteTurn(AiMessage question) async {
+    if (_busy ||
+        _preparingSend ||
+        _editingTurn ||
+        AdaTurns.busy ||
+        _callActive) {
+      return;
+    }
+    final index = _messages.indexOf(question);
+    if (index < 0) return;
+    final j = AdaTurns.replyIndex(_messages, index);
+    final answer = j < 0 ? null : _messages[j];
+    final gen = adaChatGeneration;
+    _editingTurn = true;
+    _historyEpoch++;
+    try {
+      await _historyWriteChain;
+      if (gen != adaChatGeneration) return;
+      await AdaTurns.delete(question, answer);
+      _historyCache = null;
+      if (!mounted || gen != adaChatGeneration) return;
+      setState(() {
+        _deleting.add(AiChatStore.identity(question));
+        if (answer != null) _deleting.add(AiChatStore.identity(answer));
+      });
+      if (!MotionPrefs.shouldReduceMotion &&
+          !MediaQuery.disableAnimationsOf(context)) {
+        await Future.delayed(const Duration(milliseconds: 300));
+      }
+      if (!mounted || gen != adaChatGeneration) return;
+      setState(() {
+        _messages.removeWhere(
+          (m) => _deleting.contains(AiChatStore.identity(m)),
+        );
+        final count = _pinned.length;
+        _pinned.removeWhere((m) => _deleting.contains(AiChatStore.identity(m)));
+        if (count != _pinned.length) unawaited(_savePins());
+        if (answer == null) _error = false;
+      });
+      _historyCache = List.of(_messages);
+      _historySnapshot = jsonEncode(_messages);
+    } catch (e, stack) {
+      if (mounted) _reportStorageFailure(e, stack);
+    } finally {
+      _deleting.clear();
+      _editingTurn = false;
     }
   }
 
@@ -3341,6 +3458,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (mounted) setState(() => _busy = true);
     // Старые «летящие» ответы больше не имеют права вернуться в пустой чат.
     adaChatGeneration++;
+    AdaTurns.invalidate();
+    _preparingSend = false;
+    _typingFade = false;
     // ...и чтение файла, начатое до очистки, тоже. Раньше `_loadHistory`
     // из соседнего тика успевал прочитать СТАРЫЙ файл и возвращал ленту.
     _historyEpoch++;
@@ -3454,7 +3574,9 @@ class _AiChatBodyState extends State<_AiChatBody>
   /// Открепить сообщение (тап на крестик в панели закреплённых).
   void _unpin(AiMessage m) {
     setState(() {
-      _pinned.removeWhere((p) => p.text == m.text && p.isUser == m.isUser);
+      _pinned.removeWhere(
+        (p) => AiChatStore.identity(p) == AiChatStore.identity(m),
+      );
     });
     _savePins();
   }
@@ -3471,7 +3593,12 @@ class _AiChatBodyState extends State<_AiChatBody>
         if (!mounted) return;
         setState(() {
           _pushMessage(
-            AiMessage(isUser: false, text: rewards[i], ts: _nextTs()),
+            AiMessage(
+              isUser: false,
+              notice: true,
+              text: rewards[i],
+              ts: _nextTs(),
+            ),
           );
         });
         _scrollToBottom();
@@ -3882,21 +4009,20 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 // Моё сообщение «прочитано», когда сразу за ним в
                                 // истории идёт ответ Ады (она обработала сообщение).
                                 // Время прочтения — метка ответа Ады.
-                                final read =
-                                    m.isUser &&
-                                    mi + 1 < _messages.length &&
-                                    !_messages[mi + 1].isUser &&
-                                    !_messages[mi + 1].isCallSummary;
+                                final reply = m.isUser
+                                    ? AdaTurns.replyIndex(_messages, mi)
+                                    : -1;
+                                final read = reply >= 0;
                                 final readAt = read
-                                    ? _messages[mi + 1].ts
+                                    ? _messages[reply].ts
                                     : null;
-                                // Ключ по самому сообщению: индексы сдвигаются при
-                                // каждой вставке, и раньше все пузыри
-                                // пересоздавались — вход нового читался рывком.
-                                // Ключ — только по метке и автору: текст сообщения
-                                // при потоковой дорисовке меняется, и хеш текста в
-                                // ключе пересоздавал пузырь на каждом куске ответа —
-                                // сообщение «приходило грубо», рывками.
+                                final sourceIndex = m.isUser
+                                    ? -1
+                                    : AdaTurns.questionIndex(_messages, mi);
+                                final canRegenerate =
+                                    m.ts != null &&
+                                    sourceIndex >= 0 &&
+                                    _messages[sourceIndex].ts != null;
                                 final bubbleKey = ValueKey(
                                   'msg_${m.ts}_${m.isUser}',
                                 );
@@ -3920,27 +4046,72 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 }
                                 return RepaintBoundary(
                                   key: bubbleKey,
-                                  child: _MessageBubble(
-                                    key: bubbleKey,
-                                    message: m,
-                                    firstInGroup:
-                                        above == null ||
-                                        above.isUser != m.isUser,
-                                    animate: animate,
-                                    onRevealed: () => _freshTs.remove(msgTs),
-                                    read: read,
-                                    readAt: readAt,
-                                    liked: _liked.contains(_msgKey(m)),
-                                    pinned: _isPinned(m),
-                                    onToggleLike: () => _toggleLike(m),
-                                    onCopy: () => _copyMessage(m),
-                                    // Зажать аватарку Ады — закрепить/открепить (до 10).
-                                    onLongPress: m.isUser
-                                        ? null
-                                        : () => _togglePin(m),
-                                    onTogglePin: m.isUser
-                                        ? null
-                                        : () => _togglePin(m),
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween(
+                                      end:
+                                          _deleting.contains(
+                                            AiChatStore.identity(m),
+                                          )
+                                          ? 0.0
+                                          : 1.0,
+                                    ),
+                                    duration: const Duration(milliseconds: 280),
+                                    curve: Curves.easeInOutCubic,
+                                    builder: (_, v, child) => ClipRect(
+                                      child: Align(
+                                        heightFactor: v,
+                                        child: Opacity(
+                                          opacity: v,
+                                          child: child,
+                                        ),
+                                      ),
+                                    ),
+                                    child: AnimatedSize(
+                                      duration: const Duration(
+                                        milliseconds: 310,
+                                      ),
+                                      alignment: Alignment.topCenter,
+                                      curve: Curves.easeInOutSine,
+                                      child: AnimatedSwitcher(
+                                        duration: const Duration(
+                                          milliseconds: 260,
+                                        ),
+                                        child: _MessageBubble(
+                                          key: ValueKey(
+                                            AiChatStore.identity(m),
+                                          ),
+                                          regenerating:
+                                              _regenerating != null &&
+                                              _regenerating == m.ts,
+                                          onRegenerate: canRegenerate
+                                              ? () => _regenerate(m)
+                                              : null,
+                                          onDelete: m.isUser
+                                              ? () => _deleteTurn(m)
+                                              : null,
+                                          message: m,
+                                          firstInGroup:
+                                              above == null ||
+                                              above.isUser != m.isUser,
+                                          animate: animate,
+                                          onRevealed: () =>
+                                              _freshTs.remove(msgTs),
+                                          read: read,
+                                          readAt: readAt,
+                                          liked: _liked.contains(_msgKey(m)),
+                                          pinned: _isPinned(m),
+                                          onToggleLike: () => _toggleLike(m),
+                                          onCopy: () => _copyMessage(m),
+                                          // Зажать аватарку Ады — закрепить/открепить (до 10).
+                                          onLongPress: m.isUser
+                                              ? null
+                                              : () => _togglePin(m),
+                                          onTogglePin: m.isUser
+                                              ? null
+                                              : () => _togglePin(m),
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 );
                               },
@@ -4168,8 +4339,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                               // Низ плашки стоит на месте (bottomCenter), поэтому
                               // новая строка поднимает верх, а не толкает
                               // клавиатуру вниз.
-                              duration: const Duration(milliseconds: 340),
-                              curve: Curves.easeOutQuint,
+                              duration: const Duration(milliseconds: 250),
+                              curve: Curves.easeOutCubic,
                               alignment: Alignment.bottomCenter,
                               // Строка, которая ещё не помещается в растущую
                               // высоту, обрезается, а не вылезает за плашку.
@@ -4191,6 +4362,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                       color: cs.glassText,
                                     ),
                                     builder: (style) => SmoothCaret(
+                                      followEnd: _inputCtrl,
                                       builder: (context, caret) => TextField(
                                         scrollController: caret,
                                         style: style,
@@ -4301,6 +4473,7 @@ class _AiChatBodyState extends State<_AiChatBody>
             // кросс-фейдом. После сворачивания панель снова раскрывается
             // до полного размера — раньше «не поднималась».
             InlineKeyboardShelf(
+              sentenceInput: _inputCtrl,
               keyHeight: ((MediaQuery.sizeOf(context).height - 420) / 6).clamp(
                 30.0,
                 46.0,

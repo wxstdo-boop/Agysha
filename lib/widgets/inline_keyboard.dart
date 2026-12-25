@@ -33,6 +33,7 @@ import 'press_scale.dart';
 /// одинаковые кнопки возврата в одной панели читались ошибкой раскладки, а
 /// заглавную букву набрать было нельзя вообще.
 class InlineKeyboard extends StatefulWidget {
+  final TextEditingController? sentenceInput;
   final ValueChanged<String> onChar;
   final VoidCallback onBackspace;
   final VoidCallback onSpace;
@@ -63,6 +64,7 @@ class InlineKeyboard extends StatefulWidget {
 
   const InlineKeyboard({
     super.key,
+    this.sentenceInput,
     required this.onChar,
     required this.onBackspace,
     required this.onSpace,
@@ -184,12 +186,20 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     super.initState();
     // Звук клавиш греется, пока панель выезжает: к первому тапу семпл уже
     // в памяти и звучит без задержки.
+    widget.sentenceInput?.addListener(_sentenceChanged);
+    _shift = _sentenceStart;
+    _caseAnim.value = _shift ? 1 : 0;
     unawaited(KeySound.warmUp());
   }
 
   @override
   void didUpdateWidget(covariant InlineKeyboard old) {
     super.didUpdateWidget(old);
+    if (old.sentenceInput != widget.sentenceInput) {
+      old.sentenceInput?.removeListener(_sentenceChanged);
+      widget.sentenceInput?.addListener(_sentenceChanged);
+      _sentenceChanged();
+    }
     if (widget.shelfOpen != true || old.shelfOpen != false) return;
     // Быстрое раскрытие может застать ту же панель на полпути наружу:
     // не ждём её размонтирования, иначе смещение от старого свайпа залипнет.
@@ -198,6 +208,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
 
   @override
   void dispose() {
+    widget.sentenceInput?.removeListener(_sentenceChanged);
     _shiftTapGuard?.cancel();
     _caseAnim.dispose();
     _layoutAnim.dispose();
@@ -251,6 +262,22 @@ class _InlineKeyboardState extends State<InlineKeyboard>
     _held = false;
     _target = Offset.zero;
     _follow();
+  }
+
+  bool get _sentenceStart {
+    final value = widget.sentenceInput?.value;
+    if (value == null) return false;
+    final end = value.selection.isValid
+        ? value.selection.start
+        : value.text.length;
+    final before = value.text.substring(0, end).trimRight();
+    return before.isEmpty || RegExp(r'[.!?…][»”")]*$').hasMatch(before);
+  }
+
+  void _sentenceChanged() {
+    if (_capsLock || !mounted) return;
+    final next = _sentenceStart;
+    if (next != _shift) _setShift(next);
   }
 
   void _setShift(bool on) {
@@ -625,7 +652,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
         _KeyboardLayout.en => _KeyboardLayout.symbols,
         _KeyboardLayout.symbols => _KeyboardLayout.ru,
       };
-      _shift = _capsLock;
+      _shift = _capsLock || _sentenceStart;
     });
     final reduceMotion =
         MotionPrefs.shouldReduceMotion ||
@@ -789,6 +816,7 @@ class InlineKeyboardShelf extends StatefulWidget {
   /// Развернуть панель тапом по ручке.
   final VoidCallback onExpand;
 
+  final TextEditingController? sentenceInput;
   final ValueChanged<String> onChar;
   final VoidCallback onBackspace;
   final VoidCallback onSpace;
@@ -803,6 +831,7 @@ class InlineKeyboardShelf extends StatefulWidget {
     required this.open,
     required this.onCollapse,
     required this.onExpand,
+    this.sentenceInput,
     required this.onChar,
     required this.onBackspace,
     required this.onSpace,
@@ -856,6 +885,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
           keyHeight: widget.keyHeight,
           wideLetters: widget.wideLetters,
           shelfOpen: widget.open,
+          sentenceInput: widget.sentenceInput,
           onChar: widget.onChar,
           onBackspace: widget.onBackspace,
           onSpace: widget.onSpace,

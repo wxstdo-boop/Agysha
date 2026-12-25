@@ -574,7 +574,8 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             // что у «Назад» и у остальных кнопок окна (PressScale).
             PressScale(
               curve: Curves.easeInOutSine,
-              pressedScale: 0.92,
+              minTapProgress: .52,
+              pressedScale: .93,
               duration: const Duration(milliseconds: 180),
               releaseDuration: const Duration(milliseconds: 240),
               pressOverlay: pressGloss(

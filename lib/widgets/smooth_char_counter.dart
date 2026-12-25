@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import '../utils/motion_prefs.dart';
+import 'rolling_counter.dart';
 
 /// Плавный счётчик символов для TextField (buildCounter): цифры мягко
 /// сменяются при вводе вместо резкого «0/150 → 1/150». Единый стиль для
@@ -15,102 +17,55 @@ class SmoothCharCounter extends StatelessWidget {
     this.maxLength,
   });
 
-  /// Кэш измерения ширины: последний ключ (строка + масштаб шрифта) и
-  /// полученная ширина. Живёт на классе, а не на экземпляре, потому что
-  /// виджет пересоздаётся на каждый символ.
-  static Object? _measuredScaler;
-  static String? _measuredText;
-  static double? _measuredWidth;
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final text = maxLength == null
-        ? '$currentLength'
-        : '$currentLength/$maxLength';
-    final nearLimit = maxLength != null && currentLength >= maxLength! * 0.9;
-    final style = TextStyle(
-      fontSize: 12,
-      height: 1,
-      fontWeight: nearLimit ? FontWeight.w700 : FontWeight.w600,
-      color: nearLimit
-          ? scheme.primary
-          : scheme.onSurfaceVariant.withValues(alpha: 0.75),
-    );
-    // Стабильная ширина ПОД САМЫЙ ДЛИННЫЙ вариант («999/999»): правая грань
-    // счётчика не дёргается на каждом новом разряде. Меряем реальной
-    // раскладкой текста, а не «7.6 px на цифру»: жёсткий пиксельный фактор
-    // не знал ни про системный масштаб шрифта (MIUI «крупный» текст), ни
-    // про полужирный у лимита — счётчик не влезал в свою колонку и
-    // переносил «/150» на вторую строку, наезжая на неё.
-    final scaler = MediaQuery.textScalerOf(context);
-    final maxDigits = (maxLength ?? currentLength).toString().length;
-    final widest = maxLength == null
-        ? '9' * (currentLength.toString().length).clamp(1, maxDigits)
-        : '${'9' * maxDigits}/$maxLength';
-    // Ширина зависит только от строки и системного масштаба шрифта (размер
-    // 12 и вес w700 тут постоянны), а `buildCounter` зовётся на каждый
-    // введённый символ. Поэтому мерим один раз и держим результат, пока
-    // ключ не сменился: `TextPainter.layout` — это полный шейпинг текста.
-    double counterWidth;
-    if (scaler == _measuredScaler && widest == _measuredText) {
-      counterWidth = _measuredWidth!;
-    } else {
-      final measure =
-          TextPainter(textDirection: TextDirection.ltr, textScaler: scaler)
-            ..text = TextSpan(
-              text: widest,
-              style: style.copyWith(fontWeight: FontWeight.w700),
-            );
-      measure.layout();
-      counterWidth = (measure.width + 8).clamp(38.0, 220.0);
-      _measuredScaler = scaler;
-      _measuredText = widest;
-      _measuredWidth = counterWidth;
-    }
-    return SizedBox(
-      width: counterWidth,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 170),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        // В стопке держим ТОЛЬКО последний уходящий вариант. Раньше при
-        // быстром вводе накапливались десятки полупрозрачных цифр друг на
-        // друге — было «грязно». Теперь максимум две: уходящая и текущая,
-        // поэтому цифры сменяются чисто и мягко даже при быстром тапании.
-        layoutBuilder: (currentChild, previousChildren) => Stack(
-          alignment: Alignment.centerRight,
-          children: [
-            if (previousChildren.isNotEmpty) previousChildren.last,
-            ?currentChild,
-          ],
-        ),
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              // Сдвиг короткий (было 0.35): цифры не «прыгают» вверх-вниз,
-              // только мягко проявляются на месте.
-              begin: const Offset(0, 0.18),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
-        ),
-        child: Text(
-          text,
-          key: ValueKey('sc_$text'),
-          // Одна строка всегда: если системный шрифт окажется крупнее
-          // посчитанного, цифры должны выйти за габарит слота, но НЕ
-          // разваливаться на вторую строку.
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.visible,
-          // Правое выравнивание внутри фиксированной ширины: правый край
-          // счётчика не движется, когда 0 → 10 → 100.
-          textAlign: TextAlign.right,
-          style: style,
-        ),
+    final limit = maxLength;
+    final fraction = limit == null || limit <= 0 ? 0.0 : currentLength / limit;
+    final normal = scheme.onSurfaceVariant.withValues(alpha: .8);
+    final warning = Color.lerp(
+      normal,
+      scheme.primary,
+      Curves.easeInOutSine.transform(((fraction - .75) / .23).clamp(0.0, 1.0)),
+    )!;
+    final reduce =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final duration = reduce ? Duration.zero : const Duration(milliseconds: 260);
+    final digits = (limit ?? 99999).toString().length;
+    return Semantics(
+      label: limit == null ? '$currentLength' : '$currentLength/$limit',
+      excludeSemantics: true,
+      child: TweenAnimationBuilder<Color?>(
+        tween: ColorTween(end: fraction >= 1 ? scheme.error : warning),
+        duration: duration,
+        curve: Curves.easeInOutSine,
+        builder: (_, color, _) {
+          final style = TextStyle(
+            fontSize: 12,
+            height: 1.15,
+            fontWeight: FontWeight.w600,
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          );
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            textDirection: TextDirection.ltr,
+            children: [
+              AnimatedCounter(
+                value: currentLength.toDouble(),
+                sample: '8' * digits,
+                alignment: Alignment.centerRight,
+                style: style,
+                duration: reduce
+                    ? Duration.zero
+                    : const Duration(milliseconds: 185),
+                curve: Curves.easeOutCubic,
+              ),
+              if (limit != null) Text('/$limit', style: style, maxLines: 1),
+            ],
+          );
+        },
       ),
     );
   }

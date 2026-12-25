@@ -43,10 +43,11 @@ void applyBubbleTilt(
   Offset aim,
   double flex, {
   double roll = .14,
+  double pitchRoll = .018,
   double relief = 5,
 }) {
   matrix
-    ..rotateZ(-roll * yaw - .018 * pitch)
+    ..rotateZ(-roll * yaw - pitchRoll * pitch)
     ..rotateY(yaw)
     ..rotateX(pitch)
     ..setTranslationRaw(
@@ -470,7 +471,7 @@ class _PressScaleState extends State<PressScale> {
     final raw = Offset(rawNx * .92 + dragNx * .34, rawNy * .92 + dragNy * .34);
     // Fade the centre press continuously. Normalizing tiny displacements
     // to a minimum angle made the surface flip when crossing the centre.
-    final bias = .40 * math.exp(-5 * raw.distanceSquared);
+    final bias = .52 * math.exp(-5 * raw.distanceSquared);
     final target = cushionTilt(raw - Offset(0, bias));
     if (smooth && (target - _tiltTarget).distance < 0.003) return;
     _tiltTarget = target;
@@ -902,8 +903,9 @@ class _PressScaleState extends State<PressScale> {
               // A label shares the rigid face. Directional stretching moved
               // glyphs relative to one another as the finger changed axes.
               0,
+              pitchRoll: .075,
               roll: widget.softTilt ? .17 : .115,
-              relief: widget.softTilt ? 3 : 1.5,
+              relief: widget.softTilt ? 4 : 3,
             );
           }
         }
@@ -919,6 +921,7 @@ class _PressScaleState extends State<PressScale> {
         }
         final surfaceTransform = TiltSurface(
           key: const ValueKey('press_scale_transform'),
+          sharedPress: surface == null && !widget.artworkPerspective,
           transform: matrix,
           alignment: Alignment.center,
           transformHitTests: false,

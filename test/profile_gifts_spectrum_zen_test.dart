@@ -170,7 +170,7 @@ void main() {
         final pose = tester.widget<Transform>(face).transform;
         expect(pose.entry(0, 0), lessThan(.99));
         expect(pose.entry(0, 2).abs(), greaterThan(.03));
-        expect(inkWidth(), closeTo(idleWidth, 1e-6));
+        expect(inkWidth(), closeTo(idleWidth * Offset(pose.entry(0,0),pose.entry(1,0)).distance, 1e-6));
         await hold.cancel();
         await tester.pumpAndSettle();
         expect(tester.widget<Transform>(face).transform.entry(0, 2), 0);
@@ -298,7 +298,7 @@ void main() {
       expect(tilt.entry(0, 0), lessThan(0.99));
       expect(tilt.entry(3, 0), 0);
       expect(tilt.entry(3, 1), 0);
-      expect(inkWidth(), closeTo(idleWidth, 1e-6));
+      expect(inkWidth(), closeTo(idleWidth * Offset(tilt.entry(0,0),tilt.entry(1,0)).distance, 1e-6));
       final fade = find
           .ancestor(of: heading, matching: find.byType(Opacity))
           .first;
@@ -384,10 +384,7 @@ void main() {
       expect(label.entry(3, 1), 0);
       expect(surface.entry(0, 0), lessThan(.97));
       expect(label.entry(0, 2), closeTo(surface.entry(0, 2), 1e-6));
-      expect(
-        Offset(label.entry(0, 1), label.entry(1, 1)).distance,
-        closeTo(1, 1e-6),
-      );
+      expect(label.storage.take(12), orderedEquals(surface.storage.take(12)));
       expect(tester.getSize(chipText), textSize);
       await touch.cancel();
       await tester.pumpAndSettle();

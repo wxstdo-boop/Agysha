@@ -1,3 +1,4 @@
+import 'package:agysha/utils/date_keys.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ai_guide.dart';
 import 'package:agysha/widgets/inline_keyboard.dart';
@@ -9,7 +10,10 @@ void main() {
   testWidgets(
     'кнопка и действие отправки закрывают клавиатуру только при принятом сообщении',
     (tester) async {
-      SharedPreferences.setMockInitialValues({});
+      SharedPreferences.setMockInitialValues({
+        'ada_track_evening': localDayKey(),
+        'ada_track_morning': localDayKey(),
+      });
       await initPrefs();
       tester.view.physicalSize = const Size(1290, 2796);
       tester.view.devicePixelRatio = 3;

@@ -100,7 +100,9 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 16));
       final sample = await frame();
-      expect(sample.$1 / rest.$1, closeTo(1, .01), reason: 'ink frame $i');
+      final m = text.getTransformTo(boundary);
+      final area = m.entry(0,0)*m.entry(1,1)-m.entry(1,0)*m.entry(0,1);
+      expect(sample.$1 / (area * rest.$1), closeTo(1, .01), reason: 'ink frame $i');
       expect(sample.$2, closeTo(rest.$2, .06), reason: 'baseline frame $i');
       expect(sample.$3 / rest.$3, closeTo(1, .015), reason: 'height frame $i');
     }

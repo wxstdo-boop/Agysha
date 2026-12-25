@@ -68,6 +68,7 @@ import 'services/profile_service.dart';
 import 'services/score_service.dart';
 import 'services/ada_call_history.dart';
 import 'services/ai_guide_service.dart';
+import 'services/ada_turns.dart';
 import 'services/json_file.dart';
 import 'services/migration.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';

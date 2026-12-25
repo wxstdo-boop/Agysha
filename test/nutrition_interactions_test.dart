@@ -84,7 +84,7 @@ void main() {
         final ink = tester.renderObject(digits.first).getTransformTo(null);
         expect(
           Offset(ink.entry(0, 1), ink.entry(1, 1)).distance,
-          closeTo(1, 1e-5),
+          closeTo(Offset(pose().entry(0,1),pose().entry(1,1)).distance, 1e-5),
         );
       }
       await finger.cancel();

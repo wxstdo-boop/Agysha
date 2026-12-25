@@ -856,7 +856,10 @@ class AiGuideService {
       unicode: true,
     ).hasMatch(current);
     final insult = !warm && !negation && _insultRe.hasMatch(current);
-    final rude = !warm && !negation && (swears > 0 || insult) &&
+    final rude =
+        !warm &&
+        !negation &&
+        (swears > 0 || insult) &&
         !_AdaSelfDescription.isCorrection(current);
     final emoji = RegExp(
       r'[\u{1F300}-\u{1FAFF}\u2600-\u27BF]',
@@ -1350,7 +1353,8 @@ class AiGuideService {
     );
   }
 
-  static String _cleanText(String text) => _outsideReplyCode(text, _cleanProse);
+  static String _cleanText(String text) =>
+      _outsideReplyCode(AiMessage.cleanReply(text), _cleanProse);
 
   static String _cleanProse(String t) {
     var s = t;
@@ -1712,6 +1716,7 @@ class AiGuideService {
     String? screenContext,
     bool screenAware = false,
     bool spokenReply = false,
+    bool replay = false,
     AdaLiveReply? liveReply,
   }) async {
     final raw = await _sendImpl(
@@ -1725,9 +1730,13 @@ class AiGuideService {
       screenContext: screenContext,
       screenAware: screenAware,
       spokenReply: spokenReply,
+      replay: replay,
       liveReply: spokenReply ? liveReply : null,
     );
-    final corrected = AdaAddress.repairReply(raw, _readAddressPreference());
+    final corrected = AdaAddress.repairReply(
+      AiMessage.cleanReply(raw),
+      _readAddressPreference(),
+    );
     return spokenReply
         ? AdaCallChannel.ground(corrected)
         : _varyEmoji(corrected);
@@ -1793,6 +1802,7 @@ class AiGuideService {
     /// Ада честно скажет, что нужно дать разрешение, вместо выдумок.
     bool screenAware = false,
     bool spokenReply = false,
+    bool replay = false,
     AdaLiveReply? liveReply,
   }) async {
     // 'system' (язык устройства) резолвим в конкретный код — иначе
@@ -1808,10 +1818,12 @@ class AiGuideService {
     if (languageCode == 'system') {
       languageCode = await SettingsService.resolveLanguageCode();
     }
-    final addressResponse = await _applyAddressRequest(
-      userText,
-      interactive: shareConversation || spokenReply,
-    );
+    final addressResponse = replay
+        ? null
+        : await _applyAddressRequest(
+            userText,
+            interactive: shareConversation || spokenReply,
+          );
     if (addressResponse != null) return addressResponse;
     final checkIn = _acknowledgeCallCheck(userText, spokenReply: spokenReply);
     if (checkIn != null) return checkIn;
@@ -1823,7 +1835,9 @@ class AiGuideService {
     final description = _AdaSelfDescription.reply(userText, history);
     if (description != null) return description;
 
-    final parsed = await _tryParseCommand(userText, languageCode);
+    final parsed = replay
+        ? null
+        : await _tryParseCommand(userText, languageCode);
     if (parsed != null) return parsed;
 
     // 0.3 «Ты видишь мой экран?» — честный ответ по состоянию зрения,
@@ -1885,8 +1899,10 @@ class AiGuideService {
     var effectiveText = social?.prompt(userText) ?? userText;
     // Keep a terse correction attached to the preceding answer, including
     // on providers that accept only a single text prompt.
-    if (_AdaSelfDescription.isCorrection(userText) && history.isNotEmpty &&
-        !history.last.isUser && !history.last.isCallSummary) {
+    if (_AdaSelfDescription.isCorrection(userText) &&
+        history.isNotEmpty &&
+        !history.last.isUser &&
+        !history.last.isCallSummary) {
       useWebSearch = false;
       final excerpt = history.last.text.characters.take(260).toString();
       effectiveText =
@@ -2288,7 +2304,8 @@ class AiGuideService {
     // съедал бюджет — до Agnes дело доходило уже без времени.
     var keyRejected = false;
     final agnesBudget = budget(5);
-    final openRouter = SettingsService.providerKeyKindOf(userKey) == 'openrouter';
+    final openRouter =
+        SettingsService.providerKeyKindOf(userKey) == 'openrouter';
     if (!openRouter && userKey.isNotEmpty && agnesBudget > 0) {
       final answer = await attempt(
         'Agnes AI',
@@ -2311,7 +2328,9 @@ class AiGuideService {
       }
       keyRejected = keyRejected || _traceHasKeyRejection('Agnes AI');
     } else {
-      _recordProviderTrace(openRouter ? 'Agnes AI: выбран OpenRouter' : 'Agnes AI: пропущен');
+      _recordProviderTrace(
+        openRouter ? 'Agnes AI: выбран OpenRouter' : 'Agnes AI: пропущен',
+      );
     }
 
     final keyedProvider = openRouter ? 'OpenRouter' : 'Poolside';
@@ -2858,6 +2877,7 @@ class AiGuideService {
     await _appendToChatHistory([
       AiMessage(
         isUser: false,
+        notice: true,
         text: text,
         ts: DateTime.now().millisecondsSinceEpoch,
       ),
@@ -2913,6 +2933,7 @@ class AiGuideService {
             delivered.add(
               AiMessage(
                 isUser: false,
+                notice: true,
                 text: text,
                 ts: DateTime.now().millisecondsSinceEpoch,
               ),
@@ -2930,6 +2951,7 @@ class AiGuideService {
             delivered.add(
               AiMessage(
                 isUser: false,
+                notice: true,
                 text: text,
                 ts: DateTime.now().millisecondsSinceEpoch,
               ),

@@ -499,6 +499,7 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        AdaReplyService.bindEngine(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         AlarmSchedulerPlugin.registerWith(flutterEngine, applicationContext)
         registerUpdaterChannel(flutterEngine)
 
@@ -2584,8 +2585,9 @@ class MainActivity : AudioServiceActivity() {
         pendingTtsText = null
         super.onDestroy()
         if (closingTask) {
-            stopService(Intent(applicationContext, AudioService::class.java))
             stopService(Intent(applicationContext, OverlayService::class.java))
+            if (AdaReplyService.deferShutdown()) return
+            stopService(Intent(applicationContext, AudioService::class.java))
             // Плагин проверяет, не привязалась ли к движку новая Activity.
             AudioServicePlugin.disposeFlutterEngine()
         }

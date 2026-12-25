@@ -29,7 +29,7 @@ void main() {
     ]) {
       final src = File(path).readAsStringSync();
       expect(
-        src.contains('AiGuideService.chatClearedAt()'),
+        src.contains('AiGuideService.chatClearedAtFresh()'),
         isTrue,
         reason: '$path: история должна отбрасывать сообщения до очистки',
       );

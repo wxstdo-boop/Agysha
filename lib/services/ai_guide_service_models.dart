@@ -6,6 +6,26 @@ part of 'ai_guide_service.dart';
 class AiMessage {
   final bool isUser;
   final String text;
+  final int? replyTo;
+  final bool pending;
+  final bool notice;
+
+  static final _chatPrefix = RegExp(
+    r'^\s*(?:(?:\*\*)?\[\s*(?:чат|chat)\s*\](?!\()(?:\*\*)?\s*[:：]?\s*)+',
+    caseSensitive: false,
+  );
+  static String cleanReply(String value) => value.replaceFirst(_chatPrefix, '');
+
+  AiMessage withPending(bool value) => AiMessage(
+    isUser: isUser,
+    text: text,
+    ts: ts,
+    model: model,
+    callSeconds: callSeconds,
+    replyTo: replyTo,
+    pending: value,
+    notice: notice,
+  );
 
   // Preserve the saved chat and user messages. Only the four old streak
   // templates had a redundant trailing flame.
@@ -19,7 +39,9 @@ class AiMessage {
   String get displayText =>
       !isUser && text.endsWith(' 🔥') && _legacyStreak.hasMatch(text)
       ? '${text.substring(0, text.length - ' 🔥'.length)}.'
-      : text;
+      : isUser
+      ? text
+      : cleanReply(text);
 
   /// Метка времени (мс с эпохи) — для «Прочитано в HH:MM» под моим
   /// сообщением (время ответа Ады). null у старых сообщений — время
@@ -36,6 +58,9 @@ class AiMessage {
     this.ts,
     this.model,
     this.callSeconds,
+    this.pending = false,
+    this.notice = false,
+    this.replyTo,
   });
 
   Map<String, dynamic> toJson() => {
@@ -44,6 +69,9 @@ class AiMessage {
     'ts': ts,
     'model': model,
     if (callSeconds != null) 'callSeconds': callSeconds,
+    if (pending) 'pending': true,
+    if (notice) 'notice': true,
+    if (replyTo != null) 'replyTo': replyTo,
   };
   factory AiMessage.fromJson(Map<String, dynamic> json) => AiMessage(
     isUser: json['isUser'] is bool
@@ -55,6 +83,9 @@ class AiMessage {
     ts: (json['ts'] as num?)?.toInt(),
     model: json['model'] as String?,
     callSeconds: (json['callSeconds'] as num?)?.toInt(),
+    pending: json['pending'] == true,
+    notice: json['notice'] == true,
+    replyTo: (json['replyTo'] as num?)?.toInt(),
   );
 }
 

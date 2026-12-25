@@ -8,4 +8,5 @@
     <string name="ada_tile_label">Ада</string>
     <string name="ada_background_call">Звонок с Адой</string>
     <string name="ada_background_hang_up">Завершить</string>
+    <string name="ada_background_reply">Ада готовит ответ</string>
 </resources>

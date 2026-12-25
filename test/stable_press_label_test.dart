@@ -95,8 +95,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    // The chrome still compresses, but the live letters keep their native
-    // width and height and are not sheared. The center follows the chrome.
+    // Both glyph axes follow the same projected face on every frame.
     void checkFrame() {
       final transform = tester.widget<Transform>(surfaces.first);
       expect(transform.filterQuality, isNull);
@@ -105,9 +104,13 @@ void main() {
         expect(boxes[i].size, sizes[i]);
         final (x, y) = basis(boxes[i]);
         final (x0, y0) = rest[i];
-        expect(x.distance, closeTo(x0.distance, 1e-6));
-        expect(y.distance, closeTo(y0.distance, 1e-6));
-        expect(x.dx * y.dx + x.dy * y.dy, closeTo(0, 1e-6));
+        final pose = transform.transform;
+        Offset projected(Offset v) => Offset(
+          pose.entry(0,0)*v.dx + pose.entry(0,1)*v.dy,
+          pose.entry(1,0)*v.dx + pose.entry(1,1)*v.dy,
+        );
+        expect((x-projected(x0)).distance, lessThan(1e-6));
+        expect((y-projected(y0)).distance, lessThan(1e-6));
       }
     }
 

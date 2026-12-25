@@ -58,8 +58,11 @@ class _MessageBubble extends StatelessWidget {
   final int? readAt;
   final bool liked;
   final bool pinned;
+  final VoidCallback? onDelete;
   final VoidCallback? onLongPress;
   final VoidCallback? onTogglePin;
+  final VoidCallback? onRegenerate;
+  final bool regenerating;
   final VoidCallback? onToggleLike;
   final VoidCallback? onCopy;
   const _MessageBubble({
@@ -72,8 +75,11 @@ class _MessageBubble extends StatelessWidget {
     this.readAt,
     this.liked = false,
     this.pinned = false,
+    this.onDelete,
     this.onLongPress,
     this.onTogglePin,
+    this.onRegenerate,
+    this.regenerating = false,
     this.onToggleLike,
     this.onCopy,
   });
@@ -257,6 +263,8 @@ class _MessageBubble extends StatelessWidget {
                     onToggleLike: onToggleLike,
                     onCopy: onCopy,
                     onTogglePin: onTogglePin,
+                    onRegenerate: onRegenerate,
+                    regenerating: regenerating,
                   ),
                 // Чек «Прочитано» под моим сообщением: плавно появляется,
                 // когда Ада ответила (обработала) сообщение. У старых
@@ -264,7 +272,23 @@ class _MessageBubble extends StatelessWidget {
                 if (isUser)
                   Padding(
                     padding: const EdgeInsets.only(top: 3, right: 4),
-                    child: _ReadReceipt(read: read, readAt: readAt),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: _ReadReceipt(read: read, readAt: readAt),
+                        ),
+                        if (onDelete != null)
+                          _ActionIcon(
+                            key: ValueKey('ada_delete_${message.ts}'),
+                            icon: Icons.delete_outline_rounded,
+                            size: 15,
+                            color: cs.onSurfaceVariant.withValues(alpha: .75),
+                            tooltip: Translations.t('deleteTurn', context),
+                            onTap: onDelete,
+                          ),
+                      ],
+                    ),
                   ),
               ],
             ),
@@ -290,12 +314,16 @@ class _BubbleActions extends StatelessWidget {
   final VoidCallback? onToggleLike;
   final VoidCallback? onCopy;
   final VoidCallback? onTogglePin;
+  final VoidCallback? onRegenerate;
+  final bool regenerating;
   const _BubbleActions({
     this.liked = false,
     this.pinned = false,
     this.onToggleLike,
     this.onCopy,
     this.onTogglePin,
+    this.onRegenerate,
+    this.regenerating = false,
   });
 
   @override
@@ -354,6 +382,32 @@ class _BubbleActions extends StatelessWidget {
                   : Translations.t('pinMsg', context, 'Pin'),
             ),
           ),
+          if (onRegenerate != null) ...[
+            const SizedBox(width: 2),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              child: regenerating
+                  ? SizedBox.square(
+                      key: const ValueKey('ada_regenerating'),
+                      dimension: 24,
+                      child: Padding(
+                        padding: const EdgeInsets.all(5),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 1.6,
+                          color: cs.primary,
+                        ),
+                      ),
+                    )
+                  : _ActionIcon(
+                      key: const ValueKey('ada_regenerate'),
+                      icon: Icons.refresh_rounded,
+                      size: 15,
+                      color: muted,
+                      tooltip: Translations.t('regenerateReply', context),
+                      onTap: onRegenerate,
+                    ),
+            ),
+          ],
         ],
       ),
     );
@@ -985,14 +1039,42 @@ class _PinnedBarState extends State<_PinnedBar> {
                 child: Row(
                   children: [
                     Icon(Icons.push_pin_rounded, size: 14, color: cs.primary),
-                    if (count > 1)
-                      Text(
-                        ' ${index + 1}/$count',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: cs.onPrimaryContainer,
+                    SizedBox(
+                      width: 40,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: AnimatedOpacity(
+                          opacity: count > 1 ? 1 : 0,
+                          duration: const Duration(milliseconds: 240),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final slot in [0, 1]) ...[
+                                if (slot == 1)
+                                  Text(
+                                    '/',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: cs.onPrimaryContainer,
+                                    ),
+                                  ),
+                                AnimatedCounter(
+                                  value: (slot == 0 ? index + 1 : count)
+                                      .toDouble(),
+                                  sample: '88',
+                                  alignment: Alignment.centerRight,
+                                  duration: const Duration(milliseconds: 250),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: cs.onPrimaryContainer,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: AnimatedSwitcher(
@@ -1004,7 +1086,7 @@ class _PinnedBarState extends State<_PinnedBar> {
                         switchInCurve: Curves.easeInOutSine,
                         switchOutCurve: Curves.easeInOutSine,
                         child: Align(
-                          key: ValueKey(m.text),
+                          key: ValueKey(AiChatStore.identity(m)),
                           alignment: Alignment.centerLeft,
                           child: Text(
                             m.displayText,
@@ -1027,7 +1109,7 @@ class _PinnedBarState extends State<_PinnedBar> {
             message: Translations.t('unpinMsg', context, 'Unpin'),
             child: PressScale(
               pressedScale: .85,
-              enableTilt: false,
+              enableTilt: true,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => widget.onUnpin(m),

@@ -126,6 +126,7 @@ class _SmoothHoverState extends State<SmoothHover>
           builder: (context, child) {
             final s = 1.0 + (widget.hoverScale - 1.0) * _scale.value;
             return TiltSurface(
+              sharedPress: true,
               transform: Matrix4.diagonal3Values(s, s, 1),
               alignment: widget.pressAlignment,
               child: child,
@@ -150,6 +151,7 @@ class _SmoothHoverState extends State<SmoothHover>
         builder: (context, child) {
           final s = 1.0 + (widget.hoverScale - 1.0) * _scale.value;
           return TiltSurface(
+            sharedPress: true,
             transform: Matrix4.diagonal3Values(s, s, 1),
             child: child,
           );

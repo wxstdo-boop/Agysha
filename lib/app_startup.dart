@@ -903,6 +903,7 @@ Future<void> _runStartup(Stopwatch? bootClock) async {
   // замера, а `addTimingsCallback` живёт на binding'е. Пишет только кадры
   // дольше бюджета, поэтому в обычной сборке молчит.
   JankProbe.start();
+  _inIdle(const Duration(milliseconds: 1250), AdaTurns.resume);
   // Тихая проверка обновлений раз в сутки (БЕЗ диалогов): если на GitHub есть
   // релиз новее, таблетка в Настройках сразу предложит обновиться.
   // В сборке для F-Droid самообновление выключено — проверку не запускаем.

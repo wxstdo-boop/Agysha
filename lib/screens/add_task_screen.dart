@@ -566,7 +566,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
           actions: [
             PressScale(
               curve: Curves.easeInOutSine,
-              pressedScale: 0.96,
+              minTapProgress: .52,
+              pressedScale: .93,
               duration: const Duration(milliseconds: 200),
               releaseDuration: const Duration(milliseconds: 340),
               pressOverlay: pressGloss(

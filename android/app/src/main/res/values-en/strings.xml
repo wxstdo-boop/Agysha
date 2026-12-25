@@ -2,4 +2,5 @@
 <resources>
     <string name="ada_background_call">Ada call</string>
     <string name="ada_background_hang_up">Hang up</string>
+    <string name="ada_background_reply">Ada is preparing a reply</string>
 </resources>

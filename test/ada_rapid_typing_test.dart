@@ -70,7 +70,7 @@ void main() {
     await tester.tapAt(left);
     await tester.tapAt(left);
     await tester.tapAt(right);
-    expect(input.controller!.text, 'йцййц');
+    expect(input.controller!.text, 'Йцййц');
 
     double scale() => tester
         .widget<Transform>(
@@ -130,8 +130,13 @@ void main() {
     await rehit.up();
     await tester.pumpAndSettle();
     expect(scale(), closeTo(1, 0.0001));
-    expect(input.controller!.text, 'йцййцййй');
+    expect(input.controller!.text, 'Йцййцййй');
 
+    input.controller!.text = 'Привет. ';
+    await tester.pumpAndSettle();
+    await tester.tapAt(left);
+    await tester.pumpAndSettle();
+    expect(input.controller!.text, 'Привет. Й');
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 4));
   });

@@ -1,3 +1,4 @@
+import 'package:agysha/services/ada_turns.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,8 @@ void main() {
     'Отправка из истории ведёт одним плавным движением к новым сообщениям',
     (tester) async {
       SharedPreferences.setMockInitialValues({
+        'ada_track_evening': localDayKey(),
+        'ada_track_morning': localDayKey(),
         'ada_proactive_day': localDayKey(),
       });
       await initPrefs();
@@ -171,7 +174,7 @@ void main() {
         expect(scroll.offset, closeTo(0, 1));
       }
       // Let the real file I/O finish before disposing the fake clock.
-      for (var i = 0; i < 10; i++) {
+      for (var i = 0; i < 80 && (i < 10 || AdaTurns.busy); i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );

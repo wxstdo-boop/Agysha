@@ -221,7 +221,8 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
           // остальных окнах добавления — см. add_alarm_screen).
           PressScale(
             curve: Curves.easeInOutSine,
-            pressedScale: 0.94,
+            minTapProgress: .52,
+            pressedScale: .93,
             duration: const Duration(milliseconds: 200),
             releaseDuration: const Duration(milliseconds: 340),
             pressOverlay: pressGloss(
@@ -299,8 +300,8 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
             actions: [
               PressScale(
                 curve: Curves.easeInOutSine,
-                minTapProgress: .32,
-                pressedScale: 0.96,
+                minTapProgress: .52,
+                pressedScale: .93,
                 duration: const Duration(milliseconds: 200),
                 releaseDuration: const Duration(milliseconds: 340),
                 pressOverlay: pressGloss(

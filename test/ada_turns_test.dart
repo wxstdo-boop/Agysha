@@ -1,0 +1,140 @@
+import 'dart:async';
+import 'package:agysha/services/ada_turns.dart';
+import 'package:agysha/widgets/smooth_char_counter.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'dart:io';
+import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/prefs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
+
+import 'package:agysha/services/ai_guide_service.dart';
+import 'package:agysha/services/ai_chat_store.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+    final directory = await Directory.systemTemp.createTemp('ada_call_history');
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => directory.path);
+    JsonFile.resetForTesting();
+    JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 7));
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(channel, null);
+      JsonFile.resetForTesting();
+      await directory.delete(recursive: true);
+    });
+  });
+  test('Роль исчезает только из начала текста Ады', () {
+    expect(AiMessage.cleanReply(' **[ЧАТ]**: [chat]   Привет!'), 'Привет!');
+    expect(
+      AiMessage.cleanReply('[ЧАТ](https://example.org)'),
+      '[ЧАТ](https://example.org)',
+    );
+    expect(AiMessage(isUser: true, text: '[ЧАТ] 1').displayText, '[ЧАТ] 1');
+  });
+  test(
+    'Запрос живёт вне окна, замена и удаление сохраняют соседние пары',
+    () async {
+      final started = Completer<void>();
+      final response = Completer<String>();
+      final q = AiMessage(isUser: true, text: 'Первый', ts: 101);
+      final request = AdaTurns.send(
+        question: q,
+        history: [],
+        language: 'ru',
+        generate: () {
+          started.complete();
+          return response.future;
+        },
+      );
+      await started.future;
+      expect((await AiChatStore.load()).messages.single.pending, isTrue);
+      response.complete('[ЧАТ] Первый ответ');
+      final a = (await request)!;
+      expect(a.text, 'Первый ответ');
+      expect(AdaTurns.busy, isFalse);
+      final q2 = AiMessage(isUser: true, text: 'Второй', ts: 201);
+      await AdaTurns.send(
+        question: q2,
+        history: [q, a],
+        language: 'ru',
+        generate: () async => 'Второй ответ',
+      );
+      final old = await AiChatStore.load();
+      expect(old.messages.first.pending, isFalse);
+      expect(AdaTurns.questionIndex(old.messages, 1), 0);
+      await expectLater(
+        AdaTurns.send(
+          question: q,
+          history: [],
+          language: 'ru',
+          replace: a,
+          generate: () async => throw StateError('offline'),
+        ),
+        throwsStateError,
+      );
+      expect((await AiChatStore.load()).messages[1].text, a.text);
+      final newAnswer = (await AdaTurns.send(
+        question: q,
+        history: [],
+        language: 'ru',
+        replace: a,
+        generate: () async => 'Другой ответ',
+      ))!;
+      expect(newAnswer.ts, a.ts);
+      expect((await AiChatStore.load()).messages.map((m) => m.text), [
+        'Первый',
+        'Другой ответ',
+        'Второй',
+        'Второй ответ',
+      ]);
+      await AdaTurns.delete(q, newAnswer);
+      final after = await AiChatStore.persist(old.messages, old.snapshot);
+      expect(after.messages.map((m) => m.text), ['Второй', 'Второй ответ']);
+    },
+  );
+  test('Безопасное связывание старых ответов пропускает уведомления', () {
+    final rows = [
+      AiMessage(isUser: true, text: 'a'),
+      AiMessage(isUser: false, text: 'Отчёт', notice: true),
+      AiMessage(isUser: false, text: 'b'),
+      AiMessage(isUser: true, text: 'c'),
+    ];
+    expect(AdaTurns.replyIndex(rows, 0), 2);
+    expect(AdaTurns.questionIndex(rows, 1), -1);
+    expect(AdaTurns.replyIndex(rows, 3), -1);
+  });
+  testWidgets('Смена разряда не двигает лимит, цвет меняется постепенно', (
+    tester,
+  ) async {
+    Widget counter(int n) => MaterialApp(
+      home: Center(
+        child: SmoothCharCounter(
+          currentLength: n,
+          maxLength: 10,
+          isFocused: true,
+        ),
+      ),
+    );
+    await tester.pumpWidget(counter(9));
+    final limit = find.text('/10');
+    final pos = tester.getCenter(limit);
+    Color color() => tester.widget<Text>(limit).style!.color!;
+    final start = color();
+    await tester.pumpWidget(counter(10));
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(tester.getCenter(limit), pos);
+    final middle = color();
+    expect(middle, isNot(start));
+    await tester.pumpAndSettle();
+    expect(color(), isNot(middle));
+    expect(tester.getCenter(limit), pos);
+  });
+}

@@ -203,6 +203,8 @@ const Map<String, String> _en = {
   'pin': 'Pin alarm',
   'pinMeal': 'Pin',
   'unpinMeal': 'Unpin',
+  'regenerateReply': 'Regenerate reply',
+  'deleteTurn': 'Delete message and Ada’s reply',
   'pinMsg': 'Pin',
   'unpinMsg': 'Unpin',
   'renameSound': 'Rename sound',

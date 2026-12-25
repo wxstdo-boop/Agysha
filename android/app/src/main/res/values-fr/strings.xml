@@ -2,4 +2,5 @@
 <resources>
     <string name="ada_background_call">Appel avec Ada</string>
     <string name="ada_background_hang_up">Raccrocher</string>
+    <string name="ada_background_reply">Ada prépare une réponse</string>
 </resources>

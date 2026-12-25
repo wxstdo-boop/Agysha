@@ -31,7 +31,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   // (готовый слой), НЕ перестраивая весь чат на каждый пиксель.
   final ValueNotifier<Offset> _posNotifier = ValueNotifier<Offset>(Offset.zero);
   final List<AiMessage> _messages = [];
-  String? _historySnapshot;
+
   Timer? _historyTickTimer;
   bool _busy = false;
   bool _typingFade = false;
@@ -200,7 +200,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
             _pendingHistory = true;
             return;
           }
-          _historySnapshot = raw;
+
           final previous = _messages.length;
           setState(() {
             _messages
@@ -236,37 +236,6 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
     );
   }
 
-  Future<void> _saveHistory() async {
-    try {
-      final saved = await AiChatStore.persist(_messages, _historySnapshot);
-      _historySnapshot = saved.snapshot;
-      _storageErrorShown = false;
-      _adoptSavedHistory(saved.messages);
-    } catch (error, stackTrace) {
-      _reportStorageFailure(error, stackTrace);
-    }
-  }
-
-  /// Принять слияние с диском: мини-окно и полный чат пишут одну историю,
-  /// и непринятое слияние стиралось следующей записью (сообщения
-  /// пропадали после перезахода).
-  void _adoptSavedHistory(List<AiMessage> saved) {
-    if (saved.isEmpty || !mounted) return;
-    final known = {for (final m in _messages) AiChatStore.identity(m)};
-    if (saved.every((m) => known.contains(AiChatStore.identity(m)))) return;
-    // prefs уже перечитаны в AiChatStore.persist — кэш свежий.
-    final clearedAt = AiGuideService.chatClearedAt();
-    final visible = saved
-        .where((m) => AiGuideService.visibleInChat(m, clearedAt))
-        .toList();
-    setState(() {
-      _messages
-        ..clear()
-        ..addAll(AiChatStore.adopt(_messages, visible));
-      _openedCount = _messages.length;
-    });
-  }
-
   void _scrollToBottom({bool animate = true, bool force = false}) {
     // Лента с reverse:true — индекс 0 это низ; открытие сразу показывает
     // последние сообщения без ретрай-цикла jumpTo (тот дёргал layout).
@@ -292,36 +261,18 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   /// (раньше был захардкожен 'en', из-за чего Ада отвечала по-английски).
   Future<void> _send() async {
     final message = _inputCtrl.text.trim();
-    if (message.isEmpty || _busy) return;
-    // Поколение чата: если историю очистили в полном чате, пока Ада думала,
-    // ответ не «проскочит» в очищенную историю.
+    if (message.isEmpty || _busy || AdaTurns.busy) return;
     final gen = adaChatGeneration;
-    // Отправлено — клавиатура уходит вместе с текстом: мини-окно не должно
-    // снова разворачивать её под ответом. Фокус снимаем ДО очистки: иначе
-    // IME успевает показать клавиатуру на пустом поле.
     FocusScope.of(context).unfocus();
     _inputCtrl.clear();
-    // Горячий стрик: строку вставляем сразу в ленту, без перечитывания
-    // истории из файла (иначе сообщение могло мигнуть или потеряться).
-    final hotLine = await AiGuideService.bumpAdaStreak();
-    if (!mounted) return;
-    final priorMessages = List<AiMessage>.of(_messages);
-    final currentRow = AiMessage(
+    final prior = List<AiMessage>.of(_messages);
+    final question = AiMessage(
       isUser: true,
       text: message,
       ts: DateTime.now().millisecondsSinceEpoch,
     );
     setState(() {
-      _messages.add(currentRow);
-      if (hotLine != null) {
-        _messages.add(
-          AiMessage(
-            isUser: false,
-            text: hotLine,
-            ts: DateTime.now().millisecondsSinceEpoch,
-          ),
-        );
-      }
+      _messages.add(question);
       _busy = true;
       _typingFade = false;
     });
@@ -329,73 +280,40 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
         !MediaQuery.disableAnimationsOf(context)) {
       _dotsCtrlMini.repeat();
     }
-    await _saveHistory();
     _scrollToBottom();
     try {
-      final lang = await SettingsService.resolveLanguageCode();
-      // Мини-окно поверх чужого приложения: Ада видит текст экрана
-      // (мессенджер и т.п.) и может подсказать ответ собеседнику — но
-      // только если «Вижу экран» включён. Раньше снимок запрашивался
-      // всегда, и выключенный тумблер ни на что не влиял.
-      final screenAware = await ScreenReaderService.isEnabledPref();
-      // Веб-поиск — общий выключатель из полного чата: мини-окно должно
-      // искать так же, а не отвечать «из головы» при включённом тумблере.
-      final webSearch = globalPrefs.getBool('ai_web_search') ?? false;
-      final answer = await AiGuideService.send(
-        userText: message,
-        history: priorMessages,
-        shareConversation: true,
-        beforeTypedTurn: currentRow.ts,
-        languageCode: lang,
-        useWebSearch: webSearch,
-        screenContext: screenAware
-            ? await ScreenReaderService.snapshot()
-            : null,
-        screenAware: screenAware,
+      final answer = await AdaTurns.send(
+        question: question,
+        history: prior,
+        onNotice: (notice) {
+          if (mounted && gen == adaChatGeneration) {
+            setState(() => _messages.add(notice));
+          }
+        },
+        language: 'system',
+        web: globalPrefs.getBool('ai_web_search') ?? false,
+        screenAware: globalPrefs.getBool(ScreenReaderService.prefKey) ?? false,
       );
-      if (!mounted) {
-        await AiGuideService.appendBackgroundAnswer(answer);
-        return;
-      }
-      if (gen != adaChatGeneration) return;
-      // Эстафета «печатает…» → ответ: точки плавно гаснут, потом ответ
-      // всплывает — как в полном чате, без резкого щелчка.
-      setState(() => _typingFade = true);
-      await Future.delayed(const Duration(milliseconds: 220));
-      if (!mounted || gen != adaChatGeneration) return;
-      // Ответ вставляем, пока слот «печатает…» ещё сворачивается: он гасит
-      // высоту, а пузырь поднимается из нуля — без прыжка ленты.
+      if (!mounted || gen != adaChatGeneration || answer == null) return;
       setState(() {
-        _messages.add(
-          AiMessage(
-            isUser: false,
-            text: answer,
-            ts: DateTime.now().millisecondsSinceEpoch,
-          ),
-        );
+        _typingFade = true;
+        if (!_messages.any((m) => m.replyTo == question.ts)) {
+          _messages.add(answer);
+        }
       });
       _scrollToBottom();
-      await Future.delayed(const Duration(milliseconds: 240));
-      if (!mounted || gen != adaChatGeneration) return;
-      setState(() {
-        _busy = false;
-        _typingFade = false;
-      });
-      _saveHistory();
-    } catch (_) {
-      if (!mounted || gen != adaChatGeneration) return;
-      setState(() {
-        _busy = false;
-        _typingFade = false;
-      });
+      await Future.delayed(adaChatTurnDuration);
+    } catch (error, stack) {
+      debugPrint('Ada mini reply failed: $error\n$stack');
     } finally {
-      if (mounted && gen == adaChatGeneration) _dotsCtrlMini.stop();
+      if (mounted) {
+        _dotsCtrlMini.stop();
+        setState(() {
+          _busy = false;
+          _typingFade = false;
+        });
+      }
     }
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Окошко не скрываем при переходе в фон/возврате.
   }
 
   @override
@@ -931,86 +849,93 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
           child: Row(
             children: [
               Expanded(
-                child: Stack(
-                  children: [
-                    // Каждую букву рисует SmoothTyping (как в основном чате).
-                    SmoothTyping(
-                      controller: _inputCtrl,
-                      cursorColor: cs.primary,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.3,
-                        color: cs.glassText,
-                      ),
-                      builder: (style) => SmoothCaret(
-                        builder: (context, caret) => TextField(
-                          scrollController: caret,
-                          style: style,
-                          magnifierConfiguration:
-                              TextMagnifierConfiguration.disabled,
-                          contextMenuBuilder: minimalContextMenuBuilder,
-                          controller: _inputCtrl,
-                          minLines: 1,
-                          maxLines: 2,
-                          inputFormatters: [WideDashFormatter()],
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => _send(),
-                          // Автопробел клавиатуры — убираем подсказки.
-                          spellCheckConfiguration:
-                              SpellCheckConfiguration.disabled(),
-                          enableSuggestions: false,
-                          autocorrect: false,
-                          // Каретка мигает плавно (fade), а не резко вкл/выкл.
-                          cursorOpacityAnimates: true,
-                          decoration: InputDecoration(
-                            counterText: '',
-                            isDense: true,
-                            filled: true,
-                            fillColor: cs.surfaceContainerHigh.withValues(
-                              alpha: 0.7,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 7,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(18),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
+                child: AnimatedSize(
+                  duration: const Duration(milliseconds: 250),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.bottomCenter,
+                  child: Stack(
+                    children: [
+                      // Каждую букву рисует SmoothTyping (как в основном чате).
+                      SmoothTyping(
+                        controller: _inputCtrl,
+                        cursorColor: cs.primary,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.3,
+                          color: cs.glassText,
                         ),
-                      ),
-                    ),
-                    // Плавная подсказка: гаснет при вводе, мягко возвращается
-                    // при очистке поля.
-                    IgnorePointer(
-                      child: ValueListenableBuilder<TextEditingValue>(
-                        valueListenable: _inputCtrl,
-                        builder: (context, v, _) => AnimatedOpacity(
-                          opacity: v.text.isEmpty ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 13,
-                              vertical: 9,
-                            ),
-                            child: Text(
-                              Translations.t(
-                                'aiInputHint',
-                                context,
-                                'Message…',
+                        builder: (style) => SmoothCaret(
+                          followEnd: _inputCtrl,
+                          builder: (context, caret) => TextField(
+                            scrollController: caret,
+                            textCapitalization: TextCapitalization.sentences,
+                            style: style,
+                            magnifierConfiguration:
+                                TextMagnifierConfiguration.disabled,
+                            contextMenuBuilder: minimalContextMenuBuilder,
+                            controller: _inputCtrl,
+                            minLines: 1,
+                            maxLines: 2,
+                            inputFormatters: [WideDashFormatter()],
+                            textInputAction: TextInputAction.send,
+                            onSubmitted: (_) => _send(),
+                            // Автопробел клавиатуры — убираем подсказки.
+                            spellCheckConfiguration:
+                                SpellCheckConfiguration.disabled(),
+                            enableSuggestions: false,
+                            autocorrect: false,
+                            // Каретка мигает плавно (fade), а не резко вкл/выкл.
+                            cursorOpacityAnimates: true,
+                            decoration: InputDecoration(
+                              counterText: '',
+                              isDense: true,
+                              filled: true,
+                              fillColor: cs.surfaceContainerHigh.withValues(
+                                alpha: 0.7,
                               ),
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: cs.onSurfaceVariant,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 7,
+                              ),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(18),
+                                borderSide: BorderSide.none,
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      // Плавная подсказка: гаснет при вводе, мягко возвращается
+                      // при очистке поля.
+                      IgnorePointer(
+                        child: ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: _inputCtrl,
+                          builder: (context, v, _) => AnimatedOpacity(
+                            opacity: v.text.isEmpty ? 1.0 : 0.0,
+                            duration: const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 13,
+                                vertical: 9,
+                              ),
+                              child: Text(
+                                Translations.t(
+                                  'aiInputHint',
+                                  context,
+                                  'Message…',
+                                ),
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 6),

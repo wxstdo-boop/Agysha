@@ -204,6 +204,8 @@ const Map<String, String> _ru = {
   'sound': 'Звук',
   'customSound': 'Свой',
   'pin': 'Закрепить',
+  'regenerateReply': 'Перегенерировать ответ',
+  'deleteTurn': 'Удалить сообщение и ответ Ады',
   'pinMsg': 'Закреплено',
   'unpinMsg': 'Откреплено',
   'pinMeal': 'Закрепить',

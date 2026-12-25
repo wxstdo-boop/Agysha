@@ -10,7 +10,7 @@ import '../widgets/ada_avatars.dart';
 /// Общая история чата Ады для главного окна, плавающего пузыря и оверлея.
 ///
 /// Два Flutter-движка не делят память, поэтому запись всегда идёт через
-/// [JsonFile.writeWithSnapshot], а после слияния вызывающий обязан принять
+/// [JsonFile.mutate], а после слияния вызывающий обязан принять
 /// вернувшийся список — иначе локальная копия расходится с диском.
 class AiChatStore {
   AiChatStore._();
@@ -78,37 +78,38 @@ class AiChatStore {
     List<AiMessage> messages,
     String? snapshot,
   ) async {
-    final toSave = messages.length > 1000
-        ? messages.sublist(messages.length - 1000)
-        : messages;
-    try {
-      // Историю пишут два движка. Перед записью забираем то, что уже лежит
-      // на диске: список, который пришёл из устаревшей копии, не должен
-      // считаться удалением чужих сообщений (механика слияния в
-      // [JsonFile] трактует отсутствие элемента как delete).
-      final raw = await JsonFile.read(key);
-      final clearedAt = await AiGuideService.chatClearedAtFresh();
-      final toSaveVisible = toSave
-          .where((m) => AiGuideService.visibleInChat(m, clearedAt))
-          .toList();
-      final merged = union(
-        parse(
-          raw,
-        ).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList(),
-        toSaveVisible,
-      );
-      final mergedValue = jsonEncode(
-        merged.map((message) => message.toJson()).toList(),
-      );
-      final resolved = await JsonFile.writeWithSnapshotRetrying(
-        key,
-        mergedValue,
+    final local = List<AiMessage>.of(messages);
+    final clearedAt = await AiGuideService.chatClearedAtFresh();
+    late String result;
+    await JsonFile.mutate(key, (raw) {
+      final disk = parse(
         raw,
+      ).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList();
+      final merged = reconcile(
+        disk,
+        local.where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList(),
+        snapshot,
       );
-      return (messages: parse(resolved), snapshot: resolved);
-    } on JsonFileConflictException {
-      return _persistUnion(toSave);
-    }
+      return result = jsonEncode(merged.map((m) => m.toJson()).toList());
+    });
+    final rev = DateTime.now().millisecondsSinceEpoch;
+    tick.value = rev;
+    await writeAdaSyncState(historyRev: rev);
+    return (messages: parse(result), snapshot: result);
+  }
+
+  // A row known to the writer but gone from disk was deleted or replaced.
+  // Only genuinely new local messages may be appended to the latest history.
+  static List<AiMessage> reconcile(
+    List<AiMessage> disk,
+    List<AiMessage> local,
+    String? snapshot,
+  ) {
+    final known = parse(snapshot).map(identity).toSet();
+    return union(
+      disk,
+      local.where((m) => !known.contains(identity(m))).toList(),
+    );
   }
 
   /// Стирает историю целиком (кнопка «Очистить чат»). Идёт мимо союза в
@@ -122,27 +123,6 @@ class AiChatStore {
     final next = DateTime.now().millisecondsSinceEpoch;
     tick.value = next;
     await writeAdaSyncState(historyRev: next);
-  }
-
-  /// Перечитать и объединить ещё раз — на случай, когда файл переписали
-  /// прямо между чтением и записью.
-  static Future<({List<AiMessage> messages, String? snapshot})> _persistUnion(
-    List<AiMessage> local,
-  ) async {
-    final raw = await JsonFile.read(key);
-    final clearedAt = await AiGuideService.chatClearedAtFresh();
-    final merged = union(
-      parse(
-        raw,
-      ).where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList(),
-      local.where((m) => AiGuideService.visibleInChat(m, clearedAt)).toList(),
-    );
-    final resolved = await JsonFile.writeWithSnapshot(
-      key,
-      jsonEncode(merged.map((message) => message.toJson()).toList()),
-      raw,
-    );
-    return (messages: parse(resolved), snapshot: resolved);
   }
 
   /// Союз двух копий истории: порядок с диска сохраняется, сообщения,

@@ -357,7 +357,7 @@ void main() {
     expect(pressed, lessThan(0.98));
     expect(chrome().entry(3, 2), 0);
     expect(chrome().entry(0, 2).abs(), greaterThan(0.005));
-    expect(inkBasis().distance, closeTo(1, 1e-6));
+    expect(inkBasis().distance, closeTo(Offset(chrome().entry(0,0),chrome().entry(1,0)).distance, 1e-6));
     expect(interruptions, 0);
 
     await gesture.up();
@@ -365,7 +365,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 110));
     expect(interruptions, 1);
     expect(chrome().entry(0, 0), inExclusiveRange(pressed, 1));
-    expect(inkBasis().distance, closeTo(1, 1e-6));
+    expect(inkBasis().distance, closeTo(Offset(chrome().entry(0,0),chrome().entry(1,0)).distance, 1e-6));
     await tester.pump(const Duration(milliseconds: 460));
     expect(chrome().entry(0, 0), 1);
     expect(position().storage, orderedEquals(before.storage));

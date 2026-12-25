@@ -90,7 +90,7 @@ void main() {
     expect(chrome.entry(0, 0), lessThan(.97));
     expect(
       Offset(pressed.entry(0, 1), pressed.entry(1, 1)).distance,
-      closeTo(1, 1e-6),
+      closeTo(Offset(chrome.entry(0,1),chrome.entry(1,1)).distance, 1e-6),
     );
     expect(pressed.entry(0, 2).abs(), greaterThan(.02));
     await hold.cancel();

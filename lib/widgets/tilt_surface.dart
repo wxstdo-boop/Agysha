@@ -10,15 +10,28 @@ class TiltSurface extends Transform {
   const TiltSurface({
     super.key,
     required super.transform,
+    this.sharedPress = false,
     super.alignment = Alignment.center,
     super.transformHitTests,
     required super.child,
   });
 
+  final bool sharedPress;
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderTiltSurface renderObject,
+  ) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.sharedPress = sharedPress;
+  }
+
   @override
   RenderTiltSurface createRenderObject(BuildContext context) =>
       RenderTiltSurface(
         transform: transform,
+        sharedPress: sharedPress,
         alignment: alignment,
         textDirection: Directionality.maybeOf(context),
         transformHitTests: transformHitTests,
@@ -26,7 +39,10 @@ class TiltSurface extends Transform {
 }
 
 class RenderTiltSurface extends RenderTransform {
+  bool sharedPress;
+
   RenderTiltSurface({
+    this.sharedPress = false,
     required super.transform,
     super.alignment,
     super.textDirection,
@@ -37,21 +53,26 @@ class RenderTiltSurface extends RenderTransform {
   // multiply the size of the parent's intermediate canvas a second time.
   static bool _sampling = false;
 
-  // A protected label must be sampled after its scale correction. Enlarging
-  // the face first would rasterize the changing inverse scale on every frame.
   int _protectedLabels = 0;
 
-  // If a list viewport or rounded panel clips the enlarged source, draw
-  // directly instead. A clipped source cannot recover its missing pixels.
+  // One sample for the entire control at native resolution. Enlarging the
+  // source would clip the top of an app bar or the edge of a list viewport.
   bool _fitsClip(Canvas canvas, Offset offset) {
     final clip = canvas.getLocalClipBounds();
-    final expanded = Rect.fromCenter(
-      center: size.center(offset),
-      width: size.width * 2 + 2,
-      height: size.height * 2 + 2,
-    );
-    return clip.contains(expanded.topLeft) &&
-        clip.contains(expanded.bottomRight);
+    if (!sharedPress) {
+      final expanded = Rect.fromCenter(
+        center: size.center(offset),
+        width: size.width * 2 + 2,
+        height: size.height * 2 + 2,
+      );
+      return clip.contains(expanded.topLeft) &&
+          clip.contains(expanded.bottomRight);
+    }
+    final rect = offset & size;
+    return clip.left <= rect.left &&
+        clip.top <= rect.top &&
+        clip.right >= rect.right &&
+        clip.bottom >= rect.bottom;
   }
 
   @override
@@ -77,7 +98,7 @@ class RenderTiltSurface extends RenderTransform {
       ..setEntry(2, 1, 0)
       ..setEntry(2, 2, 1)
       ..setEntry(2, 3, 0);
-    if (_protectedLabels == 0 &&
+    if ((sharedPress || _protectedLabels == 0) &&
         !_sampling &&
         !needsCompositing &&
         !size.isEmpty &&
@@ -87,10 +108,14 @@ class RenderTiltSurface extends RenderTransform {
       // A leaf paints synchronously on one canvas. Keep both the source and
       // output centred in the visible control, even far down a scrolled list.
       layer = null;
-      final mid = size.center(Offset.zero) - offset;
-      final center =
-          offset + Offset(mid.dx.roundToDouble(), mid.dy.roundToDouble());
-      _paintSampled(context, surface, offset, pose, center, 2);
+      if (sharedPress) {
+        _paintSampled(context, surface, offset, pose, Offset.zero, 1);
+      } else {
+        final mid = size.center(Offset.zero) - offset;
+        final center =
+            offset + Offset(mid.dx.roundToDouble(), mid.dy.roundToDouble());
+        _paintSampled(context, surface, offset, pose, center, 2);
+      }
       return;
     }
     layer = context.pushTransform(
@@ -145,12 +170,8 @@ class RenderTiltSurface extends RenderTransform {
   }
 }
 
-/// Opt-in for live labels on wide or composited tilt surfaces, where a
-/// supersampled copy of the entire face cannot fit inside the viewport.
-/// By default the ink follows the label's center and roll without inheriting
-/// the face's press compression or affine foreshortening. Layout and the tap
-/// target stay on the original control. Labels that already look right on the
-/// rigid face can retain the original local supersampling instead.
+/// A label inherits the full press matrix. Special surfaces such as the
+/// elastic keyboard and perspective artwork can still protect their glyphs.
 class TiltLabel extends SingleChildRenderObjectWidget {
   const TiltLabel({super.key, this.keepSize = true, required super.child});
 
@@ -171,6 +192,7 @@ class _RenderTiltLabel extends RenderProxyBox {
 
   _RenderTiltLabel(this._keepSize);
 
+  bool _keepSize;
   final _faces = <RenderTiltSurface>[];
 
   @override
@@ -195,7 +217,6 @@ class _RenderTiltLabel extends RenderProxyBox {
     super.detach();
   }
 
-  bool _keepSize;
   set keepSize(bool value) {
     if (value == _keepSize) return;
     for (final face in _faces) {
@@ -210,6 +231,7 @@ class _RenderTiltLabel extends RenderProxyBox {
     if (!_keepSize || !hasSize || size.isEmpty) return null;
     Matrix4? combined;
     for (final node in _faces) {
+      if (node.sharedPress) continue;
       final face = node.child;
       if (face == null) continue;
       final pose = Matrix4.identity();
@@ -314,6 +336,7 @@ class _RenderTiltLabel extends RenderProxyBox {
   bool get _hasAffineMotion {
     var moving = false;
     for (final node in _faces) {
+      if (node.sharedPress) continue;
       final surface = node.child;
       if (surface == null) continue;
       final pose = Matrix4.identity();
@@ -348,7 +371,7 @@ class _RenderTiltLabel extends RenderProxyBox {
     PaintingContext context,
     RenderBox surface,
     Offset offset,
-    Matrix4 correction,
+    Matrix4? correction,
   ) {
     if (needsCompositing ||
         RenderTiltSurface._sampling ||
@@ -371,7 +394,9 @@ class _RenderTiltLabel extends RenderProxyBox {
       active = face;
       pose = matrix;
     }
-    if (active == null) return false;
+    if (active == null || (!active.sharedPress && correction == null)) {
+      return false;
+    }
     // Convert the face's rotation about its pivot to label-local coordinates.
     final layout = getTransformTo(active.child);
     final origin = MatrixUtils.getAsTranslation(layout);
@@ -383,7 +408,11 @@ class _RenderTiltLabel extends RenderProxyBox {
       ..setEntry(1, 0, pose.entry(1, 0))
       ..setEntry(1, 1, pose.entry(1, 1))
       ..setTranslationRaw(delta.dx, delta.dy, 0);
-    final sampler = local.clone()..multiply(correction);
+    // Shared presses sample at the original font size and project once using
+    // the exact face matrix. Only independent artwork has an ink correction.
+    final sampler = correction == null
+        ? local
+        : (local.clone()..multiply(correction));
     final canvas = context.canvas;
     canvas.save();
     try {
@@ -414,11 +443,11 @@ class _RenderTiltLabel extends RenderProxyBox {
     final surface = child;
     if (surface == null) return;
     final ink = _inkPose();
+    if (_paintStableInk(context, surface, offset, ink)) {
+      layer = null;
+      return;
+    }
     if (ink != null) {
-      if (_paintStableInk(context, surface, offset, ink)) {
-        layer = null;
-        return;
-      }
       layer = context.pushTransform(
         needsCompositing,
         offset,
@@ -429,7 +458,8 @@ class _RenderTiltLabel extends RenderProxyBox {
       return;
     }
     layer = null;
-    if (!RenderTiltSurface._sampling &&
+    if (!_keepSize &&
+        !RenderTiltSurface._sampling &&
         !needsCompositing &&
         !size.isEmpty &&
         size.width <= 320 &&
