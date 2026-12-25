@@ -1171,6 +1171,7 @@ const Map<String, String> _fr = {
   'aiErrorTimeout':
       'Ada n’a pas reçu de réponse à temps. Réessaie dans un instant.',
   'aiFloatingMode': 'Mode bulle',
+  'adaRecap': 'Bilan d’Ada',
   'clearChat': 'Effacer le chat',
   'close': 'Fermer',
   'copied': 'Copié',

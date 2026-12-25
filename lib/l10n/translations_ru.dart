@@ -1122,6 +1122,7 @@ const Map<String, String> _ru = {
   'aiErrorTimeout':
       'Ада не успела получить ответ. Попробуй ещё раз через мгновение.',
   'aiFloatingMode': 'Режим в пузыре',
+  'adaRecap': 'Итоги Ады',
   'clearChat': 'Очистить чат',
   'close': 'Закрыть',
   'copied': 'Скопировано',

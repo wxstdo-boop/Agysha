@@ -37,6 +37,7 @@ import 'ada_avatars.dart';
 import 'ada_chat_reveal.dart';
 import 'ada_call_overlay.dart';
 import 'ada_space_backdrop.dart';
+import 'ada_winter.dart';
 import 'ada_message_meta.dart';
 import '../services/ada_transcript_format.dart';
 import '../services/ada_voice_service.dart';
@@ -3454,7 +3455,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   Widget _buildHeaderButton({
-    required IconData icon,
+    required Widget icon,
     required String tooltip,
     required VoidCallback onTap,
     required ColorScheme cs,
@@ -3497,7 +3498,10 @@ class _AiChatBodyState extends State<_AiChatBody>
               onTap: onTap,
               child: Padding(
                 padding: const EdgeInsets.all(7),
-                child: Icon(icon, size: 20, color: cs.onSurfaceVariant),
+                child: IconTheme(
+                  data: IconThemeData(size: 20, color: cs.onSurfaceVariant),
+                  child: icon,
+                ),
               ),
             ),
           ),
@@ -3508,6 +3512,7 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   @override
   Widget build(BuildContext context) {
+    final recap = Translations.t('adaRecap', context, 'Итоги Ады');
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -3643,7 +3648,21 @@ class _AiChatBodyState extends State<_AiChatBody>
                     ),
                   ),
                   _buildHeaderButton(
-                    icon: Icons.delete_sweep_outlined,
+                    icon: const AdaRecapIcon(),
+                    tooltip: recap,
+                    onTap: () => showBeautifulSnackBar(
+                      context,
+                      message:
+                          '$recap · ${Translations.t('soon', context, 'Скоро')}',
+                      icon: Icons.bar_chart_rounded,
+                      groupKey: 'ada-recap',
+                    ),
+                    cs: cs,
+                    isDark: isDark,
+                  ),
+                  const SizedBox(width: 4),
+                  _buildHeaderButton(
+                    icon: const Icon(Icons.delete_sweep_outlined),
                     tooltip: Translations.t(
                       'clearChat',
                       context,
@@ -3658,9 +3677,11 @@ class _AiChatBodyState extends State<_AiChatBody>
                   ValueListenableBuilder<bool>(
                     valueListenable: aiFloating,
                     builder: (context, floating, _) => _buildHeaderButton(
-                      icon: floating
-                          ? Icons.picture_in_picture_alt
-                          : Icons.picture_in_picture_alt_outlined,
+                      icon: Icon(
+                        floating
+                            ? Icons.picture_in_picture_alt
+                            : Icons.picture_in_picture_alt_outlined,
+                      ),
                       tooltip: Translations.t(
                         'aiFloatingMode',
                         context,
@@ -4057,7 +4078,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                 // Сырой pointer-down нужен потому, что после сворачивания панели
                 // первое касание поля иногда не доходило до TextField.onTap.
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+                  padding: const EdgeInsets.fromLTRB(14, 15, 14, 10),
                   child: Row(
                     children: [
                       Expanded(
@@ -4075,7 +4096,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                               final t = Curves.easeOutCubic.transform(
                                 _focusAnim.value,
                               );
-                              return Container(
+                              final field = Container(
                                 decoration: BoxDecoration(
                                   color: cs.surfaceContainerHigh.withValues(
                                     alpha: theme.brightness == Brightness.dark
@@ -4106,6 +4127,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 ),
                                 child: child,
                               );
+                              return AdaSnow(child: field);
                             },
                             // Поле растёт и сжимается по строке за раз. Без
                             // AnimatedSize высота TextField менялась кадром —
