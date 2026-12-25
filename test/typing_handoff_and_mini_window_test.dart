@@ -14,7 +14,7 @@ void main() {
     final chat = read('lib/widgets/ai_guide.dart');
     expect(chat, contains('visible: !_typingFade'));
     final handoff = chat.indexOf('_typingFade = true;');
-    final reply = chat.indexOf('text: finalText', handoff);
+    final reply = chat.indexOf('_pushMessage(result)', handoff);
     final wait = chat.indexOf('adaChatTurnDuration', reply);
     final remove = chat.indexOf('_busy = false;', wait);
     expect(handoff, greaterThanOrEqualTo(0));

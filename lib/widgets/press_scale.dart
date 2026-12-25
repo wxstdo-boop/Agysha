@@ -903,7 +903,10 @@ class _PressScaleState extends State<PressScale> {
               // A label shares the rigid face. Directional stretching moved
               // glyphs relative to one another as the finger changed axes.
               0,
-              pitchRoll: .075,
+              // Keep the centre press visible without cancelling yaw on
+              // diagonal drags. Blend continuously as horizontal travel grows.
+              pitchRoll:
+                  .018 + .057 * math.exp(-40 * currentTilt.dx * currentTilt.dx),
               roll: widget.softTilt ? .17 : .115,
               relief: widget.softTilt ? 4 : 3,
             );
