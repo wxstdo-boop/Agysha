@@ -19,8 +19,16 @@ void main() {
   }
 
   test('проявление сообщения смешивает готовую текстуру', () {
-    final bubbles = read('lib/widgets/ai_guide_bubbles.dart');
-    expect(bubbles, contains('AdaChatReveal(visible: true, child: bubble)'));
+    for (final file in ['ai_guide_bubbles', 'ai_guide_floating']) {
+      final bubbles = read('lib/widgets/$file.dart');
+      final args = RegExp(r'AdaChatReveal\(([^()]*)\)')
+          .allMatches(bubbles)
+          .map((match) => match[1]!)
+          .where((args) => args.contains('child: bubble'));
+      expect(args, hasLength(1));
+      expect(args.single, contains('visible: true'));
+      expect(args.single, contains('onEnd: onRevealed'));
+    }
     final reveal = read('lib/widgets/ada_chat_reveal.dart');
     expect(
       reveal,
