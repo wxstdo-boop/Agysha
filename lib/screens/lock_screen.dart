@@ -401,9 +401,8 @@ class _LockScreenState extends State<LockScreen>
                               key: ValueKey(_phaseKey),
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const _PinMedallion(size: 104),
-                                const SizedBox(height: 18),
-                                _PinPrompt(
+                                _PinMedallion(
+                                  size: 104,
                                   text: widget.isSetting
                                       ? (_confirmPin == null
                                             ? Translations.t('setPin', context)

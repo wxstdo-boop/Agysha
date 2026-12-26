@@ -1,10 +1,12 @@
 import 'dart:math' as math;
+import 'dart:ui' show ClipOp;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../utils/glyph_styling.dart';
+import '../utils/motion_prefs.dart';
 
 /// Плавное появление и исчезновение КАЖДОЙ буквы в любом поле ввода.
 ///
@@ -110,6 +112,18 @@ class _Glyph {
   double? t0;
 
   _Glyph(this.ch, {required this.from, this.t0});
+
+  // Paragraph coordinates exclude the scroll offset and field animation.
+  Rect? lineBox;
+  Offset shift = Offset.zero;
+  double movedAt = 0;
+  bool acrossField = false;
+  static const travel = .225;
+  Offset displacement(double now) {
+    if (shift == Offset.zero) return Offset.zero;
+    final t = ((now - movedAt) / travel).clamp(0.0, 1.0);
+    return shift * (1 - Curves.easeInOutSine.transform(t));
+  }
 
   double alphaAt(double now, double dur) {
     final start = t0;
@@ -289,6 +303,7 @@ class _SmoothTypingState extends State<SmoothTyping>
   void _rebuild({required bool animate}) {
     final newChars = widget.controller.text.characters.toList();
     final old = _glyphs;
+    if (!animate) _boxedText = '';
     final n = old.length;
     final m = newChars.length;
 
@@ -353,10 +368,10 @@ class _SmoothTypingState extends State<SmoothTyping>
       if (!animate) {
         next.add(_Glyph(newChars[i], from: 1, t0: null));
       } else if (i < p) {
-        next.add(_Glyph(newChars[i], from: old[i].from, t0: old[i].t0));
+        next.add(old[i]);
       } else if (i >= m - s) {
         final oi = n - (m - i);
-        next.add(_Glyph(newChars[i], from: old[oi].from, t0: old[oi].t0));
+        next.add(old[oi]);
       } else {
         // Волна задержек считается ОТ НАЧАЛА изменённой середины и
         // ограничена сверху. Раньше задержка бралась от индекса буквы во всей
@@ -387,6 +402,13 @@ class _SmoothTypingState extends State<SmoothTyping>
     final dur = _dur;
     var active = false;
     for (final g in _glyphs) {
+      if (g.shift != Offset.zero) {
+        if (now - g.movedAt >= _Glyph.travel) {
+          g.shift = Offset.zero;
+        } else {
+          active = true;
+        }
+      }
       final start = g.t0;
       if (start == null) continue;
       if (now - start >= dur) {
@@ -406,6 +428,7 @@ class _SmoothTypingState extends State<SmoothTyping>
   void _storeBoxes(String text, List<Rect?> boxes) {
     _boxedText = text;
     _boxes = boxes;
+    if (_glyphs.any((g) => g.shift != Offset.zero)) _ensureTicking();
   }
 
   /// Держимся за прокрутку живого поля: она меняется и без правки текста.
@@ -524,6 +547,9 @@ class _SmoothTypingState extends State<SmoothTyping>
                         duration: _dur,
                         needBoxes: () => _boxedText != widget.controller.text,
                         onBoxes: _storeBoxes,
+                        animateWrap:
+                            !MotionPrefs.shouldReduceMotion &&
+                            !MediaQuery.disableAnimationsOf(context),
                         onOffset: _attachOffset,
                       ),
                     ),
@@ -554,6 +580,7 @@ class _SmoothTypingPainter extends CustomPainter {
     required this.duration,
     required this.needBoxes,
     required this.onBoxes,
+    required this.animateWrap,
     required this.onOffset,
     super.repaint,
   });
@@ -568,6 +595,7 @@ class _SmoothTypingPainter extends CustomPainter {
   final double Function() nowGetter;
   final double duration;
   final bool Function() needBoxes;
+  final bool animateWrap;
   final void Function(String text, List<Rect?> boxes) onBoxes;
   final void Function(ViewportOffset offset) onOffset;
 
@@ -694,6 +722,32 @@ class _SmoothTypingPainter extends CustomPainter {
             Rect.zero,
           );
           final r = b.first.toRect();
+          if (multiline) {
+            final previous = g.lineBox;
+            final next = Rect.fromLTWH(
+              r.left,
+              caret.dy,
+              r.width,
+              tp.preferredLineHeight,
+            );
+            if (animateWrap &&
+                previous != null &&
+                (previous.top - next.top).abs() > .5) {
+              final now = nowGetter();
+              final delta =
+                  previous.topLeft + g.displacement(now) - next.topLeft;
+              // A line break can move a word from the far right to the far
+              // left. Never sweep it across the intervening, unchanged text.
+              g.acrossField = delta.dx.abs() > next.height;
+              final travel = g.acrossField ? next.height * .32 : next.height;
+              g.shift = Offset(
+                delta.dx.clamp(-8.0, 8.0),
+                delta.dy.clamp(-travel, travel),
+              );
+              g.movedAt = now;
+            }
+            g.lineBox = next;
+          }
           boxes.add(
             Rect.fromLTWH(
               at.dx + caret.dx,
@@ -717,7 +771,12 @@ class _SmoothTypingPainter extends CustomPainter {
       canvas.clipRect(clipRect);
     }
     canvas.translate(at.dx, at.dy);
-    tp.paint(canvas, Offset.zero);
+    if (multiline && animateWrap && glyphs.any((g) => g.shift != Offset.zero)) {
+      _paintReflow(canvas, tp, clipRect.shift(-at));
+    } else {
+      tp.paint(canvas, Offset.zero);
+    }
+    if (!identical(tp, _cachedTp)) tp.dispose();
     canvas.restore();
 
     // Призраки ВСЕГДА обрезаем границами поля. Удалённая буква рисуется на
@@ -742,6 +801,66 @@ class _SmoothTypingPainter extends CustomPainter {
       _ghostPainter(editable, gh.ch, a, base).paint(canvas, gh.posAt(now));
     }
     canvas.restore();
+  }
+
+  // Paint complete runs from the same shaped paragraph. No per-letter
+  // layout during motion, no second scroll animation and no changes to IME
+  // geometry, selection ranges or the caret.
+  void _paintReflow(Canvas canvas, TextPainter tp, Rect viewport) {
+    final now = nowGetter();
+    final runs = <({Rect rect, Offset delta, double alpha})>[];
+    final visible = viewport.inflate(tp.preferredLineHeight);
+    for (final g in glyphs) {
+      final r = g.lineBox;
+      if (r == null ||
+          r.isEmpty ||
+          g.shift == Offset.zero ||
+          !visible.overlaps(r)) {
+        continue;
+      }
+      final delta = g.displacement(now);
+      if (delta.distanceSquared < .0001) continue;
+      final alpha = g.acrossField
+          ? Curves.easeOutSine.transform(
+              ((now - g.movedAt) / _Glyph.travel).clamp(0.0, 1.0),
+            )
+          : 1.0;
+      if (runs.isNotEmpty) {
+        final last = runs.last;
+        if (last.rect.top == r.top &&
+            last.alpha == alpha &&
+            (last.delta - delta).distanceSquared < .001 &&
+            last.rect.inflate(.5).overlaps(r)) {
+          runs.last = (
+            rect: last.rect.expandToInclude(r),
+            delta: last.delta,
+            alpha: alpha,
+          );
+          continue;
+        }
+      }
+      runs.add((rect: r, delta: delta, alpha: alpha));
+    }
+    canvas.save();
+    for (final run in runs) {
+      canvas.clipRect(run.rect, clipOp: ClipOp.difference, doAntiAlias: false);
+    }
+    tp.paint(canvas, Offset.zero);
+    canvas.restore();
+    for (final run in runs) {
+      canvas.save();
+      canvas.translate(run.delta.dx, run.delta.dy);
+      canvas.clipRect(run.rect, doAntiAlias: false);
+      if (run.alpha < 1) {
+        canvas.saveLayer(
+          run.rect,
+          Paint()..color = const Color(0xffffffff).withValues(alpha: run.alpha),
+        );
+      }
+      tp.paint(canvas, Offset.zero);
+      if (run.alpha < 1) canvas.restore();
+      canvas.restore();
+    }
   }
 
   /// Гаснущая буква из кэша. Прозрачность квантуется на 16 ступеней: на

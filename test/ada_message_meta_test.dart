@@ -49,7 +49,11 @@ void main() {
       AdaReceiptReveal(
         key: receipt,
         visible: visible,
-        child: const SizedBox(width: 100, height: 24),
+        child: SizedBox(
+          width: 100,
+          height: 24,
+          child: Text(visible ? "12:45" : ""),
+        ),
       ),
     );
     final finder = find.byKey(receipt);
@@ -64,6 +68,7 @@ void main() {
     await tester.pumpWidget(build(false));
     expect(tester.getSize(finder).height, 24);
     await tester.pump(const Duration(milliseconds: 160));
+    expect(find.text("12:45"), findsOneWidget);
     expect(tester.getSize(finder).height, inExclusiveRange(0, 24));
     await tester.pumpAndSettle();
     expect(tester.getSize(finder).height, 0);

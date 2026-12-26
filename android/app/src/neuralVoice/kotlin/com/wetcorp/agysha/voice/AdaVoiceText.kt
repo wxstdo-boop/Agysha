@@ -240,6 +240,21 @@ internal object AdaVoiceText {
         "${durationNumber(value, unit, case)} $originalUnit"
     }
 
+    // Only after the regular grammar (times, durations, dates) has failed.
+    // Keep every digit in identifiers and leading zeroes, never read a URL.
+    fun spokenNumbers(input: String): String? {
+        if (input.length !in 1..1600 || "://" in input || '`' in input) return null
+        val normalized = normalize(input)
+        val expanded = Regex("[0-9]+").replace(normalized) { match ->
+            val literal = match.value
+            val n = literal.toIntOrNull()
+            if (n != null && n in 0..59 && literal == n.toString()) cardinal(n)
+            else literal.map { words[it - '0'] }.joinToString(" ")
+        }.replace("№", " номер ").replace("%", " процентов ")
+            .replace('−', '—').replace('–', '—').replace('‑', '-')
+        return expanded.takeIf { it != normalized && it.length <= 1600 }
+    }
+
     fun normalize(input: String): String {
         // Bound scans before touching complex regexes; the caller will fall back safely.
         require(input.length in 1..1600)

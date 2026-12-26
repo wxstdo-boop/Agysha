@@ -109,7 +109,13 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                             val sequence = try {
                                 phones.plan(text)
                             } catch (_: IllegalArgumentException) {
-                                return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
+                                val spoken = AdaVoiceText.spokenNumbers(text)
+                                    ?: return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
+                                try {
+                                    phones.plan(spoken)
+                                } catch (_: IllegalArgumentException) {
+                                    return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
+                                }
                             }
                             pcm = synth.speakPlan(sequence, rate, ::stillCurrent)
                             break

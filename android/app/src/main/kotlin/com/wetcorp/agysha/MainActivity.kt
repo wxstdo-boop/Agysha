@@ -1357,6 +1357,11 @@ class MainActivity : AudioServiceActivity() {
     private fun doTtsSpeak(text: String, useEnvelope: Boolean = true): Boolean {
         val engine = tts ?: return false
         val voice = try { engine.voice } catch (_: Exception) { null } ?: return false
+        // Some OEMs report SUCCESS but silently keep their default speaker.
+        // Validate the active voice again, including on direct playback retries.
+        if (isRussianTts(pendingTtsLanguage) &&
+            (ttsSoftVoiceId != voice.name || !isFeminineVoice(voice))
+        ) return false
         if (voice.locale.language != pendingTtsLanguage.lowercase(Locale.ROOT).take(2) ||
             voice.isNetworkConnectionRequired ||
             TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in voice.features.orEmpty()
@@ -1411,13 +1416,12 @@ class MainActivity : AudioServiceActivity() {
         val tokens = (listOf(voice.name) + voice.features.orEmpty())
             .flatMap { it.lowercase(Locale.ROOT).split('-', '_', ' ', ':', '=') }
             .filter { it.isNotEmpty() }
-        if (tokens.any { it == "male" || it == "man" || it == "child" || it == "kid" }) {
+        if (tokens.any { it in setOf("male", "man", "child", "kid", "мужской", "мужчина") }) {
             return false
         }
         if (tokens.any { it == "female" || it == "woman" }) return true
-        // Google TTS кодирует пол в имени голоса суффиксами -ruf (female) и
-        // -rud (male); RHVoice и другие движки — женскими именами.
-        if (tokens.any { it.startsWith("ruf") || it == "женский" }) return true
+        // Provider-specific voice IDs are not reliable gender metadata.
+        if (tokens.any { it == "женский" || it == "женщина" }) return true
         return tokens.any { it in FEMININE_VOICE_NAMES }
     }
 
@@ -1450,7 +1454,7 @@ class MainActivity : AudioServiceActivity() {
         val prefs = getSharedPreferences("agysha_ada_system_voice", Context.MODE_PRIVATE)
         val key = "default_ru_voice_v3:" + engine.defaultEngine.orEmpty()
         val previousId = prefs.getString(key, null)
-        val chosen = voices.firstOrNull() ?: return null
+        val chosen = voices.firstOrNull { isFeminineVoice(it) } ?: return null
         val remembered = voices.firstOrNull { it.name == previousId }
         if (remembered != null && isFeminineVoice(remembered) &&
             remembered.quality >= chosen.quality && remembered.locale == chosen.locale
@@ -1476,19 +1480,25 @@ class MainActivity : AudioServiceActivity() {
             val ordered = legacyNumberedVoices(engine, locale)
             val fixedRussian = preferredRussianVoice(engine, locale, ordered)
             if (fixedRussian != null && (engine.voice == fixedRussian ||
-                    engine.setVoice(fixedRussian) == TextToSpeech.SUCCESS)
+                    engine.setVoice(fixedRussian) == TextToSpeech.SUCCESS) &&
+                engine.voice?.name == fixedRussian.name
             ) {
                 ttsSoftVoiceId = fixedRussian.name
                 return
             }
             for (alternative in ordered) {
                 if (alternative == fixedRussian || !isFeminineVoice(alternative)) continue
-                if (engine.setVoice(alternative) == TextToSpeech.SUCCESS) {
+                if (engine.setVoice(alternative) == TextToSpeech.SUCCESS &&
+                    engine.voice?.name == alternative.name
+                ) {
                     ttsSoftVoiceId = alternative.name
                     return
                 }
             }
 
+            // The Russian call uses TinyVoca F. Do not silently substitute
+            // an unmarked system default when no female fallback is installed.
+            if (locale.language == "ru") return
             val current = engine.voice
             val bestLocal = ordered.maxWithOrNull(
                     compareBy<android.speech.tts.Voice>(

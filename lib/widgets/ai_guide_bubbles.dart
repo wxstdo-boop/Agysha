@@ -1,5 +1,8 @@
 part of 'ai_guide.dart';
 
+class _BubbleHandles extends BeautifulSelectionControls
+    with TextSelectionHandleControls {}
+
 class _EmptyChatPlaceholder extends StatelessWidget {
   const _EmptyChatPlaceholder();
 
@@ -118,20 +121,17 @@ class _MessageBubble extends StatelessWidget {
                   ? CrossAxisAlignment.end
                   : CrossAxisAlignment.start,
               children: [
-                // Пузырь не сжимается (текст под пальцем не уезжает и
-                // выделение работает), но получает мягкую 3D-отдачу: угол
-                // небольшой, чтобы палец всё равно попадал в слово.
                 PressScale(
-                  pressedScale: 1.0,
-                  enableTilt: true,
-                  maxTiltAngle: 0.07,
-                  duration: const Duration(milliseconds: 160),
-                  releaseDuration: const Duration(milliseconds: 420),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
+                  key: ValueKey('ada_body_${message.ts}'),
+                  pressedScale: message.text.length > 480 ? .967 : .918,
+                  minTapProgress: .42,
+                  softTilt: true,
+                  maxTiltAngle: message.text.length > 480 ? .08 : .16,
+                  surfaceStretch: message.text.length > 480 ? .032 : .083,
+                  curve: Curves.easeInOutSine,
+                  duration: const Duration(milliseconds: 170),
+                  releaseDuration: const Duration(milliseconds: 390),
+                  keySurface: DecoratedBox(
                     decoration: _isReward
                         ? BoxDecoration(
                             borderRadius: BorderRadius.only(
@@ -196,6 +196,12 @@ class _MessageBubble extends StatelessWidget {
                               ),
                             ],
                           ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,34 +217,43 @@ class _MessageBubble extends StatelessWidget {
                           ),
                         ],
                         Flexible(
-                          child: SelectableText.rich(
-                            parseMarkdownSpans(
-                              message.displayText,
-                              TextStyle(
-                                color: _isReward
-                                    ? const Color(0xFF7A4B00)
-                                    : (isUser
-                                          ? cs.onPrimaryContainer
-                                          : cs.onSurface),
-                                // ВСЕ сообщения (и ответы, и мои) крупные;
-                                // markdown-разметка при этом не растёт — bold/
-                                // italic имеют тот же fontSize, что обычный
-                                // текст (см. parseMarkdownSpans).
-                                fontSize: 19.5,
-                                height: 1.35,
-                              ),
-                            ),
-                            // Красивые ручки выделения и РОВНО один пункт
-                            // меню — «Копировать». «Выделить всё» убрано:
-                            // оно превращало случайный тап в выделение
-                            // целого пузыря. Лупа тоже отключена.
-                            selectionControls: BeautifulSelectionControls(),
-                            contextMenuBuilder: copyOnlyContextMenuBuilder,
-                            // Лупы выделения нет ни у своих сообщений, ни у
-                            // ответов Ады: она закрывала слово и мешала
-                            // ручкам выделения.
+                          child: SelectionArea(
+                            selectionControls: _BubbleHandles(),
                             magnifierConfiguration:
                                 TextMagnifierConfiguration.disabled,
+                            contextMenuBuilder: (context, region) =>
+                                AdaptiveTextSelectionToolbar.buttonItems(
+                                  anchors: region.contextMenuAnchors,
+                                  buttonItems: region.contextMenuButtonItems
+                                      .where(
+                                        (item) =>
+                                            item.type ==
+                                            ContextMenuButtonType.copy,
+                                      )
+                                      .toList(),
+                                ),
+                            // A selectable paragraph can be sampled at rest. The
+                            // editable layer in SelectableText bypassed TiltLabel.
+                            child: TiltLabel(
+                              child: Text.rich(
+                                parseMarkdownSpans(
+                                  message.displayText,
+                                  TextStyle(
+                                    color: _isReward
+                                        ? const Color(0xFF7A4B00)
+                                        : (isUser
+                                              ? cs.onPrimaryContainer
+                                              : cs.onSurface),
+                                    // ВСЕ сообщения (и ответы, и мои) крупные;
+                                    // markdown-разметка при этом не растёт — bold/
+                                    // italic имеют тот же fontSize, что обычный
+                                    // текст (см. parseMarkdownSpans).
+                                    fontSize: 19.5,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -257,13 +272,30 @@ class _MessageBubble extends StatelessWidget {
                   ),
                 // Действия под сообщением Ады: сердечко, скопировать, булавка.
                 if (!isUser)
-                  _BubbleActions(
-                    liked: liked,
-                    pinned: pinned,
-                    onToggleLike: onToggleLike,
-                    onCopy: onCopy,
-                    onTogglePin: onTogglePin,
-                    onRegenerate: onRegenerate,
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(
+                      begin:
+                          animate &&
+                              !MotionPrefs.shouldReduceMotion &&
+                              !MediaQuery.disableAnimationsOf(context)
+                          ? 0.0
+                          : 1.0,
+                      end: 1.0,
+                    ),
+                    curve: Curves.easeInOutSine,
+                    duration: const Duration(milliseconds: 430),
+                    builder: (_, v, child) => Transform.translate(
+                      offset: Offset(0, 3 * (1 - v)),
+                      child: Opacity(opacity: v, child: child),
+                    ),
+                    child: _BubbleActions(
+                      liked: liked,
+                      pinned: pinned,
+                      onToggleLike: onToggleLike,
+                      onCopy: onCopy,
+                      onTogglePin: onTogglePin,
+                      onRegenerate: onRegenerate,
+                    ),
                   ),
                 // Чек «Прочитано» под моим сообщением: плавно появляется,
                 // когда Ада ответила (обработала) сообщение. У старых
@@ -302,7 +334,11 @@ class _MessageBubble extends StatelessWidget {
               alignment: Alignment.bottomLeft,
               sizeFactor: progress,
               child: FadeTransition(
-                opacity: progress,
+                opacity: progress.drive(
+                  CurveTween(
+                    curve: const Interval(.16, 1, curve: Curves.easeInOutSine),
+                  ),
+                ),
                 child: IgnorePointer(
                   ignoring: progress.status == AnimationStatus.reverse,
                   child: child,

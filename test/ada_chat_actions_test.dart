@@ -95,6 +95,33 @@ void main() {
     final clear = find.byIcon(Icons.delete_sweep_outlined);
     expect(regen, findsOneWidget);
     expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
+    for (final id in [2, 3]) {
+      final body = find.byKey(ValueKey('ada_body_$id'));
+      Matrix4 matrix(String key) => tester
+          .widget<Transform>(
+            find.descendant(of: body, matching: find.byKey(ValueKey(key))),
+          )
+          .transform;
+      final gesture = await tester.startGesture(
+        tester.getRect(body).topLeft + const Offset(14, 11),
+      );
+      await tester.pump();
+      for (var i = 0; i < 13; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final pose = matrix('press_scale_transform');
+      expect(pose.entry(0, 0), lessThan(.98));
+      expect(pose.entry(2, 0).abs(), greaterThan(.001));
+      expect(matrix('key_glass').isIdentity(), isFalse);
+      await gesture.cancel();
+      await frames(7);
+      expect(matrix('press_scale_transform').isIdentity(), isTrue);
+    }
+    await tester.longPress(find.byKey(const ValueKey('ada_body_3')));
+    await frames(4);
+    expect(find.byType(AdaptiveTextSelectionToolbar), findsOneWidget);
+    await tester.tapAt(const Offset(15, 350));
+    await frames(5);
     await tester.tap(regen);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));

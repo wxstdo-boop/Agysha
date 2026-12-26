@@ -90,6 +90,32 @@ Future<Rect?> _bounds(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Существующая строка плавно переезжает при переносе и возврате', (
+    tester,
+  ) async {
+    final c = TextEditingController(text: 'Текст');
+    addTearDown(c.dispose);
+    await tester.pumpWidget(_host(c));
+    await tester.pumpAndSettle();
+    final before = (await _bounds(tester))!.top;
+    c.text = '\nТекст';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    final middle = (await _bounds(tester))!.top;
+    await tester.pumpAndSettle();
+    final after = (await _bounds(tester))!.top;
+    expect(middle, inExclusiveRange(before + 1, after - 1));
+    c.text = 'Текст';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 110));
+    expect(
+      (await _bounds(tester))!.top,
+      inExclusiveRange(before + 1, after - 1),
+    );
+    await tester.pumpAndSettle();
+    expect((await _bounds(tester))!.top, closeTo(before, 1));
+  });
+
   testWidgets('поле получает прозрачный текст, а буквы рисует наш слой', (
     tester,
   ) async {

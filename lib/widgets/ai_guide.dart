@@ -1420,13 +1420,12 @@ class _AiChatBodyState extends State<_AiChatBody>
   bool _pendingReport = false;
 
   void _onAdaReportTick() {
-    if (_editingTurn || _ownsRequest) return;
     _pendingReport = true;
     _flushReports();
   }
 
   void _flushReports() {
-    if (!_pendingReport || !mounted) return;
+    if (!_pendingReport || !mounted || _editingTurn || _ownsRequest) return;
     // В обратной ленте вставка под видимым участком сдвигает весь текст.
     // Отчёт уже сохранён на диске и войдёт, когда читатель вернётся вниз.
     if (_scrollCtrl.hasClients && _scrollCtrl.offset > 1) return;
@@ -1542,7 +1541,10 @@ class _AiChatBodyState extends State<_AiChatBody>
             _pendingReport = true;
             return;
           }
-          if (_editingTurn) return;
+          if (_editingTurn || (fromReport && _ownsRequest)) {
+            _pendingReport = true;
+            return;
+          }
           final merged = AiChatStore.reconcile(loaded, local, _historySnapshot);
           _historySnapshot = raw;
           if (fromReport || _historyLoaded) {
@@ -2213,6 +2215,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       });
     } finally {
       _ownsRequest = false;
+      _flushReports();
       if (mounted && gen == adaChatGeneration) {
         _dotsCtrl.stop();
         _dotsWatch?.cancel();
@@ -2343,6 +2346,7 @@ class _AiChatBodyState extends State<_AiChatBody>
           _regenerating = null;
           if (!_busy) _dotsCtrl.stop();
         });
+        _flushReports();
       }
     }
   }
@@ -2381,7 +2385,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       if (removed.isNotEmpty &&
           !MotionPrefs.shouldReduceMotion &&
           !MediaQuery.disableAnimationsOf(context)) {
-        await Future<void>.delayed(const Duration(milliseconds: 420));
+        await Future<void>.delayed(const Duration(milliseconds: 490));
       }
       if (!mounted || gen != adaChatGeneration) return;
       setState(() {
@@ -2397,6 +2401,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     } finally {
       _deleting.clear();
       _editingTurn = false;
+      _flushReports();
     }
   }
 
@@ -4079,13 +4084,17 @@ class _AiChatBodyState extends State<_AiChatBody>
                                           ? 0.0
                                           : 1.0,
                                     ),
-                                    duration: const Duration(milliseconds: 400),
+                                    duration: const Duration(milliseconds: 460),
                                     curve: Curves.easeInOutSine,
                                     builder: (_, v, child) => ClipRect(
                                       child: Align(
-                                        heightFactor: v,
+                                        alignment: Alignment.bottomCenter,
+                                        heightFactor: Curves.easeOutCubic
+                                            .transform(v),
                                         child: Opacity(
-                                          opacity: v,
+                                          opacity: Curves.easeInCubic.transform(
+                                            v,
+                                          ),
                                           child: child,
                                         ),
                                       ),

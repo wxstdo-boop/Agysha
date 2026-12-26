@@ -122,6 +122,10 @@ class PressScale extends StatefulWidget {
   /// A PIN-style key stretches its glass separately from the glyph.
   final Widget? keySurface;
 
+  /// Keep wide message backgrounds inside the chat while allowing the
+  /// keyboard caps to use their full stretch.
+  final double surfaceStretch;
+
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
   /// текстовым ячейкам (таблетка разделов): там боковой сдвиг читался как
@@ -197,6 +201,7 @@ class PressScale extends StatefulWidget {
     this.artworkPerspective = false,
     this.softTilt = false,
     this.keySurface,
+    this.surfaceStretch = .245,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -475,8 +480,12 @@ class _PressScaleState extends State<PressScale> {
     final target = cushionTilt(raw - Offset(0, bias));
     // A held fingertip often reports alternating subpixel positions. Ignore
     // jitter relative to the last accepted target, so slow drags accumulate.
-    if (smooth && (target - _tiltTarget).distance < .012) return;
-    _tiltTarget = target;
+    final delta = target - _tiltTarget;
+    final travel = delta.distance;
+    if (smooth && travel <= .012) return;
+    // Keep just the noise radius behind the finger. Crossing the threshold
+    // starts with zero displacement instead of stepping by the full radius.
+    _tiltTarget = smooth ? target - delta * (.012 / travel) : target;
     if (!smooth) {
       _tiltTicker.stop();
       _tiltVelocity = Offset.zero;
@@ -805,7 +814,11 @@ class _PressScaleState extends State<PressScale> {
           if (v > 0 &&
               !MotionPrefs.shouldReduceMotion &&
               !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
-            applyPressStretch(glass, _tiltNotifier.value, .245 * v);
+            applyPressStretch(
+              glass,
+              _tiltNotifier.value,
+              widget.surfaceStretch * v,
+            );
           }
           content = Stack(
             fit: StackFit.passthrough,

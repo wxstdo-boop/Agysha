@@ -1019,23 +1019,37 @@ class _MiniBubble extends StatelessWidget {
               ) *
               0.88,
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: isUser ? cs.primary : cs.surfaceContainerHigh,
-          borderRadius: BorderRadius.only(
-            topLeft: Radius.circular(isUser ? 14 : 12),
-            topRight: Radius.circular(isUser ? 12 : 14),
-            bottomLeft: const Radius.circular(14),
-            bottomRight: const Radius.circular(14),
+        child: PressScale(
+          pressedScale: .925,
+          minTapProgress: .4,
+          softTilt: true,
+          surfaceStretch: .07,
+          keySurface: DecoratedBox(
+            decoration: BoxDecoration(
+              color: isUser ? cs.primary : cs.surfaceContainerHigh,
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(isUser ? 14 : 12),
+                topRight: Radius.circular(isUser ? 12 : 14),
+                bottomLeft: const Radius.circular(14),
+                bottomRight: const Radius.circular(14),
+              ),
+            ),
           ),
-        ),
-        child: buildMarkdownText(
-          // Служебные блоки рассуждений не показываем и в мини-окне.
-          isUser ? message.text : AiGuideService.cleanAnswerText(message.text),
-          TextStyle(
-            fontSize: 12.5,
-            height: 1.28,
-            color: isUser ? cs.onPrimary : cs.glassText,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: TiltLabel(
+              child: buildMarkdownText(
+                // Служебные блоки рассуждений не показываем и в мини-окне.
+                isUser
+                    ? message.text
+                    : AiGuideService.cleanAnswerText(message.text),
+                TextStyle(
+                  fontSize: 12.5,
+                  height: 1.28,
+                  color: isUser ? cs.onPrimary : cs.glassText,
+                ),
+              ),
+            ),
           ),
         ),
       ),

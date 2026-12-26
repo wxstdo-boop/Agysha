@@ -50,14 +50,20 @@ void main() {
     expect(activity.contains('default_ru_voice_v2'), isFalse);
     expect(activity.contains('default_ru_voice_v3'), isTrue);
     expect(activity.contains('voices.getOrNull(4)'), isFalse);
+    expect(activity, contains('voices.firstOrNull { isFeminineVoice(it) }'));
+    expect(
+      activity,
+      contains('ttsSoftVoiceId != voice.name || !isFeminineVoice(voice)'),
+    );
+    expect(activity, contains('if (locale.language == "ru") return'));
     // Прежний выбор: запомненный голос возвращается как есть, а при первом
     // запуске берётся лучший установленный тембр из отсортированного списка.
+    expect(activity.contains('it.name == previousId'), isTrue);
+    expect(activity.contains('it == "rud" || it == "ruc"'), isFalse);
     expect(
-      activity.contains('it.name == previousId'),
+      activity.contains('engine.setPitch(if (selected) 1.02f else 1.0f)'),
       isTrue,
     );
-    expect(activity.contains('it == "rud" || it == "ruc"'), isFalse);
-    expect(activity.contains('engine.setPitch(if (selected) 1.02f else 1.0f)'), isTrue);
     // Встроенный голос доступен без скачивания.
     expect(
       activity.contains('isRussianTts(language) && adaVoiceA.downloaded'),

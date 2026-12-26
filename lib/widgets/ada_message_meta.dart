@@ -52,7 +52,7 @@ class AdaSentStamp extends StatelessWidget {
 
 /// Меняет прозрачность и высоту вместе, чтобы отметка не толкала ленту
 /// одним кадром. Уже прочитанная история рисуется сразу.
-class AdaReceiptReveal extends StatelessWidget {
+class AdaReceiptReveal extends StatefulWidget {
   final bool visible;
   final Widget child;
 
@@ -63,24 +63,39 @@ class AdaReceiptReveal extends StatelessWidget {
   });
 
   @override
+  State<AdaReceiptReveal> createState() => _AdaReceiptRevealState();
+}
+
+class _AdaReceiptRevealState extends State<AdaReceiptReveal> {
+  // Retain the time until the complete receipt has faded out.
+  late Widget _receipt = widget.child;
+
+  @override
+  void didUpdateWidget(AdaReceiptReveal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.visible) _receipt = widget.child;
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
-      return visible ? child : const SizedBox.shrink();
+      return widget.visible ? widget.child : const SizedBox.shrink();
     }
     return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: visible ? 1.0 : 0.0),
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeInOutCubic,
-      child: child,
-      builder: (context, progress, child) => ClipRect(
-        child: Align(
-          alignment: AlignmentDirectional.topEnd,
-          widthFactor: 1,
-          heightFactor: progress,
-          child: ExcludeSemantics(
-            excluding: !visible || progress == 0,
-            child: Opacity(opacity: progress, child: child),
+      tween: Tween<double>(end: widget.visible ? 1.0 : 0.0),
+      duration: const Duration(milliseconds: 440),
+      curve: Curves.easeInOutSine,
+      child: RepaintBoundary(child: _receipt),
+      builder: (context, progress, child) => Align(
+        alignment: AlignmentDirectional.bottomEnd,
+        widthFactor: 1,
+        heightFactor: progress,
+        child: ExcludeSemantics(
+          excluding: !widget.visible || progress == 0,
+          child: Opacity(
+            opacity: Curves.easeInOutSine.transform(progress),
+            child: child,
           ),
         ),
       ),

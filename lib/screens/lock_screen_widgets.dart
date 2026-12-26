@@ -1630,7 +1630,13 @@ Color _auroraAt(double x) {
 /// так бы не могла.
 class _PinMedallion extends StatefulWidget {
   final double size;
-  const _PinMedallion({required this.size});
+  final String text;
+  final TextStyle? style;
+  const _PinMedallion({
+    required this.size,
+    required this.text,
+    required this.style,
+  });
 
   @override
   State<_PinMedallion> createState() => _PinMedallionState();
@@ -1638,17 +1644,8 @@ class _PinMedallion extends StatefulWidget {
 
 class _PinMedallionState extends State<_PinMedallion>
     with SingleTickerProviderStateMixin, MotionAwareRepeat {
-  /// Медленный, очень плавный цикл: скважина уходит вправо, мягко
-  /// останавливается в упоре, так же мягко возвращается в ноль и повторяет
-  /// влево. Один доворот — около секунды, поэтому глаз читает проворачивание,
-  /// а не щелчок; скорость нулевая и в начале, и в конце хода, поэтому стык
-  /// не виден. Плавность даёт smootherstep, а не снэп: у снэпа скорость на
-  /// старте максимальная, и короткий удар выглядел как рывок.
-  ///
-  /// Частота кадров при этом остаётся полной: [AmbientVsync] отдаёт тик раз
-  /// в 3–6 кадров, и даже медленный поворот на нём читается как слайд-шоу.
-  /// Плашка лежит в своём [RepaintBoundary] (~104×104 лог. px), поэтому
-  /// честные 60–120 fps стоят дёшево.
+  // One clock keeps the garland and the lock in phase, including when
+  // both are frozen behind the exit sheet.
   late final AnimationController _pulse;
 
   /// Фаза движения, с которой медальон «уходит» при размонтировании. При
@@ -1662,18 +1659,7 @@ class _PinMedallionState extends State<_PinMedallion>
     super.initState();
     _pulse = ambientRepeat(
       AnimationController(
-        // Не полная частота экрана, а [MotionPrefs.capped] (60 тиков/с):
-        // доворот идёт ~1.9 с, и на 60 fps он читается так же плавно, но
-        // бюджет кадра вдвое больше (16.6 мс против 8.3 на 120 Гц). На
-        // Mali-G57 растр кадра с медальоном занимает 8–11 мс — на полной
-        // частоте он не укладывался, и ПИН-экран в простое собирал
-        // 3950 тормознувших кадров из всех 9089 в замере.
-        // AmbientVsync (~20 fps) сюда по-прежнему нельзя: на нём медленный
-        // доворот читается как слайд-шоу.
         vsync: MotionPrefs.capped(this),
-        // Медленный цикл: доворот ~1.9 с, упор ~0.7 с, возврат ~1.9 с.
-        // Скважина должна читаться как тяжёлый механизм, а не как быстрое
-        // «дёрг-дёрг»; плавность даёт smootherstep на обоих концах.
         duration: const Duration(milliseconds: 9000),
         value: _lastPhase,
       ),
@@ -1729,7 +1715,7 @@ class _PinMedallionState extends State<_PinMedallion>
     const frost = false;
     // Замок-медальон отвечает на нажатие так же, как клавиши и карточки:
     // мягкое сжатие и лёгкий 3D-наклон к пальцу.
-    return PressScale(
+    final lock = PressScale(
       pressedScale: 0.93,
       enableTilt: true,
       softTilt: true,
@@ -1775,6 +1761,14 @@ class _PinMedallionState extends State<_PinMedallion>
           ),
         ),
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        lock,
+        const SizedBox(height: 18),
+        _PinPrompt(text: widget.text, style: widget.style, phase: _pulse),
+      ],
     );
   }
 }
@@ -1901,40 +1895,13 @@ class _MedallionPainter extends CustomPainter {
       old.accent != accent || old.isDark != isDark || old.frost != frost;
 }
 
-/// Раскладка цикла: доворот, упор, возврат — и то же в другую сторону.
-/// Всё в долях цикла, пары идут вплотную друг к другу, поэтому стык
-/// цикла приходится на нулевой угол и невидим.
-const double _kStroke = 0.210; // ~1890 мс доворота при цикле 9000 мс
-const double _kHold = 0.080; // ~720 мс стоит в упоре
-const double _kBack = 0.210; // ~1890 мс возврат в ноль
+// A periodic pendulum passes through zero at full speed. Its angular
+// velocity vanishes only for an instant at each reversal.
+double _medallionTurn(double t) => math.pi / 2 * math.sin(2 * math.pi * t);
 
-/// Smootherstep: скорость нулевая на обоих концах, поэтому ход начинается и
-/// заканчивается без рывка, а середина остаётся заметной. Снэп (быстрый
-/// старт, долгий выбег) на медленном цикле читался как дёрганый щелчок.
-double _smoothEase(double x) {
-  final c = x.clamp(0.0, 1.0);
-  return c * c * c * (c * (c * 6 - 15) + 10);
-}
-
-/// Угол скважины за цикл: сначала +90° (вправо), потом −90° (влево).
-/// В упоре стоит ровно, возврат — той же смус-кривой наоборот.
-double _medallionTurn(double t) {
-  final u = t - t.floorToDouble();
-  const span = _kStroke + _kHold + _kBack; // 0.500
-  final half = u < span ? u : u - span;
-  final dir = u < span ? 1.0 : -1.0;
-  if (half < _kStroke) return dir * math.pi / 2 * _smoothEase(half / _kStroke);
-  if (half < _kStroke + _kHold) return dir * math.pi / 2;
-  final back = (half - _kStroke - _kHold) / _kBack;
-  return dir * math.pi / 2 * (1 - _smoothEase(back));
-}
-
-/// Дыхание ореола: вспыхивает на каждом довороте (там, где ключ в упоре)
-/// и гаснет к 0.20 на покое. Считается от угла, а не от отдельной кривой,
-/// поэтому свет всегда совпадает с движением.
 double _medallionBreath(double t) {
-  final a = (_medallionTurn(t).abs() / (math.pi / 2)).clamp(0.0, 1.0);
-  return 0.20 + 0.80 * a;
+  final swing = math.sin(2 * math.pi * t);
+  return .20 + .80 * swing * swing;
 }
 
 /// Яркость бегунка по ходу цикла: максимум на полудне (оттуда идёт «свет»),
@@ -2158,10 +2125,13 @@ class _MedallionMotionPainter extends CustomPainter {
       old.frost != frost;
 }
 
-/// Плавная извилистая красная линия под заголовком «Введите PIN» —
-/// полупрозрачная, лёгкая волна, как росчерк кисти.
 class _PinPrompt extends StatelessWidget {
-  const _PinPrompt({required this.text, required this.style});
+  final Animation<double> phase;
+  const _PinPrompt({
+    required this.text,
+    required this.style,
+    required this.phase,
+  });
 
   final String text;
   final TextStyle? style;
@@ -2180,10 +2150,14 @@ class _PinPrompt extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(text, style: style),
-        CustomPaint(
-          size: Size(width, 12),
-          painter: _WavyLinePainter(
-            color: BrandColors.blood.withValues(alpha: 0.42),
+        RepaintBoundary(
+          child: CustomPaint(
+            key: const ValueKey('pin_garland'),
+            size: Size(width, 14),
+            painter: _PinGarland(
+              phase,
+              Theme.of(context).brightness == Brightness.dark,
+            ),
           ),
         ),
       ],
@@ -2191,35 +2165,70 @@ class _PinPrompt extends StatelessWidget {
   }
 }
 
-class _WavyLinePainter extends CustomPainter {
-  final Color color;
-  _WavyLinePainter({required this.color});
+class _PinGarland extends CustomPainter {
+  _PinGarland(this.phase, this.dark) : super(repaint: phase);
+  final Animation<double> phase;
+  final bool dark;
+  static const lights = [
+    Color(0xffed405b),
+    Color(0xffffb629),
+    Color(0xff00b99c),
+    Color(0xff5195ff),
+    Color(0xffb875ef),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..strokeCap = StrokeCap.round
-      ..color = color;
-    final path = Path();
-    final amplitude = size.height * 0.32;
-    const frequency = 4.0;
-    const steps = 100;
-    for (var i = 0; i <= steps; i++) {
-      final t = i / steps;
-      final x = t * size.width;
-      final y =
-          size.height / 2 + amplitude * math.sin(t * math.pi * 2 * frequency);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
+    final t = phase.value * 6 * math.pi;
+    Offset point(double u) => Offset(
+      size.width * u,
+      size.height / 2 +
+          3.2 * math.sin(3 * math.pi * u - t) * math.sin(math.pi * u),
+    );
+    final cord = Path()..moveTo(0, size.height / 2);
+    for (var i = 1; i <= 60; i++) {
+      final p = point(i / 60);
+      cord.lineTo(p.dx, p.dy);
     }
-    canvas.drawPath(path, paint);
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35
+      ..strokeCap = StrokeCap.round
+      ..shader = const LinearGradient(
+        colors: [...lights, Color(0xffed405b)],
+      ).createShader(Offset.zero & size);
+    canvas.drawPath(cord, pen);
+    pen
+      ..shader = null
+      ..style = PaintingStyle.fill;
+    for (var i = 0; i < 11; i++) {
+      final u = (i + .5) / 11;
+      final center = point(u);
+      final glow = .5 + .5 * math.cos(3 * math.pi * u - t);
+      final hue = lights[i % lights.length];
+      canvas.drawCircle(
+        center,
+        3.3 + glow * 1.1,
+        pen..color = hue.withValues(alpha: (dark ? .12 : .07) + .11 * glow),
+      );
+      canvas.drawCircle(
+        center,
+        1.65 + .65 * glow,
+        pen
+          ..color = Color.lerp(
+            hue,
+            Colors.white,
+            dark ? .18 * glow : .05 * glow,
+          )!,
+      );
+      canvas.drawCircle(
+        center - const Offset(.4, .45),
+        .65,
+        pen..color = Colors.white.withValues(alpha: .42 + .42 * glow),
+      );
+    }
   }
 
   @override
-  bool shouldRepaint(_WavyLinePainter old) => old.color != color;
+  bool shouldRepaint(_PinGarland old) => old.phase != phase || old.dark != dark;
 }

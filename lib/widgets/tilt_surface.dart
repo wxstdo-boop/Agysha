@@ -381,7 +381,9 @@ class _RenderTiltLabel extends RenderProxyBox {
     if (needsCompositing ||
         RenderTiltSurface._sampling ||
         size.isEmpty ||
-        size.width * size.height > 64000) {
+        // Allow a whole paragraph on high-density phones while keeping
+        // the transient layer bounded even on very large displays.
+        size.width * size.height > 192000) {
       return false;
     }
     RenderTiltSurface? active;
