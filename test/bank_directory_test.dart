@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/services/bank_registry.dart';
 import 'package:agysha/utils/bank_directory_data.dart';
 import 'package:agysha/widgets/bank_directory.dart';
@@ -60,6 +61,50 @@ void main() {
     expect(searchLicensedBanks('Нет такого банка 847356'), isEmpty);
   });
 
+  test('wallet aliases and user ratings sort ahead of unrated entries', () {
+    final money = directoryResults('YooMoney', licensedBankNames, {}).single;
+    expect(shortBankName(money), 'ЮМани');
+    expect(directoryResults('юмани', licensedBankNames, {}), [money]);
+    final banks = directoryResults('', licensedBankNames, {
+      money: 5,
+      licensedBankNames.last: 3,
+    });
+    expect(banks.take(2), [money, licensedBankNames.last]);
+    expect(banks.toSet().length, 315);
+  });
+
+  testWidgets('personal stars persist after closing the directory', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final controller = _TestDirectory();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: BankDirectorySection(controller: controller)),
+      ),
+    );
+    final button = find.text('Банки и кошельки: 315');
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Юмани');
+    await tester.pumpAndSettle();
+    final star = find.byType(PopupMenuButton<int>);
+    await tester.ensureVisible(star);
+    await tester.pumpAndSettle();
+    await tester.tap(star);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('★  5 из 5'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.text('ЮМани'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'directory opens with count and filters without payment actions',
     (tester) async {
@@ -70,10 +115,10 @@ void main() {
           home: Scaffold(body: BankDirectorySection(controller: controller)),
         ),
       );
-      expect(find.text('Действующих банков: 301'), findsOneWidget);
-      await tester.tap(find.text('Действующих банков: 301'));
+      expect(find.text('Банки и кошельки: 315'), findsOneWidget);
+      await tester.tap(find.text('Банки и кошельки: 315'));
       await tester.pumpAndSettle();
-      expect(find.text('Найдено: 301'), findsOneWidget);
+      expect(find.text('Найдено: 315'), findsOneWidget);
       expect(find.byType(Scaffold), findsOneWidget);
       final list = find.byType(CustomScrollView);
       final scroll = tester
@@ -93,7 +138,10 @@ void main() {
         await tester.pumpAndSettle();
         expect(controller.pulls, 1);
         expect(find.byType(RefreshProgressIndicator), findsNothing);
-        expect(find.text('ЦБ · 27.12.2026', skipOffstage: false), findsNWidgets(2));
+        expect(
+          find.text('Реестр ЦБ · 27.12.2026', skipOffstage: false),
+          findsNWidgets(2),
+        );
         expect(scroll.outOfRange, isFalse);
       }
       scroll.jumpTo(0);

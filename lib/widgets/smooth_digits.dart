@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'tilt_surface.dart';
 
 /// Число, которое меняется ПО ЦИФРАМ: изменившийся разряд проявляется из
 /// прозрачного, старый так же мягко гаснет. Это и есть «плавная смена очков
@@ -113,12 +114,14 @@ class _SmoothDigitsState extends State<SmoothDigits> {
                     child: child,
                   ),
                 ),
-                child: Text(
-                  chars[i],
+                child: TiltLabel(
                   key: ValueKey(chars[i]),
-                  style: style,
-                  maxLines: 1,
-                  softWrap: false,
+                  child: Text(
+                    chars[i],
+                    style: style,
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
                 ),
               ),
           ],

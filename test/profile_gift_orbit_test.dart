@@ -128,8 +128,8 @@ void main() {
     scroll.jumpTo(74);
     await tester.pump();
     final path = tester.widget<ClipPath>(clip).clipper!.getClip(const Size.square(96));
-    expect(path.contains(const Offset(48, 108)), isTrue);
-    expect(path.contains(const Offset(80, 108)), isFalse);
+    expect(path.contains(const Offset(48, -12)), isTrue);
+    expect(path.contains(const Offset(80, -12)), isFalse);
     expect(tester.getSize(find.byKey(photo)), const Size.square(96));
     scroll.jumpTo(148);
     await tester.pump();

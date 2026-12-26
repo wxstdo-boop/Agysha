@@ -63,7 +63,7 @@ class ProfileDrop extends StatelessWidget {
                 scroll.positions.length == 1
             ? scroll.offset
             : 0.0;
-        final amount = y.sign * statusDropFlow(y);
+        final amount = -y.sign * statusDropFlow(y);
         final radius = photoRadius;
         final shape = _LiquidOutline(amount);
         // Fill the tip with actual photo pixels. Keep the centre pinned

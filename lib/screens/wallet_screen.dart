@@ -12,6 +12,7 @@ import '../utils/design_tokens.dart';
 import '../utils/italic_controller.dart';
 import '../utils/snackbar.dart';
 import '../widgets/bank_directory.dart';
+import '../widgets/wallet_help.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
@@ -718,6 +719,13 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                         const SizedBox(width: Spacing.sm),
                         _actionButton(
+                          icon: Icons.help_outline_rounded,
+                          label: 'Как снять 115 и 161?',
+                          onTap: () =>
+                              showWalletCard(context, const WalletHelp()),
+                        ),
+                        const SizedBox(width: Spacing.sm),
+                        _actionButton(
                           icon: Icons.outbox_rounded,
                           label: 'Вывести',
                           onTap: _withdraw,
@@ -979,16 +987,19 @@ class _Snowfall extends CustomPainter {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     for (var i = 0; i < 64; i++) {
-      final y = (i * .618034 + phase) % 1;
+      final wave = phase * 2 * math.pi;
+      final drift = (i * .754877666) % 1;
+      final fall = phase + .11 * (math.sin(wave + i) - math.sin(i.toDouble()));
+      final y = (i * .618034 + fall * (i % 5 == 0 ? 2 : 1)) % 1;
       final edge = (math.min(y, 1 - y) * 18).clamp(0.0, 1.0);
       ink.color = color.withValues(alpha: edge * (.17 + .045 * (i % 4)));
       final x =
           ((i * .754878 + .03) % 1) * size.width +
-          9 * math.sin(phase * math.pi * 2 + i);
+          (5 + drift * 13) * math.sin(wave * (1 + i % 3) + i);
       canvas.save();
       canvas.translate(x, y * size.height);
-      canvas.rotate(i + phase * math.pi * 2);
-      canvas.scale(.62 + .16 * (i % 4));
+      canvas.rotate(i + wave * (i.isEven ? 1 : -1));
+      canvas.scale(.47 + .13 * (i % 4));
       canvas.drawPath(_flake, ink);
       canvas.restore();
     }

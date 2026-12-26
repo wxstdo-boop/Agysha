@@ -183,7 +183,7 @@ class _StatusDrop extends CustomPainter {
       ..close();
     // Flip geometry, not the highlight. At zero offset the same round bead
     // must keep its light on the upper-left when the scroll reverses.
-    final drop = y < 0
+    final drop = y > 0
         ? silhouette.transform(Matrix4.diagonal3Values(1, -1, 1).storage)
         : silhouette;
     if (fill > 0) {
@@ -202,7 +202,7 @@ class _StatusDrop extends CustomPainter {
         drop,
         Paint()
           ..shader = glow.createShader(Rect.fromLTRB(
-            -width, y < 0 ? -end : -r, width, y < 0 ? r : end,
+            -width, y > 0 ? -end : -r, width, y > 0 ? r : end,
           )),
       );
     }

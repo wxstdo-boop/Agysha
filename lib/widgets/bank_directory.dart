@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -59,83 +61,9 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
   }
 
   Future<void> _open() async {
-    final safeTop = MediaQuery.paddingOf(context).top;
     final origin = _origin ?? MediaQuery.sizeOf(context).center(Offset.zero);
     _origin = null;
-    await showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black.withValues(alpha: .22),
-      transitionDuration: const Duration(milliseconds: 480),
-      transitionBuilder: (context, animation, _, child) {
-        final t = Curves.easeInOutSine.transform(animation.value);
-        return Opacity(
-          opacity: t,
-          child: Transform.translate(
-            offset: Offset(0, 14 * (1 - t)),
-            child: Transform.scale(
-              scale: .92 + .08 * t,
-              filterQuality: t == 1 ? null : FilterQuality.medium,
-              child: child,
-            ),
-          ),
-        );
-      },
-      pageBuilder: (context, _, _) => SafeArea(
-        child: AnimatedPadding(
-          duration: const Duration(milliseconds: 320),
-          curve: Curves.easeOutCubic,
-          padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(12),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final w = math.min(box.maxWidth * .95, 348.0);
-              final h = math.min(box.maxHeight, 438.0);
-              final point = origin - Offset(0, safeTop) - const Offset(12, 12);
-              final left =
-                  (point.dx - (point.dx + w < box.maxWidth ? 22 : w - 22))
-                      .clamp(0.0, box.maxWidth - w);
-              final top = (point.dy - h * .65).clamp(0.0, box.maxHeight - h);
-              final colors = Theme.of(context).colorScheme;
-              return Stack(
-                children: [
-                  Positioned(
-                    left: left,
-                    top: top,
-                    width: w,
-                    height: h,
-                    child: Material(
-                      clipBehavior: Clip.antiAlias,
-                      elevation: 12,
-                      color: colors.surfaceContainerHigh,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                        side: BorderSide(
-                          color: colors.primary.withValues(alpha: .28),
-                        ),
-                      ),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              colors.primary.withValues(alpha: .10),
-                              colors.primary.withValues(alpha: 0),
-                            ],
-                          ),
-                        ),
-                        child: _BankPicker(registry: _registry),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
+    await showWalletCard(context, _BankPicker(registry: _registry), at: origin);
   }
 
   @override
@@ -145,7 +73,7 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Список банков',
+          'Список банков + кошельки',
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
           ),
@@ -170,8 +98,8 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
                 builder: (context, registry, _) => ListTile(
                   leading: const Icon(Icons.account_balance_rounded),
                   title: _BankCount(
-                    'Действующих банков',
-                    registry.names.length,
+                    'Банки и кошельки',
+                    registry.names.length + walletOperators.length,
                   ),
                   subtitle: _RegistryTime(registry.date),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -262,8 +190,8 @@ class _RegistryTimeState extends State<_RegistryTime>
     child: Wrap(
       spacing: 6,
       children: [
-        TiltLabel(child: Text('ЦБ · ${widget.date.split(',').first}')),
-        _ChangingText(_time),
+        TiltLabel(child: Text('Реестр ЦБ · ${widget.date.split(',').first}')),
+        _ChangingText('• $_time'),
       ],
     ),
   );
@@ -305,6 +233,89 @@ class _BankPicker extends StatefulWidget {
 class _BankPickerState extends State<_BankPicker>
     with SingleTickerProviderStateMixin {
   final _input = TextEditingController();
+  static const _key = 'wallet.personal.p2p.v1';
+  final _ratings = <String, int>{};
+  SharedPreferences? _prefs;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRatings();
+  }
+
+  Future<void> _loadRatings() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      _prefs = prefs;
+      final data =
+          jsonDecode(prefs.getString(_key) ?? '{}') as Map<String, dynamic>;
+      setState(() {
+        for (final e in data.entries) {
+          final score = e.value;
+          if (score is int && score >= 1 && score <= 5) {
+            _ratings.putIfAbsent(e.key, () => score);
+          }
+        }
+      });
+    } catch (_) {
+      // A damaged preference does not prevent use of the directory.
+    }
+  }
+
+  Future<void> _rate(String name, int score) async {
+    setState(() {
+      if (score == 0) {
+        _ratings.remove(name);
+      } else {
+        _ratings[name] = score;
+      }
+    });
+    try {
+      final prefs = _prefs ?? await SharedPreferences.getInstance();
+      if (await prefs.setString(_key, jsonEncode(_ratings))) return;
+    } catch (_) {}
+    if (mounted) {
+      showBeautifulSnackBar(
+        context,
+        message: 'Оценка сохранена только до закрытия списка',
+      );
+    }
+  }
+
+  Widget _rating(String name) {
+    final score = _ratings[name];
+    final cs = Theme.of(context).colorScheme;
+    return PopupMenuButton<int>(
+      tooltip: 'Моя оценка P2P · $name',
+      onSelected: (value) => _rate(name, value),
+      itemBuilder: (_) => [
+        for (var i = 5; i >= 1; i--)
+          PopupMenuItem(value: i, child: Text('★  $i из 5')),
+        if (score != null)
+          const PopupMenuItem(value: 0, child: Text('Убрать оценку')),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              score == null ? Icons.star_border_rounded : Icons.star_rounded,
+              size: 17,
+              color: cs.primary,
+            ),
+            const SizedBox(width: 3),
+            Text(
+              score?.toString() ?? '—',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   late final _results = AnimationController(
     vsync: this,
     value: 1,
@@ -348,7 +359,7 @@ class _BankPickerState extends State<_BankPicker>
     return ValueListenableBuilder(
       valueListenable: widget.registry,
       builder: (context, registry, _) {
-        final matches = searchLicensedBanks(_query, registry.names);
+        final matches = directoryResults(_query, registry.names, _ratings);
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: RefreshIndicator(
@@ -381,7 +392,7 @@ class _BankPickerState extends State<_BankPicker>
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         child: TiltLabel(
                           child: Text(
-                            'Список банков',
+                            'Список банков + кошельки',
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
@@ -432,6 +443,16 @@ class _BankPickerState extends State<_BankPicker>
                         child: _BankCount('Найдено', matches.length),
                       ),
                       _RegistryTime(registry.date),
+                      const SizedBox(height: 6),
+                      Text(
+                        '★ Мои оценки P2P · от 5 до 1. Нажмите на звезду, чтобы оценить свой опыт.',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'ЭДС · небанковские операторы из перечня ЦБ на 01.12.2026. Доступность кошельков уточняйте у оператора.',
+                        style: theme.textTheme.bodySmall,
+                      ),
                       const SizedBox(height: 10),
                     ],
                   ),
@@ -457,7 +478,8 @@ class _BankPickerState extends State<_BankPicker>
                               color: theme.colorScheme.primary.withValues(
                                 alpha: .055,
                               ),
-                              shape: StadiumBorder(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(26),
                                 side: BorderSide(
                                   color: theme.colorScheme.primary.withValues(
                                     alpha: .23,
@@ -470,13 +492,32 @@ class _BankPickerState extends State<_BankPicker>
                                 _BankMark(matches[index]),
                                 const SizedBox(width: 10),
                                 Expanded(
-                                  child: TiltLabel(
-                                    child: Text(
-                                      matches[index],
-                                      style: theme.textTheme.bodyLarge,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      TiltLabel(
+                                        child: Text(
+                                          shortBankName(matches[index]),
+                                          semanticsLabel: matches[index],
+                                          style: theme.textTheme.bodyMedium,
+                                        ),
+                                      ),
+                                      if (walletOperators.containsKey(
+                                        matches[index],
+                                      ))
+                                        Text(
+                                          'ЭДС',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color:
+                                                    theme.colorScheme.primary,
+                                              ),
+                                        ),
+                                    ],
                                   ),
                                 ),
+                                _rating(matches[index]),
                               ],
                             ),
                           ),
@@ -543,4 +584,144 @@ class _BankMark extends StatelessWidget {
       ),
     );
   }
+}
+
+Future<void> showWalletCard(
+  BuildContext context,
+  Widget content, {
+  Offset? at,
+}) async {
+  final safeTop = MediaQuery.paddingOf(context).top;
+  final origin = at ?? MediaQuery.sizeOf(context).center(Offset.zero);
+  await showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.black.withValues(alpha: .22),
+    transitionDuration: const Duration(milliseconds: 480),
+    transitionBuilder: (context, animation, _, child) {
+      final t = Curves.easeInOutSine.transform(animation.value);
+      return Opacity(
+        opacity: t,
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - t)),
+          child: Transform.scale(
+            scale: .92 + .08 * t,
+            filterQuality: t == 1 ? null : FilterQuality.medium,
+            child: child,
+          ),
+        ),
+      );
+    },
+    pageBuilder: (context, _, _) => SafeArea(
+      child: AnimatedPadding(
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+        padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(12),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final w = math.min(box.maxWidth * .95, 348.0);
+            final h = math.min(box.maxHeight, 438.0);
+            final point = origin - Offset(0, safeTop) - const Offset(12, 12);
+            final left = at == null
+                ? (box.maxWidth - w) / 2
+                : (point.dx - (point.dx + w < box.maxWidth ? 22 : w - 22))
+                      .clamp(0.0, box.maxWidth - w);
+            final top = at == null
+                ? (box.maxHeight - h) / 2
+                : (point.dy - h * .65).clamp(0.0, box.maxHeight - h);
+            final colors = Theme.of(context).colorScheme;
+            return Stack(
+              children: [
+                Positioned(
+                  left: left,
+                  top: top,
+                  width: w,
+                  height: h,
+                  child: Material(
+                    clipBehavior: Clip.antiAlias,
+                    elevation: 12,
+                    color: colors.surfaceContainerHigh,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(
+                        color: colors.primary.withValues(alpha: .28),
+                      ),
+                    ),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            colors.primary.withValues(alpha: .10),
+                            colors.primary.withValues(alpha: 0),
+                          ],
+                        ),
+                      ),
+                      child: content,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+// Non-bank operators only. Banks are already represented in FullCoList.
+// https://www.cbr.ru/vfs/psystem/rops/list_electronic_money_operators.xlsx
+// Bank of Russia, 01.12.2026. Aliases are for display and search.
+const walletOperators = <String, String>{
+  "ООО РНКО \"Единая касса\"": "Единая касса",
+  "ООО НКО \"МОБИ.Деньги\"": "МОБИ.Деньги",
+  "ООО НКО \"Мобильная карта\"": "Мобильная карта",
+  "НКО \"МОНЕТА\" (ООО)": "МОНЕТА",
+  "АО РНКО \"НОДА\"": "НОДА",
+  "НКО \"Перспектива\" (ООО)": "Перспектива",
+  "НКО \"Платежи и Расчеты\" (АО)": "Платежи и Расчеты",
+  "РНКО \"ВК Платёжные решения\" (ООО)": "ВК Платёжные решения",
+  "РНКО \"Платежный Центр\" (ООО)": "Платежный Центр",
+  "ООО НКО \"ПэйПал РУ\"": "ПэйПал РУ",
+  "ООО НКО \"Расчетные Решения\"": "Расчетные Решения",
+  "ООО \"НКО \"ЭЛЕКСИР\"": "ЭЛЕКСИР",
+  "ООО НКО \"ЭЛПЛАТ\"": "ЭЛПЛАТ",
+  "ООО НКО \"ЮМани\"": "ЮМани",
+};
+
+String shortBankName(String name) {
+  if (walletOperators.containsKey(name)) return walletOperators[name]!;
+  if (name.length <= 28) return name;
+  final compact = name
+      .replaceFirst(RegExp(r'^(?:(?:ПАО|АО|ООО|АКБ|КБ|ОАО|ЗАО)\s+)+'), '')
+      .replaceFirst(RegExp(r'\s+\(?(?:ПАО|АО|ООО|ОАО|ЗАО)\)?$'), '')
+      .trim();
+  return compact.isEmpty ? name : compact;
+}
+
+List<String> directoryResults(
+  String query,
+  List<String> banks,
+  Map<String, int> ratings,
+) {
+  final q = _normalize(query);
+  final entries = [...banks, ...walletOperators.keys].where((name) {
+    if (q.isEmpty || _normalize(name).contains(q)) return true;
+    if (!walletOperators.containsKey(name)) return false;
+    return 'кошелек эдс'.contains(q) ||
+        (walletOperators[name] == 'ЮМани' &&
+            'юмани юmoney yoomoney яндекс.деньги'.contains(q));
+  }).toList();
+  final keys = {
+    for (final name in entries)
+      name: _normalize(shortBankName(name)).replaceAll('"', ''),
+  };
+  entries.sort((a, b) {
+    final score = (ratings[b] ?? 0).compareTo(ratings[a] ?? 0);
+    return score != 0 ? score : keys[a]!.compareTo(keys[b]!);
+  });
+  return entries;
 }
