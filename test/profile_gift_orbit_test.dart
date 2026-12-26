@@ -20,65 +20,84 @@ const _gift = ValueKey('orbit_bubble_nft');
 const _face = ValueKey('profile_gift_orbit_subject');
 const _token = ValueKey('token_center');
 const _name = ValueKey('orbit_test_name');
+const _avatar = ValueKey('orbit_test_avatar');
 
-Widget _page({bool visible = true, VoidCallback? onAvatar, VoidCallback? onGift, VoidCallback? onName}) {
-  return MaterialApp(
-    home: Scaffold(
-      body: Center(
-        child: SizedBox(
-          width: 280,
-          child: RepaintBoundary(
-            key: _paint,
-            child: ProfileGiftOrbit(
-              avatarCenterY: 71,
-              background: const ColoredBox(color: Color(0xff000000)),
-              gifts: [
-                if (visible) ProfileOrbitGift(
-                  id: 'nft',
-                  child: GestureDetector(
-                    onTap: onGift,
-                    behavior: HitTestBehavior.opaque,
-                    child: const ColoredBox(
-                      key: _token,
-                      color: Color(0xff00ff00),
+Widget _page({
+  bool visible = true,
+  VoidCallback? onAvatar,
+  VoidCallback? onGift,
+  VoidCallback? onName,
+  ScrollController? scroll,
+}) {
+  final header = SizedBox(
+    width: 280,
+    child: RepaintBoundary(
+      key: _paint,
+      child: ProfileGiftOrbit(
+        avatarCenterY: 71,
+        scroll: scroll,
+        background: const ColoredBox(color: Color(0xff000000)),
+        gifts: [
+          if (visible)
+            ProfileOrbitGift(
+              id: 'nft',
+              child: GestureDetector(
+                onTap: onGift,
+                behavior: HitTestBehavior.opaque,
+                child: const ColoredBox(
+                  key: _token,
+                  color: Color(0xff00ff00),
+                ),
+              ),
+            ),
+        ],
+        content: Stack(
+          children: [
+            const SizedBox(height: 190, width: double.infinity),
+            Positioned(
+              top: 23,
+              left: 92,
+              child: ProfileScrollFloat(
+                scroll: scroll,
+                child: GestureDetector(
+                  key: _avatar,
+                  onTap: onAvatar,
+                  child: const SizedBox(
+                    width: 96,
+                    height: 96,
+                    child: ClipOval(
+                      child: ColoredBox(color: Color(0xffff0000)),
                     ),
                   ),
                 ),
-              ],
-              content: Stack(
-                children: [
-                  const SizedBox(height: 190, width: double.infinity),
-                  Positioned(
-                    top: 23,
-                    left: 92,
-                    child: GestureDetector(
-                      onTap: onAvatar,
-                      child: const SizedBox(
-                        width: 96,
-                        height: 96,
-                        child: ClipOval(
-                          child: ColoredBox(color: Color(0xffff0000)),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 110,
-                    // Match the real header: avatar center to name is 79 dp.
-                    top: 150,
-                    child: GestureDetector(
-                      key: _name,
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onName,
-                      child: const SizedBox(width: 60, height: 36),
-                    ),
-                  ),
-                ],
               ),
             ),
-          ),
+            Positioned(
+              left: 110,
+              // Match the real header: avatar center to name is 79 dp.
+              top: 150,
+              child: GestureDetector(
+                key: _name,
+                behavior: HitTestBehavior.opaque,
+                onTap: onName,
+                child: const SizedBox(width: 60, height: 36),
+              ),
+            ),
+          ],
         ),
       ),
+    ),
+  );
+  return MaterialApp(
+    home: Scaffold(
+      body: scroll == null
+          ? Center(child: header)
+          : SingleChildScrollView(
+              controller: scroll,
+              child: Column(
+                children: [header, const SizedBox(height: 1000)],
+              ),
+            ),
     ),
   );
 }
@@ -144,6 +163,31 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpWidget(_page());
     expect((tester.getCenter(token) - settled).distance, lessThan(.001));
+
+    // Scrolling is a shared translation independent of orbital phase.
+    await tester.pumpWidget(const SizedBox.shrink());
+    final scroll = ScrollController();
+    await tester.pumpWidget(_page(scroll: scroll));
+    await tester.pump();
+    final avatar = find.byKey(_avatar);
+    final name = find.byKey(_name);
+    final tokenBefore = tester.getCenter(token);
+    final avatarBefore = tester.getCenter(avatar);
+    final nameBefore = tester.getCenter(name);
+    scroll.jumpTo(72);
+    await tester.pump();
+    final avatarDelta = tester.getCenter(avatar).dy - avatarBefore.dy;
+    final tokenDelta = tester.getCenter(token).dy - tokenBefore.dy;
+    expect(avatarDelta, greaterThan(-72));
+    expect(avatarDelta, lessThan(-54));
+    expect(tokenDelta, closeTo(avatarDelta, .01));
+    expect(tester.getCenter(name).dy - nameBefore.dy, closeTo(-72, .01));
+    scroll.jumpTo(0);
+    await tester.pump();
+    expect(tester.getCenter(avatar), avatarBefore);
+    expect(tester.getCenter(token), tokenBefore);
+    await tester.pumpWidget(const SizedBox.shrink());
+    scroll.dispose();
   });
 
   testWidgets('NFTs respect covered routes and restart with ambient decor frozen', (

@@ -145,6 +145,15 @@ class _OnlineDotState extends State<OnlineDot> {
   }
 }
 
+/// Smooth, repeatable scroll-driven deformation. At every boundary the
+/// shape is round and the derivative is zero, so direction changes do not
+/// leave a visible seam. No idle animation or ticker is needed.
+double statusDropFlow(double offset) {
+  final phase = (offset.abs() % 148) / 148;
+  final wave = math.sin(math.pi * phase);
+  return wave * wave;
+}
+
 class _StatusDrop extends CustomPainter {
   _StatusDrop(this.fill, this.outline, this.scroll) : super(repaint: scroll);
   final double fill;
@@ -159,21 +168,24 @@ class _StatusDrop extends CustomPainter {
         : 0.0;
     // A round bead stretches into a trailing neck, then gathers again.
     // The path follows displacement in both directions, with no queued tweens.
-    final phase = (y.abs() / 148).clamp(0.0, 1.0);
-    final flow = math.pow(math.sin(math.pi * phase), 2).toDouble() * fill;
+    final flow = statusDropFlow(y) * fill;
     final r = size.width / 2;
     canvas.translate(r, r);
-    if (y < 0) canvas.scale(1, -1);
     final width = r * (1 - .18 * flow);
     final end = r * (1 + 1.6 * flow);
     final neck = width * (.552 - .43 * flow);
-    final drop = Path()
+    final silhouette = Path()
       ..moveTo(0, -r)
       ..cubicTo(width * .552, -r, width, -r * .552, width, 0)
       ..cubicTo(width, r * (.552 + .53 * flow), neck, end, 0, end)
       ..cubicTo(-neck, end, -width, r * (.552 + .53 * flow), -width, 0)
       ..cubicTo(-width, -r * .552, -width * .552, -r, 0, -r)
       ..close();
+    // Flip geometry, not the highlight. At zero offset the same round bead
+    // must keep its light on the upper-left when the scroll reverses.
+    final drop = y < 0
+        ? silhouette.transform(Matrix4.diagonal3Values(1, -1, 1).storage)
+        : silhouette;
     if (fill > 0) {
       final glow = RadialGradient(
         center: const Alignment(-.36, -.48),
@@ -189,7 +201,9 @@ class _StatusDrop extends CustomPainter {
       canvas.drawPath(
         drop,
         Paint()
-          ..shader = glow.createShader(Rect.fromLTRB(-width, -r, width, end)),
+          ..shader = glow.createShader(Rect.fromLTRB(
+            -width, y < 0 ? -end : -r, width, y < 0 ? r : end,
+          )),
       );
     }
     canvas.drawPath(
