@@ -10,7 +10,9 @@ import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
 import '../utils/italic_controller.dart';
 import '../utils/snackbar.dart';
+import '../widgets/bank_directory.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 
 class WalletScreen extends StatefulWidget {
@@ -406,27 +408,57 @@ class _WalletScreenState extends State<WalletScreen>
                 ),
                 const SizedBox(height: Spacing.xs),
                 Text(
-                  'Сервер создаёт платежи СБП и подтверждает их через защищённый webhook.',
+                  'Для денежных операций требуется отдельное подключение '
+                  'к лицензированному провайдеру. Ссылка ниже открывает '
+                  'справочную информацию, а не подключает кошелёк.',
                   style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: Spacing.md),
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: ListTile(
-                    leading: const CircleAvatar(
-                      child: Icon(Icons.account_balance_rounded),
-                    ),
-                    title: const Text('Система быстрых платежей'),
-                    subtitle: const Text('Пополнение и перевод по номеру телефона'),
-                    trailing: const Icon(Icons.open_in_new_rounded),
-                    onTap: () async {
-                      await launchUrl(
-                        Uri.parse('https://www.nspk.ru/sbp/'),
+                _WalletPress(
+                  onTap: () async {
+                    var launched = false;
+                    try {
+                      launched = await launchUrl(
+                        Uri.parse('https://sbp.nspk.ru/'),
                         mode: LaunchMode.externalApplication,
                       );
-                    },
+                    } catch (_) {
+                      // Missing browser or platform failure: retain the sheet.
+                    }
+                    if (!launched && sheetContext.mounted) {
+                      _toast(sheetContext, 'Не удалось открыть сайт СБП');
+                    }
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 76),
+                    padding: const EdgeInsets.all(Spacing.md),
+                    decoration: BoxDecoration(
+                      color: Theme.of(sheetContext)
+                          .colorScheme
+                          .surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(Radii.xl),
+                    ),
+                    child: const Row(
+                      children: [
+                        CircleAvatar(child: Icon(Icons.account_balance_rounded)),
+                        SizedBox(width: Spacing.md),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              TiltLabel(child: Text('О СБП')),
+                              TiltLabel(
+                                child: Text('Официальная информация о сервисе'),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.open_in_new_rounded),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -444,31 +476,21 @@ class _WalletScreenState extends State<WalletScreen>
   }) {
     final theme = Theme.of(context);
     return Expanded(
-      child: GestureDetector(
+      child: _WalletPress(
         onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: PressScale(
-          pressedScale: 0.84,
-          duration: const Duration(milliseconds: 170),
-          releaseDuration: const Duration(milliseconds: 440),
-          releaseCurve: Curves.easeOutBack,
-          enableTilt: true,
-          softTilt: true,
-          maxTiltAngle: 0.2,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 82),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(Radii.lg),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 24),
-                const SizedBox(height: Spacing.xs),
-                Text(label, textAlign: TextAlign.center),
-              ],
-            ),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 82),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(Radii.lg),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 24),
+              const SizedBox(height: Spacing.xs),
+              TiltLabel(child: Text(label, textAlign: TextAlign.center)),
+            ],
           ),
         ),
       ),
@@ -483,7 +505,7 @@ class _WalletScreenState extends State<WalletScreen>
         _formatCompactLimit(balanceCents ?? 0).replaceFirst(' ₽', '');
     return Scaffold(
         appBar: AppBar(
-          title: const Text('AGYЛЁК'),
+          title: const Text('AGYЛЁК🦊'),
           leading: const BackButtonTooltip(),
           centerTitle: true,
         ),
@@ -516,10 +538,9 @@ class _WalletScreenState extends State<WalletScreen>
                           ),
                           const SizedBox(height: Spacing.xxs),
                           Text(
-                            'Agysha бесплатна и FOSS как приложение. Реальные '
-                            'рубли проходят через отдельный сервер провайдера: '
-                            'он подтверждает платежи, хранит ключи и выполняет '
-                            'P2P-выводы. Ключи не входят в APK.',
+                            'Agysha бесплатна и FOSS как приложение. Денежные '
+                            'операции требуют отдельного лицензированного '
+                            'провайдера и договора. Ключи не входят в APK.',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onTertiaryContainer,
                             ),
@@ -541,7 +562,7 @@ class _WalletScreenState extends State<WalletScreen>
                 children: [
                   AnimatedBuilder(
                     animation: _garlandController,
-                    builder: (context, _) => CustomPaint(
+                    builder: (context, child) => CustomPaint(
                       painter: _WalletGarlandPainter(
                         progress: _garlandController.value,
                         colors: [
@@ -550,6 +571,9 @@ class _WalletScreenState extends State<WalletScreen>
                           theme.colorScheme.secondary,
                         ],
                       ),
+                      child: child,
+                    ),
+                    child: RepaintBoundary(
                       child: Container(
                         margin: const EdgeInsets.all(8),
                         padding: const EdgeInsets.fromLTRB(
@@ -682,62 +706,57 @@ class _WalletScreenState extends State<WalletScreen>
               ],
             ),
             const SizedBox(height: Spacing.lg),
-            GestureDetector(
+            _WalletPress(
               onTap: _showProviderSheet,
-              behavior: HitTestBehavior.opaque,
-              child: PressScale(
-                pressedScale: 0.93,
-                duration: const Duration(milliseconds: 180),
-                releaseDuration: const Duration(milliseconds: 420),
-                releaseCurve: Curves.easeOutBack,
-                softTilt: true,
-                maxTiltAngle: 0.16,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 76),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: Spacing.md,
-                    vertical: Spacing.sm,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(Radii.lg),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.account_balance_rounded,
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
-                      const SizedBox(width: Spacing.md),
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 76),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: Spacing.md,
+                  vertical: Spacing.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(Radii.lg),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.account_balance_rounded,
+                      color: theme.colorScheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: Spacing.md),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TiltLabel(
+                            child: Text(
                               'Подключить СБП',
                               style: theme.textTheme.titleSmall?.copyWith(
                                 color: theme.colorScheme.onSecondaryContainer,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            Text(
+                          ),
+                          TiltLabel(
+                            child: Text(
                               _api.configured
-                                  ? 'СБП-сервис настроен'
+                                  ? 'Настроен адрес сервера'
                                   : 'Нужны сервер и договор с банком',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onSecondaryContainer,
                               ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: theme.colorScheme.onSecondaryContainer,
-                      ),
-                    ],
-                  ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: theme.colorScheme.onSecondaryContainer,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -798,8 +817,49 @@ class _WalletScreenState extends State<WalletScreen>
                   ),
                 );
               }),
+            const SizedBox(height: Spacing.lg),
+            const BankDirectorySection(),
+            const SizedBox(height: Spacing.lg),
+            Text(
+              'Soon · TalkBank (planned) · P2P not connected',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
     );
   }
+}
+
+/// Shared text-stable tactile feedback for the wallet's action surfaces.
+class _WalletPress extends StatelessWidget {
+  const _WalletPress({required this.onTap, required this.child});
+
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: PressScale(
+        pressedScale: 0.92,
+        duration: const Duration(milliseconds: 300),
+        releaseDuration: const Duration(milliseconds: 500),
+        curve: Curves.easeOutCubic,
+        releaseCurve: Curves.easeOutCubic,
+        enableTilt: true,
+        softTilt: true,
+        maxTiltAngle: 0.16,
+        scrollAxis: Axis.vertical,
+        repeatGuard: Duration.zero,
+        minTapProgress: 0.22,
+        child: child,
+      ),
+    ),
+  );
 }
