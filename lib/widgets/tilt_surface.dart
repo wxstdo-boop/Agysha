@@ -102,8 +102,11 @@ class RenderTiltSurface extends RenderTransform {
         !_sampling &&
         !needsCompositing &&
         !size.isEmpty &&
-        size.width <= 360 &&
-        size.height <= 96 &&
+        (sharedPress
+            ? size.width <= 560 &&
+                  size.height <= 240 &&
+                  size.width * size.height <= 64000
+            : size.width <= 360 && size.height <= 96) &&
         _fitsClip(context.canvas, offset)) {
       // A leaf paints synchronously on one canvas. Keep both the source and
       // output centred in the visible control, even far down a scrolled list.
@@ -155,7 +158,9 @@ class RenderTiltSurface extends RenderTransform {
       Paint()
         ..imageFilter = ui.ImageFilter.matrix(
           sampler.storage,
-          filterQuality: ratio == 1 ? FilterQuality.low : FilterQuality.medium,
+          // Use mipmap filtering for the shrinking native face as well.
+          // Re-sampling the same resting glyphs avoids per-frame hinting.
+          filterQuality: FilterQuality.medium,
         ),
     );
     canvas.transform(source.storage);
@@ -170,8 +175,8 @@ class RenderTiltSurface extends RenderTransform {
   }
 }
 
-/// A label inherits the full press matrix. Special surfaces such as the
-/// elastic keyboard and perspective artwork can still protect their glyphs.
+/// Buttons and key labels share their full press matrix. The elastic panel
+/// and perspective artwork can still compensate for extra distortion.
 class TiltLabel extends SingleChildRenderObjectWidget {
   const TiltLabel({super.key, this.keepSize = true, required super.child});
 

@@ -473,7 +473,9 @@ class _PressScaleState extends State<PressScale> {
     // to a minimum angle made the surface flip when crossing the centre.
     final bias = .52 * math.exp(-5 * raw.distanceSquared);
     final target = cushionTilt(raw - Offset(0, bias));
-    if (smooth && (target - _tiltTarget).distance < 0.003) return;
+    // A held fingertip often reports alternating subpixel positions. Ignore
+    // jitter relative to the last accepted target, so slow drags accumulate.
+    if (smooth && (target - _tiltTarget).distance < .012) return;
     _tiltTarget = target;
     if (!smooth) {
       _tiltTicker.stop();
@@ -924,7 +926,7 @@ class _PressScaleState extends State<PressScale> {
         }
         final surfaceTransform = TiltSurface(
           key: const ValueKey('press_scale_transform'),
-          sharedPress: surface == null && !widget.artworkPerspective,
+          sharedPress: !widget.artworkPerspective,
           transform: matrix,
           alignment: Alignment.center,
           transformHitTests: false,

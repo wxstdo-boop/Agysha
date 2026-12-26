@@ -213,7 +213,7 @@ const Map<String, String> _fr = {
   'customSound': 'Personnalisé',
   'pin': 'Épingler l’alarme',
   'regenerateReply': 'Régénérer la réponse',
-  'deleteTurn': 'Supprimer le message et la réponse d’Ada',
+  'clearChatGesture': 'Deux appuis suppriment les deux derniers messages',
   'pinMsg': 'Épinglé',
   'unpinMsg': 'Désépinglé',
   'pinMeal': 'Épingler',

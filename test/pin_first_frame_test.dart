@@ -149,14 +149,15 @@ void main() {
       final pose = tester.widget<Transform>(plate.first).transform;
       final digit = tester.renderObject(label).getTransformTo(null);
       expect(
-        Offset(digit.entry(0, 1), digit.entry(1, 1)).distance,
-        closeTo(1, .00001),
+        Offset(digit.entry(0, 1), digit.entry(1, 1)),
+        Offset(pose.entry(0, 1), pose.entry(1, 1)),
       );
       expect(digit.entry(0, 2), closeTo(pose.entry(0, 2), .00001));
       expect(digit.entry(3, 0), 0);
       expect(digit.entry(3, 1), 0);
     }
     final held = tester.renderObject(label).getTransformTo(null);
+    expect(held.entry(1, 1), lessThan(.87));
     expect(held.entry(0, 2).abs(), greaterThan(.20));
     expect(held.entry(1, 0).abs(), greaterThan(.05));
     await finger.cancel();

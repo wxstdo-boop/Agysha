@@ -110,7 +110,7 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   /// Прогресс переключения регистра 0..1: ведёт плавный подъём/опускание букв.
   late final AnimationController _caseAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 260),
+    duration: const Duration(milliseconds: 210),
   );
   late final Animation<double> _caseCurve = CurvedAnimation(
     parent: _caseAnim,
@@ -703,11 +703,8 @@ class _InlineKeyboardState extends State<InlineKeyboard>
           ),
         for (final c in chars)
           Expanded(
-            // Регистр переключается ПЛАВНО: буква уходит вверх и возвращается
-            // на место кроссфейдом со сдвигом, а не подменяется кадром
-            // (владелец: «при делании заглавными буквы плавно поднимаются
-            // опускаются»). Один общий прогресс [_caseAnim] — на все буквы
-            // ряда сразу, поэтому ряд «дышит» синхронно.
+            // Fade on a common optical centre. Large vertical travel produces
+            // two overlapping baselines when shift reverses during typing.
             child: _CaseGlyph(
               lower: c,
               upper: c.toUpperCase(),
@@ -1320,7 +1317,7 @@ class _CaseGlyph extends StatelessWidget {
                               child: SlideTransition(
                                 position: Tween<Offset>(
                                   begin: Offset.zero,
-                                  end: const Offset(0, -0.30),
+                                  end: const Offset(0, -0.045),
                                 ).animate(animation),
                                 child: _glyph(lower),
                               ),
@@ -1330,7 +1327,7 @@ class _CaseGlyph extends StatelessWidget {
                             opacity: animation,
                             child: SlideTransition(
                               position: Tween<Offset>(
-                                begin: const Offset(0, 0.30),
+                                begin: const Offset(0, 0.045),
                                 end: Offset.zero,
                               ).animate(animation),
                               child: _glyph(upper),

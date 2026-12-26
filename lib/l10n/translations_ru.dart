@@ -205,7 +205,7 @@ const Map<String, String> _ru = {
   'customSound': 'Свой',
   'pin': 'Закрепить',
   'regenerateReply': 'Перегенерировать ответ',
-  'deleteTurn': 'Удалить сообщение и ответ Ады',
+  'clearChatGesture': 'Двойное удаляет последние два',
   'pinMsg': 'Закреплено',
   'unpinMsg': 'Откреплено',
   'pinMeal': 'Закрепить',

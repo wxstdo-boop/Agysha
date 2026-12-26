@@ -58,11 +58,10 @@ class _MessageBubble extends StatelessWidget {
   final int? readAt;
   final bool liked;
   final bool pinned;
-  final VoidCallback? onDelete;
   final VoidCallback? onLongPress;
   final VoidCallback? onTogglePin;
   final VoidCallback? onRegenerate;
-  final bool regenerating;
+  final Animation<double>? composing;
   final VoidCallback? onToggleLike;
   final VoidCallback? onCopy;
   const _MessageBubble({
@@ -74,11 +73,10 @@ class _MessageBubble extends StatelessWidget {
     this.readAt,
     this.liked = false,
     this.pinned = false,
-    this.onDelete,
     this.onLongPress,
     this.onTogglePin,
     this.onRegenerate,
-    this.regenerating = false,
+    this.composing,
     this.onToggleLike,
     this.onCopy,
   });
@@ -266,30 +264,16 @@ class _MessageBubble extends StatelessWidget {
                     onCopy: onCopy,
                     onTogglePin: onTogglePin,
                     onRegenerate: onRegenerate,
-                    regenerating: regenerating,
                   ),
                 // Чек «Прочитано» под моим сообщением: плавно появляется,
                 // когда Ада ответила (обработала) сообщение. У старых
                 // сообщений — уже на месте, без анимации.
                 if (isUser)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 3, right: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: _ReadReceipt(read: read, readAt: readAt),
-                        ),
-                        if (onDelete != null)
-                          _ActionIcon(
-                            key: ValueKey('ada_delete_${message.ts}'),
-                            icon: Icons.delete_outline_rounded,
-                            size: 15,
-                            color: cs.onSurfaceVariant.withValues(alpha: .75),
-                            tooltip: Translations.t('deleteTurn', context),
-                            onTap: onDelete,
-                          ),
-                      ],
+                  AdaReceiptReveal(
+                    visible: read,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 3, right: 4),
+                      child: _ReadReceipt(readAt: readAt),
                     ),
                   ),
               ],
@@ -298,15 +282,40 @@ class _MessageBubble extends StatelessWidget {
         ],
       ),
     );
-    final bubble = AnimatedSize(
-      duration: const Duration(milliseconds: 310),
-      alignment: Alignment.topCenter,
-      curve: Curves.easeInOutSine,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260),
-        child: content,
-      ),
-    );
+    final reduced =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    // Keep the reply in its own list slot, even when retrying an older turn.
+    // The two complementary height factors interpolate the row's total height.
+    final bubble = isUser
+        ? content
+        : AnimatedSwitcher(
+            duration: reduced ? Duration.zero : adaChatTurnDuration,
+            switchInCurve: Curves.easeInOutCubic,
+            switchOutCurve: Curves.easeInOutCubic,
+            layoutBuilder: (current, previous) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [...previous, ?current],
+            ),
+            transitionBuilder: (child, progress) => SizeTransition(
+              alignment: Alignment.bottomLeft,
+              sizeFactor: progress,
+              child: FadeTransition(
+                opacity: progress,
+                child: IgnorePointer(
+                  ignoring: progress.status == AnimationStatus.reverse,
+                  child: child,
+                ),
+              ),
+            ),
+            child: composing == null
+                ? content
+                : _TypingIndicator(
+                    key: const ValueKey('ada_regenerating'),
+                    animation: composing!,
+                  ),
+          );
     if (!animate ||
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context)) {
@@ -326,7 +335,6 @@ class _BubbleActions extends StatelessWidget {
   final VoidCallback? onCopy;
   final VoidCallback? onTogglePin;
   final VoidCallback? onRegenerate;
-  final bool regenerating;
   const _BubbleActions({
     this.liked = false,
     this.pinned = false,
@@ -334,7 +342,6 @@ class _BubbleActions extends StatelessWidget {
     this.onCopy,
     this.onTogglePin,
     this.onRegenerate,
-    this.regenerating = false,
   });
 
   @override
@@ -342,7 +349,7 @@ class _BubbleActions extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final muted = cs.onSurfaceVariant.withValues(alpha: 0.75);
     return Padding(
-      padding: const EdgeInsets.only(top: 3, left: 4),
+      padding: const EdgeInsets.only(left: 2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -364,7 +371,6 @@ class _BubbleActions extends StatelessWidget {
               tooltip: Translations.t('like', context, 'Like'),
             ),
           ),
-          const SizedBox(width: 2),
           _ActionIcon(
             icon: Icons.copy_outlined,
             size: 13,
@@ -372,7 +378,6 @@ class _BubbleActions extends StatelessWidget {
             onTap: onCopy,
             tooltip: Translations.t('copy', context, 'Copy'),
           ),
-          const SizedBox(width: 2),
           // Булавка меняет вид: пустая ↔ залитая (когда закреплена).
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 240),
@@ -393,32 +398,15 @@ class _BubbleActions extends StatelessWidget {
                   : Translations.t('pinMsg', context, 'Pin'),
             ),
           ),
-          if (onRegenerate != null) ...[
-            const SizedBox(width: 2),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 240),
-              child: regenerating
-                  ? SizedBox.square(
-                      key: const ValueKey('ada_regenerating'),
-                      dimension: 24,
-                      child: Padding(
-                        padding: const EdgeInsets.all(5),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 1.6,
-                          color: cs.primary,
-                        ),
-                      ),
-                    )
-                  : _ActionIcon(
-                      key: const ValueKey('ada_regenerate'),
-                      icon: Icons.refresh_rounded,
-                      size: 15,
-                      color: muted,
-                      tooltip: Translations.t('regenerateReply', context),
-                      onTap: onRegenerate,
-                    ),
+          if (onRegenerate != null)
+            _ActionIcon(
+              key: const ValueKey('ada_regenerate'),
+              icon: Icons.refresh_rounded,
+              size: 15,
+              color: muted,
+              tooltip: Translations.t('regenerateReply', context),
+              onTap: onRegenerate,
             ),
-          ],
         ],
       ),
     );
@@ -459,8 +447,9 @@ class _ActionIcon extends StatelessWidget {
             Haptics.select();
             onTap?.call();
           },
-          child: Padding(
-            padding: const EdgeInsets.all(5),
+          child: SizedBox(
+            width: 21,
+            height: 25,
             child: Icon(icon, size: size, color: color),
           ),
         ),
@@ -474,12 +463,10 @@ class _ActionIcon extends StatelessWidget {
 /// У старых сообщений — уже на месте, у новых — мягко всплывает
 /// с плавным раскрытием высоты.
 class _ReadReceipt extends StatelessWidget {
-  final bool read;
-
   /// Время ответа Ады (мс с эпохи); null у старых сообщений — тогда
   /// показываем только галочку, без времени.
   final int? readAt;
-  const _ReadReceipt({this.read = false, this.readAt});
+  const _ReadReceipt({this.readAt});
 
   /// HH:MM по локальному времени устройства.
   static String _fmtTime(int ms) {
@@ -521,13 +508,13 @@ class _ReadReceipt extends StatelessWidget {
         ),
       ],
     );
-    return AdaReceiptReveal(visible: read, child: receipt);
+    return receipt;
   }
 }
 
 class _TypingIndicator extends StatelessWidget {
   final Animation<double> animation;
-  const _TypingIndicator({required this.animation});
+  const _TypingIndicator({super.key, required this.animation});
 
   @override
   Widget build(BuildContext context) {
@@ -1029,6 +1016,41 @@ class _PinnedBarState extends State<_PinnedBar> {
     final cs = Theme.of(context).colorScheme;
     final m = widget.pinned[index];
     final count = widget.pinned.length;
+    final reduced =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final duration = reduced
+        ? Duration.zero
+        : const Duration(milliseconds: 310);
+    final counterStyle = TextStyle(
+      fontSize: 11,
+      height: 1.2,
+      color: cs.onPrimaryContainer,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    Widget number(int value, Alignment alignment) => AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: Curves.easeInOutSine,
+      switchOutCurve: Curves.easeInOutSine,
+      // Both digits stay flush with the slash. Measure the actual typeface
+      // so accessibility text scaling cannot truncate the tenth pin.
+      layoutBuilder: (current, outgoing) => Stack(
+        alignment: alignment,
+        children: [
+          ExcludeSemantics(
+            child: Opacity(opacity: 0, child: Text('88', style: counterStyle)),
+          ),
+          ...outgoing,
+          ?current,
+        ],
+      ),
+      child: Text(
+        '$value',
+        key: ValueKey(value),
+        style: counterStyle,
+        softWrap: false,
+      ),
+    );
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       padding: const EdgeInsets.only(left: 10),
@@ -1051,49 +1073,32 @@ class _PinnedBarState extends State<_PinnedBar> {
                   children: [
                     Icon(Icons.push_pin_rounded, size: 14, color: cs.primary),
                     SizedBox(
-                      width: 40,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: AnimatedOpacity(
-                          opacity: count > 1 ? 1 : 0,
-                          duration: const Duration(milliseconds: 240),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              for (final slot in [0, 1]) ...[
-                                if (slot == 1)
-                                  Text(
-                                    '/',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: cs.onPrimaryContainer,
-                                    ),
-                                  ),
-                                AnimatedCounter(
-                                  value: (slot == 0 ? index + 1 : count)
-                                      .toDouble(),
-                                  sample: '88',
-                                  alignment: Alignment.centerRight,
-                                  duration: const Duration(milliseconds: 250),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: cs.onPrimaryContainer,
-                                  ),
-                                ),
+                      width: 34,
+                      child: AnimatedOpacity(
+                        opacity: count > 1 ? 1 : 0,
+                        duration: duration,
+                        curve: Curves.easeInOutSine,
+                        child: ExcludeSemantics(
+                          excluding: count < 2,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              textDirection: TextDirection.ltr,
+                              children: [
+                                number(index + 1, Alignment.centerRight),
+                                Text('/', style: counterStyle),
+                                number(count, Alignment.centerLeft),
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 3),
                     Expanded(
                       child: AnimatedSwitcher(
-                        duration:
-                            MotionPrefs.shouldReduceMotion ||
-                                MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero
-                            : const Duration(milliseconds: 280),
+                        duration: duration,
                         switchInCurve: Curves.easeInOutSine,
                         switchOutCurve: Curves.easeInOutSine,
                         child: Align(

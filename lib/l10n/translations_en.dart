@@ -204,7 +204,7 @@ const Map<String, String> _en = {
   'pinMeal': 'Pin',
   'unpinMeal': 'Unpin',
   'regenerateReply': 'Regenerate reply',
-  'deleteTurn': 'Delete message and Ada’s reply',
+  'clearChatGesture': 'Double-tap to delete the last two messages',
   'pinMsg': 'Pin',
   'unpinMsg': 'Unpin',
   'renameSound': 'Rename sound',

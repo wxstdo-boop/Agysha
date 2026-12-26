@@ -77,7 +77,7 @@ class AdaTurns {
 
   static const pinsKey = 'ai_pinned_messages';
 
-  static Future<void> _updatePin(AiMessage previous, AiMessage? next) async {
+  static Future<void> _updatePin(AiMessage previous, AiMessage next) async {
     try {
       await JsonFile.mutate(pinsKey, (raw) {
         final rows = AiChatStore.parse(raw);
@@ -85,11 +85,7 @@ class AdaTurns {
           (m) => AiChatStore.identity(m) == AiChatStore.identity(previous),
         );
         if (i < 0) return null;
-        if (next == null) {
-          rows.removeAt(i);
-        } else {
-          rows[i] = next;
-        }
+        rows[i] = next;
         return jsonEncode(rows);
       });
     } catch (e) {
@@ -97,18 +93,28 @@ class AdaTurns {
     }
   }
 
-  static Future<void> delete(AiMessage question, AiMessage? answer) async {
-    final ids = {
-      AiChatStore.identity(question),
-      if (answer != null) AiChatStore.identity(answer),
-    };
+  /// Use the stored order, including reports. Never remove by text or author:
+  /// identical legacy rows must still count as separate messages.
+  static Future<
+    ({List<AiMessage> messages, List<AiMessage> removed, String snapshot})
+  >
+  deleteLastTwo() async {
+    late List<AiMessage> rows;
+    late List<AiMessage> removed;
+    late String snapshot;
     await JsonFile.mutate(AiChatStore.key, (raw) {
-      final rows = AiChatStore.parse(raw);
-      rows.removeWhere((m) => ids.contains(AiChatStore.identity(m)));
-      return jsonEncode(rows);
+      rows = AiChatStore.parse(raw);
+      final start = max(0, rows.length - 2);
+      removed = rows.sublist(start);
+      rows.removeRange(start, rows.length);
+      snapshot = jsonEncode(rows);
+      return removed.isEmpty ? null : snapshot;
     });
-    if (answer != null) await _updatePin(answer, null);
-    await _notify();
+    // Saved pins live separately, as they do for a full clear.
+    // The local animation can start once history is durable. Publishing the
+    // revision to the floating engine uses a separate file and lock.
+    if (removed.isNotEmpty) unawaited(_notify());
+    return (messages: rows, removed: removed, snapshot: snapshot);
   }
 
   static void invalidate() {

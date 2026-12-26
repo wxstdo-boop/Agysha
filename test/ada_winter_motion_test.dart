@@ -108,7 +108,12 @@ void main() {
     expect(find.text('Закреп 1'), findsNothing);
     final list = find.byWidgetPredicate((w) => w is ListView && w.reverse);
     final top = tester.getTopLeft(list).dy;
+    final left = tester.getTopLeft(find.text('Закреп 10')).dx;
     await tester.tap(find.text('Закреп 10'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(tester.getTopLeft(find.text('Закреп 1')).dx, closeTo(left, .01));
+    expect(tester.getTopLeft(find.text('Закреп 10')).dx, closeTo(left, .01));
     await tester.pumpAndSettle();
     expect(find.text('Закреп 1'), findsOneWidget);
     expect(tester.getTopLeft(list).dy, top);

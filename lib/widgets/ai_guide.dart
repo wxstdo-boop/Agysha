@@ -40,7 +40,6 @@ import 'ada_call_overlay.dart';
 import 'ada_space_backdrop.dart';
 import 'ada_winter.dart';
 import 'ada_thread.dart';
-import 'rolling_counter.dart';
 import 'ada_message_meta.dart';
 import '../services/ada_transcript_format.dart';
 import '../services/ada_voice_service.dart';
@@ -1446,7 +1445,10 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   /// Опрос файла синхронизации: применяет смену аватарки/модели из
   /// мини-окошка (отдельный движок пишет в тот же файл).
+  bool _syncReading = false;
   Future<void> _syncTick() async {
+    if (_syncReading) return;
+    _syncReading = true;
     try {
       final s = await readAdaSyncState();
       if (s.isEmpty) return;
@@ -1465,7 +1467,11 @@ class _AiChatBodyState extends State<_AiChatBody>
         _lastSyncModel = m;
         AiGuideService.recordModelUsed(m);
       }
-    } catch (_) {}
+    } catch (_) {
+      // The next poll retries a transient read failure.
+    } finally {
+      _syncReading = false;
+    }
   }
 
   void _refreshModelLabel() {
@@ -2288,6 +2294,11 @@ class _AiChatBodyState extends State<_AiChatBody>
       _editingTurn = true;
       _regenerating = previous.ts;
     });
+    final reduced =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    if (!reduced) _dotsCtrl.repeat();
+    final started = Stopwatch()..start();
     try {
       final replacement = await AdaTurns.send(
         question: _messages[index],
@@ -2296,6 +2307,10 @@ class _AiChatBodyState extends State<_AiChatBody>
         web: _webSearch,
         replace: previous,
       );
+      final remaining = adaChatTurnDuration - started.elapsed;
+      if (!reduced && remaining > Duration.zero) {
+        await Future<void>.delayed(remaining);
+      }
       if (!mounted) {
         _historyCache = null;
         return;
@@ -2326,52 +2341,57 @@ class _AiChatBodyState extends State<_AiChatBody>
         setState(() {
           _editingTurn = false;
           _regenerating = null;
+          if (!_busy) _dotsCtrl.stop();
         });
       }
     }
   }
 
-  Future<void> _deleteTurn(AiMessage question) async {
-    if (_busy ||
-        _preparingSend ||
-        _editingTurn ||
-        AdaTurns.busy ||
-        _callActive) {
-      return;
-    }
-    final index = _messages.indexOf(question);
-    if (index < 0) return;
-    final j = AdaTurns.replyIndex(_messages, index);
-    final answer = j < 0 ? null : _messages[j];
-    final gen = adaChatGeneration;
+  Future<void> _deleteLastTwo() async {
+    if (_editingTurn || _clearCtrl.isAnimating || _callActive) return;
     _editingTurn = true;
     _historyEpoch++;
+    if (_busy || _preparingSend || AdaTurns.busy) {
+      // A late response must not recreate its deleted question.
+      adaChatGeneration++;
+      AdaTurns.invalidate();
+      _dotsCtrl.stop();
+      _dotsWatch?.cancel();
+      setState(() {
+        _preparingSend = false;
+        _busy = false;
+        _typingFade = false;
+      });
+    }
+    final gen = adaChatGeneration;
     try {
       await _historyWriteChain;
       if (gen != adaChatGeneration) return;
-      await AdaTurns.delete(question, answer);
-      _historyCache = null;
-      if (!mounted || gen != adaChatGeneration) return;
+      final saved = await AdaTurns.deleteLastTwo();
+      if (gen != adaChatGeneration) return;
+      _historyCache = List.of(saved.messages);
+      if (!mounted) return;
+      _historySnapshot = saved.snapshot;
+      final removed = saved.removed.map(AiChatStore.identity).toSet();
       setState(() {
-        _deleting.add(AiChatStore.identity(question));
-        if (answer != null) _deleting.add(AiChatStore.identity(answer));
+        _deleting.addAll(removed);
+        _error = false;
+        _retrying = false;
       });
-      if (!MotionPrefs.shouldReduceMotion &&
+      if (removed.isNotEmpty &&
+          !MotionPrefs.shouldReduceMotion &&
           !MediaQuery.disableAnimationsOf(context)) {
-        await Future.delayed(const Duration(milliseconds: 300));
+        await Future<void>.delayed(const Duration(milliseconds: 420));
       }
       if (!mounted || gen != adaChatGeneration) return;
       setState(() {
-        _messages.removeWhere(
-          (m) => _deleting.contains(AiChatStore.identity(m)),
-        );
-        final count = _pinned.length;
-        _pinned.removeWhere((m) => _deleting.contains(AiChatStore.identity(m)));
-        if (count != _pinned.length) unawaited(_savePins());
-        if (answer == null) _error = false;
+        _messages
+          ..clear()
+          ..addAll(saved.messages);
+        _freshTs.removeAll(saved.removed.map((m) => m.ts).whereType<int>());
+        _historyLoaded = true;
+        _seedLastTs();
       });
-      _historyCache = List.of(_messages);
-      _historySnapshot = jsonEncode(_messages);
     } catch (e, stack) {
       if (mounted) _reportStorageFailure(e, stack);
     } finally {
@@ -3617,6 +3637,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     required Widget icon,
     required String tooltip,
     required VoidCallback onTap,
+    VoidCallback? onDoubleTap,
     required ColorScheme cs,
     required bool isDark,
   }) {
@@ -3626,7 +3647,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       waitDuration: const Duration(milliseconds: 300),
       child: PressScale(
         pressedScale: 0.88,
-        enableTilt: false,
+        enableTilt: true,
         duration: const Duration(milliseconds: 180),
         child: Container(
           decoration: BoxDecoration(
@@ -3655,6 +3676,7 @@ class _AiChatBodyState extends State<_AiChatBody>
               splashColor: cs.primary.withValues(alpha: 0.085),
               highlightColor: cs.primary.withValues(alpha: 0.045),
               onTap: onTap,
+              onDoubleTap: onDoubleTap,
               child: Padding(
                 padding: const EdgeInsets.all(7),
                 child: IconTheme(
@@ -3823,11 +3845,12 @@ class _AiChatBodyState extends State<_AiChatBody>
                   _buildHeaderButton(
                     icon: const Icon(Icons.delete_sweep_outlined),
                     tooltip: Translations.t(
-                      'clearChat',
+                      'clearChatGesture',
                       context,
-                      'Очистить чат',
+                      'Двойное удаляет последние два',
                     ),
                     onTap: _clearChat,
+                    onDoubleTap: _deleteLastTwo,
                     cs: cs,
                     isDark: isDark,
                   ),
@@ -4056,8 +4079,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                                           ? 0.0
                                           : 1.0,
                                     ),
-                                    duration: const Duration(milliseconds: 280),
-                                    curve: Curves.easeInOutCubic,
+                                    duration: const Duration(milliseconds: 400),
+                                    curve: Curves.easeInOutSine,
                                     builder: (_, v, child) => ClipRect(
                                       child: Align(
                                         heightFactor: v,
@@ -4068,14 +4091,14 @@ class _AiChatBodyState extends State<_AiChatBody>
                                       ),
                                     ),
                                     child: _MessageBubble(
-                                      regenerating:
-                                          _regenerating != null &&
-                                          _regenerating == m.ts,
+                                      composing:
+                                          !m.isUser &&
+                                              _regenerating != null &&
+                                              _regenerating == m.ts
+                                          ? _dotsCtrl
+                                          : null,
                                       onRegenerate: canRegenerate
                                           ? () => _regenerate(m)
-                                          : null,
-                                      onDelete: m.isUser
-                                          ? () => _deleteTurn(m)
                                           : null,
                                       message: m,
                                       firstInGroup:

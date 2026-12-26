@@ -1209,6 +1209,23 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
 
   final ValueNotifier<Offset> _tilt = ValueNotifier(Offset.zero);
   Offset _tiltTarget = Offset.zero;
+  Duration _lastAimFrame = Duration.zero;
+  late final _aimTicker = createTicker((elapsed) {
+    final dt = (elapsed - _lastAimFrame).inMicroseconds / 1e6;
+    _lastAimFrame = elapsed;
+    final delta = _tiltTarget - _tilt.value;
+    if (delta.distance < .001 || _tiltCtrl.isDismissed) {
+      _tilt.value = _tiltTarget;
+      _stopAim();
+      return;
+    }
+    _tilt.value += delta * (1 - math.exp(-dt * 25));
+  });
+
+  void _stopAim() {
+    _aimTicker.stop();
+    _lastAimFrame = Duration.zero;
+  }
 
   /// Куда палец стоит внутри клавиши: −1..1 по каждой оси.
   void _aim(Offset local, {bool first = false}) {
@@ -1228,19 +1245,16 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
     // Give a central tap a gentle downward tilt. Fade the bias continuously
     // so dragging across the middle never switches direction abruptly.
     final bias = math.max(0.0, 1 - mag * 1.8);
-    _tiltTarget = Offset(tx + 0.18 * bias, ty + 0.25 * bias);
+    final next = Offset(tx + 0.18 * bias, ty + 0.25 * bias);
+    if (!first && (next - _tiltTarget).distance < .012) return;
+    _tiltTarget = next;
     if (first) {
-      // The tilt controller already eases in. A stationary finger may never
-      // send another move, so start with its actual position.
-      _tilt.value = _tiltTarget;
-      return;
+      _stopAim();
+      _tilt.value = next;
+    } else if (!_aimTicker.isActive) {
+      // Interpolate on display frames even when touch samples arrive in bursts.
+      _aimTicker.start();
     }
-    // Один сглаживающий шаг на событие касания. Раньше значение догоняло
-    // цель ещё и в билдере (lerp 0.22 каждый кадр), то есть два фильтра
-    // подряд: клавиша отставала от пальца и на медленном ведении «плыла»
-    // ступеньками. События приходят 60–120 раз в секунду, одного шага 0.34
-    // хватает, чтобы ход был ровным и без рывков.
-    _tilt.value = Offset.lerp(_tilt.value, _tiltTarget, 0.34) ?? _tiltTarget;
   }
 
   /// Уровень пигмента: пятно только НАЛИВАЕТСЯ, пока палец прижат.
@@ -1251,6 +1265,7 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _aimTicker.dispose();
     _tilt.dispose();
     _tiltCtrl.dispose();
     _in.dispose();
@@ -1434,6 +1449,7 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
                 width: 80,
                 height: 80,
                 child: TiltSurface(
+                  sharedPress: true,
                   transform: matrix,
                   alignment: Alignment.center,
                   transformHitTests: false,

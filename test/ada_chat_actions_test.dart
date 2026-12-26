@@ -1,0 +1,148 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:agysha/l10n/locale_provider.dart';
+import 'package:agysha/services/json_file.dart';
+import 'package:agysha/services/prefs.dart';
+import 'package:agysha/utils/date_keys.dart';
+import 'package:agysha/services/ai_chat_store.dart';
+import 'package:agysha/services/ai_guide_service.dart';
+import 'package:agysha/widgets/ai_guide.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('Перегенерация на месте, двойная и одиночная очистка', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1290, 3600);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({
+      'ada_proactive_day': localDayKey(),
+      'ada_track_morning': localDayKey(),
+      'ada_track_evening': localDayKey(),
+      'ai_rewards_done': ['daily_${localDayKey()}'],
+    });
+    await initPrefs();
+    final dir = Directory.systemTemp.createTempSync('ada-pins');
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      paths,
+      (_) async => dir.path,
+    );
+    JsonFile.resetForTesting();
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        paths,
+        null,
+      );
+      JsonFile.resetForTesting();
+      dir.deleteSync(recursive: true);
+    });
+    await tester.runAsync(() async {
+      JsonFile.useEncryptionKeyForTesting(List.filled(32, 7));
+
+      await JsonFile.writeReplacing(
+        AiChatStore.key,
+        jsonEncode([
+          {'isUser': false, 'text': 'Начало', 'ts': 1, 'notice': true},
+          {'isUser': true, 'text': 'Ты видишь мой экран?', 'ts': 2},
+          {'isUser': false, 'text': 'Старый ответ', 'ts': 3, 'replyTo': 2},
+        ]),
+      );
+    });
+    const native = MethodChannel('com.wetcorp.agysha/typed_reply');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      native,
+      (_) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        native,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) =>
+            LocaleProvider(locale: const Locale("ru"), child: child!),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => showAiGuideChat(context),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+
+    Future<void> frames(int n) async {
+      for (var i = 0; i < n; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 80));
+      }
+    }
+
+    await frames(18);
+    final regen = find.byKey(const ValueKey('ada_regenerate'));
+    final clear = find.byIcon(Icons.delete_sweep_outlined);
+    expect(regen, findsOneWidget);
+    expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
+    await tester.tap(regen);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.byKey(const ValueKey('ada_regenerating')), findsOneWidget);
+    expect(
+      find.descendant(of: regen, matching: find.byIcon(Icons.refresh_rounded)),
+      findsOneWidget,
+    );
+    final typing = find.byKey(const ValueKey('ada_regenerating'));
+    for (var i = 0; i < 100 && typing.evaluate().isNotEmpty; i++) {
+      await frames(1);
+    }
+    expect(find.byKey(const ValueKey('ada_regenerating')), findsNothing);
+    expect(find.text('Старый ответ', findRichText: true), findsNothing);
+    expect(regen, findsOneWidget);
+    await tester.tap(clear);
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(AiGuideService.chatClearedAt(), 0);
+    await tester.tap(clear);
+    final first = find.text('Начало', findRichText: true);
+    for (
+      var i = 0;
+      i < 100 && (first.evaluate().isEmpty || regen.evaluate().isNotEmpty);
+      i++
+    ) {
+      await frames(1);
+    }
+    expect(AiGuideService.chatClearedAt(), 0);
+    expect(find.text('Начало', findRichText: true), findsOneWidget);
+    expect(find.text('Ты видишь мой экран?', findRichText: true), findsNothing);
+    Future<List<String>> disk() async {
+      // Keep pumping while encrypted reads wait for any queued writes.
+      List<String>? result;
+      AiChatStore.load().then((history) {
+        result = history.messages.map((m) => m.text).toList();
+      });
+      for (var i = 0; i < 100 && result == null; i++) {
+        await frames(1);
+      }
+      return result!;
+    }
+
+    expect(await disk(), ['Начало']);
+    await tester.tap(clear);
+    await frames(18);
+    expect(AiGuideService.chatClearedAt(), greaterThan(0));
+    expect(await disk(), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 4));
+  });
+}

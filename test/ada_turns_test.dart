@@ -95,9 +95,22 @@ void main() {
         'Второй',
         'Второй ответ',
       ]);
-      await AdaTurns.delete(q, newAnswer);
+      await AdaTurns.deleteLastTwo();
       final after = await AiChatStore.persist(old.messages, old.snapshot);
-      expect(after.messages.map((m) => m.text), ['Второй', 'Второй ответ']);
+      expect(after.messages.map((m) => m.text), ['Первый', 'Другой ответ']);
+    },
+  );
+  test(
+    'Двойное удаление считает записи независимо от автора и повторов',
+    () async {
+      const row = '{"isUser":false,"text":"Повтор"}';
+      await JsonFile.writeReplacing(AiChatStore.key, '[$row,$row,$row]');
+      final saved = await AdaTurns.deleteLastTwo();
+      expect(saved.removed, hasLength(2));
+      expect((await AiChatStore.load()).messages, hasLength(1));
+      expect((await AdaTurns.deleteLastTwo()).removed, hasLength(1));
+      expect((await AdaTurns.deleteLastTwo()).removed, isEmpty);
+      expect((await AiChatStore.load()).messages, isEmpty);
     },
   );
   test('Безопасное связывание старых ответов пропускает уведомления', () {
