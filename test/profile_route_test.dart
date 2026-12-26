@@ -28,15 +28,15 @@ void main() {
   test('профиль содержит кнопку кошелька для P2P', () {
     final profile = File('lib/screens/profile_screen.dart').readAsStringSync();
     expect(profile, contains('profile_wallet_button'));
-    expect(profile, contains('Кошелёк для P2P'));
+    expect(profile, contains('AGYЛЁК для P2P'));
     expect(profile, contains('profileRoute<void>(const WalletScreen())'));
   });
 
   test('кошелёк явно разделяет демо и реальное подключение провайдера', () {
     final wallet = File('lib/screens/wallet_screen.dart').readAsStringSync();
-    expect(wallet, contains('Демо-средства: реальные платежи не проходят'));
-    expect(wallet, contains('Подключить приём рублей'));
-    expect(wallet, contains('Для реальных переводов нужен сервер и API-ключ провайдера.'));
+    expect(wallet, contains('Настоящий баланс'));
+    expect(wallet, contains('Подключить СБП'));
+    expect(wallet, contains('Лимит вывода 50 000 ₽'));
     expect(wallet, contains('Серверная часть приложения'));
     expect(wallet, contains('Ключи не входят в APK.'));
   });

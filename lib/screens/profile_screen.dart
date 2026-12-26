@@ -1699,11 +1699,11 @@ class _ProfileScreenState extends State<ProfileScreen>
             Padding(
               padding: const EdgeInsets.only(right: Spacing.sm),
               child: SmoothTooltip(
-                message: 'Кошелёк для P2P',
+                message: 'AGYЛЁК для P2P',
                 child: PressScale(
                   key: const ValueKey('profile_wallet_button'),
                   child: IconButton(
-                    tooltip: 'Кошелёк для P2P',
+                    tooltip: 'AGYЛЁК для P2P',
                     onPressed: () {
                       Navigator.of(context).push(
                         profileRoute<void>(const WalletScreen()),

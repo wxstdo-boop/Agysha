@@ -33,7 +33,7 @@ type wallet struct {
 	Token        string        `json:"-"`
 	BalanceCents int64         `json:"balanceCents"`
 	Transactions []transaction `json:"transactions"`
-	PayoutToday  int64         `json:"-"`
+	PayoutToday  int64         `json:"payoutTodayCents"`
 	PayoutDay    string        `json:"-"`
 }
 
@@ -320,6 +320,84 @@ func main() {
 			return
 		}
 		writeJSON(w, http.StatusAccepted, tx)
+	})
+
+	mux.HandleFunc("/api/v1/wallet/topup", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method_not_allowed"})
+			return
+		}
+		wallet, ok := authWallet(s, r)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+		var req struct {
+			AmountCents int64  `json:"amountCents"`
+			Idempotency string `json:"idempotencyKey"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_json"})
+			return
+		}
+		if req.AmountCents <= 0 || req.AmountCents > maxPayoutCents {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limit_50000_rub"})
+			return
+		}
+		if req.Idempotency == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "idempotency_required"})
+			return
+		}
+
+		providerURL := os.Getenv("AGYSHA_SBP_API_URL")
+		providerToken := os.Getenv("AGYSHA_SBP_API_TOKEN")
+		if providerURL == "" || providerToken == "" {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+				"error": "sbp_not_configured",
+			})
+			return
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"userId":         wallet.ID,
+			"amountCents":    req.AmountCents,
+			"idempotencyKey": req.Idempotency,
+		})
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		httpReq, err := http.NewRequestWithContext(
+			ctx,
+			http.MethodPost,
+			providerURL,
+			strings.NewReader(string(payload)),
+		)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "provider_unavailable"})
+			return
+		}
+		httpReq.Header.Set("Authorization", "Bearer "+providerToken)
+		httpReq.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(httpReq)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "provider_unavailable"})
+			return
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "provider_rejected"})
+			return
+		}
+		var providerResponse struct {
+			PaymentURL string `json:"paymentUrl"`
+		}
+		if err := json.Unmarshal(body, &providerResponse); err != nil ||
+			strings.TrimSpace(providerResponse.PaymentURL) == "" {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "invalid_provider_response"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{
+			"paymentUrl": providerResponse.PaymentURL,
+		})
 	})
 
 	mux.HandleFunc("/api/v1/webhook/payment", func(w http.ResponseWriter, r *http.Request) {

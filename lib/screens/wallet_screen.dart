@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,18 +19,81 @@ class WalletScreen extends StatefulWidget {
   State<WalletScreen> createState() => _WalletScreenState();
 }
 
-class _WalletScreenState extends State<WalletScreen> {
+class _WalletGarlandPainter extends CustomPainter {
+  const _WalletGarlandPainter({
+    required this.progress,
+    required this.colors,
+  });
+
+  final double progress;
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..style = PaintingStyle.stroke;
+    final path = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(4, 4, size.width - 8, size.height - 8),
+          const Radius.circular(Radii.lg),
+        ),
+      );
+
+    for (final metric in path.computeMetrics()) {
+      const bulbCount = 18;
+      for (var i = 0; i < bulbCount; i++) {
+        final base = i / (bulbCount - 1);
+        final distance = metric.length * base;
+        final tangent = metric.getTangentForOffset(distance);
+        if (tangent == null) continue;
+        final wave = (math.sin((progress * math.pi * 2) + i * 1.7) + 1) / 2;
+        final color = colors[i % colors.length];
+        final bulb = Paint()
+          ..color = color.withValues(alpha: 0.42 + wave * 0.58)
+          ..style = PaintingStyle.fill;
+        canvas.drawCircle(tangent.position, 2.4 + wave * 1.4, bulb);
+        canvas.drawCircle(
+          tangent.position,
+          5.5 + wave * 2,
+          Paint()
+            ..color = color.withValues(alpha: 0.10 * wave)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WalletGarlandPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
+class _WalletScreenState extends State<WalletScreen>
+    with SingleTickerProviderStateMixin {
+  static const int maxPayoutCents = 5_000_000;
   final _wallet = WalletService.instance;
   final _api = WalletApiService.instance;
   int? _serverBalanceCents;
+  int _payoutTodayCents = 0;
   bool _serverLoading = false;
   String? _serverError;
+  late final AnimationController _garlandController;
 
   @override
   void initState() {
     super.initState();
+    _garlandController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat();
     _wallet.load();
     if (_api.configured) _refreshServerWallet();
+  }
+
+  @override
+  void dispose() {
+    _garlandController.dispose();
+    super.dispose();
   }
 
   Future<void> _refreshServerWallet() async {
@@ -42,6 +107,8 @@ class _WalletScreenState extends State<WalletScreen> {
       if (!mounted) return;
       setState(() {
         _serverBalanceCents = (wallet['balanceCents'] as num?)?.toInt();
+        _payoutTodayCents =
+            (wallet['payoutTodayCents'] as num?)?.toInt() ?? 0;
         _serverLoading = false;
       });
     } catch (_) {
@@ -151,14 +218,97 @@ class _WalletScreenState extends State<WalletScreen> {
 
   Future<void> _topUp() async {
     if (_api.configured) {
-      _toast(context, 'Пополнение приходит через бота или платежный webhook');
+      try {
+        final sheetContext = context;
+        final paymentUrl = await _showAmountForUrl(
+          title: 'Пополнить через СБП',
+        );
+        if (paymentUrl == null) return;
+        if (!sheetContext.mounted) return;
+        await launchUrl(
+          paymentUrl,
+          mode: LaunchMode.externalApplication,
+        );
+      } catch (_) {
+        if (!mounted) return;
+        _toast(context, 'СБП-сервис недоступен');
+      }
       return;
     }
     await _showAmountSheet(
-      title: 'Пополнение демо-кошелька',
+      title: 'Пополнение баланса',
       action: 'Пополнить',
       submit: _wallet.topUp,
     );
+  }
+
+  Future<Uri?> _showAmountForUrl({required String title}) async {
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    Uri? result;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      sheetAnimationStyle: appSheetStyle(),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(
+          left: Spacing.lg,
+          right: Spacing.lg,
+          top: Spacing.lg,
+          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + Spacing.lg,
+        ),
+        child: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: Theme.of(sheetContext).textTheme.titleLarge),
+              const SizedBox(height: Spacing.md),
+              TextFormField(
+                controller: controller,
+                autofocus: true,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Сумма, ₽',
+                  prefixIcon: Icon(Icons.payments_rounded),
+                ),
+                validator: (value) {
+                  final amount = _parseAmount(value);
+                  if (amount == null || amount <= 0) {
+                    return 'Введите сумму';
+                  }
+                  if (amount > maxPayoutCents) return 'Лимит 50 000 ₽';
+                  return null;
+                },
+              ),
+              const SizedBox(height: Spacing.md),
+              FilledButton(
+                onPressed: () async {
+                  if (!formKey.currentState!.validate()) return;
+                  final cents = _parseAmount(controller.text);
+                  if (cents == null) return;
+                  try {
+                    result = await _api.topUp(amountCents: cents);
+                  } catch (_) {
+                    result = null;
+                  }
+                  if (!sheetContext.mounted) return;
+                  Navigator.of(sheetContext).pop();
+                },
+                child: const Text('Открыть СБП'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    controller.dispose();
+    return result;
   }
 
   Future<void> _withdraw() async {
@@ -262,7 +412,11 @@ class _WalletScreenState extends State<WalletScreen> {
                 validator: (value) {
                   final amount = _parseAmount(value);
                   if (amount == null || amount <= 0) return 'Введите сумму';
-                  if (amount > _wallet.balanceCents) {
+                  if (amount > maxPayoutCents) return 'Лимит 50 000 ₽';
+                  final availableCents = _api.configured
+                      ? (_serverBalanceCents ?? 0)
+                      : _wallet.balanceCents;
+                  if (amount > availableCents) {
                     return 'Недостаточно средств';
                   }
                   return null;
@@ -313,32 +467,6 @@ class _WalletScreenState extends State<WalletScreen> {
       isScrollControlled: true,
       sheetAnimationStyle: appSheetStyle(),
       builder: (sheetContext) {
-        final providers = <({
-          String title,
-          String subtitle,
-          String url,
-          IconData icon,
-        })>[
-          (
-            title: 'СБП',
-            subtitle: 'Переводы по номеру телефона',
-            url: 'https://www.nspk.ru/sbp/',
-            icon: Icons.account_balance_rounded,
-          ),
-          (
-            title: 'ЮKassa',
-            subtitle: 'Приём карт и кошельков',
-            url: 'https://yookassa.ru/docs',
-            icon: Icons.credit_card_rounded,
-          ),
-          (
-            title: 'CloudPayments',
-            subtitle: 'Карты и эквайринг',
-            url: 'https://developers.cloudpayments.ru/',
-            icon: Icons.cloud_outlined,
-          ),
-        ];
-
         return SafeArea(
           top: false,
           child: Padding(
@@ -353,37 +481,34 @@ class _WalletScreenState extends State<WalletScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Подключить приём рублей',
+                  'Подключить СБП',
                   style: Theme.of(sheetContext).textTheme.titleLarge,
                 ),
                 const SizedBox(height: Spacing.xs),
                 Text(
-                  'Для реальных переводов нужен сервер и API-ключ провайдера.',
+                  'Сервер создаёт платежи СБП и подтверждает их через защищённый webhook.',
                   style: Theme.of(sheetContext).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: Spacing.md),
-                for (final provider in providers) ...[
-                  Card(
-                    margin: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        child: Icon(provider.icon),
-                      ),
-                      title: Text(provider.title),
-                      subtitle: Text(provider.subtitle),
-                      trailing: const Icon(Icons.open_in_new_rounded),
-                      onTap: () async {
-                        await launchUrl(
-                          Uri.parse(provider.url),
-                          mode: LaunchMode.externalApplication,
-                        );
-                      },
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: ListTile(
+                    leading: const CircleAvatar(
+                      child: Icon(Icons.account_balance_rounded),
                     ),
+                    title: const Text('Система быстрых платежей'),
+                    subtitle: const Text('Пополнение и перевод по номеру телефона'),
+                    trailing: const Icon(Icons.open_in_new_rounded),
+                    onTap: () async {
+                      await launchUrl(
+                        Uri.parse('https://www.nspk.ru/sbp/'),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
                   ),
-                  const SizedBox(height: Spacing.sm),
-                ],
+                ),
               ],
             ),
           ),
@@ -486,6 +611,13 @@ class _WalletScreenState extends State<WalletScreen> {
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: PressScale(
+          pressedScale: 0.94,
+          duration: const Duration(milliseconds: 220),
+          releaseDuration: const Duration(milliseconds: 420),
+          releaseCurve: Curves.easeOutBack,
+          enableTilt: true,
+          softTilt: true,
+          maxTiltAngle: 0.14,
           child: Container(
             constraints: const BoxConstraints(minHeight: 82),
             decoration: BoxDecoration(
@@ -513,7 +645,7 @@ class _WalletScreenState extends State<WalletScreen> {
       animation: _wallet,
       builder: (context, _) => Scaffold(
         appBar: AppBar(
-          title: const Text('Кошелёк'),
+          title: const Text('AGYЛЁК'),
           leading: const BackButtonTooltip(),
           centerTitle: true,
         ),
@@ -563,49 +695,117 @@ class _WalletScreenState extends State<WalletScreen> {
             ),
             const SizedBox(height: Spacing.md),
             Container(
-              padding: const EdgeInsets.all(Spacing.lg),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    theme.colorScheme.primaryContainer,
-                    theme.colorScheme.secondaryContainer,
-                  ],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
                 borderRadius: BorderRadius.circular(Radii.xl),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  Text(
-                    _api.configured ? 'Баланс сервера' : 'Демо-баланс',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                  const SizedBox(height: Spacing.xs),
-                  Text(
-                    _formatRub(
-                      _api.configured
-                          ? (_serverBalanceCents ?? 0)
-                          : _wallet.balanceCents,
-                    ),
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: theme.colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                  const SizedBox(height: Spacing.sm),
-                  Text(
-                    _api.configured
-                        ? (_serverLoading
-                            ? 'Синхронизация с сервером…'
-                            : (_serverError ?? 'Реальные суммы подтверждаются сервером'))
-                        : 'Демо-средства: реальные платежи не проходят',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer
-                          .withValues(alpha: 0.72),
+                  AnimatedBuilder(
+                    animation: _garlandController,
+                    builder: (context, _) => CustomPaint(
+                      painter: _WalletGarlandPainter(
+                        progress: _garlandController.value,
+                        colors: [
+                          theme.colorScheme.primary,
+                          theme.colorScheme.tertiary,
+                          theme.colorScheme.secondary,
+                        ],
+                      ),
+                      child: Container(
+                        margin: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.fromLTRB(
+                          Spacing.lg,
+                          Spacing.lg,
+                          Spacing.lg,
+                          Spacing.md,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              theme.colorScheme.primaryContainer,
+                              theme.colorScheme.secondaryContainer,
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(Radii.lg),
+                          boxShadow: [
+                            BoxShadow(
+                              color: theme.colorScheme.primary
+                                  .withValues(alpha: 0.16),
+                              blurRadius: 24,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Настоящий баланс',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: theme.colorScheme.onPrimaryContainer,
+                              ),
+                            ),
+                            const SizedBox(height: Spacing.xs),
+                            Text(
+                              _formatRub(
+                                _api.configured
+                                    ? (_serverBalanceCents ?? 0)
+                                    : _wallet.balanceCents,
+                              ),
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.8,
+                                color: theme.colorScheme.onPrimaryContainer,
+                              ),
+                            ),
+                            const SizedBox(height: Spacing.sm),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(
+                                      Radii.pill,
+                                    ),
+                                    child: LinearProgressIndicator(
+                                      value:
+                                          (_payoutTodayCents / maxPayoutCents)
+                                              .clamp(0.0, 1.0),
+                                      minHeight: 5,
+                                      backgroundColor: theme
+                                          .colorScheme.onPrimaryContainer
+                                          .withValues(alpha: 0.12),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: Spacing.sm),
+                                Text(
+                                  '${(_payoutTodayCents / 100).round()}/50k ₽',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: Spacing.xs),
+                            Text(
+                              _api.configured
+                                  ? (_serverLoading
+                                      ? 'Синхронизация с сервером…'
+                                      : (_serverError ??
+                                          'Лимит вывода 50 000 ₽'))
+                                  : 'СБП-подключение готово к настройке',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onPrimaryContainer
+                                    .withValues(alpha: 0.72),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -634,34 +834,14 @@ class _WalletScreenState extends State<WalletScreen> {
               ],
             ),
             const SizedBox(height: Spacing.lg),
-            Text(
-              'Получить рубли',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: Spacing.sm),
-            Card(
-              margin: EdgeInsets.zero,
-              child: ListTile(
-                leading: const CircleAvatar(
-                  child: Icon(Icons.link_rounded),
-                ),
-                title: const Text('Учесть демо-P2P-платёж'),
-                subtitle: const Text('Только локальная демонстрация'),
-                trailing: const Icon(Icons.south_west_rounded),
-                onTap: _receiveRequest,
-              ),
-            ),
-            const SizedBox(height: Spacing.sm),
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
                 leading: const CircleAvatar(
                   child: Icon(Icons.account_balance_rounded),
                 ),
-                title: const Text('Подключить приём рублей'),
-                subtitle: const Text('СБП, ЮKassa или CloudPayments'),
+                title: const Text('Подключить СБП'),
+                subtitle: const Text('Пополнение и P2P-переводы через банк'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _showProviderSheet,
               ),

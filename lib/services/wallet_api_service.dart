@@ -92,6 +92,31 @@ class WalletApiService {
         'payout_failed:${response.statusCode}:${response.body}',
       );
     }
+
+    Future<Uri> topUp({
+      required int amountCents,
+    }) async {
+      if (!configured) throw Exception('wallet_api_not_configured');
+      final registration = await _ensureRegistration();
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/v1/wallet/topup'),
+        headers: _headers(registration),
+        body: jsonEncode({
+          'amountCents': amountCents,
+          'idempotencyKey':
+              '${registration['userId']}-${DateTime.now().microsecondsSinceEpoch}',
+        }),
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('topup_failed:${response.statusCode}:${response.body}');
+      }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final url = data['paymentUrl']?.toString();
+      if (url == null || url.isEmpty) {
+        throw Exception('topup_url_missing');
+      }
+      return Uri.parse(url);
+    }
   }
 
   Map<String, String> _headers(Map<String, Object?> registration) =>
