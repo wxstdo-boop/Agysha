@@ -254,6 +254,7 @@ class FingerReorderScrollPhysics extends AlwaysScrollableScrollPhysics {
 
 class FingerReorderDragStartListener extends ReorderableDelayedDragStartListener {
   const FingerReorderDragStartListener({
+    super.key,
     required super.index,
     required super.child,
     required this.scrollable,
