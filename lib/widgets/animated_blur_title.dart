@@ -7,7 +7,6 @@ import '../services/haptics.dart';
 import '../utils/motion_prefs.dart';
 import '../services/prefs.dart';
 import '../services/profile_service.dart';
-import '../utils/design_tokens.dart';
 import 'online_dot.dart';
 import 'press_scale.dart';
 
@@ -21,8 +20,8 @@ import 'press_scale.dart';
 /// Имя в профиле можно сменить на лету: заголовок меняется плавным
 /// кросс-фейдом со сдвигом, без масштаба — глифы не расплываются.
 ///
-/// Тап плавно гасит имя и показывает `CLASSIFIED`; повторный — наоборот.
-/// На экране никогда не накладываются два текста. Состояние сохраняется
+/// Тап плавно гасит имя вместе с кружком; повторный возвращает имя.
+/// На месте скрытого заголовка остаётся пустота. Состояние сохраняется
 /// в prefs (`title_blurred`) и переживает перезапуск.
 class AnimatedBlurTitle extends StatefulWidget {
   /// Тап по кружку онлайна — открыть профиль.
@@ -36,17 +35,11 @@ class AnimatedBlurTitle extends StatefulWidget {
 
 class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
     with SingleTickerProviderStateMixin {
-  /// Стирание 420 мс + набор 220 мс — те же длительности, что у
-  /// `SmoothTyping` в полях ввода.
-  static const Duration _letterMotion = Duration(milliseconds: 640);
-  static const double _nameEnd = 420 / 640;
+  static const Duration _letterMotion = Duration(milliseconds: 420);
 
-  /// 0 — видно имя, 1 — виден бейдж `CLASSIFIED`. Одно числовое состояние:
-  /// при частых тапах прозрачность просто идёт обратно, и два слоя никогда не
-  /// оказываются видимыми одновременно.
-  late AnimationController _controller;
-  late final _TitlePhase _eraseAnimation;
-  late final _TitlePhase _badgeAnimation;
+  /// 0 — имя видно, 1 — заголовок полностью прозрачен.
+  late final AnimationController _controller;
+  late final Animation<double> _eraseAnimation;
   bool _hidden = false;
 
   @override
@@ -58,14 +51,13 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       vsync: this,
       value: _hidden ? 1.0 : 0.0,
     );
-    _eraseAnimation = _TitlePhase(_controller, const Interval(0, _nameEnd));
-    _badgeAnimation = _TitlePhase(_controller, const Interval(_nameEnd, 1));
+    _eraseAnimation = _controller.drive(
+      CurveTween(curve: Curves.easeInOutSine),
+    );
   }
 
   @override
   void dispose() {
-    _eraseAnimation.dispose();
-    _badgeAnimation.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -78,15 +70,14 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
         MediaQuery.disableAnimationsOf(context)) {
       _controller.value = _hidden ? 1.0 : 0.0;
     } else {
-      final remaining = _hidden
-          ? 1 - _controller.value
-          : _ReverseLetterCurve.timeline(_controller.value);
+      final target = _hidden ? 1.0 : 0.0;
+      final remaining = (target - _controller.value).abs();
+      // Reverse from the current opacity and position without jumping, using
+      // the same timeline both ways and no invisible wait for a badge.
       _controller.animateTo(
-        _hidden ? 1.0 : 0.0,
+        target,
         duration: _letterMotion * remaining,
-        // A reversal starts at the current phase and keeps its tempo;
-        // it does not apply the full transition curve to a partial move.
-        curve: _hidden ? Curves.linear : _ReverseLetterCurve(_controller.value),
+        curve: Curves.linear,
       );
     }
   }
@@ -116,9 +107,8 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
       child: GestureDetector(
         onTap: _toggle,
         behavior: HitTestBehavior.opaque,
-        child: _ClassifiedReveal(
+        child: _NameReveal(
           erase: _eraseAnimation,
-          type: _badgeAnimation,
           // Keep the text paragraph mounted and animate only its opacity.
           // Rasterizing and moving individual glyphs kept submitting a
           // changing atlas every frame, including the final name frame.
@@ -153,79 +143,7 @@ class _AnimatedBlurTitleState extends State<AnimatedBlurTitle>
   }
 }
 
-/// A clamped phase is silent while the other word is moving. Animation.drive
-/// forwards every parent tick even when the interval's value hasn't changed.
-class _TitlePhase extends Animation<double> {
-  _TitlePhase(this.parent, this.curve) {
-    _listeners = ValueNotifier(value);
-    parent.addListener(_notifyChanged);
-  }
-
-  final Animation<double> parent;
-  final Curve curve;
-  late final ValueNotifier<double> _listeners;
-
-  @override
-  double get value =>
-      Curves.easeInOutSine.transform(curve.transform(parent.value));
-
-  @override
-  AnimationStatus get status => parent.status;
-
-  void _notifyChanged() => _listeners.value = value;
-
-  @override
-  void addListener(VoidCallback listener) => _listeners.addListener(listener);
-
-  @override
-  void removeListener(VoidCallback listener) =>
-      _listeners.removeListener(listener);
-
-  @override
-  void addStatusListener(AnimationStatusListener listener) =>
-      parent.addStatusListener(listener);
-
-  @override
-  void removeStatusListener(AnimationStatusListener listener) =>
-      parent.removeStatusListener(listener);
-
-  void dispose() {
-    parent.removeListener(_notifyChanged);
-    _listeners.dispose();
-  }
-}
-
-/// Converts a forward reveal position to the remaining reverse time:
-/// hiding the badge takes 420 ms, typing the name takes 220 ms.
-class _ReverseLetterCurve extends Curve {
-  const _ReverseLetterCurve(this.start);
-
-  final double start;
-  static const double _nameEnd = _AnimatedBlurTitleState._nameEnd;
-
-  static double timeline(double value) => value <= _nameEnd
-      ? value * (1 - _nameEnd) / _nameEnd
-      : (1 - _nameEnd) + (value - _nameEnd) * _nameEnd / (1 - _nameEnd);
-
-  static double _position(double value) => value <= 1 - _nameEnd
-      ? value * _nameEnd / (1 - _nameEnd)
-      : _nameEnd + (value - (1 - _nameEnd)) * (1 - _nameEnd) / _nameEnd;
-
-  @override
-  double transformInternal(double t) {
-    final remaining = timeline(start) * (1 - t);
-    final phaseStart = math.min(60 / 640, timeline(start) * .4);
-    if (remaining >= phaseStart) return 1 - _position(remaining) / start;
-    final u = 1 - remaining / phaseStart;
-    // Keep unit velocity as we enter the short settling phase, then settle to
-    // zero at the visible endpoint instead of stopping a linear ramp.
-    final eased = u + u * u * (1 - u);
-    return 1 - _position(phaseStart * (1 - eased)) / start;
-  }
-}
-
-// A short counter-motion separates the outgoing and incoming titles, without
-// a scan line, letter mask or filtered transform. Only whole pixels move.
+// Move the entire title in whole pixels, without filtering individual glyphs.
 class _TitleDrift extends StatelessWidget {
   const _TitleDrift({
     required this.hiddenAmount,
@@ -254,56 +172,28 @@ class _TitleDrift extends StatelessWidget {
   );
 }
 
-/// «Засекретка»: имя гаснет, затем проявляется `CLASSIFIED`; при
-/// повторном тапе — наоборот. В любой момент виден не более чем
-/// один слой: пока имя не стёрто до конца, бейдж ещё не начинает появляться.
-///
-/// Оба слоя остаются в дереве: они держат ширину шапки, иначе при уходе в
-/// CLASSIFIED заголовок схлопывался бы и кружок онлайна прыгал.
-class _ClassifiedReveal extends StatelessWidget {
+/// Keep the same layout and opaque parent hit region while fading the name.
+/// Hidden text is also excluded from the accessibility tree.
+class _NameReveal extends StatelessWidget {
   final Animation<double> erase;
-  final Animation<double> type;
   final Widget name;
 
-  const _ClassifiedReveal({
-    required this.erase,
-    required this.type,
-    required this.name,
-  });
+  const _NameReveal({required this.erase, required this.name});
 
   @override
-  Widget build(BuildContext context) => Stack(
-    alignment: Alignment.centerLeft,
-    children: [
-      _TitleGate(
-        animation: erase,
-        below: false,
-        builder: (closed, child) =>
-            ExcludeSemantics(excluding: closed, child: child),
-        child: FadeTransition(
-          key: const ValueKey('classified_name_typing'),
-          opacity: ReverseAnimation(erase),
-          child: _TitleDrift(
-            hiddenAmount: erase,
-            travel: const Offset(-7, 2),
-            child: RepaintBoundary(child: name),
-          ),
-        ),
+  Widget build(BuildContext context) => _TitleGate(
+    animation: erase,
+    builder: (closed, child) =>
+        ExcludeSemantics(excluding: closed, child: child),
+    child: FadeTransition(
+      key: const ValueKey('classified_name_typing'),
+      opacity: ReverseAnimation(erase),
+      child: _TitleDrift(
+        hiddenAmount: erase,
+        travel: const Offset(-7, 2),
+        child: RepaintBoundary(child: name),
       ),
-      _TitleGate(
-        animation: type,
-        below: true,
-        builder: (closed, child) =>
-            ExcludeSemantics(excluding: closed, child: child),
-        child: IgnorePointer(
-          child: _TitleDrift(
-            hiddenAmount: ReverseAnimation(type),
-            travel: const Offset(7, -2),
-            child: _ClassifiedBadge(animation: type),
-          ),
-        ),
-      ),
-    ],
+    ),
   );
 }
 
@@ -312,13 +202,11 @@ class _ClassifiedReveal extends StatelessWidget {
 class _TitleGate extends StatefulWidget {
   const _TitleGate({
     required this.animation,
-    required this.below,
     required this.builder,
     required this.child,
   });
 
   final Animation<double> animation;
-  final bool below;
   final Widget Function(bool, Widget) builder;
   final Widget child;
 
@@ -329,8 +217,7 @@ class _TitleGate extends StatefulWidget {
 class _TitleGateState extends State<_TitleGate> {
   late bool _closed;
 
-  bool _readGate() =>
-      widget.below ? widget.animation.value < .5 : widget.animation.value > .5;
+  bool _readGate() => widget.animation.value > .5;
 
   void _updateGate() {
     final value = _readGate();
@@ -362,99 +249,6 @@ class _TitleGateState extends State<_TitleGate> {
 
   @override
   Widget build(BuildContext context) => widget.builder(_closed, widget.child);
-}
-
-/// Полупрозрачный бейдж «CLASSIFIED»: без свечения, сканлайнов и цветных
-/// двойников. Один тон темы, тонкая кромка и тихая алая точка.
-class _ClassifiedBadge extends StatelessWidget {
-  /// 0 — бейдж ещё не появился, 1 — набран полностью.
-  final Animation<double> animation;
-
-  const _ClassifiedBadge({required this.animation});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final dark = theme.brightness == Brightness.dark;
-    final textStyle = TextStyle(
-      fontSize: 9.5,
-      height: 1.0,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 1.35,
-      fontFamily: 'monospace',
-      color: cs.onSurfaceVariant.withValues(alpha: 0.78),
-    );
-    return RepaintBoundary(
-      child: CustomPaint(
-        painter: _ClassifiedBadgePainter(
-          animation: animation,
-          fill: cs.surfaceContainerHighest.withValues(alpha: dark ? .30 : .44),
-          edge: cs.outlineVariant.withValues(alpha: dark ? .32 : .46),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8.8, vertical: 3.8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(width: 8.5),
-              // Constant width prevents the badge jumping during the reveal.
-              Flexible(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: FadeTransition(
-                    key: const ValueKey('classified_badge_typing'),
-                    opacity: animation,
-                    child: Text('CLASSIFIED', style: textStyle, maxLines: 1),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ClassifiedBadgePainter extends CustomPainter {
-  _ClassifiedBadgePainter({
-    required this.animation,
-    required this.fill,
-    required this.edge,
-  }) : super(repaint: animation);
-
-  final Animation<double> animation;
-  final Color fill;
-  final Color edge;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final opacity = Curves.easeInOutSine.transform(animation.value);
-    if (opacity == 0) return;
-    final shape = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(7),
-    );
-    final paint = Paint()..color = fill.withValues(alpha: fill.a * opacity);
-    canvas.drawRRect(shape, paint);
-    paint
-      ..color = edge.withValues(alpha: edge.a * opacity)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = .8;
-    canvas.drawRRect(shape.deflate(.4), paint);
-    paint
-      ..style = PaintingStyle.fill
-      ..color = BrandColors.red.withValues(alpha: .45 * opacity);
-    canvas.drawCircle(Offset(10.55, size.height / 2), 1.75, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _ClassifiedBadgePainter oldDelegate) =>
-      oldDelegate.animation != animation ||
-      oldDelegate.fill != fill ||
-      oldDelegate.edge != edge;
 }
 
 /// Заголовок с кружком онлайна ВНИЗУ, справа от последней буквы.
@@ -638,7 +432,6 @@ class _TitleWithDotState extends State<_TitleWithDot> {
                     ),
                     child: _TitleGate(
                       animation: widget.erase,
-                      below: false,
                       child: OnlineDot(onTap: widget.onDotTap),
                       builder: (closed, child) =>
                           IgnorePointer(ignoring: closed, child: child),
@@ -656,7 +449,7 @@ class _TitleWithDotState extends State<_TitleWithDot> {
 
 /// Геометрия заголовка с кружком. Считается один раз на текст/стиль, а не
 /// в каждом кадре анимации: `TextPainter.getBoxesForSelection` на каждом
-/// кадре добавлял заметный лаг при переходе имени в CLASSIFIED.
+/// кадре добавлял заметный лаг при скрытии имени.
 class _TitleMetrics {
   final double width;
   final double height;

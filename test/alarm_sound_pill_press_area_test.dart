@@ -52,6 +52,61 @@ void main() {
 
   Size sizeOf(Element e) => (e.renderObject! as RenderBox).size;
 
+  testWidgets('время и вибрация не рисуют отдачу за карточкой', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          cardTheme: const CardThemeData(margin: EdgeInsets.all(12)),
+        ),
+        home: const AddAlarmScreen(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    for (final key in ['alarm_time_press', 'alarm_vibrate_press']) {
+      final press = find.byKey(ValueKey(key));
+      final tile = find.descendant(of: press, matching: find.byType(ListTile));
+      final card = find.descendant(of: press, matching: find.byType(Card));
+      final surface = find.descendant(
+        of: card,
+        matching: find.byType(Material),
+      ).first;
+      final pose = find.descendant(
+        of: press,
+        matching: find.byKey(const ValueKey('press_scale_transform')),
+      ).first;
+      expect(tester.widget<Card>(card).margin, EdgeInsets.zero);
+      expect(tester.getRect(press), tester.getRect(surface));
+      expect(tester.getSize(press).width, closeTo(744, .01));
+      expect(tester.widget<PressScale>(press).smoothPressOverlay, isTrue);
+      final theme = Theme.of(tester.element(tile));
+      expect(theme.splashFactory, NoSplash.splashFactory);
+      expect(theme.highlightColor, Colors.transparent);
+
+      final bounds = tester.getRect(press);
+      final finger = await tester.startGesture(
+        Offset(bounds.left + 24, bounds.top + 16),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      final matrix = tester.widget<Transform>(pose).transform;
+      expect(matrix.entry(0, 0), lessThan(1));
+      await finger.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.widget<Transform>(pose).transform.isIdentity(), isTrue);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('слой отдачи таблетки звука не шире самой таблетки', (
     tester,
   ) async {

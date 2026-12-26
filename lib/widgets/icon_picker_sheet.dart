@@ -9,6 +9,7 @@ import '../l10n/translations.dart';
 import '../utils/icon_map.dart';
 import '../utils/design_tokens.dart';
 import '../utils/app_sheet_style.dart';
+import '../utils/steady_scroll_physics.dart';
 import '../utils/ambient_loop.dart' show markScrollMotion;
 
 const _columns = 8;
@@ -303,7 +304,11 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                             key: const ValueKey('icon_picker_rows'),
                             controller: _scroll,
                             primary: false,
-                            physics: const AlwaysScrollableScrollPhysics(),
+                            physics: const SteadyScrollPhysics(
+                              parent: BouncingScrollPhysics(
+                                parent: AlwaysScrollableScrollPhysics(),
+                              ),
+                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
