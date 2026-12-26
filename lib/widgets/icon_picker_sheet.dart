@@ -281,9 +281,8 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final icons = HabitTaskIconList.picker;
-    final pixelRatio = MediaQuery.devicePixelRatioOf(context);
     final normalFill = scheme.surfaceContainerHighest;
-    final selectedFill = scheme.primary.withValues(alpha: 0.2);
+    final selectedFill = Color.alphaBlend(scheme.primary.withValues(alpha: 0.2), scheme.surface);
     final selectedBorder = scheme.primary;
     final normalIcon = scheme.onSurface;
     return Padding(
@@ -340,7 +339,6 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                                     key: ValueKey('icon_picker_block_$first'),
                                     child: _IconBlock(
                                       icons: icons,
-                                      pixelRatio: pixelRatio,
                                       first: first,
                                       count: (icons.length - first).clamp(
                                         0,
@@ -433,7 +431,6 @@ class _IconTileBox extends StatelessWidget {
 /// A block isolates press feedback from the rest of the catalogue.
 class _IconBlock extends StatefulWidget {
   final List<IconData> icons;
-  final double pixelRatio;
   final ui.Image? atlas;
   final bool fallback;
   final int first;
@@ -454,7 +451,6 @@ class _IconBlock extends StatefulWidget {
 
   const _IconBlock({
     required this.icons,
-    required this.pixelRatio,
     required this.atlas,
     required this.fallback,
     required this.first,
@@ -483,7 +479,6 @@ class _IconBlockState extends State<_IconBlock> {
   /// только CustomPainter своего блока, поэтому анимация нажатия не трогает
   /// остальные блоки и не вызывает setState.
   final ValueNotifier<int?> _pressedLocal = ValueNotifier<int?>(null);
-  final _BlockRaster _raster = _BlockRaster();
   int? _feedbackPointer;
   Offset _feedbackOrigin = Offset.zero;
   int? _feedbackIndex;
@@ -503,22 +498,6 @@ class _IconBlockState extends State<_IconBlock> {
       oldWidget.pressedIndex.removeListener(_syncPressed);
       widget.pressedIndex.addListener(_syncPressed);
     }
-    if (oldWidget.pixelRatio != widget.pixelRatio ||
-        oldWidget.icons != widget.icons ||
-        oldWidget.atlas != widget.atlas ||
-        oldWidget.fallback != widget.fallback ||
-        oldWidget.first != widget.first ||
-        oldWidget.count != widget.count ||
-        oldWidget.tileWidth != widget.tileWidth ||
-        oldWidget.tileHeight != widget.tileHeight ||
-        oldWidget.gap != widget.gap ||
-        oldWidget.selectedCodePoint != widget.selectedCodePoint ||
-        oldWidget.normalFill != widget.normalFill ||
-        oldWidget.selectedFill != widget.selectedFill ||
-        oldWidget.selectedBorder != widget.selectedBorder ||
-        oldWidget.normalIcon != widget.normalIcon) {
-      _raster.clear();
-    }
     _syncPressed();
   }
 
@@ -537,7 +516,6 @@ class _IconBlockState extends State<_IconBlock> {
   void dispose() {
     widget.pressedIndex.removeListener(_syncPressed);
     _pressedLocal.dispose();
-    _raster.clear();
     super.dispose();
   }
 
@@ -614,8 +592,6 @@ class _IconBlockState extends State<_IconBlock> {
           painter: _IconBlockPainter(
             icons: widget.icons,
             atlas: widget.atlas,
-            pixelRatio: widget.pixelRatio,
-            raster: _raster,
             fallback: widget.fallback,
             first: widget.first,
             count: widget.count,
@@ -636,60 +612,8 @@ class _IconBlockState extends State<_IconBlock> {
   }
 }
 
-/// Explicit, state-owned raster cache. RepaintBoundary retains a display list
-/// but does not guarantee raster caching on Impeller during scroll. A block
-/// contains 48 rounded rectangles and a coloured drawAtlas; compose those
-/// once into a texture, then scroll just the texture. Cap density to bound
-/// memory across the 10 blocks; release immediately with the sheet.
-class _BlockRaster {
-  ui.Image? image;
-  Size? _size;
-  bool _failed = false;
-  final Paint paint = Paint()..filterQuality = FilterQuality.low;
-
-  ui.Image? obtain(Size size, double dpr, void Function(Canvas) draw) {
-    if (_size != size) {
-      clear();
-      _size = size;
-    }
-    if (image != null || _failed) return image;
-    // Keep near-native resolution but avoid huge textures on large/high-DPI
-    // displays. A normal phone is limited to 3 physical pixels per dp.
-    final ratio = dpr.clamp(1.0, 3.0).toDouble();
-    final width = (size.width * ratio).ceil();
-    final height = (size.height * ratio).ceil();
-    if (width <= 0 || height <= 0 || width > 2048 || height > 2048) {
-      _failed = true;
-      return null;
-    }
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder)
-      ..scale(width / size.width, height / size.height);
-    draw(canvas);
-    final picture = recorder.endRecording();
-    try {
-      image = picture.toImageSync(width, height);
-    } catch (_) {
-      // An unsupported renderer can still use the same direct artwork.
-      _failed = true;
-    } finally {
-      picture.dispose();
-    }
-    return image;
-  }
-
-  void clear() {
-    image?.dispose();
-    image = null;
-    _size = null;
-    _failed = false;
-  }
-}
-
 class _IconBlockPainter extends CustomPainter {
   final List<IconData> icons;
-  final double pixelRatio;
-  final _BlockRaster raster;
   final ui.Image? atlas;
   final bool fallback;
   final int first;
@@ -707,8 +631,6 @@ class _IconBlockPainter extends CustomPainter {
 
   _IconBlockPainter({
     required this.icons,
-    required this.pixelRatio,
-    required this.raster,
     required this.atlas,
     required this.fallback,
     required this.first,
@@ -728,49 +650,13 @@ class _IconBlockPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final pressed = pressedLocal.value;
-    // Don't cache a temporary blank/fallback while the atlas is decoding.
-    final composed = atlas == null
-        ? null
-        : raster.obtain(
-            size,
-            pixelRatio,
-            (canvas) => _paintArtwork(canvas, null),
-          );
-    if (composed == null) {
-      _paintArtwork(canvas, pressed);
-      return;
-    }
-    final destination = Offset.zero & size;
-    if (pressed != null) {
-      // Keep exactly the same hole for the separate pressed tile overlay,
-      // without re-recording/rasterizing the other 47 icons on every swipe.
-      canvas.save();
-      final clip = Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(destination)
-        ..addRect(_tileRect(pressed));
-      canvas.clipPath(clip, doAntiAlias: false);
-    }
-    canvas.drawImageRect(
-      composed,
-      Rect.fromLTWH(
-        0,
-        0,
-        composed.width.toDouble(),
-        composed.height.toDouble(),
-      ),
-      destination,
-      raster.paint,
-    );
-    if (pressed != null) canvas.restore();
-  }
-
-  void _paintArtwork(Canvas canvas, int? pressed) {
     final fill = Paint()..style = PaintingStyle.fill;
     final border = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     final image = atlas;
+    final tileTransforms = <ui.RSTransform>[];
+    final tileColors = <Color>[];
     final transforms = <ui.RSTransform>[];
     final sources = <Rect>[];
     final colors = <Color>[];
@@ -779,29 +665,41 @@ class _IconBlockPainter extends CustomPainter {
       final rect = _tileRect(i);
       final icon = icons[first + i];
       final selected = icon.codePoint == selectedCodePoint;
-      fill.color = selected ? selectedFill : normalFill;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(_tileRadius)),
-        fill,
-      );
-      if (selected) {
-        border.color = selectedBorder;
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            rect.deflate(1),
-            const Radius.circular(_tileRadius - 1),
-          ),
-          border,
-        );
-      }
       final ink = selected ? selectedBorder : normalIcon;
       if (image != null) {
+        // Batch tile outlines and fills, then the glyphs. No per-block
+        // offscreen textures, clip paths or synchronous GPU snapshots.
+        void addTile(double inset, Color color) {
+          final scale = (rect.width - inset * 2) / 68;
+          tileTransforms.add(ui.RSTransform(
+            scale, 0, rect.left + inset, rect.top + inset,
+          ));
+          tileColors.add(color);
+        }
+        if (selected) addTile(0, selectedBorder);
+        addTile(selected ? 2 : 0, selected ? selectedFill : normalFill);
         transforms.add(
           ui.RSTransform(1 / 3, 0, rect.center.dx - 12, rect.center.dy - 12),
         );
         sources.add(_atlasCell(first + i));
         colors.add(ink);
-      } else if (fallback) {
+      } else {
+        fill.color = selected ? selectedFill : normalFill;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, const Radius.circular(_tileRadius)),
+          fill,
+        );
+        if (selected) {
+          border.color = selectedBorder;
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              rect.deflate(1),
+              const Radius.circular(_tileRadius - 1),
+            ),
+            border,
+          );
+        }
+        if (!fallback) continue;
         final glyph = _IconGlyph.of(icon, ink);
         glyph.paint(
           canvas,
@@ -810,14 +708,24 @@ class _IconBlockPainter extends CustomPainter {
       }
     }
     if (image != null) {
+      final paint = Paint()..filterQuality = FilterQuality.low;
+      canvas.drawAtlas(
+        image,
+        tileTransforms,
+        List.filled(tileColors.length, _atlasTile),
+        tileColors,
+        BlendMode.modulate,
+        null,
+        paint,
+      );
       canvas.drawAtlas(
         image,
         transforms,
         sources,
         colors,
-        BlendMode.srcIn,
+        BlendMode.modulate,
         null,
-        Paint()..filterQuality = FilterQuality.low,
+        paint,
       );
     }
   }
@@ -848,7 +756,6 @@ class _IconBlockPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _IconBlockPainter oldDelegate) {
     return oldDelegate.atlas != atlas ||
-        oldDelegate.pixelRatio != pixelRatio ||
         oldDelegate.fallback != fallback ||
         oldDelegate.icons != icons ||
         oldDelegate.first != first ||
@@ -863,6 +770,9 @@ class _IconBlockPainter extends CustomPainter {
         oldDelegate.normalIcon != normalIcon;
   }
 }
+
+final _atlasTile = _atlasCell(HabitTaskIconList.picker.length).topLeft +
+    const Offset(2, 2) & const Size(68, 68 / 1.05);
 
 const _atlasColumns = 24;
 const _atlasCellSize = 72;

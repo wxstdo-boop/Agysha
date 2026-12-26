@@ -44,7 +44,7 @@ void main() {
     expect(wallet, contains('Лимит вывода '));
     expect(wallet, contains('Серверная часть приложения'));
     expect(wallet, contains('Ключи не входят в APK.'));
-    expect(wallet, contains('https://sbp.nspk.ru/'));
+    expect(wallet, isNot(contains('https://sbp.nspk.ru/')));
     expect(wallet, isNot(contains('https://www.nspk.ru/sbp/')));
 
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
@@ -69,7 +69,7 @@ void main() {
       expect(press.releaseDuration, const Duration(milliseconds: 500));
     }
 
-    final footer = find.text('Soon · TalkBank (planned) · P2P not connected');
+    final footer = find.text('Soon by TalkBank🫶');
     await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
     expect(footer, findsOneWidget);
     expect(find.text('Soon by TalkBank and P2P'), findsNothing);
@@ -82,7 +82,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Поиск по названию'), findsOneWidget);
     expect(find.text('Найдено: 301'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(); // Dispose the outgoing MaterialPageRoute.
@@ -95,13 +95,8 @@ void main() {
     await tester.tap(find.text('Подключить СБП'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 900));
-    final info = find.text('О СБП');
-    expect(info, findsOneWidget);
-    expect(find.ancestor(of: info, matching: find.byType(TiltLabel)),
-        findsOneWidget);
-    expect(find.ancestor(of: info, matching: find.byType(PressScale)),
-        findsOneWidget);
-    expect(find.textContaining('не подключает кошелёк'), findsOneWidget);
+    expect(find.text('О СБП'), findsNothing);
+    expect(find.textContaining('СБП пока недоступна'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

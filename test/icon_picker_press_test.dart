@@ -81,9 +81,8 @@ void main() {
     final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(key),
     );
-    // Actual resolved catalogue block must paint one precomposed texture
-    // rather than replaying its 48 rounded rectangles and tinted atlas when
-    // the viewport translates. The existing pixel test below checks artwork.
+    // A single shared atlas supplies all glyphs and backgrounds. Painting
+    // the block never needs a separate full-resolution offscreen image.
     final blockPaint = find.descendant(
       of: find.byKey(const ValueKey('icon_picker_block_0')),
       matching: find.byType(CustomPaint),
@@ -91,9 +90,9 @@ void main() {
     final painter = tester.widget<CustomPaint>(blockPaint).painter!;
     final blockSize = tester.getSize(blockPaint);
     void paintBlock(Canvas canvas) => painter.paint(canvas, blockSize);
-    expect(paintBlock, paintsExactlyCountTimes(#drawImageRect, 1));
+    expect(paintBlock, paintsExactlyCountTimes(#drawImageRect, 0));
     expect(paintBlock, paintsExactlyCountTimes(#drawRRect, 0));
-    expect(paintBlock, paintsExactlyCountTimes(#drawAtlas, 0));
+    expect(paintBlock, paintsExactlyCountTimes(#drawAtlas, 2));
 
     final centers = [
       for (final i in [0, 1, 23, 24])

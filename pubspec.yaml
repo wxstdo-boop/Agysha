@@ -67,6 +67,7 @@ dependencies:
   flutter_keyboard_visibility:
     path: third_party/flutter_keyboard_visibility
   http: ^1.2.0
+  html: ^0.15.7
   workmanager: ^0.10.10
   # Обои «IT-шника»: свой кадр из галереи/камеры и видео-обои.
   video_player: ^2.9.2

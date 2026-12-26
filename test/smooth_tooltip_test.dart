@@ -233,6 +233,25 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('сдвиг при отпускании не прерывает показ подсказки', (tester) async {
+    const message = 'Проверка удержания';
+    await tester.pumpWidget(const MaterialApp(home:Scaffold(body:Center(
+      child:SmoothTooltip(message:message,child:Text('anchor')),
+    ))));
+    final press = await tester.startGesture(tester.getCenter(find.text('anchor')));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+    await press.moveBy(const Offset(16, 5));
+    await tester.pump();
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 1050));
+    expect(_bubble(tester, message).opacity.value, 1);
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsNothing);
+  });
+
   testWidgets('раннее гашение не обрывает частично видимый пузырь', (
     tester,
   ) async {

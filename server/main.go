@@ -15,6 +15,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -113,8 +114,24 @@ func validIdempotencyKey(value string) bool {
 	return value != "" && len(value) <= 128
 }
 
+var providerClient = &http.Client{
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+}
+
+func sbpConfigured() bool {
+	return providerConfigured("AGYSHA_SBP") && os.Getenv("AGYSHA_WEBHOOK_SECRET") != ""
+}
+
+func providerConfigured(prefix string) bool {
+	endpoint, err := url.Parse(os.Getenv(prefix + "_API_URL"))
+	return err == nil && endpoint.Scheme == "https" && endpoint.Hostname() != "" &&
+		endpoint.User == nil && endpoint.Fragment == "" && strings.TrimSpace(os.Getenv(prefix+"_API_TOKEN")) != ""
+}
+
 func walletResponse(w *wallet, limits walletLimits) publicWallet {
 	return publicWallet{
+		SBPConfigured:    sbpConfigured(),
+		PayoutConfigured: providerConfigured("AGYSHA_PAYOUT"),
 		ID:               w.ID,
 		BalanceCents:     w.BalanceCents,
 		Transactions:     append([]transaction(nil), w.Transactions...),
@@ -162,6 +179,8 @@ type store struct {
 }
 
 type publicWallet struct {
+	SBPConfigured    bool          `json:"sbpConfigured"`
+	PayoutConfigured bool          `json:"payoutConfigured"`
 	ID               string        `json:"id"`
 	BalanceCents     int64         `json:"balanceCents"`
 	Transactions     []transaction `json:"transactions"`
@@ -450,7 +469,7 @@ func main() {
 		}
 		providerURL := os.Getenv("AGYSHA_PAYOUT_API_URL")
 		providerToken := os.Getenv("AGYSHA_PAYOUT_API_TOKEN")
-		if providerURL == "" || providerToken == "" {
+		if !providerConfigured("AGYSHA_PAYOUT") {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
 				"error": "provider_not_configured",
 			})
@@ -513,7 +532,7 @@ func main() {
 		}
 		httpReq.Header.Set("Authorization", "Bearer "+providerToken)
 		httpReq.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(httpReq)
+		resp, err := providerClient.Do(httpReq)
 		if err != nil {
 			s.mu.Lock()
 			for i := range wallet.Transactions {
@@ -581,7 +600,7 @@ func main() {
 		}
 		providerURL := os.Getenv("AGYSHA_SBP_API_URL")
 		providerToken := os.Getenv("AGYSHA_SBP_API_TOKEN")
-		if providerURL == "" || providerToken == "" {
+		if !sbpConfigured() {
 			writeJSON(w, http.StatusServiceUnavailable, map[string]string{
 				"error": "sbp_not_configured",
 			})
@@ -649,7 +668,7 @@ func main() {
 		}
 		httpReq.Header.Set("Authorization", "Bearer "+providerToken)
 		httpReq.Header.Set("Content-Type", "application/json")
-		resp, err := http.DefaultClient.Do(httpReq)
+		resp, err := providerClient.Do(httpReq)
 		if err != nil {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "provider_unavailable"})
 			return

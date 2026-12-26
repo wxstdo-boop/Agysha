@@ -105,6 +105,7 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
   OverlayEntry? _entry;
   _TipShellState? _shell;
   bool _showing = false;
+  bool _releaseFrame = false;
   int? _pressedPointer;
 
   // Геометрия текущего пузыря (считается один раз на показ).
@@ -130,6 +131,7 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
 
   @override
   void dispose() {
+    final holding = _releaseFrame && _showing && (_hideTimer?.isActive ?? false);
     _hideTimer?.cancel();
     _backstop?.cancel();
     _routeMonitor?.cancel();
@@ -140,7 +142,7 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
     _entry = null;
     _showing = false;
     if (shell != null && shell.mounted) {
-      shell.detachAndFadeOut();
+      shell.detachAndFadeOut(holding ? widget.showDuration : Duration.zero);
     } else if (entry != null) {
       try {
         entry.remove();
@@ -197,6 +199,11 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
     if (!_release(event.pointer)) return;
     if (_showing) {
       _hideTimer?.cancel();
+      // Even if release comes immediately before the lost-pointer watchdog,
+      // the entire post-release reading interval belongs to the user.
+      _backstop?.cancel();
+      _releaseFrame = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _releaseFrame = false);
       _hideTimer = Timer(widget.showDuration, _hide);
     }
   }
@@ -434,11 +441,11 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
       onPointerMove: (event) {
         // Raw listeners don't receive gesture-arena rejection on a scroll.
         // Cancel before measuring the text or inserting an overlay mid-fling.
-        if (event.pointer == _pressedPointer &&
-            (event.position - _contactStart).distanceSquared > 144 &&
-            _release(event.pointer) &&
-            _showing) {
-          _hide();
+        // Once the long press won, this finger cannot scroll the parent.
+        // Small movements when lifting must not end the reading interval.
+        if (!_showing && event.pointer == _pressedPointer &&
+            (event.position - _contactStart).distanceSquared > 144) {
+          _release(event.pointer);
         }
       },
       onPointerUp: _onUp,
@@ -616,7 +623,14 @@ class _TipShellState extends State<_TipShell> {
   /// Вызывается, когда владелец (кнопка) умер или перестал следить за нами:
   /// доигрываем исчезание и снимаем себя с оверлея НИКОГО не уведомляя —
   /// иначе старый пузырь «уронил» бы новый показ.
-  void detachAndFadeOut() => _leave(widget.remove);
+  void detachAndFadeOut(Duration delay) {
+    if (_leaving) return;
+    if (delay == Duration.zero) {
+      _leave(widget.remove);
+    } else {
+      _removeTimer = Timer(delay, () => _leave(widget.remove));
+    }
+  }
   @override
   Widget build(BuildContext context) {
     return Positioned(

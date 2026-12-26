@@ -46,6 +46,14 @@ it to devices. The app URL is supplied at Flutter build time as
 flutter build apk --dart-define=AGYSHA_WALLET_API_URL=https://wallet.example
 ```
 
+The Android release workflow accepts the public HTTPS base URL in the
+`AGYSHA_WALLET_API_URL` repository variable. An empty value disables payments.
+Keep provider credentials and the webhook secret exclusively on the server.
+The wallet response includes `sbpConfigured` and `payoutConfigured` for the
+respective server settings. SBP also requires the webhook secret. These flags
+do not establish bank authorization. The app opens only HTTPS payment codes
+under `qr.nspk.ru` and checks any supplied sum (kopecks) and currency (RUB).
+
 ## Operator-controlled wallet rules
 
 Rules are set on the server in **integer kopecks**. Defaults are 50,000 RUB per

@@ -44,10 +44,20 @@ void main() {
       );
       glyph.dispose();
     }
+    // One shared tintable tile after the last glyph. Leave a transparent
+    // gutter for bilinear sampling along all four sides.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(icons.length % columns * cell + 2,
+            icons.length ~/ columns * cell + 2, 68, 68 / 1.05),
+        const Radius.circular(17),
+      ),
+      Paint()..color = const Color(0xffffffff),
+    );
     final picture = recorder.endRecording();
     final image = await picture.toImage(
       columns * cell,
-      ((icons.length + columns - 1) ~/ columns) * cell,
+      ((icons.length + columns) ~/ columns) * cell,
     );
     final png = await image.toByteData(format: ui.ImageByteFormat.png);
     await File('assets/picker.png').writeAsBytes(png!.buffer.asUint8List());

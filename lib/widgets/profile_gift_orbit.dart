@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/prefs.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/perf_prefs.dart';
+import 'online_dot.dart' show statusDropFlow;
 
 /// Small, bounded displacement shared by the avatar and each NFT sprite.
 /// The easing is analytic (no delayed animation), so reversing the scroll
@@ -34,7 +35,20 @@ double _profileScrollFloatOffset(ScrollController? scroll) {
   return 18 * y / math.sqrt(120 * 120 + y * y);
 }
 
-/// Paint-only translation of the profile avatar, aura and camera as one
+// Keep the same phase as the water drop. Perspective tapers the trailing
+// edge and reverses with overscroll. The centre remains the hit-test pivot.
+Matrix4 _flowTransform(ScrollController? scroll, double diameter) {
+  if (scroll == null || scroll.positions.length != 1 ||
+      MotionPrefs.shouldReduceMotion) {
+    return Matrix4.identity();
+  }
+  final y = scroll.offset;
+  final flow = statusDropFlow(y);
+  return Matrix4.diagonal3Values(1 - .095 * flow, 1 + .18 * flow, 1)
+    ..setEntry(3, 1, y.sign * .24 * flow / diameter);
+}
+
+/// Paint-only transform of the profile avatar, aura and camera as one
 /// cached child. It does not rebuild or lay out their subtree on scroll.
 class ProfileScrollFloat extends StatelessWidget {
   const ProfileScrollFloat({super.key, required this.scroll, required this.child});
@@ -54,7 +68,11 @@ class ProfileScrollFloat extends StatelessWidget {
       child: child,
       builder: (_, child) => Transform.translate(
         offset: Offset(0, _profileScrollFloatOffset(controller)),
-        child: child,
+        child: Transform(
+          alignment: Alignment.center,
+          transform: _flowTransform(controller, 112),
+          child: child,
+        ),
       ),
     );
   }
@@ -701,11 +719,13 @@ class _RenderOrbitProjection extends RenderProxyBox {
     _interactive = interactive;
     final wasVisible = _alpha != 0;
     _alpha = (alpha * 255).round().clamp(0, 255).toInt();
-    final centerOffset = token * .5 * (1 - scale);
+    final center = token * .5;
     _matrix
       ..setIdentity()
-      ..translateByDouble(x + centerOffset, lift + scrollLift + centerOffset, 0, 1)
-      ..scaleByDouble(scale, scale, 1, 1);
+      ..translateByDouble(x + center, lift + scrollLift + center, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..multiply(_flowTransform(_config.scroll, token))
+      ..translateByDouble(-center, -center, 0, 1);
     if (wasVisible != (_alpha != 0)) {
       // Only a fully hidden/visible edge can change the layer tree.
       markNeedsPaint();

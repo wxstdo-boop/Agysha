@@ -32,6 +32,16 @@ internal object AdaNeuralTone {
         ) else emptyArray()
         val track = 1.0 - exp(-1.0 / (0.004 * sampleRate))
         val release = 1.0 - exp(-1.0 / (0.065 * sampleRate))
+        // The narrow upper harmonics riding voiced vowels differ from
+        // standalone sibilants. Detect the low voiced component separately
+        // and ease only the presence bands down, leaving pitch untouched.
+        val bodyFilter = Biquad(FilterType.LOW_PASS, 900.0, 0.707, 0.0, sampleRate)
+        val upperMid = Biquad(FilterType.PEAKING, 2350.0, 1.25, -5.2, sampleRate)
+        val edge = Biquad(FilterType.PEAKING, 3930.0, 1.35, -4.2, sampleRate)
+        var body = 0.0
+        var bite = 0.0
+        var soften = 0.0
+        val smooth = 1.0 - exp(-1.0 / (0.028 * sampleRate))
         var signal = 0.0
         var band = 0.0
         var mix = 0.0
@@ -55,6 +65,13 @@ internal object AdaNeuralTone {
             val target = ((band / (signal + 160.0) - 0.16) / 0.20).coerceIn(0.0, 1.0)
             mix += (if (target > mix) track else release) * (target - mix)
             value += mix * (soft - value)
+            val mellow = edge.process(upperMid.process(value))
+            body += track * (abs(bodyFilter.process(value)) - body)
+            bite += track * (abs(value - mellow) - bite)
+            val voiced = ((body / (signal + 100.0) - 0.42) / 0.35).coerceIn(0.0, 1.0)
+            val strength = voiced * ((bite - 40.0) / 160.0).coerceIn(0.0, 1.0)
+            soften += (if (strength > soften) track else smooth) * (strength - soften)
+            value += soften * (mellow - value)
             for (filter in upperBand) value = filter.process(value)
             direct += transient * (abs(value) - direct)
             room += (if (direct > room) transient else tail) * (direct - room)

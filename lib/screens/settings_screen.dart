@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import '../widgets/ada_free_providers_card.dart';
-import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
+import '../widgets/smooth_tooltip.dart' show BackButtonTooltip, SmoothTooltip;
 import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';

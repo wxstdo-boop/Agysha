@@ -47,7 +47,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
             children: [
               Row(
                 children: [
-                  Tooltip(
+                  SmoothTooltip(
                     message: 'Плавность',
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 320),

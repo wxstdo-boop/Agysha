@@ -123,7 +123,7 @@ class _TrackRowState extends State<_TrackRow>
           ),
           const SizedBox(width: Spacing.xs),
           Expanded(
-            child: AnimatedSwitcher(
+            child: TiltLabel(child: AnimatedSwitcher(
               duration: reduce
                   ? Duration.zero
                   : const Duration(milliseconds: 420),
@@ -176,7 +176,7 @@ class _TrackRowState extends State<_TrackRow>
                         forceStrutHeight: true,
                       ),
               ),
-            ),
+            )),
           ),
           _TrackAction(
             onTap: widget.onRename,

@@ -177,3 +177,21 @@ func hmacForTest(body []byte) string {
 	_, _ = h.Write(body)
 	return "sha256=" + hex.EncodeToString(h.Sum(nil))
 }
+
+func TestProviderReadiness(t *testing.T) {
+	t.Setenv("AGYSHA_SBP_API_URL", "https://bank.example/qr")
+	t.Setenv("AGYSHA_SBP_API_TOKEN", "test-token")
+	t.Setenv("AGYSHA_WEBHOOK_SECRET", "")
+	response := func() publicWallet { return walletResponse(&wallet{}, walletLimits{}) }
+	if response().SBPConfigured {
+		t.Fatal("missing webhook")
+	}
+	t.Setenv("AGYSHA_WEBHOOK_SECRET", "test-secret")
+	if !response().SBPConfigured {
+		t.Fatal("missing capability")
+	}
+	t.Setenv("AGYSHA_SBP_API_URL", "http://bank.example/qr")
+	if response().SBPConfigured {
+		t.Fatal("insecure provider")
+	}
+}

@@ -21,7 +21,23 @@ class WalletApiService {
     ),
   );
 
-  bool get configured => _baseUrlFromBuild.trim().isNotEmpty;
+  bool get configured {
+    final uri = Uri.tryParse(baseUrl);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty && !uri.hasQuery && !uri.hasFragment;
+  }
+
+  // Accept only payment codes issued on the national QR host.
+  static Uri checkedPaymentUrl(String value, int amountCents) {
+    final uri = Uri.tryParse(value);
+    if (!RegExp(r'^https://qr\.nspk\.ru/[A-Za-z0-9_-]+(?:\?[^\s#]*)?$').hasMatch(value) ||
+        uri == null || uri.host != 'qr.nspk.ru' ||
+        (uri.queryParametersAll['sum']?.join(',') ?? '$amountCents') != '$amountCents' ||
+        (uri.queryParametersAll['cur']?.join(',') ?? 'RUB') != 'RUB') {
+      throw const FormatException('invalid_sbp_payment_url');
+    }
+    return uri;
+  }
   String get baseUrl => _baseUrlFromBuild.trim().replaceFirst(
         RegExp(r'/$'),
         '',
@@ -68,7 +84,7 @@ class WalletApiService {
     final response = await http.post(
       Uri.parse('$baseUrl/api/v1/wallet/register'),
       headers: const {'Content-Type': 'application/json'},
-    );
+    ).timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('wallet_register_failed');
     }
@@ -97,7 +113,7 @@ class WalletApiService {
     final response = await http.get(
       Uri.parse('$baseUrl/api/v1/wallet'),
       headers: _headers(registration),
-    );
+    ).timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('wallet_load_failed');
     }
@@ -120,7 +136,7 @@ class WalletApiService {
         'destination': destination,
         'idempotencyKey': idempotency,
       }),
-    );
+    ).timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception(
         'payout_failed:${response.statusCode}:${response.body}',
@@ -141,7 +157,7 @@ class WalletApiService {
         'idempotencyKey':
             '${registration['userId']}-${DateTime.now().microsecondsSinceEpoch}',
       }),
-    );
+    ).timeout(const Duration(seconds: 15));
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('topup_failed:${response.statusCode}:${response.body}');
     }
@@ -150,7 +166,7 @@ class WalletApiService {
     if (url == null || url.isEmpty) {
       throw Exception('topup_url_missing');
     }
-    return Uri.parse(url);
+    return checkedPaymentUrl(url, amountCents);
   }
 
   Map<String, String> _headers(Map<String, Object?> registration) =>

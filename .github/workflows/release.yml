@@ -189,6 +189,7 @@ jobs:
       - name: Сборка APK (retry x3)
         env:
           # Плейсхолдер `enableImpeller` в build.gradle.kts читает этот env.
+          AGYSHA_WALLET_API_URL: ${{ vars.AGYSHA_WALLET_API_URL }}
           AGYSHA_IMPELLER: ${{ inputs.impeller == '' && 'true' || inputs.impeller }}
         # Один неустойчивый раннер или зависший Gradle-демон больше не
         # «глотает» релиз: до трёх попыток, каждая с чистыми выходами,
@@ -199,7 +200,7 @@ jobs:
           for attempt in 1 2 3; do
             echo "::group::Сборка APK, попытка ${attempt}/3"
             rm -rf build/app/outputs/flutter-apk
-            if flutter build apk --release --split-per-abi; then
+            if flutter build apk --release --split-per-abi --dart-define="AGYSHA_WALLET_API_URL=$AGYSHA_WALLET_API_URL"; then
               echo "::endgroup::"
               break
             fi

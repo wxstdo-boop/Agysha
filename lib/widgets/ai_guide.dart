@@ -3795,7 +3795,6 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   @override
   Widget build(BuildContext context) {
-    final roadmap = Translations.t('adaRoadmap', context, 'Дорожная карта');
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
@@ -3937,13 +3936,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                       context,
                       'Итоги Ады и дорожная карта🏍️',
                     ),
-                    onTap: () => showBeautifulSnackBar(
-                      context,
-                      message:
-                          '🗺️ $roadmap · ${Translations.t('soon', context, 'Скоро')} ✨',
-                      icon: Icons.route_rounded,
-                      groupKey: 'ada-roadmap',
-                    ),
+                    onTap: Haptics.light,
                     cs: cs,
                     isDark: isDark,
                   ),

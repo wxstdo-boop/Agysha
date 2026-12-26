@@ -879,7 +879,7 @@ extension _ProfileCards on _ProfileScreenState {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SmoothDigits(
+          TiltLabel(child: SmoothDigits(
             value: tracks.length,
             sample: '00',
             alignment: Alignment.centerRight,
@@ -887,13 +887,13 @@ extension _ProfileCards on _ProfileScreenState {
               color: cs.primary,
               fontWeight: Weights.semibold,
             ),
-          ),
-          Text(
+          )),
+          TiltLabel(child: Text(
             '/${ProfileService.maxTracks}',
             style: theme.textTheme.labelMedium?.copyWith(
               color: cs.onSurfaceVariant,
             ),
-          ),
+          )),
           if (tracks.isNotEmpty) ...[
             const SizedBox(width: Spacing.xs),
             _MusicQueueModeButton(
@@ -972,7 +972,7 @@ extension _ProfileCards on _ProfileScreenState {
                 // не прыгает, потому что слот фиксированный.
                 PressScale(
                   pressedScale: 0.94,
-                  child: Tooltip(
+                  child: SmoothTooltip(
                     message: Translations.t('searchIdle', context, 'Поиск'),
                     child: FilledButton.tonal(
                       onPressed: _service.canAddTrack && !_isSearchingHardtekk
@@ -1050,7 +1050,7 @@ extension _ProfileCards on _ProfileScreenState {
       child: Padding(
         key: const ValueKey('music_empty'),
         padding: const EdgeInsets.only(bottom: Spacing.xs),
-        child: Text(
+        child: TiltLabel(child: Text(
           Translations.t(
             'profileMusicEmpty',
             context,
@@ -1059,7 +1059,7 @@ extension _ProfileCards on _ProfileScreenState {
           style: theme.textTheme.bodyMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
-        ),
+        )),
       ),
     );
   }
@@ -1131,22 +1131,22 @@ extension _ProfileCards on _ProfileScreenState {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          SmoothDigits(
+          TiltLabel(child: SmoothDigits(
             value: total,
             sample: '0000',
             style: theme.textTheme.titleMedium?.copyWith(
               color: theme.colorScheme.primary,
               fontWeight: Weights.bold,
             ),
-          ),
-          Text(
+          )),
+          TiltLabel(child: Text(
             '(${Translations.t('scoreLimitNote', context, 'лимит 10 000 000 000')})',
             style: theme.textTheme.bodySmall?.copyWith(
               fontSize: 9.5,
               height: 1.2,
               color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
             ),
-          ),
+          )),
         ],
       ),
       child: Column(
