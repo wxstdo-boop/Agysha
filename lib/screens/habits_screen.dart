@@ -216,6 +216,10 @@ class _HabitsScreenState extends State<HabitsScreen>
   @override
   bool get wantKeepAlive => true;
   final _service = HabitService();
+  List<String>? _habitDragOrder;
+  String? _habitDragZone;
+  Widget? _habitDragProxyChild;
+  Widget? _habitDragProxyWidget;
   // FAB-ряд прячется при прокрутке вниз и плавно возвращается у верха.
   final ValueNotifier<bool> _fabVisible = ValueNotifier<bool>(true);
   final Map<String, bool> _expandedNotes = {};
@@ -1091,27 +1095,64 @@ class _HabitsScreenState extends State<HabitsScreen>
     List<Habit> list,
     List<Habit> sorted,
   ) {
+    final zone = '${list.first.type}:${list.first.pinned}';
     return SliverReorderableList(
+      key: ValueKey('habit_reorder_$zone'),
       itemCount: list.length,
+      findChildIndexCallback: (key) {
+        final index = list.indexWhere(
+          (habit) => key == ValueKey('habit_${habit.id}'),
+        );
+        return index < 0 ? null : index;
+      },
+      onReorderStart: (_) {
+        _habitDragZone = zone;
+        _habitDragOrder = list.map((habit) => habit.id).toList();
+      },
       // Медленнее штатного автоскролла (по умолчанию 50): при подтаскивании
       // карточки к кромке список едет спокойно, а не «улетает» рывком.
       autoScrollerVelocityScalar: 18,
-      proxyDecorator: (child, index, animation) => buildDragProxy(
-        child,
-        theme,
-        animation,
-        trackY: _dragProxyY,
-        softLift: true,
-      ),
+      proxyDecorator: (child, index, animation) {
+        if (identical(child, _habitDragProxyChild)) {
+          return _habitDragProxyWidget!;
+        }
+        _habitDragProxyChild = child;
+        return _habitDragProxyWidget = buildDragProxy(
+          child,
+          theme,
+          animation,
+          trackY: _dragProxyY,
+          softLift: true,
+        );
+      },
       onReorderItem: (oldLocal, newLocal) {
+        if (oldLocal < 0 ||
+            oldLocal >= list.length ||
+            newLocal < 0 ||
+            newLocal > list.length) {
+          return;
+        }
+        final live = _service.habits;
+        if (live.length != sorted.length ||
+            Iterable<int>.generate(sorted.length)
+                .any((i) => live[i].id != sorted[i].id)) {
+          return;
+        }
+        final started = _habitDragOrder;
+        if (started != null &&
+            (_habitDragZone != zone ||
+                started.length != list.length ||
+                Iterable<int>.generate(list.length)
+                    .any((i) => list[i].id != started[i]))) {
+          return;
+        }
         // Локальный индекс (в зоне) → глобальный (в полном списке), чтобы
         // reorder сохранял порядок и внутри секции, и при закрепе.
         final oldGlobal = sorted.indexOf(list[oldLocal]);
         if (oldGlobal < 0) return;
         int newGlobal;
         if (newLocal >= list.length) {
-          newGlobal = sorted.indexOf(list.last) + 1;
-          if (newGlobal > sorted.length) newGlobal = sorted.length;
+          newGlobal = sorted.indexOf(list.last);
         } else {
           newGlobal = sorted.indexOf(list[newLocal]);
           if (newGlobal < 0) newGlobal = oldGlobal;
