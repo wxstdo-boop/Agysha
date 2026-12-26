@@ -6,8 +6,7 @@ import 'package:flutter/gestures.dart'
         Drag,
         DragEndDetails,
         DragUpdateDetails,
-        GestureMultiDragStartCallback,
-        MultiDragGestureRecognizer;
+        GestureMultiDragStartCallback;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
@@ -257,19 +256,55 @@ class FingerReorderDragStartListener extends ReorderableDelayedDragStartListener
     super.key,
     required super.index,
     required super.child,
-    required this.scrollable,
     required this.updateWithoutNativeEdgeScroll,
-    required this.isOversized,
-  }) : super(enabled: scrollable != null);
+    this.wholeRow = true,
+  });
 
-  final ScrollableState? scrollable;
   final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
-  final bool Function() isOversized;
+  final bool wholeRow;
+
+  double? _rowHeight(BuildContext context) {
+    if (wholeRow) return context.size?.height;
+    // The habit handle is inside the card; use the full row height, not
+    // the 22 dp icon's hitbox.
+    double? height;
+    context.visitAncestorElements((element) {
+      if (element.widget is Card) {
+        final box = element.renderObject;
+        if (box is RenderBox && box.hasSize) height = box.size.height;
+        return false;
+      }
+      return true;
+    });
+    return height;
+  }
 
   @override
-  MultiDragGestureRecognizer createRecognizer() => isOversized()
-      ? _FingerDragRecognizer(scrollable!, updateWithoutNativeEdgeScroll)
-      : super.createRecognizer();
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (event) {
+        // A task is reparented by a GlobalKey through the overlay.
+        // Never capture ScrollableState or disable this listener during the
+        // overlay's build: the same widget returns to the list on cancel/drop.
+        final list = SliverReorderableList.maybeOf(context);
+        final scrollable = Scrollable.maybeOf(context);
+        if (list == null || scrollable == null) return;
+        final height = _rowHeight(context);
+        final oversized = height != null &&
+            height > scrollable.position.viewportDimension * .72;
+        final recognizer = oversized
+            ? _FingerDragRecognizer(scrollable, updateWithoutNativeEdgeScroll)
+            : super.createRecognizer();
+        list.startItemDragReorder(
+          index: index,
+          event: event,
+          recognizer: recognizer
+            ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context),
+        );
+      },
+      child: child,
+    );
+  }
 }
 
 class _FingerDragRecognizer extends DelayedMultiDragGestureRecognizer {

@@ -1190,14 +1190,6 @@ class _TasksScreenState extends State<TasksScreen>
           Widget card = Builder(
             builder: (rowContext) => FingerReorderDragStartListener(
               index: i,
-              scrollable: Scrollable.maybeOf(rowContext),
-              isOversized: () {
-                final height = rowContext.size?.height;
-                final scrollable = Scrollable.maybeOf(rowContext);
-                return height != null &&
-                    scrollable != null &&
-                    height > scrollable.position.viewportDimension * .72;
-              },
               updateWithoutNativeEdgeScroll: _updateTaskDrag,
               child: _buildTaskCard(rowContext, theme, task, i),
             ),
