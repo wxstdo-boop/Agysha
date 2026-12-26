@@ -206,28 +206,36 @@ void main() {
       await tester.pump();
       state.showToolbar();
       await tester.pump();
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 80));
-      final entry = find.byKey(const ValueKey('selection_menu_enter'));
+      final entry = find.byKey(const ValueKey('selection_menu'));
       double alpha(Finder finder) =>
           tester.widget<FadeTransition>(finder).opacity.value;
       expect(entry, findsOneWidget);
       expect(alpha(entry), inExclusiveRange(0, 1));
       await tester.pump(const Duration(milliseconds: 180));
       expect(alpha(entry), 1);
+      final toolbar = find.byType(AdaptiveTextSelectionToolbar);
+      final original = tester.element(toolbar);
+      final originalPosition = tester.getRect(find.text('Copy'));
       state.hideToolbar();
       await tester.pump();
+      // The exact same element (including its placement) survives hide.
+      expect(toolbar, findsOneWidget);
+      expect(tester.element(toolbar), same(original));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 75));
-      final exit = find.byKey(const ValueKey('selection_menu_exit'));
-      expect(exit, findsOneWidget);
-      expect(alpha(exit), inExclusiveRange(0, 1));
+      expect(entry, findsOneWidget);
+      expect(alpha(entry), inExclusiveRange(0, 1));
+      expect(tester.element(toolbar), same(original));
+      expect(tester.getRect(find.text('Copy')), originalPosition);
 
-      // Reopen while the outgoing visual is still there; old buttons must not
-      // overlap the new active toolbar, and its selection stays unchanged.
+      // Reopen while fading. The retained toolbar reverses without overlap.
       state.showToolbar();
       await tester.pump();
       await tester.pump();
-      expect(exit, findsNothing);
+      expect(toolbar, findsOneWidget);
+      expect(tester.element(toolbar), same(original));
       expect(entry, findsOneWidget);
       await tester.pump(const Duration(milliseconds: 240));
       expect(controller.selection,
@@ -236,8 +244,9 @@ void main() {
       await tester.pump();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 230));
+      await tester.pump();
       expect(entry, findsNothing);
-      expect(exit, findsNothing);
+      expect(toolbar, findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -255,10 +264,11 @@ void main() {
         )),
       ),
     ));
-    final entry = find.byKey(const ValueKey('selection_menu_enter'));
+    await tester.pump();
+    final entry = find.byKey(const ValueKey('selection_menu'));
     expect(tester.widget<FadeTransition>(entry).opacity.value, 1);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
-    expect(find.byKey(const ValueKey('selection_menu_exit')), findsNothing);
+    expect(find.byKey(const ValueKey('selection_menu')), findsNothing);
   });
 }
