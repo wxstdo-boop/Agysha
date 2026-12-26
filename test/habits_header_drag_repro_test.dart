@@ -310,6 +310,7 @@ void main() {
 
     final after = orderNow();
     debugPrint('B ORDER AFTER: $after');
+    expect(after, before, reason: 'header must not reorder harmful habits');
     debugPrint('B REORDERED(bad header): ${before.join() != after.join()}');
     debugPrint('B takeException: ${tester.takeException()}');
   });
@@ -328,6 +329,7 @@ void main() {
 
     final after = orderNow();
     debugPrint('C ORDER AFTER: $after');
+    expect(after, before, reason: 'header must not reorder good habits');
     debugPrint('C REORDERED(good header): ${before.join() != after.join()}');
     debugPrint('C takeException: ${tester.takeException()}');
   });
