@@ -305,7 +305,9 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                             controller: _scroll,
                             primary: false,
                             physics: const SteadyScrollPhysics(
-                              parent: AlwaysScrollableScrollPhysics(),
+                              parent: BouncingScrollPhysics(
+                                parent: AlwaysScrollableScrollPhysics(),
+                              ),
                             ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,

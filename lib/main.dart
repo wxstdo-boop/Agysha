@@ -1084,7 +1084,7 @@ class _AppScrollBehavior extends MaterialScrollBehavior {
     // вертикальные драги у стрелки часов (зажатие не меняет время).
     // Обычный BouncingScrollPhysics даёт натяжение на краях всем спискам
     // с переполнением, но не крадёт жесты у дочерних pan-виджетов.
-    return const SteadyScrollPhysics();
+    return const SteadyScrollPhysics(parent: BouncingScrollPhysics());
   }
 
   // Без светящейся «волны» на краях: на Android она подсвечивала и

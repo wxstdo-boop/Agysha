@@ -828,7 +828,9 @@ class _QuickChips extends StatelessWidget {
           child: SingleChildScrollView(
             // The viewport owns the rebound. No extra Android stretch pass.
             physics: const SteadyScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
+              parent: BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
             ),
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),

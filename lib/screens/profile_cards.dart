@@ -699,7 +699,9 @@ extension _ProfileCards on _ProfileScreenState {
           // границе плашки, а не дорисовывается поверх страницы.
           clipBehavior: Clip.hardEdge,
           physics: const SteadyScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
+            parent: BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
           ),
           itemExtent: GiftCard3D.defaultWidth + Spacing.sm,
           // Соседние карточки держим заранее собранными: иначе на быстром

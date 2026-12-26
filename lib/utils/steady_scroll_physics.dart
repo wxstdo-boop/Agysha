@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 /// release momentum. In particular, the inherited iOS 3.5dp threshold does
 /// not discard the first small finger movement after a pause; this is
 /// independent of overscroll stretch and animation duration.
-class SteadyScrollPhysics extends BouncingScrollPhysics {
+class SteadyScrollPhysics extends ScrollPhysics {
   const SteadyScrollPhysics({super.parent});
 
   @override
@@ -12,7 +12,7 @@ class SteadyScrollPhysics extends BouncingScrollPhysics {
       SteadyScrollPhysics(parent: buildParent(ancestor));
 
   @override
-  double get dragStartDistanceMotionThreshold => 0;
+  double? get dragStartDistanceMotionThreshold => null;
 
   @override
   double get maxFlingVelocity => 2600;
