@@ -173,6 +173,8 @@ void main() {
     // newIndex — итоговая позиция: элемент переносится на неё целиком.
     await svc.reorderCategories(0, 2);
     expect(svc.categories, ['Вторая', 'Третья', 'Первая']);
+    await svc.reorderCategories(0, svc.categories.length);
+    expect(svc.categories, ['Третья', 'Первая', 'Вторая']);
   });
 
   test('reorder задач', () async {
@@ -188,6 +190,10 @@ void main() {
       'Третья',
       'Первая',
     ]);
+    await svc.reorder(0, svc.tasks.length);
+    expect(svc.tasks.map((t) => t.title), ['Третья', 'Первая', 'Вторая']);
+    await svc.reorder(2, 0);
+    expect(svc.tasks.map((t) => t.title), ['Вторая', 'Третья', 'Первая']);
   });
 
   test('maxCategories: 15 без подарка, 30 с подарком', () async {

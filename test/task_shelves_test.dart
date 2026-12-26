@@ -280,6 +280,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('repeated task drag after cancellation and drop stays responsive',
+      (tester) async {
+    await seedAndPump(tester, [
+      Task(id: 'r1', title: 'Первая'),
+      Task(id: 'r2', title: 'Вторая'),
+      Task(id: 'r3', title: 'Третья'),
+    ]);
+    final before = TaskService().tasks.map((task) => task.id).toList();
+    final first = find.byKey(ValueKey(before.first));
+    final last = find.byKey(ValueKey(before.last));
+    final title = find
+        .descendant(of: first, matching: find.byType(AnimatedStrikeText))
+        .first;
+    final proxy = find.byKey(const ValueKey('task_drag_proxy'));
+    final grip = tester.getCenter(title);
+    final finger1 = await tester.startGesture(grip);
+    await tester.pump(const Duration(milliseconds: 560));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(proxy, findsOneWidget);
+    await finger1.cancel();
+    await tester.pumpAndSettle();
+    expect(proxy, findsNothing);
+    expect(TaskService().tasks.map((task) => task.id), before);
+    expect(tester.takeException(), isNull);
+
+    final start = tester.getCenter(title);
+    final bottom = tester.getBottomLeft(last).dy;
+    final gripOffset = start.dy - tester.getTopLeft(first).dy;
+    final finger2 = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 560));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(proxy, findsOneWidget);
+    await finger2.moveTo(Offset(start.dx, bottom + gripOffset + 24));
+    await tester.pump(const Duration(milliseconds: 140));
+    await finger2.up();
+    await tester.pumpAndSettle();
+    expect(proxy, findsNothing);
+    expect(TaskService().tasks.last.id, before.first);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('drag keeps a tall task one opaque surface', (tester) async {
     await seedAndPump(tester, [
       Task(id: 'long', title: 'Длинная задача', note: 'Длинная заметка ' * 180),
@@ -334,6 +375,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(proxy, findsNothing);
     expect(task, findsOneWidget);
+    expect(TaskService().tasks.map((task) => task.id).toList(), orderBefore);
+
+    // Re-enter the oversized drag and remove the route while its edge driver
+    // has an in-flight scroll step. The disposed recognizer must not restart
+    // scrolling or dispatch to a detached reorder sliver.
+    await Scrollable.ensureVisible(tester.element(handle), alignment: .5);
+    await tester.pumpAndSettle();
+    final secondGrip = tester.getCenter(handle);
+    final secondFinger = await tester.startGesture(secondGrip);
+    await tester.pump(const Duration(milliseconds: 560));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(proxy, findsOneWidget);
+    await secondFinger.moveTo(Offset(secondGrip.dx, listRect.bottom - 20));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 240));
+    await secondFinger.cancel();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     expect(TaskService().tasks.map((task) => task.id).toList(), orderBefore);
   });
 
