@@ -61,7 +61,10 @@ extension _ProfileCards on _ProfileScreenState {
                       if (mounted) refreshUi(() {});
                     });
                   },
-                  child: ProfileOrbitArtwork(
+                  child: ProfileDrop(
+                    scroll: _scrollCtrl,
+                    color: gift.rarity.color,
+                    child: ProfileOrbitArtwork(
                     key: ValueKey((gift.id, gift.icon, gift.rarity.color)),
                     child: ArtifactEmblem(
                       giftId: gift.id,
@@ -71,7 +74,7 @@ extension _ProfileCards on _ProfileScreenState {
                       isFavorite: false,
                       size: 30,
                     ),
-                  ),
+                  )),
                 ),
               ),
             ),
@@ -156,10 +159,13 @@ extension _ProfileCards on _ProfileScreenState {
                                         child: child,
                                       ),
                                     ),
-                                child: ProfileAvatar(
+                                child: ProfileDrop(
+                                  scroll: _scrollCtrl,
+                                  color: const Color(0xff419ffa),
                                   key: ValueKey(
                                     'avatar_${_service.avatarIndex}_${_service.avatarImagePath}',
                                   ),
+                                  child: ProfileAvatar(
                                   index: _service.avatarIndex,
                                   size: 96,
                                   glow: true,
@@ -168,7 +174,7 @@ extension _ProfileCards on _ProfileScreenState {
                                   motionOf: () => _scrollCtrl.hasClients
                                       ? (_scrollCtrl.offset / 140)
                                       : 0.0,
-                                ),
+                                )),
                               ),
                             ),
                           ),

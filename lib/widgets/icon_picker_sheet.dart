@@ -28,12 +28,11 @@ class _PickerScrollPhysics extends SteadyScrollPhysics {
       _PickerScrollPhysics(parent: buildParent(ancestor));
 
   @override
-  double get maxFlingVelocity => 1550;
+  double get maxFlingVelocity => 1140;
 
   @override
   double carriedMomentum(double existingVelocity) => 0;
 }
-
 
 class IconPickerSheet extends StatefulWidget {
   final int selectedCodePoint;
@@ -82,15 +81,15 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   // Only the pressed tile needs an animation controller.
   late final AnimationController _pressCtrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 95),
-    reverseDuration: const Duration(milliseconds: 125),
+    duration: const Duration(milliseconds: 265),
+    reverseDuration: const Duration(milliseconds: 390),
   );
   late final Animation<double> _pressScale =
-      Tween<double>(begin: 1.0, end: 0.92).animate(
+      Tween<double>(begin: 1.0, end: 0.825).animate(
         CurvedAnimation(
           parent: _pressCtrl,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeOutCubic,
+          curve: Curves.easeInOutSine,
+          reverseCurve: Curves.easeInOutSine,
         ),
       );
 
@@ -282,7 +281,10 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     final scheme = theme.colorScheme;
     final icons = HabitTaskIconList.picker;
     final normalFill = scheme.surfaceContainerHighest;
-    final selectedFill = Color.alphaBlend(scheme.primary.withValues(alpha: 0.2), scheme.surface);
+    final selectedFill = Color.alphaBlend(
+      scheme.primary.withValues(alpha: 0.2),
+      scheme.surface,
+    );
     final selectedBorder = scheme.primary;
     final normalIcon = scheme.onSurface;
     return Padding(
@@ -298,90 +300,86 @@ class _IconPickerSheetState extends State<IconPickerSheet>
           const SizedBox(height: 16),
           Flexible(
             child: LayoutBuilder(
-                builder: (context, constraints) {
-                  const columns = _columns;
-                  const gap = 6.0;
-                  final tileWidth =
-                      ((constraints.maxWidth - gap * (columns - 1)) / columns)
-                          .clamp(0.0, double.infinity);
-                  final tileHeight = tileWidth / 1.05;
+              builder: (context, constraints) {
+                const columns = _columns;
+                const gap = 6.0;
+                final tileWidth =
+                    ((constraints.maxWidth - gap * (columns - 1)) / columns)
+                        .clamp(0.0, double.infinity);
+                final tileHeight = tileWidth / 1.05;
 
-                  return Stack(
-                      children: [
-                        NotificationListener<ScrollNotification>(
-                          // Листание сетки поверх живого фона: декор полностью
-                          // замолкает на время прокрутки, чтобы не отнимать
-                          // кадры у самой сетки.
-                          onNotification: (_) {
-                            markScrollMotion();
-                            return false;
-                          },
-                          // Keep a small, fixed number of display lists. A fling
-                          // only translates them, with no row builds or layouts.
-                          child: SingleChildScrollView(
-                            key: const ValueKey('icon_picker_rows'),
-                            controller: _scroll,
-                            primary: false,
-                            physics: const _PickerScrollPhysics(
-                              parent: BouncingScrollPhysics(
-                                parent: AlwaysScrollableScrollPhysics(),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (
-                                  var first = 0;
-                                  first < icons.length;
-                                  first += _blockSize
-                                )
-                                  RepaintBoundary(
-                                    key: ValueKey('icon_picker_block_$first'),
-                                    child: _IconBlock(
-                                      icons: icons,
-                                      first: first,
-                                      count: (icons.length - first).clamp(
-                                        0,
-                                        _blockSize,
-                                      ),
-                                      tileWidth: tileWidth,
-                                      tileHeight: tileHeight,
-                                      gap: gap,
-                                      selectedCodePoint:
-                                          widget.selectedCodePoint,
-                                      pressedIndex: _pressIndex,
-                                      atlas: _atlas?.image,
-                                      fallback: _failed,
-                                      normalFill: normalFill,
-                                      selectedFill: selectedFill,
-                                      selectedBorder: selectedBorder,
-                                      normalIcon: normalIcon,
-                                      onPressStart: _startPress,
-                                      onPressEnd: _endPress,
-                                      onPressCancel: _cancelPress,
-                                      onSelect: _selectIndex,
-                                    ),
-                                  ),
-                              ],
-                            ),
+                return Stack(
+                  children: [
+                    NotificationListener<ScrollNotification>(
+                      // Листание сетки поверх живого фона: декор полностью
+                      // замолкает на время прокрутки, чтобы не отнимать
+                      // кадры у самой сетки.
+                      onNotification: (_) {
+                        markScrollMotion();
+                        return false;
+                      },
+                      // Cull off-screen batches before submitting the atlas.
+                      child: ListView.builder(
+                        itemCount:
+                            (icons.length + _blockSize - 1) ~/ _blockSize,
+                        itemExtent: _rowsPerBlock * (tileHeight + gap),
+                        addRepaintBoundaries: false,
+                        addAutomaticKeepAlives: false,
+                        key: const ValueKey('icon_picker_rows'),
+                        controller: _scroll,
+                        primary: false,
+                        physics: const _PickerScrollPhysics(
+                          parent: BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
                           ),
                         ),
-                        _buildPressedOverlay(
-                          icons: icons,
-                          columns: columns,
-                          tileWidth: tileWidth,
-                          tileHeight: tileHeight,
-                          gap: gap,
-                          normalFill: normalFill,
-                          selectedFill: selectedFill,
-                          selectedBorder: selectedBorder,
-                          normalIcon: normalIcon,
-                        ),
-                      ],
-                    );
-                },
-              ),
+                        itemBuilder: (_, block) {
+                          final first = block * _blockSize;
+                          return RepaintBoundary(
+                            key: ValueKey('icon_picker_block_$first'),
+                            child: _IconBlock(
+                              icons: icons,
+                              first: first,
+                              count: (icons.length - first).clamp(
+                                0,
+                                _blockSize,
+                              ),
+                              tileWidth: tileWidth,
+                              tileHeight: tileHeight,
+                              gap: gap,
+                              selectedCodePoint: widget.selectedCodePoint,
+                              pressedIndex: _pressIndex,
+                              atlas: _atlas?.image,
+                              fallback: _failed,
+                              normalFill: normalFill,
+                              selectedFill: selectedFill,
+                              selectedBorder: selectedBorder,
+                              normalIcon: normalIcon,
+                              onPressStart: _startPress,
+                              onPressEnd: _endPress,
+                              onPressCancel: _cancelPress,
+                              onSelect: _selectIndex,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    _buildPressedOverlay(
+                      icons: icons,
+                      columns: columns,
+                      tileWidth: tileWidth,
+                      tileHeight: tileHeight,
+                      gap: gap,
+                      normalFill: normalFill,
+                      selectedFill: selectedFill,
+                      selectedBorder: selectedBorder,
+                      normalIcon: normalIcon,
+                    ),
+                  ],
+                );
+              },
             ),
+          ),
           const SizedBox(height: 16),
         ],
       ),
@@ -671,11 +669,12 @@ class _IconBlockPainter extends CustomPainter {
         // offscreen textures, clip paths or synchronous GPU snapshots.
         void addTile(double inset, Color color) {
           final scale = (rect.width - inset * 2) / 68;
-          tileTransforms.add(ui.RSTransform(
-            scale, 0, rect.left + inset, rect.top + inset,
-          ));
+          tileTransforms.add(
+            ui.RSTransform(scale, 0, rect.left + inset, rect.top + inset),
+          );
           tileColors.add(color);
         }
+
         if (selected) addTile(0, selectedBorder);
         addTile(selected ? 2 : 0, selected ? selectedFill : normalFill);
         transforms.add(
@@ -771,8 +770,9 @@ class _IconBlockPainter extends CustomPainter {
   }
 }
 
-final _atlasTile = _atlasCell(HabitTaskIconList.picker.length).topLeft +
-    const Offset(2, 2) & const Size(68, 68 / 1.05);
+final _atlasTile =
+    _atlasCell(HabitTaskIconList.picker.length).topLeft + const Offset(2, 2) &
+    const Size(68, 68 / 1.05);
 
 const _atlasColumns = 24;
 const _atlasCellSize = 72;

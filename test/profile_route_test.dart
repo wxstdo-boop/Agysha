@@ -65,8 +65,9 @@ void main() {
         find.ancestor(of: text, matching: find.byType(PressScale)),
       );
       expect(press.enableTilt, isTrue);
-      expect(press.duration, const Duration(milliseconds: 300));
-      expect(press.releaseDuration, const Duration(milliseconds: 500));
+      final deep = label == 'Подключить СБП';
+      expect(press.duration, Duration(milliseconds: deep ? 430 : 300));
+      expect(press.releaseDuration, Duration(milliseconds: deep ? 640 : 500));
     }
 
     final footer = find.text('Soon by TalkBank🫶');
@@ -82,7 +83,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Поиск по названию'), findsOneWidget);
     expect(find.text('Найдено: 301'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.close_rounded));
+    expect(find.byIcon(Icons.close_rounded), findsNothing);
+    await tester.tapAt(const Offset(4, 4));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
     await tester.pump(); // Dispose the outgoing MaterialPageRoute.

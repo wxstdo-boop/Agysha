@@ -277,7 +277,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a full scroll reuses the same painted blocks', (tester) async {
+  testWidgets('a full scroll keeps a bounded window of atlas blocks', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -295,18 +295,8 @@ void main() {
       return key is ValueKey<String> &&
           key.value.startsWith('icon_picker_block_');
     }, skipOffstage: false);
-    final original = blocks.evaluate().toList();
-    expect(original.length, inInclusiveRange(2, 12));
-    final paints = find.descendant(
-      of: list,
-      matching: find.byType(CustomPaint, skipOffstage: false),
-      skipOffstage: false,
-    );
-    final painters = tester
-        .widgetList<CustomPaint>(paints)
-        .map((w) => w.painter)
-        .toList();
-    expect(painters, hasLength(original.length));
+    expect(blocks.evaluate().length, inInclusiveRange(2, 5));
+    expect(find.byKey(const ValueKey('icon_picker_block_432')), findsNothing);
     final position = tester
         .state<ScrollableState>(
           find.descendant(of: list, matching: find.byType(Scrollable)),
@@ -315,11 +305,10 @@ void main() {
     for (final fraction in [.25, .6, 1.0, .35, 0.0]) {
       position.jumpTo(position.maxScrollExtent * fraction);
       await tester.pump(const Duration(milliseconds: 16));
-      expect(blocks.evaluate(), orderedEquals(original));
-      expect(
-        tester.widgetList<CustomPaint>(paints).map((w) => w.painter),
-        orderedEquals(painters),
-      );
+      expect(blocks.evaluate().length, inInclusiveRange(1, 6));
+      if (fraction == 1) {
+        expect(find.byKey(const ValueKey('icon_picker_block_0'), skipOffstage: false), findsNothing);
+      }
     }
     expect(tester.takeException(), isNull);
   });
@@ -446,7 +435,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     final firstStep = position.pixels - released;
     expect(firstStep, greaterThan(10), reason: 'инерция продолжает движение');
-    expect(firstStep, lessThan(27), reason: 'быстрый флик не улетает рывком');
+    expect(firstStep, lessThan(20), reason: 'быстрый флик не улетает рывком');
 
     // Через 160 мс прокрутка всё ещё идёт, но уже медленнее: скорость
     // естественно гаснет, а не обрывается искусственно.
@@ -466,7 +455,7 @@ void main() {
 
     await tester.pumpAndSettle();
     final coast = position.pixels - released;
-    expect(coast, greaterThan(500), reason: 'флик проезжает больше экрана');
+    expect(coast, greaterThan(360), reason: 'флик сохраняет плавную инерцию');
     expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
     expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
     expect(position.outOfRange, isFalse);

@@ -673,6 +673,7 @@ class _WalletScreenState extends State<WalletScreen>
             const SizedBox(height: Spacing.lg),
             _WalletPress(
               onTap: _checkSbp,
+              deep: true,
               child: Container(
                 constraints: const BoxConstraints(minHeight: 76),
                 padding: const EdgeInsets.symmetric(
@@ -792,6 +793,14 @@ class _WalletScreenState extends State<WalletScreen>
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: 4),
+            Text(
+              '(<150000, <15 отправителей, перерыв 2 часа, без дробления — P2P до 01.07.2027)',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
     );
@@ -800,7 +809,9 @@ class _WalletScreenState extends State<WalletScreen>
 
 /// Shared text-stable tactile feedback for the wallet's action surfaces.
 class _WalletPress extends StatelessWidget {
-  const _WalletPress({required this.onTap, required this.child});
+  const _WalletPress({required this.onTap, required this.child, this.deep = false});
+
+  final bool deep;
 
   final VoidCallback onTap;
   final Widget child;
@@ -812,9 +823,9 @@ class _WalletPress extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: PressScale(
-        pressedScale: 0.92,
-        duration: const Duration(milliseconds: 300),
-        releaseDuration: const Duration(milliseconds: 500),
+        pressedScale: deep ? .855 : .92,
+        duration: Duration(milliseconds: deep ? 430 : 300),
+        releaseDuration: Duration(milliseconds: deep ? 640 : 500),
         curve: Curves.easeOutCubic,
         releaseCurve: Curves.easeOutCubic,
         enableTilt: true,
@@ -822,7 +833,7 @@ class _WalletPress extends StatelessWidget {
         maxTiltAngle: 0.16,
         scrollAxis: Axis.vertical,
         repeatGuard: Duration.zero,
-        minTapProgress: 0.22,
+        minTapProgress: deep ? .36 : .22,
         child: child,
       ),
     ),

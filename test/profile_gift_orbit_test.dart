@@ -113,6 +113,31 @@ void main() {
     setDecorFrozen(false);
   });
 
+  testWidgets('drop tip follows the scroll and leaves the photo scale fixed', (tester) async {
+    final scroll = ScrollController();
+    const photo = ValueKey('drop-photo');
+    await tester.pumpWidget(MaterialApp(home: SingleChildScrollView(
+      controller: scroll,
+      child: Column(children: [
+        ProfileDrop(scroll: scroll, color: Colors.blue,
+          child: const SizedBox.square(key: photo, dimension: 96)),
+        const SizedBox(height: 1100),
+      ]),
+    )));
+    final clip = find.descendant(of: find.byType(ProfileDrop), matching: find.byType(ClipPath));
+    scroll.jumpTo(74);
+    await tester.pump();
+    final path = tester.widget<ClipPath>(clip).clipper!.getClip(const Size.square(96));
+    expect(path.contains(const Offset(48, 108)), isTrue);
+    expect(path.contains(const Offset(80, 108)), isFalse);
+    expect(tester.getSize(find.byKey(photo)), const Size.square(96));
+    scroll.jumpTo(148);
+    await tester.pump();
+    expect(tester.widget<ClipPath>(clip).clipBehavior, Clip.none);
+    await tester.pumpWidget(const SizedBox.shrink());
+    scroll.dispose();
+  });
+
   testWidgets('A favorite can return mid-exit without losing its orbit', (tester) async {
     await tester.pumpWidget(_page());
     final first = tester.element(find.byKey(_token));

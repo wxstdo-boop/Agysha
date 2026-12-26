@@ -123,7 +123,7 @@ class _TrackRowState extends State<_TrackRow>
           ),
           const SizedBox(width: Spacing.xs),
           Expanded(
-            child: TiltLabel(child: AnimatedSwitcher(
+            child: AnimatedSwitcher(
               duration: reduce
                   ? Duration.zero
                   : const Duration(milliseconds: 420),
@@ -161,22 +161,24 @@ class _TrackRowState extends State<_TrackRow>
                   ?current,
                 ],
               ),
-              child: Text(
-                title,
+              child: TiltLabel(
                 key: ValueKey(title),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: labelStyle,
-                // Emoji and fallback glyphs may otherwise change line metrics
-                // between titles, even when both use the same style.
-                strutStyle: labelStyle == null
-                    ? null
-                    : StrutStyle.fromTextStyle(
-                        labelStyle,
-                        forceStrutHeight: true,
-                      ),
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: labelStyle,
+                  // Emoji and fallback glyphs may otherwise change line metrics
+                  // between titles, even when both use the same style.
+                  strutStyle: labelStyle == null
+                      ? null
+                      : StrutStyle.fromTextStyle(
+                          labelStyle,
+                          forceStrutHeight: true,
+                        ),
+                ),
               ),
-            )),
+            ),
           ),
           _TrackAction(
             onTap: widget.onRename,

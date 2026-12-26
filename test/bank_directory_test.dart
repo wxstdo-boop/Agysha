@@ -80,7 +80,11 @@ void main() {
       }
       scroll.jumpTo(0);
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'алтайкапиталбанк');
+      final field = find.byType(TextField);
+      expect(tester.widget<TextField>(field).enableInteractiveSelection, isFalse);
+      await tester.enterText(field, 'алта');
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.enterText(field, 'алтайкапиталбанк');
       await tester.pumpAndSettle();
       expect(find.text('Найдено: 1'), findsOneWidget);
       expect(find.text('ООО КБ "Алтайкапиталбанк"'), findsOneWidget);

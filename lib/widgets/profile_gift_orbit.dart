@@ -35,23 +35,130 @@ double _profileScrollFloatOffset(ScrollController? scroll) {
   return 18 * y / math.sqrt(120 * 120 + y * y);
 }
 
-// Keep the same phase as the water drop. Perspective tapers the trailing
-// edge and reverses with overscroll. The centre remains the hit-test pivot.
-Matrix4 _flowTransform(ScrollController? scroll, double diameter) {
-  if (scroll == null || scroll.positions.length != 1 ||
-      MotionPrefs.shouldReduceMotion) {
-    return Matrix4.identity();
+/// The photo stays at its natural scale. A curved mask draws the sides
+/// inward and the coloured rim flows past the image into a liquid tip.
+class ProfileDrop extends StatelessWidget {
+  const ProfileDrop({
+    super.key,
+    required this.scroll,
+    required this.child,
+    required this.color,
+  });
+  final ScrollController scroll;
+  final Widget child;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return AnimatedBuilder(
+      animation: Listenable.merge([scroll, MotionPrefs.enabled]),
+      child: RepaintBoundary(child: child),
+      builder: (_, child) {
+        final y =
+            !disabled &&
+                !MotionPrefs.shouldReduceMotion &&
+                scroll.positions.length == 1
+            ? scroll.offset
+            : 0.0;
+        final amount = y.sign * statusDropFlow(y);
+        final shape = _LiquidOutline(amount);
+        return CustomPaint(
+          foregroundPainter: _LiquidRim(shape, color),
+          child: ClipPath(
+            clipper: shape,
+            clipBehavior: amount == 0 ? Clip.none : Clip.antiAlias,
+            child: child,
+          ),
+        );
+      },
+    );
   }
-  final y = scroll.offset;
-  final flow = statusDropFlow(y);
-  return Matrix4.diagonal3Values(1 - .095 * flow, 1 + .18 * flow, 1)
-    ..setEntry(3, 1, y.sign * .24 * flow / diameter);
+}
+
+class _LiquidOutline extends CustomClipper<Path> {
+  const _LiquidOutline(this.amount);
+  final double amount;
+
+  @override
+  Path getClip(Size size) {
+    final t = amount.abs();
+    final r = size.shortestSide / 2;
+    final w = r * (1 - .12 * t);
+    final end = r * (1 + .49 * t);
+    final neck = r * (.552 - .478 * t);
+    final shoulder = r * (.552 + .12 * t);
+    final path = Path()
+      ..moveTo(0, -r)
+      ..cubicTo(.552 * w, -r, w, -.552 * r, w, 0)
+      ..cubicTo(w, shoulder, neck, end, 0, end)
+      ..cubicTo(-neck, end, -w, shoulder, -w, 0)
+      ..cubicTo(-w, -.552 * r, -.552 * w, -r, 0, -r)
+      ..close();
+    return path.transform(
+      (Matrix4.identity()
+            ..translateByDouble(size.width / 2, size.height / 2, 0, 1)
+            ..scaleByDouble(1, amount < 0 ? -1 : 1, 1, 1))
+          .storage,
+    );
+  }
+
+  @override
+  bool shouldReclip(_LiquidOutline old) => amount != old.amount;
+}
+
+class _LiquidRim extends CustomPainter {
+  const _LiquidRim(this.shape, this.color);
+  final _LiquidOutline shape;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t = shape.amount.abs();
+    if (t == 0) return;
+    final path = shape.getClip(size);
+    final down = shape.amount > 0;
+    final tint = LinearGradient(
+      begin: down ? Alignment.topCenter : Alignment.bottomCenter,
+      end: down ? Alignment.bottomCenter : Alignment.topCenter,
+      colors: [
+        color.withValues(alpha: 0),
+        color.withValues(alpha: .08 * t),
+        color.withValues(alpha: .9 * t),
+        Color.lerp(color, Colors.white, .38)!.withValues(alpha: .58 * t),
+      ],
+      stops: const [0, .62, .80, 1],
+    );
+    canvas.drawPath(
+      path,
+      Paint()..shader = tint.createShader(path.getBounds()),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = Color.lerp(
+          color,
+          Colors.white,
+          .52,
+        )!.withValues(alpha: .8 * t),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LiquidRim old) =>
+      shape.amount != old.shape.amount || color != old.color;
 }
 
 /// Paint-only transform of the profile avatar, aura and camera as one
 /// cached child. It does not rebuild or lay out their subtree on scroll.
 class ProfileScrollFloat extends StatelessWidget {
-  const ProfileScrollFloat({super.key, required this.scroll, required this.child});
+  const ProfileScrollFloat({
+    super.key,
+    required this.scroll,
+    required this.child,
+  });
 
   final ScrollController? scroll;
   final Widget child;
@@ -68,11 +175,7 @@ class ProfileScrollFloat extends StatelessWidget {
       child: child,
       builder: (_, child) => Transform.translate(
         offset: Offset(0, _profileScrollFloatOffset(controller)),
-        child: Transform(
-          alignment: Alignment.center,
-          transform: _flowTransform(controller, 112),
-          child: child,
-        ),
+        child: child,
       ),
     );
   }
@@ -724,7 +827,6 @@ class _RenderOrbitProjection extends RenderProxyBox {
       ..setIdentity()
       ..translateByDouble(x + center, lift + scrollLift + center, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1)
-      ..multiply(_flowTransform(_config.scroll, token))
       ..translateByDouble(-center, -center, 0, 1);
     if (wasVisible != (_alpha != 0)) {
       // Only a fully hidden/visible edge can change the layer tree.
