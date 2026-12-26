@@ -365,6 +365,7 @@ class _SelectionMenuSession extends ChangeNotifier {
   bool reduced = false;
   double visibility = 1;
   Widget? content;
+  VoidCallback? beginExit;
 
   void show(
     Object token, {
@@ -431,6 +432,9 @@ class _SelectionMenuSession extends ChangeNotifier {
   void release(Object token) {
     if (owner != token) return;
     owner = null;
+    // Start the retained ticker at removal, not a frame later. A call
+    // transition may itself schedule a new frame before the next tick.
+    if (!reduced) beginExit?.call();
     // Disposal of the native overlay occurs during the build/layout phase.
     // Notify only after the frame, while action guards already reject taps.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -481,14 +485,22 @@ class _RetainedSelectionMenuState extends State<_RetainedSelectionMenu> {
     )..addStatusListener(_status);
     _fade = CurveTween(curve: Curves.easeInOutSine).animate(_animation);
     widget.session.addListener(_changed);
+    widget.session.beginExit = _sync;
     _sync();
   }
 
   void _status(AnimationStatus status) {
     if (status == AnimationStatus.dismissed && widget.session.owner == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.session.removeIfIdle();
-      });
+      // A ticker completion runs before the frame's build/paint. Remove
+      // immediately so the dismissed menu cannot survive one extra frame.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.transientCallbacks) {
+        widget.session.removeIfIdle();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.session.removeIfIdle();
+        });
+      }
     }
   }
 
@@ -525,6 +537,7 @@ class _RetainedSelectionMenuState extends State<_RetainedSelectionMenu> {
   @override
   void dispose() {
     widget.session.removeListener(_changed);
+    if (widget.session.beginExit == _sync) widget.session.beginExit = null;
     _animation.dispose();
     super.dispose();
   }
