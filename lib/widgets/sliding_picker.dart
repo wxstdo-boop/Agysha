@@ -333,10 +333,16 @@ class _PickerCellState<T> extends State<_PickerCell<T>> {
     super.dispose();
   }
 
+  // The first layout builds the cells before PageMetrics.page is available.
+  // Use the requested initial page for both styling and geometry.
+  double get _page {
+    final controller = widget.controller;
+    final page = controller.hasClients ? controller.page : null;
+    return page ?? controller.initialPage.toDouble();
+  }
+
   bool _computeSelected() {
-    final pos = widget.controller.hasClients
-        ? (widget.controller.page ?? 0.0)
-        : 0.0;
+    final pos = _page;
     final pending = widget.pendingSelect;
     return pending != null
         ? widget.index == pending
@@ -382,9 +388,7 @@ class _PickerCellState<T> extends State<_PickerCell<T>> {
         child: content,
         builder: (context, child) {
           // Масштаб/прозрачность по мере приближения к центру.
-          final pos = widget.controller.hasClients
-              ? (widget.controller.page ?? 0.0)
-              : 0.0;
+          final pos = _page;
           final delta = (widget.index - pos).abs().clamp(0.0, 1.0);
           // Соседи поджимаются и гаснут МЯГЧЕ (было 0.12/0.35): при прежних
           // значениях кромка соседней карточки читалась отдельной

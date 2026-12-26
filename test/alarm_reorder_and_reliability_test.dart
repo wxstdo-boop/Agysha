@@ -197,16 +197,25 @@ void main() {
       expect(picker, findsOneWidget, reason: 'карусель звуков должна быть');
 
       final pickerRect = tester.getRect(picker);
-      final cells = find.descendant(
-        of: picker,
-        matching: find.byType(AnimatedContainer),
-      );
-      expect(cells, findsWidgets);
+      Rect soundBounds(String name) {
+        final cell = find.descendant(
+          of: picker,
+          matching: find.byKey(ValueKey<Object>('picker_cell_$name')),
+        );
+        final plate = find.descendant(
+          of: cell,
+          matching: find.byType(AnimatedContainer),
+        );
+        expect(plate, findsOneWidget);
+        return tester.getRect(plate);
+      }
 
       // Раньше AnimatedContainer сжимался по тексту (~118 px из 248), а
       // Align в ItemReveal прижимал его к левому краю ячейки — владелец
       // видел «скукоженные квадратики слева, не по центру».
-      final first = tester.getRect(cells.first);
+      final selected = soundBounds('Default');
+      final custom = soundBounds('Custom');
+      expect(custom.center.dx, lessThan(selected.center.dx));
       final pages = find.descendant(
         of: picker,
         matching: find.byType(PageView),
@@ -216,18 +225,19 @@ void main() {
           .controller!
           .viewportFraction;
       final cellWidth = tester.getSize(pages).width * viewportFraction;
+      expect(selected.center.dx - custom.center.dx, closeTo(cellWidth, 2));
       expect(
-        first.width,
+        selected.width,
         lessThan(pickerRect.width * 0.7),
         reason: 'на широкой панели должны быть видны соседние звуки',
       );
       expect(
-        cellWidth - first.width,
+        cellWidth - selected.width,
         inInclusiveRange(12.0, 24.0),
         reason: 'карточка заполняет свою ячейку с зазором по бокам',
       );
       expect(
-        (first.center.dx - pickerRect.center.dx).abs(),
+        (selected.center.dx - pickerRect.center.dx).abs(),
         lessThan(2.0),
         reason: 'выбранная карточка звука должна стоять по центру',
       );
