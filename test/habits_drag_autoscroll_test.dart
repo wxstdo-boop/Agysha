@@ -103,7 +103,7 @@ void main() {
         .position;
     expect(pos.maxScrollExtent, greaterThan(0));
 
-    final handle = find.byType(ReorderableDelayedDragStartListener).first;
+    final handle = find.byWidgetPredicate((w) => w is ReorderableDelayedDragStartListener).first;
     final start = tester.getCenter(handle);
     final card = find.ancestor(of: handle, matching: find.byType(Card)).first;
     final face = find

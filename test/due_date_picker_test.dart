@@ -159,4 +159,76 @@ void main() {
     expect(await selected, DateTime(2027, 3, 12));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('год и месяц меняются на одной неподвижной строке', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    late BuildContext context;
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: MaterialApp(
+          home: Builder(
+            builder: (ctx) {
+              context = ctx;
+              return const Scaffold();
+            },
+          ),
+        ),
+      ),
+    );
+    final selected = showDueDatePicker(context, DateTime(2026, 12, 19));
+    await tester.pumpAndSettle();
+    final local = MaterialLocalizations.of(context);
+    const headingKey = ValueKey('due-date-month-heading');
+    final heading = find.byKey(headingKey);
+    final fade = find.byKey(const ValueKey('due-date-heading-fade'));
+    final rect = tester.getRect(heading);
+    final style = tester.widget<Text>(heading).style;
+    String? text() => tester.widget<Text>(heading).data;
+    double opacity() => tester.widget<FadeTransition>(fade).opacity.value;
+    void expectStableHeading() {
+      expect(heading, findsOneWidget);
+      expect(tester.getRect(heading), rect);
+      expect(tester.widget<Text>(heading).style, style);
+      expect(
+        find.ancestor(of: heading, matching: find.byType(SlideTransition)),
+        findsNothing,
+      );
+    }
+
+    expect(text(), local.formatMonthYear(DateTime(2026, 12)));
+    expect(opacity(), 1);
+    final next = find.byIcon(Icons.chevron_right_rounded);
+    final prev = find.byIcon(Icons.chevron_left_rounded);
+    await tester.tap(next);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 48));
+    expectStableHeading();
+    expect(opacity(), inExclusiveRange(0, 1));
+    expect(text(), local.formatMonthYear(DateTime(2026, 12)));
+
+    // Two quick corrections must not introduce another overlapping heading.
+    await tester.tap(next);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 32));
+    expectStableHeading();
+    await tester.tap(prev);
+    await tester.pump();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expectStableHeading();
+    }
+    await tester.pumpAndSettle();
+    expect(text(), local.formatMonthYear(DateTime(2027, 1)));
+    expect(opacity(), 1);
+    expectStableHeading();
+    Navigator.of(context).pop();
+    await tester.pumpAndSettle();
+    await selected;
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -18,6 +18,7 @@ extension _ProfileCards on _ProfileScreenState {
     return _Card(
       child: ProfileGiftOrbit(
         avatarCenterY: Spacing.xs + 63,
+        scroll: _scrollCtrl,
         background: AnimatedSwitcher(
           duration: const Duration(milliseconds: 500),
           switchInCurve: Curves.easeOutCubic,
@@ -78,138 +79,141 @@ extension _ProfileCards on _ProfileScreenState {
         content: Column(
           children: [
             const SizedBox(height: Spacing.xs),
-            Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 400),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(
-                      scale: Tween<double>(
-                        begin: 0.85,
-                        end: 1.0,
-                      ).animate(animation),
-                      child: child,
+            ProfileScrollFloat(
+              scroll: _scrollCtrl,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 400),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: ScaleTransition(
+                        scale: Tween<double>(
+                          begin: 0.85,
+                          end: 1.0,
+                        ).animate(animation),
+                        child: child,
+                      ),
                     ),
-                  ),
-                  child: talisman != null
-                      ? Container(
-                          key: ValueKey('talisman_aura_${talisman.id}'),
-                          width: 126,
-                          height: 126,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(
-                              colors: [
-                                talisman.rarity.color.withValues(alpha: 0.38),
-                                BrandColors.red.withValues(alpha: 0.18),
-                                Colors.transparent,
-                              ],
-                              stops: const [0.35, 0.70, 1.0],
-                            ),
-                          ),
-                        )
-                      : const SizedBox(
-                          key: ValueKey('no_talisman_aura'),
-                          width: 126,
-                          height: 126,
-                        ),
-                ),
-                AudioSpectrumRing(
-                  radius: 48,
-                  playing: _music.playing,
-                  child: SizedBox(
-                    width: 96,
-                    height: 96,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        // Аватарка с тактильным откликом и плавной сменой
-                        PressScale(
-                          pressedScale: 0.94,
-                          duration: const Duration(milliseconds: 240),
-                          releaseDuration: const Duration(milliseconds: 320),
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: _pickAvatar,
-                            onLongPress: _pickAvatar,
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 320),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              transitionBuilder: (child, anim) =>
-                                  FadeTransition(
-                                    opacity: anim,
-                                    child: ScaleTransition(
-                                      scale: Tween<double>(
-                                        begin: 0.92,
-                                        end: 1.0,
-                                      ).animate(anim),
-                                      child: child,
-                                    ),
-                                  ),
-                              child: ProfileAvatar(
-                                key: ValueKey(
-                                  'avatar_${_service.avatarIndex}_${_service.avatarImagePath}',
-                                ),
-                                index: _service.avatarIndex,
-                                size: 96,
-                                glow: true,
-                                imagePath: _service.avatarImagePath,
-                                motion: _scrollCtrl,
-                                motionOf: () => _scrollCtrl.hasClients
-                                    ? (_scrollCtrl.offset / 140)
-                                    : 0.0,
+                    child: talisman != null
+                        ? Container(
+                            key: ValueKey('talisman_aura_${talisman.id}'),
+                            width: 126,
+                            height: 126,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: RadialGradient(
+                                colors: [
+                                  talisman.rarity.color.withValues(alpha: 0.38),
+                                  BrandColors.red.withValues(alpha: 0.18),
+                                  Colors.transparent,
+                                ],
+                                stops: const [0.35, 0.70, 1.0],
                               ),
                             ),
+                          )
+                        : const SizedBox(
+                            key: ValueKey('no_talisman_aura'),
+                            width: 126,
+                            height: 126,
                           ),
-                        ),
-                        // Компактный значок смены авы: строго зафиксирован на аватарке, никогда не съезжает
-                        Positioned(
-                          right: 2,
-                          bottom: 2,
-                          child: PressScale(
-                            pressedScale: 0.88,
+                  ),
+                  AudioSpectrumRing(
+                    radius: 48,
+                    playing: _music.playing,
+                    child: SizedBox(
+                      width: 96,
+                      height: 96,
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          // Аватарка с тактильным откликом и плавной сменой
+                          PressScale(
+                            pressedScale: 0.94,
+                            duration: const Duration(milliseconds: 240),
+                            releaseDuration: const Duration(milliseconds: 320),
                             child: GestureDetector(
-                              onTap: _pickAvatar,
                               behavior: HitTestBehavior.opaque,
-                              child: Container(
-                                width: 24,
-                                height: 24,
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: theme.colorScheme.surface,
-                                    width: 1.8,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: theme.colorScheme.primary
-                                          .withValues(alpha: 0.40),
-                                      blurRadius: 5,
+                              onTap: _pickAvatar,
+                              onLongPress: _pickAvatar,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 320),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                transitionBuilder: (child, anim) =>
+                                    FadeTransition(
+                                      opacity: anim,
+                                      child: ScaleTransition(
+                                        scale: Tween<double>(
+                                          begin: 0.92,
+                                          end: 1.0,
+                                        ).animate(anim),
+                                        child: child,
+                                      ),
                                     ),
-                                  ],
-                                ),
-                                child: const Icon(
-                                  Icons.photo_camera_rounded,
-                                  size: 13,
-                                  color: Colors.white,
+                                child: ProfileAvatar(
+                                  key: ValueKey(
+                                    'avatar_${_service.avatarIndex}_${_service.avatarImagePath}',
+                                  ),
+                                  index: _service.avatarIndex,
+                                  size: 96,
+                                  glow: true,
+                                  imagePath: _service.avatarImagePath,
+                                  motion: _scrollCtrl,
+                                  motionOf: () => _scrollCtrl.hasClients
+                                      ? (_scrollCtrl.offset / 140)
+                                      : 0.0,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                          // Компактный значок смены авы: строго зафиксирован на аватарке, никогда не съезжает
+                          Positioned(
+                            right: 2,
+                            bottom: 2,
+                            child: PressScale(
+                              pressedScale: 0.88,
+                              child: GestureDetector(
+                                onTap: _pickAvatar,
+                                behavior: HitTestBehavior.opaque,
+                                child: Container(
+                                  width: 24,
+                                  height: 24,
+                                  decoration: BoxDecoration(
+                                    color: theme.colorScheme.primary,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: theme.colorScheme.surface,
+                                      width: 1.8,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: theme.colorScheme.primary
+                                            .withValues(alpha: 0.40),
+                                        blurRadius: 5,
+                                      ),
+                                    ],
+                                  ),
+                                  child: const Icon(
+                                    Icons.photo_camera_rounded,
+                                    size: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: Spacing.md),
             // Кружок слева от имени

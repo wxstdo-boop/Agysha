@@ -1,5 +1,6 @@
 import 'italic_controller.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -262,9 +263,10 @@ Widget minimalContextMenuBuilder(
   );
 }
 
-/// The framework removes its whole toolbar overlay immediately on hide.
-/// Keep the native selection/anchor lifecycle for input, and fade out only
-/// a non-interactive presentation of the last toolbar after that removal.
+/// Flutter owns selection/handles and the lifetime of this anchor. The menu
+/// itself has a single retained overlay throughout entry, exit and reopening.
+/// Rebuilding a second toolbar when the native overlay disappears caused a
+/// visible jump (its anchors/layout could differ) and overlapping bubbles.
 class SmoothSelectionMenu extends StatefulWidget {
   const SmoothSelectionMenu({
     super.key,
@@ -279,178 +281,294 @@ class SmoothSelectionMenu extends StatefulWidget {
   State<SmoothSelectionMenu> createState() => _SmoothSelectionMenuState();
 }
 
-class _SmoothSelectionMenuState extends State<SmoothSelectionMenu>
-    with SingleTickerProviderStateMixin {
-  static final _generations = Expando<int>();
-  static final _outgoing = Expando<VoidCallback>();
-  late final AnimationController _enter;
-  OverlayState? _overlay;
-  CapturedThemes? _themes;
-  MediaQueryData? _media;
-  TextDirection? _direction;
-  int _generation = 0;
-  bool _reduced = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _enter = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    );
-  }
+class _SmoothSelectionMenuState extends State<SmoothSelectionMenu> {
+  static final _sessions = Expando<_SelectionMenuSession>();
+  final Object _owner = Object();
+  _SelectionMenuSession? _session;
+  Animation<double>? _nativeVisibility;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduce = MotionPrefs.shouldReduceMotion ||
-        MediaQuery.disableAnimationsOf(context);
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
-    if (_overlay != overlay && overlay != null) {
-      _overlay = overlay;
-      _generation = (_generations[overlay] ?? 0) + 1;
-      _generations[overlay] = _generation;
-      // A new native menu replaces the old visual immediately; never allow
-      // two overlapping menus or let an old completion remove a new one.
-      final previous = _outgoing[overlay];
-      _outgoing[overlay] = null;
-      previous?.call();
+    if (overlay != null && _session?.overlay != overlay) {
+      _session?.release(_owner);
+      _session = _sessions[overlay] ??= _SelectionMenuSession(overlay);
     }
-    _reduced = reduce;
-    if (reduce) {
-      _enter.value = 1;
-    } else if (_enter.value == 0 && !_enter.isAnimating) {
-      _enter.forward();
-    }
-    if (overlay != null) {
-      _themes = InheritedTheme.capture(from: context, to: overlay.context);
-      _media = MediaQuery.of(context);
-      _direction = Directionality.of(context);
+    // The nearest native wrapper also fades while a selection handle is
+    // dragged or scrolled off screen; do not leave our menu floating there.
+    final visibility =
+        context.findAncestorWidgetOfExactType<FadeTransition>()?.opacity;
+    if (visibility != _nativeVisibility) {
+      _nativeVisibility?.removeListener(_visibilityChanged);
+      _nativeVisibility = visibility;
+      visibility?.addListener(_visibilityChanged);
     }
   }
 
-  double get _opacity => Curves.easeInOutSine.transform(_enter.value);
+  void _visibilityChanged() {
+    final session = _session;
+    if (session != null) {
+      session.updateVisibility(_owner, _nativeVisibility?.value ?? 1);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final session = _session;
+    if (session != null) {
+      final reduce = MotionPrefs.shouldReduceMotion ||
+          MediaQuery.disableAnimationsOf(context);
+      final themes = InheritedTheme.capture(
+        from: context,
+        to: session.overlay.context,
+      );
+      final media = MediaQuery.of(context);
+      final direction = Directionality.of(context);
+      final anchors = widget.anchors;
+      final buttons = widget.buttonItems;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _session != session || !session.overlay.mounted) return;
+        session.show(
+          _owner,
+          anchors: anchors,
+          buttons: buttons,
+          themes: themes,
+          media: media,
+          direction: direction,
+          reduced: reduce,
+          visibility: _nativeVisibility?.value ?? 1,
+        );
+      });
+    }
+    // Preserve the framework's selection overlay lifecycle, but never paint
+    // a duplicate AdaptiveTextSelectionToolbar inside that overlay.
+    return const SizedBox.shrink();
+  }
 
   @override
   void dispose() {
-    final overlay = _overlay;
-    final themes = _themes;
-    final media = _media;
-    final direction = _direction;
-    final generation = _generation;
-    final opacity = _opacity;
-    final anchors = widget.anchors;
-    // Do not retain actionable callbacks after the editor has gone away.
-    final buttons = widget.buttonItems
-        .map((item) => ContextMenuButtonItem(
-              type: item.type,
-              label: item.label,
-              onPressed: item.onPressed == null ? null : () {},
-            ))
-        .toList(growable: false);
-    if (!_reduced &&
-        opacity > 0 &&
-        buttons.isNotEmpty &&
-        overlay != null &&
-        themes != null &&
-        media != null &&
-        direction != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!overlay.mounted || _generations[overlay] != generation) return;
-        late final OverlayEntry entry;
-        var removed = false;
-        void remove() {
-          if (removed) return;
-          removed = true;
-          if (_generations[overlay] == generation) _outgoing[overlay] = null;
-          if (overlay.mounted) {
-            entry.remove();
-            entry.dispose();
-          }
-        }
-        entry = OverlayEntry(
-          builder: (_) => IgnorePointer(
-            child: ExcludeSemantics(
-              child: themes.wrap(MediaQuery(
-                data: media,
-                child: Directionality(
-                  textDirection: direction,
-                  child: _LeavingSelectionMenu(
-                    opacity: opacity,
-                    onDone: remove,
-                    child: AdaptiveTextSelectionToolbar.buttonItems(
-                      anchors: anchors,
-                      buttonItems: buttons,
-                    ),
-                  ),
-                ),
-              )),
-            ),
-          ),
-        );
-        _outgoing[overlay] = remove;
-        overlay.insert(entry);
-      });
-    }
-    _enter.dispose();
+    _nativeVisibility?.removeListener(_visibilityChanged);
+    _session?.release(_owner);
     super.dispose();
   }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    key: const ValueKey('selection_menu_enter'),
-    opacity: CurveTween(curve: Curves.easeInOutSine).animate(_enter),
-    child: AdaptiveTextSelectionToolbar.buttonItems(
-      anchors: widget.anchors,
-      buttonItems: widget.buttonItems,
-    ),
-  );
 }
 
-class _LeavingSelectionMenu extends StatefulWidget {
-  const _LeavingSelectionMenu({
-    required this.opacity,
-    required this.onDone,
-    required this.child,
-  });
+/// One overlay entry per Navigator. It owns one toolbar and one animation.
+/// A new owner reverses the existing exit, rather than making a ghost copy.
+class _SelectionMenuSession extends ChangeNotifier {
+  _SelectionMenuSession(this.overlay);
 
-  final double opacity;
-  final VoidCallback onDone;
-  final Widget child;
+  final OverlayState overlay;
+  OverlayEntry? _entry;
+  Object? owner;
+  bool reduced = false;
+  double visibility = 1;
+  Widget? content;
+  VoidCallback? beginExit;
 
-  @override
-  State<_LeavingSelectionMenu> createState() => _LeavingSelectionMenuState();
+  void show(
+    Object token, {
+    required TextSelectionToolbarAnchors anchors,
+    required List<ContextMenuButtonItem> buttons,
+    required CapturedThemes themes,
+    required MediaQueryData media,
+    required TextDirection direction,
+    required bool reduced,
+    required double visibility,
+  }) {
+    if (buttons.isEmpty) {
+      release(token);
+      return;
+    }
+    owner = token;
+    this.reduced = reduced;
+    this.visibility = visibility;
+    // Keep callbacks valid only while this editor owns the visible menu.
+    final guarded = buttons.map((item) {
+      final action = item.onPressed;
+      return ContextMenuButtonItem(
+        type: item.type,
+        label: item.label,
+        onPressed: action == null
+            ? null
+            : () {
+                if (owner == token) action();
+              },
+      );
+    }).toList(growable: false);
+    content = themes.wrap(MediaQuery(
+      data: media,
+      child: Directionality(
+        textDirection: direction,
+        child: AdaptiveTextSelectionToolbar.buttonItems(
+          anchors: anchors,
+          buttonItems: guarded,
+        ),
+      ),
+    ));
+    if (_entry == null) {
+      _entry = OverlayEntry(builder: (_) => _RetainedSelectionMenu(session: this));
+      overlay.insert(_entry!);
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void updateVisibility(Object token, double value) {
+    if (owner != token || visibility == value) return;
+    visibility = value;
+    // A native animation may change while building its own overlay.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (overlay.mounted && owner == token) notifyListeners();
+      });
+    } else {
+      notifyListeners();
+    }
+  }
+
+  void release(Object token) {
+    if (owner != token) return;
+    owner = null;
+    // Start the retained ticker at removal, not a frame later. A call
+    // transition may itself schedule a new frame before the next tick.
+    if (!reduced) beginExit?.call();
+    // Disposal of the native overlay occurs during the build/layout phase.
+    // Notify only after the frame, while action guards already reject taps.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (overlay.mounted && owner == null) notifyListeners();
+    });
+  }
+
+  void removeIfIdle() {
+    if (owner != null) return;
+    final entry = _entry;
+    _entry = null;
+    content = null;
+    if (entry != null && overlay.mounted) {
+      entry.remove();
+      entry.dispose();
+    }
+  }
 }
 
-class _LeavingSelectionMenuState extends State<_LeavingSelectionMenu>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _exit;
+class _RetainedSelectionMenu extends StatefulWidget {
+  const _RetainedSelectionMenu({required this.session});
+
+  final _SelectionMenuSession session;
+
+  @override
+  State<_RetainedSelectionMenu> createState() => _RetainedSelectionMenuState();
+}
+
+class _SelectionMenuTicker implements TickerProvider {
+  const _SelectionMenuTicker();
+
+  @override
+  Ticker createTicker(TickerCallback onTick) => Ticker(onTick);
+}
+
+class _RetainedSelectionMenuState extends State<_RetainedSelectionMenu> {
+  late final AnimationController _animation;
+  late final Animation<double> _fade;
+  bool _active = true;
 
   @override
   void initState() {
     super.initState();
-    _exit = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-      value: 1,
-    );
-    _exit.reverse().then((_) {
-      if (mounted) widget.onDone();
-    });
+    _animation = AnimationController(
+      vsync: const _SelectionMenuTicker(),
+      duration: const Duration(milliseconds: 220),
+      reverseDuration: const Duration(milliseconds: 200),
+    )..addStatusListener(_status);
+    _fade = CurveTween(curve: Curves.easeInOutSine).animate(_animation);
+    widget.session.addListener(_changed);
+    widget.session.beginExit = _sync;
+    _sync();
+  }
+
+  void _status(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && widget.session.owner == null) {
+      // A ticker completion runs before the frame's build/paint. Remove
+      // immediately so the dismissed menu cannot survive one extra frame.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.transientCallbacks) {
+        widget.session.removeIfIdle();
+      } else {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.session.removeIfIdle();
+        });
+      }
+    }
+  }
+
+  void _sync() {
+    final session = widget.session;
+    final active = session.owner != null;
+    if (session.reduced) {
+      _animation.value = active ? 1 : 0;
+      if (!active) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) session.removeIfIdle();
+        });
+      }
+    } else if (active && _animation.status != AnimationStatus.forward &&
+        _animation.status != AnimationStatus.completed) {
+      _animation.forward();
+    } else if (!active && _animation.status != AnimationStatus.reverse) {
+      _animation.reverse();
+      if (_animation.isDismissed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) session.removeIfIdle();
+        });
+      }
+    }
+    _active = active;
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    _sync();
+    setState(() {});
   }
 
   @override
   void dispose() {
-    _exit.dispose();
+    widget.session.removeListener(_changed);
+    if (widget.session.beginExit == _sync) widget.session.beginExit = null;
+    _animation.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    key: const ValueKey('selection_menu_exit'),
-    opacity: Tween<double>(begin: 0, end: widget.opacity).animate(
-      CurveTween(curve: Curves.easeInOutSine).animate(_exit),
-    ),
-    child: widget.child,
-  );
+  Widget build(BuildContext context) {
+    final session = widget.session;
+    // Keep the SAME FadeTransition and toolbar tree for the whole lifecycle.
+    // Native visibility multiplies the one fade while handles are moving.
+    final visibility = session.visibility.clamp(0.0, 1.0).toDouble();
+    return IgnorePointer(
+      ignoring: !_active || visibility == 0,
+      child: ExcludeSemantics(
+        excluding: !_active || visibility == 0,
+        child: ExcludeFocus(
+          excluding: !_active,
+          child: TapRegion(
+            groupId: SelectableRegion,
+            child: TextFieldTapRegion(
+              child: Opacity(
+                opacity: visibility,
+                child: FadeTransition(
+                  key: const ValueKey('selection_menu'),
+                  opacity: _fade,
+                  child: session.content ?? const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

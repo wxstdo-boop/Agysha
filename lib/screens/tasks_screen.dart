@@ -1,13 +1,5 @@
 import '../utils/motion_prefs.dart';
 
-import 'package:flutter/gestures.dart'
-    show
-        DelayedMultiDragGestureRecognizer,
-        Drag,
-        DragEndDetails,
-        DragUpdateDetails,
-        GestureMultiDragStartCallback,
-        MultiDragGestureRecognizer;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,6 +23,12 @@ import '../utils/wide_dash_formatter.dart';
 import '../utils/wide_dash_controller.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
+import '../widgets/drag_proxy.dart'
+    show
+        DragProxyLifetime,
+        dragChildIndex,
+        FingerReorderDragStartListener,
+        FingerReorderScrollPhysics;
 import '../widgets/animated_strike_text.dart';
 import '../widgets/strike_style.dart';
 import '../widgets/animated_fab_row.dart';
@@ -164,6 +162,8 @@ class _TasksScreenState extends State<TasksScreen>
   /// пересобираться в каждом кадре драга.
   Widget? _taskDragProxyChild;
   Widget? _taskDragProxyWidget;
+  Animation<double>? _taskDragProxyAnimation;
+  int _taskDragEpoch = 0;
   List<String>? _taskDragOrder;
   String? _taskDragShelf;
   GlobalKey _cardGeoKey(String shelf, String id) => _cardGeoKeys.putIfAbsent(
@@ -896,7 +896,7 @@ class _TasksScreenState extends State<TasksScreen>
       key: const ValueKey('list'),
       controller: _pillCtrl,
       // AlwaysScrollable: иначе на пустом списке не работает pull-to-refresh.
-      physics: _TaskListScrollPhysics(() => _skipNativeTaskEdgeScroll),
+      physics: FingerReorderScrollPhysics(() => _skipNativeTaskEdgeScroll),
       scrollCacheExtent: const ScrollCacheExtent.viewport(0.65),
       slivers: [
         // Карусель категорий — первый (непереставляемый) элемент списка:
@@ -942,18 +942,22 @@ class _TasksScreenState extends State<TasksScreen>
   }) {
     if (list.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
     RenderBox? dragViewport;
+    final indices = {for (var i = 0; i < list.length; i++) list[i].id: i};
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverReorderableList(
         key: ValueKey('task_reorder_${_filter}_$shelf'),
         itemCount: list.length,
-        findChildIndexCallback: (key) {
-          final index = list.indexWhere(
-            (task) => key == ValueKey('item_task_${task.id}'),
-          );
-          return index < 0 ? null : index;
-        },
+        findChildIndexCallback: (key) => dragChildIndex(
+          key,
+          indices,
+          'item_task_',
+        ),
         onReorderStart: (_) {
+          _taskDragEpoch++;
+          _taskDragProxyChild = null;
+          _taskDragProxyWidget = null;
+          _taskDragProxyAnimation = null;
           _taskDragShelf = shelf;
           _taskDragOrder = list.map((task) => task.id).toList();
         },
@@ -966,15 +970,28 @@ class _TasksScreenState extends State<TasksScreen>
           return null;
         },
         proxyDecorator: (child, index, animation) {
-          if (identical(child, _taskDragProxyChild)) {
+          if (identical(child, _taskDragProxyChild) &&
+              identical(animation, _taskDragProxyAnimation)) {
             return _taskDragProxyWidget!;
           }
+          final epoch = _taskDragEpoch;
           _taskDragProxyChild = child;
-          return _taskDragProxyWidget = _TaskDragViewport(
-            key: const ValueKey('task_drag_proxy'),
-            viewport: dragViewport,
-            child: RepaintBoundary(
-              child: _taskDragFace(theme, child, animation),
+          _taskDragProxyAnimation = animation;
+          return _taskDragProxyWidget = DragProxyLifetime(
+            onUnmounted: () {
+              if (!mounted || epoch != _taskDragEpoch) return;
+              _taskDragProxyChild = null;
+              _taskDragProxyWidget = null;
+              _taskDragProxyAnimation = null;
+              _taskDragOrder = null;
+              _taskDragShelf = null;
+            },
+            child: _TaskDragViewport(
+              key: const ValueKey('task_drag_proxy'),
+              viewport: dragViewport,
+              child: RepaintBoundary(
+                child: _taskDragFace(theme, child, animation),
+              ),
             ),
           );
         },
@@ -1171,7 +1188,7 @@ class _TasksScreenState extends State<TasksScreen>
             return cached.$3;
           }
           Widget card = Builder(
-            builder: (rowContext) => _TaskDragHandle(
+            builder: (rowContext) => FingerReorderDragStartListener(
               index: i,
               scrollable: Scrollable.maybeOf(rowContext),
               isOversized: () {
@@ -1793,163 +1810,6 @@ class _TasksScreenState extends State<TasksScreen>
         );
       },
     );
-  }
-}
-
-/// The stock edge scroller uses the whole proxy rect as its target. A card
-/// taller than the viewport therefore overshoots both edges even while the
-/// finger is stationary in the middle (and the framework asserts in debug).
-/// Keep the built-in gap/drop animation, but opt out of its edge driver
-/// while the task handle is driving the same scroll position by the finger.
-class _TaskListScrollPhysics extends AlwaysScrollableScrollPhysics {
-  const _TaskListScrollPhysics(this.skipNativeEdgeScroll, {super.parent});
-
-  final bool Function() skipNativeEdgeScroll;
-
-  @override
-  _TaskListScrollPhysics applyTo(ScrollPhysics? ancestor) =>
-      _TaskListScrollPhysics(
-        skipNativeEdgeScroll,
-        parent: buildParent(ancestor),
-      );
-
-  @override
-  bool shouldAcceptUserOffset(ScrollMetrics position) =>
-      !skipNativeEdgeScroll();
-}
-
-class _TaskDragHandle extends ReorderableDelayedDragStartListener {
-  const _TaskDragHandle({
-    required super.index,
-    required super.child,
-    required this.scrollable,
-    required this.updateWithoutNativeEdgeScroll,
-    required this.isOversized,
-  }) : super(enabled: scrollable != null);
-
-  final ScrollableState? scrollable;
-  final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
-  final bool Function() isOversized;
-
-  @override
-  MultiDragGestureRecognizer createRecognizer() => isOversized()
-      ? _TaskDragRecognizer(scrollable!, updateWithoutNativeEdgeScroll)
-      : super.createRecognizer();
-}
-
-class _TaskDragRecognizer extends DelayedMultiDragGestureRecognizer {
-  _TaskDragRecognizer(this.scrollable, this.updateWithoutNativeEdgeScroll);
-
-  final ScrollableState scrollable;
-  final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
-  _TaskFingerDrag? _activeDrag;
-
-  @override
-  set onStart(GestureMultiDragStartCallback? callback) {
-    super.onStart = callback == null
-        ? null
-        : (position) {
-            final drag = callback(position);
-            if (drag == null) return null;
-            return _activeDrag = _TaskFingerDrag(
-              drag,
-              scrollable,
-              position,
-              updateWithoutNativeEdgeScroll,
-            );
-          };
-  }
-
-  @override
-  void dispose() {
-    // When the list resets its reorder state (e.g. filter changes), the
-    // framework disposes the recognizer without forwarding a drag cancel.
-    _activeDrag?._stop();
-    _activeDrag = null;
-    super.dispose();
-  }
-}
-
-class _TaskFingerDrag extends Drag {
-  _TaskFingerDrag(
-    this._delegate,
-    this._scrollable,
-    this._finger,
-    this._updateWithoutNativeEdgeScroll,
-  );
-
-  final Drag _delegate;
-  final ScrollableState _scrollable;
-  final void Function(VoidCallback) _updateWithoutNativeEdgeScroll;
-  Offset _finger;
-  bool _active = true;
-  bool _scrolling = false;
-  static const _edge = 82.0;
-
-  @override
-  void update(DragUpdateDetails details) {
-    if (!_active) return;
-    _finger = details.globalPosition;
-    _updateWithoutNativeEdgeScroll(() => _delegate.update(details));
-    if (!_scrolling) unawaited(_scrollAtFinger());
-  }
-
-  Future<void> _scrollAtFinger() async {
-    _scrolling = true;
-    try {
-      while (_active && _scrollable.mounted) {
-        final box = _scrollable.context.findRenderObject();
-        if (box is! RenderBox || !box.hasSize || box.size.height < 2) break;
-        final localY = box.globalToLocal(_finger).dy;
-        final edge = _edge.clamp(1.0, box.size.height / 2);
-        final pull =
-            ((localY - (box.size.height - edge)) / edge).clamp(0.0, 1.0) -
-            ((edge - localY) / edge).clamp(0.0, 1.0);
-        final position = _scrollable.position;
-        // A squared ramp avoids a jump at the edge of the active zone.
-        final next = (position.pixels + pull * pull.abs() * 16.2).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        );
-        if ((next - position.pixels).abs() < .3) break;
-        await position.animateTo(
-          next,
-          duration: const Duration(milliseconds: 48),
-          curve: Curves.linear,
-        );
-        if (!_active || !_scrollable.mounted) break;
-        // Re-evaluate the drop gap after the viewport moves without nudging
-        // the overlay, exactly the same as a stationary finger should behave.
-        _updateWithoutNativeEdgeScroll(() {
-          _delegate.update(DragUpdateDetails(globalPosition: _finger));
-        });
-      }
-    } finally {
-      _scrolling = false;
-    }
-  }
-
-  void _stop({bool interruptScroll = true}) {
-    if (!_active) return;
-    _active = false;
-    if (interruptScroll && _scrolling && _scrollable.mounted) {
-      final position = _scrollable.position;
-      if (position is ScrollPositionWithSingleContext) position.goIdle();
-    }
-  }
-
-  @override
-  void end(DragEndDetails details) {
-    if (!_active) return;
-    _stop();
-    _delegate.end(details);
-  }
-
-  @override
-  void cancel() {
-    if (!_active) return;
-    _stop();
-    _delegate.cancel();
   }
 }
 

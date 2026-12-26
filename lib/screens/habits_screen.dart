@@ -220,6 +220,18 @@ class _HabitsScreenState extends State<HabitsScreen>
   String? _habitDragZone;
   Widget? _habitDragProxyChild;
   Widget? _habitDragProxyWidget;
+  Animation<double>? _habitDragProxyAnimation;
+  int _habitDragEpoch = 0;
+  bool _skipNativeHabitEdgeScroll = false;
+
+  void _updateHabitDrag(VoidCallback update) {
+    _skipNativeHabitEdgeScroll = true;
+    try {
+      update();
+    } finally {
+      _skipNativeHabitEdgeScroll = false;
+    }
+  }
   // FAB-ряд прячется при прокрутке вниз и плавно возвращается у верха.
   final ValueNotifier<bool> _fabVisible = ValueNotifier<bool>(true);
   final Map<String, bool> _expandedNotes = {};
@@ -950,7 +962,7 @@ class _HabitsScreenState extends State<HabitsScreen>
         // AlwaysScrollable: потягивание для RefreshIndicator работает даже
         // при коротком списке — иначе жест «хватается» только у самого
         // края и при отпускании список дёргается.
-        physics: const AlwaysScrollableScrollPhysics(),
+        physics: FingerReorderScrollPhysics(() => _skipNativeHabitEdgeScroll),
         scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
         // Внешний отступ 16 по бокам — общая сетка страницы, как у задач и
         // будильников: карточки, заголовки секций и полоса перфекционизма
@@ -1096,16 +1108,16 @@ class _HabitsScreenState extends State<HabitsScreen>
     List<Habit> sorted,
   ) {
     final zone = '${list.first.type}:${list.first.pinned}';
+    final indices = {for (var i = 0; i < list.length; i++) list[i].id: i};
     return SliverReorderableList(
       key: ValueKey('habit_reorder_$zone'),
       itemCount: list.length,
-      findChildIndexCallback: (key) {
-        final index = list.indexWhere(
-          (habit) => key == ValueKey('habit_${habit.id}'),
-        );
-        return index < 0 ? null : index;
-      },
+      findChildIndexCallback: (key) => dragChildIndex(key, indices, 'habit_'),
       onReorderStart: (_) {
+        _habitDragEpoch++;
+        _habitDragProxyChild = null;
+        _habitDragProxyWidget = null;
+        _habitDragProxyAnimation = null;
         _habitDragZone = zone;
         _habitDragOrder = list.map((habit) => habit.id).toList();
       },
@@ -1113,16 +1125,32 @@ class _HabitsScreenState extends State<HabitsScreen>
       // карточки к кромке список едет спокойно, а не «улетает» рывком.
       autoScrollerVelocityScalar: 18,
       proxyDecorator: (child, index, animation) {
-        if (identical(child, _habitDragProxyChild)) {
+        if (identical(child, _habitDragProxyChild) &&
+            identical(animation, _habitDragProxyAnimation)) {
           return _habitDragProxyWidget!;
         }
+        final epoch = _habitDragEpoch;
         _habitDragProxyChild = child;
-        return _habitDragProxyWidget = buildDragProxy(
-          child,
-          theme,
-          animation,
-          trackY: _dragProxyY,
-          softLift: true,
+        _habitDragProxyAnimation = animation;
+        return _habitDragProxyWidget = DragProxyLifetime(
+          onUnmounted: () {
+            if (!mounted || epoch != _habitDragEpoch) return;
+            _habitDragProxyChild = null;
+            _habitDragProxyWidget = null;
+            _habitDragProxyAnimation = null;
+            _habitDragOrder = null;
+            _habitDragZone = null;
+            _dragProxyY.value = null;
+          },
+          child: buildDragProxy(
+            child,
+            theme,
+            animation,
+            onPosition: (y) {
+              if (mounted && epoch == _habitDragEpoch) _dragProxyY.value = y;
+            },
+            softLift: true,
+          ),
         );
       },
       onReorderItem: (oldLocal, newLocal) {
@@ -1162,7 +1190,9 @@ class _HabitsScreenState extends State<HabitsScreen>
       },
       itemBuilder: (context, i) => KeyedSubtree(
         key: ValueKey('habit_${list[i].id}'),
-        child: _buildHabitCard(context, theme, list, i),
+        child: Builder(
+          builder: (rowContext) => _buildHabitCard(rowContext, theme, list, i),
+        ),
       ),
     );
   }
@@ -1424,6 +1454,8 @@ class _HabitsScreenState extends State<HabitsScreen>
                               )
                             : _HabitDragHandle(
                                 index: dragIndex,
+                                rowContext: context,
+                                updateWithoutNativeEdgeScroll: _updateHabitDrag,
                                 child: PressScale(
                                   pressedScale: 0.84,
                                   enableTilt: true,
@@ -2083,7 +2115,15 @@ class _HabitsScreenState extends State<HabitsScreen>
 class _HabitDragHandle extends StatelessWidget {
   final int index;
   final Widget child;
-  const _HabitDragHandle({required this.index, required this.child});
+  final BuildContext rowContext;
+  final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
+
+  const _HabitDragHandle({
+    required this.index,
+    required this.child,
+    required this.rowContext,
+    required this.updateWithoutNativeEdgeScroll,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2092,7 +2132,19 @@ class _HabitDragHandle extends StatelessWidget {
       // in the drag overlay; tilting the old row underneath would make the
       // entire card snap flat at the handoff.
       onPointerDown: (event) => PressScale.claimContact(context, event.pointer),
-      child: ReorderableDelayedDragStartListener(index: index, child: child),
+      child: FingerReorderDragStartListener(
+        index: index,
+        scrollable: Scrollable.maybeOf(rowContext),
+        isOversized: () {
+          final height = rowContext.size?.height;
+          final scrollable = Scrollable.maybeOf(rowContext);
+          return height != null &&
+              scrollable != null &&
+              height > scrollable.position.viewportDimension * .72;
+        },
+        updateWithoutNativeEdgeScroll: updateWithoutNativeEdgeScroll,
+        child: child,
+      ),
     );
   }
 }
