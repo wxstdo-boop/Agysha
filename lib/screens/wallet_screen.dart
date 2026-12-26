@@ -8,6 +8,7 @@ import '../utils/app_sheet_style.dart';
 import '../utils/design_tokens.dart';
 import '../utils/snackbar.dart';
 import '../widgets/press_scale.dart';
+import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
@@ -68,7 +69,7 @@ class _WalletScreenState extends State<WalletScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      animationStyle: appSheetStyle(),
+      sheetAnimationStyle: appSheetStyle(),
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(
           left: Spacing.lg,
@@ -123,6 +124,7 @@ class _WalletScreenState extends State<WalletScreen> {
                     return;
                   }
                   Navigator.of(sheetContext).pop();
+                  if (!mounted) return;
                   _toast(context, '$action выполнено');
                 },
                 child: Text(action),
@@ -219,7 +221,7 @@ class _WalletScreenState extends State<WalletScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      animationStyle: appSheetStyle(),
+      sheetAnimationStyle: appSheetStyle(),
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(
           left: Spacing.lg,
@@ -287,6 +289,7 @@ class _WalletScreenState extends State<WalletScreen> {
                     return;
                   }
                   Navigator.of(sheetContext).pop();
+                  if (!mounted) return;
                   _toast(context, '$action выполнено');
                 },
                 child: Text(action),
@@ -308,7 +311,7 @@ class _WalletScreenState extends State<WalletScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      animationStyle: appSheetStyle(),
+      sheetAnimationStyle: appSheetStyle(),
       builder: (sheetContext) {
         final providers = <({
           String title,
@@ -396,7 +399,7 @@ class _WalletScreenState extends State<WalletScreen> {
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      animationStyle: appSheetStyle(),
+      sheetAnimationStyle: appSheetStyle(),
       builder: (sheetContext) => Padding(
         padding: EdgeInsets.only(
           left: Spacing.lg,
@@ -458,6 +461,7 @@ class _WalletScreenState extends State<WalletScreen> {
                     return;
                   }
                   Navigator.of(sheetContext).pop();
+                  if (!mounted) return;
                   _toast(context, 'Платёж принят');
                 },
                 child: const Text('Принять'),
