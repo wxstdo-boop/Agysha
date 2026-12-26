@@ -332,6 +332,25 @@ void main() {
       find.ancestor(of: nameField, matching: find.byType(SmoothTyping)),
       findsOneWidget,
     );
+
+    // The profile uses the real scroll controller, not an idle ticker.
+    expect(statusDropFlow(74), closeTo(1, .00001));
+    expect(statusDropFlow(222), closeTo(1, .00001));
+    for (final seam in [-148.0, 0.0, 148.0, 296.0]) {
+      expect(statusDropFlow(seam), closeTo(0, .00001));
+      expect(statusDropFlow(seam - .01),
+          closeTo(statusDropFlow(seam + .01), .00001));
+    }
+    final scroll = tester.widget<ListView>(find.byType(ListView).first)
+        .controller!;
+    final avatar = find.byType(ProfileAvatar).first;
+    final avatarY = tester.getCenter(avatar).dy;
+    scroll.jumpTo(72);
+    await tester.pump();
+    expect(tester.getCenter(avatar).dy - avatarY, greaterThan(-72));
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(avatar).dy, closeTo(avatarY, .01));
   });
 
   testWidgets('очки друга набираются своей клавиатурой, а не системной', (
