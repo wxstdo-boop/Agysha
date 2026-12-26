@@ -18,7 +18,7 @@ internal object AdaNeuralTone {
             Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
             Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 0.6, sampleRate),
             Biquad(FilterType.PEAKING, 3100.0, 0.9, -1.8, sampleRate),
-            Biquad(FilterType.PEAKING, 4250.0, 5.0, -1.4, sampleRate),
+            Biquad(FilterType.PEAKING, 4250.0, 5.5, -1.6, sampleRate),
             Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, -1.6, sampleRate),
         )
         // Use the energy rejected by the notch as the detector. Blend only
@@ -154,6 +154,7 @@ internal object AdaNeuralTone {
         val blockSize = maxOf(1, sampleRate / 200) // 5 ms
         val count = (pcm.size + blockSize - 1) / blockSize
         val peaks = IntArray(count)
+        val presence = DoubleArray(count + 1)
         var spokenEnergy = 0.0
         var spokenSamples = 0
         for (block in 0 until count) {
@@ -168,6 +169,13 @@ internal object AdaNeuralTone {
                 energy += sample.toDouble() * sample
             }
             peaks[block] = peak
+            // Suppress low-level vocoder tails in gaps, preserving the
+            // onset of consonants. No delay line or pitch processing.
+            val level = sqrt(energy / (end - start))
+            val x = ((level - 110) / 550).coerceIn(0.0, 1.0)
+            val open = x * x * (3 - 2 * x)
+            presence[block] = maxOf(presence[block], open)
+            presence[block + 1] = open
             // Breath at the floor and inter-sentence silence must not inflate gain.
             if (energy >= 600.0 * 600.0 * (end - start)) {
                 spokenEnergy += energy
@@ -178,7 +186,7 @@ internal object AdaNeuralTone {
         if (spokenSamples == 0) return
         val rms = sqrt(spokenEnergy / spokenSamples)
         val makeup = (TARGET_RMS / rms).coerceIn(1.0, MAX_GAIN)
-        if (makeup <= 1.0 && peaks.all { it <= HEADROOM }) return
+
 
         // At each boundary respect both neighbours' peaks. Interpolation means
         // every sample in a block also respects its limit, without hard clipping.
@@ -188,6 +196,11 @@ internal object AdaNeuralTone {
             minOf(makeup, HEADROOM / maxOf(1, left, right))
         }
         val stepSeconds = blockSize.toDouble() / sampleRate
+        // Open in advance and close gently over several pitch cycles.
+        val ahead = exp(-stepSeconds / 0.016)
+        val decay = exp(-stepSeconds / 0.044)
+        for (i in count - 1 downTo 0) presence[i] = maxOf(presence[i], ahead * presence[i + 1])
+        for (i in 1..count) presence[i] = maxOf(presence[i], decay * presence[i - 1])
         // Smooth gain across several pitch cycles around peaks. A very short
         // attack imposed a near-6 dB moving envelope on otherwise unchanged
         // model PCM, changing syllable dynamics near peaks.
@@ -206,8 +219,9 @@ internal object AdaNeuralTone {
             if (block % 64 == 0) check(active())
             val start = block * blockSize
             val end = minOf(start + blockSize, pcm.size)
-            val from = points[block]
-            val step = (points[block + 1] - from) / (end - start)
+            val from = points[block] * (0.32 + 0.68 * presence[block])
+            val to = points[block + 1] * (0.32 + 0.68 * presence[block + 1])
+            val step = (to - from) / (end - start)
             for (i in start until end) {
                 pcm[i] = (pcm[i] * (from + step * (i - start))).roundToInt().toShort()
             }
@@ -215,7 +229,7 @@ internal object AdaNeuralTone {
         check(active())
     }
 
-    private const val TARGET_RMS = 7_500.0
-    private const val MAX_GAIN = 1.883649 // +5.5 dB for quiet phrases, limited by HEADROOM
-    private const val HEADROOM = 27_000.0
+    private const val TARGET_RMS = 9_200.0
+    private const val MAX_GAIN = 2.238721 // +7 dB for quiet phrases, limited by HEADROOM
+    private const val HEADROOM = 30_000.0
 }

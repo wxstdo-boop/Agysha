@@ -2959,6 +2959,15 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     _callRestartTimer?.cancel();
     final attempt = ++_callListenAttempt;
+    await AdaVoiceService.instance.callRouteReady;
+    if (!mounted ||
+        attempt != _callListenAttempt ||
+        !_callActive ||
+        _callSuspended ||
+        _callMuted ||
+        _callAwaitingTts) {
+      return;
+    }
     _callAcceptsRecognizerEvents = true;
     _callHeardSpeech = false;
     AdaVoiceService.instance.level.value = 0;

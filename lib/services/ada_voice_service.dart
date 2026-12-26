@@ -198,15 +198,38 @@ class AdaVoiceService {
     } catch (_) {}
   }
 
+  int _routeGeneration = 0;
+  Future<void>? _musicQuiet;
+  Future<void> callRouteReady = Future<void>.value();
+
+  // MusicService registers its pause synchronously from the engagement
+  // listener. Switching Android modes sooner can cut the fade short.
+  void waitForMusicPause(Future<void> quiet) => _musicQuiet = quiet;
+
   Future<void> setCallAudioEngaged(bool active) async {
-    if (callAudioEngaged.value == active) return;
+    if (callAudioEngaged.value == active) return callRouteReady;
+    final generation = ++_routeGeneration;
+    final ready = Completer<void>();
+    callRouteReady = ready.future;
+    _musicQuiet = null;
     callAudioEngaged.value = active;
-    if (!supported) return;
     try {
-      await _speechChannel.invokeMethod<void>('setCallAudioRouteActive', {
-        'active': active,
-      });
-    } catch (_) {}
+      final quiet = _musicQuiet;
+      if (active && quiet != null) {
+        await quiet.timeout(
+          const Duration(milliseconds: 1250),
+          onTimeout: () {},
+        );
+      }
+      if (!supported || generation != _routeGeneration) return;
+      await _speechChannel
+          .invokeMethod<void>('setCallAudioRouteActive', {'active': active})
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Preserve listening on devices without the route bridge.
+    } finally {
+      ready.complete();
+    }
   }
 
   Future<void> endBackgroundCall() async {

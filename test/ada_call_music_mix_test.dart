@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:agysha/utils/motion_prefs.dart';
 import 'package:agysha/services/music_service.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 
 void main() {
   testWidgets(
@@ -147,13 +148,30 @@ void main() {
     expect(player.plays, 4);
     expect(await music.toggle(sound.path), isTrue);
     MotionPrefs.enabled.value = false;
-    ownCall.value = true;
+    final voice = AdaVoiceService.instance;
+    const channel = MethodChannel('com.wetcorp.agysha/speech');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final routes = <bool>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'setCallAudioRouteActive') {
+        routes.add(call.arguments['active'] as bool);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    var ready = false;
+    unawaited(voice.setCallAudioEngaged(true).then((_) => ready = true));
     await tester.pump(const Duration(milliseconds: 260));
+    expect(ready, isFalse);
+    expect(routes, isEmpty);
     expect(player.currentVolume, inExclusiveRange(.25, .75));
     await tester.pump(const Duration(milliseconds: 340));
     expect(player.currentVolume, 0);
     expect(player.playing, isFalse);
-    ownCall.value = false;
+    await tester.pump();
+    expect(ready, isTrue);
+    expect(routes, [true]);
+    await voice.setCallAudioEngaged(false);
     await tester.pump();
     expect(player.playing, isTrue);
     expect(player.currentVolume, 0);
@@ -161,6 +179,20 @@ void main() {
     expect(player.currentVolume, inExclusiveRange(.25, .75));
     await tester.pump(const Duration(milliseconds: 450));
     expect(player.currentVolume, 1);
+
+    // Closing before the route switch reverses from the current gain.
+    final before = player.pauses;
+    final entering = voice.setCallAudioEngaged(true);
+    await tester.pump(const Duration(milliseconds: 240));
+    final halfway = player.currentVolume;
+    expect(halfway, inExclusiveRange(.2, .85));
+    await voice.setCallAudioEngaged(false);
+    await entering;
+    expect(player.currentVolume, halfway);
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(player.currentVolume, 1);
+    expect(player.pauses, before);
+    expect(routes.where((active) => active), hasLength(1));
 
     expect(player.loads, 1);
     expect(player.seeks, 0);

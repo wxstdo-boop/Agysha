@@ -591,8 +591,11 @@ class MainActivity : AudioServiceActivity() {
                     // Смена аудиорежима — binder-вызов к audioserver: на части
                     // прошивок он занимает сотни миллисекунд. Не держим на нём
                     // главный поток в момент входа в звонок.
-                    adaRouteExecutor.execute { setAdaCallAudioRoute(active) }
-                    result.success(null)
+                    adaRouteExecutor.execute {
+                        runCatching { setAdaCallAudioRoute(active) }
+                            .onFailure { Log.w("AgyshaAdaAudio", "Audio route change failed", it) }
+                        runOnUiThread { result.success(null) }
+                    }
                 }
                 "setReplyPlayback" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

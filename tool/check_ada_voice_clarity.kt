@@ -53,6 +53,11 @@ fun main(args: Array<String>) {
     check(steady.maxOf { abs(it.toInt()) } <= 30_800)
     check(steady.first() > 7_000 && steady.last() > 7_000)
 
+    val gap = ShortArray(rate) { if (it in rate / 3..rate * 2 / 3) 120 else 4000 }
+    AdaNeuralTone.raisePlaybackLevel(gap, rate) { true }
+    check(gap.first() > 8400 && gap.last() > 8400)
+    check(gap[rate / 2] in 1..110)
+
     // Even when a loud utterance needs no makeup, do not bypass the ceiling.
     val loud = ShortArray(rate / 3) { 18_000 }
     loud[loud.size / 2] = 32_500

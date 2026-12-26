@@ -279,7 +279,7 @@ void main() {
       shown[1]['platformSpecifics']['channelId'],
       shown[0]['platformSpecifics']['channelId'],
     );
-    expect(shown[1]['body'], isNot(contains('%')));
+    expect(shown[1]['body'], isNull);
     expect(shown[1]['platformSpecifics']['ongoing'], isTrue);
     expect(shown[1]['platformSpecifics']['showProgress'], isFalse);
     expect(pluginCalls.last.method, 'cancel');
