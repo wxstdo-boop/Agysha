@@ -50,6 +50,12 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
     await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('AGYЛЁК🦊'), findsOneWidget);
+    // The bank route can still be mounted during its reverse transition.
+    // Always drive the wallet's own list, never a global Scrollable finder.
+    final walletScroll = find.descendant(
+      of: find.byType(WalletScreen),
+      matching: find.byType(Scrollable),
+    ).first;
     for (final label in ['Пополнить', 'Вывести', 'Подключить СБП']) {
       final text = find.text(label);
       await tester.ensureVisible(text);
@@ -64,12 +70,12 @@ void main() {
     }
 
     final footer = find.text('Soon · TalkBank (planned) · P2P not connected');
-    await tester.scrollUntilVisible(footer, 200);
+    await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
     expect(footer, findsOneWidget);
     expect(find.text('Soon by TalkBank and P2P'), findsNothing);
 
     final banks = find.text('Действующих банков: 301');
-    await tester.scrollUntilVisible(banks, -200);
+    await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);
     expect(banks, findsOneWidget);
     await tester.tap(banks);
     await tester.pump();
@@ -78,8 +84,14 @@ void main() {
     expect(find.text('Найдено: 301'), findsOneWidget);
     await tester.pageBack();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 450));
-    await tester.scrollUntilVisible(find.text('Подключить СБП'), -200);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(); // Dispose the outgoing MaterialPageRoute.
+    expect(find.text('Поиск по названию'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Подключить СБП'),
+      -200,
+      scrollable: walletScroll,
+    );
     await tester.tap(find.text('Подключить СБП'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 900));
