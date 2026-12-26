@@ -12,8 +12,7 @@ import 'package:agysha/utils/motion_prefs.dart';
 import 'package:agysha/widgets/animated_blur_title.dart';
 import 'package:agysha/widgets/online_dot.dart';
 
-/// Шапка «CLASSIFIED»: смена должна идти мягкой последовательной сменой, а не глитчем,
-/// и не дёргать ширину заголовка (кружок онлайна не должен прыгать).
+/// Скрытие имени оставляет пустую шапку без изменения её геометрии.
 void main() {
   setUp(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -27,19 +26,19 @@ void main() {
     MotionPrefs.enabled.value = false;
   });
 
-  Future<void> pumpTitle(WidgetTester tester) async {
+  Future<void> pumpTitle(WidgetTester tester, {VoidCallback? onOnlineTap}) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: ThemeData(useMaterial3: true),
         home: Scaffold(
-          appBar: AppBar(title: AnimatedBlurTitle(onOnlineTap: () {})),
+          appBar: AppBar(title: AnimatedBlurTitle(onOnlineTap: onOnlineTap ?? () {})),
         ),
       ),
     );
     await tester.pump();
   }
 
-  testWidgets('имя и CLASSIFIED плавно сжимаются и наклоняются целиком', (
+  testWidgets('имя плавно сжимается и наклоняется целиком', (
     tester,
   ) async {
     await pumpTitle(tester);
@@ -71,67 +70,52 @@ void main() {
     }
   });
 
-  double progressOf(WidgetTester tester, String text) {
-    final key = text == 'CLASSIFIED'
-        ? 'classified_badge_typing'
-        : 'classified_name_typing';
-    final fade = tester.widget<FadeTransition>(find.byKey(ValueKey(key)));
-    return text == 'CLASSIFIED' ? fade.opacity.value : 1 - fade.opacity.value;
-  }
+  double opacityOf(WidgetTester tester) => tester
+      .widget<FadeTransition>(
+        find.byKey(const ValueKey('classified_name_typing')),
+      )
+      .opacity
+      .value;
 
-  void expectNoMix(WidgetTester tester) {
-    final name = progressOf(tester, 'Agysha');
-    final badge = progressOf(tester, 'CLASSIFIED');
-    // Пока имя не стёрто, бейдж ещё не набирается (и наоборот).
-    expect(name >= 0.999 || badge <= 0.001, isTrue);
-  }
-
-  testWidgets('имя гаснет, затем проявляется CLASSIFIED', (tester) async {
-    await pumpTitle(tester);
-    final before = tester.getSize(find.byType(AnimatedBlurTitle));
-    expect(progressOf(tester, 'Agysha'), 0.0);
-    expect(progressOf(tester, 'CLASSIFIED'), 0.0);
+  void expectNoBadge() {
+    expect(find.text('CLASSIFIED'), findsNothing);
+    expect(find.byKey(const ValueKey('classified_badge_typing')), findsNothing);
     expect(find.byKey(const ValueKey('classified_veil')), findsNothing);
+  }
 
-    await tester.tap(find.byType(AnimatedBlurTitle));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-
-    // Сначала уходит имя: буквы уже гаснут, бейдж ещё не начался.
-    final nameMid = progressOf(tester, 'Agysha');
-    expect(nameMid, greaterThan(0.0));
-    expect(nameMid, lessThan(1.0));
-    expect(progressOf(tester, 'CLASSIFIED'), 0.0);
-    expectNoMix(tester);
-    // Никаких цветных двойников и сканлайнов от старого глитча.
-    expect(find.byType(ColorFiltered), findsNothing);
-
-    await tester.pump(const Duration(milliseconds: 900));
-    expect(progressOf(tester, 'Agysha'), 1.0);
-    expect(progressOf(tester, 'CLASSIFIED'), 1.0);
-    final after = tester.getSize(find.byType(AnimatedBlurTitle));
-    expect(after.width, closeTo(before.width, 0.5));
-  });
-
-  testWidgets('обратно бейдж гаснет, имя проявляется', (tester) async {
+  testWidgets('имя плавно гаснет в пустоту и возвращается с того же места', (
+    tester,
+  ) async {
     await pumpTitle(tester);
-    await tester.tap(find.byType(AnimatedBlurTitle));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 900));
-    expect(progressOf(tester, 'Agysha'), 1.0);
+    final title = find.byType(AnimatedBlurTitle);
+    final before = tester.getRect(title);
+    expect(opacityOf(tester), 1.0);
+    expectNoBadge();
 
-    await tester.tap(find.byType(AnimatedBlurTitle));
+    await tester.tap(title);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 250));
-    final badgeMid = progressOf(tester, 'CLASSIFIED');
-    expect(badgeMid, greaterThan(0.0));
-    expect(badgeMid, lessThan(1.0));
-    expect(progressOf(tester, 'Agysha'), 1.0);
-    expectNoMix(tester);
+    await tester.pump(const Duration(milliseconds: 105));
+    final first = opacityOf(tester);
+    expect(first, closeTo(0.854, 0.02));
+    await tester.pump(const Duration(milliseconds: 105));
+    expect(opacityOf(tester), closeTo(0.5, 0.02));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(opacityOf(tester), 0.0);
+    expect(tester.getRect(title), before);
+    expectNoBadge();
 
-    await tester.pump(const Duration(milliseconds: 900));
-    expect(progressOf(tester, 'Agysha'), 0.0);
-    expect(progressOf(tester, 'CLASSIFIED'), 0.0);
+    await tester.tapAt(before.center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 105));
+    expect(opacityOf(tester), closeTo(0.146, 0.02));
+    await tester.pump(const Duration(milliseconds: 105));
+    expect(opacityOf(tester), closeTo(0.5, 0.02));
+    expectNoBadge();
+
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(opacityOf(tester), 1.0);
+    expect(tester.getRect(title), before);
+    expect(find.byType(ColorFiltered), findsNothing);
   });
 
   testWidgets('возвращающееся имя замедляется перед последним кадром', (
@@ -145,29 +129,28 @@ void main() {
 
     await tester.tap(title);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-    final earlier = progressOf(tester, 'Agysha');
+    await tester.pump(const Duration(milliseconds: 380));
+    final earlier = 1 - opacityOf(tester);
     await tester.pump(const Duration(milliseconds: 20));
-    final later = progressOf(tester, 'Agysha');
+    final later = 1 - opacityOf(tester);
     await tester.pump(const Duration(milliseconds: 20));
-    expect(progressOf(tester, 'Agysha'), 0.0);
+    expect(opacityOf(tester), 1.0);
     expect(later, greaterThan(0.0));
     expect(later, lessThan((earlier - later) * 0.75));
   });
 
-  testWidgets('частые тапы не смешивают имя и CLASSIFIED', (tester) async {
+  testWidgets('частые тапы не показывают бейдж и возвращают имя', (
+    tester,
+  ) async {
     await pumpTitle(tester);
-    // Шесть тапов подряд в разных фазах: смена цели на лету не должна
-    // оставлять два слоя видимыми одновременно.
     for (var i = 0; i < 6; i++) {
       await tester.tap(find.byType(AnimatedBlurTitle));
       await tester.pump(const Duration(milliseconds: 137));
-      expectNoMix(tester);
+      expectNoBadge();
     }
     await tester.pump(const Duration(milliseconds: 900));
-    expectNoMix(tester);
-    // Чётное число тапов из видимого имени — снова имя.
-    expect(progressOf(tester, 'Agysha'), 0.0);
+    expectNoBadge();
+    expect(opacityOf(tester), 1.0);
     expect(tester.takeException(), isNull);
   });
 
@@ -177,85 +160,81 @@ void main() {
     await pumpTitle(tester);
     final title = find.byType(AnimatedBlurTitle);
     final name = find.byKey(const ValueKey('classified_name_typing'));
-    final badge = find.byKey(const ValueKey('classified_badge_typing'));
     final nameRect = tester.getRect(name);
-    final badgeRect = tester.getRect(badge);
     final nameSize = tester.getSize(name);
-    final badgeSize = tester.getSize(badge);
     final hold = await tester.startGesture(tester.getCenter(title));
     await tester.pump(const Duration(milliseconds: 350));
-    expect(progressOf(tester, 'Agysha'), 0.0);
+    expect(opacityOf(tester), 1.0);
     expect(find.byKey(const ValueKey('home_title_press_trace')), findsNothing);
     expect(find.byKey(const ValueKey('classified_scan_clip')), findsNothing);
     await hold.cancel();
     final nameBefore = tester.widget<FadeTransition>(name);
-    final badgeBefore = tester.widget<FadeTransition>(badge);
 
     await tester.tap(title);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 105));
-    expect(progressOf(tester, 'Agysha'), closeTo(0.146, 0.01));
-    // The press now scales both layers together, without laying them out again.
+    expect(opacityOf(tester), closeTo(0.854, 0.02));
     expect(tester.getSize(name), nameSize);
-    expect(tester.getSize(badge), badgeSize);
     final ratio = tester.getRect(name).width / nameRect.width;
     expect(ratio, inExclusiveRange(.93, 1));
-    expect(tester.getRect(badge).width / badgeRect.width, closeTo(ratio, .001));
     expect(tester.widget<FadeTransition>(name), same(nameBefore));
-    expect(tester.widget<FadeTransition>(badge), same(badgeBefore));
 
     await tester.tap(title);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 27));
-    expect(progressOf(tester, 'Agysha'), closeTo(0.039, 0.012));
-    await tester.pump(const Duration(milliseconds: 29));
-    expect(progressOf(tester, 'Agysha'), 0.0);
-    expect(progressOf(tester, 'CLASSIFIED'), 0.0);
-    expectNoMix(tester);
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(opacityOf(tester), closeTo(0.958, 0.02));
     await tester.pump(const Duration(milliseconds: 450));
     await tester.pump(const Duration(milliseconds: 450));
+    expect(opacityOf(tester), 1.0);
     expect(tester.getRect(name), nameRect);
-    expect(tester.getRect(badge), badgeRect);
+    expectNoBadge();
   });
 
-  testWidgets('обратный переход не будит скрытый слой на каждом кадре', (
+  testWidgets('сохранённое скрытие пустое, кружок не перехватывает тап', (
     tester,
   ) async {
     globalPrefs.setBool('title_blurred', true);
+    var onlineTaps = 0;
+    await pumpTitle(tester, onOnlineTap: () => onlineTaps++);
+    final title = find.byType(AnimatedBlurTitle);
+    expect(opacityOf(tester), 0.0);
+    expectNoBadge();
+    final before = tester.getRect(title);
+
+    // Invisible online-dot area belongs to the title tap, not the profile.
+    await tester.tapAt(tester.getCenter(find.byType(OnlineDot)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(onlineTaps, 0);
+    expect(opacityOf(tester), 1.0);
+    expect(tester.getRect(title), before);
+    expect(globalPrefs.getBool('title_blurred'), isFalse);
+
+    await tester.tap(find.byType(OnlineDot));
+    await tester.pump();
+    expect(onlineTaps, 1);
+    expect(opacityOf(tester), 1.0);
+  });
+
+  testWidgets('скрытое имя сохраняется при повторном монтаже шапки', (
+    tester,
+  ) async {
     await pumpTitle(tester);
     final title = find.byType(AnimatedBlurTitle);
-    final name = tester
-        .widget<FadeTransition>(
-          find.byKey(const ValueKey('classified_name_typing')),
-        )
-        .opacity;
-    final badge = tester
-        .widget<FadeTransition>(
-          find.byKey(const ValueKey('classified_badge_typing')),
-        )
-        .opacity;
-    var nameTicks = 0;
-    var badgeTicks = 0;
-    name.addListener(() => nameTicks++);
-    badge.addListener(() => badgeTicks++);
+    await tester.tap(title);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(opacityOf(tester), 0.0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await pumpTitle(tester);
+    expect(opacityOf(tester), 0.0);
+    expectNoBadge();
 
     await tester.tap(title);
     await tester.pump();
-    for (var i = 0; i < 24; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    expect(nameTicks, 0);
-    expect(badgeTicks, greaterThan(0));
-    await tester.pump(const Duration(milliseconds: 48));
-    final lastBadgeTick = badgeTicks;
-    for (var i = 0; i < 14; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      expectNoMix(tester);
-    }
-    expect(badgeTicks, lastBadgeTick);
-    expect(nameTicks, greaterThan(0));
-    expect(name.value, 1);
-    expect(badge.value, 0);
+    await tester.pump(const Duration(milliseconds: 900));
+    expect(opacityOf(tester), 1.0);
   });
 
   testWidgets('при «убрать анимации» переключение мгновенное', (tester) async {
@@ -266,8 +245,8 @@ void main() {
     await tester.tap(find.byType(AnimatedBlurTitle));
     await tester.pump();
 
-    expect(progressOf(tester, 'Agysha'), 1.0);
-    expect(progressOf(tester, 'CLASSIFIED'), 1.0);
+    expect(opacityOf(tester), 0.0);
+    expectNoBadge();
     final after = tester.getSize(find.byType(AnimatedBlurTitle));
     expect(after.width, closeTo(before.width, 0.5));
   });
@@ -300,7 +279,7 @@ void main() {
       } catch (_) {}
     });
 
-    testWidgets('шапка не расширяется под бейдж и обратно', (tester) async {
+    testWidgets('шапка не схлопывается при скрытии имени', (tester) async {
       await pumpTitle(tester);
       final before = tester.getSize(find.byType(AnimatedBlurTitle));
 
