@@ -49,6 +49,7 @@ import 'theme/app_theme.dart';
 import 'utils/ambient_loop.dart';
 import 'utils/decor_prefs.dart';
 import 'utils/motion_prefs.dart';
+import 'utils/steady_scroll_physics.dart';
 import 'utils/perf_prefs.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     show NotificationAppLaunchDetails;
@@ -1083,7 +1084,7 @@ class _AppScrollBehavior extends MaterialScrollBehavior {
     // вертикальные драги у стрелки часов (зажатие не меняет время).
     // Обычный BouncingScrollPhysics даёт натяжение на краях всем спискам
     // с переполнением, но не крадёт жесты у дочерних pan-виджетов.
-    return const BouncingScrollPhysics();
+    return const SteadyScrollPhysics(parent: BouncingScrollPhysics());
   }
 
   // Без светящейся «волны» на краях: на Android она подсвечивала и

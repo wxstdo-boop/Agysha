@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import '../utils/context_menu.dart';
+
 /// Красивые ручки выделения текста: кружок в цвете темы с белой обводкой
 /// («обводочка») и мягкой тенью — вместо дефолтных тонких полосок.
 class BeautifulSelectionControls extends TextSelectionControls {
@@ -63,7 +65,7 @@ class BeautifulSelectionControls extends TextSelectionControls {
       return const SizedBox.shrink();
     }
     final editable = delegate;
-    return AdaptiveTextSelectionToolbar.buttonItems(
+    return SmoothSelectionMenu(
       anchors: editable.contextMenuAnchors,
       buttonItems: <ContextMenuButtonItem>[
         if (editable.copyEnabled)
@@ -95,7 +97,7 @@ Widget buildChatSelectionMenu(
   BuildContext context,
   EditableTextState editableTextState,
 ) {
-  return AdaptiveTextSelectionToolbar.buttonItems(
+  return SmoothSelectionMenu(
     anchors: editableTextState.contextMenuAnchors,
     buttonItems: <ContextMenuButtonItem>[
       ContextMenuButtonItem(

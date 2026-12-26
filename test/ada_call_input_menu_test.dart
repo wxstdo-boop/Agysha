@@ -50,6 +50,7 @@ void main() {
 
     await tester.tap(find.byType(AdaCallButton));
     await tester.pump();
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.byIcon(Icons.call_end_rounded), findsOneWidget);
     expect(toolbar, findsNothing);

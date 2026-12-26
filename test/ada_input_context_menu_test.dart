@@ -63,8 +63,8 @@ void main() {
               tester.element(find.byType(EditableText)),
               state,
             )
-            as AdaptiveTextSelectionToolbar;
-    return menu.buttonItems!;
+            as SmoothSelectionMenu;
+    return menu.buttonItems;
   }
 
   ContextMenuButtonItem item(WidgetTester tester, ContextMenuButtonType type) =>
@@ -179,5 +179,86 @@ void main() {
     final types = menuItems(tester).map((i) => i.type).toList();
     expect(types, isNot(contains(ContextMenuButtonType.copy)));
     expect(types, contains(ContextMenuButtonType.paste));
+  });
+
+  for (final readOnly in [false, true]) {
+    testWidgets('меню поля плавно входит, уходит и не дублируется ($readOnly)',
+        (tester) async {
+      final controller = TextEditingController(text: 'abc def');
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TextField(
+              controller: controller,
+              readOnly: readOnly,
+              contextMenuBuilder: readOnly
+                  ? adaInputContextMenuBuilder
+                  : minimalContextMenuBuilder,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      final state = tester.state<EditableTextState>(find.byType(EditableText));
+      controller.selection = const TextSelection(baseOffset: 0, extentOffset: 3);
+      await tester.pump();
+      state.showToolbar();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      final entry = find.byKey(const ValueKey('selection_menu_enter'));
+      double alpha(Finder finder) =>
+          tester.widget<FadeTransition>(finder).opacity.value;
+      expect(entry, findsOneWidget);
+      expect(alpha(entry), inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(alpha(entry), 1);
+      state.hideToolbar();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      final exit = find.byKey(const ValueKey('selection_menu_exit'));
+      expect(exit, findsOneWidget);
+      expect(alpha(exit), inExclusiveRange(0, 1));
+
+      // Reopen while the outgoing visual is still there; old buttons must not
+      // overlap the new active toolbar, and its selection stays unchanged.
+      state.showToolbar();
+      await tester.pump();
+      await tester.pump();
+      expect(exit, findsNothing);
+      expect(entry, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 240));
+      expect(controller.selection,
+          const TextSelection(baseOffset: 0, extentOffset: 3));
+      state.hideToolbar();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 230));
+      expect(entry, findsNothing);
+      expect(exit, findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('сокращение движения убирает анимацию меню', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: Center(child: SmoothSelectionMenu(
+            anchors: const TextSelectionToolbarAnchors(primaryAnchor: Offset(150, 200)),
+            buttonItems: [ContextMenuButtonItem(type: ContextMenuButtonType.copy, onPressed: () {})],
+          )),
+        )),
+      ),
+    ));
+    final entry = find.byKey(const ValueKey('selection_menu_enter'));
+    expect(tester.widget<FadeTransition>(entry).opacity.value, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(find.byKey(const ValueKey('selection_menu_exit')), findsNothing);
   });
 }

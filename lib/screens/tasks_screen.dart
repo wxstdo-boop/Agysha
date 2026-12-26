@@ -164,6 +164,8 @@ class _TasksScreenState extends State<TasksScreen>
   /// пересобираться в каждом кадре драга.
   Widget? _taskDragProxyChild;
   Widget? _taskDragProxyWidget;
+  List<String>? _taskDragOrder;
+  String? _taskDragShelf;
   GlobalKey _cardGeoKey(String shelf, String id) => _cardGeoKeys.putIfAbsent(
     '$shelf:$id',
     () => GlobalKey(debugLabel: 'task_${shelf}_$id'),
@@ -943,7 +945,18 @@ class _TasksScreenState extends State<TasksScreen>
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverReorderableList(
+        key: ValueKey('task_reorder_${_filter}_$shelf'),
         itemCount: list.length,
+        findChildIndexCallback: (key) {
+          final index = list.indexWhere(
+            (task) => key == ValueKey('item_task_${task.id}'),
+          );
+          return index < 0 ? null : index;
+        },
+        onReorderStart: (_) {
+          _taskDragShelf = shelf;
+          _taskDragOrder = list.map((task) => task.id).toList();
+        },
         autoScrollerVelocityScalar: 18,
         // Capture the viewport only for paint. The handle drives edge scroll
         // independently of the card size; the sliver keeps its true geometry.
@@ -968,15 +981,36 @@ class _TasksScreenState extends State<TasksScreen>
         onReorderItem: (oldLocal, newLocal) {
           // Пока карточка уезжает, её место в полке занято анимацией —
           // перетаскивание в этот момент сдвигало бы индексы не туда.
-          if (_leavingTask != null) return;
+          if (_leavingTask != null ||
+              oldLocal < 0 ||
+              oldLocal >= list.length ||
+              newLocal < 0 ||
+              newLocal > list.length) {
+            return;
+          }
+          // Do not move a different row when data or the filter changes
+          // while the drag overlay is still alive.
+          final live = _service.tasks;
+          if (live.length != all.length ||
+              Iterable<int>.generate(all.length)
+                  .any((i) => live[i].id != all[i].id)) {
+            return;
+          }
+          final started = _taskDragOrder;
+          if (started != null &&
+              (_taskDragShelf != shelf ||
+                  started.length != list.length ||
+                  Iterable<int>.generate(list.length)
+                      .any((i) => list[i].id != started[i]))) {
+            return;
+          }
           // Локальный индекс (в полке) → глобальный (в полном списке),
           // чтобы reorder сохранял порядок и при активном фильтре категории.
           final oldGlobal = all.indexOf(list[oldLocal]);
           if (oldGlobal < 0) return;
           int newGlobal;
           if (newLocal >= list.length) {
-            newGlobal = all.indexOf(list.last) + 1;
-            if (newGlobal > all.length) newGlobal = all.length;
+            newGlobal = all.indexOf(list.last);
           } else {
             newGlobal = all.indexOf(list[newLocal]);
             if (newGlobal < 0) newGlobal = oldGlobal;
@@ -1145,7 +1179,7 @@ class _TasksScreenState extends State<TasksScreen>
                 final scrollable = Scrollable.maybeOf(rowContext);
                 return height != null &&
                     scrollable != null &&
-                    height > scrollable.position.viewportDimension;
+                    height > scrollable.position.viewportDimension * .72;
               },
               updateWithoutNativeEdgeScroll: _updateTaskDrag,
               child: _buildTaskCard(rowContext, theme, task, i),
@@ -1830,7 +1864,7 @@ class _TaskDragRecognizer extends DelayedMultiDragGestureRecognizer {
   void dispose() {
     // When the list resets its reorder state (e.g. filter changes), the
     // framework disposes the recognizer without forwarding a drag cancel.
-    _activeDrag?._stop(interruptScroll: false);
+    _activeDrag?._stop();
     _activeDrag = null;
     super.dispose();
   }
@@ -1873,14 +1907,14 @@ class _TaskFingerDrag extends Drag {
             ((edge - localY) / edge).clamp(0.0, 1.0);
         final position = _scrollable.position;
         // A squared ramp avoids a jump at the edge of the active zone.
-        final next = (position.pixels + pull * pull.abs() * 27).clamp(
+        final next = (position.pixels + pull * pull.abs() * 16.2).clamp(
           position.minScrollExtent,
           position.maxScrollExtent,
         );
         if ((next - position.pixels).abs() < .3) break;
         await position.animateTo(
           next,
-          duration: const Duration(milliseconds: 80),
+          duration: const Duration(milliseconds: 48),
           curve: Curves.linear,
         );
         if (!_active || !_scrollable.mounted) break;

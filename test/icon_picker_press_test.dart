@@ -254,12 +254,11 @@ void main() {
     // pauses/moves sideways, then a short update as the user resumes.
     sample(0, 100);
     expect(position.pixels, closeTo(beforePause, .01));
-    // Штатный Bouncing после паузы копит порог 3.5 px и только потом везёт.
+    // The first actual movement after a pause must move the content.
     sample(-2, 116);
-    expect(position.pixels, closeTo(beforePause, .01));
+    expect(position.pixels, closeTo(beforePause + 2, .01));
     sample(-2, 132);
-    expect(position.pixels, greaterThan(beforePause));
-    expect(position.pixels, lessThan(beforePause + 4));
+    expect(position.pixels, closeTo(beforePause + 4, .01));
     drag.cancel();
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
@@ -434,9 +433,10 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     final firstStep = position.pixels - released;
     expect(firstStep, greaterThan(20), reason: 'инерция продолжает движение');
+    expect(firstStep, lessThan(45), reason: 'быстрый флик не улетает рывком');
 
     // Через 160 мс прокрутка всё ещё идёт, но уже медленнее: скорость
-    // естественно гаснет, а не обрывается потолком 900 px/s.
+    // естественно гаснет, а не обрывается искусственно.
     await tester.pump(const Duration(milliseconds: 144));
     final midStep = position.pixels - released - firstStep;
     expect(midStep, greaterThan(0));

@@ -223,7 +223,7 @@ class _MessageBubble extends StatelessWidget {
                             magnifierConfiguration:
                                 TextMagnifierConfiguration.disabled,
                             contextMenuBuilder: (context, region) =>
-                                AdaptiveTextSelectionToolbar.buttonItems(
+                                SmoothSelectionMenu(
                                   anchors: region.contextMenuAnchors,
                                   buttonItems: region.contextMenuButtonItems
                                       .where(
@@ -827,8 +827,10 @@ class _QuickChips extends StatelessWidget {
           ).copyWith(overscroll: false, scrollbars: false),
           child: SingleChildScrollView(
             // The viewport owns the rebound. No extra Android stretch pass.
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
+            physics: const SteadyScrollPhysics(
+              parent: BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
             ),
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
