@@ -160,6 +160,22 @@ void main() {
     expect(held.entry(1, 1), lessThan(.87));
     expect(held.entry(0, 2).abs(), greaterThan(.20));
     expect(held.entry(1, 0).abs(), greaterThan(.05));
+    // A single movement must continue across frames after input stops.
+    // The digit should cross the centre with the cap, without an instant flip.
+    await finger.moveBy(const Offset(-46, 0));
+    await tester.pump();
+    var previousYaw = held.entry(2, 0);
+    expect(previousYaw, lessThan(-.2));
+    for (final ms in [8, 8, 16, 16, 16, 16]) {
+      await tester.pump(Duration(milliseconds: ms));
+      final digit = tester.renderObject(label).getTransformTo(null);
+      final cap = tester.widget<Transform>(plate.first).transform;
+      final yaw = digit.entry(2, 0);
+      expect(yaw, closeTo(cap.entry(2, 0), .00001));
+      expect(yaw - previousYaw, inExclusiveRange(0, .18));
+      previousYaw = yaw;
+    }
+    expect(previousYaw, greaterThan(.15));
     await finger.cancel();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

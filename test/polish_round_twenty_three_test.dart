@@ -22,10 +22,8 @@ void main() {
     );
     expect(src, matches(pinTilt));
     expect(src, isNot(contains('matrix.setEntry(3, 2,')));
-    // Наклон сглаживается ОДНИМ фильтром на событие касания: двойное
-    // сглаживание (ещё и в билдере) заставляло клавишу отставать и ползти
-    // ступеньками — владелец видел дёрганье.
-    expect(src.contains('Offset.lerp(_tilt.value, _tiltTarget, 0.34)'), isTrue);
+    // The keypad drag test in pin_first_frame_test.dart measures the
+    // interpolation on successive frames, including sparse touch input.
     expect(src.contains('final aim = _tilt.value;'), isTrue);
   });
 
