@@ -1190,9 +1190,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       },
       itemBuilder: (context, i) => KeyedSubtree(
         key: ValueKey('habit_${list[i].id}'),
-        child: Builder(
-          builder: (rowContext) => _buildHabitCard(rowContext, theme, list, i),
-        ),
+        child: _buildHabitCard(context, theme, list, i),
       ),
     );
   }
@@ -1454,7 +1452,6 @@ class _HabitsScreenState extends State<HabitsScreen>
                               )
                             : _HabitDragHandle(
                                 index: dragIndex,
-                                rowContext: context,
                                 updateWithoutNativeEdgeScroll: _updateHabitDrag,
                                 child: PressScale(
                                   pressedScale: 0.84,
@@ -2115,13 +2112,11 @@ class _HabitsScreenState extends State<HabitsScreen>
 class _HabitDragHandle extends StatelessWidget {
   final int index;
   final Widget child;
-  final BuildContext rowContext;
   final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
 
   const _HabitDragHandle({
     required this.index,
     required this.child,
-    required this.rowContext,
     required this.updateWithoutNativeEdgeScroll,
   });
 
@@ -2134,14 +2129,7 @@ class _HabitDragHandle extends StatelessWidget {
       onPointerDown: (event) => PressScale.claimContact(context, event.pointer),
       child: FingerReorderDragStartListener(
         index: index,
-        scrollable: Scrollable.maybeOf(rowContext),
-        isOversized: () {
-          final height = rowContext.size?.height;
-          final scrollable = Scrollable.maybeOf(rowContext);
-          return height != null &&
-              scrollable != null &&
-              height > scrollable.position.viewportDimension * .72;
-        },
+        wholeRow: false,
         updateWithoutNativeEdgeScroll: updateWithoutNativeEdgeScroll,
         child: child,
       ),
