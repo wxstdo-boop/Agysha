@@ -67,7 +67,17 @@ class AdaTurns {
     return q >= 0 && replyIndex(rows, q) == answer ? q : -1;
   }
 
-  static Future<void> _notify() async {
+  // Serialize revision updates so two rapid deletions cannot publish the
+  // older revision last. Local row animations do not wait for this file.
+  static Future<void> _syncTail = Future<void>.value();
+
+  @visibleForTesting
+  static Future<void> get pendingSync => _syncTail;
+
+  static Future<void> _notify() =>
+      _syncTail = _syncTail.then((_) => _publishRevision());
+
+  static Future<void> _publishRevision() async {
     final rev = DateTime.now().millisecondsSinceEpoch;
     AiChatStore.tick.value = rev;
     await writeAdaSyncState(

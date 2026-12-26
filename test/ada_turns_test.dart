@@ -27,6 +27,7 @@ void main() {
     JsonFile.resetForTesting();
     JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 7));
     addTearDown(() async {
+      await AdaTurns.pendingSync;
       messenger.setMockMethodCallHandler(channel, null);
       JsonFile.resetForTesting();
       await directory.delete(recursive: true);
