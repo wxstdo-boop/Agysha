@@ -134,7 +134,12 @@ class UpdateNotice {
   /// должен был искать установку руками. Теперь это тот же путь, что и
   /// кнопка на плашке, но без лишнего шага.
   Future<void> installFromNotification(UpdateInfo info) async {
-    if (!kSelfUpdateEnabled) return;
+    await installWithProgress(info);
+  }
+
+  /// Common transaction for settings, legacy notification actions and retries.
+  Future<UpdateOutcome?> installWithProgress(UpdateInfo info) async {
+    if (!kSelfUpdateEnabled) return null;
     // Нажатие может прийти двумя путями сразу (ответ плагина и отложенный
     // флаг натива на прошивках, где действие теряется). Вторая установка
     // поверх первой означала бы две загрузки одного APK. Но зависшая
@@ -144,7 +149,7 @@ class UpdateNotice {
       final at = _installingAt;
       if (at == null ||
           DateTime.now().difference(at) < const Duration(minutes: 12)) {
-        return;
+        return null;
       }
     }
     dismissBeautifulSnackBar(groupKey: 'update');
@@ -154,7 +159,7 @@ class UpdateNotice {
     try {
       // A shade action may precede the startup check on a cold launch.
       unawaited(globalPrefs.setString(notifiedVersionKey, info.versionName));
-      await _install(info);
+      return await _install(info);
     } finally {
       _installing = false;
       _installingAt = null;
@@ -165,7 +170,7 @@ class UpdateNotice {
   DateTime? _installingAt;
 
   /// Весь ход загрузки и повторная попытка остаются в шторке.
-  Future<void> _install(UpdateInfo info) async {
+  Future<UpdateOutcome> _install(UpdateInfo info) async {
     final notifications = NotificationService();
     // Replace the offer in place, including when Android keeps the shade open.
     unawaited(notifications.showUpdateDownloadProgress());
@@ -187,7 +192,7 @@ class UpdateNotice {
         target.versionName,
         errorKey: 'updateHashMissing',
       );
-      return;
+      return UpdateOutcome.downloadFailed;
     }
     UpdateOutcome outcome;
     try {
@@ -210,5 +215,6 @@ class UpdateNotice {
         errorKey: error,
       );
     }
+    return outcome;
   }
 }

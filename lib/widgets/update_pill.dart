@@ -11,6 +11,7 @@ import '../utils/design_tokens.dart' show Motion;
 import '../utils/motion_prefs.dart';
 import '../utils/snackbar.dart';
 import 'squirrel_wheel.dart';
+import 'tilt_surface.dart';
 
 /// Компактная таблетка «Обновления» рядом с версией в
 /// Настройках.
@@ -24,7 +25,7 @@ class UpdatePill extends StatefulWidget {
 
   @visibleForTesting
   final Future<UpdateInfo?> Function(InstalledAppInfo info, String abi)?
-      checkForUpdate;
+  checkForUpdate;
 
   @override
   State<UpdatePill> createState() => _UpdatePillState();
@@ -142,8 +143,8 @@ class _UpdatePillState extends State<UpdatePill>
       // Качаем и ставим ОДНИМ вызовом сервиса: работа живёт вне экрана.
       // Ушёл из настроек/свернул приложение — загрузка не обрывается, а
       // установка запускается сама, как только APK готов.
-      final outcome = await UpdateService.instance.downloadAndInstall(ready);
-      if (!mounted) return;
+      final outcome = await UpdateNotice.instance.installWithProgress(ready);
+      if (!mounted || outcome == null) return;
       switch (outcome) {
         case UpdateOutcome.downloadFailed:
           _toast(
@@ -278,13 +279,15 @@ class _UpdatePillState extends State<UpdatePill>
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
-                      child: Text(
-                        Translations.t('updateBadge', context, 'Обновление'),
-                        maxLines: 1,
-                        softWrap: false,
-                        style: badgeTextStyle.copyWith(
-                          fontSize: 10,
-                          color: cs.onPrimaryContainer,
+                      child: TiltLabel(
+                        child: Text(
+                          Translations.t('updateBadge', context, 'Обновление'),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: badgeTextStyle.copyWith(
+                            fontSize: 10,
+                            color: cs.onPrimaryContainer,
+                          ),
                         ),
                       ),
                     ),

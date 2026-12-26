@@ -22,6 +22,7 @@ import 'package:agysha/models/alarm.dart';
 import 'package:agysha/models/wake_task.dart';
 import 'package:agysha/services/notification_service.dart';
 import 'package:agysha/services/prefs.dart';
+import 'package:agysha/widgets/update_pill.dart';
 
 /// Тесты NotificationService — слоя, который будит пользователя.
 ///
@@ -341,6 +342,70 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Не удалось'), findsNothing);
   });
+
+  testWidgets(
+    'установка через настройки меняет статус в шторке до завершения загрузки',
+    (tester) async {
+      const channel = MethodChannel('com.wetcorp.agysha/updater');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final download = Completer<Map<String, dynamic>>();
+      final calls = <String>[];
+      Installer.debugForceSupported = true;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return switch (call.method) {
+          'appInfo' => {'versionName': '1.0.0', 'versionCode': 1},
+          'supportedAbi' => 'arm64-v8a',
+          'showShadeProgress' || 'showShadeUpdate' => true,
+          'startDownload' => download.future,
+          _ => null,
+        };
+      });
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        Installer.debugForceSupported = false;
+        pendingUpdate.value = null;
+        UpdateService.downloadProgress.value = 0;
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigatorKey,
+          home: LocaleProvider(
+            locale: const Locale('ru'),
+            child: Scaffold(
+              body: UpdatePill(
+                checkForUpdate: (_, _) async => UpdateInfo(
+                  versionCode: 99999,
+                  versionName: '9.9.8',
+                  downloadUrl: 'https://example.invalid/app.apk',
+                  sha256: 'a' * 64,
+                  size: 1024,
+                  notes: '',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(UpdatePill));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(calls, isNot(contains('showShadeProgress')));
+      await tester.tap(find.text('Обновить'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(calls.where((m) => m == 'showShadeProgress'), hasLength(1));
+      expect(calls.where((m) => m == 'startDownload'), hasLength(1));
+      expect(await NotificationService().showUpdateAvailable('9.9.8'), isFalse);
+      // A completed download with no path must restore the retry offer.
+      download.complete({'status': 'done'});
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(calls, contains('showShadeUpdate'));
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    },
+  );
 
   Alarm makeAlarm({
     int hour = 7,

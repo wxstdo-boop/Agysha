@@ -1815,6 +1815,8 @@ class _ForgeScreenState extends State<ForgeScreen> {
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: cs.primary,
                             decoration: TextDecoration.underline,
+                            decorationColor: cs.primary,
+                            decorationThickness: 1.65,
                           ),
                           contextMenuBuilder: copyOnlyContextMenuBuilder,
                         ),

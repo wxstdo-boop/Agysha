@@ -1081,16 +1081,14 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                               fontWeight: FontWeight.w600,
                                               color: selFg,
                                             ),
-                                            child: TiltLabel(
-                                              child: AnimatedSwitcher(
+                                            child: AnimatedSwitcher(
                                                 duration: _soundMotion(context),
                                                 switchInCurve:
                                                     Curves.easeInOutSine,
                                                 switchOutCurve:
                                                     Curves.easeInOutSine,
-                                                child: Text(
+                                                child: TiltLabel(key: ValueKey(displayName), child: Text(
                                                   displayName,
-                                                  key: ValueKey(displayName),
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,

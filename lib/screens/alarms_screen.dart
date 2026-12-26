@@ -621,7 +621,6 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                             FadeTransition(opacity: animation, child: child),
                         child: TiltLabel(
                           key: ValueKey(text),
-                          cacheSingleLine: true,
                           child: Text(
                             text,
                             maxLines: 1,

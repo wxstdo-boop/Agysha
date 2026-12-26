@@ -106,11 +106,11 @@ void main() {
         final (x0, y0) = rest[i];
         final pose = transform.transform;
         Offset projected(Offset v) => Offset(
-          pose.entry(0,0)*v.dx + pose.entry(0,1)*v.dy,
-          pose.entry(1,0)*v.dx + pose.entry(1,1)*v.dy,
+          pose.entry(0, 0) * v.dx + pose.entry(0, 1) * v.dy,
+          pose.entry(1, 0) * v.dx + pose.entry(1, 1) * v.dy,
         );
-        expect((x-projected(x0)).distance, lessThan(1e-6));
-        expect((y-projected(y0)).distance, lessThan(1e-6));
+        expect((x - projected(x0)).distance, lessThan(1e-6));
+        expect((y - projected(y0)).distance, lessThan(1e-6));
       }
     }
 
@@ -148,6 +148,11 @@ void main() {
     tester,
   ) async {
     await start(tester, const ProfileScreen());
+    final saveInk = find.ancestor(
+      of: find.text('Сохранить'),
+      matching: find.byType(TiltLabel),
+    );
+    expect(saveInk, paints..drawImageRect());
     for (final item in [
       find.byIcon(Icons.arrow_back_rounded),
       find.text('Сохранить'),
@@ -165,6 +170,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
+      expect(saveInk, paints..drawImageRect());
       expect(pose().entry(0, 0), lessThan(.97));
       expect(pose().entry(0, 2).abs(), greaterThan(.02));
       await pointer.cancel();

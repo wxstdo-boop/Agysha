@@ -25,7 +25,20 @@ fun main(args: Array<String>) {
     }
     check(response(210) in 0.94..1.12)
     check(response(3100) in 0.72..0.90)
-    check(response(7000) in 0.72..0.95)
+    check(response(1000) in 0.90..1.02)
+    check(response(5900) in 0.45..0.64)
+    check(response(7000) in 0.48..0.72)
+    check(AdaVoiceProsody.entries.all { it.pitchShift == 0f && it.pitchRange in 0.98f..1.025f })
+    val burst = ShortArray(rate / 2) {
+        val hz = if (it in rate / 8 until rate / 4) 5900 else 210
+        (12000 * kotlin.math.sin(2 * Math.PI * hz * it / rate)).toInt().toShort()
+    }
+    AdaNeuralTone.warmFeminine(burst, rate) { true }
+    fun rmsAt(start: Int) = sqrt((start until start + rate / 20)
+        .map { burst[it].toDouble() * burst[it] }.average())
+    check(rmsAt(rate / 6) < 0.7 * rmsAt(rate / 20))
+    check(rmsAt(rate * 4 / 10) / rmsAt(rate / 20) in 0.96..1.04)
+    check(runCatching { AdaNeuralTone.warmFeminine(burst, rate) { false } }.isFailure)
     val steady = ShortArray(rate / 3) { 4_000 }
     steady[steady.size / 2] = 31_000
     AdaNeuralTone.raisePlaybackLevel(steady, rate) { true }

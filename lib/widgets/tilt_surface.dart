@@ -200,29 +200,27 @@ class RenderTiltSurface extends RenderTransform {
 /// Buttons and key labels share their full press matrix. The elastic panel
 /// and perspective artwork can still compensate for extra distortion.
 class TiltLabel extends SingleChildRenderObjectWidget {
-  const TiltLabel({
-    super.key,
-    this.keepSize = true,
-    this.cacheSingleLine = false,
-    required super.child,
-  });
+  const TiltLabel({super.key, this.keepSize = true, required super.child});
 
   final bool keepSize;
-  final bool cacheSingleLine;
+  // Only short, static paragraph leaves of a shared press need an image.
+  bool get _paragraph => child is Text || child is RichText;
 
   @override
   RenderProxyBox createRenderObject(BuildContext context) =>
       _RenderTiltLabel(keepSize)
-        ..pixelRatio = cacheSingleLine
-            ? MediaQuery.devicePixelRatioOf(context)
+        ..pixelRatio = _paragraph
+            ? MediaQuery.maybeDevicePixelRatioOf(context) ??
+                  View.of(context).devicePixelRatio
             : null;
 
   @override
   void updateRenderObject(BuildContext context, RenderProxyBox renderObject) {
     (renderObject as _RenderTiltLabel)
       ..keepSize = keepSize
-      ..pixelRatio = cacheSingleLine
-          ? MediaQuery.devicePixelRatioOf(context)
+      ..pixelRatio = _paragraph
+          ? MediaQuery.maybeDevicePixelRatioOf(context) ??
+                View.of(context).devicePixelRatio
           : null;
   }
 }
@@ -238,6 +236,7 @@ class _RenderTiltLabel extends RenderProxyBox {
   set pixelRatio(double? value) {
     if (_pixelRatio == value) return;
     for (final face in _faces) {
+      if (!face.sharedPress) continue;
       face._cachedLabels +=
           (value == null ? 0 : 1) - (_pixelRatio == null ? 0 : 1);
     }
@@ -260,18 +259,30 @@ class _RenderTiltLabel extends RenderProxyBox {
 
   // The same texture at rest, during tilt and on release. The paragraph
   // still owns layout, accessibility, hit testing and ellipsis.
-  bool _paintSingleLine(Canvas canvas, Offset offset, RenderParagraph line) {
-    final ratio = _pixelRatio! * 2;
-    if (line.maxLines != 1 ||
-        size.isEmpty ||
-        needsCompositing ||
-        line.overflow != TextOverflow.ellipsis ||
+  bool _paintParagraph(Canvas canvas, Offset offset, RenderParagraph line) {
+    if (size.isEmpty ||
+        line.childCount != 0 ||
+        line.registrar != null ||
+        line.overflow == TextOverflow.fade) {
+      return false;
+    }
+    // Fit wider labels on dense displays without falling back mid-press.
+    // Keep at least native resolution and cap storage per paragraph.
+    final ratio = math.min(
+      _pixelRatio! * 2,
+      math.sqrt(550000 / (size.width * size.height)),
+    );
+    if (ratio < _pixelRatio! ||
         size.width * ratio > 4096 ||
-        size.height * ratio > 512) {
+        size.height * ratio > 768) {
       return false;
     }
     final key = (
       line.text,
+      line.maxLines,
+      line.overflow,
+      line.softWrap,
+      line.constraints,
       size,
       line.textDirection,
       line.textAlign,
@@ -282,7 +293,7 @@ class _RenderTiltLabel extends RenderProxyBox {
       line.textWidthBasis,
       ratio,
     );
-    const pad = 2.0;
+    const pad = 3.0;
     if (key != _inkKey) {
       _dropInk();
       final painter = TextPainter(
@@ -294,11 +305,21 @@ class _RenderTiltLabel extends RenderProxyBox {
         strutStyle: line.strutStyle,
         textHeightBehavior: line.textHeightBehavior,
         textWidthBasis: line.textWidthBasis,
-        maxLines: 1,
-        ellipsis: '…',
+        maxLines: line.maxLines,
+        ellipsis: line.overflow == TextOverflow.ellipsis ? '…' : null,
       );
       try {
-        painter.layout(minWidth: size.width, maxWidth: size.width);
+        painter.layout(
+          minWidth: line.constraints.minWidth,
+          maxWidth: line.softWrap || line.overflow == TextOverflow.ellipsis
+              ? line.constraints.maxWidth
+              : double.infinity,
+        );
+        if (line.overflow != TextOverflow.visible &&
+            (painter.width > size.width || painter.height > size.height)) {
+          _inkKey = key;
+          return false;
+        }
         final recorder = ui.PictureRecorder();
         final target = Canvas(recorder)..scale(ratio);
         painter.paint(target, const Offset(pad, pad));
@@ -345,7 +366,7 @@ class _RenderTiltLabel extends RenderProxyBox {
     for (RenderObject? node = parent; node != null; node = node.parent) {
       if (node is RenderTiltSurface) {
         _faces.add(node);
-        if (_pixelRatio != null) node._cachedLabels++;
+        if (_pixelRatio != null && node.sharedPress) node._cachedLabels++;
         if (_keepSize) node._protectedLabels++;
       }
     }
@@ -360,7 +381,7 @@ class _RenderTiltLabel extends RenderProxyBox {
     }
     if (_pixelRatio != null) {
       for (final face in _faces) {
-        face._cachedLabels--;
+        if (face.sharedPress) face._cachedLabels--;
       }
       _dropInk();
     }
@@ -597,9 +618,11 @@ class _RenderTiltLabel extends RenderProxyBox {
     final surface = child;
     if (surface == null) return;
     if (_pixelRatio != null &&
+        _faces.isNotEmpty &&
+        _faces.every((face) => face.sharedPress) &&
         surface is RenderParagraph &&
         !needsCompositing &&
-        _paintSingleLine(context.canvas, offset, surface)) {
+        _paintParagraph(context.canvas, offset, surface)) {
       layer = null;
       return;
     }

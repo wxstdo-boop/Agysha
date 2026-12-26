@@ -13,13 +13,13 @@ internal enum class AdaVoiceProsody(
     // или вниз) добавлял модели сипящий «инопланетный» призвук, поэтому
     // высота не сдвигается вовсе; мягкость даёт только ровный темп и
     // умеренно живой диапазон интонации.
-    NEUTRAL(0.97f, 0.0f, 1.04f, 220),
-    QUESTION(0.965f, 0.0f, 1.07f, 200),
-    BRIGHT(0.975f, 0.0f, 1.07f, 185),
-    GENTLE(0.955f, 0.0f, 1.03f, 250),
-    PLAYFUL(0.975f, 0.0f, 1.08f, 190),
-    REFLECTIVE(0.955f, 0.0f, 1.03f, 240),
-    RELIEVED(0.965f, 0.0f, 1.04f, 240);
+    NEUTRAL(0.97f, 0.0f, 1.00f, 220),
+    QUESTION(0.965f, 0.0f, 1.015f, 200),
+    BRIGHT(0.975f, 0.0f, 1.015f, 185),
+    GENTLE(0.955f, 0.0f, 0.995f, 250),
+    PLAYFUL(0.975f, 0.0f, 1.02f, 190),
+    REFLECTIVE(0.955f, 0.0f, 0.995f, 240),
+    RELIEVED(0.965f, 0.0f, 1.00f, 240);
 
     companion object {
         private val soft = Regex(

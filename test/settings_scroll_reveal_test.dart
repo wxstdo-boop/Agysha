@@ -346,6 +346,23 @@ void main() {
       await press.cancel();
       await tester.pump(const Duration(milliseconds: 500));
 
+      await tester.enterText(find.byType(TextField), 'список изменений');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final notes = find.text('Список изменений');
+      expect(notes, findsOneWidget);
+      final style = tester.widget<Text>(notes).style!;
+      expect(style.decoration, TextDecoration.underline);
+      expect(style.decorationThickness, greaterThan(1));
+      final linkInk = find.ancestor(of: notes, matching: find.byType(TiltLabel));
+      expect(linkInk, paints..drawImageRect());
+      final hold = await tester.startGesture(tester.getCenter(notes));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 170));
+      expect(linkInk, paints..drawImageRect());
+      await hold.cancel();
+      await tester.pump(const Duration(milliseconds: 400));
+
       await tester.enterText(find.byType(TextField), 'щщщнеттакого');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));

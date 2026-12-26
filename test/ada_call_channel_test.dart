@@ -109,6 +109,8 @@ void main() {
         'Проверь кабель.',
       ),
       ('Слышу тебя чётко, связь стабильна!', ''),
+      ('Я на связи. Связь нормальная! Давай начнём.', 'Давай начнём.'),
+      ('Со связью всё в порядке. Ответ — пять.', 'Ответ — пять.'),
       (
         'Я слышу тебя хорошо. Связь у нас стабильная. Проверь кабель.',
         'Проверь кабель.',
@@ -134,6 +136,26 @@ void main() {
     }
   });
 
+  test(
+    'spoken first person stays feminine without rewriting the caller or quotes',
+    () {
+      expect(
+        AdaCallChannel.ground(
+          'Понял. Я уже проверил. Ты был прав. «Я не смог».',
+        ),
+        'Поняла. Я уже проверила. Ты был прав. «Я не смог».',
+      );
+      expect(
+        AdaCallChannel.ground('Я не уверен, что ты готов. Я ошибся.'),
+        'Я не уверена, что ты готов. Я ошиблась.',
+      );
+      expect(
+        AdaCallChannel.ground('Готов? Ты понял? Он нашёл ключ.'),
+        'Готов? Ты понял? Он нашёл ключ.',
+      );
+    },
+  );
+
   test('plain call-mode questions answer locally without a provider', () async {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
@@ -151,9 +173,12 @@ void main() {
         languageCode: 'ru',
         spokenReply: true,
       );
-      expect(reply, contains('мы в звонке'), reason: question);
-      expect(reply, contains('фраза распозналась'), reason: question);
-      expect(reply, contains('не измеряю'), reason: question);
+      expect(reply, switch (question) {
+        'Как меня слышно?' || 'Связь стабильна?' =>
+          'Твои слова я разобрала. Качество звука оценить не могу.',
+        'Ты слышишь мой голос?' => 'Да, я тебя услышала.',
+        _ => 'Да, мы в звонке.',
+      }, reason: question);
     }
   });
 

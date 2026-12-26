@@ -1915,14 +1915,8 @@ class _AiChatBodyState extends State<_AiChatBody>
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 customBorder: const CircleBorder(),
-                // Та же отдача фона, что у «Ада видит экран»: при зажатии
-                // кружок заметно заливается — раньше веб-поиск оставался
-                // визуально «мёртвым» до самого отпускания.
-                // Без splash: при быстрых переключениях круги накладывались
-                // друг на друга и слипались во вспышки. Остаётся ровный
-                // highlight под пальцем.
-                splashFactory: NoSplash.splashFactory,
-                highlightColor: cs.primary.withValues(alpha: 0.045),
+                splashColor: Colors.white.withValues(alpha: 0.24),
+                highlightColor: Colors.white.withValues(alpha: 0.12),
                 onTap: () {
                   Haptics.light();
                   setState(() {
@@ -2046,46 +2040,42 @@ class _AiChatBodyState extends State<_AiChatBody>
         // Растровый слой: смена заливки и кромки не перерисовывает всю
         // строку кнопок над чатом.
         child: RepaintBoundary(
-          child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              customBorder: const CircleBorder(),
-              // Без splash по той же причине, что у веб-поиска: быстрые
-              // тапы давали наложенные круги-вспышки.
-              splashFactory: NoSplash.splashFactory,
-              highlightColor: cs.primary.withValues(alpha: 0.045),
-              onTap: () => _toggleScreenAware(context),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 340),
-                curve: Curves.easeInOutCubic,
-                // Размер и кромка — ОДИН В ОДИН как у кнопки веб-поиска
-                // (40×40, 1.5/1.0 px, те же альфы): раньше «глаз» был
-                // меньше (34) и с более плотной рамкой, и пара кнопок
-                // выглядела из разных наборов.
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _screenAware
-                      ? cs.primary.withValues(alpha: isDark ? 0.24 : 0.16)
-                      : cs.surfaceContainerHigh.withValues(
-                          alpha: isDark ? 0.32 : 0.42,
-                        ),
-                  border: Border.all(
-                    color: _screenAware
-                        ? cs.primary.withValues(alpha: 0.85)
-                        : cs.outlineVariant.withValues(
-                            alpha: isDark ? 0.22 : 0.30,
-                          ),
-                    width: _screenAware ? 1.5 : 1.0,
-                  ),
-                  // Тень убрана: ореол blur выходил за кружок и читался как
-                  // «фон, вылезающий по бокам».
-                ),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 340),
+            curve: Curves.easeInOutCubic,
+            // Размер и кромка — ОДИН В ОДИН как у кнопки веб-поиска
+            // (40×40, 1.5/1.0 px, те же альфы): раньше «глаз» был
+            // меньше (34) и с более плотной рамкой, и пара кнопок
+            // выглядела из разных наборов.
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _screenAware
+                  ? cs.primary.withValues(alpha: isDark ? 0.24 : 0.16)
+                  : cs.surfaceContainerHigh.withValues(
+                      alpha: isDark ? 0.32 : 0.42,
+                    ),
+              border: Border.all(
+                color: _screenAware
+                    ? cs.primary.withValues(alpha: 0.85)
+                    : cs.outlineVariant.withValues(alpha: isDark ? 0.22 : 0.30),
+                width: _screenAware ? 1.5 : 1.0,
+              ),
+              // Тень убрана: ореол blur выходил за кружок и читался как
+              // «фон, вылезающий по бокам».
+            ),
+            child: Material(
+              color: Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                splashColor: Colors.white.withValues(alpha: 0.24),
+                highlightColor: Colors.white.withValues(alpha: 0.12),
+                onTap: () => _toggleScreenAware(context),
                 child: Stack(
+                  fit: StackFit.expand,
                   alignment: Alignment.center,
                   children: [
                     AnimatedSwitcher(

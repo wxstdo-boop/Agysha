@@ -933,11 +933,11 @@ class UpdateService {
     final active = _activeDownload;
     if (active != null) return active;
     downloadProgress.value = 0;
-    final f = _downloadPreferBackground(info);
-    _activeDownload = f;
-    f.whenComplete(() {
+    late final Future<String?> f;
+    f = _downloadPreferBackground(info).whenComplete(() {
       if (identical(_activeDownload, f)) _activeDownload = null;
     });
+    _activeDownload = f;
     return f;
   }
 
@@ -1017,9 +1017,20 @@ class UpdateService {
     final st = await Installer.nativeDownloadStatus();
     final status = st?['status'] as String?;
     if (status != 'running' && status != 'done') return null;
-    final String? path = status == 'done'
-        ? (st?['path'] as String?)
-        : await _waitForNativeDownload();
+    if (_activeDownload != null) return null;
+    String? path = st?['path'] as String?;
+    if (status == 'running') {
+      final notifications = NotificationService();
+      final resumed = _waitForNativeDownload();
+      _activeDownload = resumed;
+      unawaited(notifications.showUpdateDownloadProgress());
+      try {
+        path = await resumed;
+      } finally {
+        _activeDownload = null;
+        await notifications.hideUpdateDownloadProgress();
+      }
+    }
     if (path == null || path.isEmpty) return null;
     final sha = st?['sha256'] as String?;
     if (!await Installer.canInstall()) {

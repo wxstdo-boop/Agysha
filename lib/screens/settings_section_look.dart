@@ -64,6 +64,8 @@ extension _SettingsSectionLook on _SettingsScreenState {
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.colorScheme.glassText,
                               fontWeight: FontWeight.w600,
+                              decorationColor: theme.colorScheme.glassText,
+                              decorationThickness: 1.65,
                               decoration: isUnderline
                                   ? TextDecoration.underline
                                   : null,
@@ -85,7 +87,11 @@ extension _SettingsSectionLook on _SettingsScreenState {
     return <Widget>[
       const SizedBox(height: 8),
       _searchable(
-        const ['о приложении', 'версия', 'about', 'лицензия', 'agysha'],
+        [
+          'о приложении', 'версия', 'about', 'version', 'лицензия', 'agysha',
+          'github', 'gitlab', 'gitflic', 'обновления', 'патчи',
+          Translations.t('patchNotes', context),
+        ],
       Card(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
@@ -269,7 +275,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
         ),
       const SizedBox(height: 8),
       _searchable(
-        const ['о приложении', 'версия', 'github', 'gitlab', 'gitflic', 'обновления', 'патчи', 'about', 'version'],
+        [Translations.t('aboutAuthorTitle', context), 'автор', 'author'],
       Card(
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),

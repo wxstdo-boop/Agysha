@@ -608,7 +608,7 @@ class _CtaButtonState extends State<_CtaButton> {
               // Длинные подписи («Угостить автора», «Offrir un café»)
               // ужимаются многоточием, а не распирают кнопку и не
               // съезжают вверх, как было с FittedBox.
-              child: Text(
+              child: TiltLabel(child: Text(
                 widget.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -629,7 +629,7 @@ class _CtaButtonState extends State<_CtaButton> {
                     ),
                   ],
                 ),
-              ),
+              )),
             ),
           ],
         ),

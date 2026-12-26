@@ -20,12 +20,26 @@ internal object AdaNeuralTone {
             Biquad(FilterType.PEAKING, 3100.0, 0.9, -1.8, sampleRate),
             Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, -1.6, sampleRate),
         )
+        // Use the energy rejected by the notch as the detector. Blend only
+        // during high-frequency bursts, retaining the body of quiet vowels.
+        val deEsser = Biquad(FilterType.PEAKING, 5900.0, 0.88, -5.0, sampleRate)
+        val track = 1.0 - exp(-1.0 / (0.004 * sampleRate))
+        val release = 1.0 - exp(-1.0 / (0.065 * sampleRate))
+        var signal = 0.0
+        var band = 0.0
+        var mix = 0.0
         val filtered = FloatArray(pcm.size)
         var peak = 1.0
         for (i in pcm.indices) {
             if (i % 8192 == 0) check(active())
             var value = pcm[i].toDouble()
             for (filter in filters) value = filter.process(value)
+            val soft = deEsser.process(value)
+            signal += track * (abs(value) - signal)
+            band += track * (abs(value - soft) - band)
+            val target = ((band / (signal + 160.0) - 0.16) / 0.20).coerceIn(0.0, 1.0)
+            mix += (if (target > mix) track else release) * (target - mix)
+            value += mix * (soft - value)
             filtered[i] = value.toFloat()
             peak = maxOf(peak, abs(value))
         }

@@ -236,19 +236,19 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                         ),
                     ],
                   );
-            return TiltLabel(
-              child: CustomPaint(
-                foregroundPainter: _StrikePainter(
-                  span: layoutSpan,
-                  direction: direction,
-                  layout: layout,
-                  maxLines: widget.maxLines,
-                  overflow: widget.overflow,
-                  textAlign: widget.textAlign,
-                  progress: t,
-                  strikeColor: strikeColor,
-                  textScaler: textScaler,
-                ),
+            return CustomPaint(
+              foregroundPainter: _StrikePainter(
+                span: layoutSpan,
+                direction: direction,
+                layout: layout,
+                maxLines: widget.maxLines,
+                overflow: widget.overflow,
+                textAlign: widget.textAlign,
+                progress: t,
+                strikeColor: strikeColor,
+                textScaler: textScaler,
+              ),
+              child: TiltLabel(
                 child: RichText(
                   text: textSpan,
                   textScaler: textScaler,

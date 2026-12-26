@@ -5,6 +5,7 @@ import 'package:agysha/widgets/ada_call_overlay.dart';
 import 'package:agysha/widgets/ada_space_backdrop.dart';
 import 'package:agysha/widgets/ada_tap_ripple.dart';
 import 'package:agysha/widgets/ai_guide.dart';
+import 'package:agysha/widgets/tilt_surface.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -56,6 +57,30 @@ void main() {
       matching: find.byIcon(Icons.eco_rounded),
     );
     final firstChip = tester.element(shortcut);
+    final labels = find.descendant(of: strip, matching: find.byType(TiltLabel));
+    expect(labels, findsNWidgets(5));
+    for (final element in labels.evaluate()) {
+      expect(element.renderObject, paints..drawImageRect());
+    }
+    final toggles = find.descendant(of: strip, matching: find.byType(InkWell));
+    expect(toggles, findsNWidgets(2));
+    for (final ink in tester.widgetList<InkWell>(toggles)) {
+      expect(ink.highlightColor!.a, closeTo(.12, .001));
+      expect(ink.splashColor!.a, closeTo(.24, .001));
+    }
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: strip, matching: find.byType(Scrollable)),
+    );
+    for (final dx in [900.0, -900.0, 900.0]) {
+      await tester.drag(strip, Offset(dx, 0));
+      await tester.pump();
+      expect(scroll.position.outOfRange, isFalse);
+      await tester.pumpAndSettle();
+      expect(
+        scroll.position.pixels,
+        dx > 0 ? 0 : scroll.position.maxScrollExtent,
+      );
+    }
     final x = tester.getCenter(shortcut).dx;
     await tester.drag(shortcut, const Offset(-170, 0));
     await tester.pumpAndSettle();

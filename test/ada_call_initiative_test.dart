@@ -89,7 +89,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 1799));
           expect(spoken(), isEmpty);
           await tester.pump(const Duration(milliseconds: 1));
-          expect(spoken(), ['Привет, я на связи. С чего начнём?']);
+          expect(spoken(), ['Привет! Рада тебя слышать.']);
           await ttsDone();
           await tester.pump(const Duration(seconds: 45));
           expect(spoken(), hasLength(1), reason: 'do not nag an idle caller');
@@ -101,8 +101,8 @@ void main() {
           await speech('continuousReady');
           await tester.pump(const Duration(milliseconds: 1800));
           expect(spoken(), [
-            'Привет, я на связи. С чего начнём?',
-            'Привет! Я здесь. Что у тебя нового?',
+            'Привет! Рада тебя слышать.',
+            'Привет! Как твой день?',
           ]);
           await ttsDone();
         case 'userFirst':
@@ -113,7 +113,7 @@ void main() {
           await speech('partial', 'Ты видишь');
           await speech('final', 'Ты видишь мой экран?');
           expect(spoken(), hasLength(1), reason: 'only reply to the user');
-          expect(spoken().single, isNot(contains('С чего начнём')));
+          expect(spoken().single, isNot(contains('Рада тебя слышать')));
           voice.level.value = 0;
           await ttsDone();
           await tester.pump(const Duration(milliseconds: 34999));

@@ -826,9 +826,8 @@ class _QuickChips extends StatelessWidget {
             context,
           ).copyWith(overscroll: false, scrollbars: false),
           child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
+            // Stop at the boundary without a second spring simulation.
+            physics: const ClampingScrollPhysics(),
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: RepaintBoundary(
