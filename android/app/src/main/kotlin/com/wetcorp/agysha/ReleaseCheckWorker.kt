@@ -1,18 +1,15 @@
 package com.wetcorp.agysha
 
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Log
 import androidx.annotation.Keep
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
@@ -29,7 +26,6 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
     companion object {
         private const val TASK = "agysha.update_check.periodic"
         private const val CHANNEL = "agysha_updates"
-        private const val ID = 4242
         private const val NOTIFIED = "flutter.update_notification_version"
         private fun prefs(ctx: Context) =
             ctx.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
@@ -39,7 +35,9 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
 
         fun schedule(ctx: Context) {
             val wm = WorkManager.getInstance(ctx)
+            val catchUp = "agysha.update_check.catch_up"
             if (!enabled(ctx)) {
+                wm.cancelUniqueWork(catchUp)
                 wm.cancelUniqueWork(TASK)
                 return
             }
@@ -49,6 +47,12 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
                 Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             ).build()
             wm.enqueueUniquePeriodicWork(TASK, ExistingPeriodicWorkPolicy.UPDATE, request)
+            wm.enqueueUniqueWork(catchUp, ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequest.Builder(ReleaseCheckWorker::class.java)
+                    .setInitialDelay(2, TimeUnit.MINUTES)
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .build())
+
         }
     }
 
@@ -111,38 +115,10 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
             "fr" -> Triple("Mise à jour disponible", "Mettre à jour", "Plus tard")
             else -> Triple("Доступна новая версия", "Обновить", "Позже")
         }
-        if (Build.VERSION.SDK_INT >= 26) {
-            if (manager.getNotificationChannel(CHANNEL) == null) {
-                manager.createNotificationChannel(
-                    NotificationChannel(CHANNEL, title, NotificationManager.IMPORTANCE_HIGH)
-                )
-            }
-            if (manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) return
-        }
-        val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        fun open(button: Boolean): PendingIntent {
-            val intent = Intent(ctx, MainActivity::class.java)
-                .setAction(if (button) "SELECT_FOREGROUND_NOTIFICATION" else "SELECT_NOTIFICATION")
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                .putExtra("payload", "update:$version").putExtra("notificationId", ID)
-            if (button) intent.putExtra("actionId", "update").putExtra("cancelNotification", false)
-            return PendingIntent.getActivity(ctx, ID, intent, flags)
-        }
-        val dismiss = Intent().setClassName(ctx, "com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver")
-            .setAction("com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver.ACTION_TAPPED")
-            .putExtra("notificationId", ID).putExtra("actionId", "dismiss")
-            .putExtra("cancelNotification", true)
-        val notification = NotificationCompat.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setLargeIcon(BitmapFactory.decodeResource(ctx.resources, R.drawable.ic_notification_large))
-            .setContentTitle(title).setContentText("Agysha $version")
-            .setAutoCancel(true).setOnlyAlertOnce(true).setContentIntent(open(false))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .addAction(0, update, open(true))
-            .addAction(0, later, PendingIntent.getBroadcast(ctx, ID, dismiss, flags)).build()
         if (isStopped || !enabled(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled() ||
             prefs.getString(NOTIFIED, null) == version) return
-        manager.notify(ID, notification)
-        prefs.edit().putString(NOTIFIED, version).commit()
+        if (ShadeUpdate(ctx).offer(info, title, "Agysha $version", update, later)) {
+            prefs.edit().putString(NOTIFIED, version).commit()
+        }
     }
 }

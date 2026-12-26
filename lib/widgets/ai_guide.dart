@@ -1874,6 +1874,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       ),
       waitDuration: const Duration(milliseconds: 300),
       child: PressScale(
+        scrollAxis: Axis.horizontal,
+        pressDelay: const Duration(milliseconds: 75),
+        minTapProgress: .32,
         pressedScale: 0.95,
         enableTilt: true,
         duration: const Duration(milliseconds: 140),
@@ -2031,6 +2034,9 @@ class _AiChatBodyState extends State<_AiChatBody>
             ),
       waitDuration: const Duration(milliseconds: 400),
       child: PressScale(
+        scrollAxis: Axis.horizontal,
+        pressDelay: const Duration(milliseconds: 75),
+        minTapProgress: .32,
         // Ровно та же отдача, что у кнопки веб-поиска: соседние кнопки
         // должны ощущаться одинаково.
         pressedScale: 0.95,
@@ -3785,7 +3791,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         // The entire sheet already enters with motion. Holding the star
         // field static avoids repainting it for 2.2 s, including when a call
         // is opened immediately and its own transition overlaps the sheet.
-        const Positioned.fill(child: AdaSpaceBackdrop(animate: false)),
+        const Positioned.fill(child: AdaSpaceBackdrop()),
         Column(
           mainAxisSize: MainAxisSize.min,
           children: [

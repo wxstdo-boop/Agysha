@@ -1,0 +1,226 @@
+package com.wetcorp.agysha
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.annotation.Keep
+import androidx.core.app.NotificationCompat
+import androidx.core.content.FileProvider
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequest
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import org.json.JSONObject
+import java.io.File
+import java.net.URL
+import java.security.MessageDigest
+import javax.net.ssl.HttpsURLConnection
+
+internal class ShadeUpdate(private val ctx: Context) {
+    private val id = 4242
+    private val channel = "agysha_updates"
+    private val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    private val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    private val prefs = ctx.getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+    private fun label(ru: String, en: String, fr: String) =
+        when (prefs.getString("flutter.setting_locale", "ru")) {
+            "en" -> en
+            "fr" -> fr
+            else -> ru
+        }
+
+    // Tint the dark velvet, retaining white artwork, texture and rounded alpha.
+    // Notification.color only affects the small Android status glyph.
+    private val avatar by lazy {
+        val source = BitmapFactory.decodeResource(ctx.resources, R.drawable.ic_notification_large)
+        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).also {
+            val paint = Paint().apply {
+                colorFilter = ColorMatrixColorFilter(floatArrayOf(
+                    .57f,0f,0f,0f,110f,
+                    0f,.96f,0f,0f,10f,
+                    0f,0f,.925f,0f,19f,
+                    0f,0f,0f,1f,0f
+                ))
+            }
+            Canvas(it).drawBitmap(source, 0f, 0f, paint)
+        }
+    }
+
+    private fun row(title: String, body: String): NotificationCompat.Builder {
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channel) == null) {
+            manager.createNotificationChannel(NotificationChannel(
+                channel, label("Обновления Agysha", "Agysha updates", "Mises à jour Agysha"),
+                NotificationManager.IMPORTANCE_HIGH
+            ))
+        }
+        return NotificationCompat.Builder(ctx, channel)
+            .setSmallIcon(R.drawable.ic_notification).setLargeIcon(avatar)
+            .setColor(0xFFE01B2C.toInt()).setContentTitle(title).setContentText(body)
+            .setOnlyAlertOnce(true)
+    }
+
+    private fun action(data: Data): PendingIntent {
+        val intent = Intent(ctx, ShadeUpdateReceiver::class.java)
+            .putExtra("release", data.getString("release"))
+        return PendingIntent.getBroadcast(ctx, id, intent, flags)
+    }
+
+    fun offer(info: JSONObject, title: String, body: String, update: String, later: String): Boolean {
+        if (!BuildConfig.SELF_UPDATE) return false
+        val data = releaseData(info) ?: return false
+        val version = info.getString("versionName")
+        val open = Intent(ctx, MainActivity::class.java).setAction("SELECT_NOTIFICATION")
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra("payload", "update:$version").putExtra("notificationId", id)
+        val dismiss = Intent(ctx, ShadeUpdateReceiver::class.java).setAction("dismiss")
+        manager.notify(id, row(title, body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true).setContentIntent(PendingIntent.getActivity(ctx, id, open, flags))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .addAction(0, update, action(data))
+            .addAction(0, later, PendingIntent.getBroadcast(ctx, id, dismiss, flags)).build())
+        return true
+    }
+
+    fun progress(): Boolean {
+        if (!BuildConfig.SELF_UPDATE) return false
+        val title = label("Скачиваю обновление…", "Downloading update…", "Téléchargement de la mise à jour…")
+        manager.notify(id, row(title, "Agysha").setOngoing(true).setSilent(true).build())
+        return true
+    }
+
+    fun failed(data: Data) {
+        val retry = action(data)
+        manager.notify(id, row(label("Не удалось скачать обновление", "Download failed",
+            "Échec du téléchargement"), "Agysha").setContentIntent(retry)
+            .addAction(0, label("Повторить", "Retry", "Réessayer"), retry).build())
+    }
+
+    fun ready(file: File, version: String) {
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+        val install = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val tap = PendingIntent.getActivity(ctx, id, install, flags)
+        val result = row(label("Обновление скачано", "Update downloaded", "Mise à jour téléchargée"),
+            "Agysha $version").setContentIntent(tap)
+        if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
+            val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
+            result.addAction(0, label("Разрешить", "Allow", "Autoriser"),
+                PendingIntent.getActivity(ctx, id, settings, flags))
+        }
+        manager.notify(id, result.addAction(0, label("Установить", "Install", "Installer"), tap).build())
+    }
+
+    companion object {
+        const val LIMIT = 300L * 1024 * 1024
+        fun releaseData(info: JSONObject): Data? {
+            val url = info.optString("downloadUrl")
+            val hash = info.optString("sha256").lowercase()
+            val version = info.optString("versionName")
+            if (!url.startsWith("https://github.com/wxstdo-boop/Agysha/releases/download/", true) ||
+                url.length > 2048 || !hash.matches(Regex("[a-f0-9]{64}")) ||
+                !version.matches(Regex("""\d+\.\d+\.\d+""")) ||
+                info.optLong("size") !in 0..LIMIT) return null
+            // Split APK version codes have ABI offsets. Compare semantic versions.
+            val newer = version.split('.').map { it.toInt() }
+                .zip(BuildConfig.VERSION_NAME.split('.').map { it.toInt() })
+                .firstOrNull { (a, b) -> a != b } ?: return null
+            if (newer.first < newer.second) return null
+            val payload = JSONObject().put("downloadUrl", url).put("sha256", hash)
+                .put("versionName", version).put("size", info.optLong("size"))
+            return Data.Builder().putString("release", payload.toString()).build()
+        }
+    }
+}
+
+class ShadeUpdateReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (!BuildConfig.SELF_UPDATE) return
+        if (intent.action == "dismiss") {
+            (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(4242)
+            return
+        }
+        val release = intent.getStringExtra("release") ?: return
+        val data = ShadeUpdate.releaseData(JSONObject(release)) ?: return
+        val shade = ShadeUpdate(context)
+        val pending = goAsync()
+        try {
+            shade.progress()
+            val work = OneTimeWorkRequest.Builder(ShadeUpdateWorker::class.java).setInputData(data)
+            if (Build.VERSION.SDK_INT >= 31) {
+                work.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            }
+            val result = WorkManager.getInstance(context)
+                .enqueueUniqueWork("agysha.shade.download", ExistingWorkPolicy.KEEP, work.build()).result
+            result.addListener({
+                try { result.get() } catch (_: Exception) { shade.failed(data) }
+                finally { pending.finish() }
+            }, java.util.concurrent.Executor { it.run() })
+        } catch (_: Exception) {
+            pending.finish()
+            shade.failed(data)
+        }
+    }
+}
+
+@Keep
+class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        if (!BuildConfig.SELF_UPDATE) return Result.failure()
+        val info = JSONObject(inputData.getString("release") ?: return Result.failure())
+        if (ShadeUpdate.releaseData(info) == null) return Result.failure()
+        val shade = ShadeUpdate(applicationContext)
+        val dir = File(applicationContext.cacheDir, "shade-updates").apply { mkdirs() }
+        val part = File(dir, "$id.part")
+        return try {
+            val sha = info.getString("sha256")
+            val apk = File(dir, "$sha.apk")
+            val expected = info.getLong("size")
+            val digest = MessageDigest.getInstance("SHA-256")
+            val conn = URL(info.getString("downloadUrl")).openConnection() as HttpsURLConnection
+            try {
+                conn.connectTimeout = 15000
+                conn.readTimeout = 30000
+                check(conn.responseCode == 200)
+                conn.inputStream.buffered().use { source ->
+                    part.outputStream().use { sink ->
+                        val buffer = ByteArray(65536)
+                        var total = 0L
+                        while (true) {
+                            check(!isStopped)
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            check(total <= ShadeUpdate.LIMIT)
+                            digest.update(buffer, 0, count)
+                            sink.write(buffer, 0, count)
+                        }
+                        check(total > 0 && (expected == 0L || expected == total))
+                    }
+                }
+            } finally { conn.disconnect() }
+            check(digest.digest().joinToString("") { "%02x".format(it) } == sha)
+            check(!isStopped && part.renameTo(apk))
+            shade.ready(apk, info.getString("versionName"))
+            dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
+            Result.success()
+        } catch (e: Exception) {
+            if (!isStopped) shade.failed(inputData)
+            Result.failure()
+        } finally { part.delete() }
+    }
+}

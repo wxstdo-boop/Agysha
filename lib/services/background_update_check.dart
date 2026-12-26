@@ -229,16 +229,17 @@ Future<void> registerBackgroundUpdateCheck() async {
         debugPrint('Native update schedule unavailable: $error');
       }
     }
+    // Android schedules both jobs under the same unique names. A second
+    // headless Flutter job cannot attach the native download action.
+    if (native) return;
     await initializeBackgroundUpdates();
-    if (!native) {
-      await Workmanager().registerPeriodicTask(
-        kBackgroundUpdateUniqueName,
-        kBackgroundUpdateTask,
-        frequency: kBackgroundUpdateInterval,
-        constraints: Constraints(networkType: NetworkType.connected),
-        existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
-      );
-    }
+    await Workmanager().registerPeriodicTask(
+      kBackgroundUpdateUniqueName,
+      kBackgroundUpdateTask,
+      frequency: kBackgroundUpdateInterval,
+      constraints: Constraints(networkType: NetworkType.connected),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+    );
     await Workmanager().registerOneOffTask(
       kBackgroundUpdateCatchUpName,
       kBackgroundUpdateTask,

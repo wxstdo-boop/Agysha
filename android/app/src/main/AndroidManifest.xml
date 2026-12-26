@@ -207,6 +207,7 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+        <receiver android:name=".ShadeUpdateReceiver" android:exported="false" />
         <!-- Действия (кнопки) внутри уведомления. -->
         <receiver
             android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver"

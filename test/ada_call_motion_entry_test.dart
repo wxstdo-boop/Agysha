@@ -48,10 +48,25 @@ void main() {
       ),
     );
     expect(chatPaint.isComplex, isTrue);
-    expect(
-      tester.widget<AdaSpaceBackdrop>(find.byType(AdaSpaceBackdrop)).animate,
-      isFalse,
+    final strip = find.byWidgetPredicate(
+      (w) => w is SingleChildScrollView && w.scrollDirection == Axis.horizontal,
     );
+    final shortcut = find.descendant(
+      of: strip,
+      matching: find.byIcon(Icons.eco_rounded),
+    );
+    final firstChip = tester.element(shortcut);
+    final x = tester.getCenter(shortcut).dx;
+    await tester.drag(shortcut, const Offset(-170, 0));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(shortcut).dx, lessThan(x - 60));
+    expect(tester.element(shortcut), same(firstChip));
+    expect(find.text('Создай привычку'), findsNothing);
+    await tester.drag(strip, const Offset(300, 0));
+    await tester.pumpAndSettle();
+    await tester.tap(shortcut);
+    await tester.pumpAndSettle();
+    expect(find.text('Создай привычку'), findsWidgets);
 
     final startCall = find.byType(AdaCallButton);
     final touchLayer = find.byType(AdaTapRipple);
@@ -120,7 +135,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 75));
     final enteringOpacity = opacity();
     expect(enteringOpacity, inExclusiveRange(0, .5));
-    expect(find.byType(AdaSpaceBackdrop), findsNWidgets(2));
+    expect(find.byType(AdaSpaceBackdrop), findsOneWidget);
+    expect(find.byType(AdaCallBlackHole), findsOneWidget);
     expect(find.ancestor(of: overlay, matching: touchLayer), findsOneWidget);
     expect(tester.element(touchLayer), same(touchElement));
     final inCall = tester.widget<AdaAvatar>(

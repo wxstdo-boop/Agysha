@@ -11,26 +11,29 @@ import kotlin.math.sqrt
 
 /** Preserve the F preset’s natural grain and keep loud syllables below clipping. */
 internal object AdaNeuralTone {
-    /**
-     * Мягкая тональная правка уже готового PCM: без синтеза шума и без
-     * сдвига высоты. Тёплая грудь (210 Гц), деликатная «сладкая» середина
-     * (2.6 кГц) и чуть воздуха (6.2 кГц) — естественная хрипотца без
-     * металлического призвука и пронзительных сибилянтов.
-     */
+    // Tame sibilants and keep the original female pitch and dynamics.
     fun warmFeminine(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
         if (pcm.isEmpty() || sampleRate !in 8_000..96_000) return
         val filters = arrayOf(
             Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
-            Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 1.2, sampleRate),
-            Biquad(FilterType.PEAKING, 1450.0, 0.85, 1.5, sampleRate),
-            Biquad(FilterType.PEAKING, 2600.0, 0.9, 1.0, sampleRate),
-            Biquad(FilterType.HIGH_SHELF, 6200.0, 0.707, 0.8, sampleRate),
+            Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 0.6, sampleRate),
+            Biquad(FilterType.PEAKING, 3100.0, 0.9, -1.8, sampleRate),
+            Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, -1.6, sampleRate),
         )
+        val filtered = FloatArray(pcm.size)
+        var peak = 1.0
         for (i in pcm.indices) {
             if (i % 8192 == 0) check(active())
             var value = pcm[i].toDouble()
             for (filter in filters) value = filter.process(value)
-            pcm[i] = value.roundToInt().coerceIn(-32768, 32767).toShort()
+            filtered[i] = value.toFloat()
+            peak = maxOf(peak, abs(value))
+        }
+        // Keep unequal crests intact before converting back to PCM16.
+        val trim = minOf(1.0, 32760.0 / peak)
+        for (i in pcm.indices) {
+            if (i % 8192 == 0) check(active())
+            pcm[i] = (filtered[i] * trim).roundToInt().toShort()
         }
         check(active())
     }
@@ -158,8 +161,8 @@ internal object AdaNeuralTone {
         // Smooth gain across several pitch cycles around peaks. A very short
         // attack imposed a near-6 dB moving envelope on otherwise unchanged
         // model PCM, changing syllable dynamics near peaks.
-        val attack = exp(-stepSeconds / 0.028)
-        val release = exp(-stepSeconds / 0.075)
+        val attack = exp(-stepSeconds / 0.035)
+        val release = exp(-stepSeconds / 0.060)
         // Audio has already been rendered locally: look ahead rather than delay
         // playback or wait for peaks to distort. A slower release avoids pumping.
         for (i in count - 1 downTo 0) {
@@ -182,7 +185,7 @@ internal object AdaNeuralTone {
         check(active())
     }
 
-    private const val TARGET_RMS = 10_500.0
+    private const val TARGET_RMS = 7_900.0
     private const val MAX_GAIN = 1.883649 // +5.5 dB for quiet phrases, limited by HEADROOM
-    private const val HEADROOM = 29_000.0
+    private const val HEADROOM = 27_000.0
 }

@@ -2116,6 +2116,16 @@ class MainActivity : AudioServiceActivity() {
                 "consumeInstallResult" -> {
                     result.success(null)
                 }
+                "showShadeProgress" -> result.success(runCatching {
+                    ShadeUpdate(applicationContext).progress()
+                }.getOrDefault(false))
+                "showShadeUpdate" -> result.success(runCatching {
+                    ShadeUpdate(applicationContext).offer(
+                        org.json.JSONObject(call.argument<String>("release")!!),
+                        call.argument<String>("title")!!, call.argument<String>("body")!!,
+                        call.argument<String>("update")!!, call.argument<String>("later")!!
+                    )
+                }.getOrDefault(false))
                 "scheduleReleaseCheck" -> {
                     runCatching { ReleaseCheckWorker.schedule(applicationContext) }
                         .onSuccess { result.success(true) }

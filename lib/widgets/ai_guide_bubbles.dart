@@ -816,80 +816,104 @@ class _QuickChips extends StatelessWidget {
         Icons.restaurant_menu_rounded,
       ),
     ];
-    final leadCount = leading.length;
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollCacheExtent: const ScrollCacheExtent.pixels(900),
-        addRepaintBoundaries: false,
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        itemCount: chips.length + leadCount,
-        separatorBuilder: (_, _) => const SizedBox(width: 6),
-        itemBuilder: (context, i) {
-          if (i < leadCount) return leading[i];
-          final (label, template, chipIcon) = chips[i - leadCount];
-          // Кнопки остаются короткими («Привычка», «Задача»); в поле ввода
-          // уходит команда с заглавной буквы — «Создай привычку».
-          final shown = label;
-          // All five shortcuts stay mounted, including at the scroll edges.
-          return PressScale(
-            scrollAxis: Axis.horizontal,
-            pressedScale: 0.93,
-            child: GestureDetector(
-              onTap: () {
-                Haptics.select();
-                // Даже если шаблон когда-то напишут со строчной, в поле
-                // он попадёт с заглавной: «Создай привычку», не «создай».
-                final command = template.isEmpty
-                    ? template
-                    : template[0].toUpperCase() + template.substring(1);
-                onTap(command);
-              },
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  // Те же стеклянные таблетки с кровавой кромкой, что у
-                  // разделов и кнопок задачи: чипы больше не «чужой»
-                  // фиолетовой плашкой на фоне чата.
-                  color: Color.lerp(
-                    cs.surface,
-                    cs.primary,
-                    0.06,
-                  )!.withValues(alpha: 0.72),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: cs.primary.withValues(alpha: 0.26)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      chipIcon,
-                      size: 15,
-                      color: cs.primary.withValues(alpha: 0.9),
-                    ),
+    // Keep the seven controls on a retained layer. A drag only moves the
+    // viewport, without sliver layout or repainting every glyph and border.
+    return RepaintBoundary(
+      child: SizedBox(
+        height: 40,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(
+            context,
+          ).copyWith(overscroll: false, scrollbars: false),
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: RepaintBoundary(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in leading) ...[
+                    item,
                     const SizedBox(width: 6),
-                    TiltLabel(
-                      child: Text(
-                        shown,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.1,
-                          color: cs.onSurface.withValues(alpha: 0.94),
-                        ),
-                      ),
-                    ),
                   ],
-                ),
+                  ...chips
+                      .map((chip) {
+                        final (label, template, chipIcon) = chip;
+                        // Кнопки остаются короткими («Привычка», «Задача»); в поле ввода
+                        // уходит команда с заглавной буквы — «Создай привычку».
+                        final shown = label;
+                        // All five shortcuts stay mounted, including at the scroll edges.
+                        return PressScale(
+                          scrollAxis: Axis.horizontal,
+                          pressDelay: const Duration(milliseconds: 75),
+                          minTapProgress: .32,
+                          pressedScale: 0.93,
+                          child: GestureDetector(
+                            onTap: () {
+                              Haptics.select();
+                              // Даже если шаблон когда-то напишут со строчной, в поле
+                              // он попадёт с заглавной: «Создай привычку», не «создай».
+                              final command = template.isEmpty
+                                  ? template
+                                  : template[0].toUpperCase() +
+                                        template.substring(1);
+                              onTap(command);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                // Те же стеклянные таблетки с кровавой кромкой, что у
+                                // разделов и кнопок задачи: чипы больше не «чужой»
+                                // фиолетовой плашкой на фоне чата.
+                                color: Color.lerp(
+                                  cs.surface,
+                                  cs.primary,
+                                  0.06,
+                                )!.withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: cs.primary.withValues(alpha: 0.26),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    chipIcon,
+                                    size: 15,
+                                    color: cs.primary.withValues(alpha: 0.9),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  TiltLabel(
+                                    child: Text(
+                                      shown,
+                                      style: TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 0.1,
+                                        color: cs.onSurface.withValues(
+                                          alpha: 0.94,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      })
+                      .expand((item) => [const SizedBox(width: 6), item])
+                      .skip(1),
+                ],
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }

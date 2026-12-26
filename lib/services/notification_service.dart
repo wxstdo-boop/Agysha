@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
@@ -672,6 +673,21 @@ class NotificationService extends ChangeNotifier {
   /// неё нажатие «Обновить» из уведомления при свёрнутом приложении
   /// выглядело как «ничего не происходит». Строку обязательно убираем —
   /// см. [hideUpdateDownloadProgress].
+  Future<bool> _nativeUpdateRow(
+    String name, [
+    Map<String, String>? args,
+  ]) async {
+    if (!_isAndroid) return false;
+    try {
+      return await const MethodChannel(
+            'com.wetcorp.agysha/updater',
+          ).invokeMethod<bool>(name, args) ??
+          false;
+    } on Exception {
+      return false;
+    }
+  }
+
   int _progressRevision = 0;
   bool _progressActive = false;
 
@@ -694,6 +710,10 @@ class NotificationService extends ChangeNotifier {
     }
     final lang = globalPrefs.getString('setting_locale') ?? 'ru';
     try {
+      if (await _nativeUpdateRow('showShadeProgress') ||
+          revision != _progressRevision) {
+        return;
+      }
       await _plugin.show(
         id: updateProgressNotificationId,
         title: Translations.tFor(
@@ -885,6 +905,7 @@ class NotificationService extends ChangeNotifier {
     String notes = '',
     String releaseName = '',
     String? errorKey,
+    Map<String, dynamic>? release,
     bool background = false,
   }) async {
     if (!_supported || !SettingsService.readUpdateNotificationsEnabled()) {
@@ -938,6 +959,17 @@ class NotificationService extends ChangeNotifier {
     final body = errorKey == null
         ? text.body
         : Translations.tFor(lang, errorKey, text.body);
+    if (_progressActive) return false;
+    if (release != null &&
+        await _nativeUpdateRow('showShadeUpdate', {
+          'release': jsonEncode(release),
+          'title': text.title,
+          'body': body,
+          'update': Translations.tFor(lang, 'updateNoticeAction', 'Обновить'),
+          'later': _updateLaterLabel(lang),
+        })) {
+      return true;
+    }
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
         _updateChannelId,

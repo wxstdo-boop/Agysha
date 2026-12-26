@@ -128,6 +128,7 @@ class PressScale extends StatefulWidget {
 
   /// Give a scroll gesture priority over continuing to deform a pressed row.
   final Axis? scrollAxis;
+  final Duration pressDelay;
   final FilterQuality samplingQuality;
 
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
@@ -207,6 +208,7 @@ class PressScale extends StatefulWidget {
     this.keySurface,
     this.surfaceStretch = .245,
     this.scrollAxis,
+    this.pressDelay = Duration.zero,
     this.samplingQuality = FilterQuality.medium,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
@@ -437,6 +439,7 @@ class _PressScaleState extends State<PressScale> {
 
   @override
   void dispose() {
+    _clearDeferred();
     _tiltTicker.dispose();
     _stuckGuard?.cancel();
     _tiltNotifier.dispose();
@@ -562,7 +565,25 @@ class _PressScaleState extends State<PressScale> {
   // Проверка `mounted` обязательна: при быстром смахивании элемент успевает
   // размонтироваться до pointer-up, и `reverse()` на уничтоженном
   // контроллере ронял диспетчер жестов (флин в пикере это ловил).
+  Timer? _delay;
+  PointerDownEvent? _deferred;
+  void _clearDeferred() {
+    _delay?.cancel();
+    _delay = null;
+    _deferred = null;
+  }
+
   void _down(PointerDownEvent e) {
+    if (widget.pressDelay == Duration.zero) return _beginPress(e);
+    _clearDeferred();
+    _deferred = e;
+    _delay = Timer(widget.pressDelay, () {
+      _clearDeferred();
+      _beginPress(e);
+    });
+  }
+
+  void _beginPress(PointerDownEvent e) {
     if (_claimed.contains(e.pointer)) return;
     if (!mounted || !widget.enabled) return;
     if (SwipeToDeleteScope.of(context)) return;
@@ -614,6 +635,11 @@ class _PressScaleState extends State<PressScale> {
   }
 
   void _move(PointerMoveEvent e) {
+    final pending = _deferred;
+    if (pending != null && pending.pointer == e.pointer) {
+      if ((pending.position - e.position).distance > 8) _clearDeferred();
+      return;
+    }
     if (_claimed.contains(e.pointer)) return;
     if (!mounted || !widget.enabled || !_pointerDown) return;
     // Палец поехал — это прокрутка или перетаскивание, а не нажатие:
@@ -660,6 +686,12 @@ class _PressScaleState extends State<PressScale> {
   }
 
   void _up(PointerUpEvent e) {
+    final pending = _deferred;
+    if (pending != null && pending.pointer == e.pointer) {
+      _clearDeferred();
+      _beginPress(pending);
+    }
+    if (widget.pressDelay != Duration.zero && !_pointerDown) return;
     if (_claimed.remove(e.pointer)) return;
     if (!_releasedLastPointer(e)) return;
     final completePulse =
@@ -704,6 +736,8 @@ class _PressScaleState extends State<PressScale> {
   }
 
   void _cancel(PointerCancelEvent e) {
+    if (_deferred?.pointer == e.pointer) _clearDeferred();
+    if (widget.pressDelay != Duration.zero && !_pointerDown) return;
     if (_claimed.remove(e.pointer)) return;
     if (!_releasedLastPointer(e)) return;
     _stuckGuard?.cancel();

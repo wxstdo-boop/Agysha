@@ -55,7 +55,9 @@ class _AdaTapRippleState extends State<AdaTapRipple>
       _ticker.start();
     }
     _drops.removeWhere((d) => (d.pos - event.localPosition).distance < 23);
-    _drops.add(_Drop(pos: event.localPosition, born: _t));
+    _drops.add(
+      _Drop(pointer: event.pointer, pos: event.localPosition, born: _t),
+    );
     if (_drops.length > _maxDrops) _drops.removeAt(0);
   }
 
@@ -76,6 +78,14 @@ class _AdaTapRippleState extends State<AdaTapRipple>
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _spawn,
+      onPointerMove: (event) {
+        // Once the touch turns into a scroll, retire its full-screen effect.
+        _drops.removeWhere(
+          (drop) =>
+              drop.pointer == event.pointer &&
+              (event.localPosition - drop.pos).distanceSquared > 100,
+        );
+      },
       child: ClipRect(
         child: Stack(
           children: [
@@ -95,10 +105,11 @@ class _AdaTapRippleState extends State<AdaTapRipple>
 }
 
 class _Drop {
+  final int pointer;
   final Offset pos;
   final double born;
 
-  const _Drop({required this.pos, required this.born});
+  const _Drop({required this.pointer, required this.pos, required this.born});
 }
 
 class _AdaRipplePainter extends CustomPainter {

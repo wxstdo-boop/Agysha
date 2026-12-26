@@ -63,6 +63,7 @@ class RenderTiltSurface extends RenderTransform {
   static bool _sampling = false;
 
   int _protectedLabels = 0;
+  int _cachedLabels = 0;
 
   // One sample for the entire control at native resolution. Enlarging the
   // source would clip the top of an app bar or the edge of a list viewport.
@@ -107,7 +108,10 @@ class RenderTiltSurface extends RenderTransform {
       ..setEntry(2, 1, 0)
       ..setEntry(2, 2, 1)
       ..setEntry(2, 3, 0);
-    if ((sharedPress || _protectedLabels == 0) &&
+    // A cached paragraph already has its own supersampled source. Filtering
+    // the whole surface a second time softens it only while pressed.
+    if (_cachedLabels == 0 &&
+        (sharedPress || _protectedLabels == 0) &&
         !_sampling &&
         !needsCompositing &&
         !size.isEmpty &&
@@ -196,17 +200,30 @@ class RenderTiltSurface extends RenderTransform {
 /// Buttons and key labels share their full press matrix. The elastic panel
 /// and perspective artwork can still compensate for extra distortion.
 class TiltLabel extends SingleChildRenderObjectWidget {
-  const TiltLabel({super.key, this.keepSize = true, required super.child});
+  const TiltLabel({
+    super.key,
+    this.keepSize = true,
+    this.cacheSingleLine = false,
+    required super.child,
+  });
 
   final bool keepSize;
+  final bool cacheSingleLine;
 
   @override
   RenderProxyBox createRenderObject(BuildContext context) =>
-      _RenderTiltLabel(keepSize);
+      _RenderTiltLabel(keepSize)
+        ..pixelRatio = cacheSingleLine
+            ? MediaQuery.devicePixelRatioOf(context)
+            : null;
 
   @override
   void updateRenderObject(BuildContext context, RenderProxyBox renderObject) {
-    (renderObject as _RenderTiltLabel).keepSize = keepSize;
+    (renderObject as _RenderTiltLabel)
+      ..keepSize = keepSize
+      ..pixelRatio = cacheSingleLine
+          ? MediaQuery.devicePixelRatioOf(context)
+          : null;
   }
 }
 
@@ -214,6 +231,110 @@ class _RenderTiltLabel extends RenderProxyBox {
   static const _ratios = [2.0, 1.5, 1.25];
 
   _RenderTiltLabel(this._keepSize);
+
+  ui.Image? _ink;
+  Object? _inkKey;
+  double? _pixelRatio;
+  set pixelRatio(double? value) {
+    if (_pixelRatio == value) return;
+    for (final face in _faces) {
+      face._cachedLabels +=
+          (value == null ? 0 : 1) - (_pixelRatio == null ? 0 : 1);
+    }
+    _pixelRatio = value;
+    _dropInk();
+    markNeedsPaint();
+  }
+
+  void _dropInk() {
+    _ink?.dispose();
+    _ink = null;
+    _inkKey = null;
+  }
+
+  @override
+  void dispose() {
+    _dropInk();
+    super.dispose();
+  }
+
+  // The same texture at rest, during tilt and on release. The paragraph
+  // still owns layout, accessibility, hit testing and ellipsis.
+  bool _paintSingleLine(Canvas canvas, Offset offset, RenderParagraph line) {
+    final ratio = _pixelRatio! * 2;
+    if (line.maxLines != 1 ||
+        size.isEmpty ||
+        needsCompositing ||
+        line.overflow != TextOverflow.ellipsis ||
+        size.width * ratio > 4096 ||
+        size.height * ratio > 512) {
+      return false;
+    }
+    final key = (
+      line.text,
+      size,
+      line.textDirection,
+      line.textAlign,
+      line.textScaler,
+      line.locale,
+      line.strutStyle,
+      line.textHeightBehavior,
+      line.textWidthBasis,
+      ratio,
+    );
+    const pad = 2.0;
+    if (key != _inkKey) {
+      _dropInk();
+      final painter = TextPainter(
+        text: line.text,
+        textDirection: line.textDirection,
+        textAlign: line.textAlign,
+        textScaler: line.textScaler,
+        locale: line.locale,
+        strutStyle: line.strutStyle,
+        textHeightBehavior: line.textHeightBehavior,
+        textWidthBasis: line.textWidthBasis,
+        maxLines: 1,
+        ellipsis: '…',
+      );
+      try {
+        painter.layout(minWidth: size.width, maxWidth: size.width);
+        final recorder = ui.PictureRecorder();
+        final target = Canvas(recorder)..scale(ratio);
+        painter.paint(target, const Offset(pad, pad));
+        final picture = recorder.endRecording();
+        try {
+          _ink = picture.toImageSync(
+            ((size.width + pad * 2) * ratio).ceil(),
+            ((size.height + pad * 2) * ratio).ceil(),
+          );
+        } finally {
+          picture.dispose();
+        }
+      } on UnsupportedError {
+        // Some web renderers do not support synchronous rasterization.
+      } finally {
+        painter.dispose();
+      }
+      _inkKey = key;
+    }
+    final image = _ink;
+    if (image == null) return false;
+    final src = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
+    final dest = (offset - const Offset(pad, pad)) & (src.size / ratio);
+    canvas.drawImageRect(
+      image,
+      src,
+      dest,
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    return true;
+  }
 
   bool _keepSize;
   final _faces = <RenderTiltSurface>[];
@@ -224,6 +345,7 @@ class _RenderTiltLabel extends RenderProxyBox {
     for (RenderObject? node = parent; node != null; node = node.parent) {
       if (node is RenderTiltSurface) {
         _faces.add(node);
+        if (_pixelRatio != null) node._cachedLabels++;
         if (_keepSize) node._protectedLabels++;
       }
     }
@@ -235,6 +357,12 @@ class _RenderTiltLabel extends RenderProxyBox {
       for (final face in _faces) {
         face._protectedLabels--;
       }
+    }
+    if (_pixelRatio != null) {
+      for (final face in _faces) {
+        face._cachedLabels--;
+      }
+      _dropInk();
     }
     _faces.clear();
     super.detach();
@@ -468,6 +596,13 @@ class _RenderTiltLabel extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     final surface = child;
     if (surface == null) return;
+    if (_pixelRatio != null &&
+        surface is RenderParagraph &&
+        !needsCompositing &&
+        _paintSingleLine(context.canvas, offset, surface)) {
+      layer = null;
+      return;
+    }
     final ink = _inkPose();
     if (_paintStableInk(context, surface, offset, ink)) {
       layer = null;

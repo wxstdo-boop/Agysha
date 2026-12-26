@@ -48,6 +48,7 @@ class UpdateNotice {
     unawaited(() async {
       final shown = await NotificationService().showUpdateAvailable(
         info.versionName,
+        release: info.toJson(),
         notes: info.notes,
         releaseName: info.releaseName,
       );
@@ -205,6 +206,7 @@ class UpdateNotice {
     if (error != null) {
       await notifications.showUpdateAvailable(
         target.versionName,
+        release: target.toJson(),
         errorKey: error,
       );
     }

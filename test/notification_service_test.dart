@@ -219,6 +219,43 @@ void main() {
     expect(updateAction['title'], isNotEmpty);
   });
 
+  test(
+    'Android получает данные выпуска и сам заменяет баннер на загрузку',
+    () async {
+      const channel = MethodChannel('com.wetcorp.agysha/updater');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final rows = <MethodCall>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        rows.add(call);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final service = NotificationService();
+      pluginCalls.clear();
+      expect(
+        await service.showUpdateAvailable(
+          '9.9.9',
+          release: {
+            'versionName': '9.9.9',
+            'downloadUrl':
+                'https://github.com/wxstdo-boop/Agysha/releases/download/v9.9.9/app.apk',
+            'sha256': 'a' * 64,
+          },
+        ),
+        isTrue,
+      );
+      await service.showUpdateDownloadProgress();
+      expect(rows.map((c) => c.method), [
+        'showShadeUpdate',
+        'showShadeProgress',
+      ]);
+      expect(rows.first.arguments['release'], contains('a' * 64));
+      expect(pluginCalls.where((c) => c.method == 'show'), isEmpty);
+      await service.hideUpdateDownloadProgress();
+    },
+  );
+
   test('фоновый баннер и ход обновления без открытого экрана', () async {
     final service = NotificationService();
     pluginCalls.clear();

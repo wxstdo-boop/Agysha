@@ -94,9 +94,9 @@ void main() {
     final tone = read(
       'android/app/src/main/kotlin/com/wetcorp/agysha/AdaVoiceTone.kt',
     );
-    expect(neural, contains('FilterType.LOW_SHELF, 210.0, 0.707, 1.2'));
-    expect(neural, contains('FilterType.PEAKING, 2600.0, 0.9, 1.0'));
-    expect(neural, contains('FilterType.HIGH_SHELF, 6200.0, 0.707, 0.8'));
+    expect(neural, contains('FilterType.LOW_SHELF, 210.0, 0.707, 0.6'));
+    expect(neural, contains('FilterType.PEAKING, 3100.0, 0.9, -1.8'));
+    expect(neural, contains('FilterType.HIGH_SHELF, 5700.0, 0.707, -1.6'));
     expect(tone, contains('sample + low[channel] * 0.12'));
     expect(tone, contains('5600 / rate'));
   });

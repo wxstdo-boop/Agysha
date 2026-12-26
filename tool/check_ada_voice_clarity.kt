@@ -16,6 +16,16 @@ fun main(args: Array<String>) {
     check(runCatching { TinyVocaVoice.modelPcm16(floatArrayOf(Float.NaN)) }.isFailure)
     check(runCatching { TinyVocaVoice.modelPcm16(floatArrayOf(Float.NEGATIVE_INFINITY)) }.isFailure)
     val rate = TinyVocaVoice.SAMPLE_RATE
+    fun response(hz: Int): Double {
+        val tone = ShortArray(rate / 4) {
+            (12000 * kotlin.math.sin(2 * Math.PI * hz * it / rate)).toInt().toShort()
+        }
+        AdaNeuralTone.warmFeminine(tone, rate) { true }
+        return sqrt(tone.drop(rate / 16).map { it.toDouble() * it }.average() * 2) / 12000
+    }
+    check(response(210) in 0.94..1.12)
+    check(response(3100) in 0.72..0.90)
+    check(response(7000) in 0.72..0.95)
     val steady = ShortArray(rate / 3) { 4_000 }
     steady[steady.size / 2] = 31_000
     AdaNeuralTone.raisePlaybackLevel(steady, rate) { true }

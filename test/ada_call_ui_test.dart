@@ -357,7 +357,13 @@ void main() {
     expect(pressed, lessThan(0.98));
     expect(chrome().entry(3, 2), 0);
     expect(chrome().entry(0, 2).abs(), greaterThan(0.005));
-    expect(inkBasis().distance, closeTo(Offset(chrome().entry(0,0),chrome().entry(1,0)).distance, 1e-6));
+    expect(
+      inkBasis().distance,
+      closeTo(
+        Offset(chrome().entry(0, 0), chrome().entry(1, 0)).distance,
+        1e-6,
+      ),
+    );
     expect(interruptions, 0);
 
     await gesture.up();
@@ -365,7 +371,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 110));
     expect(interruptions, 1);
     expect(chrome().entry(0, 0), inExclusiveRange(pressed, 1));
-    expect(inkBasis().distance, closeTo(Offset(chrome().entry(0,0),chrome().entry(1,0)).distance, 1e-6));
+    expect(
+      inkBasis().distance,
+      closeTo(
+        Offset(chrome().entry(0, 0), chrome().entry(1, 0)).distance,
+        1e-6,
+      ),
+    );
     await tester.pump(const Duration(milliseconds: 460));
     expect(chrome().entry(0, 0), 1);
     expect(position().storage, orderedEquals(before.storage));
@@ -476,7 +488,10 @@ void main() {
     final badge = find.byKey(const ValueKey('ada_call_3d_preview_badge'));
     await showCall(realStage: false);
     expect(find.text('3D-режим · скоро'), findsOneWidget);
-    expect(find.ancestor(of: badge, matching: find.byType(AdaSnow)), findsOneWidget);
+    expect(
+      find.ancestor(of: badge, matching: find.byType(AdaSnow)),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: badge, matching: find.byType(ButtonStyleButton)),
       findsNothing,
@@ -491,7 +506,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('звёздные ветви привязаны к аватару и обоим органам звонка', (
+  testWidgets('чёрная дыра в звонке не мешает кнопкам после смены размера', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(393, 852) * 2;
@@ -515,39 +530,20 @@ void main() {
         ),
       ),
     );
-    final layer = find.byType(AdaCallStarLinks);
-    final avatar = find.byKey(const ValueKey('ada_call_avatar_ring'));
     final mic = find.byIcon(Icons.mic_rounded);
     final hangup = find.byIcon(Icons.call_end_rounded);
 
-    void checkAnchors() {
-      final links = tester.widget<AdaCallStarLinks>(layer);
-      final a = links.anchors.value!;
-      final origin = tester.getTopLeft(layer);
-      expect(a.avatar.shift(origin).center, tester.getCenter(avatar));
-      expect(a.mic.shift(origin).center, tester.getCenter(mic));
-      expect(a.hangup.shift(origin).center, tester.getCenter(hangup));
-      final canvas = TestRecordingCanvas();
-      final paint = tester
-          .widget<CustomPaint>(
-            find.descendant(of: layer, matching: find.byType(CustomPaint)),
-          )
-          .painter!;
-      paint.paint(canvas, tester.getSize(layer));
-      expect(
-        canvas.invocations.where(
-          (call) => call.invocation.memberName == #drawLine,
-        ),
-        hasLength(6),
-      );
+    void checkBackdrop() {
+      expect(find.byType(AdaCallBlackHole), findsOneWidget);
+      expect(find.byType(AdaSpaceBackdrop), findsNothing);
     }
 
     await tester.pump();
-    checkAnchors();
+    checkBackdrop();
     tester.view.physicalSize = const Size(342, 690) * 2;
     await tester.pump();
     await tester.pump();
-    checkAnchors();
+    checkBackdrop();
     await tester.tap(mic);
     await tester.tap(hangup);
     expect(muteTaps, 1);
