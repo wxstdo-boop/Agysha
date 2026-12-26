@@ -1700,10 +1700,17 @@ class _ProfileScreenState extends State<ProfileScreen>
               padding: const EdgeInsets.only(right: Spacing.sm),
               child: SmoothTooltip(
                 message: 'AGYЛЁК для P2P',
+                waitDuration: const Duration(milliseconds: 520),
+                showDuration: const Duration(milliseconds: 2600),
                 child: PressScale(
                   key: const ValueKey('profile_wallet_button'),
+                  pressedScale: 0.86,
+                  duration: const Duration(milliseconds: 180),
+                  releaseDuration: const Duration(milliseconds: 440),
+                  releaseCurve: Curves.easeOutBack,
+                  maxTiltAngle: 0.2,
+                  softTilt: true,
                   child: IconButton(
-                    tooltip: 'AGYЛЁК для P2P',
                     onPressed: () {
                       Navigator.of(context).push(
                         profileRoute<void>(const WalletScreen()),
@@ -1712,6 +1719,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                     icon: const Icon(
                       Icons.account_balance_wallet_rounded,
                       size: 24,
+                      semanticLabel: 'AGYЛЁК для P2P',
                     ),
                   ),
                 ),

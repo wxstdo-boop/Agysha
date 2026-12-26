@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +13,13 @@ class WalletApiService {
       String.fromEnvironment('AGYSHA_WALLET_API_URL');
   static const _userKey = 'agysha_wallet_server_user';
   static const _tokenKey = 'agysha_wallet_server_token';
+  static const _secureStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(
+      resetOnError: false,
+      migrateOnAlgorithmChange: true,
+      migrateWithBackup: true,
+    ),
+  );
 
   bool get configured => _baseUrlFromBuild.trim().isNotEmpty;
   String get baseUrl => _baseUrlFromBuild.trim().replaceFirst(
@@ -26,17 +34,35 @@ class WalletApiService {
     if (existing != null) return existing;
     final future = _ensureRegistrationInner();
     _registration = future;
-    return future;
+    try {
+      return await future;
+    } catch (_) {
+      if (identical(_registration, future)) _registration = null;
+      rethrow;
+    }
   }
 
   Future<Map<String, Object?>> _ensureRegistrationInner() async {
     final prefs = await SharedPreferences.getInstance();
+    final secureUser = await _secureStorage.read(key: _userKey);
+    final secureToken = await _secureStorage.read(key: _tokenKey);
+    if (secureUser != null &&
+        secureUser.isNotEmpty &&
+        secureToken != null &&
+        secureToken.isNotEmpty) {
+      await _removeLegacyCredentials(prefs);
+      return {'userId': secureUser, 'token': secureToken};
+    }
+
     final savedUser = prefs.getString(_userKey);
     final savedToken = prefs.getString(_tokenKey);
     if (savedUser != null &&
         savedUser.isNotEmpty &&
         savedToken != null &&
         savedToken.isNotEmpty) {
+      await _secureStorage.write(key: _userKey, value: savedUser);
+      await _secureStorage.write(key: _tokenKey, value: savedToken);
+      await _removeLegacyCredentials(prefs);
       return {'userId': savedUser, 'token': savedToken};
     }
     final response = await http.post(
@@ -52,9 +78,17 @@ class WalletApiService {
     if (userId == null || token == null) {
       throw Exception('wallet_register_invalid');
     }
-    await prefs.setString(_userKey, userId);
-    await prefs.setString(_tokenKey, token);
+    await _secureStorage.write(key: _userKey, value: userId);
+    await _secureStorage.write(key: _tokenKey, value: token);
     return {'userId': userId, 'token': token};
+  }
+
+  Future<void> _removeLegacyCredentials(SharedPreferences prefs) async {
+    for (final key in [_userKey, _tokenKey]) {
+      if (prefs.containsKey(key) && !await prefs.remove(key)) {
+        throw Exception('wallet_legacy_credentials_removal_failed');
+      }
+    }
   }
 
   Future<Map<String, Object?>> getWallet() async {
