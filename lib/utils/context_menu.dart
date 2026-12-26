@@ -3,6 +3,7 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
+import 'motion_prefs.dart';
 
 /// Поля задач пробуждения: никакого контекстного меню вообще.
 ///
@@ -76,7 +77,7 @@ Widget copyOnlyContextMenuBuilder(
     editableTextState.hideToolbar();
     return const SizedBox.shrink();
   }
-  return AdaptiveTextSelectionToolbar.buttonItems(
+  return SmoothSelectionMenu(
     anchors: editableTextState.contextMenuAnchors,
     buttonItems: items,
   );
@@ -198,7 +199,7 @@ Widget adaInputContextMenuBuilder(
     );
   }
 
-  return AdaptiveTextSelectionToolbar.buttonItems(
+  return SmoothSelectionMenu(
     anchors: editableTextState.contextMenuAnchors,
     buttonItems: buttonItems,
   );
@@ -255,8 +256,201 @@ Widget minimalContextMenuBuilder(
     );
   }
 
-  return AdaptiveTextSelectionToolbar.buttonItems(
+  return SmoothSelectionMenu(
     anchors: editableTextState.contextMenuAnchors,
     buttonItems: buttonItems,
+  );
+}
+
+/// The framework removes its whole toolbar overlay immediately on hide.
+/// Keep the native selection/anchor lifecycle for input, and fade out only
+/// a non-interactive presentation of the last toolbar after that removal.
+class SmoothSelectionMenu extends StatefulWidget {
+  const SmoothSelectionMenu({
+    super.key,
+    required this.anchors,
+    required this.buttonItems,
+  });
+
+  final TextSelectionToolbarAnchors anchors;
+  final List<ContextMenuButtonItem> buttonItems;
+
+  @override
+  State<SmoothSelectionMenu> createState() => _SmoothSelectionMenuState();
+}
+
+class _SmoothSelectionMenuState extends State<SmoothSelectionMenu>
+    with SingleTickerProviderStateMixin {
+  static final _generations = Expando<int>();
+  static final _outgoing = Expando<VoidCallback>();
+  late final AnimationController _enter;
+  OverlayState? _overlay;
+  CapturedThemes? _themes;
+  MediaQueryData? _media;
+  TextDirection? _direction;
+  int _generation = 0;
+  bool _reduced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _enter = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (_overlay != overlay && overlay != null) {
+      _overlay = overlay;
+      _generation = (_generations[overlay] ?? 0) + 1;
+      _generations[overlay] = _generation;
+      // A new native menu replaces the old visual immediately; never allow
+      // two overlapping menus or let an old completion remove a new one.
+      final previous = _outgoing[overlay];
+      _outgoing[overlay] = null;
+      previous?.call();
+    }
+    _reduced = reduce;
+    if (reduce) {
+      _enter.value = 1;
+    } else if (_enter.value == 0 && !_enter.isAnimating) {
+      _enter.forward();
+    }
+    if (overlay != null) {
+      _themes = InheritedTheme.capture(from: context, to: overlay.context);
+      _media = MediaQuery.of(context);
+      _direction = Directionality.of(context);
+    }
+  }
+
+  double get _opacity => Curves.easeInOutSine.transform(_enter.value);
+
+  @override
+  void dispose() {
+    final overlay = _overlay;
+    final themes = _themes;
+    final media = _media;
+    final direction = _direction;
+    final generation = _generation;
+    final opacity = _opacity;
+    final anchors = widget.anchors;
+    // Do not retain actionable callbacks after the editor has gone away.
+    final buttons = widget.buttonItems
+        .map((item) => ContextMenuButtonItem(
+              type: item.type,
+              label: item.label,
+              onPressed: item.onPressed == null ? null : () {},
+            ))
+        .toList(growable: false);
+    if (!_reduced &&
+        opacity > 0 &&
+        buttons.isNotEmpty &&
+        overlay != null &&
+        themes != null &&
+        media != null &&
+        direction != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!overlay.mounted || _generations[overlay] != generation) return;
+        late final OverlayEntry entry;
+        var removed = false;
+        void remove() {
+          if (removed) return;
+          removed = true;
+          if (_generations[overlay] == generation) _outgoing[overlay] = null;
+          if (overlay.mounted) {
+            entry.remove();
+            entry.dispose();
+          }
+        }
+        entry = OverlayEntry(
+          builder: (_) => IgnorePointer(
+            child: ExcludeSemantics(
+              child: themes.wrap(MediaQuery(
+                data: media,
+                child: Directionality(
+                  textDirection: direction,
+                  child: _LeavingSelectionMenu(
+                    opacity: opacity,
+                    onDone: remove,
+                    child: AdaptiveTextSelectionToolbar.buttonItems(
+                      anchors: anchors,
+                      buttonItems: buttons,
+                    ),
+                  ),
+                ),
+              )),
+            ),
+          ),
+        );
+        _outgoing[overlay] = remove;
+        overlay.insert(entry);
+      });
+    }
+    _enter.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    key: const ValueKey('selection_menu_enter'),
+    opacity: CurveTween(curve: Curves.easeInOutSine).animate(_enter),
+    child: AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: widget.anchors,
+      buttonItems: widget.buttonItems,
+    ),
+  );
+}
+
+class _LeavingSelectionMenu extends StatefulWidget {
+  const _LeavingSelectionMenu({
+    required this.opacity,
+    required this.onDone,
+    required this.child,
+  });
+
+  final double opacity;
+  final VoidCallback onDone;
+  final Widget child;
+
+  @override
+  State<_LeavingSelectionMenu> createState() => _LeavingSelectionMenuState();
+}
+
+class _LeavingSelectionMenuState extends State<_LeavingSelectionMenu>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _exit;
+
+  @override
+  void initState() {
+    super.initState();
+    _exit = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 200),
+      value: 1,
+    );
+    _exit.reverse().then((_) {
+      if (mounted) widget.onDone();
+    });
+  }
+
+  @override
+  void dispose() {
+    _exit.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    key: const ValueKey('selection_menu_exit'),
+    opacity: Tween<double>(begin: 0, end: widget.opacity).animate(
+      CurveTween(curve: Curves.easeInOutSine).animate(_exit),
+    ),
+    child: widget.child,
   );
 }
