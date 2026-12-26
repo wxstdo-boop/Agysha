@@ -22,6 +22,8 @@ void main() {
         'ada_track_evening': localDayKey(),
         'ada_track_morning': localDayKey(),
         'ada_proactive_day': localDayKey(),
+        // Keep the report in the viewport regardless of today's gift length.
+        'ai_rewards_done': ['daily_${localDayKey()}'],
       });
       await initPrefs();
       tester.view.physicalSize = const Size(1290, 2796);

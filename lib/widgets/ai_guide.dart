@@ -1615,10 +1615,11 @@ class _AiChatBodyState extends State<_AiChatBody>
     final visible = saved
         .where((m) => AiGuideService.visibleInChat(m, clearedAt))
         .toList();
+    final merged = AiChatStore.adopt(_messages, visible);
     setState(() {
       _messages
         ..clear()
-        ..addAll(AiChatStore.adopt(_messages, visible));
+        ..addAll(merged);
       _seedLastTs();
     });
     _historyCache = List<AiMessage>.of(_messages);
@@ -4066,51 +4067,35 @@ class _AiChatBodyState extends State<_AiChatBody>
                                         ),
                                       ),
                                     ),
-                                    child: AnimatedSize(
-                                      duration: const Duration(
-                                        milliseconds: 310,
-                                      ),
-                                      alignment: Alignment.topCenter,
-                                      curve: Curves.easeInOutSine,
-                                      child: AnimatedSwitcher(
-                                        duration: const Duration(
-                                          milliseconds: 260,
-                                        ),
-                                        child: _MessageBubble(
-                                          key: ValueKey(
-                                            AiChatStore.identity(m),
-                                          ),
-                                          regenerating:
-                                              _regenerating != null &&
-                                              _regenerating == m.ts,
-                                          onRegenerate: canRegenerate
-                                              ? () => _regenerate(m)
-                                              : null,
-                                          onDelete: m.isUser
-                                              ? () => _deleteTurn(m)
-                                              : null,
-                                          message: m,
-                                          firstInGroup:
-                                              above == null ||
-                                              above.isUser != m.isUser,
-                                          animate: animate,
-                                          onRevealed: () =>
-                                              _freshTs.remove(msgTs),
-                                          read: read,
-                                          readAt: readAt,
-                                          liked: _liked.contains(_msgKey(m)),
-                                          pinned: _isPinned(m),
-                                          onToggleLike: () => _toggleLike(m),
-                                          onCopy: () => _copyMessage(m),
-                                          // Зажать аватарку Ады — закрепить/открепить (до 10).
-                                          onLongPress: m.isUser
-                                              ? null
-                                              : () => _togglePin(m),
-                                          onTogglePin: m.isUser
-                                              ? null
-                                              : () => _togglePin(m),
-                                        ),
-                                      ),
+                                    child: _MessageBubble(
+                                      regenerating:
+                                          _regenerating != null &&
+                                          _regenerating == m.ts,
+                                      onRegenerate: canRegenerate
+                                          ? () => _regenerate(m)
+                                          : null,
+                                      onDelete: m.isUser
+                                          ? () => _deleteTurn(m)
+                                          : null,
+                                      message: m,
+                                      firstInGroup:
+                                          above == null ||
+                                          above.isUser != m.isUser,
+                                      animate: animate,
+                                      onRevealed: () => _freshTs.remove(msgTs),
+                                      read: read,
+                                      readAt: readAt,
+                                      liked: _liked.contains(_msgKey(m)),
+                                      pinned: _isPinned(m),
+                                      onToggleLike: () => _toggleLike(m),
+                                      onCopy: () => _copyMessage(m),
+                                      // Зажать аватарку Ады — закрепить/открепить (до 10).
+                                      onLongPress: m.isUser
+                                          ? null
+                                          : () => _togglePin(m),
+                                      onTogglePin: m.isUser
+                                          ? null
+                                          : () => _togglePin(m),
                                     ),
                                   ),
                                 );

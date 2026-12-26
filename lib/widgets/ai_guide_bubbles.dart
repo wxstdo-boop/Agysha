@@ -66,7 +66,6 @@ class _MessageBubble extends StatelessWidget {
   final VoidCallback? onToggleLike;
   final VoidCallback? onCopy;
   const _MessageBubble({
-    super.key,
     required this.message,
     required this.firstInGroup,
     this.animate = true,
@@ -94,7 +93,10 @@ class _MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isUser = message.isUser;
-    final Widget bubble = Padding(
+    // Reveal the finished layout. Resizing the outside of an expanding
+    // reverse-list row can keep it at zero height across successive frames.
+    final content = Padding(
+      key: ValueKey(AiChatStore.identity(message)),
       padding: EdgeInsets.only(top: firstInGroup ? 10 : 4),
       child: Row(
         mainAxisAlignment: isUser
@@ -294,6 +296,15 @@ class _MessageBubble extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+    final bubble = AnimatedSize(
+      duration: const Duration(milliseconds: 310),
+      alignment: Alignment.topCenter,
+      curve: Curves.easeInOutSine,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        child: content,
       ),
     );
     if (!animate ||
