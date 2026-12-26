@@ -698,7 +698,7 @@ extension _ProfileCards on _ProfileScreenState {
           // hardEdge: за краем вьюпорта карточка обрезается ровно по
           // границе плашки, а не дорисовывается поверх страницы.
           clipBehavior: Clip.hardEdge,
-          physics: const BouncingScrollPhysics(
+          physics: const SteadyScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
           itemExtent: GiftCard3D.defaultWidth + Spacing.sm,
