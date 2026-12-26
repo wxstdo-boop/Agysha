@@ -73,6 +73,7 @@ class _LockScreenState extends State<LockScreen>
         TickerProviderStateMixin,
         MotionAwareRepeat {
   final _pin = <int>[];
+  final _touches = _PinTouches();
   String? _error;
   String? _confirmPin;
   bool _initializing = true;
@@ -368,156 +369,180 @@ class _LockScreenState extends State<LockScreen>
                     children: [
                       // Бока окна KID: узкие полосы дымки по краям стекла.
                       ..._kidFrostedEdges(cs, isDark),
-                      Column(
-                        children: [
-                          // ID-капсула: логотип + название/версия слева,
-                          // кнопка «Выйти» как продолжение капсулы справа.
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                            child: _IdBadgeCapsule(
-                              theme: theme,
-                              onExit: _openExitDialog,
-                              exitEnabled: !_resolving && !_initializing,
-                            ),
-                          ),
-                          const Spacer(flex: 2),
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 300),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) {
-                              return FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: const Offset(0, 0.3),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: child,
+                      LayoutBuilder(
+                        builder: (context, bounds) {
+                          final panel = Column(
+                            children: [
+                              // ID-капсула: логотип + название/версия слева,
+                              // кнопка «Выйти» как продолжение капсулы справа.
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  10,
+                                  12,
+                                  0,
                                 ),
-                              );
-                            },
-                            child: Column(
-                              key: ValueKey(_phaseKey),
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _PinMedallion(
-                                  size: 104,
-                                  text: widget.isSetting
-                                      ? (_confirmPin == null
-                                            ? Translations.t('setPin', context)
-                                            : Translations.t(
-                                                'confirmPin',
-                                                context,
-                                              ))
-                                      : Translations.t('enterPin', context),
-                                  style: theme.textTheme.titleLarge,
+                                child: _IdBadgeCapsule(
+                                  theme: theme,
+                                  onExit: _openExitDialog,
+                                  exitEnabled: !_resolving && !_initializing,
                                 ),
-                              ],
-                            ),
-                          ),
-                          AnimatedSize(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOutCubic,
-                            alignment: Alignment.topCenter,
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 240),
-                              switchInCurve: Curves.easeOutCubic,
-                              switchOutCurve: Curves.easeInCubic,
-                              transitionBuilder: (child, animation) =>
-                                  FadeTransition(
+                              ),
+                              const Spacer(flex: 2),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 300),
+                                switchInCurve: Curves.easeOutCubic,
+                                switchOutCurve: Curves.easeInCubic,
+                                transitionBuilder: (child, animation) {
+                                  return FadeTransition(
                                     opacity: animation,
-                                    child: child,
-                                  ),
-                              child: _error == null
-                                  ? const SizedBox(
-                                      key: ValueKey('noerror'),
-                                      height: 20,
-                                    )
-                                  : Padding(
-                                      key: const ValueKey('error'),
-                                      padding: const EdgeInsets.only(top: 10),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 16,
-                                          vertical: 7,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: theme.colorScheme.error
-                                              .withValues(alpha: 0.10),
-                                          borderRadius: BorderRadius.circular(
-                                            20,
-                                          ),
-                                          border: Border.all(
-                                            color: theme.colorScheme.error
-                                                .withValues(alpha: 0.35),
-                                            width: 1,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          _error == 'Wrong PIN'
-                                              ? Translations.t(
-                                                  'wrongPin',
-                                                  context,
-                                                )
-                                              : _error == 'PINs do not match'
-                                              ? Translations.t(
-                                                  'pinsDoNotMatch',
-                                                  context,
-                                                )
-                                              : _error!,
-                                          style: TextStyle(
-                                            color: theme.colorScheme.error,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 13,
-                                            letterSpacing: 0.2,
-                                          ),
-                                        ),
-                                      ),
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: const Offset(0, 0.3),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
                                     ),
+                                  );
+                                },
+                                child: Column(
+                                  key: ValueKey(_phaseKey),
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _PinMedallion(
+                                      size: 104,
+                                      text: widget.isSetting
+                                          ? (_confirmPin == null
+                                                ? Translations.t(
+                                                    'setPin',
+                                                    context,
+                                                  )
+                                                : Translations.t(
+                                                    'confirmPin',
+                                                    context,
+                                                  ))
+                                          : Translations.t('enterPin', context),
+                                      style: theme.textTheme.titleLarge,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              AnimatedSize(
+                                duration: const Duration(milliseconds: 220),
+                                curve: Curves.easeOutCubic,
+                                alignment: Alignment.topCenter,
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 240),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeInCubic,
+                                  transitionBuilder: (child, animation) =>
+                                      FadeTransition(
+                                        opacity: animation,
+                                        child: child,
+                                      ),
+                                  child: _error == null
+                                      ? const SizedBox(
+                                          key: ValueKey('noerror'),
+                                          height: 20,
+                                        )
+                                      : Padding(
+                                          key: const ValueKey('error'),
+                                          padding: const EdgeInsets.only(
+                                            top: 10,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 16,
+                                              vertical: 7,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: theme.colorScheme.error
+                                                  .withValues(alpha: 0.10),
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                              border: Border.all(
+                                                color: theme.colorScheme.error
+                                                    .withValues(alpha: 0.35),
+                                                width: 1,
+                                              ),
+                                            ),
+                                            child: Text(
+                                              _error == 'Wrong PIN'
+                                                  ? Translations.t(
+                                                      'wrongPin',
+                                                      context,
+                                                    )
+                                                  : _error ==
+                                                        'PINs do not match'
+                                                  ? Translations.t(
+                                                      'pinsDoNotMatch',
+                                                      context,
+                                                    )
+                                                  : _error!,
+                                              style: TextStyle(
+                                                color: theme.colorScheme.error,
+                                                fontWeight: FontWeight.w600,
+                                                fontSize: 13,
+                                                letterSpacing: 0.2,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                              AnimatedBuilder(
+                                animation: _shakeCtrl,
+                                builder: (context, child) {
+                                  final t = _shakeCtrl.value;
+                                  final dx = t > 0.0
+                                      ? (t < 0.92
+                                            ? math.sin(t * math.pi * 4) *
+                                                  9 *
+                                                  (1 - t) *
+                                                  (1 - t)
+                                            : 0.0)
+                                      : 0.0;
+                                  return Transform.translate(
+                                    offset: Offset(dx, 0),
+                                    child: child,
+                                  );
+                                },
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: List.generate(_pinLength, (i) {
+                                    final filled = i < _pin.length;
+                                    final c = theme.colorScheme;
+                                    return Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                      ),
+                                      child: _PinSlot(
+                                        shape: i % 4,
+                                        filled: filled,
+                                        color: c.primary,
+                                        ghost: c.outlineVariant,
+                                      ),
+                                    );
+                                  }),
+                                ),
+                              ),
+                              const Spacer(flex: 2),
+                              ..._buildNumpad(theme),
+                              const Spacer(),
+                            ],
+                          );
+                          const minHeight = 684.0;
+                          if (bounds.maxHeight >= minHeight) return panel;
+                          return FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: SizedBox(
+                              width: bounds.maxWidth,
+                              height: minHeight,
+                              child: panel,
                             ),
-                          ),
-                          const SizedBox(height: 20),
-                          AnimatedBuilder(
-                            animation: _shakeCtrl,
-                            builder: (context, child) {
-                              final t = _shakeCtrl.value;
-                              final dx = t > 0.0
-                                  ? (t < 0.92
-                                        ? math.sin(t * math.pi * 4) *
-                                              9 *
-                                              (1 - t) *
-                                              (1 - t)
-                                        : 0.0)
-                                  : 0.0;
-                              return Transform.translate(
-                                offset: Offset(dx, 0),
-                                child: child,
-                              );
-                            },
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: List.generate(_pinLength, (i) {
-                                final filled = i < _pin.length;
-                                final c = theme.colorScheme;
-                                return Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  child: _PinSlot(
-                                    shape: i % 4,
-                                    filled: filled,
-                                    color: c.primary,
-                                    ghost: c.outlineVariant,
-                                  ),
-                                );
-                              }),
-                            ),
-                          ),
-                          const Spacer(flex: 2),
-                          ..._buildNumpad(theme),
-                          const Spacer(),
-                        ],
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -554,6 +579,7 @@ class _LockScreenState extends State<LockScreen>
             const SizedBox(width: 80),
             _digitButton(0, theme),
             _KeyButton(
+              touches: _touches,
               seed: 9.3,
               onTap: _onDelete,
               child: Icon(
@@ -571,6 +597,7 @@ class _LockScreenState extends State<LockScreen>
   Widget _digitButton(int d, ThemeData theme) {
     return _KeyButton(
       key: ValueKey('pin_digit_$d'),
+      touches: _touches,
       seed: d * 1.7 + 0.4,
       onTap: () => _onDigit(d),
       child: Text(

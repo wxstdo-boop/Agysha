@@ -178,8 +178,11 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
   bool get _reduceMotion =>
       MotionPrefs.shouldReduceMotion || MediaQuery.disableAnimationsOf(context);
 
+  Offset _contactStart = Offset.zero;
+
   void _onDown(PointerDownEvent event) {
     if (_pressedPointer != null) return;
+    _contactStart = event.position;
     _pressedPointer = event.pointer;
     _showTimer?.cancel();
     // An existing bubble dismisses on press. The same gesture must never
@@ -427,6 +430,16 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
       key: _anchorKey,
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onDown,
+      onPointerMove: (event) {
+        // Raw listeners don't receive gesture-arena rejection on a scroll.
+        // Cancel before measuring the text or inserting an overlay mid-fling.
+        if (event.pointer == _pressedPointer &&
+            (event.position - _contactStart).distanceSquared > 144 &&
+            _release(event.pointer) &&
+            _showing) {
+          _hide();
+        }
+      },
       onPointerUp: _onUp,
       onPointerCancel: _onCancel,
       // Подпись-подсказка уходит и в дерево доступности: для кнопки без

@@ -826,8 +826,10 @@ class _QuickChips extends StatelessWidget {
             context,
           ).copyWith(overscroll: false, scrollbars: false),
           child: SingleChildScrollView(
-            // Stop at the boundary without a second spring simulation.
-            physics: const ClampingScrollPhysics(),
+            // The viewport owns the rebound. No extra Android stretch pass.
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: RepaintBoundary(
@@ -835,7 +837,7 @@ class _QuickChips extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   for (final item in leading) ...[
-                    item,
+                    RepaintBoundary(child: item),
                     const SizedBox(width: 6),
                   ],
                   ...chips
@@ -845,62 +847,69 @@ class _QuickChips extends StatelessWidget {
                         // уходит команда с заглавной буквы — «Создай привычку».
                         final shown = label;
                         // All five shortcuts stay mounted, including at the scroll edges.
-                        return PressScale(
-                          scrollAxis: Axis.horizontal,
-                          pressDelay: const Duration(milliseconds: 75),
-                          minTapProgress: .32,
-                          pressedScale: 0.93,
-                          child: GestureDetector(
-                            onTap: () {
-                              Haptics.select();
-                              // Даже если шаблон когда-то напишут со строчной, в поле
-                              // он попадёт с заглавной: «Создай привычку», не «создай».
-                              final command = template.isEmpty
-                                  ? template
-                                  : template[0].toUpperCase() +
-                                        template.substring(1);
-                              onTap(command);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                // Те же стеклянные таблетки с кровавой кромкой, что у
-                                // разделов и кнопок задачи: чипы больше не «чужой»
-                                // фиолетовой плашкой на фоне чата.
-                                color: Color.lerp(
-                                  cs.surface,
-                                  cs.primary,
-                                  0.06,
-                                )!.withValues(alpha: 0.72),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(
-                                  color: cs.primary.withValues(alpha: 0.26),
+                        return RepaintBoundary(
+                          child: PressScale(
+                            scrollAxis: Axis.horizontal,
+                            pressDelay: const Duration(milliseconds: 75),
+                            minTapProgress: .32,
+                            pressedScale: 0.93,
+                            child: GestureDetector(
+                              onTap: () {
+                                Haptics.select();
+                                // Даже если шаблон когда-то напишут со строчной, в поле
+                                // он попадёт с заглавной: «Создай привычку», не «создай».
+                                final command = template.isEmpty
+                                    ? template
+                                    : template[0].toUpperCase() +
+                                          template.substring(1);
+                                onTap(command);
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(
+                                  12,
+                                  0,
+                                  14,
+                                  0,
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    chipIcon,
-                                    size: 15,
-                                    color: cs.primary.withValues(alpha: 0.9),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  // Те же стеклянные таблетки с кровавой кромкой, что у
+                                  // разделов и кнопок задачи: чипы больше не «чужой»
+                                  // фиолетовой плашкой на фоне чата.
+                                  color: Color.lerp(
+                                    cs.surface,
+                                    cs.primary,
+                                    0.06,
+                                  )!.withValues(alpha: 0.72),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: cs.primary.withValues(alpha: 0.26),
                                   ),
-                                  const SizedBox(width: 6),
-                                  TiltLabel(
-                                    child: Text(
-                                      shown,
-                                      style: TextStyle(
-                                        fontSize: 13.5,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.1,
-                                        color: cs.onSurface.withValues(
-                                          alpha: 0.94,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      chipIcon,
+                                      size: 15,
+                                      color: cs.primary.withValues(alpha: 0.9),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    TiltLabel(
+                                      child: Text(
+                                        shown,
+                                        style: TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.1,
+                                          color: cs.onSurface.withValues(
+                                            alpha: 0.94,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),

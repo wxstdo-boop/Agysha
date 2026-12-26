@@ -18,11 +18,18 @@ internal object AdaNeuralTone {
             Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
             Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 0.6, sampleRate),
             Biquad(FilterType.PEAKING, 3100.0, 0.9, -1.8, sampleRate),
+            Biquad(FilterType.PEAKING, 4250.0, 5.0, -1.4, sampleRate),
             Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, -1.6, sampleRate),
         )
         // Use the energy rejected by the notch as the detector. Blend only
         // during high-frequency bursts, retaining the body of quiet vowels.
         val deEsser = Biquad(FilterType.PEAKING, 5900.0, 0.88, -5.0, sampleRate)
+        // The 24 kHz voice has a narrow spur near 11.6 kHz outside the
+        // de-esser band. Fourth-order Butterworth, flat through the vowels.
+        val upperBand = if (sampleRate >= 20000) arrayOf(
+            Biquad(FilterType.LOW_PASS, 8000.0, 0.541196, 0.0, sampleRate),
+            Biquad(FilterType.LOW_PASS, 8000.0, 1.306563, 0.0, sampleRate),
+        ) else emptyArray()
         val track = 1.0 - exp(-1.0 / (0.004 * sampleRate))
         val release = 1.0 - exp(-1.0 / (0.065 * sampleRate))
         var signal = 0.0
@@ -40,6 +47,7 @@ internal object AdaNeuralTone {
             val target = ((band / (signal + 160.0) - 0.16) / 0.20).coerceIn(0.0, 1.0)
             mix += (if (target > mix) track else release) * (target - mix)
             value += mix * (soft - value)
+            for (filter in upperBand) value = filter.process(value)
             filtered[i] = value.toFloat()
             peak = maxOf(peak, abs(value))
         }
@@ -52,7 +60,7 @@ internal object AdaNeuralTone {
         check(active())
     }
 
-    private enum class FilterType { HIGH_PASS, LOW_SHELF, PEAKING, HIGH_SHELF }
+    private enum class FilterType { HIGH_PASS, LOW_PASS, LOW_SHELF, PEAKING, HIGH_SHELF }
 
     private class Biquad(
         type: FilterType,
@@ -82,6 +90,14 @@ internal object AdaNeuralTone {
             val rawB1: Double
             val rawB2: Double
             when (type) {
+                FilterType.LOW_PASS -> {
+                    rawA0 = 1 + alpha
+                    rawA1 = -2 * cw
+                    rawA2 = 1 - alpha
+                    rawB0 = (1 - cw) / 2
+                    rawB1 = 1 - cw
+                    rawB2 = (1 - cw) / 2
+                }
                 FilterType.HIGH_PASS -> {
                     rawA0 = 1 + alpha
                     rawA1 = -2 * cw
@@ -199,7 +215,7 @@ internal object AdaNeuralTone {
         check(active())
     }
 
-    private const val TARGET_RMS = 7_900.0
+    private const val TARGET_RMS = 7_500.0
     private const val MAX_GAIN = 1.883649 // +5.5 dB for quiet phrases, limited by HEADROOM
     private const val HEADROOM = 27_000.0
 }

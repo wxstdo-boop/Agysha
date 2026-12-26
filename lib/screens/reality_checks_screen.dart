@@ -192,8 +192,9 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
       );
       return;
     }
-    final result = await Navigator.of(context)
-        .push<RealityCheck>(slideUpRoute(const AddRealityCheckScreen()));
+    final result = await Navigator.of(
+      context,
+    ).push<RealityCheck>(slideUpRoute(const AddRealityCheckScreen()));
     if (result != null) {
       _service.add(result);
       _scheduleReminders();
@@ -323,71 +324,69 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                 edgeOffset: kSectionRefreshEdgeOffset,
                 onRefresh: _onRefresh,
                 child: CustomScrollView(
-                    key: const ValueKey('rc_scroll'),
-                    controller: _pillCtrl,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      const SliverToBoxAdapter(
-                        child: SizedBox(height: kSectionTopInset),
-                      ),
-                      SliverToBoxAdapter(
-                        child: _buildSettingsCard(context, theme),
-                      ),
-                      TweenAnimationBuilder<double>(
-                        duration: sectionEmptyMotionDuration(context),
-                        curve: sectionEmptyMotionCurve,
-                        tween: Tween<double>(end: hasChecks ? 0 : 1),
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 12, bottom: 8),
-                          child: RepaintBoundary(
-                            child: _buildEmptyState(context),
-                          ),
+                  key: const ValueKey('rc_scroll'),
+                  controller: _pillCtrl,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: [
+                    const SliverToBoxAdapter(
+                      child: SizedBox(height: kSectionTopInset),
+                    ),
+                    SliverToBoxAdapter(
+                      child: _buildSettingsCard(context, theme),
+                    ),
+                    TweenAnimationBuilder<double>(
+                      duration: sectionEmptyMotionDuration(context),
+                      curve: sectionEmptyMotionCurve,
+                      tween: Tween<double>(end: hasChecks ? 0 : 1),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 8),
+                        child: RepaintBoundary(
+                          child: _buildEmptyState(context),
                         ),
-                        builder: (context, emptyProgress, empty) {
-                          return SliverMainAxisGroup(
-                            slivers: [
-                              SliverToBoxAdapter(
-                                child: emptyProgress == 0
-                                    ? const SizedBox.shrink()
-                                    : ClipRect(
-                                        child: Align(
-                                          alignment: Alignment.topCenter,
-                                          heightFactor: emptyProgress,
-                                          child: IgnorePointer(
-                                            ignoring: hasChecks,
-                                            child: ExcludeSemantics(
-                                              excluding: hasChecks,
-                                              child: Opacity(
-                                                opacity: emptyProgress,
-                                                child: empty,
-                                              ),
+                      ),
+                      builder: (context, emptyProgress, empty) {
+                        return SliverMainAxisGroup(
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: emptyProgress == 0
+                                  ? const SizedBox.shrink()
+                                  : ClipRect(
+                                      child: Align(
+                                        alignment: Alignment.topCenter,
+                                        heightFactor: emptyProgress,
+                                        child: IgnorePointer(
+                                          ignoring: hasChecks,
+                                          child: ExcludeSemantics(
+                                            excluding: hasChecks,
+                                            child: Opacity(
+                                              opacity: emptyProgress,
+                                              child: empty,
                                             ),
                                           ),
                                         ),
                                       ),
-                              ),
-                              SliverOpacity(
-                                opacity: 1 - emptyProgress,
-                                sliver: SliverMainAxisGroup(
-                                  slivers: listSlivers,
-                                ),
-                              ),
-                            ],
-                          );
-                        },
+                                    ),
+                            ),
+                            SliverOpacity(
+                              opacity: 1 - emptyProgress,
+                              sliver: SliverMainAxisGroup(slivers: listSlivers),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: _footer(context, theme),
                       ),
-                      SliverFillRemaining(
-                        hasScrollBody: false,
-                        child: Align(
-                          alignment: Alignment.bottomCenter,
-                          child: _footer(context, theme),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: sectionBottomInset(context)),
-                      ),
-                    ],
-                  ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: SizedBox(height: sectionBottomInset(context)),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -448,8 +447,9 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                   clipBehavior: Clip.antiAlias,
                   shape: RoundedRectangleBorder(
                     side: BorderSide(
-                      color: Theme.of(context).colorScheme.onSurface
-                          .withValues(alpha: .065),
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.onSurface.withValues(alpha: .065),
                       width: .8,
                     ),
                     borderRadius: BorderRadius.circular(20),
@@ -627,12 +627,14 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                 // (или с увеличенным системным шрифтом) ужимается, а не
                 // выпирает за карточку полосатой плашкой.
                 Flexible(
-                  child: Text(
-                    Translations.t('rcChecksPerDay', context),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.primary,
+                  child: TiltLabel(
+                    child: Text(
+                      Translations.t('rcChecksPerDay', context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                   ),
                 ),
@@ -692,10 +694,12 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                   color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  Translations.t('timeMode', context),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.primary,
+                TiltLabel(
+                  child: Text(
+                    Translations.t('timeMode', context),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
+                    ),
                   ),
                 ),
                 const Spacer(),
@@ -805,10 +809,12 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
         children: [
           Icon(Icons.schedule, size: 18, color: theme.colorScheme.primary),
           const SizedBox(width: 8),
-          Text(
-            Translations.t('rcTimeRange', context),
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.primary,
+          TiltLabel(
+            child: Text(
+              Translations.t('rcTimeRange', context),
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.primary,
+              ),
             ),
           ),
         ],
@@ -877,13 +883,15 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
             // достаётся счётчику, а хвост ужимается
             // многоточием.
             Expanded(
-              child: Text(
-                '${schedule.length} ${Translations.t('rcScheduled', context)}',
-                textAlign: TextAlign.end,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              child: TiltLabel(
+                child: Text(
+                  '${schedule.length} ${Translations.t('rcScheduled', context)}',
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
@@ -1256,12 +1264,14 @@ class _CountReel extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
-    Widget text(String label) => Text(
-      label,
-      style: digits,
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
+    Widget text(String label) => TiltLabel(
+      child: Text(
+        label,
+        style: digits,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
 
     return ClipRect(
@@ -1462,10 +1472,12 @@ class _PerDayControlState extends State<_PerDayControl>
             ),
           ),
         ),
-        Text(
-          '5–15',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
+        TiltLabel(
+          child: Text(
+            '5–15',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
           ),
         ),
       ],

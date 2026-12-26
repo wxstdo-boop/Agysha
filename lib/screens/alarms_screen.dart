@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 
 import '../services/haptics.dart';
@@ -539,9 +540,23 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           .replaceAll('{dur}', durationStr);
     }
 
+    final colors = theme.colorScheme;
+    // The global background can be tinted independently of the light theme.
+    // Give the countdown its own known surface and check the actual contrast.
     final pillBg = hasActive
-        ? theme.colorScheme.primaryContainer.withValues(alpha: 0.22)
-        : theme.colorScheme.surfaceContainerLow;
+        ? Color.alphaBlend(
+            colors.primaryContainer.withValues(alpha: .22),
+            colors.surface,
+          )
+        : colors.surfaceContainerLow;
+    final preferred = hasActive ? colors.onSurface : colors.onSurfaceVariant;
+    final bg = pillBg.computeLuminance();
+    final fg = preferred.computeLuminance();
+    final ink = (math.max(bg, fg) + .05) / (math.min(bg, fg) + .05) >= 4.5
+        ? preferred
+        : bg > .179
+        ? Colors.black
+        : Colors.white;
     final borderColor = hasActive
         ? theme.colorScheme.primary.withValues(alpha: 0.35)
         : theme.colorScheme.outlineVariant.withValues(alpha: 0.30);
@@ -631,9 +646,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
                               ],
-                              color: hasActive
-                                  ? theme.colorScheme.onSurface
-                                  : theme.colorScheme.onSurfaceVariant,
+                              color: ink,
                             ),
                           ),
                         ),

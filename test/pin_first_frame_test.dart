@@ -196,6 +196,32 @@ void main() {
     expect(find.byKey(const ValueKey('confirm')), findsOneWidget);
   });
 
+  testWidgets(
+    'Перекрывающиеся касания одной цифры и отмена учитываются отдельно',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(home: LockScreen(isSetting: true)),
+      );
+      final key = tester.getCenter(find.byKey(const ValueKey('pin_digit_2')));
+      final canceled = await tester.startGesture(key, pointer: 42);
+      await canceled.cancel();
+      for (final pointer in [43, 45]) {
+        final first = await tester.startGesture(key, pointer: pointer);
+        final next = await tester.startGesture(
+          key + const Offset(12, 0),
+          pointer: pointer + 1,
+        );
+        await next.up();
+        await tester.pump(const Duration(milliseconds: 8));
+        await first.up();
+      }
+      await tester.pump(const Duration(milliseconds: 170));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('confirm')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('вход на Home не показывает пустой кадр после PIN', (
     tester,
   ) async {

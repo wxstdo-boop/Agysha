@@ -1142,7 +1142,42 @@ const double _tau = math.pi * 2;
 /// Клавиша нумпада: при нажатии под цифру расходится пятно-брызг фирменного
 /// цвета (тот же мотив, что и капли на таблетке разделов) — вместо дефолтного
 /// круга. Пятно наливается и стекает плавно, клавиша слегка вдавливается.
+// A tap recognizer tracks a single primary pointer. Keep each contact
+// separately and commit accepted taps in down order, even on the same tile.
+class _PinTouches {
+  final _ordered = <int, ({Offset start, VoidCallback action, bool ready})>{};
+
+  void start(PointerDownEvent event, VoidCallback action) {
+    _ordered[event.pointer] = (
+      start: event.position,
+      action: action,
+      ready: false,
+    );
+  }
+
+  void move(PointerMoveEvent event) {
+    final hit = _ordered[event.pointer];
+    if (hit != null && (hit.start - event.position).distance > 22) {
+      finish(event.pointer, cancel: true);
+    }
+  }
+
+  void finish(int pointer, {bool cancel = false}) {
+    final hit = _ordered[pointer];
+    if (hit == null) return;
+    if (cancel) {
+      _ordered.remove(pointer);
+    } else {
+      _ordered[pointer] = (start: hit.start, action: hit.action, ready: true);
+    }
+    while (_ordered.isNotEmpty && _ordered.values.first.ready) {
+      _ordered.remove(_ordered.keys.first)!.action();
+    }
+  }
+}
+
 class _KeyButton extends StatefulWidget {
+  final _PinTouches touches;
   final Widget child;
   final VoidCallback onTap;
 
@@ -1151,6 +1186,7 @@ class _KeyButton extends StatefulWidget {
   final double seed;
 
   const _KeyButton({
+    required this.touches,
     super.key,
     required this.child,
     required this.onTap,
@@ -1273,7 +1309,11 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  final _contacts = <int>{};
+
   void _down(PointerDownEvent e) {
+    widget.touches.start(e, widget.onTap);
+    _contacts.add(e.pointer);
     // Тот же клик, что у клавиатуры Ады: пин-экран не должен звучать иначе.
     // Звук — на касание, а не на отпускание, и до «стража повтора»: при
     // быстром наборе волну пятна не зажигаем, но щелчок слышен всегда.
@@ -1302,7 +1342,14 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
     _in.forward(from: 0);
   }
 
-  void _up(PointerUpEvent _) {
+  void _up(PointerUpEvent event) {
+    widget.touches.finish(event.pointer);
+    _release(event.pointer);
+  }
+
+  void _release(int pointer) {
+    _contacts.remove(pointer);
+    if (_contacts.isNotEmpty) return;
     _lastReleaseAt = DateTime.now();
     _tiltCtrl.reverse();
     if (!_waveActive) {
@@ -1319,8 +1366,8 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
   }
 
   void _cancel(PointerCancelEvent e) {
-    _tiltCtrl.reverse();
-    _up(PointerUpEvent());
+    widget.touches.finish(e.pointer, cancel: true);
+    _release(e.pointer);
   }
 
   @override
@@ -1348,14 +1395,16 @@ class _KeyButtonState extends State<_KeyButton> with TickerProviderStateMixin {
     )!.withValues(alpha: isDark ? 0.42 : 0.34);
     return Listener(
       onPointerDown: _down,
-      onPointerMove: (e) => _aim(e.localPosition),
+      behavior: HitTestBehavior.opaque,
+      onPointerMove: (e) {
+        widget.touches.move(e);
+        _aim(e.localPosition);
+      },
       onPointerUp: _up,
       onPointerCancel: _cancel,
       child: RepaintBoundary(
-        child: GestureDetector(
-          // The full keypad tile is tappable, including rounded transparent
-          // corners, even while the artwork still rebounds from a fast tap.
-          behavior: HitTestBehavior.opaque,
+        child: Semantics(
+          button: true,
           onTap: widget.onTap,
           // Уменьшение и 3D-наклон — одной матрицей: отдельный PressScale
           // внутри давал вдвое более слабый наклон, который на клавише

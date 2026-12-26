@@ -14,6 +14,8 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/animated_strike_text.dart';
 import 'package:agysha/widgets/press_scale.dart';
+import 'package:agysha/widgets/sliding_picker.dart';
+import 'package:agysha/widgets/tilt_surface.dart';
 
 /// Глобальная физика приложения (main.dart) — BouncingScrollPhysics.
 class _Bouncing extends MaterialScrollBehavior {
@@ -142,6 +144,46 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 100));
   }
+
+  testWidgets(
+    'Пустая категория сохраняет карусель и кнопку возврата с наклоном',
+    (tester) async {
+      await tester.runAsync(() => TaskService().addCategory('Пусто'));
+      await seedAndPump(tester, [Task(id: 'live', title: 'Задача')]);
+      final picker = find.byKey(const ValueKey('cat_carousel'));
+      final original = tester.element(picker);
+      tester.widget<SlidingPicker<String>>(picker).onChanged('Пусто');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+      final show = find.text('Показать все задачи');
+      expect(tester.element(picker), same(original));
+      expect(
+        find.ancestor(of: show, matching: find.byType(TiltLabel)),
+        findsOneWidget,
+      );
+      final finger = await tester.startGesture(
+        tester.getCenter(show) + const Offset(24, 0),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 160));
+      final face = tester.widget<TiltSurface>(
+        find.ancestor(of: show, matching: find.byType(TiltSurface)).first,
+      );
+      expect(face.transform.entry(0, 0), lessThan(.99));
+      expect(face.transform.entry(0, 2).abs(), greaterThan(.001));
+      await finger.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 180));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tester.element(picker), same(original));
+      expect(show, findsNothing);
+      expect(find.byKey(const ValueKey('live')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   /// Относительная яркость цвета (WCAG 2.1).
   double luminance(Color c) {
@@ -348,11 +390,13 @@ void main() {
       matching: find.byType(AnimatedStrikeText),
     );
     double alpha() => tester
-        .widget<RichText>(find.descendant(
-          of: label(),
-          matching: find.byType(RichText),
-        ).first)
-        .text.style!.color!.a;
+        .widget<RichText>(
+          find.descendant(of: label(), matching: find.byType(RichText)).first,
+        )
+        .text
+        .style!
+        .color!
+        .a;
     final initial = alpha();
     await tapAndSettle(
       tester,
@@ -806,9 +850,7 @@ void main() {
       of: list,
       matching: find.byType(Scrollable),
     );
-    final position = tester
-        .state<ScrollableState>(scrollable.first)
-        .position;
+    final position = tester.state<ScrollableState>(scrollable.first).position;
 
     // AlwaysScrollable поверх Bouncing (как в будильниках): Pull-to-refresh
     // работает даже на коротком списке, а край штатно оттягивается и

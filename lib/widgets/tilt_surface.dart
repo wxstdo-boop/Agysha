@@ -277,8 +277,38 @@ class _RenderTiltLabel extends RenderProxyBox {
         size.height * ratio > 768) {
       return false;
     }
+    // Store dark single-colour glyphs as a white coverage mask. Apply the
+    // current ink at draw time so a theme switch can't reuse stale pixels.
+    // Rich spans, emoji and shadows keep their original colours.
+    final span = line.text;
+    final style = span.style;
+    final color = style?.color;
+    final mask =
+        span is TextSpan &&
+        span.children == null &&
+        style != null &&
+        color != null &&
+        color.a > 0 &&
+        style.foreground == null &&
+        style.background == null &&
+        style.backgroundColor == null &&
+        (style.shadows?.isEmpty ?? true) &&
+        (style.decoration == null || style.decoration == TextDecoration.none) &&
+        color.r < .55 &&
+        color.g < .55 &&
+        color.b < .55 &&
+        !(span.text?.runes.any(
+              (r) => r >= 0x2000 && r != 0x2026 && r != 0x2013 && r != 0x2014,
+            ) ??
+            false);
+    final source = mask
+        ? TextSpan(
+            text: span.text,
+            style: style.copyWith(color: const Color(0xffffffff)),
+          )
+        : span;
     final key = (
-      line.text,
+      source,
       line.maxLines,
       line.overflow,
       line.softWrap,
@@ -297,7 +327,7 @@ class _RenderTiltLabel extends RenderProxyBox {
     if (key != _inkKey) {
       _dropInk();
       final painter = TextPainter(
-        text: line.text,
+        text: source,
         textDirection: line.textDirection,
         textAlign: line.textAlign,
         textScaler: line.textScaler,
@@ -352,7 +382,9 @@ class _RenderTiltLabel extends RenderProxyBox {
       image,
       src,
       dest,
-      Paint()..filterQuality = FilterQuality.medium,
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..colorFilter = mask ? ColorFilter.mode(color, BlendMode.srcIn) : null,
     );
     return true;
   }

@@ -1797,6 +1797,23 @@ class _AiChatBodyState extends State<_AiChatBody>
     });
   }
 
+  // Fade a long draft in place before shrinking the editor. Do not lose
+  // a new draft typed while a previous question moves into the transcript.
+  bool get _longDraft =>
+      _inputCtrl.text.length > 32 || _inputCtrl.text.contains('\n');
+
+  Future<void> _leaveComposer() async {
+    final original = _inputCtrl.text;
+    final movement = _glideToComposerBeforeSend();
+    if (_longDraft &&
+        !MotionPrefs.shouldReduceMotion &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      await Future<void>.delayed(const Duration(milliseconds: 175));
+    }
+    if (mounted && _inputCtrl.text == original) _inputCtrl.clear();
+    await movement;
+  }
+
   Future<void> _glideToComposerBeforeSend() async {
     if (!_scrollCtrl.hasClients || _scrollCtrl.offset <= 1) return;
     if (MotionPrefs.shouldReduceMotion ||
@@ -2152,8 +2169,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _ownsRequest = true;
     setState(() => _preparingSend = true);
     Haptics.light();
-    if (!keepUserBubble) _inputCtrl.clear();
-    final glide = keepUserBubble ? null : _glideToComposerBeforeSend();
+    final glide = keepUserBubble ? null : _leaveComposer();
     final ready = _presentQuestion(
       question,
       glide,
@@ -2257,7 +2273,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   // the same clock. A timer could remove a half-open row on a slow frame.
   late final _deleteClock = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 510),
+    duration: const Duration(milliseconds: 470),
   );
   late final _deleteVisibility = ReverseAnimation(
     _deleteClock.drive(CurveTween(curve: Curves.easeInOutSine)),
@@ -2317,6 +2333,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   ) async {
     if (glide != null) await glide;
     if (!mounted || gen != adaChatGeneration) return;
+    collapse = collapse && _inputCtrl.text.isEmpty;
     if (collapse) _inputFocus.unfocus();
     setState(() {
       _preparingSend = false;
@@ -2412,6 +2429,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (_editingTurn || _clearCtrl.isAnimating || _callActive) return;
     _editingTurn = true;
     _historyEpoch++;
+    final pendingQuestion = AdaTurns.active.value;
     if (_busy || _preparingSend || AdaTurns.busy) {
       // A late response must not recreate its deleted question.
       adaChatGeneration++;
@@ -2428,7 +2446,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     try {
       await _historyWriteChain;
       if (gen != adaChatGeneration) return;
-      final saved = await AdaTurns.deleteLastTwo();
+      final saved = await AdaTurns.deleteLastTwo(
+        pendingQuestion: pendingQuestion,
+      );
       if (gen != adaChatGeneration) return;
       _historyCache = List.of(saved.messages);
       if (!mounted) return;
@@ -4157,13 +4177,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                   key: bubbleKey,
                                   child: SizeTransition(
                                     alignment: Alignment.bottomCenter,
-                                    sizeFactor: deleting
-                                        ? visibility.drive(
-                                            CurveTween(
-                                              curve: Curves.easeOutCubic,
-                                            ),
-                                          )
-                                        : visibility,
+                                    sizeFactor: visibility,
                                     child: FadeTransition(
                                       opacity: deleting
                                           ? visibility.drive(
@@ -4441,60 +4455,79 @@ class _AiChatBodyState extends State<_AiChatBody>
                                   // из пустоты и плавно гаснет при стирании. Само поле
                                   // ниже — обычный редактор системной клавиатуры: оно
                                   // отвечает за каретку, выделение и ввод.
-                                  SmoothTyping(
-                                    controller: _inputCtrl,
-                                    initialOpacity: 0.86,
-                                    duration: const Duration(milliseconds: 115),
-                                    cursorColor: cs.primary,
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      height: 1.4,
-                                      color: cs.glassText,
-                                    ),
-                                    builder: (style) => SmoothCaret(
-                                      followEnd: _inputCtrl,
-                                      builder: (context, caret) => TextField(
-                                        scrollController: caret,
-                                        style: style,
-                                        magnifierConfiguration:
-                                            TextMagnifierConfiguration.disabled,
-                                        controller: _inputCtrl,
-                                        focusNode: _inputFocus,
-                                        // Ввод идёт своей панелью, поэтому системный
-                                        // IME не поднимается: поле остаётся только
-                                        // кареткой и выделением.
-                                        readOnly: true,
-                                        showCursor: true,
-                                        onTap: _expandKeyboard,
-                                        textInputAction: TextInputAction.send,
-                                        onSubmitted: (_) => _send(),
-                                        minLines: 1,
-                                        maxLines: 4,
-                                        maxLength: 13000,
-                                        inputFormatters: [WideDashFormatter()],
-                                        spellCheckConfiguration:
-                                            SpellCheckConfiguration.disabled(),
-                                        enableSuggestions: false,
-                                        autocorrect: false,
-                                        // Своё меню: в readOnly-поле
-                                        // системное не показывает «Вставить».
-                                        contextMenuBuilder: (context, editor) =>
-                                            _callActive
-                                            ? const SizedBox.shrink()
-                                            : adaInputContextMenuBuilder(
-                                                context,
-                                                editor,
-                                              ),
-                                        scrollPadding: EdgeInsets.zero,
-                                        cursorOpacityAnimates: true,
-                                        decoration: InputDecoration(
-                                          counterText: '',
-                                          border: InputBorder.none,
-                                          contentPadding:
-                                              const EdgeInsets.symmetric(
-                                                horizontal: 18,
-                                                vertical: 12,
-                                              ),
+                                  AnimatedOpacity(
+                                    key: const ValueKey('ada_draft_fade'),
+                                    duration:
+                                        MotionPrefs.shouldReduceMotion ||
+                                            MediaQuery.disableAnimationsOf(
+                                              context,
+                                            )
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 150),
+                                    curve: Curves.easeInOutSine,
+                                    opacity: _preparingSend && _longDraft
+                                        ? 0
+                                        : 1,
+                                    child: SmoothTyping(
+                                      controller: _inputCtrl,
+                                      initialOpacity: 0.86,
+                                      duration: const Duration(
+                                        milliseconds: 115,
+                                      ),
+                                      cursorColor: cs.primary,
+                                      style: TextStyle(
+                                        fontSize: 18,
+                                        height: 1.4,
+                                        color: cs.glassText,
+                                      ),
+                                      builder: (style) => SmoothCaret(
+                                        followEnd: _inputCtrl,
+                                        builder: (context, caret) => TextField(
+                                          scrollController: caret,
+                                          style: style,
+                                          magnifierConfiguration:
+                                              TextMagnifierConfiguration
+                                                  .disabled,
+                                          controller: _inputCtrl,
+                                          focusNode: _inputFocus,
+                                          // Ввод идёт своей панелью, поэтому системный
+                                          // IME не поднимается: поле остаётся только
+                                          // кареткой и выделением.
+                                          readOnly: true,
+                                          showCursor: true,
+                                          onTap: _expandKeyboard,
+                                          textInputAction: TextInputAction.send,
+                                          onSubmitted: (_) => _send(),
+                                          minLines: 1,
+                                          maxLines: 4,
+                                          maxLength: 13000,
+                                          inputFormatters: [
+                                            WideDashFormatter(),
+                                          ],
+                                          spellCheckConfiguration:
+                                              SpellCheckConfiguration.disabled(),
+                                          enableSuggestions: false,
+                                          autocorrect: false,
+                                          // Своё меню: в readOnly-поле
+                                          // системное не показывает «Вставить».
+                                          contextMenuBuilder:
+                                              (context, editor) => _callActive
+                                              ? const SizedBox.shrink()
+                                              : adaInputContextMenuBuilder(
+                                                  context,
+                                                  editor,
+                                                ),
+                                          scrollPadding: EdgeInsets.zero,
+                                          cursorOpacityAnimates: true,
+                                          decoration: InputDecoration(
+                                            counterText: '',
+                                            border: InputBorder.none,
+                                            contentPadding:
+                                                const EdgeInsets.symmetric(
+                                                  horizontal: 18,
+                                                  vertical: 12,
+                                                ),
+                                          ),
                                         ),
                                       ),
                                     ),

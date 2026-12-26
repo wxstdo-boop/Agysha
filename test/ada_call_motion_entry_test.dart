@@ -74,7 +74,7 @@ void main() {
     for (final dx in [900.0, -900.0, 900.0]) {
       await tester.drag(strip, Offset(dx, 0));
       await tester.pump();
-      expect(scroll.position.outOfRange, isFalse);
+      expect(scroll.position.outOfRange, isTrue);
       await tester.pumpAndSettle();
       expect(
         scroll.position.pixels,

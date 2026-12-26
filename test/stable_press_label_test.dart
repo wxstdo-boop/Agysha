@@ -217,8 +217,12 @@ void main() {
         find.byKey(key),
       );
       Future<void> checkPixels() async {
+        final countdown = find.descendant(
+          of: find.byKey(const ValueKey('next_alarm_hero_pill')),
+          matching: find.byType(Text),
+        );
         final areas = [
-          for (final item in [time, bell]) tester.getRect(item),
+          for (final item in [countdown, time, bell]) tester.getRect(item),
         ];
         final pixels = await tester.runAsync(() async {
           final image = await boundary.toImage(pixelRatio: 2);
@@ -247,6 +251,7 @@ void main() {
           return values;
         });
         expect(pixels, everyElement(greaterThan(35)));
+        expect(pixels!.first, greaterThan(110));
       }
 
       await checkPixels();

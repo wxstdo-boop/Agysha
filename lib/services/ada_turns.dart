@@ -30,6 +30,8 @@ class AdaTurns {
     }
   }
 
+  static final _reward = RegExp(r'^(?:🎁|🎖|🏆|🔥 \d+)');
+
   static int replyIndex(List<AiMessage> rows, int question) {
     final q = rows[question];
     if (!q.isUser) return -1;
@@ -43,7 +45,7 @@ class AdaTurns {
     for (var i = question + 1; i < rows.length; i++) {
       final row = rows[i];
       if (row.isUser || row.isCallSummary || row.replyTo != null) break;
-      if (row.notice || RegExp(r'^(?:🎁|🎖|🏆|🔥 \d+)').hasMatch(row.text)) {
+      if (row.notice || _reward.hasMatch(row.text)) {
         continue;
       }
       return i;
@@ -93,20 +95,52 @@ class AdaTurns {
     }
   }
 
-  /// Use the stored order, including reports. Never remove by text or author:
-  /// identical legacy rows must still count as separate messages.
+  /// Remove a conversation turn by its link, preserving notices and reports
+  /// that arrived between the two messages. Legacy unpaired rows use order.
   static Future<
     ({List<AiMessage> messages, List<AiMessage> removed, String snapshot})
   >
-  deleteLastTwo() async {
+  deleteLastTwo({int? pendingQuestion}) async {
     late List<AiMessage> rows;
     late List<AiMessage> removed;
     late String snapshot;
     await JsonFile.mutate(AiChatStore.key, (raw) {
       rows = AiChatStore.parse(raw);
-      final start = max(0, rows.length - 2);
-      removed = rows.sublist(start);
-      rows.removeRange(start, rows.length);
+      final int last;
+      if (pendingQuestion != null) {
+        final q = rows.lastIndexWhere(
+          (row) => row.isUser && row.ts == pendingQuestion,
+        );
+        // Cancellation can win the race with the first history write.
+        if (q < 0) {
+          removed = [];
+          snapshot = jsonEncode(rows);
+          return null;
+        }
+        final reply = replyIndex(rows, q);
+        last = reply < 0 ? q : reply;
+      } else {
+        last = rows.lastIndexWhere(
+          (row) =>
+              !row.notice &&
+              !row.isCallSummary &&
+              (row.isUser ||
+                  row.replyTo != null ||
+                  !_reward.hasMatch(row.text)),
+        );
+      }
+      final question = last < 0 ? -1 : questionIndex(rows, last);
+      if (question >= 0) {
+        final answer = rows.removeAt(last);
+        removed = [rows.removeAt(question), answer];
+      } else if (last >= 0 && rows[last].isUser) {
+        // An answer may still be generating. Keep the preceding turn intact.
+        removed = [rows.removeAt(last)];
+      } else {
+        final start = max(0, rows.length - 2);
+        removed = rows.sublist(start);
+        rows.removeRange(start, rows.length);
+      }
       snapshot = jsonEncode(rows);
       return removed.isEmpty ? null : snapshot;
     });

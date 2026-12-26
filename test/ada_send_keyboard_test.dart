@@ -48,7 +48,9 @@ void main() {
           await tester.tap(input);
           await tester.pumpAndSettle();
         }
-        final question = 'Ты видишь мой экран? $index';
+        final question = fromKeyboard
+            ? 'Ты видишь мой экран?\n${'Длинное сообщение ' * 14}Конец.'
+            : 'Ты видишь мой экран? $index';
         tester.widget<TextField>(input).controller!.text = question;
         await tester.pump();
         if (fromKeyboard) {
@@ -58,6 +60,13 @@ void main() {
         }
         // A duplicate action while the first send is preparing must be ignored.
         tester.widget<TextField>(input).onSubmitted!(question);
+        if (fromKeyboard) {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(tester.widget<TextField>(input).controller!.text, question);
+          final fade = find.byKey(const ValueKey('ada_draft_fade'));
+          expect(tester.widget<AnimatedOpacity>(fade).opacity, 0);
+        }
         for (var i = 0; i < 80; i++) {
           await tester.pump(const Duration(milliseconds: 100));
           if (!keyboardOpen() && send.evaluate().isNotEmpty) break;

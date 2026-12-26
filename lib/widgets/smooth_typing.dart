@@ -318,7 +318,13 @@ class _SmoothTypingState extends State<SmoothTyping>
 
     final now = _now;
 
-    if (animate && n > 0 && widget.ghosts) {
+    if (m == 0 && n > 28) {
+      // A bulk clear already fades the editor. Thousands of delayed ghosts
+      // would stick to old line positions as its viewport collapses.
+      _ghosts.clear();
+      _boxes = const [];
+      _boxedText = '';
+    } else if (animate && n > 0 && widget.ghosts) {
       // Позиции «призраков» берутся из рамок ПРОШЛОГО кадра. Если текст
       // успел измениться между кадром и этой правкой (быстрое удержание
       // «стереть» присылает несколько значений за кадр), рамки уже не
@@ -339,7 +345,7 @@ class _SmoothTypingState extends State<SmoothTyping>
         final ghostLife = rapid ? math.min(0.11, _eraseDur) : _eraseDur;
         _lastDeleteAt = now;
         final last = n - s - 1;
-        for (var i = p; i <= last; i++) {
+        for (var i = math.max(p, last - 27); i <= last; i++) {
           final box = i < _boxes.length ? _boxes[i] : null;
           if (box == null) continue;
           // Справа налево: правая буква начинает гаснуть сразу, каждая

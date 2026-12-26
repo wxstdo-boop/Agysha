@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'package:agysha/services/ada_turns.dart';
 import 'package:agysha/widgets/smooth_char_counter.dart';
@@ -31,6 +32,40 @@ void main() {
       await directory.delete(recursive: true);
     });
   });
+  test(
+    'Удаляется связанная пара, уведомления и предыдущий ответ остаются',
+    () async {
+      final rows = [
+        {'ts': 1, 'isUser': true, 'text': 'Первый'},
+        {'ts': 2, 'isUser': false, 'text': 'Ответ', 'replyTo': 1},
+        {'ts': 3, 'isUser': true, 'text': 'Второй'},
+        {'ts': 4, 'isUser': false, 'text': 'Награда', 'notice': true},
+        {'ts': 5, 'isUser': false, 'text': 'Ответ', 'replyTo': 3},
+        {'ts': 6, 'isUser': false, 'text': 'Отчёт', 'notice': true},
+      ];
+      await JsonFile.writeReplacing(AiChatStore.key, jsonEncode(rows));
+      final cancelled = await AdaTurns.deleteLastTwo(pendingQuestion: 7);
+      expect(cancelled.removed, isEmpty);
+      expect(cancelled.messages, hasLength(rows.length));
+      final saved = await AdaTurns.deleteLastTwo();
+      expect(saved.removed.map((m) => m.ts), [3, 5]);
+      expect((await AiChatStore.load()).messages.map((m) => m.ts), [
+        1,
+        2,
+        4,
+        6,
+      ]);
+      await JsonFile.writeReplacing(
+        AiChatStore.key,
+        jsonEncode(rows.take(3).toList()),
+      );
+      expect((await AdaTurns.deleteLastTwo()).messages.map((m) => m.ts), [
+        1,
+        2,
+      ]);
+    },
+  );
+
   test('Роль исчезает только из начала текста Ады', () {
     expect(AiMessage.cleanReply(' **[ЧАТ]**: [chat]   Привет!'), 'Привет!');
     expect(

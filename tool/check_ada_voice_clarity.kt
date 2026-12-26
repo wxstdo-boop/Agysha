@@ -23,6 +23,8 @@ fun main(args: Array<String>) {
         AdaNeuralTone.warmFeminine(tone, rate) { true }
         return sqrt(tone.drop(rate / 16).map { it.toDouble() * it }.average() * 2) / 12000
     }
+    check(response(11600) < 0.001)
+    check(response(9500) < 0.15)
     check(response(210) in 0.94..1.12)
     check(response(3100) in 0.72..0.90)
     check(response(1000) in 0.90..1.02)

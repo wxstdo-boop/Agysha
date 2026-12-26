@@ -84,6 +84,7 @@ class _TasksScreenState extends State<TasksScreen>
   }
 
   String _filter = '';
+  String _selectedCategory = '';
 
   // Данные ещё не загружены: показываем пустоту вместо кадра пустого
   // состояния, который при старте сменялся списком — читалось как мигание.
@@ -93,11 +94,12 @@ class _TasksScreenState extends State<TasksScreen>
   // percentage of its height. Tall rows and short rows share one motion.
   late final AnimationController _reveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 360),
+    duration: const Duration(milliseconds: 270),
+    reverseDuration: const Duration(milliseconds: 145),
     value: 1,
   );
   late final Animation<double> _categoryFade = Tween<double>(
-    begin: .36,
+    begin: 0,
     end: 1,
   ).animate(CurveTween(curve: Curves.easeInOutSine).animate(_reveal));
 
@@ -346,19 +348,27 @@ class _TasksScreenState extends State<TasksScreen>
     super.dispose();
   }
 
-  /// Смена категории: сначала меняем фильтр, затем мягко проявляем новое
-  /// содержимое. Карусель живёт своим ходом (SlidingPicker сам подъезжает к
-  /// выбранной таблетке) — она не входит в анимацию проявления.
+  // Keep the picker and viewport mounted. Swap slivers only while hidden.
+  // A second selection redirects the same fade without flashing old rows.
   void _setFilter(String value) {
-    if (value == _filter) return;
-    setState(() => _filter = value);
-    // Волна проявления НЕ перезапускается с нуля, пока идёт предыдущая: при
-    // быстром тапании по двум категориям список иначе мигал бы (туда-сюда),
-    // каждый раз снова уезжая в прозрачность и обратно. Новое содержимое
-    // просто вливается в текущую волну.
-    if (!_reveal.isAnimating && !MediaQuery.disableAnimationsOf(context)) {
-      _reveal.forward(from: 0);
+    if (value == _selectedCategory) return;
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      _reveal.value = 1;
+      setState(() => _selectedCategory = _filter = value);
+      return;
     }
+    setState(() => _selectedCategory = value);
+    if (_filter == value) {
+      _reveal.forward();
+      return;
+    }
+    if (_reveal.status == AnimationStatus.reverse) return;
+    _reveal.reverse().then((_) {
+      if (!mounted) return;
+      setState(() => _filter = _selectedCategory);
+      _reveal.forward();
+    });
   }
 
   @override
@@ -384,16 +394,18 @@ class _TasksScreenState extends State<TasksScreen>
       );
       return;
     }
-    final result = await Navigator.of(context)
-        .push<Task>(slideUpRoute(const AddTaskScreen()));
+    final result = await Navigator.of(
+      context,
+    ).push<Task>(slideUpRoute(const AddTaskScreen()));
     if (result != null) {
       await _service.add(result);
     }
   }
 
   void _editTask(Task task) async {
-    final result = await Navigator.of(context)
-        .push<Task>(slideUpRoute(AddTaskScreen(existing: task)));
+    final result = await Navigator.of(
+      context,
+    ).push<Task>(slideUpRoute(AddTaskScreen(existing: task)));
     if (result != null) {
       await _service.update(result);
     }
@@ -631,7 +643,9 @@ class _TasksScreenState extends State<TasksScreen>
                       : SectionEmptySwitcher(
                           child: KeyedSubtree(
                             key: ValueKey(
-                              tasks.isEmpty ? 'tasks_empty' : 'tasks_list',
+                              all.isEmpty && _filter.isEmpty
+                                  ? 'tasks_empty'
+                                  : 'tasks_list',
                             ),
                             child: _buildScrollList(context, theme, tasks, all),
                           ),
@@ -684,7 +698,7 @@ class _TasksScreenState extends State<TasksScreen>
                       : SlidingPicker<String>(
                           key: const ValueKey('cat_carousel'),
                           items: chips,
-                          selected: _filter,
+                          selected: _selectedCategory,
                           height: 34,
                           viewportFraction: 0.50,
                           onChanged: _setFilter,
@@ -771,33 +785,32 @@ class _TasksScreenState extends State<TasksScreen>
     List<Task> all,
   ) {
     final empty = tasks.isEmpty;
-    // Пустое состояние — ТА ЖЕ обёртка, что в привычках и будильниках:
-    // карточка стоит в одном и том же месте трёх разделов. Карусель
-    // категорий на пустом экране не нужна (выбирать не из чего); если
-    // пользователь отфильтровал пустую категорию, под карточкой есть
-    // возврат ко всем задачам.
-    if (empty) {
-      return SectionEmptyState(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PremiumEmptyState(
-              icon: Icons.task_alt_outlined,
-              title: Translations.noTasksOf(context),
-              hint: Translations.t('emptyTaskHint', context),
-              advice: Translations.t('emptyTaskAdvice', context),
-              actionLabel: Translations.t('newTask', context),
-              accent: const Color(0xFF5E8FB5),
-              onPressed: () {
-                Haptics.light();
-                _addTask();
-              },
-            ),
-            if (_filter != '')
-              Padding(
-                padding: const EdgeInsets.only(bottom: 24),
-                child: TextButton(
-                  onPressed: () => _setFilter(''),
+    Widget emptyBody() => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PremiumEmptyState(
+          icon: Icons.task_alt_outlined,
+          title: Translations.noTasksOf(context),
+          hint: Translations.t('emptyTaskHint', context),
+          advice: Translations.t('emptyTaskAdvice', context),
+          actionLabel: Translations.t('newTask', context),
+          accent: const Color(0xFF5E8FB5),
+          onPressed: () {
+            Haptics.light();
+            _addTask();
+          },
+        ),
+        if (_filter != '')
+          Padding(
+            padding: const EdgeInsets.only(bottom: 24),
+            child: PressScale(
+              minTapProgress: .42,
+              pressedScale: .92,
+              maxTiltAngle: .15,
+              curve: Curves.easeInOutSine,
+              child: TextButton(
+                onPressed: () => _setFilter(''),
+                child: TiltLabel(
                   child: Text(
                     Translations.t(
                       'showAllTasks',
@@ -807,9 +820,12 @@ class _TasksScreenState extends State<TasksScreen>
                   ),
                 ),
               ),
-          ],
-        ),
-      );
+            ),
+          ),
+      ],
+    );
+    if (all.isEmpty && _filter.isEmpty) {
+      return SectionEmptyState(child: emptyBody());
     }
     // Архивная полка живёт ТОЛЬКО в «Все»: в пользовательской категории
     // список не делится, выполненные остаются в общем порядке. Иначе в
@@ -879,7 +895,7 @@ class _TasksScreenState extends State<TasksScreen>
       controller: _pillCtrl,
       // AlwaysScrollable: иначе на пустом списке не работает pull-to-refresh.
       physics: _TaskListScrollPhysics(() => _skipNativeTaskEdgeScroll),
-      scrollCacheExtent: const ScrollCacheExtent.pixels(1200),
+      scrollCacheExtent: const ScrollCacheExtent.viewport(0.65),
       slivers: [
         // Карусель категорий — первый (непереставляемый) элемент списка:
         // листается вместе с задачами, как обычный контент.
@@ -892,7 +908,10 @@ class _TasksScreenState extends State<TasksScreen>
           opacity: _categoryFade,
           sliver: SliverMainAxisGroup(
             slivers: [
-              _taskSliver(context, theme, active, all, shelf: 'active'),
+              if (empty)
+                SliverToBoxAdapter(child: emptyBody())
+              else
+                _taskSliver(context, theme, active, all, shelf: 'active'),
               if (archiveEnabled && _archiveVisible)
                 SliverFadeTransition(
                   opacity: _splitFade,
@@ -934,7 +953,9 @@ class _TasksScreenState extends State<TasksScreen>
           return null;
         },
         proxyDecorator: (child, index, animation) {
-          if (identical(child, _taskDragProxyChild)) return _taskDragProxyWidget!;
+          if (identical(child, _taskDragProxyChild)) {
+            return _taskDragProxyWidget!;
+          }
           _taskDragProxyChild = child;
           return _taskDragProxyWidget = _TaskDragViewport(
             key: const ValueKey('task_drag_proxy'),
@@ -1232,8 +1253,9 @@ class _TasksScreenState extends State<TasksScreen>
             elevation: 0,
             shape: RoundedRectangleBorder(
               side: BorderSide(
-                color: Theme.of(context).colorScheme.onSurface
-                    .withValues(alpha: .065),
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: .065),
                 width: .8,
               ),
               borderRadius: BorderRadius.circular(20),
