@@ -1,5 +1,9 @@
 import 'dart:io';
 
+import 'package:agysha/screens/wallet_screen.dart';
+import 'package:agysha/widgets/press_scale.dart';
+import 'package:agysha/widgets/tilt_surface.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -32,12 +36,43 @@ void main() {
     expect(profile, contains('profileRoute<void>(const WalletScreen())'));
   });
 
-  test('кошелёк явно разделяет демо и реальное подключение провайдера', () {
+  testWidgets('кошелёк явно разделяет демо и реальное подключение провайдера',
+      (tester) async {
     final wallet = File('lib/screens/wallet_screen.dart').readAsStringSync();
     expect(wallet, contains('Баланс кошелька'));
     expect(wallet, contains('Подключить СБП'));
     expect(wallet, contains('Лимит вывода '));
     expect(wallet, contains('Серверная часть приложения'));
     expect(wallet, contains('Ключи не входят в APK.'));
+    expect(wallet, contains('https://sbp.nspk.ru/'));
+    expect(wallet, isNot(contains('https://www.nspk.ru/sbp/')));
+
+    await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
+    await tester.pump(const Duration(milliseconds: 700));
+    for (final label in ['Пополнить', 'Вывести', 'Подключить СБП']) {
+      final text = find.text(label);
+      await tester.ensureVisible(text);
+      expect(find.ancestor(of: text, matching: find.byType(TiltLabel)),
+          findsOneWidget);
+      final press = tester.widget<PressScale>(
+        find.ancestor(of: text, matching: find.byType(PressScale)),
+      );
+      expect(press.enableTilt, isTrue);
+      expect(press.duration, const Duration(milliseconds: 300));
+      expect(press.releaseDuration, const Duration(milliseconds: 500));
+    }
+
+    await tester.tap(find.text('Подключить СБП'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    final info = find.text('О СБП');
+    expect(info, findsOneWidget);
+    expect(find.ancestor(of: info, matching: find.byType(TiltLabel)),
+        findsOneWidget);
+    expect(find.ancestor(of: info, matching: find.byType(PressScale)),
+        findsOneWidget);
+    expect(find.textContaining('не подключает кошелёк'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
