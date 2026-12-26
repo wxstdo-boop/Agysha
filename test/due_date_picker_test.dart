@@ -100,4 +100,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(await selected, initial);
   });
+
+  testWidgets('быстрое листание через новый год сохраняет месяц и выбор', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    late BuildContext context;
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: MaterialApp(
+          home: Builder(
+            builder: (ctx) {
+              context = ctx;
+              return const Scaffold();
+            },
+          ),
+        ),
+      ),
+    );
+    final selected = showDueDatePicker(context, DateTime(2026, 12, 19));
+    await tester.pumpAndSettle();
+    final height = tester.getSize(find.byType(Dialog)).height;
+    final next = find.byIcon(Icons.chevron_right_rounded);
+    for (var month = 1; month <= 3; month++) {
+      await tester.tap(next);
+      await tester.pump();
+      await tester.pump(Duration(milliseconds: month == 3 ? 16 : 80));
+      expect(
+        find.byKey(ValueKey('calendar-2027-$month')),
+        findsOneWidget,
+      );
+    }
+    // A rapid tap sequence has only the latest two scenes in the tree.
+    expect(find.byKey(const ValueKey('calendar-2026-12')), findsNothing);
+    expect(find.byKey(const ValueKey('calendar-2027-1')), findsNothing);
+    final oldDay = find.byKey(const ValueKey('day-2027-2-12'));
+    final newDay = find.byKey(const ValueKey('day-2027-3-12'));
+    expect(oldDay, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: oldDay,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is IgnorePointer && widget.ignoring,
+        ),
+      ),
+      findsWidgets,
+    );
+    expect(newDay, findsOneWidget);
+    // Select the current date before the transition has completed.
+    await tester.tap(newDay);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.byType(Dialog)).height, closeTo(height, .5));
+    await tester.tap(find.widgetWithText(FilledButton, 'Готово'));
+    await tester.pumpAndSettle();
+    expect(await selected, DateTime(2027, 3, 12));
+    expect(tester.takeException(), isNull);
+  });
 }
