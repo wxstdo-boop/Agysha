@@ -156,7 +156,7 @@ void main() {
   List<Rect> handlesOf(WidgetTester tester) {
     return tester
         .renderObjectList<RenderBox>(
-          find.byType(ReorderableDelayedDragStartListener),
+          find.byWidgetPredicate((w) => w is ReorderableDelayedDragStartListener),
         )
         .map((RenderBox b) => b.localToGlobal(Offset.zero) & b.size)
         .toList();
@@ -168,7 +168,7 @@ void main() {
     final result = tester.hitTestOnBinding(at);
     final boxes = tester
         .renderObjectList<RenderBox>(
-          find.byType(ReorderableDelayedDragStartListener),
+          find.byWidgetPredicate((w) => w is ReorderableDelayedDragStartListener),
         )
         .toList();
     final names = <String>[];
@@ -292,7 +292,7 @@ void main() {
     ]) {
       expect(find.text(n, findRichText: true), findsOneWidget, reason: n);
     }
-    expect(find.byType(ReorderableDelayedDragStartListener), findsNWidgets(4));
+    expect(find.byWidgetPredicate((w) => w is ReorderableDelayedDragStartListener), findsNWidgets(4));
     reportGeometry(tester, 'GEOMETRY desktop');
   });
 
@@ -346,6 +346,35 @@ void main() {
     final after = orderNow();
     debugPrint('D ORDER AFTER: $after');
     debugPrint('D REORDERED(handle): ${before.join() != after.join()}');
+  });
+
+  testWidgets('habit drag survives cancellation and a second real drop',
+      (tester) async {
+    await boot(tester, phoneSize: const Size(411, 891));
+    final before = orderNow();
+    final first = find.byKey(const ValueKey('card_g1'));
+    final second = find.byKey(const ValueKey('card_g2'));
+    final handle = find.descendant(
+      of: first,
+      matching: find.byIcon(Icons.drag_indicator),
+    );
+    final start = tester.getCenter(handle);
+    final cancelled = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 100));
+    await cancelled.moveBy(const Offset(0, 40));
+    await tester.pump(const Duration(milliseconds: 100));
+    await cancelled.cancel();
+    await tester.pumpAndSettle();
+    expect(orderNow(), before);
+    expect(tester.takeException(), isNull);
+
+    final grip = tester.getCenter(handle);
+    final offset = grip.dy - tester.getTopLeft(first).dy;
+    final target = tester.getBottomLeft(second).dy + offset + 10;
+    await dragFrom(tester, grip, dy: target - grip.dy);
+    expect(orderNow(), ['g2', 'g1', 'b1', 'b2']);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('E. mis-aim: точка у самой полосы заголовка Вредные', (
