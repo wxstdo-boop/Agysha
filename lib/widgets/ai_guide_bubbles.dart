@@ -223,7 +223,7 @@ class _MessageBubble extends StatelessWidget {
                             magnifierConfiguration:
                                 TextMagnifierConfiguration.disabled,
                             contextMenuBuilder: (context, region) =>
-                                AdaptiveTextSelectionToolbar.buttonItems(
+                                SmoothSelectionMenu(
                                   anchors: region.contextMenuAnchors,
                                   buttonItems: region.contextMenuButtonItems
                                       .where(

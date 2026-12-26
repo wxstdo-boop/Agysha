@@ -59,6 +59,6 @@ void main() {
       null,
       null,
     );
-    expect(toolbar, isA<AdaptiveTextSelectionToolbar>());
+    expect(toolbar, isA<SmoothSelectionMenu>());
   });
 }
