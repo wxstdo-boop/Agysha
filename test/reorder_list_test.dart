@@ -86,6 +86,14 @@ void main() {
     } catch (_) {}
   });
 
+  test('habit reorder accepts the trailing insertion endpoint safely', () async {
+    final svc = HabitService();
+    await svc.reorder(0, svc.habits.length);
+    expect(svc.habits.map((h) => h.id), ['h2', 'h3', 'h1']);
+    await svc.reorder(2, 0);
+    expect(svc.habits.map((h) => h.id), ['h1', 'h2', 'h3']);
+  });
+
   testWidgets('Habits list with items renders without exception', (
     WidgetTester tester,
   ) async {

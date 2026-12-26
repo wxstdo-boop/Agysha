@@ -81,6 +81,20 @@ void main() {
     final boundary = tester.renderObject<RenderRepaintBoundary>(
       find.byKey(key),
     );
+    // Actual resolved catalogue block must paint one precomposed texture
+    // rather than replaying its 48 rounded rectangles and tinted atlas when
+    // the viewport translates. The existing pixel test below checks artwork.
+    final blockPaint = find.descendant(
+      of: find.byKey(const ValueKey('icon_picker_block_0')),
+      matching: find.byType(CustomPaint),
+    );
+    final painter = tester.widget<CustomPaint>(blockPaint).painter!;
+    final blockSize = tester.getSize(blockPaint);
+    void paintBlock(Canvas canvas) => painter.paint(canvas, blockSize);
+    expect(paintBlock, paintsExactlyCountTimes(#drawImageRect, 1));
+    expect(paintBlock, paintsExactlyCountTimes(#drawRRect, 0));
+    expect(paintBlock, paintsExactlyCountTimes(#drawAtlas, 0));
+
     final centers = [
       for (final i in [0, 1, 23, 24])
         boundary.globalToLocal(_tileCenter(tester, i)),
@@ -432,8 +446,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     final firstStep = position.pixels - released;
-    expect(firstStep, greaterThan(20), reason: 'инерция продолжает движение');
-    expect(firstStep, lessThan(45), reason: 'быстрый флик не улетает рывком');
+    expect(firstStep, greaterThan(10), reason: 'инерция продолжает движение');
+    expect(firstStep, lessThan(27), reason: 'быстрый флик не улетает рывком');
 
     // Через 160 мс прокрутка всё ещё идёт, но уже медленнее: скорость
     // естественно гаснет, а не обрывается искусственно.
@@ -457,6 +471,50 @@ void main() {
     expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
     expect(position.pixels, lessThanOrEqualTo(position.maxScrollExtent));
     expect(position.outOfRange, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('повторные флики в открытой шторке не разгоняют инерцию', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        scrollBehavior: const _BouncingHostBehavior(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => IconPickerSheet.show(context, 0),
+              child: const Text('Open picker'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open picker'));
+    await tester.pumpAndSettle();
+    final grid = find.byKey(const ValueKey('icon_picker_rows'));
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(of: grid, matching: find.byType(Scrollable)),
+        )
+        .position;
+    for (var i = 0; i < 3; i++) {
+      await tester.fling(grid, const Offset(0, -100), 4300);
+      final released = position.pixels;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final step = position.pixels - released;
+      expect(step, inExclusiveRange(10, 27));
+      expect(
+        find.byKey(const ValueKey('icon_picker_pressed_tile')),
+        findsNothing,
+      );
+      // Do not settle: interrupt an actively coasting viewport again.
+      await tester.pump(const Duration(milliseconds: 32));
+    }
+    await tester.pumpAndSettle();
+    expect(position.outOfRange, isFalse);
+    expect(grid, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

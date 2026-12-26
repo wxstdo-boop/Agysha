@@ -21,6 +21,45 @@ import '../services/prefs.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/perf_prefs.dart';
 
+/// Small, bounded displacement shared by the avatar and each NFT sprite.
+/// The easing is analytic (no delayed animation), so reversing the scroll
+/// never causes a catch-up frame. Reduced motion keeps the original layout.
+double _profileScrollFloatOffset(ScrollController? scroll) {
+  if (scroll == null ||
+      scroll.positions.length != 1 ||
+      MotionPrefs.shouldReduceMotion) {
+    return 0;
+  }
+  final y = scroll.offset;
+  return 18 * y / math.sqrt(120 * 120 + y * y);
+}
+
+/// Paint-only translation of the profile avatar, aura and camera as one
+/// cached child. It does not rebuild or lay out their subtree on scroll.
+class ProfileScrollFloat extends StatelessWidget {
+  const ProfileScrollFloat({super.key, required this.scroll, required this.child});
+
+  final ScrollController? scroll;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = scroll;
+    if (controller == null ||
+        (MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
+      return child;
+    }
+    return AnimatedBuilder(
+      animation: Listenable.merge([controller, MotionPrefs.enabled]),
+      child: child,
+      builder: (_, child) => Transform.translate(
+        offset: Offset(0, _profileScrollFloatOffset(controller)),
+        child: child,
+      ),
+    );
+  }
+}
+
 class ProfileOrbitGift {
   const ProfileOrbitGift({required this.id, required this.child});
 
@@ -171,12 +210,14 @@ class ProfileGiftOrbit extends StatefulWidget {
     required this.background,
     required this.content,
     required this.avatarCenterY,
+    this.scroll,
   });
 
   final List<ProfileOrbitGift> gifts;
   final Widget background;
   final Widget content;
   final double avatarCenterY;
+  final ScrollController? scroll;
 
   static const phasePref = 'profile_gift_orbit_v1';
 
@@ -482,6 +523,7 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
               lane: _lanes[gift.id]!,
               reach: reach,
               sceneWidth: width,
+              scroll: _reduceForMedia ? null : widget.scroll,
               child: RepaintBoundary(
                 child: Listener(
                   onPointerDown: _grab,
@@ -538,6 +580,7 @@ class _OrbitProjection extends SingleChildRenderObjectWidget {
     required this.lane,
     required this.reach,
     required this.sceneWidth,
+    required this.scroll,
     required super.child,
   });
 
@@ -545,6 +588,7 @@ class _OrbitProjection extends SingleChildRenderObjectWidget {
   final double lane;
   final double reach;
   final double sceneWidth;
+  final ScrollController? scroll;
 
   @override
   _RenderOrbitProjection createRenderObject(BuildContext context) =>
@@ -582,6 +626,10 @@ class _RenderOrbitProjection extends RenderProxyBox {
       _config.turns.removeListener(_sync);
       next.turns.addListener(_sync);
     }
+    if (attached && next.scroll != _config.scroll) {
+      _config.scroll?.removeListener(_sync);
+      next.scroll?.addListener(_sync);
+    }
     _config = next;
     _sync();
   }
@@ -590,12 +638,16 @@ class _RenderOrbitProjection extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _config.turns.addListener(_sync);
+    _config.scroll?.addListener(_sync);
+    MotionPrefs.enabled.addListener(_sync);
     _sync();
   }
 
   @override
   void detach() {
     _config.turns.removeListener(_sync);
+    _config.scroll?.removeListener(_sync);
+    MotionPrefs.enabled.removeListener(_sync);
     super.detach();
   }
 
@@ -627,10 +679,15 @@ class _RenderOrbitProjection extends RenderProxyBox {
     );
     final seamDepth = _smootherStep(depth.abs() * 5);
     final seam = 1 - (1 - seamDepth) * (1 - seamDistance);
-    final nameFade = _smootherStep((lift - 43) / 29);
+    final scrollLift = _profileScrollFloatOffset(_config.scroll);
+    // The name remains on the layout plane; only avatar and NFT artwork
+    // drift together. Keep the existing fade and hit exclusion relative to
+    // the name's actual location rather than the translated avatar plane.
+    final nameFade = _smootherStep((lift + scrollLift - 43) / 29);
     final alpha = (.86 + .13 * depth) * seam * (1 - .52 * nameFade);
     final overPhoto = distanceSquared < (radius + 10) * (radius + 10);
-    final overName = lift > 43 && x.abs() < _config.sceneWidth * .31;
+    final overName =
+        lift + scrollLift > 43 && x.abs() < _config.sceneWidth * .31;
     final dx = x - 34;
     final dy = lift - 34;
     final overCamera = dx * dx + dy * dy < 28 * 28;
@@ -647,7 +704,7 @@ class _RenderOrbitProjection extends RenderProxyBox {
     final centerOffset = token * .5 * (1 - scale);
     _matrix
       ..setIdentity()
-      ..translateByDouble(x + centerOffset, lift + centerOffset, 0, 1)
+      ..translateByDouble(x + centerOffset, lift + scrollLift + centerOffset, 0, 1)
       ..scaleByDouble(scale, scale, 1, 1);
     if (wasVisible != (_alpha != 0)) {
       // Only a fully hidden/visible edge can change the layer tree.

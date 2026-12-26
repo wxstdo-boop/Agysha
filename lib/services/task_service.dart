@@ -207,8 +207,10 @@ class TaskService extends ChangeNotifier {
     // List.insert accepts that position; rejecting it made the final slot
     // feel stuck and silently discarded the drag.
     if (newIndex < 0 || newIndex > _tasks.length) return;
+    final destination = newIndex == _tasks.length ? newIndex - 1 : newIndex;
+    if (destination == oldIndex) return;
     final item = _tasks.removeAt(oldIndex);
-    _tasks.insert(newIndex, item);
+    _tasks.insert(destination, item);
     notifyListeners();
     await _save();
   }
@@ -219,8 +221,10 @@ class TaskService extends ChangeNotifier {
   Future<void> reorderCategories(int oldIndex, int newIndex) async {
     if (oldIndex < 0 || oldIndex >= _categories.length) return;
     if (newIndex < 0 || newIndex > _categories.length) return;
+    final destination = newIndex == _categories.length ? newIndex - 1 : newIndex;
+    if (destination == oldIndex) return;
     final item = _categories.removeAt(oldIndex);
-    _categories.insert(newIndex, item);
+    _categories.insert(destination, item);
     notifyListeners();
     await _saveCategories();
   }

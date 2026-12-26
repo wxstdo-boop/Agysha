@@ -1,3 +1,12 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart'
+    show
+        DelayedMultiDragGestureRecognizer,
+        Drag,
+        DragEndDetails,
+        DragUpdateDetails,
+        GestureMultiDragStartCallback;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 
@@ -26,7 +35,7 @@ Widget buildDragProxy(
   // кадре движения и сбрасывает её в null при размонтировании (конец
   // драга, включая отмену). Экран использует это, чтобы заголовки секций
   // мягко «расступались», когда карточка проходит сквозь них.
-  ValueNotifier<double?>? trackY,
+  ValueChanged<double?>? onPosition,
 }) {
   // Перетаскиваемый элемент монтируется в оверлее ЗАНОВО (новые State),
   // поэтому каскадная входная анимация (StaggerIn) проигрывалась бы ещё
@@ -117,37 +126,36 @@ Widget buildDragProxy(
       ),
     ),
   );
-  if (trackY == null) return proxy;
-  return _ProxyPositionReporter(notifier: trackY, child: proxy);
+  if (onPosition == null) return proxy;
+  return _ProxyPositionReporter(onPosition: onPosition, child: proxy);
 }
 
 /// Отслеживает глобальную позицию drag-прокси: репортит верхнюю
-/// Y-координату в [notifier] на каждом кадре движения и сбрасывает её
+/// Y-координату в callback на каждом кадре движения и сбрасывает её
 /// в null при снятии прокси — драг кончился (drop ИЛИ отмена).
 class _ProxyPositionReporter extends SingleChildRenderObjectWidget {
-  final ValueNotifier<double?> notifier;
+  final ValueChanged<double?> onPosition;
 
-  const _ProxyPositionReporter({required this.notifier, required Widget child})
-    : super(child: child);
+  const _ProxyPositionReporter({required this.onPosition, required super.child});
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderProxyPositionReporter(notifier);
+      _RenderProxyPositionReporter(onPosition);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderProxyPositionReporter renderObject,
   ) {
-    renderObject.notifier = notifier;
+    renderObject.onPosition = onPosition;
   }
 }
 
 class _RenderProxyPositionReporter extends RenderProxyBox {
-  ValueNotifier<double?> notifier;
+  ValueChanged<double?> onPosition;
   double? _lastY;
 
-  _RenderProxyPositionReporter(this.notifier);
+  _RenderProxyPositionReporter(this.onPosition);
 
   /// Порог сообщения о сдвиге, px. Заголовки «расступаются» по Y прокси, и
   /// дёргать их на каждый пиксель незачем: слушатели (ValueListenableBuilder
@@ -160,19 +168,266 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
     final y = localToGlobal(Offset.zero).dy;
+    if (!y.isFinite) return;
     if (_lastY != null && (y - _lastY!).abs() < _step) return;
     _lastY = y;
     // Уведомляем вне фазы paint (post-frame): слушатели делают setState,
     // а во время перерисовки это было бы нарушением.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (attached && _lastY == y && notifier.value != y) notifier.value = y;
+      if (attached && _lastY == y) onPosition(y);
     });
   }
 
   @override
   void detach() {
-    // Прокси снят — драг закончился. Возвращаем заголовки.
-    if (notifier.value != null) notifier.value = null;
+    // Detach runs during layout/finalization; listeners may rebuild other
+    // slivers or already be disposed. Report outside that phase, and let
+    // the owner reject a callback from a previous drag.
     super.detach();
+    final callback = onPosition;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!attached) callback(null);
+    });
   }
 }
+
+/// The Flutter sliver wraps the caller's key in a GlobalObjectKey. Passing
+/// that outer key to a comparison against ValueKey silently loses moves.
+int? dragChildIndex(Key key, Map<String, int> indices, String prefix) {
+  final childKey = key is GlobalObjectKey ? key.value : key;
+  if (childKey is! ValueKey<String>) return null;
+  final value = childKey.value;
+  if (!value.startsWith(prefix)) return null;
+  return indices[value.substring(prefix.length)];
+}
+
+/// A drag overlay may be removed by cancellation, an unchanged drop, or
+/// navigation without onReorderItem. Reset session-local caches on unmount.
+class DragProxyLifetime extends StatefulWidget {
+  const DragProxyLifetime({
+    super.key,
+    required this.onUnmounted,
+    required this.child,
+  });
+
+  final VoidCallback onUnmounted;
+  final Widget child;
+
+  @override
+  State<DragProxyLifetime> createState() => _DragProxyLifetimeState();
+}
+
+class _DragProxyLifetimeState extends State<DragProxyLifetime> {
+  @override
+  void dispose() {
+    final callback = widget.onUnmounted;
+    WidgetsBinding.instance.addPostFrameCallback((_) => callback());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+/// The stock edge scroller uses the whole proxy rect as its target. A card
+/// taller than the viewport therefore overshoots both edges even while the
+/// finger is stationary in the middle (and the framework asserts in debug).
+/// Keep the built-in gap/drop animation, but opt out of its edge driver
+/// while the task handle is driving the same scroll position by the finger.
+class FingerReorderScrollPhysics extends AlwaysScrollableScrollPhysics {
+  const FingerReorderScrollPhysics(this.skipNativeEdgeScroll, {super.parent});
+
+  final bool Function() skipNativeEdgeScroll;
+
+  @override
+  FingerReorderScrollPhysics applyTo(ScrollPhysics? ancestor) =>
+      FingerReorderScrollPhysics(
+        skipNativeEdgeScroll,
+        parent: buildParent(ancestor),
+      );
+
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) =>
+      !skipNativeEdgeScroll();
+}
+
+class FingerReorderDragStartListener extends ReorderableDelayedDragStartListener {
+  const FingerReorderDragStartListener({
+    super.key,
+    required super.index,
+    required super.child,
+    required this.updateWithoutNativeEdgeScroll,
+    this.wholeRow = true,
+  });
+
+  final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
+  final bool wholeRow;
+
+  double? _rowHeight(BuildContext context) {
+    if (wholeRow) return context.size?.height;
+    // The habit handle is inside the card; use the full row height, not
+    // the 22 dp icon's hitbox.
+    double? height;
+    context.visitAncestorElements((element) {
+      if (element.widget is Card) {
+        final box = element.renderObject;
+        if (box is RenderBox && box.hasSize) height = box.size.height;
+        return false;
+      }
+      return true;
+    });
+    return height;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: (event) {
+        // A task is reparented by a GlobalKey through the overlay.
+        // Never capture ScrollableState or disable this listener during the
+        // overlay's build: the same widget returns to the list on cancel/drop.
+        final list = SliverReorderableList.maybeOf(context);
+        final scrollable = Scrollable.maybeOf(context);
+        if (list == null || scrollable == null) return;
+        final height = _rowHeight(context);
+        final oversized = height != null &&
+            height > scrollable.position.viewportDimension * .72;
+        final recognizer = oversized
+            ? _FingerDragRecognizer(scrollable, updateWithoutNativeEdgeScroll)
+            : super.createRecognizer();
+        list.startItemDragReorder(
+          index: index,
+          event: event,
+          recognizer: recognizer
+            ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+class _FingerDragRecognizer extends DelayedMultiDragGestureRecognizer {
+  _FingerDragRecognizer(this.scrollable, this.updateWithoutNativeEdgeScroll);
+
+  final ScrollableState scrollable;
+  final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
+  _FingerDrag? _activeDrag;
+
+  @override
+  set onStart(GestureMultiDragStartCallback? callback) {
+    super.onStart = callback == null
+        ? null
+        : (position) {
+            final drag = callback(position);
+            if (drag == null) return null;
+            return _activeDrag = _FingerDrag(
+              drag,
+              scrollable,
+              position,
+              updateWithoutNativeEdgeScroll,
+            );
+          };
+  }
+
+  @override
+  void dispose() {
+    // When the list resets its reorder state (e.g. filter changes), the
+    // framework disposes the recognizer without forwarding a drag cancel.
+    // Recognizer disposal may be inside the framework's own drag reset.
+    // Never re-enter scrolling or its listeners from that phase.
+    _activeDrag?._stop();
+    _activeDrag = null;
+    super.dispose();
+  }
+}
+
+class _FingerDrag extends Drag {
+  _FingerDrag(
+    this._delegate,
+    this._scrollable,
+    this._finger,
+    this._updateWithoutNativeEdgeScroll,
+  );
+
+  final Drag _delegate;
+  final ScrollableState _scrollable;
+  final void Function(VoidCallback) _updateWithoutNativeEdgeScroll;
+  Offset _finger;
+  bool _active = true;
+  bool _scrolling = false;
+  static const _edge = 82.0;
+
+  @override
+  void update(DragUpdateDetails details) {
+    if (!_active) return;
+    _finger = details.globalPosition;
+    _updateWithoutNativeEdgeScroll(() => _delegate.update(details));
+    if (!_scrolling) unawaited(_scrollAtFinger());
+  }
+
+  Future<void> _scrollAtFinger() async {
+    _scrolling = true;
+    try {
+      while (_active && _scrollable.mounted) {
+        final box = _scrollable.context.findRenderObject();
+        if (box is! RenderBox || !box.attached || !box.hasSize || box.size.height < 2) {
+          break;
+        }
+        final localY = box.globalToLocal(_finger).dy;
+        if (!localY.isFinite) break;
+        final edge = _edge.clamp(1.0, box.size.height / 2);
+        final pull =
+            ((localY - (box.size.height - edge)) / edge).clamp(0.0, 1.0) -
+            ((edge - localY) / edge).clamp(0.0, 1.0);
+        final position = _scrollable.position;
+        if (!position.haveDimensions) break;
+        // A squared ramp avoids a jump at the edge of the active zone.
+        final next = (position.pixels + pull * pull.abs() * 16.2).clamp(
+          position.minScrollExtent,
+          position.maxScrollExtent,
+        );
+        if ((next - position.pixels).abs() < .3) break;
+        await position.animateTo(
+          next,
+          duration: const Duration(milliseconds: 48),
+          curve: Curves.linear,
+        );
+        if (!_active ||
+            !_scrollable.mounted ||
+            !identical(position, _scrollable.position)) {
+          break;
+        }
+        // Re-evaluate the drop gap after the viewport moves without nudging
+        // the overlay, exactly the same as a stationary finger should behave.
+        _updateWithoutNativeEdgeScroll(() {
+          _delegate.update(DragUpdateDetails(globalPosition: _finger));
+        });
+      }
+    } finally {
+      _scrolling = false;
+    }
+  }
+
+  void _stop() {
+    // Let the current short edge step settle. Calling goIdle synchronously
+    // from recognizer disposal dispatches notifications while the framework
+    // is resetting its drag state. No new step is scheduled after this flag.
+    _active = false;
+  }
+
+  @override
+  void end(DragEndDetails details) {
+    if (!_active) return;
+    _stop();
+    _delegate.end(details);
+  }
+
+  @override
+  void cancel() {
+    if (!_active) return;
+    _stop();
+    _delegate.cancel();
+  }
+}
+

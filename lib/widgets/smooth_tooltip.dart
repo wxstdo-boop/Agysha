@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show LongPressGestureRecognizer;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import '../l10n/translations.dart';
@@ -97,7 +98,7 @@ class SmoothTooltip extends StatefulWidget {
 
 class _SmoothTooltipState extends State<SmoothTooltip> {
   final GlobalKey _anchorKey = GlobalKey();
-  Timer? _showTimer;
+  bool _canShowForContact = false;
   Timer? _hideTimer;
   Timer? _backstop;
   Timer? _routeMonitor;
@@ -129,7 +130,6 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
 
   @override
   void dispose() {
-    _showTimer?.cancel();
     _hideTimer?.cancel();
     _backstop?.cancel();
     _routeMonitor?.cancel();
@@ -154,14 +154,13 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
   /// таймерами. Без отмены таймеров отложенный `_hide`/`_show` дёрнул бы уже
   /// снятый OverlayEntry, а состояние навсегда осталось бы «показывающим».
   void _forceHide() {
-    _showTimer?.cancel();
     _hideTimer?.cancel();
     _backstop?.cancel();
     _routeMonitor?.cancel();
-    _showTimer = null;
     _hideTimer = null;
     _backstop = null;
     _pressedPointer = null;
+    _canShowForContact = false;
     _showing = false;
     _shell = null;
     final e = _entry;
@@ -185,17 +184,13 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
     if (_pressedPointer != null) return;
     _contactStart = event.position;
     _pressedPointer = event.pointer;
-    _showTimer?.cancel();
+    _canShowForContact = _entry == null;
     // An existing bubble dismisses on press. The same gesture must never
     // schedule a second entry after the exit animation.
     if (_entry != null) {
       _hide();
       return;
     }
-    _showTimer = Timer(
-      widget.waitDuration ?? const Duration(milliseconds: 200),
-      _show,
-    );
   }
 
   void _onUp(PointerUpEvent event) {
@@ -213,15 +208,20 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
   bool _release(int pointer) {
     if (_pressedPointer != pointer) return false;
     _pressedPointer = null;
-    _showTimer?.cancel();
-    _showTimer = null;
+    _canShowForContact = false;
     return true;
   }
 
   // ── Показ / скрытие ───────────────────────────────────────────────
 
   void _show() {
-    if (!mounted || _pressedPointer == null || widget.message.isEmpty) return;
+    if (!mounted ||
+        !_canShowForContact ||
+        _pressedPointer == null ||
+        widget.message.isEmpty) {
+      return;
+    }
+    _canShowForContact = false;
     // Не показываем подсказку, если экран-владелец уже НЕ на вершине: при
     // переходе на другой экран отложенный таймер иначе «выстреливал» пузырём
     // поверх нового экрана (и так — на каждом переходе), а вернувшись, можно
@@ -448,9 +448,28 @@ class _SmoothTooltipState extends State<SmoothTooltip> {
       // TalkBack иначе произносит просто «кнопка» без названия. `tooltip`
       // (а не `label`) — чтобы не дублировать подпись там, где у ребёнка
       // уже есть свой текст или `Semantics.label`.
-      child: widget.excludeFromSemantics
-          ? widget.child
-          : Semantics(tooltip: widget.message, child: widget.child),
+      child: RawGestureDetector(
+        key: ValueKey(widget.waitDuration),
+        behavior: HitTestBehavior.translucent,
+        excludeFromSemantics: true,
+        // A raw timer did not enter the gesture arena. The enclosed button
+        // still won its tap on pointer-up after a tooltip hold, often
+        // navigating away and immediately dismissing the bubble. Let a
+        // genuine long press win instead, at the same existing hold delay.
+        gestures: <Type, GestureRecognizerFactory>{
+          LongPressGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                () => LongPressGestureRecognizer(
+                  duration: widget.waitDuration ??
+                      const Duration(milliseconds: 200),
+                ),
+                (recognizer) => recognizer.onLongPress = _show,
+              ),
+        },
+        child: widget.excludeFromSemantics
+            ? widget.child
+            : Semantics(tooltip: widget.message, child: widget.child),
+      ),
     );
   }
 }

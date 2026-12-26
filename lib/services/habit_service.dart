@@ -503,16 +503,17 @@ class HabitService extends ChangeNotifier {
   Future<void> reorder(int oldIndex, int newIndex) async {
     if (oldIndex < 0 || oldIndex >= _habits.length) return;
     if (newIndex < 0 || newIndex > _habits.length) return;
-    if (oldIndex == newIndex) return;
+    final destination = newIndex == _habits.length ? newIndex - 1 : newIndex;
+    if (oldIndex == destination) return;
     // Pinned-привычки живут в начале списка. Не-pinned, которую пытаются
     // перетащить в pinned-зону (выше), не пускаем: порядок pinned сохранён.
     // Pinned между собой переставляются свободно.
     final pinnedCount = _habits.where((h) => h.pinned).length;
-    if (!_habits[oldIndex].pinned && newIndex < pinnedCount) return;
+    if (!_habits[oldIndex].pinned && destination < pinnedCount) return;
     // The UI uses ReorderableListView.onReorderItem, which already gives
     // newIndex for the list after the dragged item is removed.
     final item = _habits.removeAt(oldIndex);
-    _habits.insert(newIndex, item);
+    _habits.insert(destination, item);
     _normalizeOrder();
     notifyListeners();
     await _save();
