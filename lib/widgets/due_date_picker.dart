@@ -148,33 +148,13 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                   onTap: () => _shiftMonth(-1),
                 ),
                 Expanded(
-                  // Название месяца меняется КРОССФЕЙДОМ: горизонтальный
-                  // слайд читался как «дёргает вправо» (новое имя въезжало
-                  // сбоку, а старое уезжало, и текст на миг «двоился»).
-                  child: AnimatedSwitcher(
-                    duration: monthDuration,
-                    switchInCurve: Curves.easeInOutSine,
-                    switchOutCurve: Curves.easeInOutSine,
-                    layoutBuilder: _latestMonthLayout,
-                    transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: anim,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: const Offset(0, .08),
-                          end: Offset.zero,
-                        ).animate(anim),
-                        child: child,
-                      ),
-                    ),
-                    child: Text(
-                      local.formatMonthYear(month),
-                      key: ValueKey('${month.year}-${month.month}'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  // Один текст на неизменной базовой линии: две полупрозрачные
+                  // даты и их вертикальный сдвиг визуально сжимали цифры года.
+                  child: _MonthHeading(
+                    label: local.formatMonthYear(month),
+                    reduceMotion: reduceMotion,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -352,6 +332,95 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
       ),
     );
   }
+}
+
+/// A single label on a stable baseline, without two years being painted over
+/// each other or moving the glyphs. During quick navigation, coalesce pending
+/// changes while fading out and reveal only the latest requested month.
+class _MonthHeading extends StatefulWidget {
+  const _MonthHeading({
+    required this.label,
+    required this.reduceMotion,
+    required this.style,
+  });
+
+  final String label;
+  final bool reduceMotion;
+  final TextStyle? style;
+
+  @override
+  State<_MonthHeading> createState() => _MonthHeadingState();
+}
+
+class _MonthHeadingState extends State<_MonthHeading>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _opacity;
+  late final Animation<double> _fade;
+  late String _displayed;
+
+  @override
+  void initState() {
+    super.initState();
+    _displayed = widget.label;
+    _opacity = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 160),
+      value: 1,
+    )..addStatusListener(_onStatus);
+    _fade = CurveTween(curve: Curves.easeInOutSine).animate(_opacity);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MonthHeading oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.reduceMotion) {
+      _displayed = widget.label;
+      _opacity.value = 1;
+    } else if (widget.label != oldWidget.label) {
+      if (_displayed == widget.label) {
+        // A quick reversal returns to the already displayed date.
+        _opacity.forward();
+      } else if (_opacity.isDismissed) {
+        _displayed = widget.label;
+        _opacity.forward();
+      } else if (_opacity.status != AnimationStatus.reverse) {
+        _opacity.reverse();
+      }
+    }
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status != AnimationStatus.dismissed || !mounted) return;
+    setState(() => _displayed = widget.label);
+    _opacity.forward();
+  }
+
+  @override
+  void dispose() {
+    _opacity.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: widget.label,
+    excludeSemantics: true,
+    child: FadeTransition(
+      key: const ValueKey('due-date-heading-fade'),
+      opacity: _fade,
+      child: SizedBox(
+        width: double.infinity,
+        child: Text(
+          _displayed,
+          key: const ValueKey('due-date-month-heading'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: widget.style,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Keep only the most recent outgoing scene painted and laid out. Rapid
