@@ -30,7 +30,6 @@ class _WalletGarlandPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..style = PaintingStyle.stroke;
     final path = Path()
       ..addRRect(
         RRect.fromRectAndRadius(
@@ -457,10 +456,6 @@ class _WalletScreenState extends State<WalletScreen>
     destinationController.dispose();
   }
 
-  Future<void> _receiveRequest() async {
-    await _showReceiveSheet();
-  }
-
   Future<void> _showProviderSheet() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -515,89 +510,6 @@ class _WalletScreenState extends State<WalletScreen>
         );
       },
     );
-  }
-
-  Future<void> _showReceiveSheet() async {
-    final senderController = TextEditingController();
-    final amountController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: appSheetStyle(),
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: Spacing.lg,
-          right: Spacing.lg,
-          top: Spacing.lg,
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + Spacing.lg,
-        ),
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Получить P2P-платёж',
-                style: Theme.of(sheetContext).textTheme.titleLarge,
-              ),
-              const SizedBox(height: Spacing.md),
-              TextFormField(
-                controller: senderController,
-                textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'От кого',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
-                ),
-                validator: (value) =>
-                    value == null || value.trim().isEmpty ? 'Укажите отправителя' : null,
-              ),
-              const SizedBox(height: Spacing.sm),
-              TextFormField(
-                controller: amountController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'Сумма, ₽',
-                  prefixIcon: Icon(Icons.payments_rounded),
-                ),
-                validator: (value) {
-                  final amount = _parseAmount(value);
-                  if (amount == null || amount <= 0) return 'Введите сумму';
-                  return null;
-                },
-              ),
-              const SizedBox(height: Spacing.md),
-              FilledButton(
-                onPressed: () async {
-                  if (!formKey.currentState!.validate()) return;
-                  final cents = _parseAmount(amountController.text);
-                  if (cents == null) return;
-                  final ok = await _wallet.receiveP2P(
-                    amountCents: cents,
-                    sender: senderController.text,
-                  );
-                  if (!sheetContext.mounted) return;
-                  if (!ok) {
-                    _toast(sheetContext, 'Не удалось принять платёж');
-                    return;
-                  }
-                  Navigator.of(sheetContext).pop();
-                  if (!mounted) return;
-                  _toast(context, 'Платёж принят');
-                },
-                child: const Text('Принять'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    senderController.dispose();
-    amountController.dispose();
   }
 
   Widget _actionButton({
