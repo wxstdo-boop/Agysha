@@ -49,6 +49,7 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
     await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text('AGYЛЁК🦊'), findsOneWidget);
     for (final label in ['Пополнить', 'Вывести', 'Подключить СБП']) {
       final text = find.text(label);
       await tester.ensureVisible(text);
@@ -62,8 +63,13 @@ void main() {
       expect(press.releaseDuration, const Duration(milliseconds: 500));
     }
 
+    final footer = find.text('Soon · TalkBank (planned) · P2P not connected');
+    await tester.scrollUntilVisible(footer, 200);
+    expect(footer, findsOneWidget);
+    expect(find.text('Soon by TalkBank and P2P'), findsNothing);
+
     final banks = find.text('Действующих банков: 301');
-    await tester.scrollUntilVisible(banks, 200);
+    await tester.scrollUntilVisible(banks, -200);
     expect(banks, findsOneWidget);
     await tester.tap(banks);
     await tester.pump();

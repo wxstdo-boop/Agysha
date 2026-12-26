@@ -505,7 +505,7 @@ class _WalletScreenState extends State<WalletScreen>
         _formatCompactLimit(balanceCents ?? 0).replaceFirst(' ₽', '');
     return Scaffold(
         appBar: AppBar(
-          title: const Text('AGYЛЁК'),
+          title: const Text('AGYЛЁК🦊'),
           leading: const BackButtonTooltip(),
           centerTitle: true,
         ),
@@ -819,6 +819,14 @@ class _WalletScreenState extends State<WalletScreen>
               }),
             const SizedBox(height: Spacing.lg),
             const BankDirectorySection(),
+            const SizedBox(height: Spacing.lg),
+            Text(
+              'Soon · TalkBank (planned) · P2P not connected',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
     );
