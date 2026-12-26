@@ -2,6 +2,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/rendering.dart'
+    show RenderFlex, FlexParentData, PaintingContext, PipelineOwner;
 import 'package:flutter/semantics.dart' show SemanticsProperties;
 import 'package:material_ui/material_ui.dart';
 
@@ -32,6 +34,92 @@ class _PickerScrollPhysics extends SteadyScrollPhysics {
 
   @override
   double carriedMomentum(double existingVelocity) => 0;
+}
+
+/// Keep the ten small display lists alive without laying out a sliver on
+/// every drag tick. Only switch the submitted layers at block boundaries.
+class _AtlasColumn extends MultiChildRenderObjectWidget {
+  const _AtlasColumn({
+    required this.scroll,
+    required this.extent,
+    required this.viewport,
+    required super.children,
+  });
+  final ScrollController scroll;
+  final double extent;
+  final double viewport;
+  @override
+  _RenderAtlasColumn createRenderObject(BuildContext context) =>
+      _RenderAtlasColumn(scroll, extent, viewport);
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderAtlasColumn renderObject,
+  ) {
+    renderObject.configure(scroll, extent, viewport);
+  }
+}
+
+class _RenderAtlasColumn extends RenderFlex {
+  _RenderAtlasColumn(this._scroll, this._extent, this._viewport)
+    : super(
+        direction: Axis.vertical,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+      );
+  ScrollController _scroll;
+  double _extent;
+  double _viewport;
+  (int, int)? _painted;
+
+  @override
+  bool get isRepaintBoundary => true;
+  (int, int) get _window {
+    final offset = _scroll.hasClients ? _scroll.offset : 0.0;
+    return (
+      ((offset - 24) / _extent).floor(),
+      ((offset + _viewport + 24) / _extent).ceil(),
+    );
+  }
+
+  void _moved() {
+    if (_painted != _window) markNeedsPaint();
+  }
+
+  void configure(ScrollController scroll, double extent, double viewport) {
+    if (_scroll != scroll && attached) {
+      _scroll.removeListener(_moved);
+      scroll.addListener(_moved);
+    }
+    _scroll = scroll;
+    _extent = extent;
+    _viewport = viewport;
+    _moved();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _scroll.addListener(_moved);
+  }
+
+  @override
+  void detach() {
+    _scroll.removeListener(_moved);
+    super.detach();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final window = _window;
+    _painted = window;
+    var child = firstChild;
+    for (var i = 0; child != null && i < window.$2; i++) {
+      final data = child.parentData! as FlexParentData;
+      if (i >= window.$1) context.paintChild(child, offset + data.offset);
+      child = data.nextSibling;
+    }
+  }
 }
 
 class IconPickerSheet extends StatefulWidget {
@@ -318,13 +406,7 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                         markScrollMotion();
                         return false;
                       },
-                      // Cull off-screen batches before submitting the atlas.
-                      child: ListView.builder(
-                        itemCount:
-                            (icons.length + _blockSize - 1) ~/ _blockSize,
-                        itemExtent: _rowsPerBlock * (tileHeight + gap),
-                        addRepaintBoundaries: false,
-                        addAutomaticKeepAlives: false,
+                      child: SingleChildScrollView(
                         key: const ValueKey('icon_picker_rows'),
                         controller: _scroll,
                         primary: false,
@@ -333,35 +415,44 @@ class _IconPickerSheetState extends State<IconPickerSheet>
                             parent: AlwaysScrollableScrollPhysics(),
                           ),
                         ),
-                        itemBuilder: (_, block) {
-                          final first = block * _blockSize;
-                          return RepaintBoundary(
-                            key: ValueKey('icon_picker_block_$first'),
-                            child: _IconBlock(
-                              icons: icons,
-                              first: first,
-                              count: (icons.length - first).clamp(
-                                0,
-                                _blockSize,
+                        child: _AtlasColumn(
+                          scroll: _scroll,
+                          viewport: constraints.maxHeight,
+                          extent: _rowsPerBlock * (tileHeight + gap),
+                          children: [
+                            for (
+                              var first = 0;
+                              first < icons.length;
+                              first += _blockSize
+                            )
+                              RepaintBoundary(
+                                key: ValueKey('icon_picker_block_$first'),
+                                child: _IconBlock(
+                                  icons: icons,
+                                  first: first,
+                                  count: (icons.length - first).clamp(
+                                    0,
+                                    _blockSize,
+                                  ),
+                                  tileWidth: tileWidth,
+                                  tileHeight: tileHeight,
+                                  gap: gap,
+                                  selectedCodePoint: widget.selectedCodePoint,
+                                  pressedIndex: _pressIndex,
+                                  atlas: _atlas?.image,
+                                  fallback: _failed,
+                                  normalFill: normalFill,
+                                  selectedFill: selectedFill,
+                                  selectedBorder: selectedBorder,
+                                  normalIcon: normalIcon,
+                                  onPressStart: _startPress,
+                                  onPressEnd: _endPress,
+                                  onPressCancel: _cancelPress,
+                                  onSelect: _selectIndex,
+                                ),
                               ),
-                              tileWidth: tileWidth,
-                              tileHeight: tileHeight,
-                              gap: gap,
-                              selectedCodePoint: widget.selectedCodePoint,
-                              pressedIndex: _pressIndex,
-                              atlas: _atlas?.image,
-                              fallback: _failed,
-                              normalFill: normalFill,
-                              selectedFill: selectedFill,
-                              selectedBorder: selectedBorder,
-                              normalIcon: normalIcon,
-                              onPressStart: _startPress,
-                              onPressEnd: _endPress,
-                              onPressCancel: _cancelPress,
-                              onSelect: _selectIndex,
-                            ),
-                          );
-                        },
+                          ],
+                        ),
                       ),
                     ),
                     _buildPressedOverlay(

@@ -22,12 +22,15 @@ void main() {
     expect(links, isNot(contains('MaterialPageRoute')));
   });
 
-  test('статистика и питание открываются тем же переходом, что и настройки', () {
-    final home = File('lib/screens/home_screen.dart').readAsStringSync();
-    expect(home, contains('profileRoute(const RealityCheckStatsScreen())'));
-    expect(home, contains('profileRoute(const NutritionScreen())'));
-    expect(home, isNot(contains('MaterialPageRoute')));
-  });
+  test(
+    'статистика и питание открываются тем же переходом, что и настройки',
+    () {
+      final home = File('lib/screens/home_screen.dart').readAsStringSync();
+      expect(home, contains('profileRoute(const RealityCheckStatsScreen())'));
+      expect(home, contains('profileRoute(const NutritionScreen())'));
+      expect(home, isNot(contains('MaterialPageRoute')));
+    },
+  );
 
   test('профиль содержит кнопку кошелька для P2P', () {
     final profile = File('lib/screens/profile_screen.dart').readAsStringSync();
@@ -36,8 +39,9 @@ void main() {
     expect(profile, contains('profileRoute<void>(const WalletScreen())'));
   });
 
-  testWidgets('кошелёк явно разделяет демо и реальное подключение провайдера',
-      (tester) async {
+  testWidgets('кошелёк явно разделяет демо и реальное подключение провайдера', (
+    tester,
+  ) async {
     final wallet = File('lib/screens/wallet_screen.dart').readAsStringSync();
     expect(wallet, contains('Баланс кошелька'));
     expect(wallet, contains('Подключить СБП'));
@@ -52,22 +56,27 @@ void main() {
     expect(find.text('AGYЛЁК🦊'), findsOneWidget);
     // The bank route can still be mounted during its reverse transition.
     // Always drive the wallet's own list, never a global Scrollable finder.
-    final walletScroll = find.descendant(
-      of: find.byType(WalletScreen),
-      matching: find.byType(Scrollable),
-    ).first;
+    final walletScroll = find
+        .descendant(
+          of: find.byType(WalletScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
     for (final label in ['Пополнить', 'Вывести', 'Подключить СБП']) {
       final text = find.text(label);
       await tester.ensureVisible(text);
-      expect(find.ancestor(of: text, matching: find.byType(TiltLabel)),
-          findsOneWidget);
+      expect(
+        find.ancestor(of: text, matching: find.byType(TiltLabel)),
+        findsOneWidget,
+      );
       final press = tester.widget<PressScale>(
         find.ancestor(of: text, matching: find.byType(PressScale)),
       );
       expect(press.enableTilt, isTrue);
+      expect(press.pressedScale, .92);
       final deep = label == 'Подключить СБП';
-      expect(press.duration, Duration(milliseconds: deep ? 430 : 300));
-      expect(press.releaseDuration, Duration(milliseconds: deep ? 640 : 500));
+      expect(press.duration, Duration(milliseconds: deep ? 490 : 300));
+      expect(press.releaseDuration, Duration(milliseconds: deep ? 700 : 500));
     }
 
     final footer = find.text('Soon by TalkBank🫶');
@@ -78,6 +87,9 @@ void main() {
     final banks = find.text('Действующих банков: 301');
     await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);
     expect(banks, findsOneWidget);
+    await tester.pump();
+    await tester.ensureVisible(banks);
+    await tester.pump();
     await tester.tap(banks);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
@@ -94,6 +106,9 @@ void main() {
       -200,
       scrollable: walletScroll,
     );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Подключить СБП'));
+    await tester.pump();
     await tester.tap(find.text('Подключить СБП'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 900));

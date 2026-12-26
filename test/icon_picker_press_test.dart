@@ -277,41 +277,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a full scroll keeps a bounded window of atlas blocks', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 400,
-            height: 420,
-            child: IconPickerSheet(selectedCodePoint: 0),
+  testWidgets(
+    'scroll reuses every block and submits only the viewport layers',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 400,
+              height: 420,
+              child: IconPickerSheet(selectedCodePoint: 0),
+            ),
           ),
         ),
-      ),
-    );
-    final list = find.byKey(const ValueKey('icon_picker_rows'));
-    final blocks = find.byWidgetPredicate((widget) {
-      final key = widget.key;
-      return key is ValueKey<String> &&
-          key.value.startsWith('icon_picker_block_');
-    }, skipOffstage: false);
-    expect(blocks.evaluate().length, inInclusiveRange(2, 5));
-    expect(find.byKey(const ValueKey('icon_picker_block_432')), findsNothing);
-    final position = tester
-        .state<ScrollableState>(
-          find.descendant(of: list, matching: find.byType(Scrollable)),
-        )
-        .position;
-    for (final fraction in [.25, .6, 1.0, .35, 0.0]) {
-      position.jumpTo(position.maxScrollExtent * fraction);
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(blocks.evaluate().length, inInclusiveRange(1, 6));
-      if (fraction == 1) {
-        expect(find.byKey(const ValueKey('icon_picker_block_0'), skipOffstage: false), findsNothing);
+      );
+      final list = find.byKey(const ValueKey('icon_picker_rows'));
+      final blocks = find.byWidgetPredicate((widget) {
+        final key = widget.key;
+        return key is ValueKey<String> &&
+            key.value.startsWith('icon_picker_block_');
+      }, skipOffstage: false);
+      final original = blocks.evaluate().toList();
+      expect(original.length, 10);
+      final painters = find.descendant(
+        of: blocks,
+        matching: find.byType(CustomPaint, skipOffstage: false),
+        skipOffstage: false,
+      );
+      final originalPainters = tester
+          .widgetList<CustomPaint>(painters)
+          .map((w) => w.painter)
+          .toList();
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)),
+          )
+          .position;
+      for (final fraction in [.25, .6, 1.0, .35, 0.0]) {
+        position.jumpTo(position.maxScrollExtent * fraction);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(blocks.evaluate(), orderedEquals(original));
+        expect(
+          tester.widgetList<CustomPaint>(painters).map((w) => w.painter),
+          orderedEquals(originalPainters),
+        );
+        final visible = tester
+            .renderObjectList<RenderRepaintBoundary>(blocks)
+            .where((block) => block.debugLayer?.attached ?? false);
+        expect(visible.length, inInclusiveRange(1, 4));
       }
-    }
-    expect(tester.takeException(), isNull);
-  });
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('the last catalogue icon remains visible and selectable', (
     tester,

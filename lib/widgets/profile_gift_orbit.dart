@@ -35,7 +35,7 @@ double _profileScrollFloatOffset(ScrollController? scroll) {
   return 18 * y / math.sqrt(120 * 120 + y * y);
 }
 
-/// The photo stays at its natural scale. A curved mask draws the sides
+/// A curved mask draws the sides
 /// inward and the coloured rim flows past the image into a liquid tip.
 class ProfileDrop extends StatelessWidget {
   const ProfileDrop({
@@ -43,7 +43,9 @@ class ProfileDrop extends StatelessWidget {
     required this.scroll,
     required this.child,
     required this.color,
+    this.photoRadius,
   });
+  final double? photoRadius;
   final ScrollController scroll;
   final Widget child;
   final Color color;
@@ -62,13 +64,25 @@ class ProfileDrop extends StatelessWidget {
             ? scroll.offset
             : 0.0;
         final amount = y.sign * statusDropFlow(y);
+        final radius = photoRadius;
         final shape = _LiquidOutline(amount);
+        // Fill the tip with actual photo pixels. Keep the centre pinned
+        // and the upper edge nearly stationary as the lower edge flows.
+        final t = amount.abs();
+        final image = radius == null
+            ? child
+            : Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.diagonal3Values(1 + .06 * t, 1 + .21 * t, 1)
+                  ..setEntry(3, 1, -.195 * amount / radius),
+                child: child,
+              );
         return CustomPaint(
-          foregroundPainter: _LiquidRim(shape, color),
+          foregroundPainter: _LiquidRim(shape, color, photo: radius != null),
           child: ClipPath(
             clipper: shape,
             clipBehavior: amount == 0 ? Clip.none : Clip.antiAlias,
-            child: child,
+            child: image,
           ),
         );
       },
@@ -108,7 +122,8 @@ class _LiquidOutline extends CustomClipper<Path> {
 }
 
 class _LiquidRim extends CustomPainter {
-  const _LiquidRim(this.shape, this.color);
+  const _LiquidRim(this.shape, this.color, {required this.photo});
+  final bool photo;
   final _LiquidOutline shape;
   final Color color;
 
@@ -124,8 +139,12 @@ class _LiquidRim extends CustomPainter {
       colors: [
         color.withValues(alpha: 0),
         color.withValues(alpha: .08 * t),
-        color.withValues(alpha: .9 * t),
-        Color.lerp(color, Colors.white, .38)!.withValues(alpha: .58 * t),
+        color.withValues(alpha: (photo ? .20 : .9) * t),
+        Color.lerp(
+          color,
+          Colors.white,
+          .38,
+        )!.withValues(alpha: (photo ? .34 : .58) * t),
       ],
       stops: const [0, .62, .80, 1],
     );
@@ -148,7 +167,9 @@ class _LiquidRim extends CustomPainter {
 
   @override
   bool shouldRepaint(_LiquidRim old) =>
-      shape.amount != old.shape.amount || color != old.color;
+      photo != old.photo ||
+      shape.amount != old.shape.amount ||
+      color != old.color;
 }
 
 /// Paint-only transform of the profile avatar, aura and camera as one

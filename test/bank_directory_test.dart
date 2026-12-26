@@ -5,6 +5,17 @@ import 'package:agysha/widgets/bank_directory.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+class _TestDirectory extends BankDirectoryController {
+  int pulls = 0;
+  @override
+  Future<bool> refresh({bool force = false}) async {
+    if (force) pulls++;
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    value = BankRegistry(value.names, '27.12.2026, 00:00 МСК');
+    return true;
+  }
+}
+
 void main() {
   test(
     'live registry excludes non-banks, inactive licences and broken pages',
@@ -52,8 +63,12 @@ void main() {
   testWidgets(
     'directory opens with count and filters without payment actions',
     (tester) async {
+      final controller = _TestDirectory();
+      addTearDown(controller.dispose);
       await tester.pumpWidget(
-        const MaterialApp(home: Scaffold(body: BankDirectorySection())),
+        MaterialApp(
+          home: Scaffold(body: BankDirectorySection(controller: controller)),
+        ),
       );
       expect(find.text('Действующих банков: 301'), findsOneWidget);
       await tester.tap(find.text('Действующих банков: 301'));
@@ -76,12 +91,21 @@ void main() {
         expect(scroll.outOfRange, isTrue);
         await drag.up();
         await tester.pumpAndSettle();
+        expect(controller.pulls, 1);
+        expect(find.byType(RefreshProgressIndicator), findsNothing);
+        expect(find.text('ЦБ · 27.12.2026', skipOffstage: false), findsNWidgets(2));
         expect(scroll.outOfRange, isFalse);
       }
       scroll.jumpTo(0);
       await tester.pumpAndSettle();
       final field = find.byType(TextField);
-      expect(tester.widget<TextField>(field).enableInteractiveSelection, isFalse);
+      expect(
+        tester.widget<TextField>(field).enableInteractiveSelection,
+        isFalse,
+      );
+      await tester.enterText(field, 'а' * 40);
+      expect(tester.widget<TextField>(field).controller!.text.length, 35);
+      expect(find.textContaining('/35'), findsNothing);
       await tester.enterText(field, 'алта');
       await tester.pump(const Duration(milliseconds: 50));
       await tester.enterText(field, 'алтайкапиталбанк');

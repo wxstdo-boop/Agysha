@@ -471,81 +471,90 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
             ),
             borderRadius: BorderRadius.circular(Radii.ringInner),
           ),
-          child: Row(
-            children: [
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
-                transitionBuilder: (child, anim) => ScaleTransition(
-                  scale: Tween<double>(begin: 0.6, end: 1.0).animate(anim),
-                  child: FadeTransition(opacity: anim, child: child),
-                ),
-                child: Icon(
-                  _icon,
-                  key: ValueKey(_icon.codePoint),
-                  size: 20,
-                  color: _iconColor,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: AnimatedSwitcher(
-                  // 320 мс и ЧИСТЫЙ фейд без сдвига: общий префикс
-                  // сообщений («Привычка закреплена» → «…откреплена»)
-                  // остаётся на месте, буквы не «скачут» — меняется
-                  // только хвост, мягко проявляясь.
-                  duration: const Duration(milliseconds: 320),
-                  switchInCurve: Curves.easeInOutCubic,
-                  switchOutCurve: Curves.easeInOutCubic,
-                  // ВАЖНО: текст прижат ВЛЕВО и в стопке остаётся
-                  // только предыдущий вариант.
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.centerLeft,
-                    children: [
-                      if (previous.isNotEmpty) previous.last,
-                      ?current,
-                    ],
+          child: AnimatedSize(
+            key: const ValueKey('snackbar_content_size'),
+            alignment: Alignment.centerLeft,
+            duration: const Duration(milliseconds: 380),
+            curve: Curves.easeInOutSine,
+            child: Row(
+              children: [
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 280),
+                  transitionBuilder: (child, anim) => ScaleTransition(
+                    scale: Tween<double>(begin: 0.6, end: 1.0).animate(anim),
+                    child: FadeTransition(opacity: anim, child: child),
                   ),
-                  transitionBuilder: (child, anim) =>
-                      FadeTransition(opacity: anim, child: child),
-                  child: Text(
-                    _message,
-                    key: ValueKey(_message),
-                    style: widget.theme.textTheme.bodyMedium?.copyWith(
-                      color: widget.theme.colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3,
-                      // «Чуть крупнее»: снекбар — короткое
-                      // служебное сообщение, мелким быть не
-                      // должно. +2 к базовому размеру.
-                      fontSize:
-                          (widget.theme.textTheme.bodyMedium?.fontSize ?? 14) +
-                          2,
+                  child: Icon(
+                    _icon,
+                    key: ValueKey(_icon.codePoint),
+                    size: 20,
+                    color: _iconColor,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    // 320 мс и ЧИСТЫЙ фейд без сдвига: общий префикс
+                    // сообщений («Привычка закреплена» → «…откреплена»)
+                    // остаётся на месте, буквы не «скачут» — меняется
+                    // только хвост, мягко проявляясь.
+                    duration: const Duration(milliseconds: 320),
+                    switchInCurve: Curves.easeInOutCubic,
+                    switchOutCurve: Curves.easeInOutCubic,
+                    // ВАЖНО: текст прижат ВЛЕВО и в стопке остаётся
+                    // только предыдущий вариант.
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.centerLeft,
+                      clipBehavior: Clip.none,
+                      children: [
+                        if (previous.isNotEmpty)
+                          Positioned(left: 0, right: 0, child: previous.last),
+                        ?current,
+                      ],
+                    ),
+                    transitionBuilder: (child, anim) =>
+                        FadeTransition(opacity: anim, child: child),
+                    child: Text(
+                      _message,
+                      key: ValueKey(_message),
+                      style: widget.theme.textTheme.bodyMedium?.copyWith(
+                        color: widget.theme.colorScheme.onPrimaryContainer,
+                        fontWeight: FontWeight.w600,
+                        height: 1.3,
+                        // «Чуть крупнее»: снекбар — короткое
+                        // служебное сообщение, мелким быть не
+                        // должно. +2 к базовому размеру.
+                        fontSize:
+                            (widget.theme.textTheme.bodyMedium?.fontSize ??
+                                14) +
+                            2,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              if (hasAction) ...[
-                const SizedBox(width: 8),
-                PressScale(
-                  softTilt: true,
-                  maxTiltAngle: 0.18,
-                  pressedScale: 0.93,
-                  minTapProgress: 0.55,
-                  curve: Curves.easeInOutSine,
-                  child: TextButton(
-                    onPressed: _onAction,
-                    style: TextButton.styleFrom(
-                      foregroundColor: widget.theme.colorScheme.primary,
-                      overlayColor: Colors.transparent,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 36),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                if (hasAction) ...[
+                  const SizedBox(width: 8),
+                  PressScale(
+                    softTilt: true,
+                    maxTiltAngle: 0.18,
+                    pressedScale: 0.93,
+                    minTapProgress: 0.55,
+                    curve: Curves.easeInOutSine,
+                    child: TextButton(
+                      onPressed: _onAction,
+                      style: TextButton.styleFrom(
+                        foregroundColor: widget.theme.colorScheme.primary,
+                        overlayColor: Colors.transparent,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        minimumSize: const Size(0, 36),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: TiltLabel(child: Text(_actionLabel!)),
                     ),
-                    child: TiltLabel(child: Text(_actionLabel!)),
                   ),
-                ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

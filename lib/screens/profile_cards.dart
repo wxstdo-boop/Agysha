@@ -65,16 +65,17 @@ extension _ProfileCards on _ProfileScreenState {
                     scroll: _scrollCtrl,
                     color: gift.rarity.color,
                     child: ProfileOrbitArtwork(
-                    key: ValueKey((gift.id, gift.icon, gift.rarity.color)),
-                    child: ArtifactEmblem(
-                      giftId: gift.id,
-                      icon: gift.icon,
-                      color: gift.rarity.color,
-                      activeColorOverride: gift.rarity.color,
-                      isFavorite: false,
-                      size: 30,
+                      key: ValueKey((gift.id, gift.icon, gift.rarity.color)),
+                      child: ArtifactEmblem(
+                        giftId: gift.id,
+                        icon: gift.icon,
+                        color: gift.rarity.color,
+                        activeColorOverride: gift.rarity.color,
+                        isFavorite: false,
+                        size: 30,
+                      ),
                     ),
-                  )),
+                  ),
                 ),
               ),
             ),
@@ -161,20 +162,22 @@ extension _ProfileCards on _ProfileScreenState {
                                     ),
                                 child: ProfileDrop(
                                   scroll: _scrollCtrl,
+                                  photoRadius: 48,
                                   color: const Color(0xff419ffa),
                                   key: ValueKey(
                                     'avatar_${_service.avatarIndex}_${_service.avatarImagePath}',
                                   ),
                                   child: ProfileAvatar(
-                                  index: _service.avatarIndex,
-                                  size: 96,
-                                  glow: true,
-                                  imagePath: _service.avatarImagePath,
-                                  motion: _scrollCtrl,
-                                  motionOf: () => _scrollCtrl.hasClients
-                                      ? (_scrollCtrl.offset / 140)
-                                      : 0.0,
-                                )),
+                                    index: _service.avatarIndex,
+                                    size: 96,
+                                    glow: true,
+                                    imagePath: _service.avatarImagePath,
+                                    motion: _scrollCtrl,
+                                    motionOf: () => _scrollCtrl.hasClients
+                                        ? .48 * statusDropFlow(_scrollCtrl.offset)
+                                        : 0.0,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -249,11 +252,13 @@ extension _ProfileCards on _ProfileScreenState {
                           child: child,
                         ),
                       ),
-                      child: Text(
-                        name,
+                      child: TiltLabel(
                         key: ValueKey(name),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: Weights.bold,
+                        child: Text(
+                          name,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: Weights.bold,
+                          ),
                         ),
                       ),
                     ),
@@ -480,14 +485,16 @@ extension _ProfileCards on _ProfileScreenState {
                     ),
                   ),
                   const SizedBox(height: Spacing.md),
-                  Text(
-                    Translations.t(
-                      'profilePrestigeTitle',
-                      ctx,
-                      'Престижный титул профиля',
-                    ),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: Weights.bold,
+                  TiltLabel(
+                    child: Text(
+                      Translations.t(
+                        'profilePrestigeTitle',
+                        ctx,
+                        'Престижный титул профиля',
+                      ),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: Weights.bold,
+                      ),
                     ),
                   ),
                   const SizedBox(height: Spacing.sm),
@@ -678,16 +685,18 @@ extension _ProfileCards on _ProfileScreenState {
       // уехавшая за вьюпорт, рисовалась ПОВЕРХ фона страницы («заезжает за
       // фон»), а при нажатии её частично съедал слой прозрачности плашки —
       // она «пропадала» и возвращалась при прокрутке.
-      trailing: Text(
-        Translations.t(
-          'countShort',
-          context,
-          '{n} шт.',
-        ).replaceAll('{n}', '${gifts.length}'),
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.bold,
-          color: theme.colorScheme.primary,
+      trailing: TiltLabel(
+        child: Text(
+          Translations.t(
+            'countShort',
+            context,
+            '{n} шт.',
+          ).replaceAll('{n}', '${gifts.length}'),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            color: theme.colorScheme.primary,
+          ),
         ),
       ),
       child: SizedBox(
@@ -804,14 +813,16 @@ extension _ProfileCards on _ProfileScreenState {
                           padding: const EdgeInsets.only(left: Spacing.sm),
                           child: Opacity(
                             opacity: t,
-                            child: Text(
-                              Translations.t(
-                                'profileNameHint',
-                                context,
-                                'Как вас звать?',
-                              ),
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                            child: TiltLabel(
+                              child: Text(
+                                Translations.t(
+                                  'profileNameHint',
+                                  context,
+                                  'Как вас звать?',
+                                ),
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
                             ),
                           ),
@@ -885,21 +896,25 @@ extension _ProfileCards on _ProfileScreenState {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          TiltLabel(child: SmoothDigits(
-            value: tracks.length,
-            sample: '00',
-            alignment: Alignment.centerRight,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: cs.primary,
-              fontWeight: Weights.semibold,
+          TiltLabel(
+            child: SmoothDigits(
+              value: tracks.length,
+              sample: '00',
+              alignment: Alignment.centerRight,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: cs.primary,
+                fontWeight: Weights.semibold,
+              ),
             ),
-          )),
-          TiltLabel(child: Text(
-            '/${ProfileService.maxTracks}',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: cs.onSurfaceVariant,
+          ),
+          TiltLabel(
+            child: Text(
+              '/${ProfileService.maxTracks}',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
             ),
-          )),
+          ),
           if (tracks.isNotEmpty) ...[
             const SizedBox(width: Spacing.xs),
             _MusicQueueModeButton(
@@ -1056,16 +1071,18 @@ extension _ProfileCards on _ProfileScreenState {
       child: Padding(
         key: const ValueKey('music_empty'),
         padding: const EdgeInsets.only(bottom: Spacing.xs),
-        child: TiltLabel(child: Text(
-          Translations.t(
-            'profileMusicEmpty',
-            context,
-            'Добавьте свой трек — он будет играть в профиле',
+        child: TiltLabel(
+          child: Text(
+            Translations.t(
+              'profileMusicEmpty',
+              context,
+              'Добавьте свой трек — он будет играть в профиле',
+            ),
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        )),
+        ),
       ),
     );
   }
@@ -1137,22 +1154,28 @@ extension _ProfileCards on _ProfileScreenState {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          TiltLabel(child: SmoothDigits(
-            value: total,
-            sample: '0000',
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: theme.colorScheme.primary,
-              fontWeight: Weights.bold,
+          TiltLabel(
+            child: SmoothDigits(
+              value: total,
+              sample: '0000',
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: Weights.bold,
+              ),
             ),
-          )),
-          TiltLabel(child: Text(
-            '(${Translations.t('scoreLimitNote', context, 'лимит 10 000 000 000')})',
-            style: theme.textTheme.bodySmall?.copyWith(
-              fontSize: 9.5,
-              height: 1.2,
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+          ),
+          TiltLabel(
+            child: Text(
+              '(${Translations.t('scoreLimitNote', context, 'лимит 10 000 000 000')})',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontSize: 9.5,
+                height: 1.2,
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.55,
+                ),
+              ),
             ),
-          )),
+          ),
         ],
       ),
       child: Column(
@@ -1170,15 +1193,17 @@ extension _ProfileCards on _ProfileScreenState {
                 ),
               ),
           const SizedBox(height: Spacing.xs),
-          Text(
-            Translations.t(
-              'scoreHint',
-              context,
-              'Очки растут за реальные дела: привычки, задачи, общение с Адой, '
-                  'еду и проверки. Их не отбирают — это твои достижения.',
-            ),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          TiltLabel(
+            child: Text(
+              Translations.t(
+                'scoreHint',
+                context,
+                'Очки растут за реальные дела: привычки, задачи, общение с Адой, '
+                    'еду и проверки. Их не отбирают — это твои достижения.',
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -1202,11 +1227,13 @@ extension _ProfileCards on _ProfileScreenState {
       children: [
         SizedBox(
           width: 118,
-          child: Text(
-            _scoreLabel(kind),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium,
+          child: TiltLabel(
+            child: Text(
+              _scoreLabel(kind),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium,
+            ),
           ),
         ),
         const SizedBox(width: Spacing.xs),
@@ -1317,14 +1344,16 @@ extension _ProfileCards on _ProfileScreenState {
             child: _service.friends.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.only(top: Spacing.xs),
-                    child: Text(
-                      Translations.t(
-                        'profileNoFriends',
-                        context,
-                        'Добавьте друзей, чтобы сравнивать прогресс',
-                      ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    child: TiltLabel(
+                      child: Text(
+                        Translations.t(
+                          'profileNoFriends',
+                          context,
+                          'Добавьте друзей, чтобы сравнивать прогресс',
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   )

@@ -48,7 +48,7 @@ class BankRegistry {
   }
 
   // Load the last usable copy immediately and check the CBR once per day.
-  static Stream<BankRegistry> updates() async* {
+  static Stream<BankRegistry> updates({bool force = false}) async* {
     var current = bundled;
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -63,11 +63,11 @@ class BankRegistry {
           if (_dateKey(saved.date) >= _dateKey(current.date) &&
               saved.names.length >= 200) {
             current = saved;
-            yield saved;
+            if (!force) yield saved;
             final age = DateTime.now().difference(
               DateTime.parse(data['checked'] as String),
             );
-            if (!age.isNegative && age.inHours < 24) return;
+            if (!force && !age.isNegative && age.inHours < 24) return;
           }
         } catch (_) {
           // A damaged cache must not prevent a fresh download.

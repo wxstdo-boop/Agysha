@@ -64,7 +64,7 @@ void main() {
                   ElevatedButton(
                     onPressed: () => showBeautifulSnackBar(
                       ctx,
-                      message: 'Первое',
+                      message: 'Первое\nсообщение',
                       duration: const Duration(seconds: 2),
                     ),
                     child: const Text('первое'),
@@ -87,11 +87,17 @@ void main() {
 
     await tester.tap(find.text('первое'));
     await fadeIn(tester);
+    final panel = find.byKey(const ValueKey('snackbar_content_size'));
+    final tall = tester.getSize(panel).height;
     await tester.tap(find.text('второе'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 185));
+    final middle = tester.getSize(panel).height;
     await fadeIn(tester);
+    expect(middle, inExclusiveRange(tester.getSize(panel).height, tall));
 
     expect(find.text('Второе'), findsOneWidget);
-    expect(find.text('Первое'), findsNothing);
+    expect(find.text('Первое\nсообщение'), findsNothing);
 
     await tester.pump(const Duration(seconds: 5));
     expect(tester.takeException(), isNull);
@@ -148,5 +154,4 @@ void main() {
     expect(message, findsNothing);
     expect(tester.takeException(), isNull);
   });
-
 }
