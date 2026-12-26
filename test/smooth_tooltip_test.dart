@@ -193,6 +193,82 @@ void main() {
     expect(find.text(message), findsNothing);
   });
 
+  testWidgets('видимый пузырь анимируется даже под выключенным TickerMode', (
+    tester,
+  ) async {
+    const message = 'Подсказка поверх паузы';
+    await tester.pumpWidget(
+      const TickerMode(
+        enabled: false,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SmoothTooltip(
+                message: message,
+                waitDuration: Duration.zero,
+                showDuration: Duration.zero,
+                child: Text('anchor'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('anchor')),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 140));
+    expect(_bubble(tester, message).opacity.value, inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(_bubble(tester, message).opacity.value, 1);
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(_bubble(tester, message).opacity.value, inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 230));
+    expect(find.text(message), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('раннее гашение не обрывает частично видимый пузырь', (
+    tester,
+  ) async {
+    const message = 'Мягкий ранний выход';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SmoothTooltip(
+              message: message,
+              waitDuration: Duration.zero,
+              child: Text('anchor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('anchor')),
+    );
+    await tester.pump(const Duration(milliseconds: 1));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final opacity = _bubble(tester, message).opacity.value;
+    expect(opacity, inExclusiveRange(0, 1));
+    await press.cancel();
+    await tester.pump();
+    expect(_bubble(tester, message).opacity.value, closeTo(opacity, .01));
+    await tester.pump(const Duration(milliseconds: 150));
+    final leaving = _bubble(tester, message).opacity.value;
+    expect(leaving, inExclusiveRange(0, opacity));
+    await tester.pump(const Duration(milliseconds: 270));
+    expect(find.text(message), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('без движения: подсказка видна сразу и уходит без фейда', (
     tester,
   ) async {
