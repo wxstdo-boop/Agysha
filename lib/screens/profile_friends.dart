@@ -108,7 +108,7 @@ class _AddFriendSheet extends StatefulWidget {
 }
 
 class _AddFriendSheetState extends State<_AddFriendSheet> {
-  final _ctrl = TextEditingController();
+  final _ctrl = ItalicController();
   int _avatar = 0;
 
   /// Своя аватарка друга, выбранная в этом листе. Пока задана — крупный
@@ -118,7 +118,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
   /// Идёт ли выбор картинки: пока системный пикер открыт, повторные тапы по
   /// аватарке не должны запускать второй запрос.
   bool _picking = false;
-  final _scoreCtrl = TextEditingController();
+  final _scoreCtrl = ItalicController();
   final _nameFocus = FocusNode();
   final _scoreFocus = FocusNode();
 
@@ -814,7 +814,7 @@ class _FriendScoreSheet extends StatefulWidget {
 }
 
 class _FriendScoreSheetState extends State<_FriendScoreSheet> {
-  late final TextEditingController _ctrl = TextEditingController(
+  late final TextEditingController _ctrl = ItalicController(
     text: '${widget.friend.score}',
   );
   final _focus = FocusNode();

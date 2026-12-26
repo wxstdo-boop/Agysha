@@ -260,7 +260,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
   /// Отправка прямо из компактного окошка. Язык — как у пользователя
   /// (раньше был захардкожен 'en', из-за чего Ада отвечала по-английски).
   Future<void> _send() async {
-    final message = _inputCtrl.text.trim();
+    final message = _inputCtrl.markdownText.trim();
     if (message.isEmpty || _busy || AdaTurns.busy) return;
     final gen = adaChatGeneration;
     FocusScope.of(context).unfocus();

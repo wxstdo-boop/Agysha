@@ -1,16 +1,17 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../services/haptics.dart';
 import '../services/profile_service.dart';
 import '../utils/motion_prefs.dart';
-import '../utils/design_tokens.dart';
 import 'press_scale.dart';
 
-/// Красный кружок онлайна: «горит» справа от последней буквы заголовка и рядом
+/// Зелёный кружок онлайна: «горит» справа от последней буквы заголовка и рядом
 /// с именем в профиле.
 ///
 /// Слушает [ProfileService]: когда профиль переключает онлайн-статус, кружок
-/// сам перетекает между «налитым красным» и «пустым» (прозрачная середина,
+/// сам перетекает между «зелёным» и «пустым» (прозрачная середина,
 /// тонкое кольцо) — без резкого щелчка цвета. Тап по кружку открывает профиль
 /// (или переключает статус — задаёт вызывающий): зона нажатия заметно больше
 /// самого глифа (см. [tapTarget]), чтобы по нему было удобно попадать пальцем.
@@ -26,6 +27,7 @@ class OnlineDot extends StatefulWidget {
   static const double tapTarget = 30;
 
   final VoidCallback onTap;
+  final ScrollController? scroll;
 
   /// Диаметр кружка, px. В шапке он мельче ([dotSize]), у имени — крупнее.
   final double size;
@@ -38,13 +40,14 @@ class OnlineDot extends StatefulWidget {
   /// задаётся скруглённый прямоугольник, чтобы подсветка не читалась углом.
   final double pressedBorderRadius;
 
-  /// Длительность перетекания «красный ↔ пустой» и вдавливания. Долгая по
+  /// Длительность перетекания «зелёный ↔ пустой» и вдавливания. Долгая по
   /// умолчанию: смена статуса читается как «дыхание», а не как мигание.
   final Duration duration;
 
   const OnlineDot({
     super.key,
     required this.onTap,
+    this.scroll,
     this.size = dotSize,
     this.pressedScale = 0.78,
     this.pressedBorderRadius = tapTarget / 2,
@@ -73,7 +76,9 @@ class _OnlineDotState extends State<OnlineDot> {
         // При «убрать анимации» кружок переключается мгновенно: плавное
         // перетекание цвета — как раз тот декоративный эффект, который
         // выключает тумблер.
-        final reduce = MotionPrefs.shouldReduceMotion;
+        final reduce =
+            MotionPrefs.shouldReduceMotion ||
+            MediaQuery.disableAnimationsOf(context);
         final duration = reduce ? Duration.zero : widget.duration;
         return PressScale(
           pressedScale: widget.pressedScale,
@@ -100,7 +105,7 @@ class _OnlineDotState extends State<OnlineDot> {
                   curve: Curves.easeInOutCubic,
                   decoration: BoxDecoration(
                     color: _pressed
-                        ? BrandColors.freshRed.withValues(alpha: 0.14)
+                        ? const Color(0x243DDC90)
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(
                       widget.pressedBorderRadius,
@@ -113,28 +118,18 @@ class _OnlineDotState extends State<OnlineDot> {
                       scale: online ? 1.0 : 0.82,
                       duration: duration,
                       curve: Curves.easeInOutCubic,
-                      child: AnimatedContainer(
-                        duration: duration,
-                        curve: Curves.easeInOutCubic,
-                        width: widget.size,
-                        height: widget.size,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          // Монотонный полупрозрачный красный ↔ прозрачная
-                          // середина: «пусто». Без свечения и градиента —
-                          // ровная матовая заливка, ничего не «отсвечивает».
-                          color: online
-                              ? BrandColors.freshRed.withValues(alpha: 0.55)
-                              : Colors.transparent,
-                          // У пустого остаётся тонкое кольцо — иначе он бы
-                          // просто исчез и статус читался бы как «нет данных».
-                          border: Border.all(
-                            color: online
-                                ? BrandColors.freshRed.withValues(alpha: 0.75)
-                                : theme.colorScheme.outline.withValues(
-                                    alpha: 0.45,
-                                  ),
-                            width: online ? 1.0 : 1.2,
+                      child: RepaintBoundary(
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(end: online ? 1 : 0),
+                          duration: duration,
+                          curve: Curves.easeInOutSine,
+                          builder: (_, fill, _) => CustomPaint(
+                            size: Size.square(widget.size),
+                            painter: _StatusDrop(
+                              fill,
+                              theme.colorScheme.outline,
+                              reduce ? null : widget.scroll,
+                            ),
                           ),
                         ),
                       ),
@@ -148,4 +143,69 @@ class _OnlineDotState extends State<OnlineDot> {
       },
     );
   }
+}
+
+class _StatusDrop extends CustomPainter {
+  _StatusDrop(this.fill, this.outline, this.scroll) : super(repaint: scroll);
+  final double fill;
+  final Color outline;
+  final ScrollController? scroll;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final controller = scroll;
+    final y = controller != null && controller.positions.length == 1
+        ? controller.offset
+        : 0.0;
+    // A round bead stretches into a trailing neck, then gathers again.
+    // The path follows displacement in both directions, with no queued tweens.
+    final phase = (y.abs() / 148).clamp(0.0, 1.0);
+    final flow = math.pow(math.sin(math.pi * phase), 2).toDouble() * fill;
+    final r = size.width / 2;
+    canvas.translate(r, r);
+    if (y < 0) canvas.scale(1, -1);
+    final width = r * (1 - .18 * flow);
+    final end = r * (1 + 1.6 * flow);
+    final neck = width * (.552 - .43 * flow);
+    final drop = Path()
+      ..moveTo(0, -r)
+      ..cubicTo(width * .552, -r, width, -r * .552, width, 0)
+      ..cubicTo(width, r * (.552 + .53 * flow), neck, end, 0, end)
+      ..cubicTo(-neck, end, -width, r * (.552 + .53 * flow), -width, 0)
+      ..cubicTo(-width, -r * .552, -width * .552, -r, 0, -r)
+      ..close();
+    if (fill > 0) {
+      final glow = RadialGradient(
+        center: const Alignment(-.36, -.48),
+        radius: .84,
+        colors: [
+          Colors.white.withValues(alpha: .88 * fill),
+          const Color(0xff70ffc2).withValues(alpha: .86 * fill),
+          const Color(0xff13cc76).withValues(alpha: .78 * fill),
+          const Color(0xff018852).withValues(alpha: .68 * fill),
+        ],
+        stops: const [0, .19, .64, 1],
+      );
+      canvas.drawPath(
+        drop,
+        Paint()
+          ..shader = glow.createShader(Rect.fromLTRB(-width, -r, width, end)),
+      );
+    }
+    canvas.drawPath(
+      drop,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.1
+        ..color = Color.lerp(
+          outline.withValues(alpha: .65),
+          const Color(0xb322bd76),
+          fill,
+        )!,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_StatusDrop old) =>
+      old.fill != fill || old.outline != outline || old.scroll != scroll;
 }

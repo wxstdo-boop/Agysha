@@ -1277,13 +1277,17 @@ class MainActivity : AudioServiceActivity() {
         runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
         if (isRussianTts(language) && adaVoiceA.supported) {
+            var audible = false
             val accepted = adaVoiceA.speak(
                 text = text,
                 rate = ttsRate,
-                onStarted = { ttsChannel?.invokeMethod("onTtsStarted", null) },
+                onStarted = {
+                    audible = true
+                    ttsChannel?.invokeMethod("onTtsStarted", null)
+                },
                 onDone = { outcome ->
                     if (isDestroyed || isFinishing) return@speak
-                    if (outcome == AdaVoiceOutcome.DONE) {
+                    if (outcome == AdaVoiceOutcome.DONE || audible) {
                         ttsChannel?.invokeMethod("onTtsDone", null)
                     } else {
                         Log.w("AgyshaTts", "Ada neural voice unavailable: $outcome; falling back")
@@ -1319,16 +1323,18 @@ class MainActivity : AudioServiceActivity() {
             if (fallback == null) {
                 completeTts(utteranceId, method, payload)
             } else if (method == "onTtsDone") {
+                var audible = false
                 val started = adaPlayback.play(
                     softenVoice = ttsSoftVoiceId != null,
                     onStarted = {
                         if (activeTtsId == utteranceId) {
+                            audible = true
                             ttsChannel?.invokeMethod("onTtsStarted", null)
                         }
                     },
                     onComplete = { success ->
                         if (activeTtsId == utteranceId) {
-                            if (success) completeTts(utteranceId, "onTtsDone", null)
+                            if (success || audible) completeTts(utteranceId, "onTtsDone", null)
                             else tryDirectTts(fallback)
                         }
                     },
@@ -1360,8 +1366,9 @@ class MainActivity : AudioServiceActivity() {
     private fun doTtsSpeak(text: String, useEnvelope: Boolean = true): Boolean {
         val engine = tts ?: return false
         val voice = try { engine.voice } catch (_: Exception) { null } ?: return false
-        // A provider can expose only opaque speaker IDs. Keep the offline
-        // language and installation checks even when gender is unknown.
+        // Verify the actual engine voice, including direct retries. Some
+        // engines silently restore the default speaker after setVoice().
+        if (!isFeminineVoice(voice)) return false
         if (voice.locale.language != pendingTtsLanguage.lowercase(Locale.ROOT).take(2) ||
             voice.isNetworkConnectionRequired ||
             TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in voice.features.orEmpty()
@@ -1477,7 +1484,7 @@ class MainActivity : AudioServiceActivity() {
         val engine = tts ?: return
         ttsSoftVoiceId = null
         try {
-            val ordered = legacyNumberedVoices(engine, locale)
+            val ordered = legacyNumberedVoices(engine, locale).filter(::isFeminineVoice)
             val fixedRussian = preferredRussianVoice(engine, locale, ordered)
             if (fixedRussian != null && (engine.voice == fixedRussian ||
                     engine.setVoice(fixedRussian) == TextToSpeech.SUCCESS) &&
@@ -1496,25 +1503,10 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
 
-            val current = engine.voice
-            val bestLocal = ordered.maxWithOrNull(
-                    compareBy<android.speech.tts.Voice>(
-                        { locale.country.isNotEmpty() && it.locale.country == locale.country },
-                        { isFeminineVoice(it) },
-                        { it.quality },
-                        { -it.latency },
-                        { it.name },
-                    ),
-                )
-            if (bestLocal != null) {
-                if (bestLocal != current &&
-                    engine.setVoice(bestLocal) != TextToSpeech.SUCCESS
-                ) engine.setLanguage(locale)
-            } else {
-                engine.setLanguage(locale)
-            }
+            // No confirmed local female speaker. Never change to the
+            // OEM default just because its locale matches.
         } catch (_: Throwable) {
-            // OEM engines sometimes omit voice metadata; keep the engine's default.
+            // doTtsSpeak independently verifies the selected speaker.
         }
     }
 

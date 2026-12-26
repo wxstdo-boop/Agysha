@@ -41,6 +41,14 @@ fun main(args: Array<String>) {
     check(rmsAt(rate / 6) < 0.7 * rmsAt(rate / 20))
     check(rmsAt(rate * 4 / 10) / rmsAt(rate / 20) in 0.96..1.04)
     check(runCatching { AdaNeuralTone.warmFeminine(burst, rate) { false } }.isFailure)
+    val decay = ShortArray(rate / 2) {
+        val amplitude = if (it < rate / 4) 14000 else 1100
+        (amplitude * kotlin.math.sin(2 * Math.PI * 210 * it / rate)).toInt().toShort()
+    }
+    AdaNeuralTone.warmFeminine(decay, rate) { true }
+    fun meanTail(start: Int) = decay.slice(start until start + rate / 20)
+        .map { abs(it.toInt()) }.average()
+    check(meanTail(rate * 29 / 100) < 0.9 * meanTail(rate * 44 / 100))
     val steady = ShortArray(rate / 3) { 4_000 }
     steady[steady.size / 2] = 31_000
     AdaNeuralTone.raisePlaybackLevel(steady, rate) { true }
@@ -139,6 +147,10 @@ fun main(args: Array<String>) {
         check(runCatching { phones.plan("Три ✖ два ➕ один.") }.exceptionOrNull() is IllegalArgumentException)
         check(AdaVoiceText.normalize("Три ✖️ два ➗ один.") == "Три ✖️ два ➗ один.")
 
+        for (text in listOf("Открой Telegram и Android.", "У тебя 7 NFT.", "Три плюс три = 6.", "В ChatGPT есть AI.")) {
+            val prose = checkNotNull(AdaVoiceText.spokenProse(text))
+            check(phones.plan(prose).isNotEmpty())
+        }
         val sentence = "Наконец-то получилось."
         val plan = phones.plan("$sentence Проверим ещё раз.")
         val plain = phones.tokenize(sentence)

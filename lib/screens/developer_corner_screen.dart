@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../utils/context_menu.dart';
+import '../utils/italic_controller.dart';
 import '../utils/design_tokens.dart';
 import '../widgets/canary_icon.dart';
 import '../widgets/press_scale.dart';
@@ -158,8 +159,8 @@ class DeveloperModePasswordDialog extends StatefulWidget {
 
 class _DeveloperModePasswordDialogState
     extends State<DeveloperModePasswordDialog> {
-  final _controller = TextEditingController();
-  final _maskedController = TextEditingController();
+  final _controller = ItalicController();
+  final _maskedController = ItalicController();
   final _focusNode = FocusNode();
   bool _invalid = false;
   bool _busy = false;

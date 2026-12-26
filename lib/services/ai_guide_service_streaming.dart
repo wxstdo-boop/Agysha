@@ -13,7 +13,7 @@ class _SpokenStreamAttempt {
   final _spoken = <String>[];
   String _pending = '';
   bool _needsFullValidation = false;
-  static final _boundary = RegExp(r'[.!?…]+[»”")]*\s+(?=\S)');
+  static final _boundary = RegExp(r'[.!?…]+[»”")]*\s+');
   static final _structured = RegExp(
     r'[<>{}\x60\[\]#*_«»“”„"]|(?:https?://|www\.)|'
     r'^\s*(?:thinking|thoughts?|reasoning|analysis|размышления|рассуждения)\s*:',

@@ -66,7 +66,14 @@ void main() {
     expect(activity, contains('voices.firstOrNull { isFeminineVoice(it) }'));
     expect(activity, isNot(contains('if (locale.language == "ru") return')));
     expect(activity, contains('voice.isNetworkConnectionRequired'));
-    expect(activity, contains('val bestLocal = ordered.maxWithOrNull'));
+    expect(activity, contains('if (!isFeminineVoice(voice)) return false'));
+    expect(activity, contains('AdaVoiceOutcome.DONE || audible'));
+    expect(
+      activity,
+      contains(
+        'legacyNumberedVoices(engine, locale).filter(::isFeminineVoice)',
+      ),
+    );
     // Прежний выбор: запомненный голос возвращается как есть, а при первом
     // запуске берётся лучший установленный тембр из отсортированного списка.
     expect(activity.contains('it.name == previousId'), isTrue);

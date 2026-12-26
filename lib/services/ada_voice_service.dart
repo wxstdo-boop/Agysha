@@ -59,6 +59,29 @@ String prepareAdaSpokenText(String text) {
   return spoken.toString();
 }
 
+/// Bound non-streaming answers too: the local synthesizer accepts at most
+/// six sentences. Preserve short replies and avoid splitting decimal numbers.
+Iterable<String> adaSpeechChunks(String text) sync* {
+  final sentences = text.split(RegExp(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z])'));
+  if (sentences.length <= 5 && text.length <= 180) {
+    yield text;
+    return;
+  }
+  var pending = '';
+  var count = 0;
+  for (final sentence in sentences) {
+    if (pending.isNotEmpty &&
+        (count >= 4 || pending.length + sentence.length > 180)) {
+      yield pending;
+      pending = '';
+      count = 0;
+    }
+    pending = pending.isEmpty ? sentence : '$pending $sentence';
+    count++;
+  }
+  if (pending.isNotEmpty) yield pending;
+}
+
 /// События системного распознавания речи и озвучки.
 enum AdaSpeechEventType {
   ready,
@@ -269,7 +292,11 @@ class AdaVoiceService {
     try {
       return await _ttsChannel.invokeMethod<bool>('speak', {
             'text': spoken,
-            'language': languageCode,
+            // The input locale belongs to speech recognition. Russian answers
+            // always use the bundled speaker, including in an English UI.
+            'language': RegExp('[А-Яа-яЁё]').hasMatch(spoken)
+                ? 'ru'
+                : languageCode,
             if (rate != 0.98) 'rate': rate,
           }) ??
           false;

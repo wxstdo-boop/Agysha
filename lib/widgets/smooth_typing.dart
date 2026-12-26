@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../utils/glyph_styling.dart';
+import '../utils/italic_controller.dart';
 import '../utils/motion_prefs.dart';
 
 /// Плавное появление и исчезновение КАЖДОЙ буквы в любом поле ввода.
@@ -659,6 +660,7 @@ class _SmoothTypingPainter extends CustomPainter {
         : [
             text,
             style.hashCode,
+            _format?.revision,
             minWidth,
             maxWidth,
             multiline,
@@ -899,7 +901,18 @@ class _SmoothTypingPainter extends CustomPainter {
     return painter;
   }
 
+  ItalicController? get _format =>
+      styler is ItalicController ? styler as ItalicController : null;
+
   InlineSpan _span() {
+    var offset = 0;
+    TextStyle run(String glyph) {
+      final base = _glyphStyle(glyph);
+      final result = _format?.atOffset(base, offset) ?? base;
+      offset += glyph.length;
+      return result;
+    }
+
     final Color base = style.color ?? const Color(0xFF000000);
     if (glyphs.isEmpty) return const TextSpan(text: '');
     return TextSpan(
@@ -910,7 +923,7 @@ class _SmoothTypingPainter extends CustomPainter {
             text: g.ch,
             // Отдельный шрифт для отдельных букв (широкое тире) — ровно
             // то же правило, что применило настоящее поле.
-            style: _glyphStyle(g.ch).copyWith(
+            style: run(g.ch).copyWith(
               color: base.withValues(
                 alpha: base.a * g.alphaAt(nowGetter(), duration),
               ),

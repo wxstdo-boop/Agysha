@@ -31,6 +31,22 @@ List<int> _frame(String content, {String? finish, String? reasoning}) =>
     );
 
 void main() {
+  test('Законченную фразу слышно до первого слова следующей', () async {
+    final frames = StreamController<List<int>>();
+    final first = Completer<String>();
+    final reply = readAdaSpeechStreamForTest(frames.stream, (chunk) {
+      if (!first.isCompleted) first.complete(chunk);
+    });
+    frames.add(_frame('Сначала проверь кабель. '));
+    expect(
+      await first.future.timeout(const Duration(seconds: 2)),
+      'Сначала проверь кабель.',
+    );
+    frames.add(_frame('Затем проверь разъём.', finish: 'stop'));
+    await frames.close();
+    expect(await reply, 'Сначала проверь кабель. Затем проверь разъём.');
+  });
+
   test(
     'stream reads split UTF-8 but never speaks provider reasoning',
     () async {

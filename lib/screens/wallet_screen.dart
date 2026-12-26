@@ -1,3 +1,5 @@
+import '../utils/context_menu.dart';
+import '../utils/italic_controller.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -130,7 +132,7 @@ class _WalletScreenState extends State<WalletScreen>
     required String action,
     required Future<bool> Function(int cents) submit,
   }) async {
-    final controller = TextEditingController();
+    final controller = ItalicController();
     final formKey = GlobalKey<FormState>();
     await showModalBottomSheet<void>(
       context: context,
@@ -152,6 +154,7 @@ class _WalletScreenState extends State<WalletScreen>
               Text(title, style: Theme.of(sheetContext).textTheme.titleLarge),
               const SizedBox(height: Spacing.md),
               TextFormField(
+                contextMenuBuilder: minimalContextMenuBuilder,
                 controller: controller,
                 autofocus: true,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -242,7 +245,7 @@ class _WalletScreenState extends State<WalletScreen>
   }
 
   Future<Uri?> _showAmountForUrl({required String title}) async {
-    final controller = TextEditingController();
+    final controller = ItalicController();
     final formKey = GlobalKey<FormState>();
     Uri? result;
     await showModalBottomSheet<void>(
@@ -265,6 +268,7 @@ class _WalletScreenState extends State<WalletScreen>
               Text(title, style: Theme.of(sheetContext).textTheme.titleLarge),
               const SizedBox(height: Spacing.md),
               TextFormField(
+                contextMenuBuilder: minimalContextMenuBuilder,
                 controller: controller,
                 autofocus: true,
                 keyboardType:
@@ -364,8 +368,8 @@ class _WalletScreenState extends State<WalletScreen>
     submit,
     required String destinationLabel,
   }) async {
-    final amountController = TextEditingController();
-    final destinationController = TextEditingController();
+    final amountController = ItalicController();
+    final destinationController = ItalicController();
     final formKey = GlobalKey<FormState>();
     await showModalBottomSheet<void>(
       context: context,
@@ -387,6 +391,7 @@ class _WalletScreenState extends State<WalletScreen>
               Text(title, style: Theme.of(sheetContext).textTheme.titleLarge),
               const SizedBox(height: Spacing.md),
               TextFormField(
+                contextMenuBuilder: minimalContextMenuBuilder,
                 controller: destinationController,
                 textInputAction: TextInputAction.next,
                 decoration: InputDecoration(
@@ -399,6 +404,7 @@ class _WalletScreenState extends State<WalletScreen>
               ),
               const SizedBox(height: Spacing.sm),
               TextFormField(
+                contextMenuBuilder: minimalContextMenuBuilder,
                 controller: amountController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 inputFormatters: [

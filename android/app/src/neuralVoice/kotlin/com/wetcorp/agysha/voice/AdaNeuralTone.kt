@@ -35,6 +35,14 @@ internal object AdaNeuralTone {
         var signal = 0.0
         var band = 0.0
         var mix = 0.0
+        // Follow the direct sound and its slower decay separately. Reduce
+        // residual energy after voiced peaks without gating quiet onsets.
+        val transient = 1.0 - exp(-1.0 / (0.008 * sampleRate))
+        val tail = 1.0 - exp(-1.0 / (0.085 * sampleRate))
+        val recovery = 1.0 - exp(-1.0 / (0.020 * sampleRate))
+        var direct = 0.0
+        var room = 0.0
+        var attenuation = 0.0
         val filtered = FloatArray(pcm.size)
         var peak = 1.0
         for (i in pcm.indices) {
@@ -48,6 +56,11 @@ internal object AdaNeuralTone {
             mix += (if (target > mix) track else release) * (target - mix)
             value += mix * (soft - value)
             for (filter in upperBand) value = filter.process(value)
+            direct += transient * (abs(value) - direct)
+            room += (if (direct > room) transient else tail) * (direct - room)
+            val residue = ((room * 0.48 - direct) / (room + 200.0)).coerceIn(0.0, 0.48)
+            attenuation += (if (residue > attenuation) recovery else transient) * (residue - attenuation)
+            value *= 1.0 - attenuation
             filtered[i] = value.toFloat()
             peak = maxOf(peak, abs(value))
         }

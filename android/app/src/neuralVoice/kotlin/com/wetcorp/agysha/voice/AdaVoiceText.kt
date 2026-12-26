@@ -255,6 +255,30 @@ internal object AdaVoiceText {
         return expanded.takeIf { it != normalized && it.length <= 1600 }
     }
 
+    // Second pass for mixed-language replies. Preserve unknown acronyms by
+    // spelling their letters; never give an unsupported symbol to the model.
+    private val letters = "эй би си ди и эф джи эйч ай джей кей эл эм эн о пи кью ар эс ти ю ви дабл-ю икс уай зэд".split(" ")
+    private val names = mapOf(
+        "android" to "андро́ид", "telegram" to "телегра́м", "youtube" to "юту́б",
+        "iphone" to "айфо́н", "google" to "гу́гл", "chatgpt" to "чат джи пи ти",
+        "nft" to "эн эф ти", "ai" to "эй ай", "openai" to "о́пен эй ай",
+        "github" to "гитха́б", "windows" to "ви́ндоус", "ok" to "оке́й",
+    )
+    fun spokenProse(input: String): String? {
+        if (input.length !in 1..1600 || "://" in input || '`' in input) return null
+        val expanded = spokenNumbers(input) ?: normalize(input)
+        val words = Regex("[A-Za-z]+").replace(expanded) { token ->
+            val lower = token.value.lowercase(Locale.ROOT)
+            names[lower] ?: lower.map { letters[it - 'a'] }.joinToString(" ")
+        }
+        val clean = words.replace(Regex("""\+(?![АЕЁИОУЫЭЮЯаеёиоуыэюя])"""), " плюс ")
+            .replace("=", " равно ").replace("×", " умножить на ").replace("/", " дробь ")
+            .replace("₽", " рублей ").replace("&", " и ").replace("°", " градусов ")
+            .replace(Regex("""[\[\]{}|•#_*~\u200B\uFE0F]"""), " ")
+            .replace(Regex("""\s+"""), " ").trim()
+        return clean.takeIf { it.isNotEmpty() && it.length <= 1600 && it != input }
+    }
+
     fun normalize(input: String): String {
         // Bound scans before touching complex regexes; the caller will fall back safely.
         require(input.length in 1..1600)

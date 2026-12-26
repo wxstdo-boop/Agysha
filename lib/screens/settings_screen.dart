@@ -48,6 +48,7 @@ import '../utils/spring_math.dart';
 import '../l10n/translations.dart';
 import '../l10n/locale_provider.dart';
 import '../utils/context_menu.dart';
+import '../utils/italic_controller.dart';
 import '../widgets/noise_mask_tile.dart';
 import '../widgets/volumetric_switch.dart';
 import '../widgets/confetti_burst.dart';
@@ -167,7 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _autoSave = false;
   bool _aiGuide = false;
   String _aiKey = '';
-  final TextEditingController _aiKeyController = TextEditingController();
+  final TextEditingController _aiKeyController = ItalicController();
   bool _aiKeyVisible = false;
 
   /// Отложенная запись ключа: пишем через паузу в наборе, а не на каждую
