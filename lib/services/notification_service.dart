@@ -721,7 +721,6 @@ class NotificationService extends ChangeNotifier {
           'updateDownloading',
           'Скачиваю обновление…',
         ),
-        body: 'Agysha',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _updateChannelId,

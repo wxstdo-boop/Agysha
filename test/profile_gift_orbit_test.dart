@@ -21,7 +21,7 @@ const _face = ValueKey('profile_gift_orbit_subject');
 const _token = ValueKey('token_center');
 const _name = ValueKey('orbit_test_name');
 
-Widget _page({VoidCallback? onAvatar, VoidCallback? onGift, VoidCallback? onName}) {
+Widget _page({bool visible = true, VoidCallback? onAvatar, VoidCallback? onGift, VoidCallback? onName}) {
   return MaterialApp(
     home: Scaffold(
       body: Center(
@@ -33,7 +33,7 @@ Widget _page({VoidCallback? onAvatar, VoidCallback? onGift, VoidCallback? onName
               avatarCenterY: 71,
               background: const ColoredBox(color: Color(0xff000000)),
               gifts: [
-                ProfileOrbitGift(
+                if (visible) ProfileOrbitGift(
                   id: 'nft',
                   child: GestureDetector(
                     onTap: onGift,
@@ -92,6 +92,22 @@ void main() {
   tearDown(() {
     MotionPrefs.enabled.value = false;
     setDecorFrozen(false);
+  });
+
+  testWidgets('A favorite can return mid-exit without losing its orbit', (tester) async {
+    await tester.pumpWidget(_page());
+    final first = tester.element(find.byKey(_token));
+    await tester.pumpWidget(_page(visible:false));
+    await tester.pump(const Duration(milliseconds:170));
+    expect(tester.element(find.byKey(_token)),same(first));
+    await tester.pumpWidget(_page());
+    await tester.pump(const Duration(milliseconds:550));
+    expect(tester.element(find.byKey(_token)),same(first));
+    await tester.pumpWidget(_page(visible:false));
+    await tester.pump(const Duration(milliseconds:450));
+    await tester.pump();
+    expect(find.byKey(_token),findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('one finite flight eases in/out and keeps its settled phase', (

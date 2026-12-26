@@ -17,6 +17,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.io.IOException
 import java.net.URL
 import java.util.concurrent.TimeUnit
 
@@ -33,7 +34,7 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
         private fun enabled(ctx: Context) = BuildConfig.SELF_UPDATE &&
             prefs(ctx).getBoolean("flutter.setting_update_notifications", true)
 
-        fun schedule(ctx: Context) {
+        fun schedule(ctx: Context, awaitEnqueue: Boolean = false) {
             val wm = WorkManager.getInstance(ctx)
             val catchUp = "agysha.update_check.catch_up"
             if (!enabled(ctx)) {
@@ -46,12 +47,16 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
             ).setConstraints(
                 Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
             ).build()
-            wm.enqueueUniquePeriodicWork(TASK, ExistingPeriodicWorkPolicy.UPDATE, request)
-            wm.enqueueUniqueWork(catchUp, ExistingWorkPolicy.KEEP,
+            val periodic = wm.enqueueUniquePeriodicWork(TASK, ExistingPeriodicWorkPolicy.UPDATE, request)
+            val once = wm.enqueueUniqueWork(catchUp, ExistingWorkPolicy.KEEP,
                 OneTimeWorkRequest.Builder(ReleaseCheckWorker::class.java)
                     .setInitialDelay(2, TimeUnit.MINUTES)
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .build())
+            if (awaitEnqueue) {
+                periodic.result.get(3, TimeUnit.SECONDS)
+                once.result.get(3, TimeUnit.SECONDS)
+            }
 
         }
     }
@@ -64,24 +69,58 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
         if (runAttemptCount < 2) Result.retry() else Result.success()
     }
 
+    private fun apkFor(release: JSONObject, abi: String): JSONObject? {
+        val assets = release.getJSONArray("assets")
+        val files = (0 until assets.length()).map { assets.getJSONObject(it) }
+        return files.firstOrNull { it.optString("name").endsWith("-$abi.apk") }
+            ?: files.firstOrNull { it.optString("name").endsWith("-universal.apk") }
+    }
+
+    private fun request(url: String, redirect: Boolean = false): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 10000
+            conn.readTimeout = 15000
+            conn.useCaches = false
+            conn.instanceFollowRedirects = !redirect
+            conn.setRequestProperty("User-Agent", "Agysha-Android")
+            if (redirect) {
+                if (conn.responseCode !in 300..399) throw IOException("Expected stable release redirect")
+                return conn.getHeaderField("Location") ?: throw IOException("Missing stable release tag")
+            }
+            return conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun checkRelease() {
         val ctx = applicationContext
-        if (!enabled(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return
+        if (!enabled(ctx) || !prefs(ctx).getBoolean("flutter.notifications_enabled", true) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled()) return
         val manager = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26 &&
             manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
         ) return
 
-        val connection = URL("https://api.github.com/repos/wxstdo-boop/Agysha/releases/latest")
-            .openConnection() as HttpURLConnection
+        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: return
         val release = try {
-            connection.connectTimeout = 10000
-            connection.readTimeout = 15000
-            connection.setRequestProperty("User-Agent", "Agysha-Android")
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } finally {
-            connection.disconnect()
+            val api = request("https://api.github.com/repos/wxstdo-boop/Agysha/releases/latest")
+            val result = JSONObject(api)
+            val apk = apkFor(result, abi)
+            if (apk == null || !apk.optString("digest").matches(Regex("sha256:[a-f0-9]{64}"))) {
+                throw IOException("Missing verified release asset")
+            }
+            result
+        } catch (e: Exception) {
+            if (isStopped) return
+            // Mobile networks often share a rate-limited GitHub API address.
+            // Verify the stable tag separately: Atom also lists pre-releases.
+            val location = request("${ReleaseFeed.REPO}/releases/latest", redirect = true)
+            val xml = request("${ReleaseFeed.REPO}/releases.atom")
+            val pkg = ReleaseFeed.parse(location, xml, abi) ?: throw IOException("No verified feed asset", e)
+            val apk = JSONObject().put("name", pkg.url.substringAfterLast('/'))
+                .put("browser_download_url", pkg.url).put("digest", "sha256:${pkg.sha}")
+            JSONObject().put("tag_name", pkg.tag).put("assets", org.json.JSONArray().put(apk))
         }
         if (release.optBoolean("draft") || release.optBoolean("prerelease")) return
         val match = Regex("""v?(\d+\.\d+\.\d+)\+(\d+)""")
@@ -93,12 +132,7 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
         if (difference.first < difference.second) return
         val prefs = prefs(ctx)
         if (prefs.getString(NOTIFIED, null) == version) return
-        val assets = release.getJSONArray("assets")
-        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: return
-        val apk = (0 until assets.length()).map { assets.getJSONObject(it) }.firstOrNull {
-            val name = it.getString("name")
-            name.endsWith(".apk") && (name.contains(abi) || name.contains("universal"))
-        } ?: return
+        val apk = apkFor(release, abi) ?: return
         val url = apk.getString("browser_download_url")
         val sha = apk.optString("digest").removePrefix("sha256:")
         if (!url.startsWith("https://github.com/wxstdo-boop/Agysha/releases/download/", true) ||
@@ -117,7 +151,7 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
         }
         if (isStopped || !enabled(ctx) || !NotificationManagerCompat.from(ctx).areNotificationsEnabled() ||
             prefs.getString(NOTIFIED, null) == version) return
-        if (ShadeUpdate(ctx).offer(info, title, "Agysha $version", update, later)) {
+        if (ShadeUpdate(ctx).offer(info, title, "v$version", update, later)) {
             prefs.edit().putString(NOTIFIED, version).commit()
         }
     }

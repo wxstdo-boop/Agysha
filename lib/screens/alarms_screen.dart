@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:async';
 
 import '../services/haptics.dart';
@@ -550,13 +549,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           )
         : colors.surfaceContainerLow;
     final preferred = hasActive ? colors.onSurface : colors.onSurfaceVariant;
-    final bg = pillBg.computeLuminance();
-    final fg = preferred.computeLuminance();
-    final ink = (math.max(bg, fg) + .05) / (math.min(bg, fg) + .05) >= 4.5
-        ? preferred
-        : bg > .179
-        ? Colors.black
-        : Colors.white;
+    final ink = colors.readableInk(preferred, pillBg);
     final borderColor = hasActive
         ? theme.colorScheme.primary.withValues(alpha: 0.35)
         : theme.colorScheme.outlineVariant.withValues(alpha: 0.30);

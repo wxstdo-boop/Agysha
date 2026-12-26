@@ -40,6 +40,18 @@ void main() {
     AdaVoiceService.instance.debugResetLevel();
   });
 
+  test('Русский ответ при другой локали и длинная речь', () async {
+    await AdaVoiceService.instance.speak('Привет!', languageCode: 'fr');
+    expect(
+      calls.singleWhere((c) => c.method == 'speak').arguments['language'],
+      'ru',
+    );
+    const text = 'Один. Два. Три. Четыре. Пять. Шесть. Семь.';
+    final chunks = adaSpeechChunks(text).toList();
+    expect(chunks.length, greaterThan(1));
+    expect(chunks.join(' '), text);
+  });
+
   test('доступность и старт уходят в нативный канал', () async {
     expect(await AdaVoiceService.instance.available(), isTrue);
     expect(await AdaVoiceService.instance.start(languageCode: 'ru'), isTrue);

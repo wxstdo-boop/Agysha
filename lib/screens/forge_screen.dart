@@ -11,6 +11,7 @@ import '../services/forge_service.dart';
 import '../services/haptics.dart';
 import '../services/settings_service.dart';
 import '../utils/context_menu.dart';
+import '../utils/italic_controller.dart';
 import '../utils/markdown_text.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/snackbar.dart';
@@ -64,13 +65,13 @@ class ForgeScreen extends StatefulWidget {
 
 class _ForgeScreenState extends State<ForgeScreen> {
   late final ForgeService _service = widget.service ?? ForgeService();
-  final TextEditingController _tokenController = TextEditingController();
+  final TextEditingController _tokenController = ItalicController();
 
   /// Сохранённый токен держим в памяти, а НЕ в контроллере поля. Иначе при
   /// запуске кузницы поле на один кадр показывало ключ открытым текстом,
   /// прежде чем переключиться на звёздочки.
   String? _savedToken;
-  final TextEditingController _inputController = TextEditingController();
+  final TextEditingController _inputController = ItalicController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _tokenFocus = FocusNode();
   final FocusNode _inputFocus = FocusNode();

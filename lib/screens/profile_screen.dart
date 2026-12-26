@@ -21,6 +21,7 @@ import '../services/profile_service.dart';
 import '../services/profile_music_titles.dart';
 import '../services/score_service.dart';
 import '../utils/context_menu.dart';
+import '../utils/italic_controller.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/snackbar.dart';
@@ -38,7 +39,6 @@ import '../widgets/smooth_digits.dart';
 import '../widgets/new_year_event_banner.dart';
 import '../widgets/smooth_tooltip.dart';
 import '../widgets/smooth_typing.dart';
-import '../widgets/volumetric_switch.dart';
 import '../widgets/windowed_column.dart';
 import '../utils/app_sheet_style.dart';
 import '../utils/page_transitions.dart';
@@ -111,7 +111,7 @@ InputDecoration _fieldDecoration(
 
 /// Экран профиля «Agysha-юзера».
 ///
-/// Здесь: короткое имя, цветная аватарка, онлайн-статус (тот самый красный
+/// Здесь: короткое имя, цветная аватарка, онлайн-статус (зелёный
 /// кружок в шапке), рейтинг друзей, своя музыка профиля и события Agysha.
 /// Всё хранится локально ([ProfileService]); сеть нужна только для открытия
 /// событий в браузере.
@@ -126,7 +126,7 @@ class _ProfileScreenState extends State<ProfileScreen>
     with SingleTickerProviderStateMixin {
   final _service = ProfileService();
   final _music = MusicService();
-  final _nameCtrl = TextEditingController();
+  final _nameCtrl = ItalicController();
 
   /// Позиция скролла профиля. Нужна для «расплытия» аватарки под верхней
   /// полкой: с ростом прокрутки верх списка мягко размывается и подтухает —
@@ -1753,7 +1753,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     final cards = <Widget Function(ThemeData)>[
       _headerCard,
       _nameCard,
-      _onlineCard,
       _musicCard,
       _leaderboardCard,
       // Очки — сразу после рейтинга: «за что» читается рядом с «кто

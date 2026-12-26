@@ -1119,6 +1119,7 @@ const Map<String, String> _en = {
       'The connection to Ada was lost. Tap refresh — I will try again.',
   'aiErrorTimeout': 'Ada did not get a reply in time. Try again in a moment.',
   'aiFloatingMode': 'Bubble mode',
+  'adaRoadmapTooltip': 'Ada’s recap and roadmap🏍️',
   'adaRoadmap': 'Roadmap',
   'clearChat': 'Clear chat',
   'close': 'Close',

@@ -60,7 +60,7 @@ internal class ShadeUpdate(private val ctx: Context) {
         }
     }
 
-    private fun row(title: String, body: String): NotificationCompat.Builder {
+    private fun row(title: String, body: String? = null): NotificationCompat.Builder {
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channel) == null) {
             manager.createNotificationChannel(NotificationChannel(
                 channel, label("Обновления Agysha", "Agysha updates", "Mises à jour Agysha"),
@@ -69,7 +69,8 @@ internal class ShadeUpdate(private val ctx: Context) {
         }
         return NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_notification).setLargeIcon(avatar)
-            .setColor(0xFFE01B2C.toInt()).setContentTitle(title).setContentText(body)
+            .setColor(0xFFE01B2C.toInt()).setContentTitle(title)
+            .apply { if (!body.isNullOrBlank() && body != title) setContentText(body) }
             .setOnlyAlertOnce(true)
     }
 
@@ -88,7 +89,6 @@ internal class ShadeUpdate(private val ctx: Context) {
             .putExtra("payload", "update:$version").putExtra("notificationId", id)
         val dismiss = Intent(ctx, ShadeUpdateReceiver::class.java).setAction("dismiss")
         manager.notify(id, row(title, body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true).setContentIntent(PendingIntent.getActivity(ctx, id, open, flags))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .addAction(0, update, action(data))
@@ -99,14 +99,14 @@ internal class ShadeUpdate(private val ctx: Context) {
     fun progress(): Boolean {
         if (!BuildConfig.SELF_UPDATE) return false
         val title = label("Скачиваю обновление…", "Downloading update…", "Téléchargement de la mise à jour…")
-        manager.notify(id, row(title, "Agysha").setOngoing(true).setSilent(true).build())
+        manager.notify(id, row(title).setOngoing(true).setSilent(true).build())
         return true
     }
 
     fun failed(data: Data) {
         val retry = action(data)
         manager.notify(id, row(label("Не удалось скачать обновление", "Download failed",
-            "Échec du téléchargement"), "Agysha").setContentIntent(retry)
+            "Échec du téléchargement")).setContentIntent(retry)
             .addAction(0, label("Повторить", "Retry", "Réessayer"), retry).build())
     }
 
@@ -116,7 +116,7 @@ internal class ShadeUpdate(private val ctx: Context) {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         val tap = PendingIntent.getActivity(ctx, id, install, flags)
         val result = row(label("Обновление скачано", "Update downloaded", "Mise à jour téléchargée"),
-            "Agysha $version").setContentIntent(tap)
+            "v$version").setContentIntent(tap)
         if (Build.VERSION.SDK_INT >= 26 && !ctx.packageManager.canRequestPackageInstalls()) {
             val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
             result.addAction(0, label("Разрешить", "Allow", "Autoriser"),

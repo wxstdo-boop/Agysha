@@ -73,7 +73,7 @@ class MusicService extends ChangeNotifier {
       // Во время `_starting` фейд-ин уже ведёт `play()`: второй `_ramp`
       // отменял его таймер, и `play()` навсегда ждал незавершённый фьючерс —
       // после этого пауза не срабатывала вовсе.
-      if (playing && !_starting && _level <= 0.01) {
+      if (playing && !_starting && !_adaAudio.value && _level <= 0.01) {
         unawaited(_ramp(0, 1, over: _fadeIn));
       }
     });
@@ -248,10 +248,14 @@ class MusicService extends ChangeNotifier {
 
   void _onAdaAudio() {
     if (_adaAudio.value) {
-      if (_playing || _starting) unawaited(_pauseForAda());
+      if (_playing || _starting) {
+        AdaVoiceService.instance.waitForMusicPause(_pauseForAda());
+      }
     } else if (_callFading) {
       _callFading = false;
-      if (_playing || _starting) unawaited(_ramp(_level, 1, over: _fadeIn));
+      if (_playing || _starting) {
+        unawaited(_ramp(_level, 1, over: _fadeIn, audioTransition: true));
+      }
     } else if (!_focusLost) {
       unawaited(_resumeAfterFocus());
     }
@@ -263,11 +267,15 @@ class MusicService extends ChangeNotifier {
     final faded = await _ramp(
       _level,
       0,
-      over: const Duration(milliseconds: 520),
+      over: const Duration(milliseconds: 580),
+      audioTransition: true,
     );
     if (generation != _playGen || !_callFading) return;
     _callFading = false;
-    if (faded && _adaAudio.value) _interruptPlayback(resume: true);
+    if (faded && _adaAudio.value) {
+      _interruptPlayback(resume: true);
+      await _focusResume?.pause;
+    }
   }
 
   void _onAudioInterruption(AudioInterruptionEvent event) {
@@ -323,6 +331,7 @@ class MusicService extends ChangeNotifier {
     final interrupted = _focusResume;
     if (interrupted == null) return;
     await interrupted.pause;
+    await AdaVoiceService.instance.callRouteReady;
     if (_focusResume != interrupted || _adaAudio.value || _focusLost) return;
     _focusResume = null;
     if (_path != interrupted.path ||
@@ -334,10 +343,11 @@ class MusicService extends ChangeNotifier {
     _starting = true;
     final generation = ++_playGen;
     try {
+      _level = 0;
       await _writeMusicVolume();
       if (generation != _playGen) return;
       unawaited(_player.play().catchError((Object _) {}));
-      await _ramp(_level, 1, over: _fadeIn);
+      await _ramp(_level, 1, over: _fadeIn, audioTransition: true);
     } catch (_) {
       // A platform volume/playback error must not strand the resume ticket.
     } finally {
@@ -484,7 +494,6 @@ class MusicService extends ChangeNotifier {
             tag: MediaItem(
               id: p,
               title: nextTitles[p] ?? _bareName(p),
-              artist: 'Agysha',
               artUri: art,
             ),
           ),
@@ -814,7 +823,6 @@ class MusicService extends ChangeNotifier {
             // Очередь может ещё не знать подпись (трек добавлен только что):
             // тогда в уведомлении остаётся имя файла, а не пустая строка.
             title: _titles[p] ?? _bareName(p),
-            artist: 'Agysha',
             artUri: art,
           ),
         ),
@@ -900,13 +908,19 @@ class MusicService extends ChangeNotifier {
     _rampGen++;
   }
 
-  Future<bool> _ramp(double from, double to, {required Duration over}) async {
+  Future<bool> _ramp(
+    double from,
+    double to, {
+    required Duration over,
+    bool audioTransition = false,
+  }) async {
     // A cancelled fade must finish its Future, including on focus loss.
     _cancelMusicFade();
     final gen = _rampGen;
     final start = from.clamp(0.0, 1.0);
     final target = to.clamp(0.0, 1.0);
-    if (MotionPrefs.shouldReduceMotion || over.inMilliseconds <= 0) {
+    if ((!audioTransition && MotionPrefs.shouldReduceMotion) ||
+        over.inMilliseconds <= 0) {
       _level = target;
       try {
         await _writeMusicVolume();

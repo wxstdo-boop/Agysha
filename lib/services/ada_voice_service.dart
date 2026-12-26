@@ -59,6 +59,29 @@ String prepareAdaSpokenText(String text) {
   return spoken.toString();
 }
 
+/// Bound non-streaming answers too: the local synthesizer accepts at most
+/// six sentences. Preserve short replies and avoid splitting decimal numbers.
+Iterable<String> adaSpeechChunks(String text) sync* {
+  final sentences = text.split(RegExp(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z])'));
+  if (sentences.length <= 5 && text.length <= 180) {
+    yield text;
+    return;
+  }
+  var pending = '';
+  var count = 0;
+  for (final sentence in sentences) {
+    if (pending.isNotEmpty &&
+        (count >= 4 || pending.length + sentence.length > 180)) {
+      yield pending;
+      pending = '';
+      count = 0;
+    }
+    pending = pending.isEmpty ? sentence : '$pending $sentence';
+    count++;
+  }
+  if (pending.isNotEmpty) yield pending;
+}
+
 /// События системного распознавания речи и озвучки.
 enum AdaSpeechEventType {
   ready,
@@ -198,15 +221,38 @@ class AdaVoiceService {
     } catch (_) {}
   }
 
+  int _routeGeneration = 0;
+  Future<void>? _musicQuiet;
+  Future<void> callRouteReady = Future<void>.value();
+
+  // MusicService registers its pause synchronously from the engagement
+  // listener. Switching Android modes sooner can cut the fade short.
+  void waitForMusicPause(Future<void> quiet) => _musicQuiet = quiet;
+
   Future<void> setCallAudioEngaged(bool active) async {
-    if (callAudioEngaged.value == active) return;
+    if (callAudioEngaged.value == active) return callRouteReady;
+    final generation = ++_routeGeneration;
+    final ready = Completer<void>();
+    callRouteReady = ready.future;
+    _musicQuiet = null;
     callAudioEngaged.value = active;
-    if (!supported) return;
     try {
-      await _speechChannel.invokeMethod<void>('setCallAudioRouteActive', {
-        'active': active,
-      });
-    } catch (_) {}
+      final quiet = _musicQuiet;
+      if (active && quiet != null) {
+        await quiet.timeout(
+          const Duration(milliseconds: 1250),
+          onTimeout: () {},
+        );
+      }
+      if (!supported || generation != _routeGeneration) return;
+      await _speechChannel
+          .invokeMethod<void>('setCallAudioRouteActive', {'active': active})
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Preserve listening on devices without the route bridge.
+    } finally {
+      ready.complete();
+    }
   }
 
   Future<void> endBackgroundCall() async {
@@ -246,7 +292,11 @@ class AdaVoiceService {
     try {
       return await _ttsChannel.invokeMethod<bool>('speak', {
             'text': spoken,
-            'language': languageCode,
+            // The input locale belongs to speech recognition. Russian answers
+            // always use the bundled speaker, including in an English UI.
+            'language': RegExp('[А-Яа-яЁё]').hasMatch(spoken)
+                ? 'ru'
+                : languageCode,
             if (rate != 0.98) 'rate': rate,
           }) ??
           false;

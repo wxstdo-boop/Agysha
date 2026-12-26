@@ -2148,7 +2148,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       }
       return;
     }
-    final message = (text ?? _inputCtrl.text).trim();
+    final message = (text ?? _inputCtrl.markdownText).trim();
     if (message.isEmpty ||
         _busy ||
         _preparingSend ||
@@ -2691,7 +2691,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         lastAnswer: previous.isEmpty ? chunk : '$previous $chunk',
         error: '',
       );
-      _callQueuedSpeech.add(chunk);
+      _callQueuedSpeech.addAll(adaSpeechChunks(chunk));
       _playNextCallChunk();
       return true;
     });
@@ -2846,9 +2846,7 @@ class _AiChatBodyState extends State<_AiChatBody>
           _callMuted) {
         return;
       }
-      unawaited(
-        AdaVoiceService.instance.prepareTts(languageCode: _callLanguage),
-      );
+      unawaited(AdaVoiceService.instance.prepareTts(languageCode: 'ru'));
       unawaited(_startListening());
     });
   }
@@ -2959,6 +2957,15 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     _callRestartTimer?.cancel();
     final attempt = ++_callListenAttempt;
+    await AdaVoiceService.instance.callRouteReady;
+    if (!mounted ||
+        attempt != _callListenAttempt ||
+        !_callActive ||
+        _callSuspended ||
+        _callMuted ||
+        _callAwaitingTts) {
+      return;
+    }
     _callAcceptsRecognizerEvents = true;
     _callHeardSpeech = false;
     AdaVoiceService.instance.level.value = 0;
@@ -3338,7 +3345,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       lastAnswer: answer,
       error: '',
     );
-    _callQueuedSpeech.add(answer);
+    _callQueuedSpeech.addAll(adaSpeechChunks(answer));
     _playNextCallChunk();
   }
 
@@ -3924,7 +3931,11 @@ class _AiChatBodyState extends State<_AiChatBody>
                   ),
                   _buildHeaderButton(
                     icon: const AdaRoadmapIcon(),
-                    tooltip: roadmap,
+                    tooltip: Translations.t(
+                      'adaRoadmapTooltip',
+                      context,
+                      'Итоги Ады и дорожная карта🏍️',
+                    ),
                     onTap: () => showBeautifulSnackBar(
                       context,
                       message:

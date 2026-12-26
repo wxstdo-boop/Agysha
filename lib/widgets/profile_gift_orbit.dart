@@ -194,6 +194,9 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
   late final AnimationController _orbit;
   late double _goal;
   final _lanes = <String, double>{};
+  final _departing = <String, ProfileOrbitGift>{};
+  final _arriving = <String>{};
+  List<ProfileOrbitGift> get _scene => [...widget.gifts, ..._departing.values];
   final _contacts = <int>{};
   String? _lastSaved;
   Timer? _restTimer;
@@ -248,10 +251,9 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
     if (value == _lastSaved) return;
     try {
       unawaited(
-        globalPrefs.setString(ProfileGiftOrbit.phasePref, value).then<void>(
-          (_) {},
-          onError: (Object _) {},
-        ),
+        globalPrefs
+            .setString(ProfileGiftOrbit.phasePref, value)
+            .then<void>((_) {}, onError: (Object _) {}),
       );
       _lastSaved = value;
     } catch (_) {
@@ -260,8 +262,11 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
   }
 
   void _syncLanes() {
-    final ids = widget.gifts.map((gift) => gift.id).toSet();
-    if (ids.isEmpty) return;
+    final ids = _scene.map((gift) => gift.id).toSet();
+    if (ids.isEmpty) {
+      _lanes.clear();
+      return;
+    }
     _lanes.removeWhere((id, _) => !ids.contains(id));
     for (final id in ids) {
       if (_lanes.containsKey(id)) continue;
@@ -298,6 +303,18 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
   @override
   void didUpdateWidget(covariant ProfileGiftOrbit oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final next = widget.gifts.map((g) => g.id).toSet();
+    final prior = oldWidget.gifts.map((g) => g.id).toSet();
+    _arriving.retainAll(next);
+    _arriving.addAll(next.difference(prior));
+    _departing.removeWhere((id, _) => next.contains(id));
+    for (final gift in oldWidget.gifts) {
+      if (!next.contains(gift.id)) _departing[gift.id] = gift;
+    }
+    if (_reduceForMedia || MotionPrefs.shouldReduceMotion) {
+      _departing.clear();
+      _arriving.clear();
+    }
     if (widget.gifts.isEmpty) {
       _contacts.clear();
       _pausePlayback();
@@ -311,8 +328,9 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
 
   void _syncDepthOrder() {
     var mask = 0;
-    for (var i = 0; i < widget.gifts.length; i++) {
-      final phase = (_orbit.value + _lanes[widget.gifts[i].id]!) % 1;
+    final scene = _departing.isEmpty ? widget.gifts : _scene;
+    for (var i = 0; i < scene.length; i++) {
+      final phase = (_orbit.value + _lanes[scene[i].id]!) % 1;
       if (phase > .5) mask |= 1 << i;
     }
     _rearMask.value = mask;
@@ -413,13 +431,46 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
     super.dispose();
   }
 
+  Widget _visibility(ProfileOrbitGift gift) {
+    final id = gift.id;
+    final leaving = _departing.containsKey(id);
+    return IgnorePointer(
+      ignoring: leaving,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(
+          begin: _arriving.contains(id) ? 0 : 1,
+          end: leaving ? 0 : 1,
+        ),
+        duration: Duration(milliseconds: leaving ? 380 : 510),
+        curve: Curves.easeInOutSine,
+        onEnd: () {
+          _arriving.remove(id);
+          if (!mounted || !_departing.containsKey(id)) return;
+          setState(() {
+            _departing.remove(id);
+            _lanes.remove(id);
+            _syncDepthOrder();
+          });
+        },
+        child: gift.child,
+        builder: (_, progress, child) => Opacity(
+          opacity: progress,
+          child: Transform.scale(
+            scale: .58 + .42 * progress + .1 * math.sin(progress * math.pi),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final width = constraints.maxWidth;
       final reach = math.max(0.0, math.min(102.0, width / 2 - _token));
       final tokens = [
-        for (final gift in widget.gifts)
+        for (final gift in _scene)
           Positioned(
             key: ValueKey('orbit_bubble_${gift.id}'),
             left: width / 2 - _token / 2,
@@ -436,7 +487,7 @@ class _ProfileGiftOrbitState extends State<ProfileGiftOrbit>
                   onPointerDown: _grab,
                   onPointerUp: _release,
                   onPointerCancel: _release,
-                  child: gift.child,
+                  child: _visibility(gift),
                 ),
               ),
             ),
@@ -585,7 +636,8 @@ class _RenderOrbitProjection extends RenderProxyBox {
     final overCamera = dx * dx + dy * dy < 28 * 28;
     final interactive = !(overPhoto || overName || overCamera || alpha < .45);
     final semanticsMoved =
-        interactive && WidgetsBinding.instance.platformDispatcher.semanticsEnabled;
+        interactive &&
+        WidgetsBinding.instance.platformDispatcher.semanticsEnabled;
     if (_interactive != interactive || semanticsMoved) {
       markNeedsSemanticsUpdate();
     }

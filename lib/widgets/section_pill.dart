@@ -10,6 +10,7 @@ import '../services/haptics.dart';
 import '../services/reality_check_service.dart';
 import '../services/sounds.dart';
 import '../utils/motion_prefs.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 import '../widgets/icons/agysha_icons.dart';
 import '../widgets/press_scale.dart';
 
@@ -1244,12 +1245,12 @@ class _PillLabelState extends State<_PillLabel>
     final baseStyle = TextStyle(
       fontSize: widget.fontSize,
       fontWeight: FontWeight.w600,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
+      color: Theme.of(context).colorScheme.cardDetailInk,
       height: 1.08,
       letterSpacing: -0.2,
     );
     final activeStyle = baseStyle.copyWith(
-      color: Theme.of(context).colorScheme.primary,
+      color: Theme.of(context).colorScheme.cardAccentInk,
     );
     return AnimatedOpacity(
       // Раздел проверок, который только что выключили, гаснет на месте:

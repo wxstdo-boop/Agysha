@@ -1,3 +1,4 @@
+import 'italic_controller.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
@@ -20,6 +21,10 @@ Widget noContextMenuBuilder(
 /// parseMarkdownSpans.
 void _toggleItalic(EditableTextState editableTextState) {
   final controller = editableTextState.widget.controller;
+  if (controller is ItalicController) {
+    controller.toggleItalic();
+    return;
+  }
   final value = controller.value;
   final sel = value.selection;
   if (!sel.isValid || sel.isCollapsed) return;

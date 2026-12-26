@@ -1695,7 +1695,21 @@ class _PinMedallionState extends State<_PinMedallion>
     with SingleTickerProviderStateMixin, MotionAwareRepeat {
   // One clock keeps the garland and the lock in phase, including when
   // both are frozen behind the exit sheet.
-  late final AnimationController _pulse;
+  late final ValueNotifier<double> _pulse;
+  late final Ticker _clock;
+  Duration? _lastFrame;
+  double _ramp = 0;
+
+  void _advance(Duration elapsed) {
+    final prior = _lastFrame;
+    _lastFrame = elapsed;
+    if (prior == null) return;
+    // Never fast-forward the lock after a missed frame or a modal route.
+    final dt = (elapsed - prior).inMicroseconds.clamp(0, 33000) / 1000000;
+    _ramp = math.min(1, _ramp + dt / .36);
+    final speed = _ramp * _ramp * (3 - 2 * _ramp);
+    _pulse.value = (_pulse.value + speed * dt / 9) % 1;
+  }
 
   /// Фаза движения, с которой медальон «уходит» при размонтировании. При
   /// следующем входе на ПИН-экран цикл НЕ стартует с нуля, а продолжается
@@ -1706,13 +1720,8 @@ class _PinMedallionState extends State<_PinMedallion>
   @override
   void initState() {
     super.initState();
-    _pulse = ambientRepeat(
-      AnimationController(
-        vsync: MotionPrefs.capped(this),
-        duration: const Duration(milliseconds: 9000),
-        value: _lastPhase,
-      ),
-    );
+    _pulse = ValueNotifier(_lastPhase);
+    _clock = createTicker(_advance);
     // Пока поверх ПИН-экрана открыт диалог выхода, медальон заморожен:
     // его цикл — самая дорогая перерисовка под окном, а под размытой копией
     // фона он всё равно не виден. Без этого слушателя флаг [lockBackgroundFrozen]
@@ -1733,9 +1742,11 @@ class _PinMedallionState extends State<_PinMedallion>
   void _syncPulse() {
     if (!mounted) return;
     if (lockBackgroundFrozen.value || motionPaused) {
-      if (_pulse.isAnimating) _pulse.stop();
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat();
+      if (_clock.isActive) _clock.stop();
+      _lastFrame = null;
+      _ramp = 0;
+    } else if (!_clock.isActive) {
+      _clock.start();
     }
   }
 
@@ -1748,6 +1759,7 @@ class _PinMedallionState extends State<_PinMedallion>
   void dispose() {
     lockBackgroundFrozen.removeListener(_onFreezeChanged);
     _lastPhase = _pulse.value;
+    _clock.dispose();
     _pulse.dispose();
     super.dispose();
   }
@@ -1970,7 +1982,7 @@ class _MedallionMotionPainter extends CustomPainter {
 
   /// Контроллер цикла: painter читает точное значение в момент paint,
   /// минуя AnimatedBuilder и создание нового delegate на каждый кадр.
-  final Animation<double> pulse;
+  final ValueListenable<double> pulse;
   double get t => pulse.value;
 
   /// Скин «Метель»: свет становится северным сиянием — ореол, бегунок и
@@ -2175,7 +2187,7 @@ class _MedallionMotionPainter extends CustomPainter {
 }
 
 class _PinPrompt extends StatelessWidget {
-  final Animation<double> phase;
+  final ValueListenable<double> phase;
   const _PinPrompt({
     required this.text,
     required this.style,
@@ -2219,7 +2231,7 @@ class _PinPrompt extends StatelessWidget {
 
 class _PinGarland extends CustomPainter {
   _PinGarland(this.phase, this.dark) : super(repaint: phase);
-  final Animation<double> phase;
+  final ValueListenable<double> phase;
   final bool dark;
   static const lights = [
     Color(0xffed405b),

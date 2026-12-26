@@ -112,7 +112,14 @@ void main() {
         for (final call in calls.where(
           (call) => ['prepare', 'start', 'speak'].contains(call.method),
         )) {
-          expect(call.arguments['language'], expected, reason: call.method);
+          // Recognition follows the UI. The built-in voice is preheated
+          // independently and speaks Russian answers even in a French UI.
+          final locale = switch (call.method) {
+            'prepare' => 'ru',
+            'speak' when RegExp('[А-Яа-яЁё]').hasMatch(answer) => 'ru',
+            _ => expected,
+          };
+          expect(call.arguments['language'], locale, reason: call.method);
         }
         final navigator = Navigator.of(
           tester.element(find.byType(AdaCallOverlay)),

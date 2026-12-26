@@ -146,11 +146,41 @@ abstract final class Weights {
 /// Apply translucency to text alone. Icons, borders and backgrounds still
 /// use the original scheme, including any user-selected accent.
 extension GlassTextColors on ColorScheme {
-  Color get glassText => onSurface.withValues(
-    alpha: onSurface.a * (brightness == Brightness.dark ? .97 : .99),
+  // Check the composited ink, including translucency from custom palettes.
+  // Keep the intended hue wherever possible, adjusting only lightness.
+  Color readableInk(Color ink, Color background) {
+    final bg = Color.alphaBlend(background, surface);
+    final luminance = bg.computeLuminance();
+    bool readable(Color color) {
+      final value = Color.alphaBlend(color, bg).computeLuminance();
+      return value > luminance
+          ? (value + .05) >= 4.5 * (luminance + .05)
+          : (luminance + .05) >= 4.5 * (value + .05);
+    }
+
+    if (readable(ink)) return ink;
+    final target = luminance > .179 ? Colors.black : Colors.white;
+    for (final amount in const [.25, .5, .75]) {
+      final candidate = Color.lerp(ink, target, amount)!;
+      if (readable(candidate)) return candidate;
+    }
+    return target;
+  }
+
+  Color get cardAccentInk => readableInk(primary, surfaceContainerLow);
+  Color get cardDetailInk => readableInk(onSurfaceVariant, surfaceContainerLow);
+
+  Color get glassText => readableInk(
+    onSurface.withValues(
+      alpha: onSurface.a * (brightness == Brightness.dark ? .97 : .99),
+    ),
+    surface,
   );
 
-  Color get glassCardTitle => onSurface.withValues(
-    alpha: onSurface.a * (brightness == Brightness.dark ? .92 : .95),
+  Color get glassCardTitle => readableInk(
+    onSurface.withValues(
+      alpha: onSurface.a * (brightness == Brightness.dark ? .92 : .95),
+    ),
+    surfaceContainerLow,
   );
 }

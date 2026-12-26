@@ -219,7 +219,11 @@ extension _ProfileCards on _ProfileScreenState {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    OnlineDot(size: _dotSize, onTap: _toggleOnline),
+                    OnlineDot(
+                      size: _dotSize,
+                      onTap: _toggleOnline,
+                      scroll: _scrollCtrl,
+                    ),
                     const SizedBox(width: 1),
                     AnimatedSwitcher(
                       duration: MotionPrefs.shouldReduceMotion
@@ -604,8 +608,8 @@ extension _ProfileCards on _ProfileScreenState {
                                                         TiltLabel(
                                                           child: Text(
                                                             t,
-                                                            textAlign:
-                                                                TextAlign.center,
+                                                            textAlign: TextAlign
+                                                                .center,
                                                             style: chipStyle(
                                                               selected == t,
                                                             ),
@@ -816,57 +820,9 @@ extension _ProfileCards on _ProfileScreenState {
             child: FilledButton.tonal(
               onPressed: _saveName,
               style: _roundButtonStyle(),
-              child: TiltLabel(child: Text(Translations.t('save', context, 'Сохранить'))),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _onlineCard(ThemeData theme) {
-    return _Card(
-      title: Translations.t('profileOnlineTitle', context, 'Онлайн-статус'),
-      icon: Icons.podcasts_outlined,
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  Translations.t(
-                    'profileOnlineSwitch',
-                    context,
-                    'Показывать красный кружок',
-                  ),
-                  style: theme.textTheme.bodyMedium,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  Translations.t(
-                    'profileOnlineSwitchDesc',
-                    context,
-                    'Другие увидят, что вы на связи',
-                  ),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: Spacing.sm),
-          // Тот же объёмный переключатель, что в настройках: статус не
-          // выпадает из общего вида приложения.
-          VolumetricSwitch(
-            value: _service.online,
-            onChanged: (_) => _toggleOnline(),
-            activeColor: theme.colorScheme.primary,
-            semanticLabel: Translations.t(
-              'profileOnlineSwitch',
-              context,
-              'Показывать красный кружок',
+              child: TiltLabel(
+                child: Text(Translations.t('save', context, 'Сохранить')),
+              ),
             ),
           ),
         ],
@@ -1537,9 +1493,10 @@ extension _ProfileCards on _ProfileScreenState {
                                   child: TiltLabel(
                                     child: Text(
                                       e.title,
-                                      style: theme.textTheme.bodyLarge?.copyWith(
-                                        fontWeight: Weights.semibold,
-                                      ),
+                                      style: theme.textTheme.bodyLarge
+                                          ?.copyWith(
+                                            fontWeight: Weights.semibold,
+                                          ),
                                     ),
                                   ),
                                 ),

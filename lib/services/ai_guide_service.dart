@@ -589,9 +589,6 @@ class AiGuideService {
             'Chinese, Japanese or any other foreign language.',
     };
     final context = withContext ? _userContext() : '';
-    final liked = _likedPatternsSection();
-    final growth = _growthSection();
-    final style = withContext ? _styleSection() : '';
     final turnPrompt = _turnPrompt(spokenReply: spokenReply, address: address);
     if (spokenReply) {
       // Avoid feeding spoken turns the much longer, contradictory written
@@ -599,7 +596,11 @@ class AiGuideService {
       return '$lang\n\n$turnPrompt\n\n'
           'Ты Ада, виртуальная собеседница и проводница по Agysha. '
           '$_spokenPersona\n'
-          'Начни с ответа на последнюю мысль собеседника. Если он уточняет '
+          'Первая фраза — короткий прямой ответ, который можно произнести сразу. '
+          'Затем объясни почему или назови следующий шаг. Если вопрос составной, '
+          'ответь на каждую часть. Учитывай последнее исправление, даже если '
+          'в истории сохранился старый вариант. Различай предложение и уже '
+          'выполненное действие. Если человек уточняет '
           'или поправляет тебя, свяжи это с предыдущей фразой и пересмотри '
           'именно спорную деталь. Если речь распознана неоднозначно, уточни '
           'одно непонятное слово вместо догадки. Не комментируй соединение. '
@@ -614,6 +615,9 @@ class AiGuideService {
           '${_addressRule(address)} Этот выбор важнее рода в примерах и истории. '
           'Формат текущей реплики важнее старых образцов.';
     }
+    final liked = _likedPatternsSection();
+    final growth = _growthSection();
+    final style = withContext ? _styleSection() : '';
     return '$lang\n\n$turnPrompt\n\n'
         'Ты — Ада, виртуальная собеседница и проводница по Agysha. '
         'Если собеседник указывает на ошибку, даже с опечатками, перечитай '
@@ -1935,17 +1939,19 @@ class AiGuideService {
         webCtx = await webSearch(
           userText,
           languageCode,
-        ).timeout(const Duration(seconds: 7));
+        ).timeout(Duration(seconds: spokenReply ? 4 : 7));
         if (webCtx.isEmpty) {
           // Поиск включён, но выдача пуста (блокировка/таймаут). Без этой
           // пометки модель сама решала, что «интернета нет», и отвечала
           // пользователю отказом вместо ответа по существу.
-          effectiveText =
-              'ВЕБ-ПОИСК включён, но сейчас ничего не нашлось. НЕ пиши, что '
-              'у тебя нет доступа к интернету или что ты не умеешь искать: '
-              'просто ответь по существу из своих знаний, коротко и '
-              'уверенно.\n\n'
-              'Вопрос пользователя: $userText';
+          effectiveText = spokenReply
+              ? 'Свежие данные недоступны. Если важна актуальность, скажи об этом '
+                    'кратко и не придумывай цифры. Вопрос: $userText'
+              : 'ВЕБ-ПОИСК включён, но сейчас ничего не нашлось. НЕ пиши, что '
+                    'у тебя нет доступа к интернету или что ты не умеешь искать: '
+                    'просто ответь по существу из своих знаний, коротко и '
+                    'уверенно.\n\n'
+                    'Вопрос пользователя: $userText';
         } else {
           effectiveText =
               'ВЕБ-ПОИСК по запросу пользователя включён. Ниже — свежие '
@@ -1962,7 +1968,11 @@ class AiGuideService {
               'Вопрос пользователя: $userText';
         }
       } catch (_) {
-        // Поиск упал (сеть/таймаут) — отвечаем как обычно, без контекста.
+        if (spokenReply) {
+          effectiveText =
+              'Поиск не ответил. Не представляй непроверенные сведения '
+              'как актуальные. Вопрос: $userText';
+        }
       }
     }
 

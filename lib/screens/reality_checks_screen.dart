@@ -20,6 +20,7 @@ import '../widgets/volumetric_switch.dart';
 import '../widgets/manual_time_dialog.dart';
 import '../widgets/norm_sheet.dart' show NormSliderThumb;
 import '../utils/motion_prefs.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 import '../utils/spring_math.dart';
 import '../utils/markdown_text.dart' show sanitizeTextForWrap;
 import '../utils/page_transitions.dart';
@@ -562,7 +563,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                       : 0,
                                   style:
                                       theme.textTheme.bodySmall?.copyWith(
-                                        color: theme.colorScheme.primary,
+                                        color: theme.colorScheme.cardAccentInk,
                                         fontWeight: FontWeight.w700,
                                         fontSize: 15,
                                       ) ??
@@ -573,7 +574,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                   child: Text(
                                     Translations.t('doneToday', context),
                                     style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.primary,
+                                      color: theme.colorScheme.cardAccentInk,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -612,6 +613,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
       _lastRangeSchedule = _service.todaySchedule;
     }
     final card = Card(
+      color: theme.colorScheme.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
@@ -633,7 +636,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        color: theme.colorScheme.primary,
+                        color: theme.colorScheme.cardAccentInk,
                       ),
                     ),
                   ),
@@ -691,14 +694,14 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                 Icon(
                   Icons.access_time,
                   size: 18,
-                  color: theme.colorScheme.primary,
+                  color: theme.colorScheme.cardAccentInk,
                 ),
                 const SizedBox(width: 8),
                 TiltLabel(
                   child: Text(
                     Translations.t('timeMode', context),
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.primary,
+                      color: theme.colorScheme.cardAccentInk,
                     ),
                   ),
                 ),
@@ -813,7 +816,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
             child: Text(
               Translations.t('rcTimeRange', context),
               style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
+                color: theme.colorScheme.cardAccentInk,
               ),
             ),
           ),
@@ -849,7 +852,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
             child: Icon(
               Icons.arrow_forward,
               size: 16,
-              color: theme.colorScheme.onSurfaceVariant,
+              color: theme.colorScheme.cardDetailInk,
             ),
           ),
           _timeChip(
@@ -890,7 +893,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: theme.colorScheme.cardDetailInk,
                   ),
                 ),
               ),
@@ -964,7 +967,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                     child: Text(
                       label,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                        color: theme.colorScheme.cardDetailInk,
                       ),
                     ),
                   ),
@@ -972,6 +975,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                   _TimeLabel(
                     text: _fmtTimeOfDay(time),
                     style: theme.textTheme.titleMedium?.copyWith(
+                      color: theme.colorScheme.glassCardTitle,
                       fontWeight: FontWeight.bold,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -1141,7 +1145,15 @@ class _ExactTimeStripState extends State<_ExactTimeStrip> {
       duration: const Duration(milliseconds: 245),
       releaseDuration: const Duration(milliseconds: 430),
       child: Chip(
-        label: TiltLabel(child: Text(widget.format(time))),
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerLow,
+        label: TiltLabel(
+          child: Text(
+            widget.format(time),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.glassCardTitle,
+            ),
+          ),
+        ),
         deleteIcon: const Icon(Icons.close, size: 16),
         onDeleted: onDeleted,
       ),
@@ -1208,7 +1220,12 @@ class _GeneratedTimeStrip extends StatelessWidget {
                   text: format(time),
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontFeatures: const [FontFeature.tabularFigures()],
-                    color: isPast ? colors.onSurfaceVariant : colors.onPrimary,
+                    color: isPast
+                        ? colors.readableInk(
+                            colors.onSurfaceVariant,
+                            colors.surfaceContainerHighest,
+                          )
+                        : colors.readableInk(colors.onPrimary, colors.primary),
                     fontWeight: isPast ? FontWeight.w600 : FontWeight.w700,
                   ),
                 ),
@@ -1435,7 +1452,7 @@ class _PerDayControlState extends State<_PerDayControl>
               child: _CountReel(
                 value: value,
                 style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colors.primary,
+                  color: colors.cardAccentInk,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -1476,7 +1493,7 @@ class _PerDayControlState extends State<_PerDayControl>
           child: Text(
             '5–15',
             style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
+              color: colors.cardDetailInk,
             ),
           ),
         ),

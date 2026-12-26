@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'glyph_styling.dart';
+import 'italic_controller.dart';
 import 'wide_dash_formatter.dart';
 
 /// Контроллер текстового поля, который:
@@ -11,7 +11,7 @@ import 'wide_dash_formatter.dart';
 ///     (`controller.value = ...`) и любой программный `text =` шли мимо
 ///     него — узкий дефис оставался в поле. Теперь нормализация живёт в
 ///     самом контроллере, поэтому обойти её нельзя;
-///  2. **рисует тире широким** шрифтом (см. [GlyphStyling]).
+///  2. **рисует тире широким** шрифтом (см. [ItalicController]).
 ///
 /// Про второй пункт. В рукописном шрифте Caveat символа «широкое тире»
 /// просто нет: его em dash — 566/1000 кегля, то есть чуть шире дефиса (326)
@@ -20,7 +20,7 @@ import 'wide_dash_formatter.dart';
 /// узкое». Шире в Caveat нет ничего: проверены horizontal bar, two/three-em
 /// dash, box drawing, fullwidth hyphen — этих символов в шрифте нет вовсе.
 /// Остаётся нарисовать тире шрифтом, где оно действительно широкое.
-class WideDashController extends TextEditingController implements GlyphStyling {
+class WideDashController extends ItalicController {
   WideDashController({String? text})
     : super(text: text == null ? null : WideDashFormatter.normalize(text));
 
@@ -47,56 +47,5 @@ class WideDashController extends TextEditingController implements GlyphStyling {
       fontFamily: dashFontFamily,
       fontFamilyFallback: const <String>[],
     );
-  }
-
-  /// Собирает текст так же, как базовый контроллер, но тире получает
-  /// широкий шрифт, а зона составления (подчёркивание IME) рисуется вручную
-  /// — раскладка теперь разбита на куски.
-  ///
-  /// Длины кусков в сумме дают ровно `value.text`, поэтому курсор,
-  /// выделение и composing остаются валидными.
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    final String text = value.text;
-    // Собираем span ВСЕГДА, даже без широкого тире: иначе `super`
-    // подчёркивает composing и жёлтая линия возвращается в обычном тексте.
-    // Зону «составления» (composing) НЕ подчёркиваем: раньше здесь
-    // рисовался underline системным цветом, и на тёмной теме он выглядел
-    // как жёлтый спеллчек прямо в пузыре мини-окна Ады.
-    final TextStyle base = style ?? const TextStyle();
-
-    final List<InlineSpan> runs = <InlineSpan>[];
-    final StringBuffer buffer = StringBuffer();
-    var bufferDash = false;
-
-    void flush() {
-      if (buffer.isEmpty) return;
-      TextStyle runStyle = base;
-      if (bufferDash) {
-        runStyle = runStyle.copyWith(
-          fontFamily: dashFontFamily,
-          fontFamilyFallback: const <String>[],
-        );
-      }
-      runs.add(TextSpan(text: buffer.toString(), style: runStyle));
-      buffer.clear();
-    }
-
-    for (var i = 0; i < text.length; i++) {
-      final String ch = text[i];
-      final bool dash = isDash(ch);
-      if (dash != bufferDash) {
-        flush();
-        bufferDash = dash;
-      }
-      buffer.write(ch);
-    }
-    flush();
-
-    return TextSpan(style: base, children: runs);
   }
 }

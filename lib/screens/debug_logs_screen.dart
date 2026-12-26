@@ -1,3 +1,5 @@
+import '../utils/context_menu.dart';
+import '../utils/italic_controller.dart';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -105,7 +107,7 @@ class DebugLogsScreen extends StatefulWidget {
 }
 
 class _DebugLogsScreenState extends State<DebugLogsScreen> {
-  final TextEditingController _search = TextEditingController();
+  final TextEditingController _search = ItalicController();
   DebugLogLevel? _level;
   String _query = '';
 
@@ -212,6 +214,7 @@ class _DebugLogsScreenState extends State<DebugLogsScreen> {
                   controller: _search,
                   style: theme.textTheme.bodyMedium,
                   builder: (typingStyle) => TextField(
+                    contextMenuBuilder: minimalContextMenuBuilder,
                     controller: _search,
                     onChanged: (value) => setState(() => _query = value),
                     style: typingStyle,

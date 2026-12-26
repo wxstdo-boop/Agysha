@@ -42,8 +42,17 @@ class BootReceiver : BroadcastReceiver() {
                 // тот случай «выключил телефон ночью, утром будильник молчал».
                 val isUpdate = intent.action == ACTION_MY_PACKAGE_REPLACED
                 rescheduleFromManifest(context, recoverMissed = !isUpdate)
-                runCatching { ReleaseCheckWorker.schedule(context) }
-                    .onFailure { Log.w(TAG, "Update schedule unavailable", it) }
+                // Keep the receiver alive until WorkManager commits the jobs.
+                val pending = goAsync()
+                kotlin.concurrent.thread(name = "release-registration") {
+                    try {
+                        ReleaseCheckWorker.schedule(context.applicationContext, awaitEnqueue = true)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Update schedule unavailable", e)
+                    } finally {
+                        pending.finish()
+                    }
+                }
             }
         }
     }
