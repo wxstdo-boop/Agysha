@@ -454,6 +454,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('зажатие кнопки не выполняет действие при отпускании', (
+    tester,
+  ) async {
+    const message = 'Настройки';
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SmoothTooltip(
+              message: message,
+              child: IconButton(
+                icon: const Icon(Icons.settings),
+                onPressed: () => taps++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final anchor = find.byIcon(Icons.settings);
+    final finger = await tester.startGesture(tester.getCenter(anchor));
+    await tester.pump(const Duration(milliseconds: 201));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(_bubble(tester, message).opacity.value, 1);
+    await finger.up();
+    await tester.pump();
+    expect(taps, 0);
+    await tester.pump(const Duration(milliseconds: 1050));
+    expect(_bubble(tester, message).opacity.value, 1);
+
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(_bubble(tester, message).opacity.value, inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text(message), findsNothing);
+
+    await tester.tap(anchor);
+    await tester.pump(const Duration(milliseconds: 1500));
+    expect(taps, 1);
+    expect(find.text(message), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('серия коротких тапов не копит отложенную подсказку', (
     tester,
   ) async {
