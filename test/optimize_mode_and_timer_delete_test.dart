@@ -194,7 +194,16 @@ void main() {
 
     final target = find.text('Оптимизация');
     expect(target.hitTestable(), findsOneWidget);
-    expect(find.byTooltip('Плавность').hitTestable(), findsOneWidget);
+    final speed = find.byIcon(Icons.speed_rounded).hitTestable();
+    expect(speed, findsOneWidget);
+    await tester.longPress(speed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.text('Плавность'), findsOneWidget);
+    expect(PerfPrefs.active, isFalse);
+    await tester.pump(const Duration(milliseconds: 550));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Плавность'), findsNothing);
     await tester.tap(target);
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump(const Duration(milliseconds: 200));
