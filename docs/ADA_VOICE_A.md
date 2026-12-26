@@ -1,20 +1,16 @@
 # Ada’s offline Russian voice A
 
-In the Android GitHub APK: **Settings → Ada → Download voice A**.
-This is the single local female F voice, not another voice-selection menu.
-The model is downloaded once, only when that button is tapped (about 23.5 MB
-from the author's official hosting and PyPI). **Remove voice pack** frees the
-model storage and restores the installed Android system voice immediately
-for new turns. If the pack is absent, invalid, unable to start, or the reply
-contains unsupported input, Ada uses the existing offline system TTS.
-The F-Droid build intentionally uses system TTS only; there is no download
-option or prebuilt neural runtime in that build.
+The GitHub Android APK includes Tiny Voca F, its stress dictionary and
+accent model. Ada extracts and verifies these files locally on first use.
+The dictionary is stored as `assets/voice_a/tiny-voca/stress.bin` so Android's
+asset packager preserves the gzip bytes. The local filename is `stress.txt.gz`.
+For unsupported input or a failed startup, Ada prefers an installed offline
+female voice and can use another local voice in the same language.
+The F-Droid build uses system speech synthesis only.
 
 This feature covers synthesis, not speech recognition or access to the
 conversation provider. It does not send reply text, microphone audio,
-account credentials, or device identifiers to a voice service. Model
-files are pinned by revision, hard size limit, and SHA-256, with allowlisted
-HTTPS redirects only. The runtime keeps the installed pack in app-private,
+account credentials, or device identifiers to a voice service. The app verifies file sizes and SHA-256 hashes before use. The runtime keeps the installed pack in app-private,
 non-backed-up storage, and renders audio into the same anonymous, unlinked
 descriptor used by Ada's call player. Closing a call invalidates pending
 audio and an explicit interrupt keeps the call fade behavior.

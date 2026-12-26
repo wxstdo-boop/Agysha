@@ -37,7 +37,9 @@ internal class VoicePack(
         marker.delete()
         val files=listOf(
             Triple(ASSET_ROOT+"/model.onnx",weights,Pin.MODEL),
-            Triple(ASSET_ROOT+"/stress.txt.gz",dictionary,Pin.DICT),
+            // AAPT transparently inflates *.gz assets and removes that
+            // suffix. Preserve the exact pinned gzip bytes under a neutral name.
+            Triple(ASSET_ROOT+"/stress.bin",dictionary,Pin.DICT),
             Triple(ASSET_ROOT+"/accent.onnx",accent,Pin.ACCENT),
         )
         val temps=files.map { File.createTempFile("asset-", ".part", root) }

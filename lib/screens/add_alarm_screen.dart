@@ -100,16 +100,12 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
         deletedSounds.addAll(stored);
       }
     }
-    if (widget.existing != null) {
-      _availableSounds = Alarm.sounds
-          .where((s) => !deletedSounds.contains(s))
-          .toList();
-    } else {
-      _availableSounds = Alarm.sounds
-          .where((s) => !deletedSounds.contains(s))
-          .toList();
-    }
+    _availableSounds = _visibleSounds();
   }
+
+  List<String> _visibleSounds() => Alarm.sounds
+      .where((s) => s == 'Custom' || !deletedSounds.contains(s))
+      .toList();
 
   @override
   void dispose() {
@@ -223,9 +219,6 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
         // Оставляем карточку «Свой» выбранной даже после удаления файла:
         // следующий файл можно добавить в тот же слот без скачка на Default.
         _soundName = 'Custom';
-        if (!_availableSounds.contains('Custom')) {
-          _availableSounds.add('Custom');
-        }
       });
       return;
     }
@@ -237,9 +230,12 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
     setState(() {
       _availableSounds.remove(removed);
       deletedSounds.add(removed);
-      _soundName = _availableSounds.isNotEmpty
-          ? _availableSounds.first
-          : 'Default';
+      if (_soundName == removed) {
+        _soundName = _availableSounds.firstWhere(
+          (s) => s != 'Custom',
+          orElse: () => 'Custom',
+        );
+      }
     });
     globalPrefs.setStringList('deleted_alarm_sounds', deletedSounds.toList());
     for (final a in affected) {
@@ -264,9 +260,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
   void _restoreSound(String name, List<Alarm> affected) {
     setState(() {
       deletedSounds.remove(name);
-      _availableSounds = Alarm.sounds
-          .where((s) => !deletedSounds.contains(s))
-          .toList();
+      _availableSounds = _visibleSounds();
       if (_availableSounds.contains(name)) _soundName = name;
     });
     globalPrefs.setStringList('deleted_alarm_sounds', deletedSounds.toList());

@@ -107,10 +107,10 @@ class _InlineKeyboardState extends State<InlineKeyboard>
   bool _capsLock = false;
   Timer? _shiftTapGuard;
 
-  /// Прогресс переключения регистра 0..1: ведёт плавный подъём/опускание букв.
+  /// Общий переход регистра без сдвига строки или изменения размера букв.
   late final AnimationController _caseAnim = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 210),
+    duration: const Duration(milliseconds: 320),
   );
   late final Animation<double> _caseCurve = CurvedAnimation(
     parent: _caseAnim,
@@ -1160,9 +1160,9 @@ class _KeyState extends State<_Key> {
             alignment: Alignment.center,
             child: widget.icon != null
                 ? AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
+                    duration: const Duration(milliseconds: 280),
+                    switchInCurve: Curves.easeInOutSine,
+                    switchOutCurve: Curves.easeInOutSine,
                     transitionBuilder: (child, animation) => FadeTransition(
                       opacity: animation,
                       child: ScaleTransition(
@@ -1216,9 +1216,8 @@ class _KeyState extends State<_Key> {
 
 /// Одна буква клавиши, у которой регистр меняется ПЛАВНО.
 ///
-/// Обе версии («а» и «А») живут в одном слоте. При включении регистра
-/// строчная уходит вверх, заглавная поднимается ей на смену. При отмене
-/// движение идёт обратно из текущего положения без пересборки глифов.
+/// Обе версии живут в одном слоте и меняют только прозрачность.
+/// При отмене переход продолжается с текущего кадра без пересборки глифов.
 class _CaseGlyph extends StatelessWidget {
   final String lower;
   final String upper;
@@ -1314,24 +1313,12 @@ class _CaseGlyph extends StatelessWidget {
                             child: Transform.translate(
                               key: const ValueKey('ada_letter_optical_lift'),
                               offset: const Offset(0, -_lowerOpticalLift),
-                              child: SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: Offset.zero,
-                                  end: const Offset(0, -0.045),
-                                ).animate(animation),
-                                child: _glyph(lower),
-                              ),
+                              child: _glyph(lower),
                             ),
                           ),
                           FadeTransition(
                             opacity: animation,
-                            child: SlideTransition(
-                              position: Tween<Offset>(
-                                begin: const Offset(0, 0.045),
-                                end: Offset.zero,
-                              ).animate(animation),
-                              child: _glyph(upper),
-                            ),
+                            child: _glyph(upper),
                           ),
                         ],
                       ),

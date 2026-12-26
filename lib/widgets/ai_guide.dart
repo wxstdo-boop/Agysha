@@ -1131,6 +1131,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     // появляется в ленте в момент доставки, без переоткрытия.
     AiGuideService.adaReportTick.addListener(_onAdaReportTick);
     _scrollCtrl.addListener(_flushReports);
+    _scrollCtrl.addListener(_compactTail);
     // При фокусе сохраняем текущую позицию чтения: прокрутка одновременно
     // с движением клавиатуры давала заметный скачок ленты.
     _inputFocus.addListener(_onInputFocus);
@@ -1504,6 +1505,8 @@ class _AiChatBodyState extends State<_AiChatBody>
     _stashSuspendedCall();
     if (_callActive) _stopCallBackground();
     _callUi.dispose();
+    _chatDisposed.complete();
+    _deleteClock.dispose();
     _clearCtrl.dispose();
     _dotsWatch?.cancel();
     _dotsCtrl.dispose();
@@ -1519,6 +1522,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     final epoch = _historyEpoch;
     try {
       final raw = await JsonFile.read(_historyKey);
+      if (fromReport && _historyLoaded && raw == _historySnapshot) return;
       if (epoch != _historyEpoch) return;
       if (raw == null || raw.isEmpty) _historySnapshot = raw;
       if (raw != null && raw.isNotEmpty) {
@@ -2233,6 +2237,63 @@ class _AiChatBodyState extends State<_AiChatBody>
   int? _regenerating;
   final _deleting = <String>{};
 
+  // A reverse SliverList loses the layout offset of its first cached row
+  // if earlier, unmounted children change index. Keep only zero-size slots
+  // until the reader reaches the bottom, never the deleted messages.
+  int _retiredSlots = 0;
+  void _compactTail() {
+    if (_retiredSlots == 0 ||
+        !_scrollCtrl.hasClients ||
+        _scrollCtrl.offset > 1) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _retiredSlots > 0 &&
+          _scrollCtrl.hasClients &&
+          _scrollCtrl.offset <= 1) {
+        setState(() => _retiredSlots = 0);
+      }
+    });
+  }
+
+  // Every disappearing row, even one first built during a fling, follows
+  // the same clock. A timer could remove a half-open row on a slow frame.
+  late final _deleteClock = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 510),
+  );
+  late final _deleteVisibility = ReverseAnimation(
+    _deleteClock.drive(CurveTween(curve: Curves.easeInOutSine)),
+  );
+
+  Future<void> _collapseDeletedRows() async {
+    final moving = _scrollCtrl.hasClients
+        ? _scrollCtrl.position.isScrollingNotifier
+        : null;
+    final done = Completer<void>();
+    void run() {
+      if (!mounted || done.isCompleted) return;
+      if (moving?.value ?? false) {
+        _deleteClock.stop();
+      } else {
+        _deleteClock.forward().then((_) {
+          if (!done.isCompleted) done.complete();
+        });
+      }
+    }
+
+    moving?.addListener(run);
+    try {
+      run();
+      await Future.any([done.future, _chatDisposed.future]);
+    } finally {
+      moving?.removeListener(run);
+    }
+  }
+
+  final _chatDisposed = Completer<void>();
+
   void _followRequest() {
     if (!mounted ||
         _ownsRequest ||
@@ -2377,6 +2438,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       if (!mounted) return;
       _historySnapshot = saved.snapshot;
       final removed = saved.removed.map(AiChatStore.identity).toSet();
+      _deleteClock.reset();
       setState(() {
         _deleting.addAll(removed);
         _error = false;
@@ -2385,10 +2447,20 @@ class _AiChatBodyState extends State<_AiChatBody>
       if (removed.isNotEmpty &&
           !MotionPrefs.shouldReduceMotion &&
           !MediaQuery.disableAnimationsOf(context)) {
-        await Future<void>.delayed(const Duration(milliseconds: 490));
+        await _collapseDeletedRows();
       }
       if (!mounted || gen != adaChatGeneration) return;
       setState(() {
+        if (_scrollCtrl.hasClients &&
+            _scrollCtrl.offset > 1 &&
+            saved.messages.isNotEmpty) {
+          _retiredSlots += math.max(
+            0,
+            _messages.length - saved.messages.length,
+          );
+        } else {
+          _retiredSlots = 0;
+        }
         _messages
           ..clear()
           ..addAll(saved.messages);
@@ -3499,6 +3571,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     _clearCtrl.forward(from: 0).then((_) {
       if (!mounted) return;
       setState(() {
+        _retiredSlots = 0;
         _messages.clear();
         _busy = false;
         _error = false;
@@ -3839,7 +3912,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                     onTap: () => showBeautifulSnackBar(
                       context,
                       message:
-                          '$roadmap · ${Translations.t('soon', context, 'Скоро')}',
+                          '🗺️ $roadmap · ${Translations.t('soon', context, 'Скоро')} ✨',
                       icon: Icons.route_rounded,
                       groupKey: 'ada-roadmap',
                     ),
@@ -3965,7 +4038,10 @@ class _AiChatBodyState extends State<_AiChatBody>
                                     ? 8
                                     : 116,
                               ),
-                              itemCount: _messages.length + (_busy ? 1 : 0),
+                              itemCount:
+                                  _messages.length +
+                                  _retiredSlots +
+                                  (_busy ? 1 : 0),
                               // Ключ пузыря — метка времени, а не индекс. В
                               // reverse-ленте новая реплика вставляется в 0 и
                               // сдвигает все индексы: без этого колбэка лента
@@ -3987,9 +4063,11 @@ class _AiChatBodyState extends State<_AiChatBody>
                                   (msg) => msg.ts == ts && msg.isUser == isUser,
                                 );
                                 if (mi < 0) return null;
-                                return _busy
-                                    ? _messages.length - mi
-                                    : _messages.length - 1 - mi;
+                                return _retiredSlots +
+                                    _messages.length -
+                                    1 -
+                                    mi +
+                                    (_busy ? 1 : 0);
                               },
                               // Элементы уже обёрнуты в RepaintBoundary ниже;
                               // не добавляем вторую границу для каждого пузыря.
@@ -4019,9 +4097,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                                   );
                                 }
                                 // Индекс в исходном массиве (0 = последнее сообщение).
-                                final mi = _busy
-                                    ? _messages.length - i
-                                    : _messages.length - 1 - i;
+                                final row = i - (_busy ? 1 : 0) - _retiredSlots;
+                                if (row < 0) return const SizedBox.shrink();
+                                final mi = _messages.length - 1 - row;
                                 final m = _messages[mi];
                                 // Сосед ВЫШЕ в ленте (следующий по истории).
                                 final above = mi + 1 < _messages.length
@@ -4073,61 +4151,62 @@ class _AiChatBodyState extends State<_AiChatBody>
                                     message: m,
                                   );
                                 }
+                                final deleting =
+                                    _deleting.isNotEmpty &&
+                                    _deleting.contains(AiChatStore.identity(m));
+                                final visibility = deleting
+                                    ? _deleteVisibility
+                                    : const AlwaysStoppedAnimation<double>(1);
                                 return RepaintBoundary(
                                   key: bubbleKey,
-                                  child: TweenAnimationBuilder<double>(
-                                    tween: Tween(
-                                      end:
-                                          _deleting.contains(
-                                            AiChatStore.identity(m),
+                                  child: SizeTransition(
+                                    alignment: Alignment.bottomCenter,
+                                    sizeFactor: deleting
+                                        ? visibility.drive(
+                                            CurveTween(
+                                              curve: Curves.easeOutCubic,
+                                            ),
                                           )
-                                          ? 0.0
-                                          : 1.0,
-                                    ),
-                                    duration: const Duration(milliseconds: 460),
-                                    curve: Curves.easeInOutSine,
-                                    builder: (_, v, child) => ClipRect(
-                                      child: Align(
-                                        alignment: Alignment.bottomCenter,
-                                        heightFactor: Curves.easeOutCubic
-                                            .transform(v),
-                                        child: Opacity(
-                                          opacity: Curves.easeInCubic.transform(
-                                            v,
-                                          ),
-                                          child: child,
-                                        ),
+                                        : visibility,
+                                    child: FadeTransition(
+                                      opacity: deleting
+                                          ? visibility.drive(
+                                              CurveTween(
+                                                curve: Curves.easeInCubic,
+                                              ),
+                                            )
+                                          : visibility,
+                                      child: _MessageBubble(
+                                        composing:
+                                            !m.isUser &&
+                                                _regenerating != null &&
+                                                _regenerating == m.ts
+                                            ? _dotsCtrl
+                                            : null,
+                                        onRegenerate: canRegenerate
+                                            ? () => _regenerate(m)
+                                            : null,
+                                        message: m,
+                                        firstInGroup:
+                                            above == null ||
+                                            above.isUser != m.isUser,
+                                        animate: animate,
+                                        onRevealed: () =>
+                                            _freshTs.remove(msgTs),
+                                        read: read,
+                                        readAt: readAt,
+                                        liked: _liked.contains(_msgKey(m)),
+                                        pinned: _isPinned(m),
+                                        onToggleLike: () => _toggleLike(m),
+                                        onCopy: () => _copyMessage(m),
+                                        // Зажать аватарку Ады — закрепить/открепить (до 10).
+                                        onLongPress: m.isUser
+                                            ? null
+                                            : () => _togglePin(m),
+                                        onTogglePin: m.isUser
+                                            ? null
+                                            : () => _togglePin(m),
                                       ),
-                                    ),
-                                    child: _MessageBubble(
-                                      composing:
-                                          !m.isUser &&
-                                              _regenerating != null &&
-                                              _regenerating == m.ts
-                                          ? _dotsCtrl
-                                          : null,
-                                      onRegenerate: canRegenerate
-                                          ? () => _regenerate(m)
-                                          : null,
-                                      message: m,
-                                      firstInGroup:
-                                          above == null ||
-                                          above.isUser != m.isUser,
-                                      animate: animate,
-                                      onRevealed: () => _freshTs.remove(msgTs),
-                                      read: read,
-                                      readAt: readAt,
-                                      liked: _liked.contains(_msgKey(m)),
-                                      pinned: _isPinned(m),
-                                      onToggleLike: () => _toggleLike(m),
-                                      onCopy: () => _copyMessage(m),
-                                      // Зажать аватарку Ады — закрепить/открепить (до 10).
-                                      onLongPress: m.isUser
-                                          ? null
-                                          : () => _togglePin(m),
-                                      onTogglePin: m.isUser
-                                          ? null
-                                          : () => _togglePin(m),
                                     ),
                                   ),
                                 );
@@ -4351,16 +4430,14 @@ class _AiChatBodyState extends State<_AiChatBody>
                             // на переносе строки поле «прыгало». Нижний край
                             // плашки стоит на месте, поэтому растёт вверх.
                             child: AnimatedSize(
-                              // Дольше и мягче прежних 280 мс: на переносе
-                              // строки поле должно «дышать», а не подпрыгивать.
-                              // Низ плашки стоит на месте (bottomCenter), поэтому
-                              // новая строка поднимает верх, а не толкает
-                              // клавиатуру вниз.
-                              duration: const Duration(milliseconds: 250),
-                              curve: Curves.easeOutCubic,
-                              alignment: Alignment.bottomCenter,
-                              // Строка, которая ещё не помещается в растущую
-                              // высоту, обрезается, а не вылезает за плашку.
+                              // Follow the moving top edge. Bottom alignment put the
+                              // paragraph at its final Y on the first frame of a wrap.
+                              duration: const Duration(milliseconds: 345),
+                              reverseDuration: const Duration(
+                                milliseconds: 305,
+                              ),
+                              curve: Curves.easeInOutSine,
+                              alignment: Alignment.topCenter,
                               clipBehavior: Clip.hardEdge,
                               child: Stack(
                                 children: [

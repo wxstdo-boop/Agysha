@@ -57,6 +57,7 @@ void main() {
       focusEvents: events.stream,
       noisyEvents: noisy.stream,
     );
+    addTearDown(music.dispose);
     final other = File('${directory.path}/first.mp3')..writeAsBytesSync([1]);
     final last = File('${directory.path}/last.mp3')..writeAsBytesSync([1]);
     music.setQueue([other.path, sound.path, last.path]);
@@ -79,8 +80,9 @@ void main() {
     expect(music.playing, isTrue);
     expect(player.position, const Duration(seconds: 19));
 
-    // Opening Ada leaves gain alone, and an OS duck/gain in the middle
+    // The fade starts at the current gain. A simultaneous OS duck/gain
     // must not double that gain or reload the track.
+    MotionPrefs.enabled.value = false;
     ownCall.value = true;
     await tester.pump();
     expect(player.currentVolume, 1);
@@ -118,6 +120,7 @@ void main() {
     expect(player.seeks, 0);
     expect(player.position, const Duration(seconds: 19));
 
+    MotionPrefs.enabled.value = true;
     // Explicit pause wins even if Android grants focus afterwards.
     events.add(AudioInterruptionEvent(true, AudioInterruptionType.pause));
     await tester.pump();
@@ -142,6 +145,23 @@ void main() {
     await tester.pump();
     expect(player.playing, isFalse);
     expect(player.plays, 4);
+    expect(await music.toggle(sound.path), isTrue);
+    MotionPrefs.enabled.value = false;
+    ownCall.value = true;
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(player.currentVolume, inExclusiveRange(.25, .75));
+    await tester.pump(const Duration(milliseconds: 340));
+    expect(player.currentVolume, 0);
+    expect(player.playing, isFalse);
+    ownCall.value = false;
+    await tester.pump();
+    expect(player.playing, isTrue);
+    expect(player.currentVolume, 0);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(player.currentVolume, inExclusiveRange(.25, .75));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(player.currentVolume, 1);
+
     expect(player.loads, 1);
     expect(player.seeks, 0);
     expect(player.position, const Duration(seconds: 19));

@@ -474,23 +474,6 @@ class NotificationService extends ChangeNotifier {
         importance: Importance.high,
         enableVibration: true,
       ),
-      // Ход загрузки APK: тихая строка без звука и вибрации. Отдельный
-      // канал нужен потому, что важность канала в Android важнее, чем
-      // importance в конкретном уведомлении: на канале обновлений строка
-      // прогресса звенела бы на каждом проценте.
-      AndroidNotificationChannel(
-        _updateProgressChannelId,
-        Translations.tFor(lang, 'notifUpdateChannel', 'Обновления Agysha'),
-        description: Translations.tFor(
-          lang,
-          'notifUpdateChannelDesc',
-          'Сообщение о вышедшей новой версии',
-        ),
-        importance: Importance.low,
-        playSound: false,
-        enableVibration: false,
-        showBadge: false,
-      ),
       // Каналы, которые плагин создаёт сам при показе. Если их нет до
       // первого zonedSchedule, Android отдаёт уведомление дефолтному
       // каналу с defaultImportance — тихая строка в шторке вместо
@@ -679,8 +662,8 @@ class NotificationService extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// id строки «Скачиваю обновление… N%» в шторке.
-  static const int updateProgressNotificationId = 4243;
+  /// Прогресс заменяет предложение обновиться в той же строке шторки.
+  static const int updateProgressNotificationId = updateNotificationId;
 
   /// Ход загрузки APK в шторке.
   ///
@@ -690,10 +673,12 @@ class NotificationService extends ChangeNotifier {
   /// выглядело как «ничего не происходит». Строку обязательно убираем —
   /// см. [hideUpdateDownloadProgress].
   int _progressRevision = 0;
+  bool _progressActive = false;
 
   Future<void> showUpdateDownloadProgress() async {
     final revision = ++_progressRevision;
     if (!_supported) return;
+    _progressActive = true;
     // Показ мог прийти раньше инициализации (приложение только подняли из
     // шторки): без этого строка прогресса молча пропадала бы.
     if (!_initialized) {
@@ -711,15 +696,15 @@ class NotificationService extends ChangeNotifier {
     try {
       await _plugin.show(
         id: updateProgressNotificationId,
-        title: 'Agysha',
-        body: Translations.tFor(
+        title: Translations.tFor(
           lang,
           'updateDownloading',
           'Скачиваю обновление…',
         ),
+        body: 'Agysha',
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
-            _updateProgressChannelId,
+            _updateChannelId,
             Translations.tFor(lang, 'notifUpdateChannel', 'Обновления Agysha'),
             channelDescription: Translations.tFor(
               lang,
@@ -750,6 +735,7 @@ class NotificationService extends ChangeNotifier {
   /// Убирает строку прогресса (загрузка кончилась, установка запущена,
   /// загрузка сорвалась или приложение поднялось заново).
   Future<void> hideUpdateDownloadProgress() async {
+    _progressActive = false;
     _progressRevision++;
     if (!_supported) return;
     try {
@@ -879,9 +865,6 @@ class NotificationService extends ChangeNotifier {
   /// Канал баннеров об обновлении. Один id на создание и на показ.
   static const String _updateChannelId = 'agysha_updates';
 
-  /// Канал строки прогресса загрузки APK (тихий, низкой важности).
-  static const String _updateProgressChannelId = 'agysha_updates_progress';
-
   /// Баннер в шторке о новой версии.
   ///
   /// Тап по баннеру открывает приложение с payload `update:<версия>`, а
@@ -979,7 +962,7 @@ class NotificationService extends ChangeNotifier {
             _updateActionId,
             Translations.tFor(lang, 'updateNoticeAction', 'Обновить'),
             showsUserInterface: true,
-            cancelNotification: true,
+            cancelNotification: false,
           ),
           // «Позже» просто убирает баннер: версия останется неотмеченной
           // только если пользователь не увидел её, поэтому отметку ставим
@@ -992,14 +975,10 @@ class NotificationService extends ChangeNotifier {
         ],
       ),
     );
-    // Строку с тем же id мог оставить прошлый выпуск (или прошлая попытка
-    // показа): снимаем её ДО показа, чтобы в шторке не оказалось двух
-    // «доступно обновление» — на части прошивок повторный show с тем же id
-    // не заменяет, а добавляет строку.
-    try {
-      await _plugin.cancel(id: updateNotificationId);
-    } catch (_) {}
+    // An availability check can finish after the download action. Never
+    // replace its status with a stale offer or cancel the live notification.
     for (var attempt = 0; attempt < 2; attempt++) {
+      if (_progressActive) return false;
       try {
         await _plugin.show(
           id: updateNotificationId,

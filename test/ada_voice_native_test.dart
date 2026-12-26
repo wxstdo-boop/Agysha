@@ -1,12 +1,25 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:crypto/crypto.dart';
 
 /// Контракт нативной части голосового звонка: разрешение, каналы и
 /// системные SpeechRecognizer/TextToSpeech. Виджет-тест Android не монтирует,
 /// поэтому проверяем манифест и MainActivity строками.
 void main() {
   String read(String path) => File(path).readAsStringSync();
+
+  test('словарь Ады сохраняет сжатые байты при упаковке Android', () {
+    const prefix = 'android/app/src/neuralVoice';
+    const voice = '$prefix/kotlin/com/wetcorp/agysha/voice';
+    const asset = 'stress.bin';
+    final data = File(
+      '$prefix/assets/voice_a/tiny-voca/$asset',
+    ).readAsBytesSync();
+    expect(read('$voice/VoicePack.kt'), contains('ASSET_ROOT+"/$asset"'));
+    expect(read('$voice/Pin.kt'), contains(sha256.convert(data).toString()));
+    expect(gzip.decode(data).length, greaterThan(data.length));
+  });
 
   test('манифест разрешает запись звука для звонка', () {
     final manifest = read('android/app/src/main/AndroidManifest.xml');
@@ -51,11 +64,9 @@ void main() {
     expect(activity.contains('default_ru_voice_v3'), isTrue);
     expect(activity.contains('voices.getOrNull(4)'), isFalse);
     expect(activity, contains('voices.firstOrNull { isFeminineVoice(it) }'));
-    expect(
-      activity,
-      contains('ttsSoftVoiceId != voice.name || !isFeminineVoice(voice)'),
-    );
-    expect(activity, contains('if (locale.language == "ru") return'));
+    expect(activity, isNot(contains('if (locale.language == "ru") return')));
+    expect(activity, contains('voice.isNetworkConnectionRequired'));
+    expect(activity, contains('val bestLocal = ordered.maxWithOrNull'));
     // Прежний выбор: запомненный голос возвращается как есть, а при первом
     // запуске берётся лучший установленный тембр из отсортированного списка.
     expect(activity.contains('it.name == previousId'), isTrue);

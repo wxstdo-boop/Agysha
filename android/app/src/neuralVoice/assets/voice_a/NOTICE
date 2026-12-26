@@ -15,7 +15,7 @@ demo.
 
 The code is licensed under the Apache License 2.0 (see LICENSE).
 
-The stress dictionary (stress.txt.gz), unknown-word accent model (accent.onnx),
+The stress dictionary (stress.bin, gzip), unknown-word accent model (accent.onnx),
 homograph tokenizer vocabulary (omograph_vocab.txt.gz), and INT8-quantized
 homograph resolver (omograph.onnx, derived from nn/nn_omograph/tiny2.1) are
 derived from ruaccent:

@@ -456,6 +456,7 @@ Future<void> _runUpdateFromShade() async {
 }
 
 Future<void> _installShadeRelease() async {
+  unawaited(notificationService.showUpdateDownloadProgress());
   // Нативная сторона могла запомнить нажатие в prefs, даже если канал
   // успел доставить actionId. Забираем флаг здесь же, чтобы возврат в
   // приложение не запустил ту же загрузку второй раз.
@@ -483,9 +484,6 @@ Future<void> _installShadeRelease() async {
     info = null;
   }
   if (info == null) {
-    // Network lookup must start even when the notifications plugin is
-    // still waiting for the OS during a cold launch.
-    unawaited(notificationService.showUpdateDownloadProgress());
     try {
       await UpdateService.instance.silentDailyCheck(force: true);
       info = pendingUpdate.value ?? UpdateNotice.instance.knownUpdate();
@@ -502,11 +500,7 @@ Future<void> _installShadeRelease() async {
     }
   }
   if (info != null) {
-    // Не показываем баннер заново: кнопка уже закрыла его своим
-    // cancelNotification. Повторный announce() ставил вторую строку в
-    // шторку, а следующий hide() не всегда успевал её убрать — человек
-    // видел два уведомления об одном выпуске. Загрузка и прогресс сами
-    // скажут, что кнопка сработала.
+    // Keep the same notification while moving from lookup to download.
     await UpdateNotice.instance.installFromNotification(info);
     return;
   }

@@ -2151,12 +2151,15 @@ class _PinPrompt extends StatelessWidget {
       children: [
         Text(text, style: style),
         RepaintBoundary(
-          child: CustomPaint(
-            key: const ValueKey('pin_garland'),
-            size: Size(width, 14),
-            painter: _PinGarland(
-              phase,
-              Theme.of(context).brightness == Brightness.dark,
+          child: Opacity(
+            opacity: .56,
+            child: CustomPaint(
+              key: const ValueKey('pin_garland'),
+              size: Size(width, 14),
+              painter: _PinGarland(
+                phase,
+                Theme.of(context).brightness == Brightness.dark,
+              ),
             ),
           ),
         ),

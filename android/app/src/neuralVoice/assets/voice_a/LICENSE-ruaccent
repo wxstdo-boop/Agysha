@@ -1,4 +1,4 @@
-stress.txt.gz is a subset of the stress dictionary of RUAccent, accent.onnx is
+stress.bin (gzip) is a subset of the stress dictionary of RUAccent, accent.onnx is
 its nn_accent/model.onnx, omograph_vocab.txt.gz is the WordPiece vocabulary of
 its nn_omograph/tiny2.1 tokenizer, and omograph.onnx is an INT8 dynamic
 quantization of its nn_omograph/tiny2.1/model.onnx, all from

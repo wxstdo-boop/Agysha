@@ -1357,11 +1357,8 @@ class MainActivity : AudioServiceActivity() {
     private fun doTtsSpeak(text: String, useEnvelope: Boolean = true): Boolean {
         val engine = tts ?: return false
         val voice = try { engine.voice } catch (_: Exception) { null } ?: return false
-        // Some OEMs report SUCCESS but silently keep their default speaker.
-        // Validate the active voice again, including on direct playback retries.
-        if (isRussianTts(pendingTtsLanguage) &&
-            (ttsSoftVoiceId != voice.name || !isFeminineVoice(voice))
-        ) return false
+        // A provider can expose only opaque speaker IDs. Keep the offline
+        // language and installation checks even when gender is unknown.
         if (voice.locale.language != pendingTtsLanguage.lowercase(Locale.ROOT).take(2) ||
             voice.isNetworkConnectionRequired ||
             TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in voice.features.orEmpty()
@@ -1496,9 +1493,6 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
 
-            // The Russian call uses TinyVoca F. Do not silently substitute
-            // an unmarked system default when no female fallback is installed.
-            if (locale.language == "ru") return
             val current = engine.voice
             val bestLocal = ordered.maxWithOrNull(
                     compareBy<android.speech.tts.Voice>(

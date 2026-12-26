@@ -125,7 +125,7 @@ class ReleaseCheckWorker(context: Context, params: WorkerParameters) : Worker(co
                 .setAction(if (button) "SELECT_FOREGROUND_NOTIFICATION" else "SELECT_NOTIFICATION")
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("payload", "update:$version").putExtra("notificationId", ID)
-            if (button) intent.putExtra("actionId", "update").putExtra("cancelNotification", true)
+            if (button) intent.putExtra("actionId", "update").putExtra("cancelNotification", false)
             return PendingIntent.getActivity(ctx, ID, intent, flags)
         }
         val dismiss = Intent().setClassName(ctx, "com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver")

@@ -17,12 +17,12 @@ class Alarm {
   String notes;
 
   static const sounds = [
+    'Custom',
     'Default',
     'Gentle',
     'Classic',
     'Digital',
     'Nature',
-    'Custom',
   ];
 
   Alarm({

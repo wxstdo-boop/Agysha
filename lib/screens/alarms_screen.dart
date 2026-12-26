@@ -551,9 +551,14 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       padding: const EdgeInsets.only(bottom: 12),
       child: Center(
         child: PressScale(
-          pressedScale: 0.96,
-          duration: const Duration(milliseconds: 140),
-          releaseDuration: const Duration(milliseconds: 220),
+          // Match the angle and scale clocks so the digits stop together.
+          pressedScale: .97,
+          maxTiltAngle: .105,
+          curve: Curves.easeInOutSine,
+          duration: const Duration(milliseconds: 175),
+          releaseDuration: const Duration(milliseconds: 350),
+          scrollAxis: Axis.vertical,
+          samplingQuality: FilterQuality.high,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 360),
             curve: Curves.easeInOutCubic,
@@ -595,8 +600,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                       clipBehavior: Clip.hardEdge,
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 260),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
                         layoutBuilder: (currentChild, previousChildren) =>
                             Stack(
                               alignment: Alignment.centerLeft,
@@ -623,6 +628,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               fontWeight: FontWeight.w600,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
                               color: hasActive
                                   ? theme.colorScheme.onSurface
                                   : theme.colorScheme.onSurfaceVariant,
@@ -1493,7 +1501,9 @@ class _TimerLiveTextState extends State<_TimerLiveText> {
                 ]
               : const <Shadow>[],
         );
-        return TiltLabel(child: RollingText(value: _text, style: style));
+        return TiltLabel(
+          child: RollingText(value: _text, style: style),
+        );
       },
     );
   }

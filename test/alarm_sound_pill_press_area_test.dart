@@ -72,7 +72,7 @@ void main() {
     // Таблетки звука лежат в карусели ниже полей времени — доскроллим.
     final icon = find.byIcon(Icons.music_note_outlined);
     await tester.scrollUntilVisible(
-      icon.first,
+      find.byKey(const ValueKey('alarm_sound_panel_press')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
@@ -139,6 +139,8 @@ void main() {
     final picker = tester.widget<SlidingPicker<String>>(
       find.byType(SlidingPicker<String>),
     );
+    expect(picker.items.take(2), ['Custom', 'Default']);
+    expect(picker.selected, 'Default');
     picker.onChanged('Custom');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));

@@ -54,11 +54,13 @@ class AdaSentStamp extends StatelessWidget {
 /// одним кадром. Уже прочитанная история рисуется сразу.
 class AdaReceiptReveal extends StatefulWidget {
   final bool visible;
+  final bool enter;
   final Widget child;
 
   const AdaReceiptReveal({
     super.key,
     required this.visible,
+    this.enter = false,
     required this.child,
   });
 
@@ -83,8 +85,11 @@ class _AdaReceiptRevealState extends State<AdaReceiptReveal> {
       return widget.visible ? widget.child : const SizedBox.shrink();
     }
     return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: widget.visible ? 1.0 : 0.0),
-      duration: const Duration(milliseconds: 440),
+      tween: Tween<double>(
+        begin: widget.enter ? 0.0 : null,
+        end: widget.visible ? 1.0 : 0.0,
+      ),
+      duration: const Duration(milliseconds: 520),
       curve: Curves.easeInOutSine,
       child: RepaintBoundary(child: _receipt),
       builder: (context, progress, child) => Align(
@@ -93,10 +98,7 @@ class _AdaReceiptRevealState extends State<AdaReceiptReveal> {
         heightFactor: progress,
         child: ExcludeSemantics(
           excluding: !widget.visible || progress == 0,
-          child: Opacity(
-            opacity: Curves.easeInOutSine.transform(progress),
-            child: child,
-          ),
+          child: Opacity(opacity: progress, child: child),
         ),
       ),
     );

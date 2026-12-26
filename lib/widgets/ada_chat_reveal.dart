@@ -7,17 +7,19 @@ class AdaChatReveal extends StatelessWidget {
   const AdaChatReveal({
     super.key,
     required this.visible,
+    this.enter = true,
     required this.child,
     this.onEnd,
   });
   final VoidCallback? onEnd;
 
   final bool visible;
+  final bool enter;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween<double>(begin: 0.0, end: visible ? 1.0 : 0.0),
+    tween: Tween<double>(begin: enter ? 0.0 : 1.0, end: visible ? 1.0 : 0.0),
     duration: adaChatTurnDuration,
     onEnd: onEnd,
     curve: Curves.easeInOutCubic,

@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../utils/motion_prefs.dart';
 import 'notification_service.dart';
+import 'ada_voice_service.dart';
 
 /// Режим очереди «своей музыки» профиля.
 ///
@@ -124,6 +125,7 @@ class MusicService extends ChangeNotifier {
     } else if (android) {
       unawaited(_bindAndroidFocus());
     }
+    _adaAudio.addListener(_onAdaAudio);
     unawaited(_applyLoudnessBoost());
   }
 
@@ -234,7 +236,45 @@ class MusicService extends ChangeNotifier {
     }
   }
 
+  final _adaAudio = AdaVoiceService.instance.callAudioEngaged;
+  bool _focusLost = false;
+  bool _callFading = false;
+
+  @override
+  void dispose() {
+    _adaAudio.removeListener(_onAdaAudio);
+    super.dispose();
+  }
+
+  void _onAdaAudio() {
+    if (_adaAudio.value) {
+      if (_playing || _starting) unawaited(_pauseForAda());
+    } else if (_callFading) {
+      _callFading = false;
+      if (_playing || _starting) unawaited(_ramp(_level, 1, over: _fadeIn));
+    } else if (!_focusLost) {
+      unawaited(_resumeAfterFocus());
+    }
+  }
+
+  Future<void> _pauseForAda() async {
+    final generation = _playGen;
+    _callFading = true;
+    final faded = await _ramp(
+      _level,
+      0,
+      over: const Duration(milliseconds: 520),
+    );
+    if (generation != _playGen || !_callFading) return;
+    _callFading = false;
+    if (faded && _adaAudio.value) _interruptPlayback(resume: true);
+  }
+
   void _onAudioInterruption(AudioInterruptionEvent event) {
+    if (!event.begin) _focusLost = false;
+    if (event.begin && event.type == AudioInterruptionType.pause) {
+      _focusLost = true;
+    }
     switch (event.type) {
       case AudioInterruptionType.duck:
         // Never call setVolume independently from the track mixer;
@@ -258,6 +298,7 @@ class MusicService extends ChangeNotifier {
   }
 
   void _interruptPlayback({required bool resume}) {
+    _callFading = false;
     if (!resume) {
       _focusResume = null;
       _systemDucked = false;
@@ -278,10 +319,11 @@ class MusicService extends ChangeNotifier {
   }
 
   Future<void> _resumeAfterFocus() async {
+    if (_adaAudio.value || _focusLost) return;
     final interrupted = _focusResume;
     if (interrupted == null) return;
     await interrupted.pause;
-    if (_focusResume != interrupted) return;
+    if (_focusResume != interrupted || _adaAudio.value || _focusLost) return;
     _focusResume = null;
     if (_path != interrupted.path ||
         interrupted.generation != _playGen ||
@@ -609,6 +651,7 @@ class MusicService extends ChangeNotifier {
   /// Пауза без потери позиции: громкость мягко уходит в ноль, и только потом
   /// плеер встаёт на паузу. Повторный [toggle] продолжит с того же места.
   Future<void> pause() async {
+    _callFading = false;
     _focusResume = null;
     // Отменяем запоздавший запуск: если источник ещё грузился, `play()`
     // увидит чужое поколение и не начнёт трек после паузы.
@@ -645,6 +688,7 @@ class MusicService extends ChangeNotifier {
   /// раньше затухание мог перебить тап по «плей» или гибель процесса, и
   /// уведомление оставалось висеть уже без трека.
   Future<void> stop({bool fade = true}) async {
+    _callFading = false;
     _focusResume = null;
     _playGen++;
     _starting = false;
@@ -869,7 +913,7 @@ class MusicService extends ChangeNotifier {
       } catch (_) {}
       return true;
     }
-    const steps = 14;
+    final steps = (over.inMilliseconds / 16).round().clamp(1, 60);
     final stepMs = (over.inMilliseconds / steps).round().clamp(1, 1000);
     var i = 0;
     final done = Completer<bool>();
@@ -882,7 +926,9 @@ class MusicService extends ChangeNotifier {
         return;
       }
       i++;
-      final v = (start + (target - start) * (i / steps)).clamp(0.0, 1.0);
+      final progress = (i / steps).clamp(0.0, 1.0);
+      final v =
+          start + (target - start) * progress * progress * (3 - 2 * progress);
       _level = v;
       try {
         await _writeMusicVolume();

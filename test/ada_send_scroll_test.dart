@@ -91,6 +91,51 @@ void main() {
       expect(scroll.position.maxScrollExtent, greaterThan(900));
       scroll.jumpTo(860);
       await tester.pump();
+      // A fling must finish before the reverse list collapses the last turn.
+      final clear = find.byIcon(Icons.delete_sweep_outlined);
+      await tester.tap(clear);
+      await tester.pump(const Duration(milliseconds: 85));
+      await tester.tap(clear);
+      final slide = scroll.animateTo(
+        1160,
+        duration: const Duration(milliseconds: 2700),
+        curve: Curves.linear,
+      );
+      await tester.pump();
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+        expect(scroll.offset, closeTo(860 + (frame + 1) * 300 / 67.5, 1));
+      }
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 16));
+      await slide;
+      final rows = find.byWidgetPredicate(
+        (w) =>
+            w is RichText &&
+            w.text.toPlainText().startsWith('Сообщение из истории'),
+      );
+      final anchor = rows.at(rows.evaluate().length ~/ 2);
+      final label = tester.widget<RichText>(anchor).text.toPlainText();
+      final y = tester.getTopLeft(anchor).dy;
+      await tester.pump();
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 36));
+      }
+      expect(
+        tester.getTopLeft(find.text(label, findRichText: true)).dy,
+        closeTo(y, 1),
+      );
+      scroll.jumpTo(0);
+      await tester.pump();
+      expect(latest, findsNothing);
+      scroll.jumpTo(860);
+      await tester.pump();
       // Разбор, пришедший во время чтения, не должен менять позицию.
       const report = 'Вечерний разбор за сегодня';
       Future<void> deliverReport() async {

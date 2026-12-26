@@ -166,7 +166,7 @@ class UpdateNotice {
   /// Весь ход загрузки и повторная попытка остаются в шторке.
   Future<void> _install(UpdateInfo info) async {
     final notifications = NotificationService();
-    unawaited(notifications.hideUpdateNotification());
+    // Replace the offer in place, including when Android keeps the shade open.
     unawaited(notifications.showUpdateDownloadProgress());
     var target = info;
     if (!UpdateService.hasValidSha256(target.sha256) ||

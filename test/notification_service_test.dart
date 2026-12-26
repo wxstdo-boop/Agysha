@@ -215,6 +215,7 @@ void main() {
     expect(actions.map((a) => a['id']), contains('update'));
     final updateAction = actions.firstWhere((a) => a['id'] == 'update');
     expect(updateAction['showsUserInterface'], isTrue);
+    expect(updateAction['cancelNotification'], isFalse);
     expect(updateAction['title'], isNotEmpty);
   });
 
@@ -227,12 +228,19 @@ void main() {
     );
     expect(pluginCalls.any((c) => c.method == 'initialize'), isTrue);
     await service.showUpdateDownloadProgress();
+    expect(await service.showUpdateAvailable('9.9.9'), isFalse);
     await service.hideUpdateDownloadProgress();
     final shown = pluginCalls
         .where((c) => c.method == 'show')
         .map((c) => c.arguments as Map)
         .toList();
     expect(shown, hasLength(2));
+    expect(shown[1]['id'], shown[0]['id']);
+    expect(shown[1]['title'], 'Скачиваю обновление…');
+    expect(
+      shown[1]['platformSpecifics']['channelId'],
+      shown[0]['platformSpecifics']['channelId'],
+    );
     expect(shown[1]['body'], isNot(contains('%')));
     expect(shown[1]['platformSpecifics']['ongoing'], isTrue);
     expect(shown[1]['platformSpecifics']['showProgress'], isFalse);
@@ -280,9 +288,8 @@ void main() {
     UpdateNotice.instance.showOffer(
       tester.element(find.byType(Scaffold)),
       release,
-      onAction: () => unawaited(
-        UpdateNotice.instance.installFromNotification(release),
-      ),
+      onAction: () =>
+          unawaited(UpdateNotice.instance.installFromNotification(release)),
     );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Обновить'));

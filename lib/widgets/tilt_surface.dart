@@ -11,12 +11,14 @@ class TiltSurface extends Transform {
     super.key,
     required super.transform,
     this.sharedPress = false,
+    this.samplingQuality = FilterQuality.medium,
     super.alignment = Alignment.center,
     super.transformHitTests,
     required super.child,
   });
 
   final bool sharedPress;
+  final FilterQuality samplingQuality;
 
   @override
   void updateRenderObject(
@@ -25,6 +27,10 @@ class TiltSurface extends Transform {
   ) {
     super.updateRenderObject(context, renderObject);
     renderObject.sharedPress = sharedPress;
+    if (renderObject.samplingQuality != samplingQuality) {
+      renderObject.samplingQuality = samplingQuality;
+      renderObject.markNeedsPaint();
+    }
   }
 
   @override
@@ -32,6 +38,7 @@ class TiltSurface extends Transform {
       RenderTiltSurface(
         transform: transform,
         sharedPress: sharedPress,
+        samplingQuality: samplingQuality,
         alignment: alignment,
         textDirection: Directionality.maybeOf(context),
         transformHitTests: transformHitTests,
@@ -40,9 +47,11 @@ class TiltSurface extends Transform {
 
 class RenderTiltSurface extends RenderTransform {
   bool sharedPress;
+  FilterQuality samplingQuality;
 
   RenderTiltSurface({
     this.sharedPress = false,
+    this.samplingQuality = FilterQuality.medium,
     required super.transform,
     super.alignment,
     super.textDirection,
@@ -112,7 +121,15 @@ class RenderTiltSurface extends RenderTransform {
       // output centred in the visible control, even far down a scrolled list.
       layer = null;
       if (sharedPress) {
-        _paintSampled(context, surface, offset, pose, Offset.zero, 1);
+        _paintSampled(
+          context,
+          surface,
+          offset,
+          pose,
+          Offset.zero,
+          1,
+          quality: samplingQuality,
+        );
       } else {
         final mid = size.center(Offset.zero) - offset;
         final center =
@@ -136,8 +153,9 @@ class RenderTiltSurface extends RenderTransform {
     Offset offset,
     Matrix4 pose,
     Offset center,
-    double ratio,
-  ) {
+    double ratio, {
+    FilterQuality quality = FilterQuality.medium,
+  }) {
     final source = Matrix4.identity();
     final sampler = pose.clone();
     if (ratio != 1) {
@@ -160,7 +178,7 @@ class RenderTiltSurface extends RenderTransform {
           sampler.storage,
           // Use mipmap filtering for the shrinking native face as well.
           // Re-sampling the same resting glyphs avoids per-frame hinting.
-          filterQuality: FilterQuality.medium,
+          filterQuality: quality,
         ),
     );
     canvas.transform(source.storage);
@@ -438,6 +456,7 @@ class _RenderTiltLabel extends RenderProxyBox {
         sampler,
         Offset.zero,
         1,
+        quality: active.samplingQuality,
       );
     } finally {
       canvas.restore();

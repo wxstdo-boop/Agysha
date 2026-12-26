@@ -49,6 +49,8 @@ class SlidingPicker<T> extends StatefulWidget {
 class _SlidingPickerState<T> extends State<SlidingPicker<T>>
     with SingleTickerProviderStateMixin {
   late final PageController _ctrl = PageController(
+    initialPage: _selectedIndex,
+    keepPage: false,
     viewportFraction: widget.viewportFraction,
   );
   // Пружина вместо animateToPage: при быстрых тапах по двум пунктам движение
@@ -62,8 +64,6 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
     stiffness: 320,
     dampingRatio: 1.0,
   );
-  // Свайп пользователя уже движет карусель — не дёргаем контроллер в ответ.
-  bool _settling = false;
   // Палец сейчас ведёт карусель (dragDetails != null): в этом случае
   // didUpdateWidget не «дёргает» контроллер к выбранному пункту — иначе
   // живое применение во время драга конфликтовало бы с пальцем.
@@ -114,17 +114,6 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
     super.initState();
     _lastAppliedIndex = _selectedIndex;
     _ctrl.addListener(_maybeClearPending);
-    // При открытии экрана карусель стартует на ВЫБРАННОМ пункте, а не на
-    // первом — иначе обводка выбранного звука «сбрасывается» при перезаходе.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_ctrl.hasClients) return;
-      final target = _selectedIndex;
-      if (target > 0) {
-        _settling = true;
-        _ctrl.jumpToPage(target);
-        _settling = false;
-      }
-    });
   }
 
   /// Тап по пункту: применяем сразу (пользователь явно выбрал), карусель
@@ -204,8 +193,7 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
     // И не перезапускаем анимацию, если карусель уже едет к пункту,
     // выбранному ТАПОМ: раньше два animateToPage (тап + этот) боролись друг
     // с другом, и при частых тапах карусель «заедала» на полпути.
-    if (!_settling &&
-        !_userDragging &&
+    if (!_userDragging &&
         _pendingSelect == null &&
         page != null &&
         (page - target).abs() > 0.01) {

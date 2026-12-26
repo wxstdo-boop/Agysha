@@ -123,6 +123,7 @@ class _MessageBubble extends StatelessWidget {
               children: [
                 PressScale(
                   key: ValueKey('ada_body_${message.ts}'),
+                  scrollAxis: Axis.vertical,
                   pressedScale: message.text.length > 480 ? .967 : .918,
                   minTapProgress: .42,
                   softTilt: true,
@@ -303,6 +304,7 @@ class _MessageBubble extends StatelessWidget {
                 if (isUser)
                   AdaReceiptReveal(
                     visible: read,
+                    enter: animate,
                     child: Padding(
                       padding: const EdgeInsets.only(top: 3, right: 4),
                       child: _ReadReceipt(readAt: readAt),
@@ -352,13 +354,14 @@ class _MessageBubble extends StatelessWidget {
                     animation: composing!,
                   ),
           );
-    if (!animate ||
-        MotionPrefs.shouldReduceMotion ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return bubble;
-    }
+    if (reduced) return bubble;
     // Готовый ответ растёт тем же движением, что сворачивает индикатор.
-    return AdaChatReveal(visible: true, onEnd: onRevealed, child: bubble);
+    return AdaChatReveal(
+      visible: true,
+      enter: animate,
+      onEnd: onRevealed,
+      child: bubble,
+    );
   }
 }
 
@@ -817,6 +820,11 @@ class _QuickChips extends StatelessWidget {
     return SizedBox(
       height: 40,
       child: ListView.separated(
+        scrollCacheExtent: const ScrollCacheExtent.pixels(900),
+        addRepaintBoundaries: false,
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         itemCount: chips.length + leadCount,
@@ -827,67 +835,56 @@ class _QuickChips extends StatelessWidget {
           // Кнопки остаются короткими («Привычка», «Задача»); в поле ввода
           // уходит команда с заглавной буквы — «Создай привычку».
           final shown = label;
-          // Каскад появления + «вдавливание» при нажатии: раньше чипы были
-          // абсолютно статичными — ни входа, ни отклика на тап. Шаг и
-          // длительность короткие: прежние 55+380 мс на пятой карточке давали
-          // четверть секунды тишины, и ряд читался как «появляется тормозно».
-          // Теперь вся пятёрка проявляется почти вместе (≤360 мс) и мягко.
-          return StaggerIn(
-            index: i,
-            step: const Duration(milliseconds: 24),
-            duration: const Duration(milliseconds: 240),
-            child: PressScale(
-              pressedScale: 0.93,
-              child: GestureDetector(
-                onTap: () {
-                  Haptics.select();
-                  // Даже если шаблон когда-то напишут со строчной, в поле
-                  // он попадёт с заглавной: «Создай привычку», не «создай».
-                  final command = template.isEmpty
-                      ? template
-                      : template[0].toUpperCase() + template.substring(1);
-                  onTap(command);
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    // Те же стеклянные таблетки с кровавой кромкой, что у
-                    // разделов и кнопок задачи: чипы больше не «чужой»
-                    // фиолетовой плашкой на фоне чата.
-                    color: Color.lerp(
-                      cs.surface,
-                      cs.primary,
-                      0.06,
-                    )!.withValues(alpha: 0.72),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: cs.primary.withValues(alpha: 0.26),
+          // All five shortcuts stay mounted, including at the scroll edges.
+          return PressScale(
+            scrollAxis: Axis.horizontal,
+            pressedScale: 0.93,
+            child: GestureDetector(
+              onTap: () {
+                Haptics.select();
+                // Даже если шаблон когда-то напишут со строчной, в поле
+                // он попадёт с заглавной: «Создай привычку», не «создай».
+                final command = template.isEmpty
+                    ? template
+                    : template[0].toUpperCase() + template.substring(1);
+                onTap(command);
+              },
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 0, 14, 0),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  // Те же стеклянные таблетки с кровавой кромкой, что у
+                  // разделов и кнопок задачи: чипы больше не «чужой»
+                  // фиолетовой плашкой на фоне чата.
+                  color: Color.lerp(
+                    cs.surface,
+                    cs.primary,
+                    0.06,
+                  )!.withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: cs.primary.withValues(alpha: 0.26)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      chipIcon,
+                      size: 15,
+                      color: cs.primary.withValues(alpha: 0.9),
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        chipIcon,
-                        size: 15,
-                        color: cs.primary.withValues(alpha: 0.9),
-                      ),
-                      const SizedBox(width: 6),
-                      TiltLabel(
-                        child: Text(
-                          shown,
-                          style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.1,
-                            color: cs.onSurface.withValues(alpha: 0.94),
-                          ),
+                    const SizedBox(width: 6),
+                    TiltLabel(
+                      child: Text(
+                        shown,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.1,
+                          color: cs.onSurface.withValues(alpha: 0.94),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

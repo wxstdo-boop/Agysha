@@ -126,6 +126,10 @@ class PressScale extends StatefulWidget {
   /// keyboard caps to use their full stretch.
   final double surfaceStretch;
 
+  /// Give a scroll gesture priority over continuing to deform a pressed row.
+  final Axis? scrollAxis;
+  final FilterQuality samplingQuality;
+
   /// Только «глубина»: горизонтальная составляющая наклона гасится, и
   /// содержимое не съезжает влево/вправо под пальцем. Нужно широким
   /// текстовым ячейкам (таблетка разделов): там боковой сдвиг читался как
@@ -202,6 +206,8 @@ class PressScale extends StatefulWidget {
     this.softTilt = false,
     this.keySurface,
     this.surfaceStretch = .245,
+    this.scrollAxis,
+    this.samplingQuality = FilterQuality.medium,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -614,6 +620,18 @@ class _PressScaleState extends State<PressScale> {
     // гасим наклон и больше не ведём его, иначе карточка «заедает»
     // в кривом положении до конца движения и дёргает ленту.
     final start = _downPos;
+    if (widget.scrollAxis != null && !_dragged && start != null) {
+      final distance = e.localPosition - start;
+      final along = widget.scrollAxis == Axis.horizontal
+          ? distance.dx
+          : distance.dy;
+      if (along.abs() > 10) {
+        _dragged = true;
+        _stopTiltFollow();
+        _tiltFade.reverse();
+        _releaseFeedback();
+      }
+    }
     if (widget.keySurface == null && !_dragged && start != null) {
       if ((e.localPosition - start).distance > _dragSlop) {
         _dragged = true;
@@ -940,6 +958,7 @@ class _PressScaleState extends State<PressScale> {
         final surfaceTransform = TiltSurface(
           key: const ValueKey('press_scale_transform'),
           sharedPress: !widget.artworkPerspective,
+          samplingQuality: widget.samplingQuality,
           transform: matrix,
           alignment: Alignment.center,
           transformHitTests: false,
