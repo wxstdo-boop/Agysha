@@ -286,6 +286,7 @@ void main() {
       Task(id: 'next', title: 'Соседняя задача'),
       Task(id: 'next2', title: 'Следующая задача'),
     ]);
+    final orderBefore = TaskService().tasks.map((task) => task.id).toList();
     final task = find.byKey(const ValueKey('long'));
     final handle = find.descendant(
       of: task,
@@ -333,6 +334,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(proxy, findsNothing);
     expect(task, findsOneWidget);
+    expect(TaskService().tasks.map((task) => task.id).toList(), orderBefore);
   });
 
   testWidgets('длинное название задачи не сдвигает карандаш вниз', (

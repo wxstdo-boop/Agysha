@@ -547,6 +547,43 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
     Navigator.of(context).pop(alarm);
   }
 
+  /// Keep the Card margin outside the painted/tilted surface. Otherwise
+  /// the translucent press overlay extends into the surrounding gap.
+  Widget _pressableAlarmTile({required Key key, required Widget child}) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: theme.cardTheme.margin ?? const EdgeInsets.all(4),
+      child: PressScale(
+        key: key,
+        pressedScale: 0.94,
+        curve: Curves.easeInOutCubic,
+        releaseCurve: Curves.easeInOutCubic,
+        duration: const Duration(milliseconds: 280),
+        releaseDuration: const Duration(milliseconds: 340),
+        smoothPressOverlay: true,
+        pressOverlay: pressTintOverlay(
+          BorderRadius.circular(20),
+          strength: 0.05,
+        ),
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Theme(
+            data: theme.copyWith(
+              splashFactory: NoSplash.splashFactory,
+              splashColor: Colors.transparent,
+              highlightColor: Colors.transparent,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -589,73 +626,43 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              PressScale(
-                // Плитка времени — плавная отдача-«вдавливание» всей карточки целиком.
-                pressedScale: 0.94,
-                // Фон отдачи набирается ПЛАВНО, а не вспышкой: при
-                // easeOut и 140 мс тинт выходил на полную за первые 30 мс и
-                // читался мгновенным. Симметричная кривая и 280 мс дают
-                // мягкое «набухание» под пальцем.
-                curve: Curves.easeInOutCubic,
-                releaseCurve: Curves.easeInOutCubic,
-                duration: const Duration(milliseconds: 280),
-                releaseDuration: const Duration(milliseconds: 340),
-                // Ровно та же отдача фона, что у строки «Вибрация»: слой
-                // ПОВЕРХ карточки, сквозь который видно её собственную
-                // поверхность. Без него нажатие читалось только сжатием, а
-                // владелец ждал «такой же фон, как у вибрации» — и чтобы
-                // фон под ним не глотался (0.07, не плотная заливка).
-                pressOverlay: pressTintOverlay(
-                  BorderRadius.circular(20),
-                  strength: 0.05,
-                ),
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Theme(
-                    data: Theme.of(context).copyWith(
-                      splashColor: Colors.transparent,
-                      highlightColor: Colors.transparent,
-                    ),
-                    child: ListTile(
-                      leading: const Icon(Icons.access_time),
-                      title: TiltLabel(
-                        // Выбранное время в окне правки плавно «проезжает»
-                        // при смене (как ролик в пикере), а не щёлкает.
-                        child: ClipRect(
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 260),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) =>
-                                SlideTransition(
-                                  position: Tween(
-                                    begin: const Offset(0, 0.4),
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: FadeTransition(
-                                    opacity: animation,
-                                    child: child,
-                                  ),
-                                ),
-                            child: Text(
-                              _time.format(context),
-                              key: ValueKey(
-                                'alarmedit_${_time.format(context)}',
+              _pressableAlarmTile(
+                key: const ValueKey('alarm_time_press'),
+                child: ListTile(
+                  leading: const Icon(Icons.access_time),
+                  title: TiltLabel(
+                    // Выбранное время в окне правки плавно «проезжает»
+                    // при смене (как ролик в пикере), а не щёлкает.
+                    child: ClipRect(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) =>
+                            SlideTransition(
+                              position: Tween(
+                                begin: const Offset(0, 0.4),
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: FadeTransition(
+                                opacity: animation,
+                                child: child,
                               ),
-                              style: theme.textTheme.headlineMedium,
                             ),
+                        child: Text(
+                          _time.format(context),
+                          key: ValueKey(
+                            'alarmedit_${_time.format(context)}',
                           ),
+                          style: theme.textTheme.headlineMedium,
                         ),
                       ),
-                      subtitle: TiltLabel(
-                        child: Text(Translations.tapToChangeOf(context)),
-                      ),
-                      onTap: _pickTime,
                     ),
                   ),
+                  subtitle: TiltLabel(
+                    child: Text(Translations.tapToChangeOf(context)),
+                  ),
+                  onTap: _pickTime,
                 ),
               ),
               const SizedBox(height: 16),
@@ -848,48 +855,19 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              PressScale(
-                // Строка «Вибрация» — плавная отдача-«вдавливание» всей карточки целиком.
-                pressedScale: 0.94,
-                // Фон отдачи набирается ПЛАВНО, а не вспышкой: при
-                // easeOut и 140 мс тинт выходил на полную за первые 30 мс и
-                // читался мгновенным. Симметричная кривая и 280 мс дают
-                // мягкое «набухание» под пальцем.
-                curve: Curves.easeInOutCubic,
-                releaseCurve: Curves.easeInOutCubic,
-                duration: const Duration(milliseconds: 280),
-                releaseDuration: const Duration(milliseconds: 340),
-                // Card ниже залит непрозрачной поверхностью, поэтому
-                // pressTint под содержимым не виден. Отдача фона — слоем
-                // ПОВЕРХ карточки: под пальцем она темнеет красноватым,
-                // а не только сжимается.
-                pressOverlay: pressTintOverlay(
-                  BorderRadius.circular(20),
-                  strength: 0.05,
-                ),
-                child: Card(
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(20),
+              _pressableAlarmTile(
+                key: const ValueKey('alarm_vibrate_press'),
+                child: ListTile(
+                  title: TiltLabel(
+                    child: Text(Translations.vibrateOf(context)),
                   ),
-                  child: Theme(
-                    data: Theme.of(context).copyWith(
-                      splashColor: Colors.transparent,
-                      highlightColor: Colors.transparent,
-                    ),
-                    child: ListTile(
-                      title: TiltLabel(
-                        child: Text(Translations.vibrateOf(context)),
-                      ),
-                      leading: const Icon(Icons.vibration),
-                      onTap: () => setState(() => _vibrate = !_vibrate),
-                      trailing: VolumetricSwitch(
-                        value: _vibrate,
-                        onChanged: (v) => setState(() => _vibrate = v),
-                        activeColor: Theme.of(context).colorScheme.primary,
-                        semanticLabel: Translations.vibrateOf(context),
-                      ),
-                    ),
+                  leading: const Icon(Icons.vibration),
+                  onTap: () => setState(() => _vibrate = !_vibrate),
+                  trailing: VolumetricSwitch(
+                    value: _vibrate,
+                    onChanged: (v) => setState(() => _vibrate = v),
+                    activeColor: Theme.of(context).colorScheme.primary,
+                    semanticLabel: Translations.vibrateOf(context),
                   ),
                 ),
               ),

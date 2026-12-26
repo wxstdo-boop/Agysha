@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import '../l10n/translations.dart';
 import '../utils/motion_prefs.dart';
@@ -495,8 +496,17 @@ class _TipShell extends StatefulWidget {
   State<_TipShell> createState() => _TipShellState();
 }
 
-class _TipShellState extends State<_TipShell>
-    with SingleTickerProviderStateMixin {
+// A visible overlay may outlive its route or be hosted under a paused
+// TickerMode. Its short transition must finish even while the route's
+// decorative tickers are suspended. The controller owns/disposes this ticker.
+class _TipTickerProvider implements TickerProvider {
+  const _TipTickerProvider();
+
+  @override
+  Ticker createTicker(TickerCallback onTick) => Ticker(onTick);
+}
+
+class _TipShellState extends State<_TipShell> {
   late final AnimationController _ctrl;
   late final Animation<double> _fade;
   late final Animation<double> _scale;
@@ -509,14 +519,15 @@ class _TipShellState extends State<_TipShell>
   void initState() {
     super.initState();
     _ctrl = AnimationController(
-      vsync: this,
+      vsync: const _TipTickerProvider(),
       duration: _kEnter,
       reverseDuration: _kExit,
       value: widget.reduceMotion ? 1 : 0,
     );
     // One curve in both directions also means reversing mid-entry never
-    // jumps to another value. Both ends ease in so the card does not flash.
-    final curved = CurveTween(curve: Curves.easeInOutCubic).animate(_ctrl);
+    // jumps to another value. The sine curve distributes the visible fade
+    // over more frames instead of holding near zero and then flashing in.
+    final curved = CurveTween(curve: Curves.easeInOutSine).animate(_ctrl);
     _fade = curved;
     _scale = Tween<double>(begin: 0.965, end: 1.0).animate(curved);
     _slide = Tween<Offset>(
@@ -548,10 +559,19 @@ class _TipShellState extends State<_TipShell>
       binding.ensureVisualUpdate();
       return;
     }
+    // A quick dismissal during the entry previously compressed the exit
+    // into a few milliseconds. Preserve the current value and give even a
+    // partially visible bubble enough time to fade instead of snapping.
+    final exitMs = (_kExit.inMilliseconds * _ctrl.value)
+        .round()
+        .clamp(220, _kExit.inMilliseconds)
+        .toInt();
     unawaited(
-      _ctrl.reverse().then((_) {
-        if (mounted) _finish(onDone);
-      }),
+      _ctrl
+          .animateBack(0, duration: Duration(milliseconds: exitMs))
+          .then((_) {
+            if (mounted) _finish(onDone);
+          }),
     );
     // Страховка: если анимацию прервали (оверлей перестроили) — убираемся сами.
     _removeTimer = Timer(_kExit + const Duration(milliseconds: 200), () {

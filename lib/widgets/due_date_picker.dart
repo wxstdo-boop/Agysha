@@ -2,13 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
 import '../services/haptics.dart';
+import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
 
 /// Полностью скруглённый выбор даты вместо стандартного Material-пикера.
 ///
 /// Стандартный `showDatePicker` на бюджетниках выглядит «тяжёлым» и
 /// прямоугольным. Здесь — свой диалог: радиус 28, круглые дни, плавная
-/// смена месяца (slide+fade) и мягкая отдача на каждом дне.
+/// смена месяца (fade) и мягкая отдача на каждом дне.
 Future<DateTime?> showDueDatePicker(BuildContext context, DateTime? initial) {
   return showGeneralDialog<DateTime>(
     context: context,
@@ -78,11 +79,20 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
     final weekdays = <String>[
       for (var i = 0; i < 7; i++) local.narrowWeekdays[(firstDay + i) % 7],
     ];
-    final first = DateTime(_month.year, _month.month, 1);
-    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    // Snapshot the displayed month. Outgoing cells must retain their dates
+    // while the next month fades in, even after several rapid navigation taps.
+    final month = _month;
+    final first = DateTime(month.year, month.month, 1);
+    final daysInMonth = DateTime(month.year, month.month + 1, 0).day;
     final firstWeekday = first.weekday % 7; // 0=Sun..6=Sat
     final leading = (firstWeekday - firstDay) % 7;
     final total = ((leading + daysInMonth + 6) ~/ 7) * 7;
+    final today = DateTime.now();
+    final reduceMotion = MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    final monthDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 320);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -142,14 +152,23 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                   // слайд читался как «дёргает вправо» (новое имя въезжало
                   // сбоку, а старое уезжало, и текст на миг «двоился»).
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, anim) =>
-                        FadeTransition(opacity: anim, child: child),
+                    duration: monthDuration,
+                    switchInCurve: Curves.easeInOutSine,
+                    switchOutCurve: Curves.easeInOutSine,
+                    layoutBuilder: _latestMonthLayout,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: const Offset(0, .08),
+                          end: Offset.zero,
+                        ).animate(anim),
+                        child: child,
+                      ),
+                    ),
                     child: Text(
-                      local.formatMonthYear(_month),
-                      key: ValueKey('${_month.year}-${_month.month}'),
+                      local.formatMonthYear(month),
+                      key: ValueKey('${month.year}-${month.month}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
@@ -192,66 +211,49 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
             SizedBox(
               height: 6 * _cellSize,
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 220),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
+                duration: monthDuration,
+                switchInCurve: Curves.easeInOutSine,
+                switchOutCurve: Curves.easeInOutSine,
+                layoutBuilder: _latestMonthLayout,
                 transitionBuilder: (child, anim) =>
                     FadeTransition(opacity: anim, child: child),
-                child: GridView.builder(
-                key: ValueKey('${_month.year}-${_month.month}'),
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: EdgeInsets.zero,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 7,
-                  childAspectRatio: 1,
-                ),
-                itemCount: total,
-                itemBuilder: (context, i) {
-                  final day = i - leading + 1;
-                  if (day < 1 || day > daysInMonth) {
-                    return const SizedBox.shrink();
-                  }
-                  final date = DateTime(_month.year, _month.month, day);
-                  final selected = _sameDay(date, _selected);
-                  final today = _sameDay(date, DateTime.now());
-                  return Padding(
-                    padding: const EdgeInsets.all(3),
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        Haptics.select();
-                        setState(() => _selected = date);
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.easeOutCubic,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: selected ? cs.primary : Colors.transparent,
-                          border: today && !selected
-                              ? Border.all(
-                                  color: cs.primary.withValues(alpha: 0.6),
-                                  width: 1.2,
-                                )
-                              : null,
-                        ),
-                        child: Center(
-                          child: Text(
-                            '$day',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: selected
-                                  ? FontWeight.w800
-                                  : FontWeight.w600,
-                              color: selected ? cs.onPrimary : cs.onSurface,
+                child: RepaintBoundary(
+                  key: ValueKey('calendar-${month.year}-${month.month}'),
+                  // The month has at most 42 cells; use a fixed, non-scrolling
+                  // layout rather than a shrink-wrapped viewport per fading
+                  // month. Previous scenes are isolated from new repaints.
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final extent =
+                          (constraints.maxWidth / 7)
+                              .clamp(0.0, _cellSize)
+                              .toDouble();
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (var row = 0; row < total ~/ 7; row++)
+                            SizedBox(
+                              height: extent,
+                              child: Row(
+                                children: [
+                                  for (var col = 0; col < 7; col++)
+                                    Expanded(
+                                      child: _dayCell(
+                                        month,
+                                        row * 7 + col - leading + 1,
+                                        daysInMonth,
+                                        today,
+                                        cs,
+                                        reduceMotion,
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
@@ -296,6 +298,78 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
       ),
     );
   }
+
+  Widget _dayCell(
+    DateTime month,
+    int day,
+    int daysInMonth,
+    DateTime today,
+    ColorScheme cs,
+    bool reduceMotion,
+  ) {
+    if (day < 1 || day > daysInMonth) return const SizedBox.shrink();
+    final date = DateTime(month.year, month.month, day);
+    final selected = _sameDay(date, _selected);
+    final isToday = _sameDay(date, today);
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 260);
+    return Padding(
+      padding: const EdgeInsets.all(3),
+      child: GestureDetector(
+        key: ValueKey('day-${date.year}-${date.month}-${date.day}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          Haptics.select();
+          setState(() => _selected = date);
+        },
+        child: AnimatedContainer(
+          duration: duration,
+          curve: Curves.easeInOutSine,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: selected ? cs.primary : Colors.transparent,
+            border: isToday && !selected
+                ? Border.all(
+                    color: cs.primary.withValues(alpha: 0.6),
+                    width: 1.2,
+                  )
+                : null,
+          ),
+          child: Center(
+            child: AnimatedDefaultTextStyle(
+              duration: duration,
+              curve: Curves.easeInOutSine,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                color: selected ? cs.onPrimary : cs.onSurface,
+              ),
+              child: Text('$day'),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Keep only the most recent outgoing scene painted and laid out. Rapid
+/// next/previous taps must not stack a growing number of full calendars,
+/// and an outgoing month must never receive touches or screen-reader focus.
+Widget _latestMonthLayout(Widget? current, List<Widget> previous) {
+  Widget layer(Widget child, {required bool outgoing}) => IgnorePointer(
+    key: child.key,
+    ignoring: outgoing,
+    child: ExcludeSemantics(excluding: outgoing, child: child),
+  );
+  return Stack(
+    alignment: Alignment.topCenter,
+    children: [
+      if (previous.isNotEmpty) layer(previous.last, outgoing: true),
+      if (current != null) layer(current, outgoing: false),
+    ],
+  );
 }
 
 /// A single moving surface for the outline, fill and label. Keep a strong
