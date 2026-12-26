@@ -41,6 +41,8 @@ import '../widgets/smooth_typing.dart';
 import '../widgets/volumetric_switch.dart';
 import '../widgets/windowed_column.dart';
 import '../utils/app_sheet_style.dart';
+import '../utils/page_transitions.dart';
+import 'wallet_screen.dart';
 
 // Экран разбит на part-файлы по подсистемам: сам экран остаётся здесь,
 // а события, друзья, музыкальные дорожки, талисманы и каталог фонка лежат
@@ -1693,6 +1695,29 @@ class _ProfileScreenState extends State<ProfileScreen>
           title: Text(Translations.t('profile', context, 'Профиль')),
           leading: const BackButtonTooltip(),
           centerTitle: true,
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: Spacing.sm),
+              child: SmoothTooltip(
+                message: 'Кошелёк для P2P',
+                child: PressScale(
+                  key: const ValueKey('profile_wallet_button'),
+                  child: IconButton(
+                    tooltip: 'Кошелёк для P2P',
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        profileRoute<void>(const WalletScreen()),
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.account_balance_wallet_rounded,
+                      size: 24,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
         // Ленивый список, а НЕ список готовых детей: раньше все девять
         // карточек (вместе с сотнями строк треков и полусотней строк
