@@ -61,22 +61,39 @@ void main() {
     expect(searchLicensedBanks('Нет такого банка 847356'), isEmpty);
   });
 
-  test('wallet aliases and user ratings sort ahead of unrated entries', () {
-    final money = directoryResults('YooMoney', licensedBankNames, {}).single;
+  test('wallet aliases, clean bank labels and alphabetical ordering', () {
+    final money = directoryResults('YooMoney', licensedBankNames).single;
     expect(shortBankName(money), 'ЮМани');
-    expect(directoryResults('юмани', licensedBankNames, {}), [money]);
-    final banks = directoryResults('', licensedBankNames, {
-      money: 5,
-      licensedBankNames.last: 3,
-    });
-    expect(banks.take(2), [money, licensedBankNames.last]);
+    expect(directoryResults('юмани', licensedBankNames), [money]);
+    final banks = directoryResults('', licensedBankNames);
     expect(banks.toSet().length, 315);
+    expect(
+      shortBankName('ООО КБ "Алтайкапиталбанк"'),
+      'ООО КБ Алтайкапиталбанк',
+    );
+    expect(shortBankName('"Банк "МБА-МОСКВА" ООО'), 'Банк МБА-МОСКВА ООО');
+    expect(
+      directoryResults('«алтайкапиталбанк»', licensedBankNames),
+      ['ООО КБ "Алтайкапиталбанк"'],
+    );
+    expect(
+      banks.map(shortBankName).every(
+        (name) => !RegExp(r'["«»„“”]').hasMatch(name),
+      ),
+      isTrue,
+    );
+    final sorted = banks
+        .map((name) => shortBankName(name).toLowerCase().replaceAll('ё', 'е'))
+        .toList();
+    expect(sorted, orderedEquals([...sorted]..sort()));
   });
 
-  testWidgets('personal stars persist after closing the directory', (
+  testWidgets('directory links to credit ratings without personal stars', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'wallet.personal.p2p.v1': '{"ООО НКО ЮМани":5}',
+    });
     final controller = _TestDirectory();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -87,21 +104,14 @@ void main() {
     final button = find.text('Банки и кошельки: 315');
     await tester.tap(button);
     await tester.pumpAndSettle();
+    expect(find.text('Кредитные рейтинги • Банк России'), findsOneWidget);
+    expect(find.textContaining('Мои оценки P2P'), findsNothing);
+    expect(find.byType(PopupMenuButton<int>), findsNothing);
     await tester.enterText(find.byType(TextField), 'Юмани');
     await tester.pumpAndSettle();
-    final star = find.byType(PopupMenuButton<int>);
-    await tester.ensureVisible(star);
-    await tester.pumpAndSettle();
-    await tester.tap(star);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('★  5 из 5'));
-    await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(4, 4));
-    await tester.pumpAndSettle();
-    await tester.tap(button);
-    await tester.pumpAndSettle();
     expect(find.text('ЮМани'), findsOneWidget);
-    expect(find.text('5'), findsOneWidget);
+    expect(find.text('Оператор ЭДС'), findsOneWidget);
+    expect(find.byIcon(Icons.star_border_rounded), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -139,7 +149,7 @@ void main() {
         expect(controller.pulls, 1);
         expect(find.byType(RefreshProgressIndicator), findsNothing);
         expect(
-          find.text('Реестр ЦБ · 27.12.2026', skipOffstage: false),
+          find.text('Реестр ЦБ • 27.12.2026', skipOffstage: false),
           findsNWidgets(2),
         );
         expect(scroll.outOfRange, isFalse);
@@ -159,7 +169,7 @@ void main() {
       await tester.enterText(field, 'алтайкапиталбанк');
       await tester.pumpAndSettle();
       expect(find.text('Найдено: 1'), findsOneWidget);
-      expect(find.text('ООО КБ "Алтайкапиталбанк"'), findsOneWidget);
+      expect(find.text('ООО КБ Алтайкапиталбанк'), findsOneWidget);
       expect(find.text('Пополнить'), findsNothing);
       expect(find.text('Вывести'), findsNothing);
       await tester.enterText(find.byType(TextField), 'нет такого банка 847356');

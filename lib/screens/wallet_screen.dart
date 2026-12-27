@@ -862,15 +862,7 @@ class _WalletScreenState extends State<WalletScreen>
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
                     Text(
-                      'Soon by TalkBank🫶',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '(<150000, <10 отправителей, перерыв 2 часа, без дробления — P2P до 01.07.2027)',
+                      'MetaMask and TalkBank • скоро 🫶',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
