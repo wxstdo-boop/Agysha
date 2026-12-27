@@ -191,6 +191,31 @@ void showBeautifulSnackBar(
   insert();
 }
 
+void showBeautifulUndoSnackBar(
+  BuildContext context, {
+  required String message,
+  required String groupKey,
+  required String actionLabel,
+  required VoidCallback onAction,
+}) {
+  var consumed = false;
+  showBeautifulSnackBar(
+    context,
+    message: message,
+    icon: Icons.delete_outline_rounded,
+    iconColor: Colors.orange,
+    duration: const Duration(seconds: 4),
+    groupKey: groupKey,
+    actionLabel: actionLabel,
+    onAction: () {
+      if (consumed) return;
+      consumed = true;
+      dismissBeautifulSnackBar(groupKey: groupKey);
+      onAction();
+    },
+  );
+}
+
 class _AnimatedSnackBar extends StatefulWidget {
   final String message;
   final IconData icon;
@@ -494,10 +519,6 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                 const SizedBox(width: 12),
                 Expanded(
                   child: AnimatedSwitcher(
-                    // 320 мс и ЧИСТЫЙ фейд без сдвига: общий префикс
-                    // сообщений («Привычка закреплена» → «…откреплена»)
-                    // остаётся на месте, буквы не «скачут» — меняется
-                    // только хвост, мягко проявляясь.
                     duration: const Duration(milliseconds: 320),
                     switchInCurve: Curves.easeInOutCubic,
                     switchOutCurve: Curves.easeInOutCubic,
@@ -505,15 +526,31 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                     // только предыдущий вариант.
                     layoutBuilder: (current, previous) => Stack(
                       alignment: Alignment.centerLeft,
-                      clipBehavior: Clip.none,
+                      clipBehavior: Clip.hardEdge,
                       children: [
                         if (previous.isNotEmpty)
                           Positioned(left: 0, right: 0, child: previous.last),
                         ?current,
                       ],
                     ),
-                    transitionBuilder: (child, anim) =>
-                        FadeTransition(opacity: anim, child: child),
+                    transitionBuilder: (child, anim) {
+                      final slide = Tween<Offset>(
+                        begin: const Offset(0.018, 0),
+                        end: Offset.zero,
+                      ).animate(
+                        CurvedAnimation(
+                          parent: anim,
+                          curve: Curves.easeOutCubic,
+                          reverseCurve: Curves.easeInCubic,
+                        ),
+                      );
+                      return ClipRect(
+                        child: SlideTransition(
+                          position: slide,
+                          child: FadeTransition(opacity: anim, child: child),
+                        ),
+                      );
+                    },
                     child: Text(
                       _message,
                       key: ValueKey(_message),

@@ -66,6 +66,31 @@ void main() {
     await HabitService().load();
   }
 
+  group('Delete undo', () {
+    test('habit returns at its previous position', () async {
+      await resetHabits();
+      final svc = HabitService();
+      for (final id in ['h1', 'h2', 'h3']) {
+        await svc.add(Habit(id: id, name: id));
+      }
+      final removed = svc.habits[1];
+      await svc.remove(removed.id);
+      await svc.add(removed, index: 1);
+      expect(svc.habits.map((habit) => habit.id), ['h1', 'h2', 'h3']);
+    });
+
+    test('reality check returns at its previous position', () async {
+      final svc = RealityCheckService.inMemory();
+      for (final id in ['r1', 'r2', 'r3']) {
+        await svc.add(RealityCheck(id: id, question: id));
+      }
+      final removed = svc.checks[1];
+      await svc.remove(removed.id);
+      await svc.add(removed, index: 1);
+      expect(svc.checks.map((check) => check.id), ['r1', 'r2', 'r3']);
+    });
+  });
+
   group('Habit streaks', () {
     test(
       'первая отметка — стрик 1, повторная в тот же день — без изменений',

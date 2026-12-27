@@ -154,4 +154,44 @@ void main() {
     expect(message, findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('undo action runs once and dismisses the snackbar', (
+    tester,
+  ) async {
+    var restored = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showBeautifulUndoSnackBar(
+                  context,
+                  message: 'Привычка удалена',
+                  groupKey: 'test_delete',
+                  actionLabel: 'Отменить',
+                  onAction: () => restored++,
+                ),
+                child: const Text('удалить'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('удалить'));
+    await fadeIn(tester);
+    expect(find.text('Привычка удалена'), findsOneWidget);
+    final action = find.text('Отменить');
+    expect(action, findsOneWidget);
+
+    await tester.tap(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+
+    expect(restored, 1);
+    expect(find.text('Привычка удалена'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

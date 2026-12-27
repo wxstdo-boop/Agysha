@@ -38,15 +38,20 @@ class CardTitleActions extends StatelessWidget {
       ],
     );
     if (title is! AnimatedStrikeText) return row(title, crossAxisAlignment);
-    return LayoutBuilder(
-      builder: (_, bounds) => row(
-        StrikeTitleSpace(
-          width: bounds.maxWidth,
-          actionHeight: actionHeight,
-          leading: leading,
-          child: title,
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeInOutCubic,
+      alignment: Alignment.topCenter,
+      child: LayoutBuilder(
+        builder: (_, bounds) => row(
+          StrikeTitleSpace(
+            width: bounds.maxWidth,
+            actionHeight: actionHeight,
+            leading: leading,
+            child: title,
+          ),
+          CrossAxisAlignment.start,
         ),
-        CrossAxisAlignment.start,
       ),
     );
   }

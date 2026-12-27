@@ -226,13 +226,16 @@ class HabitService extends ChangeNotifier {
   /// откладываются 8 слотов — 0 = «каждый день», 1–7 = дни недели.
   static int _notifBase(String habitId) => 10000 + (habitId.hashCode & 0x3fff);
 
-  Future<void> add(Habit habit) async {
+  Future<void> add(Habit habit, {int? index}) async {
     // Нормализуем на входе, как это делает load()/toggle(): иначе привычка,
     // пришедшая из формы, импорта или ИИ, встаёт в список с «мёртвым»
     // стриком (streak>0 при пропущенном дне) и живёт так до следующего
     // load() — «часть счётчиков сбросилась, часть нет».
     final normalized = _normalizeForToday(habit);
-    _habits.add(normalized);
+    final targetIndex = index == null
+        ? _habits.length
+        : math.max(0, math.min(index, _habits.length));
+    _habits.insert(targetIndex, normalized);
     _normalizeOrder();
     notifyListeners();
     await _save();

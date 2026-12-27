@@ -10,6 +10,7 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     Locale locale = const Locale('ru'),
+    bool undoAvailable = false,
   }) async {
     await tester.pumpWidget(
       LocaleProvider(
@@ -18,7 +19,10 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => showAgyshaDeleteConfirm(context),
+                onPressed: () => showAgyshaDeleteConfirm(
+                  context,
+                  undoAvailable: undoAvailable,
+                ),
                 child: const Text('open'),
               ),
             ),
@@ -55,6 +59,15 @@ void main() {
     await open(tester, locale: const Locale('en'));
     expect(find.text('Are you sure you want to delete this?'), findsOneWidget);
     expect(find.textContaining('This cannot be undone.'), findsOneWidget);
+  });
+
+  testWidgets('undo-снекбар делает предупреждение честным', (tester) async {
+    await open(tester, undoAvailable: true);
+    expect(
+      find.text('Можно отменить сразу после удаления.'),
+      findsOneWidget,
+    );
+    expect(find.text('Действие нельзя отменить.'), findsNothing);
   });
 
   test('все свайпы удаления спрашивают одно и то же', () {
