@@ -292,7 +292,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
         },
         language: 'system',
         web: globalPrefs.getBool('ai_web_search') ?? false,
-        screenAware: globalPrefs.getBool(ScreenReaderService.prefKey) ?? false,
+        screenAware: false,
       );
       if (!mounted || gen != adaChatGeneration || answer == null) return;
       setState(() {
