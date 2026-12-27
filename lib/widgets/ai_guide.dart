@@ -50,7 +50,6 @@ import '../utils/markdown_text.dart';
 import '../widgets/beautiful_selection.dart';
 import '../widgets/smooth_tooltip.dart';
 import '../widgets/smooth_typing.dart';
-import 'agysha_confirm_dialog.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import '../widgets/smooth_caret.dart';
