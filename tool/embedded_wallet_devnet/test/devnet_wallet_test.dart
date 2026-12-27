@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:agysha_wallet_devnet/devnet_wallet.dart';
 import 'package:agysha_wallet_devnet/main.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -49,8 +48,9 @@ void main() {
         final json = jsonDecode(request.body) as Map<String, dynamic>;
         methods.add(json['method'] as String);
         expect(request.url.host, 'ethereum-sepolia-rpc.publicnode.com');
-        if (json['method'] == 'eth_chainId')
+        if (json['method'] == 'eth_chainId') {
           return reply('0xaa36a7', json['id']);
+        }
         expect(json['params'], [address, 'latest']);
         return reply('0xde0b6b3a7640000', json['id']);
       }),

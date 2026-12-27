@@ -91,7 +91,7 @@ class MetaMaskTestSession implements TestWalletSession {
     // It is transient in this method only, never persisted, returned or logged.
     final key = await Web3AuthFlutter.getPrivateKey();
     if (key.isEmpty) return null;
-    return EthPrivateKey.fromHex(key).address.hexEip55;
+    return EthPrivateKey.fromHex(key).address.eip55With0x;
   }
 
   @override

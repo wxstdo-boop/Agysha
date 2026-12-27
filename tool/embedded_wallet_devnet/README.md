@@ -9,14 +9,14 @@
 - Публичный Client ID передаётся только как параметр локальной сборки. Если панель требует отдельный идентификатор Google auth connection, используйте его публичное значение.
 - Для отдельного **Android debug-приложения** настройте callback/redirect URI `w3a://com.wetcorp.agysha_wallet_devnet` в панели. Это не redirect основного приложения.
 - Не используйте mainnet Client ID, не передавайте пароль, seed, приватный ключ, секрет OAuth или значение CI-секретов. Не создавайте реальные аккаунты или отправления для проверки.
-- Flutter 3.50.1 и Android API 26+; потребуется совместимый Android SDK и JDK 17. Native SDK/Gradle и реальный OAuth callback не проверены.
+- Flutter 3.50.1 и Android API 26+; потребуется совместимый Android SDK и JDK 17. Локально проверено Flutter 3.50.1: зависимости разрешились, анализатор без замечаний, все 7 тестов с подставными данными прошли. Native SDK/Gradle и реальный OAuth callback пока не проверены.
 
 ## Изолированная локальная проверка
 На машине с Flutter и Android SDK:
 ```sh
 bash tool/embedded_wallet_devnet/prepare_android.sh /tmp/agysha-wallet-preview
 cd /tmp/agysha-wallet-preview
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter analyze
 flutter test
 # Локальная переменная DEVNET_CLIENT_ID — публичный ID отдельного тестового проекта.
