@@ -21,6 +21,116 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test(
+    'История распознаёт собственные TON и USDT, игнорирует поддельные и сторонние токены',
+    () async {
+      final owner = TonAddress(_address).toRawAddress();
+      final peer = TonAddress(_recipient).toRawAddress();
+      final master = TonAddress(usdtMaster).toRawAddress();
+      Map<String, dynamic> row(
+        String type,
+        String id,
+        Map<String, String> details,
+      ) => {
+        'type': type,
+        'action_id': id,
+        'success': id != 'failed',
+        'finality': 'finalized',
+        'end_utime': 1729280048,
+        'details': details,
+      };
+      final api = TonCenter(
+        MockClient((request) async {
+          expect(request.url.path, '/api/v3/actions');
+          expect(request.url.queryParameters['account'], _address);
+          return http.Response(
+            jsonEncode({
+              'actions': [
+                row('jetton_transfer', 'fake', {
+                  'asset': peer,
+                  'amount': '1000000',
+                  'sender': peer,
+                  'receiver': owner,
+                }),
+                row('jetton_transfer', 'ok', {
+                  'asset': master,
+                  'amount': '1000001',
+                  'sender': peer,
+                  'receiver': owner,
+                }),
+                row('ton_transfer', 'failed', {
+                  'source': owner,
+                  'destination': peer,
+                  'value': '100000000',
+                }),
+                row('ton_transfer', 'other', {
+                  'source': master,
+                  'destination': peer,
+                  'value': '200000000',
+                }),
+              ],
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(api.close);
+      final items = await api.activity(_address);
+      expect(items.map((e) => e.id), ['ok', 'failed']);
+      expect(items.first.amount, '1.000001');
+      expect(items.first.incoming, isTrue);
+      expect(items.last.amount, '0.1');
+      expect(items.last.incoming, isFalse);
+      expect(items.last.success, isFalse);
+    },
+  );
+  test(
+    'Публичный курс USDT без адреса, устаревшие цены отбрасываются',
+    () async {
+      var age = 10;
+      final api = TonCenter(
+        MockClient((request) async {
+          expect(request.url.host, 'api.coingecko.com');
+          expect(request.url.queryParameters, {
+            'ids': 'tether',
+            'vs_currencies': 'rub',
+            'include_last_updated_at': 'true',
+          });
+          return http.Response(
+            jsonEncode({
+              'tether': {
+                'rub': 81.71,
+                'last_updated_at':
+                    DateTime.now().millisecondsSinceEpoch ~/ 1000 - age,
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(api.close);
+      expect(await api.rubKopecks(), 8171);
+      age = 1000;
+      expect(await api.rubKopecks(), isNull);
+    },
+  );
+  test('После 429 повторяется только чтение баланса', () async {
+    var calls = 0;
+    final api = TonCenter(
+      MockClient((request) async {
+        calls++;
+        if (request.method == 'POST' || calls == 1) {
+          return http.Response('', 429);
+        }
+        return http.Response('{"jetton_wallets":[]}', 200);
+      }),
+    );
+    addTearDown(api.close);
+    expect((await api.usdt(_address)).balance, BigInt.zero);
+    expect(calls, 2);
+    await expectLater(api.broadcast('test'), _error);
+    expect(calls, 3);
+  });
+  test(
     'Первый вход создаёт один адрес, отмена PIN блокирует подпись и слова',
     () async {
       final messenger =

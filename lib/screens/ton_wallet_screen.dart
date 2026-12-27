@@ -7,6 +7,8 @@ import 'package:ton_dart/ton_dart.dart' show WalletV4;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/translations.dart';
+import '../widgets/press_scale.dart';
+import '../widgets/tilt_surface.dart';
 import '../services/ton_service.dart';
 import '../services/ton_wallet.dart';
 
@@ -20,7 +22,11 @@ class TonWalletScreen extends StatefulWidget {
     this.service,
     this.action = TonAction.settings,
     this.usdt = false,
+    this.initialOwner,
+    this.initialUsdt,
   });
+  final String? initialOwner;
+  final BigInt? initialUsdt;
   final TonAction action;
   final bool usdt;
   final TonService? service;
@@ -47,7 +53,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   bool _device = false;
   bool _another = false;
   bool _canRestore = false;
-  String get _symbol => widget.usdt ? 'USDT' : 'TON';
+  late bool _usdt = widget.usdt;
+  String get _symbol => _usdt ? 'USDT' : 'TON';
   String? _error;
   WalletV4? _wallet;
   BigInt? _balance;
@@ -57,7 +64,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   String? _details;
   String get _address => _wallet!.address.address;
   String get _receiveUri =>
-      'ton://transfer/$_address${widget.usdt ? '?jetton=$usdtMaster' : ''}';
+      'ton://transfer/$_address${_usdt ? '?jetton=$usdtMaster' : ''}';
   String _t(String key) => Translations.t('ton$key', context);
 
   @override
@@ -82,7 +89,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       TonAction.send when !_pending => _Step.send,
       _ => _Step.home,
     };
-    if (_step == _Step.home) await _refresh();
+    _balance = (_usdt && widget.initialOwner == _address)
+        ? widget.initialUsdt
+        : null;
+    if (_step == _Step.home && (_balance == null || _pending)) await _refresh();
   }
 
   @override
@@ -119,8 +129,12 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       await task();
     } on WalletError catch (e) {
       _error = e.message;
+    } on PlatformException {
+      _error = 'tonStorage';
+    } on MissingPluginException {
+      _error = 'tonStorage';
     } catch (_) {
-      _error = 'tonFailure';
+      _error = _ready ? 'tonFailure' : 'tonStorage';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -148,11 +162,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   }
 
   Future<void> _refresh() async {
-    _balance = null;
     _pending = await _service.vault.pending() != null;
     _status = _pending ? 'tonWaiting' : null;
     _details = null;
-    _balance = widget.usdt
+    _balance = _usdt
         ? (await _service.api.usdt(_address)).balance
         : (await _service.api.account(_address)).balance;
     if (!_pending) return;
@@ -177,7 +190,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _amount.text,
       _memo.text,
       _wallet!.address,
-      usdt: widget.usdt,
+      usdt: _usdt,
     );
     _quote = await _service.prepare(_wallet!, transfer);
     if (mounted) _go(_Step.confirm);
@@ -230,16 +243,38 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     );
   }
 
-  Widget _button(String key, VoidCallback action, {bool secondary = false}) =>
-      secondary
-      ? OutlinedButton(
-          onPressed: _busy ? null : action,
-          child: Text(_t(key).replaceAll('TON', _symbol)),
-        )
-      : FilledButton(
-          onPressed: _busy ? null : action,
-          child: Text(_t(key).replaceAll('TON', _symbol)),
-        );
+  Widget _button(String key, VoidCallback action, {bool secondary = false}) {
+    final label = TiltLabel(
+      child: Text(
+        _t(key).replaceAll('TON', _symbol),
+        textAlign: TextAlign.center,
+      ),
+    );
+    return PressScale(
+      pressedScale: .91,
+      softTilt: true,
+      enabled: !_busy,
+      scrollAxis: Axis.vertical,
+      curve: Curves.easeInOutSine,
+      releaseCurve: Curves.easeInOutSine,
+      duration: const Duration(milliseconds: 340),
+      releaseDuration: const Duration(milliseconds: 570),
+      minTapProgress: .35,
+      child: secondary
+          ? OutlinedButton(onPressed: _busy ? null : action, child: label)
+          : FilledButton(onPressed: _busy ? null : action, child: label),
+    );
+  }
+
+  void _switchCurrency() {
+    _amount.clear();
+    setState(() {
+      _balance = null;
+      _usdt = !_usdt;
+      _error = null;
+    });
+    if (_step == _Step.home) _run(_refresh);
+  }
 
   Widget _panel(List<Widget> children) => Card.filled(
     margin: EdgeInsets.zero,
@@ -292,7 +327,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           _panel([
             Text(_t('Funds')),
             Text(
-              '${_balance == null ? '—' : formatTon(_balance!, decimals: widget.usdt ? 6 : 9)} $_symbol',
+              '${_balance == null ? '—' : formatTon(_balance!, decimals: _usdt ? 6 : 9)} $_symbol',
               style: theme.textTheme.headlineMedium,
             ),
             Text(_address, textDirection: TextDirection.ltr),
@@ -354,7 +389,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       case _Step.receive:
         return [
           if (_device) Text(_t('BackupNotice')),
-          Text(_t(widget.usdt ? 'UsdtReceive' : 'ReceiveHint')),
+          Text(_t(_usdt ? 'UsdtReceive' : 'ReceiveHint')),
           Center(
             child: QrImageView(
               data: _receiveUri,
@@ -379,7 +414,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       case _Step.send:
         return [
           Text(_t('SendHint')),
-          if (widget.usdt) Text(_t('Gas')),
+          if (_usdt) Text(_t('Gas')),
           _field('Recipient', _to),
           _field('Value', _amount, decimal: true),
           _field('Comment', _memo),
@@ -397,10 +432,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               Text(_t('Comment')),
               Text(transfer.memo),
             ],
-            if (widget.usdt) Text(_t('Gas')),
+            if (_usdt) Text(_t('Gas')),
             Text('${_t('NetworkFee')} ≈ ${formatTon(quote.fee)} TON'),
             Text(
-              '${_t('Total')} ≈ ${widget.usdt ? '${transfer.label} + ' : ''}${formatTon(quote.fee + transfer.attached)} TON',
+              '${_t('Total')} ≈ ${_usdt ? '${transfer.label} + ' : ''}${formatTon(quote.fee + transfer.attached)} TON',
             ),
           ]),
           Text(_t('Warning')),
@@ -424,42 +459,80 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         if (!popped && !_busy && !root) _back();
       },
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        backgroundColor: Colors.transparent,
         appBar: AppBar(
-          title: Text(widget.usdt ? 'USDT · TON' : 'TON · Mainnet'),
-          leading: BackButton(
-            onPressed: _busy
-                ? null
-                : root
-                ? () => Navigator.maybePop(context)
-                : _back,
+          backgroundColor: Colors.transparent,
+          titleSpacing: 0,
+          title: Text(
+            _usdt ? 'USDT · TON' : 'TON · Mainnet',
+            style: Theme.of(context).textTheme.titleSmall,
           ),
+          leading: PressScale(
+            pressedScale: .84,
+            softTilt: true,
+            child: BackButton(
+              onPressed: _busy
+                  ? null
+                  : root
+                  ? () => Navigator.maybePop(context)
+                  : _back,
+            ),
+          ),
+          actions: [
+            if (_ready &&
+                const [_Step.home, _Step.send, _Step.receive].contains(_step))
+              PressScale(
+                pressedScale: .88,
+                softTilt: true,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _switchCurrency,
+                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                  label: TiltLabel(child: Text(_usdt ? 'TON' : 'USDT')),
+                ),
+              ),
+          ],
         ),
         body: SafeArea(
-          child: ListView(
+          child: TweenAnimationBuilder<double>(
             key: ValueKey(_step),
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 36),
-            children:
-                [
-                      ..._content(),
-                      if (_busy) const LinearProgressIndicator(),
-                      if (_error != null)
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            Translations.t(_error!, context),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 300,
+            ),
+            curve: Curves.easeOutCubic,
+            tween: Tween(begin: 0, end: 1),
+            builder: (_, value, child) => Opacity(
+              opacity: value,
+              child: Transform.translate(
+                offset: Offset(0, 8 * (1 - value)),
+                child: child,
+              ),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children:
+                  [
+                        ..._content(),
+                        if (_busy) const LinearProgressIndicator(),
+                        if (_error != null)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              Translations.t(_error!, context),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
                             ),
                           ),
+                      ]
+                      .map(
+                        (w) => Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: w,
                         ),
-                    ]
-                    .map(
-                      (w) => Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: w,
-                      ),
-                    )
-                    .toList(),
+                      )
+                      .toList(),
+            ),
           ),
         ),
       ),

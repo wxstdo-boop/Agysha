@@ -15,7 +15,7 @@ const Map<String, String> _en = {
   'tonGas': 'The USDT contract receives 0.05 TON for gas. Excess is returned. The address is checked with Toncenter and TonAPI.',
   'tonCards': 'Virtual card',
   'tonOnlyRatings': 'Rated only',
-  'tonNoRating': 'No ACRA data',
+  'tonStorage': 'Unable to open Android secure storage. Unlock the device and retry. Do not clear app data.',
   'tonDirectory': 'Banks, wallets and cards',
   'tonTotalEntries': 'Total',
   'tonTitle': 'TON wallet',

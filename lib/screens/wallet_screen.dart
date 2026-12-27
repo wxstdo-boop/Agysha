@@ -12,7 +12,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/wallet_api_service.dart';
-import '../utils/app_sheet_style.dart';
 import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
 import '../utils/italic_controller.dart';
@@ -83,49 +82,312 @@ class _WalletScreenState extends State<WalletScreen>
   final _vault = WalletVault();
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
-  late String _asset = _android ? 'TON' : '₽';
-  String? _ton, _usdt;
-  int _revisionTon = 0;
-  bool _offline = false;
-  bool _provisioned = false;
+  List<WalletActivity>? _activity;
+  bool _historyFailed = false;
+  bool _pending = false;
+  BigInt? _usdt;
+  int? _rate;
+  String? _owner, _balanceError;
   bool _device = false;
+  bool _dialog = false;
+  int _revisionTon = 0;
   double _turns = 0;
 
   Future<void> _syncTon() async {
     if (!_android) return;
     final revision = ++_revisionTon;
+    var readingNetwork = false;
     try {
       final wallet = await _vault.openOrCreate();
       final device = await _vault.isDevice();
+      final pending = await _vault.pending() != null;
+      if (!mounted || revision != _revisionTon) return;
+      final address = wallet.address.address;
+      setState(() {
+        if (_owner != address) {
+          _usdt = null;
+          _rate = null;
+          _balanceError = null;
+          _activity = null;
+          _historyFailed = false;
+        }
+        _pending = pending;
+        _owner = address;
+        _device = device;
+      });
+      readingNetwork = true;
+      final price = _apiTon.rubKopecks();
+      final balance = _apiTon.usdt(address);
+      unawaited(_loadActivity(address, revision));
+      final amount = (await balance).balance;
       if (!mounted || revision != _revisionTon) return;
       setState(() {
-        _device = device;
-        _provisioned = true;
-        _offline = false;
-        _ton = null;
-        _usdt = null;
+        _usdt = amount;
+        _balanceError = null;
       });
-      final address = wallet.address.address;
-      final ton = await _apiTon.account(address);
+      final rate = await price;
+      if (mounted && revision == _revisionTon) setState(() => _rate = rate);
+    } catch (e) {
       if (!mounted || revision != _revisionTon) return;
-      setState(() => _ton = formatTon(ton.balance));
-      final usdt = await _apiTon.usdt(address);
-      if (mounted && revision == _revisionTon) {
-        setState(() => _usdt = formatTon(usdt.balance, decimals: 6));
-      }
-    } catch (_) {
-      if (mounted && revision == _revisionTon) setState(() => _offline = true);
+      setState(() {
+        if (!readingNetwork) {
+          _activity = null;
+          _pending = false;
+          _owner = null;
+          _usdt = null;
+        }
+        _balanceError = e is WalletError
+            ? e.message
+            : readingNetwork
+            ? 'tonNetwork'
+            : 'tonStorage';
+      });
     }
   }
 
-  Future<void> _crypto(TonAction action) async {
-    if (action == TonAction.settings) setState(() => _turns += .5);
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => TonWalletScreen(action: action, usdt: _asset == 'USDT'),
+  Future<void> _loadActivity(String address, int revision) async {
+    try {
+      final items = await _apiTon.activity(address);
+      if (!mounted || revision != _revisionTon) return;
+      setState(() {
+        _activity = items;
+        _historyFailed = false;
+      });
+    } catch (_) {
+      if (mounted && revision == _revisionTon) {
+        setState(() => _historyFailed = true);
+      }
+    }
+  }
+
+  String _when(int stamp) {
+    final time = DateTime.fromMillisecondsSinceEpoch(stamp * 1000);
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(time.day)}.${two(time.month)}.${time.year} · ${two(time.hour)}:${two(time.minute)}';
+  }
+
+  Widget _recent(ThemeData theme) {
+    final items = _activity;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 480),
+      curve: Curves.easeInOutSine,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 420),
+        switchInCurve: Curves.easeInOutSine,
+        switchOutCurve: Curves.easeInOutSine,
+        layoutBuilder: (current, old) =>
+            Stack(alignment: Alignment.topLeft, children: [...old, ?current]),
+        child: Column(
+          key: ValueKey((_owner, _pending, _historyFailed, items?.join())),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_pending)
+              _WalletPress(
+                onTap: () => _crypto(TonAction.settings),
+                child: const ListTile(
+                  leading: Icon(Icons.schedule_rounded),
+                  title: TiltLabel(child: Text('Проверить отправку')),
+                  subtitle: TiltLabel(child: Text('Ожидает проверки в сети')),
+                ),
+              ),
+            if (_historyFailed)
+              const Text(
+                'Не удалось обновить историю. Потяните вниз для повтора.',
+              )
+            else if (items == null && _owner != null)
+              const Text('Загружаем операции…')
+            else if (items != null && items.isEmpty && !_pending)
+              const Text('Переводов TON и USDT пока нет'),
+            for (final item in items ?? const <WalletActivity>[])
+              Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Icon(
+                        !item.success
+                            ? Icons.error_outline_rounded
+                            : !item.finalised
+                            ? Icons.schedule_rounded
+                            : item.incoming
+                            ? Icons.south_west_rounded
+                            : Icons.north_east_rounded,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              !item.success
+                                  ? 'Не выполнено'
+                                  : !item.finalised
+                                  ? 'В обработке'
+                                  : item.incoming
+                                  ? 'Получено'
+                                  : 'Отправлено',
+                              style: theme.textTheme.titleSmall,
+                            ),
+                            Text(
+                              _when(item.timestamp),
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          "${!item.success || !item.finalised
+                              ? ''
+                              : item.incoming
+                              ? '+'
+                              : '−'}${item.amount} ${item.asset}",
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            color:
+                                item.success && item.incoming && item.finalised
+                                ? theme.colorScheme.primary
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _crypto(TonAction action) async {
+    if (_dialog) return;
+    _dialog = true;
+    if (action == TonAction.settings) setState(() => _turns += .5);
+    try {
+      await showWalletCard(
+        context,
+        TonWalletScreen(
+          action: action,
+          usdt: true,
+          initialOwner: _owner,
+          initialUsdt: _balanceError == null ? _usdt : null,
+          service: TonService(_vault, _apiTon),
+        ),
+        protected: true,
+      );
+    } finally {
+      _dialog = false;
+    }
     if (mounted) await _syncTon();
+  }
+
+  Widget _smoothValue(String value, TextStyle? style) => SizedBox(
+    width: double.infinity,
+    child: AnimatedSwitcher(
+      duration: const Duration(milliseconds: 540),
+      switchInCurve: Curves.easeInOutSine,
+      switchOutCurve: Curves.easeInOutSine,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.centerLeft,
+        children: [...previous, ?current],
+      ),
+      child: Text(
+        value,
+        key: ValueKey(value),
+        style: style?.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    ),
+  );
+
+  Widget _balanceCard(ThemeData theme) {
+    final amount = _usdt;
+    final rate = _rate;
+    final cents = amount == null
+        ? null
+        : amount == BigInt.zero
+        ? BigInt.zero
+        : rate == null
+        ? null
+        : (amount * BigInt.from(rate) + BigInt.from(500000)) ~/
+              BigInt.from(1000000);
+    final rub = cents != null && cents.isValidInt
+        ? _formatRub(cents.toInt())
+        : '— ₽';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Баланс кошелька  •  USDT / ₽',
+                style: theme.textTheme.titleSmall,
+              ),
+            ),
+            PressScale(
+              pressedScale: .70,
+              softTilt: true,
+              minTapProgress: .75,
+              curve: Curves.easeInOutSine,
+              releaseCurve: Curves.easeInOutSine,
+              duration: const Duration(milliseconds: 320),
+              releaseDuration: const Duration(milliseconds: 720),
+              child: Semantics(
+                label: Translations.t('tonTitle', context),
+                child: IconButton(
+                  onPressed: () => _crypto(TonAction.settings),
+                  icon: AnimatedRotation(
+                    turns: _turns,
+                    duration: const Duration(milliseconds: 570),
+                    curve: Curves.easeInOutSine,
+                    child: const Icon(Icons.settings_rounded),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        _smoothValue(
+          "${amount == null ? '—' : formatTon(amount, decimals: 6)} USDT",
+          theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        _smoothValue('≈ $rub', theme.textTheme.titleMedium),
+        const SizedBox(height: 10),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 380),
+          alignment: Alignment.topLeft,
+          child: Text(
+            Translations.t(
+              _balanceError ??
+                  (_owner == null
+                      ? 'tonPreparing'
+                      : _device
+                      ? 'tonBackupNotice'
+                      : 'tonLegacy'),
+              context,
+            ),
+            style: theme.textTheme.bodySmall,
+          ),
+        ),
+        if (_balanceError != null)
+          PressScale(
+            child: TextButton(
+              onPressed: _syncTon,
+              child: TiltLabel(
+                child: Text(Translations.t('tonRetry', context)),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   Future<void> _refreshAll() async {
@@ -150,11 +412,14 @@ class _WalletScreenState extends State<WalletScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _timer?.cancel();
-    if (state != AppLifecycleState.resumed || !_api.configured) return;
+    if (state != AppLifecycleState.resumed || (!_android && !_api.configured)) {
+      return;
+    }
     _refreshServerWallet();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _timer = Timer.periodic(const Duration(seconds: 30), (timer) {
       if (mounted && ModalRoute.of(context)?.isCurrent == true) {
         _refreshServerWallet();
+        if (_android && !_dialog && timer.tick.isEven) unawaited(_syncTon());
       }
     });
   }
@@ -297,79 +562,88 @@ class _WalletScreenState extends State<WalletScreen>
     final formKey = GlobalKey<FormState>();
     var submitting = false;
     Uri? result;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: appSheetStyle(),
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: Spacing.lg,
-          right: Spacing.lg,
-          top: Spacing.lg,
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + Spacing.lg,
-        ),
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: Theme.of(sheetContext).textTheme.titleLarge),
-              const SizedBox(height: Spacing.md),
-              TextFormField(
-                contextMenuBuilder: minimalContextMenuBuilder,
-                controller: controller,
-                autofocus: true,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                maxLength: 10,
-                maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+    await showWalletCard(
+      context,
+      Builder(
+        builder: (sheetContext) => SingleChildScrollView(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: Spacing.lg,
+              right: Spacing.lg,
+              top: Spacing.lg,
+              bottom: Spacing.lg,
+            ),
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: Spacing.md),
+                  TextFormField(
+                    contextMenuBuilder: minimalContextMenuBuilder,
+                    controller: controller,
+                    autofocus: true,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    maxLength: 10,
+                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Сумма, ₽',
+                      prefixIcon: Icon(Icons.payments_rounded),
+                      counterText: '',
+                    ),
+                    validator: (value) {
+                      final amount = _parseAmount(value);
+                      if (amount == null || amount <= 0) {
+                        return 'Введите сумму';
+                      }
+                      final balance = _serverBalanceCents;
+                      if (balance == null) return 'Баланс сервера недоступен';
+                      if (amount > _maxTopUpCents) {
+                        return 'Максимум ${_formatRub(_maxTopUpCents)}';
+                      }
+                      if (amount > _maxBalanceCents - balance) {
+                        return 'Свободный лимит ${_formatRub(_maxBalanceCents - balance)}';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: Spacing.md),
+                  PressScale(
+                    child: FilledButton(
+                      onPressed: () async {
+                        if (submitting || !formKey.currentState!.validate()) {
+                          return;
+                        }
+                        final cents = _parseAmount(controller.text);
+                        if (cents == null) return;
+                        submitting = true;
+                        try {
+                          result = await _api.topUp(amountCents: cents);
+                        } catch (_) {
+                          submitting = false;
+                          if (!sheetContext.mounted) return;
+                          _toast(sheetContext, 'Не удалось создать платёж СБП');
+                          return;
+                        }
+                        if (!sheetContext.mounted) return;
+                        Navigator.of(sheetContext).pop();
+                      },
+                      child: const TiltLabel(child: Text('Открыть СБП')),
+                    ),
+                  ),
                 ],
-                decoration: const InputDecoration(
-                  labelText: 'Сумма, ₽',
-                  prefixIcon: Icon(Icons.payments_rounded),
-                  counterText: '',
-                ),
-                validator: (value) {
-                  final amount = _parseAmount(value);
-                  if (amount == null || amount <= 0) {
-                    return 'Введите сумму';
-                  }
-                  final balance = _serverBalanceCents;
-                  if (balance == null) return 'Баланс сервера недоступен';
-                  if (amount > _maxTopUpCents) {
-                    return 'Максимум ${_formatRub(_maxTopUpCents)}';
-                  }
-                  if (amount > _maxBalanceCents - balance) {
-                    return 'Свободный лимит ${_formatRub(_maxBalanceCents - balance)}';
-                  }
-                  return null;
-                },
               ),
-              const SizedBox(height: Spacing.md),
-              FilledButton(
-                onPressed: () async {
-                  if (submitting || !formKey.currentState!.validate()) return;
-                  final cents = _parseAmount(controller.text);
-                  if (cents == null) return;
-                  submitting = true;
-                  try {
-                    result = await _api.topUp(amountCents: cents);
-                  } catch (_) {
-                    submitting = false;
-                    if (!sheetContext.mounted) return;
-                    _toast(sheetContext, 'Не удалось создать платёж СБП');
-                    return;
-                  }
-                  if (!sheetContext.mounted) return;
-                  Navigator.of(sheetContext).pop();
-                },
-                child: const Text('Открыть СБП'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -391,104 +665,116 @@ class _WalletScreenState extends State<WalletScreen>
     final destinationController = ItalicController();
     final formKey = GlobalKey<FormState>();
     var submitting = false;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      sheetAnimationStyle: appSheetStyle(),
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          left: Spacing.lg,
-          right: Spacing.lg,
-          top: Spacing.lg,
-          bottom: MediaQuery.viewInsetsOf(sheetContext).bottom + Spacing.lg,
-        ),
-        child: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: Theme.of(sheetContext).textTheme.titleLarge),
-              const SizedBox(height: Spacing.md),
-              TextFormField(
-                contextMenuBuilder: minimalContextMenuBuilder,
-                controller: destinationController,
-                autofocus: true,
-                textInputAction: TextInputAction.next,
-                maxLength: 12,
-                maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
+    await showWalletCard(
+      context,
+      Builder(
+        builder: (sheetContext) => SingleChildScrollView(
+          child: Padding(
+            padding: EdgeInsets.only(
+              left: Spacing.lg,
+              right: Spacing.lg,
+              top: Spacing.lg,
+              bottom: Spacing.lg,
+            ),
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(sheetContext).textTheme.titleLarge,
+                  ),
+                  const SizedBox(height: Spacing.md),
+                  TextFormField(
+                    contextMenuBuilder: minimalContextMenuBuilder,
+                    controller: destinationController,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    maxLength: 12,
+                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                    keyboardType: TextInputType.phone,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
+                    ],
+                    decoration: InputDecoration(
+                      labelText: 'Телефон для СБП',
+                      prefixIcon: const Icon(Icons.person_outline_rounded),
+                      counterText: '',
+                    ),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Укажите получателя'
+                        : null,
+                  ),
+                  const SizedBox(height: Spacing.sm),
+                  TextFormField(
+                    contextMenuBuilder: minimalContextMenuBuilder,
+                    controller: amountController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    maxLength: 10,
+                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                    ],
+                    decoration: const InputDecoration(
+                      labelText: 'Сумма, ₽',
+                      prefixIcon: Icon(Icons.payments_rounded),
+                      counterText: '',
+                    ),
+                    validator: (value) {
+                      final amount = _parseAmount(value);
+                      if (amount == null || amount < _minPayoutCents) {
+                        return 'Минимум ${_formatRub(_minPayoutCents)}';
+                      }
+                      if (amount > _maxPayoutCents) {
+                        return 'Максимум ${_formatRub(_maxPayoutCents)}';
+                      }
+                      final availableCents = _serverBalanceCents ?? 0;
+                      if (amount > availableCents) {
+                        return 'Недостаточно средств';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: Spacing.md),
+                  PressScale(
+                    child: FilledButton(
+                      onPressed: () async {
+                        if (submitting || !formKey.currentState!.validate()) {
+                          return;
+                        }
+                        final cents = _parseAmount(amountController.text);
+                        if (cents == null) return;
+                        submitting = true;
+                        try {
+                          await _api.payout(
+                            amountCents: cents,
+                            destination: destinationController.text,
+                          );
+                          await _refreshServerWallet();
+                        } catch (_) {
+                          submitting = false;
+                          if (!sheetContext.mounted) return;
+                          _toast(sheetContext, 'Провайдер не подтвердил вывод');
+                          return;
+                        }
+                        if (!sheetContext.mounted) return;
+                        Navigator.of(sheetContext).pop();
+                        if (!mounted) return;
+                        _toast(
+                          context,
+                          'Заявка на вывод отправлена провайдеру',
+                        );
+                      },
+                      child: const TiltLabel(child: Text('Вывести')),
+                    ),
+                  ),
                 ],
-                decoration: InputDecoration(
-                  labelText: 'Телефон для СБП',
-                  prefixIcon: const Icon(Icons.person_outline_rounded),
-                  counterText: '',
-                ),
-                validator: (value) => value == null || value.trim().isEmpty
-                    ? 'Укажите получателя'
-                    : null,
               ),
-              const SizedBox(height: Spacing.sm),
-              TextFormField(
-                contextMenuBuilder: minimalContextMenuBuilder,
-                controller: amountController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                maxLength: 10,
-                maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                ],
-                decoration: const InputDecoration(
-                  labelText: 'Сумма, ₽',
-                  prefixIcon: Icon(Icons.payments_rounded),
-                  counterText: '',
-                ),
-                validator: (value) {
-                  final amount = _parseAmount(value);
-                  if (amount == null || amount < _minPayoutCents) {
-                    return 'Минимум ${_formatRub(_minPayoutCents)}';
-                  }
-                  if (amount > _maxPayoutCents) {
-                    return 'Максимум ${_formatRub(_maxPayoutCents)}';
-                  }
-                  final availableCents = _serverBalanceCents ?? 0;
-                  if (amount > availableCents) {
-                    return 'Недостаточно средств';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: Spacing.md),
-              FilledButton(
-                onPressed: () async {
-                  if (submitting || !formKey.currentState!.validate()) return;
-                  final cents = _parseAmount(amountController.text);
-                  if (cents == null) return;
-                  submitting = true;
-                  try {
-                    await _api.payout(
-                      amountCents: cents,
-                      destination: destinationController.text,
-                    );
-                    await _refreshServerWallet();
-                  } catch (_) {
-                    submitting = false;
-                    if (!sheetContext.mounted) return;
-                    _toast(sheetContext, 'Провайдер не подтвердил вывод');
-                    return;
-                  }
-                  if (!sheetContext.mounted) return;
-                  Navigator.of(sheetContext).pop();
-                  if (!mounted) return;
-                  _toast(context, 'Заявка на вывод отправлена провайдеру');
-                },
-                child: const Text('Вывести'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -567,80 +853,7 @@ class _WalletScreenState extends State<WalletScreen>
             32,
           ),
           children: [
-            if (_android) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final asset in ['TON', 'USDT', '₽'])
-                          ChoiceChip(
-                            label: TiltLabel(child: Text(asset)),
-                            selected: asset == _asset,
-                            showCheckmark: false,
-                            onSelected: (_) => setState(() => _asset = asset),
-                          ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    // Keep the existing action without a redundant tooltip.
-                    onPressed: () => _crypto(TonAction.settings),
-                    icon: AnimatedRotation(
-                      turns: _turns,
-                      duration: const Duration(milliseconds: 540),
-                      curve: Curves.easeInOutCubic,
-                      child: const Icon(Icons.settings_rounded),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Spacing.sm),
-            ],
-            if (_asset != '₽')
-              Card.filled(
-                color: theme.colorScheme.primaryContainer,
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('TON Mainnet • V4R2'),
-                      const SizedBox(height: 8),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 420),
-                        switchInCurve: Curves.easeInOutSine,
-                        switchOutCurve: Curves.easeInOutSine,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.centerLeft,
-                          children: [...previous, ?current],
-                        ),
-                        child: Text(
-                          "${(_asset == 'TON' ? _ton : _usdt) ?? '—'} $_asset",
-                          key: ValueKey((_asset, _ton, _usdt)),
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      if (_offline)
-                        Text(Translations.t('tonFailure', context))
-                      else
-                        Text(
-                          Translations.t(
-                            _provisioned
-                                ? (_device ? 'tonBackupNotice' : 'tonLegacy')
-                                : 'tonPreparing',
-                            context,
-                          ),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-              )
-            else ...[
+            if (!_android) ...[
               Card(
                 margin: EdgeInsets.zero,
                 color: theme.colorScheme.tertiaryContainer,
@@ -682,60 +895,64 @@ class _WalletScreenState extends State<WalletScreen>
                 ),
               ),
               const SizedBox(height: Spacing.md),
-              Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(Radii.xl),
-                ),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    AnimatedBuilder(
-                      animation: _garlandController,
-                      builder: (context, child) => CustomPaint(
-                        painter: _WalletGarlandPainter(
-                          progress: _garlandController.value,
-                          colors: [
-                            theme.colorScheme.primary,
-                            theme.colorScheme.tertiary,
-                            theme.colorScheme.secondary,
+            ],
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Radii.xl),
+              ),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedBuilder(
+                    animation: _garlandController,
+                    builder: (context, child) => CustomPaint(
+                      painter: _WalletGarlandPainter(
+                        progress: _garlandController.value,
+                        colors: [
+                          theme.colorScheme.primary,
+                          theme.colorScheme.tertiary,
+                          theme.colorScheme.secondary,
+                        ],
+                      ),
+                      child: child,
+                    ),
+                    child: RepaintBoundary(
+                      child: Container(
+                        margin: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.fromLTRB(
+                          Spacing.lg,
+                          Spacing.lg,
+                          Spacing.lg,
+                          Spacing.md,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              theme.colorScheme.primaryContainer,
+                              theme.colorScheme.secondaryContainer,
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(Radii.lg),
+                          boxShadow: [
+                            BoxShadow(
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.16,
+                              ),
+                              blurRadius: 24,
+                              spreadRadius: 2,
+                            ),
                           ],
                         ),
-                        child: child,
-                      ),
-                      child: RepaintBoundary(
-                        child: Container(
-                          margin: const EdgeInsets.all(8),
-                          padding: const EdgeInsets.fromLTRB(
-                            Spacing.lg,
-                            Spacing.lg,
-                            Spacing.lg,
-                            Spacing.md,
-                          ),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                theme.colorScheme.primaryContainer,
-                                theme.colorScheme.secondaryContainer,
-                              ],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
-                            borderRadius: BorderRadius.circular(Radii.lg),
-                            boxShadow: [
-                              BoxShadow(
-                                color: theme.colorScheme.primary.withValues(
-                                  alpha: 0.16,
-                                ),
-                                blurRadius: 24,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (_android) _balanceCard(theme),
+                            if (!_android || _api.configured) ...[
+                              if (_android) const Divider(height: 24),
                               Text(
-                                'Баланс кошелька',
+                                _android ? 'Счёт СБП' : 'Баланс кошелька',
                                 style: theme.textTheme.labelLarge?.copyWith(
                                   color: theme.colorScheme.onPrimaryContainer,
                                 ),
@@ -827,14 +1044,14 @@ class _WalletScreenState extends State<WalletScreen>
                                 ),
                               ),
                             ],
-                          ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
             const SizedBox(height: Spacing.md),
             Stack(
               children: [
@@ -851,7 +1068,7 @@ class _WalletScreenState extends State<WalletScreen>
                         _actionButton(
                           icon: Icons.add_rounded,
                           label: 'Пополнить',
-                          onTap: _asset == '₽'
+                          onTap: !_android
                               ? _topUp
                               : () => _crypto(TonAction.receive),
                         ),
@@ -866,13 +1083,21 @@ class _WalletScreenState extends State<WalletScreen>
                         _actionButton(
                           icon: Icons.outbox_rounded,
                           label: 'Вывести',
-                          onTap: _asset == '₽'
+                          onTap: !_android
                               ? _withdraw
                               : () => _crypto(TonAction.send),
                         ),
                       ],
                     ),
                     const SizedBox(height: Spacing.lg),
+                    if (_android && _payoutConfigured)
+                      _WalletPress(
+                        onTap: _withdraw,
+                        child: const Padding(
+                          padding: EdgeInsets.all(14),
+                          child: TiltLabel(child: Text('Вывести ₽ через СБП')),
+                        ),
+                      ),
                     _WalletPress(
                       onTap: _checkSbp,
                       slow: true,
@@ -940,67 +1165,101 @@ class _WalletScreenState extends State<WalletScreen>
                     ),
                     const SizedBox(height: Spacing.lg),
                     Text(
-                      _asset == '₽' ? 'История' : 'История • ₽',
+                      'История операций',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: Spacing.sm),
-                    if (_serverTransactions.isEmpty)
-                      Card(
-                        margin: EdgeInsets.zero,
-                        child: const ListTile(
-                          leading: Icon(Icons.receipt_long_rounded),
-                          title: Text('Пока нет операций'),
-                          subtitle: Text(
-                            'Подтверждённые операции появятся здесь',
+                    if (_android) _recent(theme),
+                    if (!_android || _api.configured)
+                      AnimatedSize(
+                        alignment: Alignment.topCenter,
+                        duration: const Duration(milliseconds: 450),
+                        curve: Curves.easeInOutSine,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 400),
+                          child: Column(
+                            key: ValueKey(_serverTransactions.toString()),
+                            children: [
+                              if (_serverTransactions.isEmpty)
+                                Card(
+                                  margin: EdgeInsets.zero,
+                                  child: const ListTile(
+                                    leading: Icon(Icons.receipt_long_rounded),
+                                    title: Text('Пока нет операций'),
+                                    subtitle: Text(
+                                      'Подтверждённые операции появятся здесь',
+                                    ),
+                                  ),
+                                )
+                              else
+                                ..._serverTransactions.map((transaction) {
+                                  final amount =
+                                      (transaction['amountCents'] as num?)
+                                          ?.toInt() ??
+                                      0;
+                                  final incoming = amount >= 0;
+                                  final type =
+                                      transaction['type']?.toString() ??
+                                      'operation';
+                                  final title = switch (type) {
+                                    'topup' => 'Пополнение СБП',
+                                    'bot_topup' => 'Зачисление от бота',
+                                    'payout' => 'Вывод',
+                                    _ => 'Операция',
+                                  };
+                                  return Card(
+                                    margin: const EdgeInsets.only(
+                                      bottom: Spacing.sm,
+                                    ),
+                                    child: ListTile(
+                                      leading: CircleAvatar(
+                                        child: Icon(
+                                          incoming
+                                              ? Icons.south_west_rounded
+                                              : Icons.north_east_rounded,
+                                        ),
+                                      ),
+                                      title: Text(title),
+                                      subtitle: Text(
+                                        transaction['recipient']?.toString() ??
+                                            transaction['status']?.toString() ??
+                                            '',
+                                      ),
+                                      trailing: Text(
+                                        '${incoming ? '+' : '−'}${_formatRub(amount.abs())}',
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              color: incoming
+                                                  ? theme.colorScheme.primary
+                                                  : theme.colorScheme.onSurface,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              const SizedBox(height: Spacing.lg),
+                            ],
                           ),
                         ),
-                      )
-                    else
-                      ..._serverTransactions.map((transaction) {
-                        final amount =
-                            (transaction['amountCents'] as num?)?.toInt() ?? 0;
-                        final incoming = amount >= 0;
-                        final type =
-                            transaction['type']?.toString() ?? 'operation';
-                        final title = switch (type) {
-                          'topup' => 'Пополнение СБП',
-                          'bot_topup' => 'Зачисление от бота',
-                          'payout' => 'Вывод',
-                          _ => 'Операция',
-                        };
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: Spacing.sm),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              child: Icon(
-                                incoming
-                                    ? Icons.south_west_rounded
-                                    : Icons.north_east_rounded,
-                              ),
-                            ),
-                            title: Text(title),
-                            subtitle: Text(
-                              transaction['recipient']?.toString() ??
-                                  transaction['status']?.toString() ??
-                                  '',
-                            ),
-                            trailing: Text(
-                              '${incoming ? '+' : '−'}${_formatRub(amount.abs())}',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: incoming
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.onSurface,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        );
-                      }),
-                    const SizedBox(height: Spacing.lg),
+                      ),
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
+                    Text(
+                      'Powered by MetaMask and TalkBank🫶',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall,
+                    ),
                   ],
                 ),
               ],

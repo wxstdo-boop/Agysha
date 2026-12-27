@@ -7,28 +7,71 @@ import 'ton_wallet.dart';
 typedef Account = ({BigInt balance, int seqno, bool deploy});
 typedef Quote = ({TonOrder order, BigInt fee});
 
+typedef WalletActivity = ({
+  String id,
+  String asset,
+  String amount,
+  bool incoming,
+  int timestamp,
+  bool success,
+  bool finalised,
+});
+
 class TonCenter {
   TonCenter([http.Client? client]) : _client = client ?? http.Client();
   final http.Client _client;
   void close() => _client.close();
 
-  // Без API-ключа действуют ограничения частоты запросов. POST не повторяем.
+  // Адрес и сумма остаются на устройстве. Получаем только публичный курс.
+  Future<int?> rubKopecks() async {
+    try {
+      final result = await _client
+          .get(
+            Uri.https('api.coingecko.com', '/api/v3/simple/price', {
+              'ids': 'tether',
+              'vs_currencies': 'rub',
+              'include_last_updated_at': 'true',
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (result.statusCode != 200) return null;
+      final data = jsonDecode(result.body)['tether'];
+      final age =
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 -
+          (data['last_updated_at'] as int);
+      final rate = data['rub'] as num;
+      if (age < -60 || age > 900 || !rate.isFinite || rate <= 0) return null;
+      return (rate * 100).round();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Резервируем слот до ожидания, чтобы два одновременных обновления
+  // не стартовали в одну миллисекунду. POST никогда не повторяется.
   DateTime? _lastCall;
+  Future<void> _pace() async {
+    final now = DateTime.now();
+    final next = _lastCall?.add(const Duration(milliseconds: 1100));
+    if (next == null ||
+        !next.isAfter(now) ||
+        next.difference(now).inSeconds > 10) {
+      _lastCall = now;
+      return;
+    }
+    _lastCall = next;
+    await Future<void>.delayed(next.difference(now));
+  }
+
   Future<dynamic> _request(
     String path,
     Map<String, dynamic> data, {
     bool post = false,
     bool v3 = false,
     bool crossCheck = false,
+    bool retry = true,
   }) async {
-    final last = _lastCall;
-    if (last != null) {
-      final delay = last
-          .add(const Duration(milliseconds: 1100))
-          .difference(DateTime.now());
-      if (!delay.isNegative) await Future<void>.delayed(delay);
-    }
-    _lastCall = DateTime.now();
+    if (!crossCheck) await _pace();
     final uri = Uri.https(
       crossCheck ? 'tonapi.io' : 'toncenter.com',
       crossCheck
@@ -49,6 +92,18 @@ class TonCenter {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 15));
+      if (retry &&
+          !post &&
+          (response.statusCode == 429 || response.statusCode >= 500)) {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        return await _request(
+          path,
+          data,
+          v3: v3,
+          crossCheck: crossCheck,
+          retry: false,
+        );
+      }
       if (response.statusCode == 429) throw const WalletError('tonLimit');
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
@@ -61,6 +116,60 @@ class TonCenter {
       // Не выводим ответ, подписанный пакет или адреса в журнал.
     }
     throw const WalletError('tonNetwork');
+  }
+
+  // Используем только адреса участников и официальный master USDT.
+  // Имена, ссылки и комментарии из произвольных токенов не отображаем.
+  Future<List<WalletActivity>> activity(String owner) async {
+    final raw = TonAddress(owner).toRawAddress().toLowerCase();
+    final master = TonAddress(usdtMaster).toRawAddress().toLowerCase();
+    final data = await _request('actions', {
+      'account': owner,
+      'limit': 30,
+      'sort': 'desc',
+    }, v3: true);
+    final result = <WalletActivity>[];
+    for (final row in data['actions'] as List) {
+      final token = row['type'] == 'jetton_transfer';
+      if (!token && row['type'] != 'ton_transfer') continue;
+      final details = row['details'];
+      if (details is! Map) continue;
+      if (token && details['asset'].toString().toLowerCase() != master) {
+        continue;
+      }
+      final from = details[token ? 'sender' : 'source']
+          .toString()
+          .toLowerCase();
+      final to = details[token ? 'receiver' : 'destination']
+          .toString()
+          .toLowerCase();
+      if (from == to || (from != raw && to != raw)) continue;
+      final units = BigInt.tryParse(
+        details[token ? 'amount' : 'value'].toString(),
+      );
+      final stamp = row['end_utime'];
+      final id = row['action_id'];
+      if (units == null ||
+          units <= BigInt.zero ||
+          stamp is! int ||
+          stamp <= 0 ||
+          stamp > 8640000000000 ||
+          id is! String ||
+          row['success'] is! bool) {
+        continue;
+      }
+      result.add((
+        id: id,
+        asset: token ? 'USDT' : 'TON',
+        amount: formatTon(units, decimals: token ? 6 : 9),
+        incoming: to == raw,
+        timestamp: stamp,
+        success: row['success'] as bool,
+        finalised: row['finality'] == 'finalized',
+      ));
+      if (result.length == 5) break;
+    }
+    return result;
   }
 
   Future<Account> account(String address) async {
@@ -92,7 +201,7 @@ class TonCenter {
             TonAddress(usdtMaster).toRawAddress().toLowerCase()) {
       throw const WalletError('tonJetton');
     }
-    final balance = BigInt.parse(row['balance']);
+    final balance = BigInt.parse(row['balance'].toString());
     final contract = TonAddress(row['address']);
     if (balance.isNegative || contract.workchain.id != 0) {
       throw const WalletError('tonJetton');
@@ -115,7 +224,7 @@ class TonCenter {
             TonAddress(usdtMaster).toRawAddress().toLowerCase() ||
         other['wallet_address']['address'].toString().toLowerCase() !=
             token.contract!.toRawAddress().toLowerCase() ||
-        BigInt.parse(other['balance']) < amount) {
+        BigInt.parse(other['balance'].toString()) < amount) {
       throw const WalletError('tonJetton');
     }
     return token.contract!;

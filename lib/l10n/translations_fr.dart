@@ -15,7 +15,7 @@ const Map<String, String> _fr = {
   'tonGas': 'Le contrat USDT reçoit 0,05 TON de frais. L’excédent est remboursé. Adresse vérifiée via Toncenter et TonAPI.',
   'tonCards': 'Carte virtuelle',
   'tonOnlyRatings': 'Avec notation',
-  'tonNoRating': 'Aucune donnée ACRA',
+  'tonStorage': 'Stockage sécurisé Android inaccessible. Déverrouillez le téléphone et réessayez. Ne supprimez pas les données.',
   'tonDirectory': 'Banques, portefeuilles et cartes',
   'tonTotalEntries': 'Total',
   'tonTitle': 'Portefeuille TON',

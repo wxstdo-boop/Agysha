@@ -103,12 +103,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     await tester.pump();
-    expect(wallet, isNot(contains('Powered by MetaMask and TalkBank')));
-    expect(wallet, isNot(contains('интеграция планируется')));
-    expect(wallet, isNot(contains('10 отправителей')));
+    final footer = find.text('Powered by MetaMask and TalkBank🫶');
+    await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
+    expect(footer, findsOneWidget);
+    expect(find.textContaining('интеграция планируется'), findsNothing);
+    expect(find.text('(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
 
     final banks = find.text('Всего: 323');
-    await tester.scrollUntilVisible(banks, 200, scrollable: walletScroll);
+    await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);
     expect(banks, findsOneWidget);
     await tester.pump();
     await tester.ensureVisible(banks);
