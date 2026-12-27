@@ -20,30 +20,13 @@ bool _isAutoExporting = false;
 bool _autoExportEnabled = false;
 
 const _lastAutoExportKey = 'last_auto_export_at';
-// Нативка слушает saveToDownloads на канале alarm_payload (MainActivity).
-// Раньше здесь был канал '.../backup' — вызов падал в MissingPluginException,
-// и бэкап молча писался в невидимую папку Android/data вместо Download.
-//
-// Каналы создаём СРАЗУ, константами. Раньше они были `late final` и
-// присваивались в `initChannels()`, но её никто не вызывал: первое же
-// обращение к `_alarmPayloadChannel` в `_startApp()` падало с
-// LateInitializationError, `setMethodCallHandler` не срабатывал — и тап по
-// уведомлению будильника в уже запущенном приложении не открывал экран
-// задачи (событие onNewAlarmPayload просто не долетало до Dart).
-// `MethodChannel` создаётся дёшево и не трогает платформу до первого invoke,
-// поэтому создание на web безопасно.
 final MethodChannel _backupChannel = const MethodChannel(
   'com.wetcorp.agysha/alarm_payload',
 );
-// Канал сигналов жизненного цикла Activity → Dart (onNewIntent и т.п.).
 const MethodChannel lifecycleChannel = MethodChannel(
   'com.wetcorp.agysha/lifecycle',
 );
 
-/// Включает автоэкспорт: разовый прогон (если нужно) + почасовой таймер.
-/// [silent] — true для фоновых прогонов (старт/возврат в приложение),
-/// чтобы не спамить снекбаром; ручное включение в настройках показывает
-/// подтверждение.
 void startAutoExport({bool runImmediately = true, bool silent = false}) {
   _autoExportEnabled = true;
   _autoExportTimer?.cancel();
@@ -56,7 +39,7 @@ void startAutoExport({bool runImmediately = true, bool silent = false}) {
 }
 
 Future<void> _autoExportTick({bool silent = false}) async {
-  if (_isAutoExporting) return; // guard: не запускаем повторно
+  if (_isAutoExporting) return;
   _isAutoExporting = true;
   try {
     debugPrint('[auto-export] tick start');
@@ -67,9 +50,6 @@ Future<void> _autoExportTick({bool silent = false}) async {
     );
     debugPrint('[auto-export] OK -> $saved');
   } catch (e, st) {
-    // Раньше сбой уходил ТОЛЬКО в debugPrint — в релизе пользователь не видел
-    // ни файла, ни ошибки, и автоэкспорт выглядел «мёртвым». Теперь при
-    // ручном включении показываем причину, чтобы сбой не был молчаливым.
     debugPrint('[auto-export] FAILED: $e\n$st');
     if (!silent) {
       final ctx = navigatorKey.currentContext;
@@ -96,10 +76,6 @@ Future<void> _autoExportTick({bool silent = false}) async {
   }
 }
 
-/// «Догоняющий» прогон: если автоэкспорт включён и с последнего бэкапа
-/// прошёл час и больше (например, приложение было закрыто — Dart-таймер
-/// в фоне не работает), делаем бэкап молча при старте или возврате в
-/// приложение.
 Future<void> maybeCatchUpAutoExport() async {
   final enabled = await SettingsService.loadAutoExport();
   debugPrint('[auto-export] catch-up: enabled=$enabled');
@@ -118,7 +94,6 @@ Future<void> maybeCatchUpAutoExport() async {
   if (overdue) {
     startAutoExport(runImmediately: true, silent: true);
   } else {
-    // Бэкап недавний — просто держим почасовой таймер в фоне приложения.
     startAutoExport(runImmediately: false);
   }
 }
@@ -129,12 +104,6 @@ void stopAutoExport() {
   _autoExportTimer = null;
 }
 
-/// Builds the full backup payload used by manual and auto export.
-///
-/// При экспорте читаем данные из новых JsonFile-файлов, а если их нет —
-/// добираем старые ключи из globalPrefs. Это поддерживает пользователей,
-/// пришедших с версии, в которой данные хранились в SharedPreferences как
-/// JSON-строки, но миграция ещё не отработала (или старый билд в проекте).
 Future<Map<String, dynamic>> buildBackupPayload() async {
   final out = <String, dynamic>{};
 
@@ -158,8 +127,6 @@ Future<Map<String, dynamic>> buildBackupPayload() async {
   out['completion_log'] = await readWithFallback('completion_log');
   out['ny_event_2027'] = await readWithFallback('ny_event_2027');
 
-  // Old RC format: данные лежали в 'reality_checks' (имя списка) и в
-  // отдельных prefs-ключах. Если нового файла нет — собираем пакет из старых.
   if (out['reality_check_data'] == null) {
     final checks = globalPrefs.getString('reality_checks');
     if (checks != null && checks.isNotEmpty) {
@@ -177,14 +144,7 @@ Future<Map<String, dynamic>> buildBackupPayload() async {
   }
 
   final settingsRaw = await JsonFile.read('app_settings');
-  // Если файла настроек нет — переносим отдельные boolean prefs в payload
-  // под КЛЮЧАМИ, которые читает импорт в settings_screen.dart.
-  // Это критично для кругового обмена: иначе пользователь, у которого
-  // в билде нет 'app_settings.json', потеряет настройки при экспорте/импорте.
   final settings = <String, dynamic>{};
-  // Строковые и булевы настройки читаем РАЗДЕЛЬНЫМИ геттерами:
-  // getBool() на строковом значении (например setting_theme='rose')
-  // бросает TypeError и роняет экспорт целиком.
   const stringSettingKeys = {
     'setting_theme',
     'setting_locale',
@@ -220,7 +180,6 @@ Future<Map<String, dynamic>> buildBackupPayload() async {
     if (v != null && !settings.containsKey(key)) settings[key] = v;
   }
 
-  // Пробрасываем любые поля, которые уже были в файле app_settings.json.
   if (settingsRaw != null) {
     settings.addAll(Map<String, dynamic>.from(jsonDecode(settingsRaw)));
   }
@@ -236,8 +195,6 @@ Future<Map<String, dynamic>> buildBackupPayload() async {
     'ai_web_search',
     'ai_liked_messages',
     'ai_liked_patterns',
-    // Счётчик уроков саморазвития: без него после восстановления бэкапа
-    // уровень Ады падал бы до 1/5 при всех сохранённых лайкнутых образцах.
     'ai_growth_lessons',
     'ai_rewards_done',
     'ai_tasks_done_total',
@@ -279,23 +236,17 @@ Future<Map<String, dynamic>> buildBackupPayload() async {
   return out;
 }
 
-/// Writes [bytes] to a user-visible location.
-/// Android → Download/Agysha via MediaStore; desktop → Downloads/Agysha;
-/// final fallback → app documents.
 Future<String> saveBackupBytes(List<int> bytes, String fileName) async {
   if (kIsWeb) {
-    // Web doesn't support file system access the same way
-    // This will be handled by the browser's download mechanism
     throw UnsupportedError('File operations not supported on web');
   }
   if (Platform.isAndroid && !kIsWeb) {
     try {
-      final path = await _backupChannel
-          .invokeMethod<String>('saveToDownloads', {
-            'fileName': fileName,
-            'bytes': Uint8List.fromList(bytes),
-            'subDir': 'Agysha',
-          });
+      final path = await _backupChannel.invokeMethod<String>('saveToDownloads', {
+        'fileName': fileName,
+        'bytes': Uint8List.fromList(bytes),
+        'subDir': 'Agysha',
+      });
       debugPrint('[auto-export] saveToDownloads native -> $path');
       if (path != null && path.isNotEmpty) return path;
     } catch (e) {
@@ -326,19 +277,14 @@ Future<String> saveBackupBytes(List<int> bytes, String fileName) async {
   }
 
   final file = File('${dir.path}${Platform.pathSeparator}$fileName');
-  // Direct write (overwrite) — rename-over-existing is unreliable on Windows.
   await file.writeAsBytes(bytes, flush: true);
   return file.path;
 }
 
 Future<String> _performAutoExport({bool showSnack = false}) async {
   final out = await buildBackupPayload();
-  final plain = utf8.encode(const JsonEncoder.withIndent('  ').convert(out));
-  final bytes = await JsonFile.sealBackup(plain);
-  const fileName = 'agysha-auto-backup.agysha';
-  // БЫЛ БАГ: saveBackupBytes возвращает Future, но он не awaited — ошибки
-  // записи терялись (не попадали в try/catch), а снекбар показывал
-  // строковое представление Future вместо пути. Теперь ждём результат.
+  final bytes = utf8.encode(const JsonEncoder.withIndent('  ').convert(out));
+  const fileName = 'agysha-auto-backup.json';
   final savedPath = await saveBackupBytes(bytes, fileName);
 
   if (showSnack) {
