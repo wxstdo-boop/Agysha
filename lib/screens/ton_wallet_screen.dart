@@ -434,8 +434,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     duration: const Duration(milliseconds: 360),
     switchInCurve: Curves.easeInOutSine,
     switchOutCurve: Curves.easeInOutSine,
-    layoutBuilder: (now, old) =>
-        Stack(alignment: Alignment.centerLeft, children: [...old, ?now]),
+    // A → B → A may happen before the first A has finished fading.
+    layoutBuilder: (now, old) => Stack(
+      alignment: Alignment.centerLeft,
+      children: [
+        if (old.isNotEmpty) KeyedSubtree(key: ObjectKey(old.last), child: old.last),
+        ?now,
+      ],
+    ),
     child: Text(text, key: ValueKey(text), style: style),
   );
 
