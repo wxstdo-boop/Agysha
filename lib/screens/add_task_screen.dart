@@ -658,6 +658,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: SmoothTyping(
+                    smoothCursor: true,
                     controller: _titleCtrl,
                     builder: (style) => SmoothCaret(
                       builder: (context, caret) => TextField(

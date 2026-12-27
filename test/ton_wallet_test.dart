@@ -1,5 +1,8 @@
 import 'package:flutter/services.dart';
 import 'dart:convert';
+import 'package:agysha/services/prefs.dart';
+import 'package:agysha/services/pin_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:agysha/services/ton_service.dart';
 import 'package:agysha/services/ton_wallet.dart';
@@ -157,10 +160,29 @@ void main() {
         1800000000,
         deploy: true,
       );
-      await expectLater(vault.recovery(), _error);
+      SharedPreferences.setMockInitialValues({});
+      await initPrefs();
+      await expectLater(vault.recovery('2468'), _error);
+      await PinService.setPin('2468');
+      await expectLater(vault.recovery('1111'), _error);
+      await expectLater(vault.recovery('2468'), _error);
       await expectLater(vault.sign('', order.payload.hash()), _error);
       allow = true;
-      expect((await vault.recovery()).split(' '), hasLength(24));
+      expect((await vault.recovery('2468')).split(' '), hasLength(24));
+      allow = false;
+      expect((await vault.recovery('2468')).split(' '), hasLength(24));
+      await PinService.setPin('1357');
+      await expectLater(vault.recovery('1357'), _error);
+      for (var i = 0; i < 5; i++) {
+        await expectLater(vault.recovery('0000'), _error);
+      }
+      allow = true;
+      await expectLater(
+        vault.recovery('1357'),
+        throwsA(
+          isA<WalletError>().having((e) => e.message, 'пауза', 'tonPinWait'),
+        ),
+      );
       expect(
         order.signed(await vault.sign('', order.payload.hash())).init,
         isNotNull,

@@ -189,6 +189,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: SmoothTyping(
+                    smoothCursor: true,
                     controller: _questionCtrl,
                     builder: (style) => SmoothCaret(
                       builder: (context, caret) => TextField(

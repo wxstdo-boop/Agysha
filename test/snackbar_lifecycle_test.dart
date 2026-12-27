@@ -185,6 +185,15 @@ void main() {
     expect(find.text('Привычка удалена'), findsOneWidget);
     final action = find.text('Отменить');
     expect(action, findsOneWidget);
+    expect(
+      find.ancestor(
+        of: action,
+        matching: find.byWidgetPredicate(
+          (w) => w is ConstrainedBox && w.constraints.maxWidth == 354,
+        ),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(action);
     await tester.tap(action);

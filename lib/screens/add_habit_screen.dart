@@ -180,6 +180,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
           ],
         ),
         content: SmoothTyping(
+          smoothCursor: true,
           controller: ctrl,
           builder: (style) => SmoothCaret(
             builder: (context, caret) => TextField(
@@ -500,6 +501,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: SmoothTyping(
+                      smoothCursor: true,
                       controller: _nameCtrl,
                       builder: (style) => SmoothCaret(
                         builder: (context, caret) => TextField(
@@ -586,6 +588,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(4),
                           child: SmoothTyping(
+                            smoothCursor: true,
                             controller: _notesCtrl,
                             builder: (style) => SmoothCaret(
                               builder: (context, caret) => TextField(

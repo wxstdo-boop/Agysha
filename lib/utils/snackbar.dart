@@ -502,12 +502,18 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   @override
   Widget build(BuildContext context) {
     final hasAction = _onAction != null && _actionLabel != null;
+    final undo = hasAction && _icon == Icons.delete_outline_rounded;
     final dark = widget.theme.brightness == Brightness.dark;
     Widget place(Widget child) => Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 48, left: 16, right: 16),
-        child: child,
+        child: undo
+            ? ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 354),
+                child: child,
+              )
+            : child,
       ),
     );
     final panel = Material(
@@ -546,13 +552,19 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
           ],
         ),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: undo
+              ? const EdgeInsets.only(left: 12, right: 6, top: 2, bottom: 2)
+              : const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           decoration: BoxDecoration(
             // Заметно прозрачный фон: сквозь плашку виден экран под
             // ней. Без размытия — `BackdropFilter` под анимацией
             // пересобирал размытие каждый кадр и плашка «мигала».
             color: widget.theme.colorScheme.primaryContainer.withValues(
-              alpha: dark ? 0.72 : 0.78,
+              alpha: undo
+                  ? 1
+                  : dark
+                  ? 0.72
+                  : 0.78,
             ),
             borderRadius: BorderRadius.circular(Radii.ringInner),
           ),
@@ -637,9 +649,8 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                     enableTilt: true,
                     maxTiltAngle: 0.18,
                     pressedScale: 0.9,
-                    // Текст кнопки мягко затухает вместе с вдавливанием,
-                    // а на отпускании так же плавно возвращается.
-                    pressedOpacity: 0.72,
+
+                    pressedOpacity: undo ? 1 : 0.72,
                     minTapProgress: 0.6,
                     duration: const Duration(milliseconds: 150),
                     releaseDuration: const Duration(milliseconds: 360),

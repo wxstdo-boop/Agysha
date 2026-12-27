@@ -2,8 +2,18 @@ part of 'translations.dart';
 
 /// Английский словарь: база и запасной вариант для забытых ключей.
 const Map<String, String> _en = {
+  'tonTooLong': 'Input rejected. Edit the field (address up to 200 characters, amount 50, comment 100).',
+  'tonAppPin': 'App PIN',
+  'tonPinHint': 'Enter your Agysha PIN. The first use or a PIN change also requires Android screen lock confirmation.',
+  'tonPinSetup': 'Set a PIN in Agysha settings first.',
+  'tonPinWait': 'Too many attempts. Try again in a minute.',
+  'tonReveal': 'Reveal phrase',
+  'tonRefreshing': 'Refreshing…',
+  'tonUnavailable': 'Balance unavailable',
+  'tonSettings': 'Wallet settings',
+  'tonChecking': 'Checking balance…',
   'tonPreparing': 'Preparing your address…',
-  'tonBackupNotice': 'Back up 24 words in settings ⚙ before depositing. Toncenter provides balances.',
+  'tonBackupNotice': 'Back up 24 words in settings before depositing. Toncenter provides balances.',
   'tonLegacy': 'Password protected. Keep your original 24 words for recovery.',
   'tonShowWords': 'Show recovery words',
   'tonSwitch': 'Switch wallet',

@@ -822,6 +822,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(8),
                   child: SmoothTyping(
+                    smoothCursor: true,
                     controller: _labelCtrl,
                     builder: (style) => SmoothCaret(
                       builder: (context, caret) => TextField(

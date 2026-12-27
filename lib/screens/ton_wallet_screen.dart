@@ -7,6 +7,9 @@ import 'package:ton_dart/ton_dart.dart' show WalletV4;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/translations.dart';
+import '../utils/context_menu.dart';
+import '../widgets/smooth_typing.dart';
+import '../services/pin_service.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../services/ton_service.dart';
@@ -14,7 +17,50 @@ import '../services/ton_wallet.dart';
 
 enum TonAction { settings, receive, send }
 
-enum _Step { start, backup, restore, home, receive, send, confirm }
+Widget walletMenu(BuildContext context, EditableTextState state) {
+  final items = state.contextMenuButtonItems
+      .where(
+        (item) => const {
+          ContextMenuButtonType.cut,
+          ContextMenuButtonType.copy,
+          ContextMenuButtonType.paste,
+        }.contains(item.type),
+      )
+      .toList();
+  if (items.isEmpty) return const SizedBox.shrink();
+  return SmoothSelectionMenu(
+    anchors: state.contextMenuAnchors,
+    buttonItems: items,
+  );
+}
+
+InputDecoration walletDecoration(
+  BuildContext context,
+  String title,
+  IconData icon,
+) {
+  final colors = Theme.of(context).colorScheme;
+  final shape = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(20),
+    borderSide: BorderSide(color: colors.outlineVariant),
+  );
+  return InputDecoration(
+    labelText: title,
+    counterText: '',
+    filled: true,
+    fillColor: colors.surfaceContainerLowest,
+    prefixIcon: Icon(icon, size: 20),
+    border: shape,
+    enabledBorder: shape,
+    focusedBorder: shape.copyWith(
+      borderSide: BorderSide(color: colors.primary, width: 1.6),
+    ),
+    contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+    errorMaxLines: 4,
+  );
+}
+
+enum _Step { start, pin, backup, restore, home, receive, send, confirm }
 
 class TonWalletScreen extends StatefulWidget {
   const TonWalletScreen({
@@ -46,9 +92,16 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   final _amount = TextEditingController();
   final _memo = TextEditingController();
 
+  Timer? _hideWords;
+  final _pin = TextEditingController();
+  final _errorAnchor = GlobalKey();
+  final _balances = <bool, BigInt>{};
+  String? _balanceOwner;
   _Step _step = _Step.start;
   String? _phrase;
   bool _busy = false;
+  bool _switching = false;
+  final _tooLong = <String>{};
   bool _ready = false;
   bool _device = false;
   bool _another = false;
@@ -89,17 +142,26 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       TonAction.send when !_pending => _Step.send,
       _ => _Step.home,
     };
+    if (_balanceOwner != _address) {
+      _balances.clear();
+      _balanceOwner = _address;
+    }
     _balance = (_usdt && widget.initialOwner == _address)
         ? widget.initialUsdt
         : null;
-    if (_step == _Step.home && (_balance == null || _pending)) await _refresh();
+    if (_balance != null) _balances[_usdt] = _balance!;
+    if (_step == _Step.home && (_balance == null || _pending)) {
+      if (mounted) setState(() {});
+      await _refresh();
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     if (widget.service == null) _service.api.close();
-    for (final c in [_words, _password, _repeat, _to, _amount, _memo]) {
+    _hideWords?.cancel();
+    for (final c in [_pin, _words, _password, _repeat, _to, _amount, _memo]) {
       c.dispose();
     }
     _phrase = null;
@@ -109,13 +171,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _step == _Step.backup) {
+      _go(_Step.home);
+    }
     if (state == AppLifecycleState.paused) {
+      _pin.clear();
       _password.clear();
       _repeat.clear();
       _words.clear();
-      if (!_busy && _step == _Step.backup) {
-        _go(_Step.home);
-      }
     }
   }
 
@@ -136,7 +199,21 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     } catch (_) {
       _error = _ready ? 'tonFailure' : 'tonStorage';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_error != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final anchor = _errorAnchor.currentContext;
+            if (anchor != null && mounted) {
+              Scrollable.ensureVisible(
+                anchor,
+                duration: const Duration(milliseconds: 340),
+                curve: Curves.easeOutCubic,
+              );
+            }
+          });
+        }
+      }
     }
   }
 
@@ -145,7 +222,15 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _password.clear();
     _repeat.clear();
     _words.clear();
-    if (step != _Step.backup) _phrase = null;
+    _pin.clear();
+    _hideWords?.cancel();
+    if (step == _Step.backup) {
+      _hideWords = Timer(const Duration(minutes: 1), () {
+        if (mounted) _go(_Step.home);
+      });
+    } else {
+      _phrase = null;
+    }
     if (step != _Step.confirm) _quote = null;
     setState(() {
       _step = step;
@@ -168,6 +253,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _balance = _usdt
         ? (await _service.api.usdt(_address)).balance
         : (await _service.api.account(_address)).balance;
+    _balances[_usdt] = _balance!;
     if (!_pending) return;
     final result = await _service.checkPending(_address);
     _status = result?.key;
@@ -185,6 +271,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   }
 
   Future<void> _prepare() async {
+    if (_tooLong.isNotEmpty) throw const WalletError('tonTooLong');
     final transfer = Transfer.parse(
       _to.text,
       _amount.text,
@@ -204,6 +291,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     } finally {
       if (mounted && await _service.vault.pending() != null && mounted) {
         _pending = true;
+        _balances.clear();
         _balance = null;
         _status = 'tonWaiting';
         final transfer = _quote!.order.transfer;
@@ -222,63 +310,225 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     bool secret = false,
     bool decimal = false,
   }) {
-    return TextField(
+    final pin = label == 'AppPin';
+    final limit = switch (label) {
+      'Recipient' => 200,
+      'Value' => 50,
+      'Comment' => 100,
+      'AppPin' => 4,
+      _ => null,
+    };
+    final icon = switch (label) {
+      'Recipient' => Icons.account_balance_wallet_outlined,
+      'Value' => Icons.payments_outlined,
+      'Comment' => Icons.chat_bubble_outline_rounded,
+      _ => Icons.lock_outline_rounded,
+    };
+    Widget input(TextStyle style) => TextField(
       key: ValueKey(label),
       controller: controller,
       enabled: !_busy,
+      textDirection: label == 'Recipient' ? TextDirection.ltr : null,
+      style: style,
       obscureText: secret,
       enableSuggestions: false,
       enableIMEPersonalizedLearning: false,
       autocorrect: false,
       autofillHints: null,
-      keyboardType: decimal
+      maxLength: limit,
+      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+      enableInteractiveSelection: !pin,
+      contextMenuBuilder: pin ? noContextMenuBuilder : walletMenu,
+      cursorOpacityAnimates: true,
+      magnifierConfiguration: TextMagnifierConfiguration.disabled,
+      inputFormatters: [
+        if (pin) FilteringTextInputFormatter.digitsOnly,
+        if (!secret && limit != null)
+          TextInputFormatter.withFunction((old, next) {
+            if (next.text.characters.length <= limit) return next;
+            setState(() {
+              _tooLong.add(label);
+              _error = 'tonTooLong';
+            });
+            return old;
+          }),
+      ],
+      onChanged: (_) {
+        _tooLong.remove(label);
+        if (_error != null && _tooLong.isEmpty) setState(() => _error = null);
+      },
+      keyboardType: pin
+          ? TextInputType.number
+          : decimal
           ? const TextInputType.numberWithOptions(decimal: true)
           : secret
           ? TextInputType.visiblePassword
           : TextInputType.text,
-      decoration: InputDecoration(
-        labelText: _t(label).replaceAll('TON', _symbol),
-        border: const OutlineInputBorder(),
+      decoration: walletDecoration(
+        context,
+        _t(label).replaceAll('TON', _symbol),
+        icon,
       ),
+    );
+    if (secret) return input(Theme.of(context).textTheme.bodyLarge!);
+    return SmoothTyping(
+      controller: controller,
+      initialOpacity: .16,
+      builder: input,
     );
   }
 
+  Widget _fadeText(String text, {TextStyle? style}) => AnimatedSwitcher(
+    duration: const Duration(milliseconds: 360),
+    switchInCurve: Curves.easeInOutSine,
+    switchOutCurve: Curves.easeInOutSine,
+    layoutBuilder: (now, old) =>
+        Stack(alignment: Alignment.centerLeft, children: [...old, ?now]),
+    child: Text(text, key: ValueKey(text), style: style),
+  );
+
   Widget _button(String key, VoidCallback action, {bool secondary = false}) {
-    final label = TiltLabel(
-      child: Text(
-        _t(key).replaceAll('TON', _symbol),
-        textAlign: TextAlign.center,
-      ),
-    );
+    final colors = Theme.of(context).colorScheme;
+    final ink = secondary ? colors.onSecondaryContainer : colors.onPrimary;
+    final icon = switch (key) {
+      'ShowWords' || 'Reveal' => Icons.key_rounded,
+      'Copy' => Icons.copy_rounded,
+      'Refresh' => Icons.refresh_rounded,
+      'History' => Icons.history_rounded,
+      'Restore' => Icons.restore_rounded,
+      'Switch' => Icons.swap_horiz_rounded,
+      'Review' => Icons.receipt_long_rounded,
+      'Change' => Icons.edit_rounded,
+      'Confirm' => Icons.send_rounded,
+      'Retry' => Icons.replay_rounded,
+      _ => Icons.check_rounded,
+    };
     return PressScale(
-      pressedScale: .91,
+      pressedScale: .89,
       softTilt: true,
-      enabled: !_busy,
       scrollAxis: Axis.vertical,
       curve: Curves.easeInOutSine,
       releaseCurve: Curves.easeInOutSine,
-      duration: const Duration(milliseconds: 340),
-      releaseDuration: const Duration(milliseconds: 570),
-      minTapProgress: .35,
-      child: secondary
-          ? OutlinedButton(onPressed: _busy ? null : action, child: label)
-          : FilledButton(onPressed: _busy ? null : action, child: label),
+      duration: const Duration(milliseconds: 330),
+      releaseDuration: const Duration(milliseconds: 530),
+      minTapProgress: .43,
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: secondary
+                  ? [
+                      colors.secondaryContainer,
+                      Color.lerp(
+                        colors.secondaryContainer,
+                        colors.surface,
+                        .18,
+                      )!,
+                    ]
+                  : [
+                      colors.primary,
+                      Color.lerp(colors.primary, colors.tertiary, .22)!,
+                    ],
+            ),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: ink.withValues(alpha: .09)),
+          ),
+          child: InkWell(
+            onTap: _busy ? null : action,
+            borderRadius: BorderRadius.circular(18),
+            splashFactory: NoSplash.splashFactory,
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: ink.withValues(alpha: .09),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(icon, size: 17, color: ink),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TiltLabel(
+                      child: Text(
+                        _t(key).replaceAll('TON', _symbol),
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (key == 'Refresh' && _busy)
+                    SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        color: ink,
+                        strokeWidth: 2,
+                      ),
+                    )
+                  else if (key != 'Copy')
+                    Icon(Icons.chevron_right_rounded, size: 19, color: ink),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   void _switchCurrency() {
+    if (_switching || _busy) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _applyCurrency();
+    } else {
+      setState(() => _switching = true);
+    }
+  }
+
+  void _applyCurrency() {
+    _tooLong.remove('Value');
+    FocusScope.of(context).unfocus();
     _amount.clear();
     setState(() {
-      _balance = null;
+      _switching = false;
       _usdt = !_usdt;
-      _error = null;
+      _balance = _balances[_usdt];
+      _error = _tooLong.isEmpty ? null : 'tonTooLong';
     });
     if (_step == _Step.home) _run(_refresh);
   }
 
+  Future<void> _reveal() async {
+    final code = _pin.text;
+    _pin.clear();
+    FocusScope.of(context).unfocus();
+    final phrase = await _service.vault.recovery(code);
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.inactive) {
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    if (!mounted ||
+        _step != _Step.pin ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      throw const WalletError('tonUnlock');
+    }
+    _phrase = phrase;
+    _go(_Step.backup);
+  }
+
   Widget _panel(List<Widget> children) => Card.filled(
     margin: EdgeInsets.zero,
-    color: Theme.of(context).colorScheme.primaryContainer,
+    color: Theme.of(context).colorScheme.surfaceContainerLowest,
     child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -291,10 +541,23 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   List<Widget> _content() {
     final theme = Theme.of(context);
-    if (!_ready) return [if (!_busy) _button('Retry', () => _run(_open))];
+    if (!_ready) {
+      return [
+        if (_busy)
+          _fadeText(_t('Preparing'))
+        else
+          _button('Retry', () => _run(_open)),
+      ];
+    }
     switch (_step) {
       case _Step.start:
         return [];
+      case _Step.pin:
+        return [
+          Text(_t('PinHint')),
+          _field('AppPin', _pin, secret: true),
+          _button('Reveal', () => _run(_reveal)),
+        ];
       case _Step.backup:
         final words = _phrase!.split(' ');
         return [
@@ -326,9 +589,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         return [
           _panel([
             Text(_t('Funds')),
-            Text(
-              '${_balance == null ? '—' : formatTon(_balance!, decimals: _usdt ? 6 : 9)} $_symbol',
-              style: theme.textTheme.headlineMedium,
+            _fadeText(
+              _balance == null
+                  ? _t(_busy ? 'Checking' : 'Unavailable')
+                  : '${formatTon(_balance!, decimals: _usdt ? 6 : 9)} $_symbol',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: theme.colorScheme.onSurface,
+              ),
             ),
             Text(_address, textDirection: TextDirection.ltr),
           ]),
@@ -336,14 +604,13 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           if (_details != null)
             Text(_details!, textDirection: TextDirection.ltr),
           if (_device) ...[
-            Text(_t('BackupNotice')),
             _button(
               'ShowWords',
               () => _run(() async {
-                final phrase = await _service.vault.recovery();
-                if (!mounted) return;
-                _phrase = phrase;
-                _go(_Step.backup);
+                if (!await PinService.hasPin()) {
+                  throw const WalletError('tonPinSetup');
+                }
+                if (mounted) _go(_Step.pin);
               }),
             ),
           ] else
@@ -359,8 +626,6 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               }),
               secondary: true,
             ),
-          _button('Receive', () => _go(_Step.receive)),
-          if (!_pending) _button('Send', () => _go(_Step.send)),
           _button('Refresh', () => _run(_refresh), secondary: true),
           _button(
             'History',
@@ -388,7 +653,6 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         ];
       case _Step.receive:
         return [
-          if (_device) Text(_t('BackupNotice')),
           Text(_t(_usdt ? 'UsdtReceive' : 'ReceiveHint')),
           Center(
             child: QrImageView(
@@ -399,17 +663,13 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             ),
           ),
           Text(_address, textDirection: TextDirection.ltr),
-          _button(
-            'Copy',
-            () => _run(() async {
+          _button('Copy', () async {
+            try {
               await Clipboard.setData(ClipboardData(text: _address));
-              if (mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(_t('Copied'))));
-              }
-            }),
-          ),
+            } catch (_) {
+              if (mounted) setState(() => _error = 'tonFailure');
+            }
+          }),
         ];
       case _Step.send:
         return [
@@ -454,9 +714,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         (_step == _Step.receive && widget.action == TonAction.receive) ||
         (_step == _Step.send && widget.action == TonAction.send);
     return PopScope(
-      canPop: root && !_busy,
+      canPop: root && !_busy && !_switching,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && !_busy && !root) _back();
+        if (!popped && !_busy && !_switching && !root) _back();
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
@@ -464,15 +724,23 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           titleSpacing: 0,
-          title: Text(
-            _usdt ? 'USDT · TON' : 'TON · Mainnet',
+          title: _fadeText(
+            _step == _Step.home
+                ? _t('Settings')
+                : _usdt
+                ? 'USDT · TON'
+                : 'TON · Mainnet',
             style: Theme.of(context).textTheme.titleSmall,
           ),
           leading: PressScale(
-            pressedScale: .84,
+            pressedScale: .72,
+            minTapProgress: .72,
+            enableTilt: true,
+            maxTiltAngle: .23,
+            releaseDuration: const Duration(milliseconds: 530),
             softTilt: true,
             child: BackButton(
-              onPressed: _busy
+              onPressed: _busy || _switching
                   ? null
                   : root
                   ? () => Navigator.maybePop(context)
@@ -482,56 +750,120 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           actions: [
             if (_ready &&
                 const [_Step.home, _Step.send, _Step.receive].contains(_step))
-              PressScale(
-                pressedScale: .88,
-                softTilt: true,
-                child: TextButton.icon(
-                  onPressed: _busy ? null : _switchCurrency,
-                  icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                  label: TiltLabel(child: Text(_usdt ? 'TON' : 'USDT')),
+              Padding(
+                padding: const EdgeInsets.only(right: 10),
+                child: PressScale(
+                  pressedScale: .84,
+                  softTilt: true,
+                  minTapProgress: .55,
+                  child: Material(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(18),
+                    child: InkWell(
+                      onTap: _busy ? null : _switchCurrency,
+                      borderRadius: BorderRadius.circular(18),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.swap_horiz_rounded,
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onPrimaryContainer,
+                              size: 19,
+                            ),
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              width: 44,
+                              child: TiltLabel(
+                                child: _fadeText(
+                                  _usdt ? 'TON' : 'USDT',
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onPrimaryContainer,
+                                      ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
           ],
         ),
         body: SafeArea(
-          child: TweenAnimationBuilder<double>(
-            key: ValueKey(_step),
-            duration: Duration(
-              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 300,
-            ),
-            curve: Curves.easeOutCubic,
-            tween: Tween(begin: 0, end: 1),
-            builder: (_, value, child) => Opacity(
-              opacity: value,
-              child: Transform.translate(
-                offset: Offset(0, 8 * (1 - value)),
-                child: child,
-              ),
-            ),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              children:
-                  [
-                        ..._content(),
-                        if (_busy) const LinearProgressIndicator(),
-                        if (_error != null)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              Translations.t(_error!, context),
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
+          child: IgnorePointer(
+            ignoring: _switching,
+            child: AnimatedOpacity(
+              opacity: _switching ? 0 : 1,
+              duration: const Duration(milliseconds: 145),
+              curve: Curves.easeInOut,
+              onEnd: () {
+                if (_switching) _applyCurrency();
+              },
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey((_step, _usdt)),
+                duration: Duration(
+                  milliseconds: MediaQuery.disableAnimationsOf(context)
+                      ? 0
+                      : 300,
+                ),
+                curve: Curves.easeOutCubic,
+                tween: Tween(begin: 0, end: 1),
+                builder: (_, value, child) => Opacity(
+                  opacity: value,
+                  child: Transform.translate(
+                    offset: Offset(0, 8 * (1 - value)),
+                    child: child,
+                  ),
+                ),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  children:
+                      [
+                            ..._content(),
+                            AnimatedSize(
+                              duration: const Duration(milliseconds: 360),
+                              alignment: Alignment.topLeft,
+                              child: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 300),
+                                child: _error == null
+                                    ? const SizedBox.shrink()
+                                    : Semantics(
+                                        key: ValueKey(_error),
+                                        liveRegion: true,
+                                        child: Text(
+                                          Translations.t(_error!, context),
+                                          style: TextStyle(
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.error,
+                                          ),
+                                        ),
+                                      ),
                               ),
                             ),
-                          ),
-                      ]
-                      .map(
-                        (w) => Padding(
-                          padding: const EdgeInsets.only(bottom: 16),
-                          child: w,
-                        ),
-                      )
-                      .toList(),
+                            SizedBox(key: _errorAnchor, height: 1),
+                          ]
+                          .map(
+                            (w) => Padding(
+                              padding: const EdgeInsets.only(bottom: 16),
+                              child: w,
+                            ),
+                          )
+                          .toList(),
+                ),
+              ),
             ),
           ),
         ),

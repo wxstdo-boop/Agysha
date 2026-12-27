@@ -74,6 +74,7 @@ class SmoothTyping extends StatefulWidget {
   /// а не в `TextField.cursorColor`, потому что именно тут каретка получает
   /// плавное появление: значение поля перебило бы наследованный цвет.
   final Color? cursorColor;
+  final bool smoothCursor;
 
   /// Строит само поле. Полученный стиль обязательно подставить в
   /// `TextField.style` — в нём спрятан (или возвращён) цвет текста.
@@ -86,6 +87,7 @@ class SmoothTyping extends StatefulWidget {
     this.style,
     this.color,
     this.cursorColor,
+    this.smoothCursor = false,
     // Быстрее прежних 280 мс, но всё ещё плавно: буква успевает проявиться
     // и не отстаёт от пальцев. Общий темп для всех полей приложения.
     this.duration = const Duration(milliseconds: 220),
@@ -186,6 +188,14 @@ class _Ghost {
 
 class _SmoothTypingState extends State<SmoothTyping>
     with TickerProviderStateMixin {
+  final _caretMotion = _CaretMotion();
+  ValueNotifier<bool>? _blink;
+  void _observeBlink(ValueNotifier<bool> blink) {
+    if (identical(_blink, blink)) return;
+    _blink?.removeListener(_ping);
+    _blink = blink..addListener(_ping);
+  }
+
   final GlobalKey _fieldKey = GlobalKey();
 
   /// Плавное появление каретки. Flutter при входе в фокус ставит
@@ -263,6 +273,7 @@ class _SmoothTypingState extends State<SmoothTyping>
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
     _attachedOffset?.removeListener(_ping);
+    _blink?.removeListener(_ping);
     _caretCtrl.dispose();
     for (final p in _ghostPainters.values) {
       p.dispose();
@@ -407,7 +418,7 @@ class _SmoothTypingState extends State<SmoothTyping>
     _clock = _base + elapsed.inMicroseconds / 1000000.0;
     final now = _clock;
     final dur = _dur;
-    var active = false;
+    var active = _caretMotion.moving(now);
     for (final g in _glyphs) {
       if (g.shift != Offset.zero) {
         if (now - g.movedAt >= g.travel) {
@@ -509,6 +520,11 @@ class _SmoothTypingState extends State<SmoothTyping>
     // [DefaultSelectionStyle], а не `TextField.cursorColor`: последний
     // перебивает унаследованное значение, и плавность бы пропала.
     final caretBase = widget.cursorColor ?? theme.colorScheme.primary;
+    final follow =
+        widget.smoothCursor &&
+        widget.enabled &&
+        !MotionPrefs.shouldReduceMotion &&
+        !MediaQuery.disableAnimationsOf(context);
 
     // Дерево одинаковое в обоих режимах: поле всегда первый ребёнок Stack.
     // Иначе при переключении эффекта (например, «глазок» у ключа) поле
@@ -542,7 +558,22 @@ class _SmoothTypingState extends State<SmoothTyping>
                     child: CustomPaint(
                       key: _overlayKey,
                       painter: _SmoothTypingPainter(
-                        repaint: _repaint,
+                        repaint: follow
+                            ? Listenable.merge([_repaint, _caretCtrl])
+                            : _repaint,
+                        drawCursor: follow
+                            ? (canvas, editable, origin) {
+                                _observeBlink(editable.showCursor);
+                                _caretMotion.draw(
+                                  canvas,
+                                  editable,
+                                  origin,
+                                  caretBase.withValues(alpha: _caretCtrl.value),
+                                  _now,
+                                  _ensureTicking,
+                                );
+                              }
+                            : null,
                         fieldKey: _fieldKey,
                         overlayKey: _overlayKey,
                         glyphs: _glyphs,
@@ -566,7 +597,9 @@ class _SmoothTypingState extends State<SmoothTyping>
           ],
         ),
         builder: (context, child) => DefaultSelectionStyle(
-          cursorColor: caretBase.withValues(alpha: _caretCtrl.value),
+          cursorColor: follow
+              ? Colors.transparent
+              : caretBase.withValues(alpha: _caretCtrl.value),
           child: child!,
         ),
       ),
@@ -574,8 +607,86 @@ class _SmoothTypingState extends State<SmoothTyping>
   }
 }
 
+// Только отрисовка каретки. Координаты выделения, ввода и прокрутки
+// остаются у RenderEditable. Позиции хранятся без смещения прокрутки.
+class _CaretMotion {
+  Rect? from, to;
+  double start = 0, duration = 0;
+  bool wrap = false;
+  bool moving(double now) => duration > 0 && now < start + duration;
+  double phase(double now) => duration == 0
+      ? 1
+      : Curves.easeInOutSine.transform(
+          ((now - start) / duration).clamp(0.0, 1.0),
+        );
+  Rect position(double t) {
+    if (!wrap) return Rect.lerp(from, to, t)!;
+    final h = to!.height * .30 * (to!.top - from!.top).sign;
+    return t < .5
+        ? from!.shift(Offset(0, h * t * 2))
+        : to!.shift(Offset(0, -h * (1 - t) * 2));
+  }
+
+  void draw(
+    Canvas canvas,
+    RenderEditable editable,
+    Offset origin,
+    Color color,
+    double now,
+    VoidCallback tick,
+  ) {
+    final selection = editable.selection;
+    if (!editable.hasFocus ||
+        selection == null ||
+        !selection.isValid ||
+        !selection.isCollapsed) {
+      to = null;
+      duration = 0;
+      return;
+    }
+    final offset = editable.maxLines == 1
+        ? Offset(editable.offset.pixels, 0)
+        : Offset(0, editable.offset.pixels);
+    final target = editable
+        .getLocalRectForCaret(selection.extent)
+        .shift(offset);
+    if (to != target) {
+      final old = to == null ? target : position(phase(now));
+      from = old;
+      to = target;
+      start = now;
+      final diff = target.topLeft - old.topLeft;
+      final rows = diff.dy.abs() / math.max(1.0, target.height);
+      wrap = rows > .45 && diff.dx.abs() > target.height;
+      duration = rows < .45
+          ? 0
+          : wrap
+          ? .31
+          : .225 + .055 * (rows - 1).clamp(0.0, 4.0);
+      if (duration > 0) tick();
+    }
+    final t = phase(now);
+    if (!editable.showCursor.value && t >= 1) return;
+    final rect = position(t).shift(origin - offset);
+    canvas.save();
+    canvas.clipRect(origin & editable.size);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect,
+        editable.cursorRadius ?? const Radius.circular(1),
+      ),
+      Paint()
+        ..color = color.withValues(
+          alpha: color.a * (wrap ? (2 * t - 1).abs() : 1),
+        ),
+    );
+    canvas.restore();
+  }
+}
+
 class _SmoothTypingPainter extends CustomPainter {
   _SmoothTypingPainter({
+    required this.drawCursor,
     required this.fieldKey,
     required this.overlayKey,
     required this.glyphs,
@@ -592,6 +703,7 @@ class _SmoothTypingPainter extends CustomPainter {
     super.repaint,
   });
 
+  final void Function(Canvas, RenderEditable, Offset)? drawCursor;
   final GlobalKey fieldKey;
   final GlobalKey overlayKey;
   final List<_Glyph> glyphs;
@@ -624,7 +736,7 @@ class _SmoothTypingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (glyphs.isEmpty && ghosts.isEmpty) return;
+    if (drawCursor == null && glyphs.isEmpty && ghosts.isEmpty) return;
 
     final BuildContext? fieldCtx = fieldKey.currentContext;
     final BuildContext? overlayCtx = overlayKey.currentContext;
@@ -641,6 +753,9 @@ class _SmoothTypingPainter extends CustomPainter {
     final Offset origin = overlayRo.globalToLocal(
       editable.localToGlobal(Offset.zero),
     );
+
+    drawCursor?.call(canvas, editable, origin);
+    if (glyphs.isEmpty && ghosts.isEmpty) return;
 
     // Точно те же ограничения, что у поля (см. RenderEditable._adjustConstraints).
     final double caretMargin = 1.0 + editable.cursorWidth;

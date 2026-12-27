@@ -415,40 +415,82 @@ class _BankPickerState extends State<_BankPicker>
                           duration: const Duration(milliseconds: 430),
                           releaseDuration: const Duration(milliseconds: 680),
                           scrollAxis: Axis.vertical,
-                          child: FilterChip(
-                            showCheckmark: false,
-                            label: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TweenAnimationBuilder<double>(
-                                  duration: const Duration(milliseconds: 420),
-                                  curve: Curves.easeInOutSine,
-                                  tween: Tween(
-                                    end: _requestedRating ? 1.0 : 0.0,
-                                  ),
-                                  builder: (_, t, child) => ClipRect(
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      widthFactor: t,
-                                      child: Opacity(opacity: t, child: child),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(end: _requestedRating ? 1.0 : 0.0),
+                            curve: Curves.easeInOutSine,
+                            duration: const Duration(milliseconds: 470),
+                            builder: (_, phase, _) {
+                              final colors = theme.colorScheme;
+                              final bg = Color.lerp(
+                                colors.surfaceContainer,
+                                colors.primaryContainer,
+                                phase,
+                              )!;
+                              final ink = Color.lerp(
+                                colors.onSurfaceVariant,
+                                colors.onPrimaryContainer,
+                                phase,
+                              )!;
+                              return FilterChip(
+                                color: WidgetStatePropertyAll(bg),
+                                side: BorderSide(
+                                  color: Color.lerp(
+                                    colors.outlineVariant,
+                                    colors.primary,
+                                    phase,
+                                  )!,
+                                ),
+                                labelStyle: theme.textTheme.labelLarge
+                                    ?.copyWith(
+                                      color: ink,
+                                      fontWeight: FontWeight.w700,
                                     ),
-                                  ),
-                                  child: const SizedBox(
-                                    width: 24,
-                                    child: Icon(Icons.check_rounded, size: 18),
-                                  ),
+                                showCheckmark: false,
+                                label: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    TweenAnimationBuilder<double>(
+                                      duration: const Duration(
+                                        milliseconds: 420,
+                                      ),
+                                      curve: Curves.easeInOutSine,
+                                      tween: Tween(
+                                        end: _requestedRating ? 1.0 : 0.0,
+                                      ),
+                                      builder: (_, t, child) => ClipRect(
+                                        child: Align(
+                                          alignment: Alignment.centerLeft,
+                                          widthFactor: t,
+                                          child: Opacity(
+                                            opacity: t,
+                                            child: child,
+                                          ),
+                                        ),
+                                      ),
+                                      child: SizedBox(
+                                        width: 24,
+                                        child: Icon(
+                                          Icons.check_rounded,
+                                          size: 18,
+                                          color: ink,
+                                        ),
+                                      ),
+                                    ),
+                                    Flexible(
+                                      child: TiltLabel(
+                                        child: Text(
+                                          _label(context, 'OnlyRatings'),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                Flexible(
-                                  child: TiltLabel(
-                                    child: Text(_label(context, 'OnlyRatings')),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            selected: _requestedRating,
-                            onSelected: (value) {
-                              setState(() => _requestedRating = value);
-                              unawaited(_filter(_input.text));
+                                selected: _requestedRating,
+                                onSelected: (value) {
+                                  setState(() => _requestedRating = value);
+                                  unawaited(_filter(_input.text));
+                                },
+                              );
                             },
                           ),
                         ),
@@ -679,8 +721,12 @@ Future<void> showWalletCard(
     },
     pageBuilder: (context, _, _) => SafeArea(
       child: AnimatedPadding(
-        duration: const Duration(milliseconds: 320),
-        curve: Curves.easeOutCubic,
+        duration: Duration(
+          milliseconds: MediaQuery.viewInsetsOf(context).bottom == 0
+              ? 490
+              : 300,
+        ),
+        curve: Curves.easeOutQuart,
         padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(12),
         child: LayoutBuilder(
           builder: (context, box) {
@@ -765,6 +811,21 @@ const walletOperators = <String, String>{
 
 // Отдельные продукты, не дополнительные банковские лицензии.
 const virtualCards = <String, String>{
+  // Страницы эмитентов и каталог предложений приведены в README.
+  'Виртуальная МТС Деньги': 'МТС Банк',
+  'Виртуальная карта Свой Банк': 'Свой Банк',
+  'Карта ЮMoney для онлайн-шопинга': 'ЮМани',
+  'Цифровая карта Райффайзенбанка': 'Райффайзенбанк · нужна пластиковая карта',
+  'АТБ карта Mir Digital': 'Азиатско-Тихоокеанский Банк',
+  'Главная карта онлайн': 'Ренессанс Банк',
+  'Скидка везде Mir Digital': 'МТС Банк',
+  'Cash Back Цифровая': 'Банк Санкт-Петербург',
+  'Классическая виртуальная': 'СДМ-Банк',
+  'Бэст кард Mir Digital': 'Интерпрогрессбанк',
+  'Та самая карта Mir Digital': 'Банк Синара',
+  'Банк в кармане Цифровая': 'Русский Стандарт',
+  'Оптимум Mir Digital': 'Кубань Кредит',
+  'Виртуальная карта Морского Банка': 'Морской Банк',
   'Виртуальная карта ЮМани': 'ЮМани',
   'Карта Пэй': 'Яндекс Банк',
   'Ozon Карта': 'Озон Банк',
@@ -814,6 +875,7 @@ List<String> directoryResults(String query, List<String> banks) {
     for (final name in entries) name: _normalize(shortBankName(name)),
   };
   entries.sort((a, b) {
+    if(q.isNotEmpty && (keys[a]==q)!=(keys[b]==q)) return keys[a]==q?-1:1;
     final label = keys[a]!.compareTo(keys[b]!);
     return label != 0 ? label : a.compareTo(b);
   });

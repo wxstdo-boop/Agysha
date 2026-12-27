@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/wallet_api_service.dart';
-import '../utils/context_menu.dart';
+import '../widgets/smooth_typing.dart';
 import '../utils/design_tokens.dart';
 import '../utils/italic_controller.dart';
 import '../utils/snackbar.dart';
@@ -356,10 +356,49 @@ class _WalletScreenState extends State<WalletScreen>
           ],
         ),
         _smoothValue(
-          "${amount == null ? '—' : formatTon(amount, decimals: 6)} USDT",
+          amount == null
+              ? Translations.t(
+                  _balanceError == null ? 'tonChecking' : 'tonUnavailable',
+                  context,
+                )
+              : "${formatTon(amount, decimals: 6)} USDT",
           theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
         ),
-        _smoothValue('≈ $rub', theme.textTheme.titleMedium),
+        if (cents != null) _smoothValue('≈ $rub', theme.textTheme.titleMedium),
+        const SizedBox(height: 12),
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: cents?.toDouble() ?? 0),
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 950,
+          ),
+          curve: Curves.easeInOutSine,
+          builder: (_, value, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: LinearProgressIndicator(
+                  value: (value / maxPayoutCents).clamp(0, 1),
+                  minHeight: 6,
+                  color: theme.colorScheme.primary,
+                  backgroundColor: theme.colorScheme.onPrimaryContainer
+                      .withValues(alpha: .12),
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                cents == null
+                    ? 'Курс или баланс недоступен'
+                    : '${_formatRub(value.round()).replaceFirst(" ₽", "")} / 50 000 ₽',
+                textAlign: TextAlign.right,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: 10),
         AnimatedSize(
           duration: const Duration(milliseconds: 380),
@@ -584,38 +623,46 @@ class _WalletScreenState extends State<WalletScreen>
                     style: Theme.of(sheetContext).textTheme.titleLarge,
                   ),
                   const SizedBox(height: Spacing.md),
-                  TextFormField(
-                    contextMenuBuilder: minimalContextMenuBuilder,
+                  SmoothTyping(
                     controller: controller,
-                    autofocus: true,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                    initialOpacity: .16,
+                    builder: (style) => TextFormField(
+                      style: style,
+                      magnifierConfiguration:
+                          TextMagnifierConfiguration.disabled,
+                      cursorOpacityAnimates: true,
+                      contextMenuBuilder: walletMenu,
+                      controller: controller,
+                      autofocus: true,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      maxLength: 10,
+                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                      ],
+                      decoration: walletDecoration(
+                        sheetContext,
+                        'Сумма, ₽',
+                        Icons.payments_rounded,
+                      ),
+                      validator: (value) {
+                        final amount = _parseAmount(value);
+                        if (amount == null || amount <= 0) {
+                          return 'Введите сумму';
+                        }
+                        final balance = _serverBalanceCents;
+                        if (balance == null) return 'Баланс сервера недоступен';
+                        if (amount > _maxTopUpCents) {
+                          return 'Максимум ${_formatRub(_maxTopUpCents)}';
+                        }
+                        if (amount > _maxBalanceCents - balance) {
+                          return 'Свободный лимит ${_formatRub(_maxBalanceCents - balance)}';
+                        }
+                        return null;
+                      },
                     ),
-                    maxLength: 10,
-                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'Сумма, ₽',
-                      prefixIcon: Icon(Icons.payments_rounded),
-                      counterText: '',
-                    ),
-                    validator: (value) {
-                      final amount = _parseAmount(value);
-                      if (amount == null || amount <= 0) {
-                        return 'Введите сумму';
-                      }
-                      final balance = _serverBalanceCents;
-                      if (balance == null) return 'Баланс сервера недоступен';
-                      if (amount > _maxTopUpCents) {
-                        return 'Максимум ${_formatRub(_maxTopUpCents)}';
-                      }
-                      if (amount > _maxBalanceCents - balance) {
-                        return 'Свободный лимит ${_formatRub(_maxBalanceCents - balance)}';
-                      }
-                      return null;
-                    },
                   ),
                   const SizedBox(height: Spacing.md),
                   PressScale(
@@ -687,57 +734,74 @@ class _WalletScreenState extends State<WalletScreen>
                     style: Theme.of(sheetContext).textTheme.titleLarge,
                   ),
                   const SizedBox(height: Spacing.md),
-                  TextFormField(
-                    contextMenuBuilder: minimalContextMenuBuilder,
+                  SmoothTyping(
                     controller: destinationController,
-                    autofocus: true,
-                    textInputAction: TextInputAction.next,
-                    maxLength: 12,
-                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                    keyboardType: TextInputType.phone,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
-                    ],
-                    decoration: InputDecoration(
-                      labelText: 'Телефон для СБП',
-                      prefixIcon: const Icon(Icons.person_outline_rounded),
-                      counterText: '',
+                    initialOpacity: .16,
+                    builder: (style) => TextFormField(
+                      style: style,
+                      magnifierConfiguration:
+                          TextMagnifierConfiguration.disabled,
+                      cursorOpacityAnimates: true,
+                      contextMenuBuilder: walletMenu,
+                      controller: destinationController,
+                      autofocus: true,
+                      textInputAction: TextInputAction.next,
+                      maxLength: 12,
+                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                      keyboardType: TextInputType.phone,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
+                      ],
+                      decoration: walletDecoration(
+                        sheetContext,
+                        'Телефон для СБП',
+                        Icons.person_outline_rounded,
+                      ),
+                      validator: (value) =>
+                          value == null || value.trim().isEmpty
+                          ? 'Укажите получателя'
+                          : null,
                     ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Укажите получателя'
-                        : null,
                   ),
                   const SizedBox(height: Spacing.sm),
-                  TextFormField(
-                    contextMenuBuilder: minimalContextMenuBuilder,
+                  SmoothTyping(
                     controller: amountController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
+                    initialOpacity: .16,
+                    builder: (style) => TextFormField(
+                      style: style,
+                      magnifierConfiguration:
+                          TextMagnifierConfiguration.disabled,
+                      cursorOpacityAnimates: true,
+                      contextMenuBuilder: walletMenu,
+                      controller: amountController,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      maxLength: 10,
+                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+                      ],
+                      decoration: walletDecoration(
+                        sheetContext,
+                        'Сумма, ₽',
+                        Icons.payments_rounded,
+                      ),
+                      validator: (value) {
+                        final amount = _parseAmount(value);
+                        if (amount == null || amount < _minPayoutCents) {
+                          return 'Минимум ${_formatRub(_minPayoutCents)}';
+                        }
+                        if (amount > _maxPayoutCents) {
+                          return 'Максимум ${_formatRub(_maxPayoutCents)}';
+                        }
+                        final availableCents = _serverBalanceCents ?? 0;
+                        if (amount > availableCents) {
+                          return 'Недостаточно средств';
+                        }
+                        return null;
+                      },
                     ),
-                    maxLength: 10,
-                    maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                    ],
-                    decoration: const InputDecoration(
-                      labelText: 'Сумма, ₽',
-                      prefixIcon: Icon(Icons.payments_rounded),
-                      counterText: '',
-                    ),
-                    validator: (value) {
-                      final amount = _parseAmount(value);
-                      if (amount == null || amount < _minPayoutCents) {
-                        return 'Минимум ${_formatRub(_minPayoutCents)}';
-                      }
-                      if (amount > _maxPayoutCents) {
-                        return 'Максимум ${_formatRub(_maxPayoutCents)}';
-                      }
-                      final availableCents = _serverBalanceCents ?? 0;
-                      if (amount > availableCents) {
-                        return 'Недостаточно средств';
-                      }
-                      return null;
-                    },
                   ),
                   const SizedBox(height: Spacing.md),
                   PressScale(
@@ -1248,7 +1312,7 @@ class _WalletScreenState extends State<WalletScreen>
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
                     Text(
-                      'Powered by MetaMask and TalkBank🫶',
+                      'Powered by MetaMask🫶',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -1258,7 +1322,11 @@ class _WalletScreenState extends State<WalletScreen>
                     Text(
                       '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
                       textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: .70,
+                        ),
+                      ),
                     ),
                   ],
                 ),
