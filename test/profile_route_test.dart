@@ -98,6 +98,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     expect(find.text('Если вы торговали на криптобирже'), findsOneWidget);
+    expect(find.textContaining('в реестре ЦБ'), findsNothing);
     expect(find.byType(TextField), findsNothing);
     await tester.tapAt(const Offset(4, 4));
     await tester.pump();

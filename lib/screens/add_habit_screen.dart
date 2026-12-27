@@ -185,6 +185,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
           builder: (style) => SmoothCaret(
             builder: (context, caret) => TextField(
               scrollController: caret,
+              selectionControls: SmoothTyping.handles(context),
               style: style,
               cursorOpacityAnimates: true,
               magnifierConfiguration: TextMagnifierConfiguration.disabled,
@@ -506,6 +507,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                       builder: (style) => SmoothCaret(
                         builder: (context, caret) => TextField(
                           scrollController: caret,
+                          selectionControls: SmoothTyping.handles(context),
                           style: style,
                           cursorOpacityAnimates: true,
                           magnifierConfiguration:
@@ -593,6 +595,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                             builder: (style) => SmoothCaret(
                               builder: (context, caret) => TextField(
                                 scrollController: caret,
+                                selectionControls: SmoothTyping.handles(
+                                  context,
+                                ),
                                 style: style,
                                 cursorOpacityAnimates: true,
                                 magnifierConfiguration:

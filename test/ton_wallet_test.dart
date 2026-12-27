@@ -65,6 +65,12 @@ void main() {
                   'destination': peer,
                   'value': '100000000',
                 }),
+                for (var i = 0; i < 5; i++)
+                  row('ton_transfer', 'older$i', {
+                    'source': owner,
+                    'destination': peer,
+                    'value': '100000000',
+                  }),
                 row('ton_transfer', 'other', {
                   'source': master,
                   'destination': peer,
@@ -78,12 +84,18 @@ void main() {
       );
       addTearDown(api.close);
       final items = await api.activity(_address);
-      expect(items.map((e) => e.id), ['ok', 'failed']);
+      expect(items.map((e) => e.id), [
+        'ok',
+        'failed',
+        'older0',
+        'older1',
+        'older2',
+      ]);
       expect(items.first.amount, '1.000001');
       expect(items.first.incoming, isTrue);
       expect(items.last.amount, '0.1');
       expect(items.last.incoming, isFalse);
-      expect(items.last.success, isFalse);
+      expect(items[1].success, isFalse);
     },
   );
   test(
@@ -134,22 +146,80 @@ void main() {
     expect(calls, 3);
   });
   test(
-    'Первый вход создаёт один адрес, отмена PIN блокирует подпись и слова',
+    'Без места нет нового адреса, повторная заявка использует тот же номер',
+    () async {
+      final requests = <String>[];
+      final vault = WalletVault(
+        quota: WalletQuota(
+          client: MockClient((request) async {
+            expect(request.url.path, '/v1/reserve');
+            expect(request.body, isEmpty);
+            requests.add(request.headers['X-Reservation']!);
+            return requests.length == 1
+                ? http.Response('', 503)
+                : http.Response(
+                    '{"used":1000,"limit":1000,"accepted":false}',
+                    409,
+                  );
+          }),
+        ),
+      );
+      for (final key in ['tonQuotaOffline', 'tonQuotaFull']) {
+        await expectLater(
+          vault.openOrCreate(),
+          throwsA(isA<WalletError>().having((e) => e.message, 'причина', key)),
+        );
+        expect(await vault.hasDevice(), isFalse);
+      }
+      expect(requests.first, hasLength(64));
+      expect(requests.last, requests.first);
+      await vault.create(_words, _password);
+      expect((await vault.openOrCreate()).address.address, _address);
+      expect(requests, hasLength(2));
+    },
+  );
+
+  test(
+    'Имя кошелька хранится отдельно для каждого адреса, до 20 символов',
+    () async {
+      final vault = WalletVault();
+      await vault.rename(_address, '🦊' * 20);
+      expect(await WalletVault().name(_address), '🦊' * 20);
+      expect(await vault.name(_recipient), isNull);
+      await expectLater(vault.rename(_address, 'а' * 21), _error);
+    },
+  );
+
+  test(
+    'Один адрес на два открытия, показ слов только с PIN и отдельная защита подписи',
     () async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       const channel = MethodChannel('agysha/ton_privacy');
       var allow = false;
-      messenger.setMockMethodCallHandler(
-        channel,
-        (call) async => call.method == 'authenticate' && allow,
-      );
+      var prompts = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        prompts++;
+        return call.method == 'authenticate' && allow;
+      });
       addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      final vault = WalletVault();
+      var reservations = 0;
+      final vault = WalletVault(
+        quota: WalletQuota(
+          client: MockClient((request) async {
+            reservations++;
+            return http.Response(
+              '{"used":1000,"limit":1000,"accepted":true}',
+              200,
+            );
+          }),
+        ),
+      );
       final wallets = await Future.wait([
         vault.openOrCreate(),
         WalletVault().openOrCreate(),
       ]);
+      expect(reservations, 1);
       final wallet = wallets.first;
       expect(wallet.address.address, wallets.last.address.address);
       expect(await vault.isDevice(), true);
@@ -165,7 +235,8 @@ void main() {
       await expectLater(vault.recovery('2468'), _error);
       await PinService.setPin('2468');
       await expectLater(vault.recovery('1111'), _error);
-      await expectLater(vault.recovery('2468'), _error);
+      expect((await vault.recovery('2468')).split(' '), hasLength(24));
+      expect(prompts, 0);
       await expectLater(vault.sign('', order.payload.hash()), _error);
       allow = true;
       expect((await vault.recovery('2468')).split(' '), hasLength(24));
@@ -173,6 +244,12 @@ void main() {
       expect((await vault.recovery('2468')).split(' '), hasLength(24));
       await PinService.setPin('1357');
       await expectLater(vault.recovery('1357'), _error);
+      expect(prompts, 1);
+      await expectLater(vault.rebindPin(), _error);
+      allow = true;
+      await vault.rebindPin();
+      allow = false;
+      expect((await vault.recovery('1357')).split(' '), hasLength(24));
       for (var i = 0; i < 5; i++) {
         await expectLater(vault.recovery('0000'), _error);
       }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
+import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/locale_provider.dart';
@@ -692,6 +693,62 @@ class _BankMark extends StatelessWidget {
   }
 }
 
+// Клавиатура Android меняет inset каждый кадр. Продолжаем движение с
+// текущей скоростью вместо перезапуска кривой при каждом уведомлении.
+class _InsetFollower extends StatefulWidget {
+  const _InsetFollower({required this.child});
+  final Widget child;
+  @override
+  State<_InsetFollower> createState() => _InsetFollowerState();
+}
+
+class _InsetFollowerState extends State<_InsetFollower>
+    with SingleTickerProviderStateMixin {
+  late final _inset = AnimationController.unbounded(vsync: this);
+  double? _target;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final y = MediaQuery.viewInsetsOf(context).bottom;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (_target == null || reduce) {
+      _inset.value = y;
+    } else if (y != _target) {
+      _inset.animateWith(
+        SpringSimulation(
+          SpringDescription.withDampingRatio(mass: 1, stiffness: 340, ratio: 1),
+          _inset.value,
+          y,
+          _inset.velocity,
+          snapToEnd: true,
+        ),
+      );
+    }
+    _target = y;
+  }
+
+  @override
+  void dispose() {
+    _inset.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _inset,
+    child: widget.child,
+    builder: (_, child) => Padding(
+      padding: EdgeInsets.fromLTRB(
+        12,
+        12,
+        12,
+        12 + math.max(0.0, _inset.value),
+      ),
+      child: child,
+    ),
+  );
+}
+
 Future<void> showWalletCard(
   BuildContext context,
   Widget content, {
@@ -703,7 +760,7 @@ Future<void> showWalletCard(
   final route = RawDialogRoute<void>(
     barrierDismissible: !protected,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.black.withValues(alpha: .22),
+    barrierColor: const Color(0x4936000b),
     transitionDuration: const Duration(milliseconds: 480),
     transitionBuilder: (context, animation, _, child) {
       final t = Curves.easeInOutSine.transform(animation.value);
@@ -720,14 +777,7 @@ Future<void> showWalletCard(
       );
     },
     pageBuilder: (context, _, _) => SafeArea(
-      child: AnimatedPadding(
-        duration: Duration(
-          milliseconds: MediaQuery.viewInsetsOf(context).bottom == 0
-              ? 490
-              : 300,
-        ),
-        curve: Curves.easeOutQuart,
-        padding: MediaQuery.viewInsetsOf(context) + const EdgeInsets.all(12),
+      child: _InsetFollower(
         child: LayoutBuilder(
           builder: (context, box) {
             final w = math.min(box.maxWidth * .95, 348.0);
@@ -750,8 +800,13 @@ Future<void> showWalletCard(
                   height: h,
                   child: Material(
                     clipBehavior: Clip.antiAlias,
-                    elevation: 12,
-                    color: colors.surfaceContainerHigh,
+                    elevation: protected ? 0 : 12,
+                    color: protected
+                        ? Color.alphaBlend(
+                            const Color(0x16780818),
+                            colors.surfaceContainerHigh,
+                          ).withValues(alpha: .91)
+                        : colors.surfaceContainerHigh,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(20),
                       side: BorderSide(
@@ -875,7 +930,9 @@ List<String> directoryResults(String query, List<String> banks) {
     for (final name in entries) name: _normalize(shortBankName(name)),
   };
   entries.sort((a, b) {
-    if(q.isNotEmpty && (keys[a]==q)!=(keys[b]==q)) return keys[a]==q?-1:1;
+    if (q.isNotEmpty && (keys[a] == q) != (keys[b] == q)) {
+      return keys[a] == q ? -1 : 1;
+    }
     final label = keys[a]!.compareTo(keys[b]!);
     return label != 0 ? label : a.compareTo(b);
   });

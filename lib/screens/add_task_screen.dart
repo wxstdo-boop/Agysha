@@ -663,6 +663,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                     builder: (style) => SmoothCaret(
                       builder: (context, caret) => TextField(
                         scrollController: caret,
+                        selectionControls: SmoothTyping.handles(context),
                         style: style,
                         cursorOpacityAnimates: true,
                         magnifierConfiguration:
