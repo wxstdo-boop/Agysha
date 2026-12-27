@@ -413,6 +413,23 @@ class _TasksScreenState extends State<TasksScreen>
     }
   }
 
+  Future<void> _deleteTask(Task task) async {
+    final index = _service.tasks.indexWhere((item) => item.id == task.id);
+    if (index < 0) return;
+    await _service.remove(task.id);
+    if (!mounted) return;
+    showBeautifulUndoSnackBar(
+      context,
+      message: Translations.t('taskDeleted', context, 'Task deleted'),
+      groupKey: 'task_delete',
+      actionLabel: Translations.t('undo', context, 'Undo'),
+      onAction: () async {
+        if (_service.tasks.any((item) => item.id == task.id)) return;
+        await _service.add(task, index: index);
+      },
+    );
+  }
+
   /// Переключить задачу. Галка СНИМАЕТСЯ: выполненная задача возвращается из
   /// архива в активный список. При отметке Ада «реально» выдаёт награду —
   /// снекбаром, когда достигнута новая веха (все сделано / N всего / стрик).
@@ -1276,8 +1293,9 @@ class _TasksScreenState extends State<TasksScreen>
       // отступ 8 (как у привычек и будильников), по бокам она стоит в общей
       // сетке 16 — фон не должен вылезать за неё.
       inset: const EdgeInsets.only(bottom: 8),
-      confirmDismiss: (_) async => await showAgyshaDeleteConfirm(context),
-      onDismissed: (_) => _service.remove(task.id),
+      confirmDismiss: (_) async =>
+          await showAgyshaDeleteConfirm(context, undoAvailable: true),
+      onDismissed: (_) => _deleteTask(task),
       child: PressScale(
         pressedScale: 0.963,
         softTilt: true,

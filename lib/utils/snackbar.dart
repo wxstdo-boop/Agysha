@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../services/haptics.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import 'design_tokens.dart';
@@ -92,7 +93,10 @@ void showBeautifulSnackBar(
     return;
   }
   // Полный дедуп: точно тот же текст в окне кулдауна — игнорируем.
-  if (_lastSnackMessage == message &&
+  // Плашки с действием не дедупим: при быстром удалении двух записей
+  // подряд «Отменить» должно вернуть ПОСЛЕДНЮЮ, а не первую.
+  if (!wantsAction &&
+      _lastSnackMessage == message &&
       _lastSnackTime != null &&
       now.difference(_lastSnackTime!) < _snackCooldown) {
     return;
@@ -189,6 +193,31 @@ void showBeautifulSnackBar(
     return;
   }
   insert();
+}
+
+void showBeautifulUndoSnackBar(
+  BuildContext context, {
+  required String message,
+  required String groupKey,
+  required String actionLabel,
+  required VoidCallback onAction,
+}) {
+  var consumed = false;
+  showBeautifulSnackBar(
+    context,
+    message: message,
+    icon: Icons.delete_outline_rounded,
+    iconColor: Colors.orange,
+    duration: const Duration(seconds: 5),
+    groupKey: groupKey,
+    actionLabel: actionLabel,
+    onAction: () {
+      if (consumed) return;
+      consumed = true;
+      dismissBeautifulSnackBar(groupKey: groupKey);
+      onAction();
+    },
+  );
 }
 
 class _AnimatedSnackBar extends StatefulWidget {
@@ -361,6 +390,13 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   /// обновить содержимое «на месте» или нужна эстафета плашек.
   bool get hasAction => _onAction != null && _actionLabel != null;
 
+  /// Нажатие на кнопку действия: короткая тактильная отдача + сам вызов.
+  void _handleAction() {
+    if (_onAction == null) return;
+    Haptics.light();
+    _onAction!.call();
+  }
+
   /// Плавный уход вниз. 400 мс — при эстафете сообщений, 900 мс — когда
   /// снекбар сам дотикал до конца. Кривая easeInOutCubic: плашка трогается
   /// мягко и так же мягко «растворяется» в конце, без обрыва.
@@ -494,10 +530,6 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                 const SizedBox(width: 12),
                 Expanded(
                   child: AnimatedSwitcher(
-                    // 320 мс и ЧИСТЫЙ фейд без сдвига: общий префикс
-                    // сообщений («Привычка закреплена» → «…откреплена»)
-                    // остаётся на месте, буквы не «скачут» — меняется
-                    // только хвост, мягко проявляясь.
                     duration: const Duration(milliseconds: 320),
                     switchInCurve: Curves.easeInOutCubic,
                     switchOutCurve: Curves.easeInOutCubic,
@@ -505,15 +537,31 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                     // только предыдущий вариант.
                     layoutBuilder: (current, previous) => Stack(
                       alignment: Alignment.centerLeft,
-                      clipBehavior: Clip.none,
+                      clipBehavior: Clip.hardEdge,
                       children: [
                         if (previous.isNotEmpty)
                           Positioned(left: 0, right: 0, child: previous.last),
                         ?current,
                       ],
                     ),
-                    transitionBuilder: (child, anim) =>
-                        FadeTransition(opacity: anim, child: child),
+                    transitionBuilder: (child, anim) {
+                      final slide = Tween<Offset>(
+                        begin: const Offset(0.018, 0),
+                        end: Offset.zero,
+                      ).animate(
+                        CurvedAnimation(
+                          parent: anim,
+                          curve: Curves.easeOutCubic,
+                          reverseCurve: Curves.easeInCubic,
+                        ),
+                      );
+                      return ClipRect(
+                        child: SlideTransition(
+                          position: slide,
+                          child: FadeTransition(opacity: anim, child: child),
+                        ),
+                      );
+                    },
                     child: Text(
                       _message,
                       key: ValueKey(_message),
@@ -536,12 +584,18 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                   const SizedBox(width: 8),
                   PressScale(
                     softTilt: true,
+                    enableTilt: true,
                     maxTiltAngle: 0.18,
-                    pressedScale: 0.93,
-                    minTapProgress: 0.55,
+                    pressedScale: 0.9,
+                    // Текст кнопки мягко затухает вместе с вдавливанием,
+                    // а на отпускании так же плавно возвращается.
+                    pressedOpacity: 0.72,
+                    minTapProgress: 0.6,
+                    duration: const Duration(milliseconds: 150),
+                    releaseDuration: const Duration(milliseconds: 360),
                     curve: Curves.easeInOutSine,
                     child: TextButton(
-                      onPressed: _onAction,
+                      onPressed: _handleAction,
                       style: TextButton.styleFrom(
                         foregroundColor: widget.theme.colorScheme.primary,
                         overlayColor: Colors.transparent,
@@ -549,7 +603,19 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                         minimumSize: const Size(0, 36),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      child: TiltLabel(child: Text(_actionLabel!)),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: child,
+                        ),
+                        child: TiltLabel(
+                          key: ValueKey<String?>(_actionLabel),
+                          child: Text(_actionLabel!),
+                        ),
+                      ),
                     ),
                   ),
                 ],

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../models/task.dart';
 import 'json_file.dart';
@@ -153,8 +154,11 @@ class TaskService extends ChangeNotifier {
     await _save();
   }
 
-  Future<void> add(Task task) async {
-    _tasks.add(task);
+  Future<void> add(Task task, {int? index}) async {
+    final targetIndex = index == null
+        ? _tasks.length
+        : math.max(0, math.min(index, _tasks.length));
+    _tasks.insert(targetIndex, task);
     notifyListeners();
     await _save();
   }

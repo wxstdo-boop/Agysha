@@ -32,8 +32,12 @@ class _MemoryAlarmService extends ChangeNotifier implements AlarmService {
   Future<void> load() async {}
 
   @override
-  Future<void> add(Alarm alarm) async {
-    _alarms.add(alarm);
+  Future<void> add(Alarm alarm, {int? index}) async {
+    if (index == null) {
+      _alarms.add(alarm);
+    } else {
+      _alarms.insert(index.clamp(0, _alarms.length), alarm);
+    }
     notifyListeners();
   }
 

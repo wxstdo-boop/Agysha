@@ -179,10 +179,10 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
     final progress = widget.completionProgress ?? _ctrl;
     Widget paragraph(
       TextSpan layoutSpan,
-      _StrikeLayout layout,
-      double start,
-      double end,
-    ) => LayoutBuilder(
+      _StrikeLayout layout, {
+      int rowOffset = 0,
+      int totalRows = 0,
+    }) => LayoutBuilder(
       builder: (context, constraints) {
         layout.metricsFor(
           span: layoutSpan,
@@ -198,13 +198,17 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
           animation: progress,
           builder: (context, _) {
             final phase = widget.curve.transform(progress.value);
-            final t = ((phase - start) / (end - start)).clamp(0.0, 1.0);
-            final rootColor = Color.lerp(baseColor, struckColor, t);
-            double lineFade(int index) => _rowPhase(t, index, lines.length);
+            final rowCount = totalRows > 0 ? totalRows : lines.length;
+            final rootColor = Color.lerp(baseColor, struckColor, phase);
+            // Нумерация строк общая для всех частей разорванного заголовка:
+            // иначе длинный хвост под кнопками начинал гаснуть заново со
+            // своей первой строки, и на больших заголовках волна «спотыкалась».
+            double lineFade(int index) =>
+                _rowPhase(phase, rowOffset + index, rowCount);
 
             // Preserve a single RichText layout per original paragraph.
             // Style runs change color on measured line breaks, not position.
-            final textSpan = t <= .001
+            final textSpan = phase <= .001
                 ? layoutSpan
                 : TextSpan(
                     style: layoutSpan.style?.copyWith(color: rootColor),
@@ -244,7 +248,9 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                 maxLines: widget.maxLines,
                 overflow: widget.overflow,
                 textAlign: widget.textAlign,
-                progress: t,
+                progress: phase,
+                rowOffset: rowOffset,
+                totalRows: rowCount,
                 strikeColor: strikeColor,
                 textScaler: textScaler,
               ),
@@ -266,7 +272,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
     final space = context
         .dependOnInheritedWidgetOfExactType<StrikeTitleSpace>();
     if (space == null || widget.maxLines != null || !space.width.isFinite) {
-      return paragraph(layoutSpan, _layout, 0, 1);
+      return paragraph(layoutSpan, _layout);
     }
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -279,7 +285,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
         )..layout(maxWidth: width);
         try {
           if (painter.height <= space.actionHeight || width <= 0) {
-            return paragraph(layoutSpan, _layout, 0, 1);
+            return paragraph(layoutSpan, _layout);
           }
           final lines = painter.computeLineMetrics();
           var count = 0;
@@ -288,7 +294,7 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
             height += lines[count++].height;
           }
           if (count == lines.length) {
-            return paragraph(layoutSpan, _layout, 0, 1);
+            return paragraph(layoutSpan, _layout);
           }
           final line = lines[count - 1];
           final pos = painter.getPositionForOffset(
@@ -297,10 +303,10 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
           final split = painter.getLineBoundary(pos).end;
           final plain = layoutSpan.toPlainText();
           if (split <= 0 || split >= plain.length) {
-            return paragraph(layoutSpan, _layout, 0, 1);
+            return paragraph(layoutSpan, _layout);
           }
           final next = split + (plain[split] == '\n' ? 1 : 0);
-          final fraction = count / lines.length;
+          final totalRows = lines.length;
           return Semantics(
             label: plain,
             excludeSemantics: true,
@@ -308,7 +314,12 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
-                paragraph(_slice(layoutSpan, 0, split), _layout, 0, fraction),
+                paragraph(
+                  _slice(layoutSpan, 0, split),
+                  _layout,
+                  rowOffset: 0,
+                  totalRows: totalRows,
+                ),
                 OverflowBox(
                   alignment: space.leading
                       ? AlignmentDirectional.topEnd
@@ -319,8 +330,8 @@ class _AnimatedStrikeTextState extends State<AnimatedStrikeText>
                   child: paragraph(
                     _slice(layoutSpan, next, plain.length),
                     _tail,
-                    fraction,
-                    1,
+                    rowOffset: count,
+                    totalRows: totalRows,
                   ),
                 ),
               ],
@@ -429,6 +440,8 @@ class _StrikePainter extends CustomPainter {
   final TextOverflow overflow;
   final TextAlign? textAlign;
   final double progress;
+  final int rowOffset;
+  final int totalRows;
   final Color strikeColor;
   final TextScaler textScaler;
 
@@ -440,6 +453,8 @@ class _StrikePainter extends CustomPainter {
     required this.overflow,
     this.textAlign,
     required this.progress,
+    required this.rowOffset,
+    required this.totalRows,
     required this.strikeColor,
     required this.textScaler,
   });
@@ -468,10 +483,11 @@ class _StrikePainter extends CustomPainter {
             : math.max(1, (m.width / math.max(14.0, fontSize * 1.45)).round()),
     ];
     var markIndex = 0;
+    final rowCount = totalRows > 0 ? totalRows : metrics.length;
     for (var i = 0; i < metrics.length; i++) {
       final line = metrics[i];
       final count = marksPerLine[i];
-      final row = _rowPhase(progress, i, metrics.length);
+      final row = _rowPhase(progress, rowOffset + i, rowCount);
       for (var j = 0; j < count; j++, markIndex++) {
         // Each cross follows the row instead of flashing on and off as a
         // narrow cursor. A slight stagger within the row keeps its wave.
@@ -512,6 +528,8 @@ class _StrikePainter extends CustomPainter {
       old.maxLines != maxLines ||
       old.overflow != overflow ||
       old.textAlign != textAlign ||
+      old.rowOffset != rowOffset ||
+      old.totalRows != totalRows ||
       old.strikeColor != strikeColor ||
       !identical(old.textScaler, textScaler);
 }

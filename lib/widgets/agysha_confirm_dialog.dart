@@ -230,11 +230,16 @@ class AgyshaConfirmDialog extends StatelessWidget {
 }
 
 /// Подтверждение удаления без повторения содержимого карточки.
-Future<bool?> showAgyshaDeleteConfirm(BuildContext context) {
+Future<bool?> showAgyshaDeleteConfirm(
+  BuildContext context, {
+  bool undoAvailable = false,
+}) {
   final tail = Translations.t(
-    'deleteConfirmBody',
+    undoAvailable ? 'deleteConfirmBodyUndo' : 'deleteConfirmBody',
     context,
-    'Действие нельзя отменить.',
+    undoAvailable
+        ? 'Можно отменить сразу после удаления.'
+        : 'Действие нельзя отменить.',
   );
   return showAgyshaConfirm(
     context,
