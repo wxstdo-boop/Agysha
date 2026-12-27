@@ -138,11 +138,16 @@ void main() {
     );
     expect(find.byType(TextButton), findsNothing);
     expect(find.textContaining('Мои оценки P2P'), findsNothing);
-    await tester.tap(find.byType(FilterChip));
+    final chip = find.byType(FilterChip);
+    final label = find.descendant(of: chip, matching: find.byType(Text));
+    final left = tester.getTopLeft(label).dx;
+    await tester.tap(chip);
     await tester.pumpAndSettle();
     expect(find.text('Найдено: 6'), findsOneWidget);
-    await tester.tap(find.byType(FilterChip));
+    expect(tester.getTopLeft(label).dx, closeTo(left, .01));
+    await tester.tap(chip);
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(label).dx, closeTo(left, .01));
     expect(find.byType(PopupMenuButton<int>), findsNothing);
     final field = find.byType(TextField);
     await tester.enterText(field, 'московский кредитный банк');

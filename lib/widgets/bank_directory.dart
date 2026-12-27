@@ -423,6 +423,21 @@ class _BankPickerState extends State<_BankPicker>
                               child: Text(_label(context, 'OnlyRatings')),
                             ),
                             selected: _pendingRated,
+                            showCheckmark: false,
+                            avatar: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: AnimatedOpacity(
+                                opacity: _pendingRated ? 1 : 0,
+                                duration: const Duration(milliseconds: 360),
+                                curve: Curves.easeInOutSine,
+                                child: Icon(
+                                  Icons.check_rounded,
+                                  size: 18,
+                                  color: theme.colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
                             onSelected: (value) {
                               setState(() => _pendingRated = value);
                               _filter(_input.text);
