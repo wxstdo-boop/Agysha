@@ -286,6 +286,54 @@ void main() {
     expect(pluginCalls.last.arguments['id'], shown[1]['id']);
   });
 
+  test(
+    'После разрешения установки APK подхватывается один раз без перезапуска',
+    () async {
+      const channel = MethodChannel('com.wetcorp.agysha/updater');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var allowed = false;
+      var ready = true;
+      final calls = <String>[];
+      final hash = 'a' * 64;
+      Installer.debugForceSupported = true;
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+        Installer.debugForceSupported = false;
+      });
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'downloadStatus') {
+          return ready
+              ? {'status': 'done', 'path': '/test.apk', 'sha256': hash}
+              : null;
+        }
+        if (call.method == 'canInstall') return allowed;
+        if (call.method == 'installApk') expect(call.arguments['sha256'], hash);
+        if (call.method == 'ackDownload') ready = false;
+        return true;
+      });
+      final service = UpdateService.instance;
+      expect(
+        await service.adoptBackgroundDownload(),
+        UpdateOutcome.permissionNeeded,
+      );
+      expect(
+        await service.adoptBackgroundDownload(resumed: true),
+        UpdateOutcome.permissionNeeded,
+      );
+      allowed = true;
+      final result = await Future.wait([
+        service.adoptBackgroundDownload(resumed: true),
+        service.adoptBackgroundDownload(resumed: true),
+      ]);
+      expect(result, [UpdateOutcome.installed, null]);
+      expect(await service.adoptBackgroundDownload(resumed: true), isNull);
+      expect(calls.where((m) => m == 'installApk'), hasLength(1));
+      expect(calls.where((m) => m == 'openInstallSettings'), hasLength(1));
+    },
+  );
+
   testWidgets('Обновить закрывает плашку и не показывает проценты', (
     tester,
   ) async {

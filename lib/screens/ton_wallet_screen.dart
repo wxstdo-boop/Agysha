@@ -189,10 +189,20 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     super.dispose();
   }
 
+  bool _inactive = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _step == _Step.backup) {
-      _go(_Step.home);
+    final inactive = state != AppLifecycleState.resumed;
+    if (_inactive != inactive) {
+      _inactive = inactive;
+      if (_step == _Step.backup) setState(() {});
+    }
+    if (_step == _Step.backup &&
+        (state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.paused ||
+            state == AppLifecycleState.detached)) {
+      _go(_Step.pin);
     }
     if (state == AppLifecycleState.paused) {
       _pin.clear();
@@ -251,7 +261,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _tooLong.clear();
     if (step == _Step.backup) {
       _hideWords = Timer(const Duration(minutes: 1), () {
-        if (mounted) _go(_Step.home);
+        if (mounted) _go(_Step.pin);
       });
     } else {
       _phrase = null;
@@ -710,6 +720,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             ),
         ];
       case _Step.backup:
+        if (_inactive) return const [];
         final words = _phrase!.split(' ');
         return [
           Text(_t('Backup')),
@@ -996,63 +1007,83 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             ),
           ),
           actions: [
-            if (_ready &&
-                const [_Step.home, _Step.send, _Step.receive].contains(_step))
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: PressScale(
-                  key: const ValueKey('wallet_asset_switch'),
-                  repeatGuard: Duration.zero,
-                  pressedScale: .84,
-                  softTilt: true,
-                  minTapProgress: .55,
-                  child: Material(
-                    color: Theme.of(context).colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(18),
-                    child: InkWell(
-                      onTap: _allowSwitch ? _switchCurrency : null,
-                      splashFactory: NoSplash.splashFactory,
-                      overlayColor: const WidgetStatePropertyAll(
-                        Colors.transparent,
-                      ),
-                      borderRadius: BorderRadius.circular(18),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 14,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.swap_horiz_rounded,
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.onPrimaryContainer,
-                              size: 19,
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 440),
+              switchInCurve: Curves.easeInOutSine,
+              switchOutCurve: Curves.easeInOutSine,
+              layoutBuilder: (active, old) => Stack(
+                alignment: Alignment.centerRight,
+                children: [
+                  if (old.isNotEmpty) IgnorePointer(child: old.last),
+                  ?active,
+                ],
+              ),
+              child:
+                  _ready &&
+                      const [
+                        _Step.home,
+                        _Step.send,
+                        _Step.receive,
+                      ].contains(_step)
+                  ? Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: PressScale(
+                        key: const ValueKey('wallet_asset_switch'),
+                        repeatGuard: Duration.zero,
+                        pressedScale: .84,
+                        softTilt: true,
+                        minTapProgress: .55,
+                        child: Material(
+                          color: Theme.of(context).colorScheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(18),
+                          child: InkWell(
+                            onTap: _allowSwitch ? _switchCurrency : null,
+                            splashFactory: NoSplash.splashFactory,
+                            overlayColor: const WidgetStatePropertyAll(
+                              Colors.transparent,
                             ),
-                            const SizedBox(width: 6),
-                            SizedBox(
-                              width: 44,
-                              child: TiltLabel(
-                                child: _fadeText(
-                                  _usdt ? 'TON' : 'USDT',
-                                  style: Theme.of(context).textTheme.labelLarge
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onPrimaryContainer,
+                            borderRadius: BorderRadius.circular(18),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 14,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.swap_horiz_rounded,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onPrimaryContainer,
+                                    size: 19,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  SizedBox(
+                                    width: 44,
+                                    child: TiltLabel(
+                                      child: _fadeText(
+                                        _usdt ? 'TON' : 'USDT',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelLarge
+                                            ?.copyWith(
+                                              color: Theme.of(
+                                                context,
+                                              ).colorScheme.onPrimaryContainer,
+                                            ),
                                       ),
-                                ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                ),
-              ),
+                    )
+                  : const SizedBox(width: 92),
+            ),
           ],
         ),
         body: SafeArea(
@@ -1064,13 +1095,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             curve: Curves.easeInOutSine,
             tween: Tween(begin: 0, end: 1),
             builder: (_, value, child) => Opacity(
-              opacity: .89 + .11 * value,
+              opacity: .18 + .82 * value,
               child: Transform.translate(
-                offset: Offset(0, 5 * (1 - value)),
+                offset: Offset(0, 13 * (1 - value)),
                 child: child,
               ),
             ),
             child: ListView(
+              key: PageStorageKey(_step),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children:
                   [

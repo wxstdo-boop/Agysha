@@ -28,8 +28,36 @@ class TonCenter {
 
   // A transient failure must never extend the original quote's lifetime.
   int? get recentRubKopecks {
-    final remaining = _validUntil - DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final remaining =
+        _validUntil - DateTime.now().millisecondsSinceEpoch ~/ 1000;
     return remaining > 0 && remaining <= 960 ? _recentRate : null;
+  }
+
+  Future<int?> displayRate() async {
+    final primary = await rubKopecks() ?? recentRubKopecks;
+    if (primary != null) return primary;
+    try {
+      final reply = await _client
+          .get(
+            Uri.https('api.coinpaprika.com', '/v1/tickers/usdt-tether', {
+              'quotes': 'RUB',
+            }),
+          )
+          .timeout(const Duration(seconds: 5));
+      if (reply.statusCode != 200) return null;
+      final data = jsonDecode(reply.body);
+      if (data['id'] != 'usdt-tether' || data['symbol'] != 'USDT') return null;
+      final stamp =
+          DateTime.parse(data['last_updated']).millisecondsSinceEpoch ~/ 1000;
+      final age = DateTime.now().millisecondsSinceEpoch ~/ 1000 - stamp;
+      final price = data['quotes']['RUB']['price'] as num;
+      if (age < -60 || age > 900 || !price.isFinite || price < .01) return null;
+      _validUntil = stamp + 900;
+      _recentRate = (price * 100).round();
+      return _recentRate;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<int?> rubKopecks() async {
@@ -137,8 +165,9 @@ class TonCenter {
       (await activityPage(owner)).items;
 
   Future<({List<WalletActivity> items, int? next})> activityPage(
-    String owner, {int offset = 0}
-  ) async {
+    String owner, {
+    int offset = 0,
+  }) async {
     final raw = TonAddress(owner).toRawAddress().toLowerCase();
     final master = TonAddress(usdtMaster).toRawAddress().toLowerCase();
     final data = await _request('actions', {

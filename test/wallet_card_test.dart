@@ -54,14 +54,20 @@ void main() {
     await tester.tap(strip);
     await tester.pumpAndSettle();
     expect(find.textContaining('сделка'), findsNothing);
-    expect(find.text('Agyлёк🏍️'), findsNothing);
+    expect(find.text('AGYЛЁК🦊'), findsNothing);
+    expect(fill(), 0);
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(strip);
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
     expect(fill(), 1);
     await tester.tap(find.text('Баланс'));
     await tester.pumpAndSettle();
-    expect(find.text('Agyлёк🏍️'), findsOneWidget);
-    await tester.tap(find.text('Agyлёк🏍️'));
+    expect(find.text('AGYЛЁК🦊'), findsOneWidget);
+    await tester.tap(find.text('AGYЛЁК🦊'));
     await tester.pumpAndSettle();
-    expect(find.text('Agyлёк🏍️'), findsNothing);
+    expect(find.text('AGYЛЁК🦊'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(screen('second'));
     expect(fill(), 0);

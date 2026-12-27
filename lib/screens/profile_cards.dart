@@ -138,7 +138,9 @@ extension _ProfileCards on _ProfileScreenState {
                         children: [
                           // Аватарка с тактильным откликом и плавной сменой
                           PressScale(
-                            pressedScale: 0.94,
+                            pressedScale: 0.93,
+                            artworkPerspective: true,
+                            maxTiltAngle: .36,
                             duration: const Duration(milliseconds: 240),
                             releaseDuration: const Duration(milliseconds: 320),
                             child: GestureDetector(
@@ -1102,7 +1104,7 @@ extension _ProfileCards on _ProfileScreenState {
   /// [WindowedColumn] держит пустые проставки ровно этой высоты вне экрана,
   /// поэтому константа обязана совпадать с настоящей строкой (её проверяет
   /// `test/profile_music_window_test.dart`).
-  static const double _trackRowHeight = 48;
+  static const double _trackRowHeight = 52;
 
   /// Одна строка трека: появление «врастает» из нуля, удаление схлопывается.
   /// Длительность и кривая те же, что у [AnimatedSize] над блоком, поэтому

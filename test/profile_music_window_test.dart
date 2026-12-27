@@ -100,7 +100,7 @@ void main() {
     final pitch = topOf(1) - topOf(0);
     expect(
       pitch,
-      moreOrLessEquals(48, epsilon: 0.5),
+      moreOrLessEquals(52, epsilon: 0.5),
       reason: 'высота строки — константа раскладки, окно её не меняет',
     );
   });

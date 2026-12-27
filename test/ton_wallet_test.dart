@@ -129,6 +129,26 @@ void main() {
       expect(api.recentRubKopecks, 8171);
       age = 1000;
       expect(await api.rubKopecks(), isNull);
+      final fallback = TonCenter(
+        MockClient((request) async {
+          if (request.url.host != 'api.coinpaprika.com') {
+            return http.Response('', 429);
+          }
+          return http.Response(
+            jsonEncode({
+              'id': 'usdt-tether',
+              'symbol': 'USDT',
+              'last_updated': DateTime.now().toUtc().toIso8601String(),
+              'quotes': {
+                'RUB': {'price': 80.04},
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(fallback.close);
+      expect(await fallback.displayRate(), 8004);
     },
   );
   test(

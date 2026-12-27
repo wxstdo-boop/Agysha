@@ -189,10 +189,12 @@ class _WalletScreenState extends State<WalletScreen>
         _device = device;
       });
       readingNetwork = true;
-      final price = _apiTon.rubKopecks();
+      final price = _apiTon.displayRate();
       final balance = _apiTon.usdt(address);
       unawaited(_loadActivity(address, revision));
       final amount = (await balance).balance;
+      if (!mounted || revision != _revisionTon) return;
+      if (_usdt == null) setState(() => _usdt = amount);
       final rate = await price ?? _apiTon.recentRubKopecks;
       if (!mounted || revision != _revisionTon) return;
       setState(() {
@@ -432,7 +434,7 @@ class _WalletScreenState extends State<WalletScreen>
         context,
         TonWalletScreen(
           action: action,
-          usdt: true,
+          usdt: action != TonAction.settings,
           initialOwner: _owner,
           initialUsdt: _balanceError == null ? _usdt : null,
           service: TonService(_vault, _apiTon),
@@ -559,23 +561,33 @@ class _WalletScreenState extends State<WalletScreen>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (rubles == null)
-                  const Text('—')
-                else
-                  TweenAnimationBuilder<int>(
-                    key: ValueKey(_owner),
-                    tween: IntTween(begin: rubles, end: rubles),
-                    duration: Duration(
-                      milliseconds: MediaQuery.disableAnimationsOf(context)
-                          ? 0
-                          : 780,
-                    ),
-                    curve: Curves.easeInOutSine,
-                    builder: (_, value, _) => Text(
-                      '≈ ${_formatRub(value).replaceFirst(" ₽", "")}',
-                      key: const ValueKey('rub_equivalent'),
-                    ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 640),
+                  curve: Curves.easeInOutSine,
+                  alignment: Alignment.centerLeft,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 550),
+                    switchInCurve: Curves.easeInOutSine,
+                    switchOutCurve: Curves.easeInOutSine,
+                    child: rubles == null
+                        ? const Text('—')
+                        : TweenAnimationBuilder<int>(
+                            key: ValueKey(_owner),
+                            tween: IntTween(begin: rubles, end: rubles),
+                            duration: Duration(
+                              milliseconds:
+                                  MediaQuery.disableAnimationsOf(context)
+                                  ? 0
+                                  : 880,
+                            ),
+                            curve: Curves.easeInOutSine,
+                            builder: (_, value, _) => Text(
+                              '≈ ${_formatRub(value).replaceFirst(" ₽", "")}',
+                              key: const ValueKey('rub_equivalent'),
+                            ),
+                          ),
                   ),
+                ),
                 const Text(' / 50 000 ₽'),
               ],
             ),
@@ -1105,7 +1117,7 @@ class _WalletScreenState extends State<WalletScreen>
       backgroundColor: wine,
       appBar: AppBar(
         backgroundColor: wine,
-        title: const Text('AGYЛЁК🦊'),
+
         leading: const BackButtonTooltip(),
         centerTitle: true,
       ),
@@ -1530,29 +1542,34 @@ class _WalletScreenState extends State<WalletScreen>
                     ),
                     if (_android) ...[
                       const SizedBox(height: 2),
-                      TweenAnimationBuilder<double>(
-                        tween: Tween(
-                          begin: 0,
-                          end: (_reserved ?? 0).toDouble(),
-                        ),
-                        duration: Duration(
-                          milliseconds: MediaQuery.disableAnimationsOf(context)
-                              ? 0
-                              : 980,
-                        ),
-                        curve: Curves.easeInOutSine,
-                        builder: (_, value, _) => FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            'Максимальное количество кошельков — ${_reserved == null ? "—" : value.round()}/1000🚧',
-                            maxLines: 1,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              height: 1.15,
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: DefaultTextStyle.merge(
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            height: 1.15,
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text(
+                                'Максимальное количество кошельков — ',
+                              ),
+                              AnimatedSize(
+                                duration: const Duration(milliseconds: 500),
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 520),
+                                  switchInCurve: Curves.easeInOutSine,
+                                  switchOutCurve: Curves.easeInOutSine,
+                                  child: Text(
+                                    _reserved?.toString() ?? '—',
+                                    key: ValueKey(_reserved),
+                                  ),
+                                ),
+                              ),
+                              const Text('/1000🚧'),
+                            ],
                           ),
                         ),
                       ),

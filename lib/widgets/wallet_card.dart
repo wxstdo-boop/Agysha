@@ -21,7 +21,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     with SingleTickerProviderStateMixin, AutomaticKeepAliveClientMixin {
   late final _flip = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 940),
+    duration: const Duration(milliseconds: 1290),
   );
 
   @override
@@ -55,7 +55,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
         animation: _flip,
         child: RepaintBoundary(child: widget.front),
         builder: (_, front) {
-          final t = Curves.easeInOutCubic.transform(_flip.value);
+          final t = Curves.easeInOutSine.transform(_flip.value);
           final back = t >= .5;
           final angle = math.pi * (back ? t - 1 : t);
           return Transform(
@@ -83,7 +83,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                     begin: Offset.zero,
                     end: point * strength,
                   ),
-                  duration: const Duration(milliseconds: 970),
+                  duration: const Duration(milliseconds: 1280),
                   curve: Curves.easeOutSine,
                   builder: (_, light, _) => CustomPaint(
                     painter: _CardLight(
@@ -131,7 +131,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                           ),
                         ),
                         child: Text(
-                          'Agyлёк🏍️',
+                          'AGYЛЁК🦊',
                           style: Theme.of(context).textTheme.headlineMedium
                               ?.copyWith(
                                 fontWeight: FontWeight.w900,
@@ -222,9 +222,14 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
 
   void _mark(Offset position) {
     if (_date(widget.clock()) != _day) _load();
-    if (_count >= 3) return;
+
     setState(() {
-      _labels[++_count] = position;
+      if (_count == 3) {
+        _count = 0;
+        _labels.clear();
+      } else {
+        _labels[++_count] = position;
+      }
     });
     unawaited(globalPrefs.setInt(_key, _day * 10 + _count));
   }
@@ -237,11 +242,10 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
       builder: (_, constraints) {
         final width = constraints.maxWidth;
         return Semantics(
-          label: 'Отметить сделку за сегодня',
+          label: _count == 3 ? 'Сбросить сделки' : 'Отметить сделку за сегодня',
           value: '$_count из 3',
           button: true,
-          enabled: _count < 3,
-          onTap: _count < 3 ? () => _mark(Offset(width / 2, 24)) : null,
+          onTap: () => _mark(Offset(width / 2, 24)),
           child: GestureDetector(
             key: const ValueKey('deals_strip'),
             behavior: HitTestBehavior.opaque,
@@ -263,8 +267,10 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                         fit: StackFit.expand,
                         children: [
                           AnimatedFractionallySizedBox(
-                            duration: Duration(milliseconds: reduced ? 0 : 830),
-                            curve: Curves.easeInOutCubic,
+                            duration: Duration(
+                              milliseconds: reduced ? 0 : 1120,
+                            ),
+                            curve: Curves.easeInOutSine,
                             alignment: Alignment.centerLeft,
                             widthFactor: _count / 3,
                             child: DecoratedBox(
@@ -338,7 +344,9 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                           ),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: colors.inverseSurface,
+                              color: colors.inverseSurface.withValues(
+                                alpha: .78,
+                              ),
                               borderRadius: BorderRadius.circular(18),
                               boxShadow: const [
                                 BoxShadow(
@@ -397,13 +405,13 @@ class _CardLight extends CustomPainter {
     );
     canvas.drawRRect(shape, Paint()..shader = band.createShader(bounds));
     final rim = SweepGradient(
-      transform: GradientRotation(axis * .48),
+      transform: GradientRotation(axis * .39),
       colors: [
         const Color(0x3078869b),
-        Colors.white.withValues(alpha: .55 + .4 * strength),
+        Colors.white.withValues(alpha: .42 + .30 * strength),
         const Color(0x287a8298),
         const Color(0x3078869b),
-        Colors.white.withValues(alpha: .5 + .45 * strength),
+        Colors.white.withValues(alpha: .4 + .32 * strength),
         const Color(0x287a8298),
         const Color(0x3078869b),
       ],

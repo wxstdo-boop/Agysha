@@ -2252,33 +2252,24 @@ class MainActivity : AudioServiceActivity() {
                         result.error("BAD_HASH", "A valid SHA-256 digest is required", null)
                         return@setMethodCallHandler
                     }
-                    try {
-                        val file = File(path)
-                        if (!file.exists()) {
-                            result.error("NO_FILE", path, null)
-                            return@setMethodCallHandler
-                        }
-                        val md = MessageDigest.getInstance("SHA-256")
-                        file.inputStream().use { input ->
-                            val buf = ByteArray(64 * 1024)
-                            var n = input.read(buf)
-                            while (n > 0) {
-                                md.update(buf, 0, n)
-                                n = input.read(buf)
+                    val file = File(path)
+                    Thread {
+                        val actual = fileSha256(file)
+                        runOnUiThread {
+                            when {
+                                actual == null -> result.error("NO_FILE", path, null)
+                                !actual.equals(expected, ignoreCase = true) ->
+                                    result.error("HASH_MISMATCH", actual, null)
+                                else -> try {
+                                    installWithSystemInstaller(file)
+                                    result.success(true)
+                                } catch (e: Exception) {
+                                    Log.e("MainActivity", "installApk failed: $e")
+                                    result.error("INSTALL", e.message, null)
+                                }
                             }
                         }
-                        val actual = md.digest()
-                            .joinToString("") { "%02x".format(it.toInt() and 0xFF) }
-                        if (!actual.equals(expected, ignoreCase = true)) {
-                            result.error("HASH_MISMATCH", actual, null)
-                            return@setMethodCallHandler
-                        }
-                        installWithSystemInstaller(file)
-                        result.success(true)
-                    } catch (e: Exception) {
-                        Log.e("MainActivity", "installApk failed: $e")
-                        result.error("INSTALL", e.message, null)
-                    }
+                    }.start()
                 }
                 // Скачивание через системный DownloadManager: он живёт в
                 // службе загрузок Android, поэтому сворачивание приложения,

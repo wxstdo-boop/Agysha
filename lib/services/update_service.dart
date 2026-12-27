@@ -1040,13 +1040,32 @@ class UpdateService {
   /// Если менеджер уже докачал APK — сразу предлагает установку; если ещё
   /// качает — ведёт прогресс и доставит установку, когда будет готово.
   /// Возвращает итог, только когда установку действительно запускали.
-  Future<UpdateOutcome?> adoptBackgroundDownload() async {
-    if (!Platform.isAndroid) return null;
+  Future<UpdateOutcome?> adoptBackgroundDownload({bool resumed = false}) async {
+    if (_adoption != null || _installing || _activeDownload != null) {
+      return null;
+    }
+    final operation = _adoption = _adopt(resumed);
+    try {
+      return await operation;
+    } finally {
+      _adoption = null;
+    }
+  }
+
+  static Future<UpdateOutcome?>? _adoption;
+  static bool _installing = false;
+  static ({String path, String hash})? _waitingForPermission;
+
+  Future<UpdateOutcome?> _adopt(bool resumed) async {
+    final waiting = _waitingForPermission;
+    if (waiting != null) {
+      return _finishInstall(waiting.path, waiting.hash, resumed: true);
+    }
     if (_activeDownload != null) return null;
     final st = await Installer.nativeDownloadStatus();
     final status = st?['status'] as String?;
     if (status != 'running' && status != 'done') return null;
-    if (_activeDownload != null) return null;
+    if (_activeDownload != null || _installing) return null;
     String? path = st?['path'] as String?;
     if (status == 'running') {
       final notifications = NotificationService();
@@ -1071,22 +1090,38 @@ class UpdateService {
     }
     if (path == null || path.isEmpty) return null;
     final sha = st?['sha256'] as String?;
-    if (!await Installer.canInstall()) {
-      await Installer.openInstallSettings();
-      return UpdateOutcome.permissionNeeded;
+    if (_installing || sha == null || !hasValidSha256(sha)) return null;
+    return _finishInstall(path, sha, resumed: resumed);
+  }
+
+  Future<UpdateOutcome> _finishInstall(
+    String path,
+    String sha, {
+    bool resumed = false,
+  }) async {
+    _installing = true;
+    try {
+      if (!await Installer.canInstall()) {
+        _waitingForPermission = (path: path, hash: sha);
+        if (!resumed) await Installer.openInstallSettings();
+        return UpdateOutcome.permissionNeeded;
+      }
+      _waitingForPermission = null;
+      final ok = await Installer.installApk(path, expectedSha256: sha);
+      if (ok) {
+        await Installer.ackNativeDownload();
+        _clearUpdateTraces();
+      } else {
+        // APK мог остаться от прошлой сорванной загрузки: менеджер отдаёт его
+        // как «готовый», установщик молча отказывает по хешу, и каждое
+        // следующее «Обновить» упирается в тот же файл — со стороны «кнопка
+        // не работает». Убираем файл, чтобы следующий тап качал заново.
+        await Installer.discardDownload();
+      }
+      return ok ? UpdateOutcome.installed : UpdateOutcome.installFailed;
+    } finally {
+      _installing = false;
     }
-    final ok = await Installer.installApk(path, expectedSha256: sha);
-    if (ok) {
-      await Installer.ackNativeDownload();
-      _clearUpdateTraces();
-    } else {
-      // APK мог остаться от прошлой сорванной загрузки: менеджер отдаёт его
-      // как «готовый», установщик молча отказывает по хешу, и каждое
-      // следующее «Обновить» упирается в тот же файл — со стороны «кнопка
-      // не работает». Убираем файл, чтобы следующий тап качал заново.
-      await Installer.discardDownload();
-    }
-    return ok ? UpdateOutcome.installed : UpdateOutcome.installFailed;
   }
 
   /// Стирает следы обновления после успешной установки: баннер в шторке и
@@ -1125,6 +1160,11 @@ class UpdateService {
   /// экран или в фон не обрывает ни загрузку, ни установку: раньше экран
   /// ждал загрузку у себя и после `!mounted` установку уже не запускал.
   Future<UpdateOutcome> downloadAndInstall(UpdateInfo info) async {
+    final adoption = _adoption;
+    if (adoption != null && await adoption == UpdateOutcome.installed) {
+      return UpdateOutcome.installed;
+    }
+    _waitingForPermission = null;
     String? path;
     try {
       path = await ensureDownloaded(info);
@@ -1132,18 +1172,7 @@ class UpdateService {
       return UpdateOutcome.downloadFailed;
     }
     if (path == null) return UpdateOutcome.downloadFailed;
-    if (!await Installer.canInstall()) {
-      await Installer.openInstallSettings();
-      return UpdateOutcome.permissionNeeded;
-    }
-    final ok = await Installer.installApk(path, expectedSha256: info.sha256);
-    if (ok) {
-      await Installer.ackNativeDownload();
-      _clearUpdateTraces();
-    } else {
-      await Installer.discardDownload();
-    }
-    return ok ? UpdateOutcome.installed : UpdateOutcome.installFailed;
+    return _finishInstall(path, info.sha256);
   }
 
   Future<String?> download(

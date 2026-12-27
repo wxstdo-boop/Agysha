@@ -78,44 +78,73 @@ class _TrackRowState extends State<_TrackRow>
       child: Row(
         children: [
           PressScale(
-            pressedScale: 0.88,
-            child: IconButton(
-              onPressed: widget.onToggle,
-              tooltip: playing
-                  ? Translations.t('musicPause', context, 'Пауза')
-                  : Translations.t('musicPlay', context, 'Играть'),
-              style: IconButton.styleFrom(
-                shape: const CircleBorder(),
-                backgroundColor: Colors.transparent,
-                foregroundColor: cs.primary,
-                splashFactory: NoSplash.splashFactory,
-                highlightColor: Colors.transparent,
-                hoverColor: Colors.transparent,
+            pressedScale: .85,
+            softTilt: true,
+            releaseDuration: const Duration(milliseconds: 490),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 450),
+              curve: Curves.easeInOutSine,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color.lerp(cs.surface, cs.primary, playing ? .27 : .13)!,
+                    cs.surface,
+                    Color.lerp(cs.surface, cs.tertiary, playing ? .22 : .09)!,
+                  ],
+                ),
+                border: Border.all(color: cs.primary.withValues(alpha: .19)),
+                boxShadow: [
+                  BoxShadow(
+                    color: cs.primary.withValues(alpha: .14),
+                    blurRadius: 9,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
-              // Морфинг одной иконки вместо кросс-фейда двух. У
-              // AnimatedSwitcher уходящий и приходящий значки какое-то
-              // время лежат в одном Stack — при частых тапах на экране
-              // оказывались две кнопки play/pause одновременно. У
-              // AnimatedIcon кадр всегда ровно один.
-              icon: TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: playing ? 1.0 : 0.0),
-                duration: reduce
-                    ? Duration.zero
-                    : const Duration(milliseconds: 860),
-                curve: Curves.easeInOutCubic,
-                builder: (context, value, _) {
-                  // Без вспышки обводки: значок только морфится, очень тихо.
-                  final bump = reduce ? 0.0 : math.sin(math.pi * value);
-                  return Transform.scale(
-                    scale: 1.0 - 0.025 * bump,
-                    child: AnimatedIcon(
-                      icon: AnimatedIcons.play_pause,
-                      progress: AlwaysStoppedAnimation<double>(value),
-                      color: cs.primary,
-                      size: 24,
-                    ),
-                  );
-                },
+              child: IconButton(
+                onPressed: widget.onToggle,
+                tooltip: playing
+                    ? Translations.t('musicPause', context, 'Пауза')
+                    : Translations.t('musicPlay', context, 'Играть'),
+                style: IconButton.styleFrom(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  fixedSize: const Size.square(50),
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: cs.primary,
+                  splashFactory: NoSplash.splashFactory,
+                  highlightColor: Colors.transparent,
+                  hoverColor: Colors.transparent,
+                ),
+                // Морфинг одной иконки вместо кросс-фейда двух. У
+                // AnimatedSwitcher уходящий и приходящий значки какое-то
+                // время лежат в одном Stack — при частых тапах на экране
+                // оказывались две кнопки play/pause одновременно. У
+                // AnimatedIcon кадр всегда ровно один.
+                icon: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: playing ? 1.0 : 0.0),
+                  duration: reduce
+                      ? Duration.zero
+                      : const Duration(milliseconds: 860),
+                  curve: Curves.easeInOutCubic,
+                  builder: (context, value, _) {
+                    // Без вспышки обводки: значок только морфится, очень тихо.
+                    final bump = reduce ? 0.0 : math.sin(math.pi * value);
+                    return Transform.scale(
+                      scale: 1.0 - 0.025 * bump,
+                      child: AnimatedIcon(
+                        icon: AnimatedIcons.play_pause,
+                        progress: AlwaysStoppedAnimation<double>(value),
+                        color: cs.primary,
+                        size: 28,
+                      ),
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -315,4 +344,3 @@ class _TrackTitleRevealClipper extends CustomClipper<Rect> {
   bool shouldReclip(_TrackTitleRevealClipper oldClipper) =>
       oldClipper.fraction != fraction || oldClipper.direction != direction;
 }
-
