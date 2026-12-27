@@ -267,7 +267,11 @@ class ProfileAvatar extends StatelessWidget {
   /// поверх готового растра. Статический [blur] (без прокрутки) рисуется
   /// напрямую: там сигма постоянна и пересборки нет.
   Widget _blurLayer(Widget content, double sigma, {required bool animated}) {
-    if (sigma <= 0.2 || MotionPrefs.shouldReduceMotion) return content;
+    // Animated opacity is continuous down to zero. A 0.2 cutoff would
+    // abruptly replace both layers while the finger is still moving.
+    if (MotionPrefs.shouldReduceMotion || sigma <= (animated ? 0 : 0.2)) {
+      return content;
+    }
     if (!animated) {
       return ImageFiltered(
         imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
@@ -292,6 +296,7 @@ class ProfileAvatar extends StatelessWidget {
           child: RepaintBoundary(child: content),
         ),
         Opacity(
+          key: const ValueKey('profile_avatar_blur_opacity'),
           opacity: amount,
           child: RepaintBoundary(
             child: ImageFiltered(
@@ -309,7 +314,7 @@ class ProfileAvatar extends StatelessWidget {
 
   Widget _imageAvatar(BuildContext context) {
     final file = File(imagePath!);
-    final sigma = _sigma <= 0.2 ? 0.0 : _sigma;
+    final sigma = _sigma;
     // Декодируем НЕ в родном разрешении снимка: фото из галереи на 12 Мп это
     // ~48 МБ растра ради кружка в 64–120 lp. Такой декод занимал главный
     // isolate на кадры и давал «подтормаживание» при каждом открытии экрана,
@@ -521,7 +526,7 @@ class ProfileAvatar extends StatelessWidget {
               // сигме (фильтр кэширован, меняется только прозрачность
               // слоёв), поэтому передаём полную дробную сигму — иначе
               // расфокус шёл ступенями и читался «неплавно».
-              imagePath == null && _sigma > 0.2
+              imagePath == null
                   ? (motion != null ? _sigma : _sigma.roundToDouble())
                   : 0.0,
               animated: motion != null,

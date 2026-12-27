@@ -78,10 +78,10 @@ void main() {
         find.ancestor(of: text, matching: find.byType(PressScale)),
       );
       expect(press.enableTilt, isTrue);
-      expect(press.pressedScale, .92);
+      expect(press.pressedScale, .90);
       final deep = label == 'Подключить СБП';
-      expect(press.duration, Duration(milliseconds: deep ? 490 : 300));
-      expect(press.releaseDuration, Duration(milliseconds: deep ? 700 : 500));
+      expect(press.duration, Duration(milliseconds: deep ? 520 : 430));
+      expect(press.releaseDuration, Duration(milliseconds: deep ? 760 : 680));
     }
 
     final help = find.text('Как снять 115 и 161?');
@@ -103,13 +103,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     await tester.pump();
-    final footer = find.text('Powered by MetaMask and TalkBank🫶');
-    await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
-    expect(footer, findsOneWidget);
-    expect(find.textContaining('интеграция планируется'), findsOneWidget);
+    expect(wallet, isNot(contains('Powered by MetaMask and TalkBank')));
+    expect(wallet, isNot(contains('интеграция планируется')));
+    expect(wallet, isNot(contains('10 отправителей')));
 
     final banks = find.text('Всего: 323');
-    await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);
+    await tester.scrollUntilVisible(banks, 200, scrollable: walletScroll);
     expect(banks, findsOneWidget);
     await tester.pump();
     await tester.ensureVisible(banks);

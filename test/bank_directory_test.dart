@@ -218,6 +218,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Найдено: 1'), findsOneWidget);
       expect(find.text('ООО КБ Алтайкапиталбанк'), findsOneWidget);
+      expect(find.text('Нет рейтинга'), findsNothing);
+      expect(find.text('Без рейтинга'), findsNothing);
       expect(find.text('Пополнить'), findsNothing);
       expect(find.text('Вывести'), findsNothing);
       await tester.enterText(find.byType(TextField), 'нет такого банка 847356');
