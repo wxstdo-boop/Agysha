@@ -168,3 +168,9 @@ for a in picker music_velvet splash_velvet; do
   magick "assets/$a.png" -define webp:lossless=true -define webp:exact=true -define webp:method=6 "assets/$a.webp"
 done
 ```
+
+После генерации значков обновите полупрозрачную текстуру Android без потерь.
+
+```bash
+magick assets/ic_launcher_velvet.png -define webp:lossless=true -define webp:exact=true -define webp:method=6 android/app/src/main/res/drawable/ic_launcher_velvet.webp
+```
