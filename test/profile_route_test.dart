@@ -47,6 +47,9 @@ void main() {
     expect(wallet, contains('Подключить СБП'));
     expect(wallet, contains('Лимит вывода '));
     expect(wallet, contains('Серверная часть приложения'));
+    expect(wallet, contains('if (_android) _assetControls(),'));
+    expect(wallet, contains("['TON', 'USDT', '₽']"));
+    expect(wallet, contains('AnimatedSize('));
     expect(wallet, contains('Ключи не входят в APK.'));
     expect(wallet, isNot(contains('https://sbp.nspk.ru/')));
     expect(wallet, isNot(contains('https://www.nspk.ru/sbp/')));

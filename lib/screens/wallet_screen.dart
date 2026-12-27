@@ -543,6 +543,44 @@ class _WalletScreenState extends State<WalletScreen>
     );
   }
 
+  Widget _assetControls() {
+    return Row(
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            children: [
+              for (final asset in ['TON', 'USDT', '₽'])
+                ChoiceChip(
+                  label: TiltLabel(child: Text(asset)),
+                  selected: asset == _asset,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _asset = asset),
+                ),
+            ],
+          ),
+        ),
+        Semantics(
+          label: Translations.t('tonTitle', context),
+          child: _WalletPress(
+            slow: true,
+            onTap: () => _crypto(TonAction.settings),
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: AnimatedRotation(
+                turns: _turns,
+                duration: const Duration(milliseconds: 540),
+                curve: Curves.easeInOutCubic,
+                child: const Icon(Icons.settings_rounded),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -567,37 +605,6 @@ class _WalletScreenState extends State<WalletScreen>
             32,
           ),
           children: [
-            if (_android) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: Wrap(
-                      spacing: 6,
-                      children: [
-                        for (final asset in ['TON', 'USDT', '₽'])
-                          ChoiceChip(
-                            label: TiltLabel(child: Text(asset)),
-                            selected: asset == _asset,
-                            showCheckmark: false,
-                            onSelected: (_) => setState(() => _asset = asset),
-                          ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    // Keep the existing action without a redundant tooltip.
-                    onPressed: () => _crypto(TonAction.settings),
-                    icon: AnimatedRotation(
-                      turns: _turns,
-                      duration: const Duration(milliseconds: 540),
-                      curve: Curves.easeInOutCubic,
-                      child: const Icon(Icons.settings_rounded),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: Spacing.sm),
-            ],
             if (_asset != '₽')
               Card.filled(
                 color: theme.colorScheme.primaryContainer,
@@ -607,6 +614,7 @@ class _WalletScreenState extends State<WalletScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (_android) _assetControls(),
                       const Text('TON Mainnet • V4R2'),
                       const SizedBox(height: 8),
                       AnimatedSwitcher(
@@ -734,6 +742,7 @@ class _WalletScreenState extends State<WalletScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (_android) _assetControls(),
                               Text(
                                 'Баланс кошелька',
                                 style: theme.textTheme.labelLarge?.copyWith(
@@ -939,65 +948,106 @@ class _WalletScreenState extends State<WalletScreen>
                       ),
                     ),
                     const SizedBox(height: Spacing.lg),
-                    Text(
-                      _asset == '₽' ? 'История' : 'История • ₽',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 420),
+                      switchInCurve: Curves.easeInOutSine,
+                      switchOutCurve: Curves.easeInOutSine,
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.centerLeft,
+                        children: [...previous, ?current],
+                      ),
+                      child: Text(
+                        _asset == '₽' ? 'История' : 'История • ₽',
+                        key: ValueKey(_asset == '₽'),
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                     const SizedBox(height: Spacing.sm),
-                    if (_serverTransactions.isEmpty)
-                      Card(
-                        margin: EdgeInsets.zero,
-                        child: const ListTile(
-                          leading: Icon(Icons.receipt_long_rounded),
-                          title: Text('Пока нет операций'),
-                          subtitle: Text(
-                            'Подтверждённые операции появятся здесь',
-                          ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 460),
+                      curve: Curves.easeInOutSine,
+                      alignment: Alignment.topCenter,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 420),
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.topCenter,
+                          children: [...previous, ?current],
                         ),
-                      )
-                    else
-                      ..._serverTransactions.map((transaction) {
-                        final amount =
-                            (transaction['amountCents'] as num?)?.toInt() ?? 0;
-                        final incoming = amount >= 0;
-                        final type =
-                            transaction['type']?.toString() ?? 'operation';
-                        final title = switch (type) {
-                          'topup' => 'Пополнение СБП',
-                          'bot_topup' => 'Зачисление от бота',
-                          'payout' => 'Вывод',
-                          _ => 'Операция',
-                        };
-                        return Card(
-                          margin: const EdgeInsets.only(bottom: Spacing.sm),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              child: Icon(
-                                incoming
-                                    ? Icons.south_west_rounded
-                                    : Icons.north_east_rounded,
-                              ),
-                            ),
-                            title: Text(title),
-                            subtitle: Text(
-                              transaction['recipient']?.toString() ??
-                                  transaction['status']?.toString() ??
-                                  '',
-                            ),
-                            trailing: Text(
-                              '${incoming ? '+' : '−'}${_formatRub(amount.abs())}',
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: incoming
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.onSurface,
-                                fontWeight: FontWeight.w800,
+                        child: Column(
+                          key: ValueKey(
+                            Object.hashAll(
+                              _serverTransactions.map(
+                                (row) => Object.hash(
+                                  row['type'],
+                                  row['amountCents'],
+                                  row['recipient'],
+                                  row['status'],
+                                ),
                               ),
                             ),
                           ),
-                        );
-                      }),
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_serverTransactions.isEmpty)
+                              Card(
+                                margin: EdgeInsets.zero,
+                                child: const ListTile(
+                                  leading: Icon(Icons.receipt_long_rounded),
+                                  title: Text('Пока нет операций'),
+                                  subtitle: Text(
+                                    'Подтверждённые операции появятся здесь',
+                                  ),
+                                ),
+                              )
+                            else
+                              ..._serverTransactions.map((transaction) {
+                                final amount =
+                                    (transaction['amountCents'] as num?)?.toInt() ?? 0;
+                                final incoming = amount >= 0;
+                                final type =
+                                    transaction['type']?.toString() ?? 'operation';
+                                final title = switch (type) {
+                                  'topup' => 'Пополнение СБП',
+                                  'bot_topup' => 'Зачисление от бота',
+                                  'payout' => 'Вывод',
+                                  _ => 'Операция',
+                                };
+                                return Card(
+                                  margin: const EdgeInsets.only(bottom: Spacing.sm),
+                                  child: ListTile(
+                                    leading: CircleAvatar(
+                                      child: Icon(
+                                        incoming
+                                            ? Icons.south_west_rounded
+                                            : Icons.north_east_rounded,
+                                      ),
+                                    ),
+                                    title: Text(title),
+                                    subtitle: Text(
+                                      transaction['recipient']?.toString() ??
+                                          transaction['status']?.toString() ??
+                                          '',
+                                    ),
+                                    trailing: Text(
+                                      '${incoming ? '+' : '−'}${_formatRub(amount.abs())}',
+                                      style: theme.textTheme.titleSmall?.copyWith(
+                                        color: incoming
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.onSurface,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }),
+                          ],
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: Spacing.lg),
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
