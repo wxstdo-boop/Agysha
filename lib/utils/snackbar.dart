@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../services/haptics.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import 'design_tokens.dart';
@@ -92,7 +93,10 @@ void showBeautifulSnackBar(
     return;
   }
   // Полный дедуп: точно тот же текст в окне кулдауна — игнорируем.
-  if (_lastSnackMessage == message &&
+  // Плашки с действием не дедупим: при быстром удалении двух записей
+  // подряд «Отменить» должно вернуть ПОСЛЕДНЮЮ, а не первую.
+  if (!wantsAction &&
+      _lastSnackMessage == message &&
       _lastSnackTime != null &&
       now.difference(_lastSnackTime!) < _snackCooldown) {
     return;
@@ -204,7 +208,7 @@ void showBeautifulUndoSnackBar(
     message: message,
     icon: Icons.delete_outline_rounded,
     iconColor: Colors.orange,
-    duration: const Duration(seconds: 4),
+    duration: const Duration(seconds: 5),
     groupKey: groupKey,
     actionLabel: actionLabel,
     onAction: () {
@@ -385,6 +389,13 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   /// Есть ли у плашки action-кнопка — по этому признаку решается, можно ли
   /// обновить содержимое «на месте» или нужна эстафета плашек.
   bool get hasAction => _onAction != null && _actionLabel != null;
+
+  /// Нажатие на кнопку действия: короткая тактильная отдача + сам вызов.
+  void _handleAction() {
+    if (_onAction == null) return;
+    Haptics.light();
+    _onAction!.call();
+  }
 
   /// Плавный уход вниз. 400 мс — при эстафете сообщений, 900 мс — когда
   /// снекбар сам дотикал до конца. Кривая easeInOutCubic: плашка трогается
@@ -573,12 +584,18 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                   const SizedBox(width: 8),
                   PressScale(
                     softTilt: true,
+                    enableTilt: true,
                     maxTiltAngle: 0.18,
-                    pressedScale: 0.93,
-                    minTapProgress: 0.55,
+                    pressedScale: 0.9,
+                    // Текст кнопки мягко затухает вместе с вдавливанием,
+                    // а на отпускании так же плавно возвращается.
+                    pressedOpacity: 0.72,
+                    minTapProgress: 0.6,
+                    duration: const Duration(milliseconds: 150),
+                    releaseDuration: const Duration(milliseconds: 360),
                     curve: Curves.easeInOutSine,
                     child: TextButton(
-                      onPressed: _onAction,
+                      onPressed: _handleAction,
                       style: TextButton.styleFrom(
                         foregroundColor: widget.theme.colorScheme.primary,
                         overlayColor: Colors.transparent,
@@ -586,7 +603,19 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                         minimumSize: const Size(0, 36),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      child: TiltLabel(child: Text(_actionLabel!)),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: child,
+                        ),
+                        child: TiltLabel(
+                          key: ValueKey<String?>(_actionLabel),
+                          child: Text(_actionLabel!),
+                        ),
+                      ),
                     ),
                   ),
                 ],

@@ -194,4 +194,57 @@ void main() {
     expect(find.text('Привычка удалена'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('быстрое второе удаление заменяет отмену на последнюю', (
+    tester,
+  ) async {
+    var restored = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ElevatedButton(
+                    onPressed: () => showBeautifulUndoSnackBar(
+                      context,
+                      message: 'Задача удалена',
+                      groupKey: 'task_delete',
+                      actionLabel: 'Отменить',
+                      onAction: () => restored = 'first',
+                    ),
+                    child: const Text('первая'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () => showBeautifulUndoSnackBar(
+                      context,
+                      message: 'Задача удалена',
+                      groupKey: 'task_delete',
+                      actionLabel: 'Отменить',
+                      onAction: () => restored = 'second',
+                    ),
+                    child: const Text('вторая'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('первая'));
+    await fadeIn(tester);
+    await tester.tap(find.text('вторая'));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('Задача удалена'), findsOneWidget);
+
+    await tester.tap(find.text('Отменить'));
+    await tester.pumpAndSettle();
+    expect(restored, 'second');
+    expect(find.text('Задача удалена'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

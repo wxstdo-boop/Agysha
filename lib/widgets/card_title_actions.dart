@@ -39,7 +39,10 @@ class CardTitleActions extends StatelessWidget {
     );
     if (title is! AnimatedStrikeText) return row(title, crossAxisAlignment);
     return AnimatedSize(
-      duration: const Duration(milliseconds: 280),
+      // Длинный заголовок на 3–6 строк меняет высоту заметно сильнее
+      // короткого; 280 мс на таком перепаде читались как рывок. Мягкая
+      // кривая и запас времени дают строке «перетечь» без скачка.
+      duration: const Duration(milliseconds: 380),
       curve: Curves.easeInOutCubic,
       alignment: Alignment.topCenter,
       child: LayoutBuilder(

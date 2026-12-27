@@ -264,6 +264,8 @@ const Map<String, String> _ru = {
   'soundDeleted': 'Звук удалён',
   'habitDeleted': 'Привычка удалена',
   'realityCheckDeleted': 'Проверка удалена',
+  'taskDeleted': 'Задача удалена',
+  'alarmDeleted': 'Будильник удалён',
   'ok': 'ОК',
   'back': 'Назад',
   'clear': 'Очистить',

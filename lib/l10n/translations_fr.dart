@@ -272,6 +272,8 @@ const Map<String, String> _fr = {
   'soundDeleted': 'Son supprimé',
   'habitDeleted': 'Habitude supprimée',
   'realityCheckDeleted': 'Vérification supprimée',
+  'taskDeleted': 'Tâche supprimée',
+  'alarmDeleted': 'Alarme supprimée',
   'ok': 'OK',
   'back': 'Retour',
   'clear': 'Effacer',
