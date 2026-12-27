@@ -359,7 +359,11 @@ class _WalletScreenState extends State<WalletScreen>
       switchOutCurve: Curves.easeInOutSine,
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.centerLeft,
-        children: [...previous, ?current],
+        children: [
+          if (previous.isNotEmpty)
+            KeyedSubtree(key: ObjectKey(previous.last), child: previous.last),
+          ?current,
+        ],
       ),
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -493,7 +497,11 @@ class _WalletScreenState extends State<WalletScreen>
                         switchOutCurve: Curves.easeInOutSine,
                         layoutBuilder: (now, old) => Stack(
                           alignment: Alignment.centerRight,
-                          children: [...old, ?now],
+                          children: [
+                            if (old.isNotEmpty)
+                              KeyedSubtree(key: ObjectKey(old.last), child: old.last),
+                            ?now,
+                          ],
                         ),
                         child: FittedBox(
                           key: ValueKey(cents != null),
