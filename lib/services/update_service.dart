@@ -388,7 +388,14 @@ class UpdateService {
   /// включены. Пусто — значит сети нет или GitHub отказал.
   static Future<Map<String, dynamic>?> _releaseJson({required bool beta}) {
     final active = _releaseInFlight[beta];
-    if (active != null) return active;
+    if (active != null) {
+      if (_activeHash == info.sha256) return active;
+      return active.then(
+        (_) => ensureDownloaded(info),
+        onError: (Object _) => ensureDownloaded(info),
+      );
+    }
+    _activeHash = info.sha256;
     late final Future<Map<String, dynamic>?> future;
     future = _fetchReleaseJson(beta: beta).whenComplete(() {
       // Завершённый (в том числе неудачный) ответ НЕ должен оставаться в
@@ -936,6 +943,7 @@ class UpdateService {
   /// Идущая загрузка. Одна на приложение: если владелец ушёл с экрана и
   /// вернулся, та же загрузка продолжается, а не начинается заново.
   static Future<String?>? _activeDownload;
+  static String? _activeHash;
 
   /// Скачивание, переживающее смену экрана и уход приложения в фон: сама
   /// работа живёт в сервисе, экран лишь смотрит на [downloadProgress].
@@ -986,14 +994,14 @@ class UpdateService {
     }
     // Менеджер качает; приложение может уйти в фон — опрос продолжится,
     // когда система снова даст изоляту процессор.
-    final nativePath = await _waitForNativeDownload(fallback: true);
+    final nativePath = await _waitForNativeDownload();
     if (nativePath != null) return nativePath;
     // Статус потерялся или загрузка не поднялась — второй шанс внутри Dart.
     return download(info, onProgress: (v) => downloadProgress.value = v);
   }
 
   /// Ждёт готовности APK у системного менеджера загрузок.
-  Future<String?> _waitForNativeDownload({bool fallback = false}) async {
+  Future<String?> _waitForNativeDownload() async {
     final idle = Stopwatch()..start();
     var lastBytes = -1;
     final startedAt = DateTime.now();
@@ -1015,7 +1023,7 @@ class UpdateService {
       if (bytes > lastBytes || p > downloadProgress.value) {
         idle.reset();
         lastBytes = bytes;
-      } else if (fallback && idle.elapsed >= const Duration(seconds: 35)) {
+      } else if (idle.elapsed >= const Duration(seconds: 15)) {
         await Installer.cancelNativeDownload();
         break;
       }
@@ -1047,10 +1055,11 @@ class UpdateService {
           cached != null &&
           hasValidSha256(cached.sha256) &&
           cached.sha256 == st?['sha256'];
-      final resumed = _waitForNativeDownload(fallback: same).then((path) {
+      final resumed = _waitForNativeDownload().then((path) {
         if (path != null || !same) return Future<String?>.value(path);
         return download(cached, onProgress: (v) => downloadProgress.value = v);
       });
+      _activeHash = st?['sha256'] as String?;
       _activeDownload = resumed;
       unawaited(notifications.showUpdateDownloadProgress());
       try {
@@ -1233,7 +1242,7 @@ class UpdateService {
         );
         try {
           await output.addStream(
-            res.stream.timeout(const Duration(seconds: 30)).map((bytes) {
+            res.stream.timeout(const Duration(seconds: 15)).map((bytes) {
               received += bytes.length;
               if (received > maxBytes ||
                   info.size > 0 && received > info.size ||
