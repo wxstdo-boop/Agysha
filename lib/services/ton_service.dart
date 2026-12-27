@@ -23,6 +23,15 @@ class TonCenter {
   void close() => _client.close();
 
   // Адрес и сумма остаются на устройстве. Получаем только публичный курс.
+  int? _recentRate;
+  int _validUntil = 0;
+
+  // A transient failure must never extend the original quote's lifetime.
+  int? get recentRubKopecks {
+    final remaining = _validUntil - DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    return remaining > 0 && remaining <= 960 ? _recentRate : null;
+  }
+
   Future<int?> rubKopecks() async {
     try {
       final result = await _client
@@ -41,7 +50,11 @@ class TonCenter {
           (data['last_updated_at'] as int);
       final rate = data['rub'] as num;
       if (age < -60 || age > 900 || !rate.isFinite || rate <= 0) return null;
-      return (rate * 100).round();
+      final resultKopecks = (rate * 100).round();
+      if (resultKopecks <= 0) return null;
+      _validUntil = (data['last_updated_at'] as int) + 900;
+      _recentRate = resultKopecks;
+      return resultKopecks;
     } catch (_) {
       return null;
     }
@@ -120,12 +133,18 @@ class TonCenter {
 
   // Используем только адреса участников и официальный master USDT.
   // Имена, ссылки и комментарии из произвольных токенов не отображаем.
-  Future<List<WalletActivity>> activity(String owner) async {
+  Future<List<WalletActivity>> activity(String owner) async =>
+      (await activityPage(owner)).items;
+
+  Future<({List<WalletActivity> items, int? next})> activityPage(
+    String owner, {int offset = 0}
+  ) async {
     final raw = TonAddress(owner).toRawAddress().toLowerCase();
     final master = TonAddress(usdtMaster).toRawAddress().toLowerCase();
     final data = await _request('actions', {
       'account': owner,
       'limit': 30,
+      'offset': offset,
       'sort': 'desc',
     }, v3: true);
     final result = <WalletActivity>[];
@@ -167,9 +186,9 @@ class TonCenter {
         success: row['success'] as bool,
         finalised: row['finality'] == 'finalized',
       ));
-      if (result.length == 5) break;
     }
-    return result;
+    final count = (data['actions'] as List).length;
+    return (items: result, next: count == 30 ? offset + count : null);
   }
 
   Future<Account> account(String address) async {

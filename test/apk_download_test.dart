@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'package:agysha/services/installer.dart';
+import 'package:flutter/services.dart';
 import 'dart:io';
 import 'package:agysha/services/update_service.dart';
 import 'package:crypto/crypto.dart';
@@ -16,6 +19,25 @@ void main() {
     size: 12,
     notes: '',
   );
+  testWidgets('Зависший канал Android освобождает загрузчик для докачки', (tester) async {
+    const channel = MethodChannel('com.wetcorp.agysha/updater');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    Installer.debugForceSupported = true;
+    final blocked = Completer<Object?>();
+    messenger.setMockMethodCallHandler(channel, (_) => blocked.future);
+    addTearDown(() {
+      blocked.complete(null);
+      messenger.setMockMethodCallHandler(channel, null);
+      Installer.debugForceSupported = false;
+    });
+    final start = Installer.startNativeDownload(
+      url: info.downloadUrl, fileName: 'a.apk', title: 'Agysha', sha256: hash,
+    );
+    final status = Installer.nativeDownloadStatus();
+    await tester.pump(const Duration(seconds: 11));
+    expect(await status, isNull);
+    expect(await start, isNull);
+  });
   late Directory dir;
   late File part;
   setUp(() async {

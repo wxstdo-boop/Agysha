@@ -382,7 +382,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     Widget input(TextStyle style) => TextField(
       key: ValueKey(label),
       controller: controller,
-      enabled: !_busy,
+      readOnly: _busy,
       textDirection: label == 'Recipient' ? TextDirection.ltr : null,
       style: style,
       obscureText: secret,
@@ -554,7 +554,15 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                       duration: const Duration(milliseconds: 400),
                       switchInCurve: Curves.easeInOutSine,
                       switchOutCurve: Curves.easeInOutSine,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween(begin: .78, end: 1.0).animate(animation),
+                          child: child,
+                        ),
+                      ),
                       child: _refreshing ? SizedBox(
+                        key: const ValueKey('balance_spinner'),
                         height: 32,
                         width: double.infinity,
                         child: Center(
@@ -762,7 +770,20 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           AnimatedSize(
             duration: const Duration(milliseconds: 360),
             curve: Curves.easeInOutSine,
-            child: _fadeText(_t(_usdt ? 'UsdtReceive' : 'ReceiveHint')),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _fadeText(_t(_usdt ? 'UsdtReceive' : 'ReceiveHint')),
+                if (_usdt)
+                  Text(
+                    _t('TopUpServices'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+              ],
+            ),
           ),
           Center(
             child: PressScale(
@@ -795,12 +816,31 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(25),
-                    child: QrImageView(
+                    child: ColoredBox(
+                      color: Colors.white,
+                      // Only the active URI can be scanned, even mid-transition.
+                      child: TweenAnimationBuilder<double>(
+                        key: ValueKey(_receiveUri),
+                        duration: Duration(milliseconds:
+                            MediaQuery.disableAnimationsOf(context) ? 0 : 490),
+                        tween: Tween(begin: 0, end: 1),
+                        curve: Curves.easeInOutSine,
+                        builder: (_, value, child) => Opacity(
+                          opacity: value,
+                          child: Transform.scale(
+                            scale: .96 + .04 * value,
+                            filterQuality: FilterQuality.high,
+                            child: child,
+                          ),
+                        ),
+                        child: QrImageView(
                       data: _receiveUri,
                       semanticsLabel: _receiveUri,
                       size: 232,
                       padding: const EdgeInsets.all(24),
                       backgroundColor: Colors.white,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -961,14 +1001,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                 duration: Duration(
                   milliseconds: MediaQuery.disableAnimationsOf(context)
                       ? 0
-                      : 300,
+                      : 480,
                 ),
-                curve: Curves.easeOutCubic,
+                curve: Curves.easeInOutSine,
                 tween: Tween(begin: 0, end: 1),
                 builder: (_, value, child) => Opacity(
-                  opacity: value,
+                  opacity: .89 + .11 * value,
                   child: Transform.translate(
-                    offset: Offset(0, 8 * (1 - value)),
+                    offset: Offset(0, 5 * (1 - value)),
                     child: child,
                   ),
                 ),

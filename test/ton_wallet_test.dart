@@ -90,6 +90,8 @@ void main() {
         'older0',
         'older1',
         'older2',
+        'older3',
+        'older4',
       ]);
       expect(items.first.amount, '1.000001');
       expect(items.first.incoming, isTrue);
@@ -124,6 +126,7 @@ void main() {
       );
       addTearDown(api.close);
       expect(await api.rubKopecks(), 8171);
+      expect(api.recentRubKopecks, 8171);
       age = 1000;
       expect(await api.rubKopecks(), isNull);
     },
@@ -332,6 +335,10 @@ void main() {
         owner,
         usdt: true,
       );
+      final native = Transfer.parse(_recipient, '0.01', '001924', owner);
+      final body = native.messageBody(owner).beginParse();
+      expect(body.loadUint32(), 0);
+      expect(body.loadStringTail(), '001924');
       expect(transfer.label, '1.234567 USDT');
       expect(transfer.attached, parseTon('0.05'));
       final slice = transfer.messageBody(owner).beginParse();

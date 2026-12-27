@@ -56,6 +56,31 @@ class _Api extends TonCenter {
 }
 
 void main() {
+  testWidgets('Пять операций сменяются свайпом и возвращаются назад', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: WalletHistoryPager(
+          count: 8,
+          row: (index) => Text('Запись $index'),
+          more: () { calls++; },
+        ),
+      ),
+    ));
+    final pages = find.byType(PageView);
+    expect(find.text('Запись 0').hitTestable(), findsOneWidget);
+    expect(find.text('Запись 4').hitTestable(), findsOneWidget);
+    expect(find.text('Запись 5').hitTestable(), findsNothing);
+    await tester.drag(pages, const Offset(-610, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Запись 5').hitTestable(), findsOneWidget);
+    expect(find.text('Запись 7').hitTestable(), findsOneWidget);
+    expect(calls, 1);
+    await tester.drag(pages, const Offset(610, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Запись 0').hitTestable(), findsOneWidget);
+  });
+
   const recipient = 'UQCXhTIYi7zucgALWCxYRAHjwJbLDyZVUZVOa-FzD7UA5P5O';
   testWidgets(
     'Настройки ограничивают фразу и оба новых пароля без обрезки вставки',
@@ -137,6 +162,7 @@ void main() {
         tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
         'ton://transfer/$address?jetton=$usdtMaster',
       );
+      expect(find.textContaining('Walt или laveshka'), findsOneWidget);
       final qr = find.byKey(const ValueKey('wallet_receive_qr'));
       final hold = await tester.startGesture(tester.getCenter(qr));
       await tester.pump();
@@ -294,6 +320,7 @@ void main() {
       await tester.tap(find.text('Рассчитать комиссию'));
       await tester.pumpAndSettle();
       expect(find.text(recipient), findsOneWidget);
+      expect(find.text('Комментарий / memo'), findsOneWidget);
       expect(find.text('Код 123'), findsOneWidget);
       expect(find.text('Итого ≈ 1.105 TON'), findsOneWidget);
       expect(vault.signatures, 0);

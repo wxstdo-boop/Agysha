@@ -1703,7 +1703,11 @@ class _ProfileScreenState extends State<ProfileScreen>
                 message: 'AGYЛЁК для P2P',
                 waitDuration: const Duration(milliseconds: 520),
                 showDuration: const Duration(milliseconds: 2600),
-                child: PressScale(
+                child: Transform.scale(
+                  scale: .67,
+                  transformHitTests: false,
+                  filterQuality: FilterQuality.high,
+                  child: PressScale(
                   key: const ValueKey('profile_wallet_button'),
                   pressedScale: .85,
                   duration: const Duration(milliseconds: 390),
@@ -1756,6 +1760,7 @@ class _ProfileScreenState extends State<ProfileScreen>
                       ),
                     ),
                   ),
+                ),
                 ),
               ),
             ),

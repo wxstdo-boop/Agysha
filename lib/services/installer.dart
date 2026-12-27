@@ -188,7 +188,8 @@ class Installer {
   static Future<Map<String, dynamic>?> nativeDownloadStatus() async {
     if (!_supported) return null;
     try {
-      return await _channel.invokeMapMethod<String, dynamic>('downloadStatus');
+      return await _channel.invokeMapMethod<String, dynamic>('downloadStatus')
+          .timeout(const Duration(seconds: 5));
     } catch (_) {
       return null;
     }
@@ -212,7 +213,7 @@ class Installer {
         'fileName': fileName,
         'title': title,
         'sha256': sha256,
-      });
+      }).timeout(const Duration(seconds: 10));
     } catch (_) {
       return null;
     }
@@ -222,7 +223,8 @@ class Installer {
   static Future<void> cancelNativeDownload() async {
     if (!_supported) return;
     try {
-      await _channel.invokeMethod<bool>('cancelDownload');
+      await _channel.invokeMethod<bool>('cancelDownload')
+          .timeout(const Duration(seconds: 4));
     } catch (_) {}
   }
 
