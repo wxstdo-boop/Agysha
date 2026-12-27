@@ -172,15 +172,17 @@ void main() {
       matching: find.byType(ImageFiltered),
     );
     final controller = tester.widget<ListView>(list).controller!;
-    double blurOpacity() => tester.widget<Opacity>(
-      find.ancestor(of: blur, matching: find.byType(Opacity)).last,
-    ).opacity;
+    final blurFade = find.descendant(
+      of: drop,
+      matching: find.byKey(const ValueKey('profile_avatar_blur_opacity')),
+    );
+    double blurOpacity() => tester.widget<Opacity>(blurFade).opacity;
     controller.jumpTo(74);
     await tester.pump();
     expect(blur, findsOneWidget);
     final initial = blurOpacity();
     final layer = tester.element(blur);
-    expect(initial, greaterThan(0));
+    expect(initial, allOf(greaterThan(0), lessThan(1)));
     // The old periodic blur disappeared at precisely 148 dp, even while
     // the avatar stayed stretched. A reversal must reuse the same layer.
     controller.jumpTo(148);
@@ -195,6 +197,7 @@ void main() {
     controller.jumpTo(0);
     await tester.pump();
     expect(blur, findsNothing);
+    expect(blurFade, findsNothing);
     expect(tester.takeException(), isNull);
   });
 

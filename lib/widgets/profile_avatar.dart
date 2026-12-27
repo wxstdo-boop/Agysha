@@ -296,6 +296,7 @@ class ProfileAvatar extends StatelessWidget {
           child: RepaintBoundary(child: content),
         ),
         Opacity(
+          key: const ValueKey('profile_avatar_blur_opacity'),
           opacity: amount,
           child: RepaintBoundary(
             child: ImageFiltered(
