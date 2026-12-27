@@ -138,7 +138,9 @@ extension _ProfileCards on _ProfileScreenState {
                         children: [
                           // Аватарка с тактильным откликом и плавной сменой
                           PressScale(
-                            pressedScale: 0.94,
+                            pressedScale: 0.93,
+                            artworkPerspective: true,
+                            maxTiltAngle: .36,
                             duration: const Duration(milliseconds: 240),
                             releaseDuration: const Duration(milliseconds: 320),
                             child: GestureDetector(

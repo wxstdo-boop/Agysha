@@ -204,6 +204,23 @@ class _ProfileScreenState extends State<ProfileScreen>
     super.initState();
     _service.addListener(_onServiceChanged);
     _music.addListener(_onMusicChanged);
+    _musicSig = Object.hash(_music.playing, _music.path, _music.mode);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final animation = ModalRoute.of(context)?.animation;
+      if (animation == null || animation.isCompleted) {
+        setState(() => _entering = false);
+        return;
+      }
+      void entered(AnimationStatus status) {
+        if (status != AnimationStatus.completed && status != AnimationStatus.dismissed) return;
+        animation.removeStatusListener(entered);
+        if (mounted && status == AnimationStatus.completed) {
+          setState(() => _entering = false);
+        }
+      }
+      animation.addStatusListener(entered);
+    });
     _nameCtrl.text = _service.name;
     _nameCtrl.addListener(_syncHint);
     _nameFocus.addListener(_syncHint);
@@ -250,6 +267,7 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// источника, буферизация), а профиль после каждого пересобирал весь
   /// экран — из-за этого он «подтормаживал» во время музыки.
   int? _musicSig;
+  bool _entering = true;
 
   void _onMusicChanged() {
     final sig = Object.hash(_music.playing, _music.path, _music.mode);
@@ -1805,7 +1823,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       // Запас за краем экрана — ровно столько, чтобы карточка выше
       // успевала собраться: профиль не держит в памяти пару экранов
       // дорогих виджетов (по умолчанию 250 px).
-      scrollCacheExtent: const ScrollCacheExtent.pixels(250),
+      scrollCacheExtent: ScrollCacheExtent.pixels(_entering ? 0 : 250),
       padding: const EdgeInsets.fromLTRB(
         Spacing.md,
         Spacing.sm,

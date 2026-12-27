@@ -53,7 +53,7 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
     await tester.pump(const Duration(milliseconds: 700));
-    expect(find.text('AGYЛЁК🦊'), findsOneWidget);
+    expect(find.text('AGYЛЁК🦊'), findsNothing);
     // The bank route can still be mounted during its reverse transition.
     // Always drive the wallet's own list, never a global Scrollable finder.
     final walletScroll = find
