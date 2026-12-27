@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/main.dart' show buildBackupPayload;
 import 'package:agysha/models/alarm.dart';
 import 'package:agysha/models/habit.dart';
+import 'package:agysha/models/reality_check.dart';
 import 'package:agysha/models/task.dart';
 import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/services/alarm_service.dart';
