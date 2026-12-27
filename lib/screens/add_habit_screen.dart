@@ -187,7 +187,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
               scrollController: caret,
               selectionControls: SmoothTyping.handles(context),
               style: style,
-              cursorOpacityAnimates: true,
+              cursorOpacityAnimates: SmoothTyping.handles(context) == null,
               magnifierConfiguration: TextMagnifierConfiguration.disabled,
               controller: ctrl,
               contextMenuBuilder: minimalContextMenuBuilder,
@@ -509,7 +509,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                           scrollController: caret,
                           selectionControls: SmoothTyping.handles(context),
                           style: style,
-                          cursorOpacityAnimates: true,
+                          cursorOpacityAnimates: SmoothTyping.handles(context) == null,
                           magnifierConfiguration:
                               TextMagnifierConfiguration.disabled,
                           controller: _nameCtrl,
@@ -599,7 +599,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                   context,
                                 ),
                                 style: style,
-                                cursorOpacityAnimates: true,
+                                cursorOpacityAnimates: SmoothTyping.handles(context) == null,
                                 magnifierConfiguration:
                                     TextMagnifierConfiguration.disabled,
                                 controller: _notesCtrl,
