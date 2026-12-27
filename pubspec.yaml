@@ -36,6 +36,9 @@ dependencies:
   dynamic_color: ^1.9.0
   characters: ^1.4.1
   cryptography: ^2.7.0
+  blockchain_utils: ^8.0.1
+  ton_dart: ^3.0.0
+  qr_flutter: ^4.1.0
   # SHA-256 отпечатка файла: защита подборки музыки от повторного добавления
   # одного и того же звука. Пакет и так приходил транзитивно (см. pubspec.lock).
   crypto: ^3.0.8

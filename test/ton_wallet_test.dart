@@ -1,0 +1,190 @@
+import 'dart:convert';
+
+import 'package:agysha/services/ton_service.dart';
+import 'package:agysha/services/ton_wallet.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:ton_dart/ton_dart.dart';
+
+// Публичный тестовый вектор @ton/crypto и @ton/ton. Никогда не пополнять.
+const _words =
+    'awkward toe accident february food truck voice drill oven tilt job erase warrior course hotel chimney hazard noble express buddy barely matter youth glory';
+const _address = 'UQAbdcDW9iOCacq_J5EMkPuMxK7Yqqs_fRnPwaxrDn0SO2Dt';
+const _recipient = 'UQCXhTIYi7zucgALWCxYRAHjwJbLDyZVUZVOa-FzD7UA5P5O';
+const _password = 'sample password';
+final _error = throwsA(isA<WalletError>());
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  test('Суммы хранятся в нанотонах без округления', () {
+    for (final text in [
+      '0',
+      '-1',
+      '+3',
+      '1e3',
+      '1.0000000001',
+      'NaN',
+      '',
+      '1,0.2',
+    ]) {
+      expect(() => parseTon(text), _error);
+    }
+    expect(parseTon('0,000000001'), BigInt.one);
+    expect(formatTon(parseTon('9876543210.123456789')), '9876543210.123456789');
+  });
+
+  test(
+    'Отсекаются testnet, адрес без контрольной суммы, опечатки, сжигание и самоперевод',
+    () {
+      final sender = TonAddress(_address);
+      final to = TonAddress(_recipient);
+      for (final address in [
+        to.toFriendly(testOnly: true).address,
+        to.toRawAddress(),
+        '${_recipient.substring(0, 47)}A',
+        'UQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJKZ',
+        sender.toFriendly(bounceable: true).address,
+      ]) {
+        expect(() => Transfer.parse(address, '1', '', sender), _error);
+      }
+      expect(() => Transfer.parse(_recipient, '1', 'я' * 61, sender), _error);
+    },
+  );
+
+  test(
+    'Восстановление V4R2, шифрование, подпись и формат совместимы с @ton/ton',
+    () async {
+      final vault = WalletVault();
+      await vault.create(_words, _password);
+      final wallet = (await vault.load())!;
+      expect(wallet.address.address, _address);
+      expect(
+        (await const FlutterSecureStorage().readAll()).toString(),
+        isNot(contains('awkward')),
+      );
+      final transfer = Transfer.parse(
+        _recipient,
+        '1.234567809',
+        'тест',
+        wallet.address,
+      );
+      final order = TonOrder(wallet, transfer, 42, 1800000000, deploy: false);
+      expect(
+        base64Encode(order.payload.hash()),
+        'eDIOnOYiW1zWj7DwXpwl/D8HErzd+qfEcxqHPnn9rSg=',
+      );
+      await expectLater(vault.sign('wrong', order.payload.hash()), _error);
+      final signature = await vault.sign(_password, order.payload.hash());
+      final message = order.signed(signature);
+      expect(message.init, isNull);
+      expect(
+        Message.deserialize(message.serialize().beginParse()).body.hash(),
+        message.body.hash(),
+      );
+      expect(
+        () => TonOrder(
+          wallet,
+          transfer,
+          43,
+          1800000000,
+          deploy: false,
+        ).signed(signature),
+        _error,
+      );
+    },
+  );
+
+  test('Новая фраза из 24 слов восстанавливает кошелёк', () async {
+    final words = await generatePhrase();
+    expect(words.split(' '), hasLength(24));
+    final vault = WalletVault();
+    await vault.create(words, _password);
+    expect((await vault.load())!.address.address, startsWith('UQ'));
+  });
+
+  test(
+    'Первый перевод: оценка без подписи, одно вещание, неизвестный результат защищён от повтора',
+    () async {
+      final vault = WalletVault();
+      await vault.create(_words, _password);
+      final wallet = (await vault.load())!;
+      var broadcasts = 0;
+      var balance = 1000000000;
+      String? bodyHash;
+      final api = TonCenter(
+        MockClient((request) async {
+          expect(request.url.host, 'toncenter.com');
+          expect(request.body, isNot(contains(_password)));
+          expect(request.body, isNot(contains('awkward')));
+          http.Response ok(Object result) =>
+              http.Response(jsonEncode({'ok': true, 'result': result}), 200);
+          switch (request.url.pathSegments.last) {
+            case 'getWalletInformation':
+              return ok({
+                'account_state': 'uninitialized',
+                'balance': '$balance',
+              });
+            case 'estimateFee':
+              final data = jsonDecode(request.body);
+              expect(data['ignore_chksig'], true);
+              expect(data['init_code'], isNotEmpty);
+              expect(data['init_data'], isNotEmpty);
+              expect(
+                Cell.fromBase64(data['body']).beginParse().loadBuffer(64),
+                List.filled(64, 0),
+              );
+              return ok({
+                'source_fees': {
+                  'in_fwd_fee': 1,
+                  'storage_fee': 2,
+                  'gas_fee': 3,
+                  'fwd_fee': 4,
+                },
+              });
+            case 'sendBocReturnHash':
+              broadcasts++;
+              final msg = Message.deserialize(
+                Cell.fromBase64(jsonDecode(request.body)['boc']).beginParse(),
+              );
+              expect(msg.init, isNotNull);
+              bodyHash = base64Encode(msg.body.hash());
+              throw http.ClientException('timeout');
+            case 'getTransactions':
+              return ok([
+                {
+                  'in_msg': {'body_hash': bodyHash},
+                  'out_msgs': [{}],
+                },
+              ]);
+            default:
+              fail('Лишний запрос');
+          }
+        }),
+      );
+      final service = TonService(vault, api);
+      final transfer = Transfer.parse(_recipient, '1', '', wallet.address);
+      await expectLater(service.prepare(wallet, transfer), _error);
+      balance += 1000000;
+      final quote = await service.prepare(wallet, transfer);
+      expect(quote.fee, BigInt.from(10));
+      final sending = service.send(quote, _password);
+      await expectLater(service.send(quote, _password), _error);
+      await expectLater(
+        sending,
+        throwsA(
+          isA<WalletError>().having((e) => e.message, 'статус', 'tonUnknown'),
+        ),
+      );
+      expect(await vault.pending(), isNotNull);
+      await expectLater(TonService(vault, api).send(quote, _password), _error);
+      expect(broadcasts, 1);
+      expect((await service.checkPending(_address))?.key, 'tonRecorded');
+      expect(await vault.pending(), isNull);
+      api.close();
+    },
+  );
+}

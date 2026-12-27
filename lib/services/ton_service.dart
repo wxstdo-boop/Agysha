@@ -1,0 +1,195 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:ton_dart/ton_dart.dart';
+
+import 'ton_wallet.dart';
+
+typedef Account = ({BigInt balance, int seqno, bool deploy});
+typedef Quote = ({TonOrder order, BigInt fee});
+
+class TonCenter {
+  TonCenter([http.Client? client]) : _client = client ?? http.Client();
+  final http.Client _client;
+  void close() => _client.close();
+
+  // Без API-ключа действуют ограничения частоты запросов. POST не повторяем.
+  DateTime? _lastCall;
+  Future<dynamic> _request(
+    String path,
+    Map<String, dynamic> data, {
+    bool post = false,
+  }) async {
+    final last = _lastCall;
+    if (last != null) {
+      final delay = last
+          .add(const Duration(milliseconds: 1100))
+          .difference(DateTime.now());
+      if (!delay.isNegative) await Future<void>.delayed(delay);
+    }
+    _lastCall = DateTime.now();
+    final uri = Uri.https(
+      'toncenter.com',
+      '/api/v2/$path',
+      post ? null : data.map((key, value) => MapEntry(key, value.toString())),
+    );
+    final request = http.Request(post ? 'POST' : 'GET', uri)
+      ..followRedirects = false;
+    if (post) {
+      request.headers['Content-Type'] = 'application/json';
+      request.body = jsonEncode(data);
+    }
+    try {
+      final response = await _client
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 15));
+      if (response.statusCode == 429) throw const WalletError('tonLimit');
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        if (decoded['ok'] == true) return decoded['result'];
+      }
+    } on WalletError {
+      rethrow;
+    } catch (_) {
+      // Не выводим ответ, подписанный пакет или адреса в журнал.
+    }
+    throw const WalletError('tonNetwork');
+  }
+
+  Future<Account> account(String address) async {
+    final data = await _request('getWalletInformation', {'address': address});
+    final deploy = data['account_state'] == 'uninitialized';
+    if (!deploy &&
+        (data['account_state'] != 'active' ||
+            data['wallet_type'] != 'wallet v4 r2')) {
+      throw const WalletError('tonState');
+    }
+    return (
+      balance: BigInt.parse(data['balance'].toString()),
+      seqno: deploy ? 0 : data['seqno'] as int,
+      deploy: deploy,
+    );
+  }
+
+  Future<BigInt> estimate(TonOrder order) async {
+    final init = order.init;
+    final result = await _request('estimateFee', {
+      'address': order.wallet.address.address,
+      'body': order.body(List.filled(64, 0)).toBase64(),
+      if (init != null) ...{
+        'init_code': init.code!.toBase64(),
+        'init_data': init.data!.toBase64(),
+      },
+      'ignore_chksig': true,
+    }, post: true);
+    final fees = result['source_fees'];
+    var total = BigInt.zero;
+    for (final name in ['in_fwd_fee', 'storage_fee', 'gas_fee', 'fwd_fee']) {
+      final value = BigInt.parse(fees[name].toString());
+      if (value.isNegative) throw const WalletError('tonFee');
+      total += value;
+    }
+    if (total == BigInt.zero) throw const WalletError('tonFee');
+    return total;
+  }
+
+  Future<void> broadcast(String boc) async {
+    final result = await _request('sendBocReturnHash', {
+      'boc': boc,
+    }, post: true);
+    if (result['hash'] is! String) throw const WalletError('tonUnknown');
+  }
+
+  Future<bool> hasOutgoing(String address, String bodyHash) async {
+    final transactions =
+        await _request('getTransactions', {'address': address, 'limit': 20})
+            as List;
+    return transactions.any(
+      (tx) =>
+          tx['in_msg']?['body_hash'] == bodyHash &&
+          (tx['out_msgs'] as List).isNotEmpty,
+    );
+  }
+}
+
+class TonService {
+  TonService(this.vault, this.api);
+  final WalletVault vault;
+  final TonCenter api;
+  bool _sending = false;
+  int get _now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  void _checkBalance(Account account, BigInt cost) {
+    if (account.balance < cost) throw const WalletError('tonBalance');
+  }
+
+  Future<Quote> prepare(WalletV4 wallet, Transfer transfer) async {
+    final state = await api.account(wallet.address.address);
+    _checkBalance(state, transfer.amount);
+    final order = TonOrder(
+      wallet,
+      transfer,
+      state.seqno,
+      _now + 180,
+      deploy: state.deploy,
+    );
+    final fee = await api.estimate(order);
+    _checkBalance(state, transfer.amount + fee);
+    return (order: order, fee: fee);
+  }
+
+  Future<void> send(Quote quote, String password) async {
+    if (_sending) throw const WalletError('tonBusy');
+    _sending = true;
+    try {
+      if (await vault.pending() != null) throw const WalletError('tonPending');
+      final order = quote.order;
+      final signature = await vault.sign(password, order.payload.hash());
+      final message = order.signed(signature);
+      final current = await api.account(order.wallet.address.address);
+      if (current.seqno != order.seqno ||
+          current.deploy != order.deploy ||
+          order.expires <= _now + 15) {
+        throw const WalletError('tonStale');
+      }
+      _checkBalance(current, order.transfer.amount + quote.fee);
+      final boc = message.serialize().toBase64();
+      // Сохраняем до запроса. Обрыв связи не означает отказ сети.
+      await vault.savePending(
+        jsonEncode({
+          'expires': order.expires,
+          'body': base64Encode(message.body.hash()),
+          'amount': formatTon(order.transfer.amount),
+          'to': order.transfer.recipient.address,
+        }),
+      );
+      try {
+        await api.broadcast(boc);
+      } catch (_) {
+        throw const WalletError('tonUnknown');
+      }
+    } finally {
+      _sending = false;
+    }
+  }
+
+  Future<({String key, String details})?> checkPending(String address) async {
+    final saved = await vault.pending();
+    if (saved == null) return null;
+    final pending = jsonDecode(saved);
+    final details = "${pending['amount']} TON → ${pending['to']}";
+    if (await api.hasOutgoing(address, pending['body'])) {
+      await vault.savePending(null);
+      return (key: 'tonRecorded', details: details);
+    }
+    if (_now > pending['expires'] + 30) {
+      return (key: 'tonExpired', details: details);
+    }
+    return (key: 'tonWaiting', details: details);
+  }
+
+  Future<bool> canDismiss() async {
+    final saved = await vault.pending();
+    return saved != null && _now > jsonDecode(saved)['expires'] + 30;
+  }
+}
