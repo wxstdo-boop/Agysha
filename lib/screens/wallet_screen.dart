@@ -97,6 +97,11 @@ class _WalletScreenState extends State<WalletScreen>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   List<WalletActivity>? _activity;
   bool _historyFailed = false;
+  int? _nextHistory;
+  bool _loadingOlder = false;
+  bool _olderFailed = false;
+  int _historyEpoch = 0;
+  Timer? _retryBalance;
   bool _pending = false;
   BigInt? _usdt;
   int? _rate;
@@ -149,8 +154,9 @@ class _WalletScreenState extends State<WalletScreen>
   int _revisionTon = 0;
   double _turns = 0;
 
-  Future<void> _syncTon() async {
+  Future<void> _syncTon({bool retry = true}) async {
     if (!_android) return;
+    _retryBalance?.cancel();
     final revision = ++_revisionTon;
     var readingNetwork = false;
     try {
@@ -170,6 +176,10 @@ class _WalletScreenState extends State<WalletScreen>
           _balanceError = null;
           _activity = null;
           _historyFailed = false;
+          _nextHistory = null;
+          _loadingOlder = false;
+          _olderFailed = false;
+          _historyEpoch++;
         }
         _pending = pending;
         _owner = address;
@@ -180,13 +190,20 @@ class _WalletScreenState extends State<WalletScreen>
       final balance = _apiTon.usdt(address);
       unawaited(_loadActivity(address, revision));
       final amount = (await balance).balance;
-      final rate = await price;
+      final rate = await price ?? _apiTon.recentRubKopecks;
       if (!mounted || revision != _revisionTon) return;
       setState(() {
         _usdt = amount;
         _rate = rate;
         _balanceError = null;
       });
+      if (retry && rate == null && amount != BigInt.zero) {
+        _retryBalance = Timer(const Duration(seconds: 8), () {
+          if (mounted && revision == _revisionTon) {
+            unawaited(_syncTon(retry: false));
+          }
+        });
+      }
     } catch (e) {
       if (!mounted || revision != _revisionTon) return;
       setState(() {
@@ -206,21 +223,67 @@ class _WalletScreenState extends State<WalletScreen>
             ? 'tonNetwork'
             : 'tonStorage';
       });
+      if (readingNetwork && retry) {
+        _retryBalance = Timer(const Duration(seconds: 8), () {
+          if (mounted && revision == _revisionTon) {
+            unawaited(_syncTon(retry: false));
+          }
+        });
+      }
     }
   }
 
   Future<void> _loadActivity(String address, int revision) async {
     try {
-      final items = await _apiTon.activity(address);
+      final page = await _apiTon.activityPage(address);
       if (!mounted || revision != _revisionTon) return;
       setState(() {
-        _activity = items;
+        final old = _activity ?? const <WalletActivity>[];
+        final ids = page.items.map((row) => row.id).toSet();
+        final overlap = old.indexWhere((row) => ids.contains(row.id));
+        final keep = page.next != null && overlap >= 0;
+        _activity = [
+          ...page.items,
+          if (keep)
+            ...old.skip(overlap).where((row) => !ids.contains(row.id)),
+        ];
+        _nextHistory = keep && _nextHistory != null
+            ? math.max(page.next!, _nextHistory!)
+            : page.next;
+        _historyEpoch++;
+        _loadingOlder = false;
+        _olderFailed = false;
         _historyFailed = false;
       });
     } catch (_) {
       if (mounted && revision == _revisionTon) {
         setState(() => _historyFailed = true);
       }
+    }
+  }
+
+  Future<void> _olderActivity() async {
+    final address = _owner;
+    final start = _nextHistory;
+    if (_loadingOlder || start == null || address == null) return;
+    final epoch = _historyEpoch;
+    setState(() {
+      _loadingOlder = true;
+      _olderFailed = false;
+    });
+    try {
+      final page = await _apiTon.activityPage(address, offset: start);
+      if (!mounted || epoch != _historyEpoch || address != _owner) return;
+      final rows = _activity ?? const <WalletActivity>[];
+      final ids = rows.map((row) => row.id).toSet();
+      setState(() {
+        _activity = [...rows, ...page.items.where((row) => ids.add(row.id))];
+        _nextHistory = page.next;
+      });
+    } catch (_) {
+      if (mounted && epoch == _historyEpoch) setState(() => _olderFailed = true);
+    } finally {
+      if (mounted && epoch == _historyEpoch) setState(() => _loadingOlder = false);
     }
   }
 
@@ -231,40 +294,21 @@ class _WalletScreenState extends State<WalletScreen>
   }
 
   Widget _recent(ThemeData theme) {
-    final items = _activity?.take(_pending ? 4 : 5).toList();
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 480),
-      curve: Curves.easeInOutSine,
-      alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 420),
-        switchInCurve: Curves.easeInOutSine,
-        switchOutCurve: Curves.easeInOutSine,
-        layoutBuilder: (current, old) =>
-            Stack(alignment: Alignment.topLeft, children: [...old, ?current]),
-        child: Column(
-          key: ValueKey((_owner, _pending, _historyFailed, items?.join())),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (_pending)
-              _WalletPress(
+    final items = _activity;
+    final count = (items?.length ?? 0) + (_pending ? 1 : 0);
+    Widget row(int index) {
+      if (_pending && index == 0) {
+        return _WalletPress(
                 onTap: () => _crypto(TonAction.settings),
                 child: const ListTile(
                   leading: Icon(Icons.schedule_rounded),
                   title: TiltLabel(child: Text('Проверить отправку')),
                   subtitle: TiltLabel(child: Text('Ожидает проверки в сети')),
                 ),
-              ),
-            if (_historyFailed)
-              const Text(
-                'Не удалось обновить историю. Потяните вниз для повтора.',
-              )
-            else if (items == null && _owner != null)
-              const Text('Загружаем операции…')
-            else if (items != null && items.isEmpty && !_pending)
-              const Text('Переводов TON и USDT пока нет'),
-            for (final item in items ?? const <WalletActivity>[])
-              Card(
+              );
+      }
+      final item = items![index - (_pending ? 1 : 0)];
+      return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -294,16 +338,21 @@ class _WalletScreenState extends State<WalletScreen>
                                   : 'Отправлено',
                               style: theme.textTheme.titleSmall,
                             ),
-                            Text(
-                              _when(item.timestamp),
-                              style: theme.textTheme.bodySmall,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _when(item.timestamp),
+                                style: theme.textTheme.bodySmall,
+                              ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(width: 6),
                       Flexible(
-                        child: Text(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
                           "${!item.success || !item.finalised
                               ? ''
                               : item.incoming
@@ -317,14 +366,46 @@ class _WalletScreenState extends State<WalletScreen>
                                 ? theme.colorScheme.primary
                                 : null,
                           ),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
+              );
+    }
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 480),
+      curve: Curves.easeInOutSine,
+      alignment: Alignment.topCenter,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+            if (_historyFailed)
+              const Text(
+                'Не удалось обновить историю. Потяните вниз для повтора.',
+              )
+            else if (items == null && _owner != null)
+              const Text('Загружаем операции…')
+            else if (items != null && items.isEmpty && !_pending && _nextHistory == null)
+              const Text('Переводов TON и USDT пока нет'),
+          if (count > 0)
+            WalletHistoryPager(
+              key: ValueKey(_owner),
+              count: count,
+              row: row,
+              more: _nextHistory == null ? null : _olderActivity,
+            ),
+          if (_nextHistory != null)
+            Center(
+              child: TextButton(
+                onPressed: _loadingOlder ? null : _olderActivity,
+                child: Text(_loadingOlder ? 'Загрузка…' :
+                    _olderFailed ? 'Повторить загрузку' : 'Загрузить ещё'),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -625,6 +706,7 @@ class _WalletScreenState extends State<WalletScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
+    _retryBalance?.cancel();
     _banks.dispose();
     _apiTon.close();
     _garlandController.dispose();
@@ -1107,7 +1189,27 @@ class _WalletScreenState extends State<WalletScreen>
               smoothPressOverlay: true,
               reflection: (strength, point) => Padding(
                 padding: const EdgeInsets.all(8),
-                child: CustomPaint(painter: _CardLight(strength, point)),
+                child: TweenAnimationBuilder<Offset>(
+                  tween: Tween<Offset>(begin: Offset.zero, end: point * strength),
+                  duration: const Duration(milliseconds: 540),
+                  curve: Curves.easeOutSine,
+                  builder: (_, light, child) => CustomPaint(
+                    painter: _CardLight(strength, light),
+                    child: child,
+                  ),
+                  child: Center(
+                    child: ExcludeSemantics(
+                      child: Transform.rotate(
+                        angle: -.22,
+                        child: Icon(
+                          Icons.credit_card_rounded,
+                          size: 108,
+                          color: theme.colorScheme.onPrimaryContainer.withValues(alpha: .065),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
               child: Stack(
                 clipBehavior: Clip.none,
@@ -1466,7 +1568,7 @@ class _WalletScreenState extends State<WalletScreen>
                       ),
                     ),
                     if (_android) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 2),
                       TweenAnimationBuilder<double>(
                         tween: Tween(
                           begin: 0,
@@ -1484,6 +1586,7 @@ class _WalletScreenState extends State<WalletScreen>
                             'Максимальное количество кошельков — ${_reserved == null ? "—" : value.round()}/1000🚧',
                             maxLines: 1,
                             style: theme.textTheme.labelSmall?.copyWith(
+                              height: 1.15,
                               color: theme.colorScheme.onSurfaceVariant,
                               fontFeatures: const [
                                 FontFeature.tabularFigures(),
@@ -1493,7 +1596,7 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     ],
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
@@ -1652,7 +1755,7 @@ class _CardLight extends CustomPainter {
     final shape = RRect.fromRectAndRadius(
       bounds.deflate(.8), const Radius.circular(Radii.lg),
     );
-    final axis = point.dx * .62 + point.dy * .38;
+    final axis = point.dx * .44 + point.dy * .29;
     final band = LinearGradient(
       begin: Alignment(-1.6 + axis, -1),
       end: Alignment(1.6 + axis, 1),
@@ -1660,14 +1763,14 @@ class _CardLight extends CustomPainter {
         Colors.transparent,
         Colors.white.withValues(alpha: .035 + strength * .045),
         Colors.transparent,
-        Colors.white.withValues(alpha: .04 + strength * .10),
+        Colors.white.withValues(alpha: .035 + strength * .08),
         Colors.transparent,
       ],
       stops: const [0, .28, .45, .58, .86],
     );
     canvas.drawRRect(shape, Paint()..shader = band.createShader(bounds));
     final rim = SweepGradient(
-      transform: GradientRotation(axis * .85),
+      transform: GradientRotation(axis * .64),
       colors: [
         const Color(0x3078869b),
         Colors.white.withValues(alpha: .55 + .4 * strength),
@@ -1691,4 +1794,78 @@ class _CardLight extends CustomPainter {
   @override
   bool shouldRepaint(_CardLight old) =>
       old.strength != strength || old.point != point;
+}
+
+/// The horizontal gesture does not compete with pull-to-refresh.
+class WalletHistoryPager extends StatefulWidget {
+  const WalletHistoryPager({
+    super.key,
+    required this.count,
+    required this.row,
+    this.more,
+  });
+
+  final int count;
+  final Widget Function(int index) row;
+  final VoidCallback? more;
+
+  @override
+  State<WalletHistoryPager> createState() => _WalletHistoryPagerState();
+}
+
+class _WalletHistoryPagerState extends State<WalletHistoryPager> {
+  final _pages = PageController(keepPage: false);
+
+  @override
+  void didUpdateWidget(covariant WalletHistoryPager oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.count <= 5 || oldWidget.count <= 5) _index = 0;
+  }
+  int _index = 0;
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.count;
+    if (count <= 5) {
+      return Column(children: List.generate(count, widget.row));
+    }
+    final pageCount = (count + 4) ~/ 5;
+    final height = 50 + MediaQuery.textScalerOf(context).scale(44);
+    return Column(
+      children: [
+        SizedBox(
+          height: 5 * height,
+          child: PageView.builder(
+            controller: _pages,
+            itemCount: pageCount,
+            onPageChanged: (page) {
+              setState(() => _index = page);
+              if (page >= pageCount - 2 && page > 0) widget.more?.call();
+            },
+            itemBuilder: (_, page) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (int i = page * 5; i < math.min(page * 5 + 5, count); i++)
+                  SizedBox(height: height, child: widget.row(i)),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          child: Text(
+            '${math.min(_index + 1, pageCount)} / $pageCount',
+            key: ValueKey((_index, pageCount)),
+            style: Theme.of(context).textTheme.labelSmall,
+          ),
+        ),
+      ],
+    );
+  }
 }
