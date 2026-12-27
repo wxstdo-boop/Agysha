@@ -227,6 +227,7 @@ READ_EXTERNAL_STORAGE (maxSdk 32)     выбор файлов для экспо�
 
 `third_party/` — два плагина, намеренно форкнутых. Причины описаны в
 [BUILD.md](BUILD.md). Правки в форках нужно повторять при обновлении пакета.
+
 ## TON на Android
 
 Точка входа — карточка в WalletScreen. TonWalletScreen защищает окно через

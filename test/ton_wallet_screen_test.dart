@@ -52,8 +52,9 @@ void main() {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
         call,
       ) async {
-        if (call.arguments == true)
+        if (call.arguments == true) {
           throw PlatformException(code: 'privacy_failed');
+        }
         return null;
       });
       await tester.pumpWidget(
