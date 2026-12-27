@@ -84,7 +84,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final _spin = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1650),
+    duration: const Duration(milliseconds: 1900),
   );
   static const _privacy = MethodChannel('agysha/ton_privacy');
   late final _service =
@@ -105,7 +105,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   String? _phrase;
   bool _busy = false;
   bool _refreshing = false;
-  bool _switching = false;
+  bool _reading = false;
+  bool _refreshAgain = false;
+  bool get _allowSwitch => !_busy || _reading || _refreshing;
   final _tooLong = <String>{};
   bool _ready = false;
   bool _device = false;
@@ -215,6 +217,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     } finally {
       if (mounted) {
         setState(() => _busy = false);
+        if (_refreshAgain) {
+          _refreshAgain = false;
+          if (_step == _Step.home) unawaited(_run(_refresh));
+        }
         if (_error != null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             final anchor = _errorAnchor.currentContext;
@@ -276,24 +282,32 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     } finally {
       if (mounted) {
         setState(() => _refreshing = false);
-        _spin.stop();
+        await Future<void>.delayed(const Duration(milliseconds: 410));
+        if (mounted) _spin.stop();
       }
     }
   }
 
   Future<void> _refresh() async {
-    _pending = await _service.vault.pending() != null;
-    _status = _pending ? 'tonWaiting' : null;
-    _details = null;
-    _balance = _usdt
-        ? (await _service.api.usdt(_address)).balance
-        : (await _service.api.account(_address)).balance;
-    _balances[_usdt] = _balance!;
-    if (!_pending) return;
-    final result = await _service.checkPending(_address);
-    _status = result?.key;
-    _details = result?.details;
-    _pending = await _service.vault.pending() != null;
+    _reading = true;
+    final asset = _usdt;
+    try {
+      _pending = await _service.vault.pending() != null;
+      _status = _pending ? 'tonWaiting' : null;
+      _details = null;
+      final balance = asset
+          ? (await _service.api.usdt(_address)).balance
+          : (await _service.api.account(_address)).balance;
+      _balances[asset] = balance;
+      if (_usdt == asset) _balance = balance;
+      if (!_pending) return;
+      final result = await _service.checkPending(_address);
+      _status = result?.key;
+      _details = result?.details;
+      _pending = await _service.vault.pending() != null;
+    } finally {
+      _reading = false;
+    }
   }
 
   Future<void> _create() async {
@@ -479,31 +493,18 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             overlayColor: const WidgetStatePropertyAll(Colors.transparent),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 420),
-                switchInCurve: Curves.easeInOutSine,
-                switchOutCurve: Curves.easeInOutSine,
-                child: key == 'Refresh' && _refreshing
-                    ? SizedBox(
-                        height: 32,
-                        width: double.infinity,
-                        child: Center(
-                          child: RotationTransition(
-                            turns: _spin,
-                            child: SizedBox.square(
-                              dimension: 22,
-                              child: CircularProgressIndicator(
-                                semanticsLabel: _t('Refreshing'),
-                                value: .74,
-                                strokeWidth: 2.4,
-                                color: ink,
-                                strokeCap: StrokeCap.round,
-                              ),
-                            ),
-                          ),
-                        ),
-                      )
-                    : Row(
+              child: Stack(
+                key: ValueKey('wallet_action_$key'),
+                alignment: Alignment.center,
+                children: [
+                  AnimatedOpacity(
+                    key: ValueKey('wallet_label_$key'),
+                    duration: const Duration(milliseconds: 400),
+                    curve: Curves.easeInOutSine,
+                    opacity: key == 'Refresh' && _refreshing ? 0 : 1,
+                    child: ExcludeSemantics(
+                      excluding: key == 'Refresh' && _refreshing,
+                      child: Row(
                         key: ValueKey(key),
                         children: [
                           DecoratedBox(
@@ -537,6 +538,35 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                             ),
                         ],
                       ),
+                    ),
+                  ),
+                  if (key == 'Refresh') Positioned.fill(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 400),
+                      switchInCurve: Curves.easeInOutSine,
+                      switchOutCurve: Curves.easeInOutSine,
+                      child: _refreshing ? SizedBox(
+                        height: 32,
+                        width: double.infinity,
+                        child: Center(
+                          child: RotationTransition(
+                            turns: _spin,
+                            child: SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                semanticsLabel: _t('Refreshing'),
+                                value: .74,
+                                strokeWidth: 2.4,
+                                color: ink,
+                                strokeCap: StrokeCap.round,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ) : const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -546,25 +576,23 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   }
 
   void _switchCurrency() {
-    if (_switching || _busy) return;
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _applyCurrency();
-    } else {
-      setState(() => _switching = true);
-    }
-  }
-
-  void _applyCurrency() {
+    if (!_allowSwitch) return;
     _tooLong.remove('Value');
     FocusScope.of(context).unfocus();
     _amount.clear();
     setState(() {
-      _switching = false;
       _usdt = !_usdt;
       _balance = _balances[_usdt];
       _error = _tooLong.isEmpty ? null : 'tonTooLong';
     });
-    if (_step == _Step.home) _run(_refresh);
+    if (_step == _Step.home) {
+      // Keep at most one follow-up read. A late reply belongs to its original asset.
+      if (_busy) {
+        _refreshAgain = true;
+      } else {
+        unawaited(_run(_refresh));
+      }
+    }
   }
 
   Future<void> _reveal() async {
@@ -722,33 +750,50 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         ];
       case _Step.receive:
         return [
-          Text(_t(_usdt ? 'UsdtReceive' : 'ReceiveHint')),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 360),
+            curve: Curves.easeInOutSine,
+            child: _fadeText(_t(_usdt ? 'UsdtReceive' : 'ReceiveHint')),
+          ),
           Center(
-            child: Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(33),
-                border: Border.all(
-                  color: theme.colorScheme.primary.withValues(alpha: .42),
-                  width: 1.4,
-                ),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    theme.colorScheme.primary.withValues(alpha: .22),
-                    theme.colorScheme.tertiary.withValues(alpha: .06),
-                  ],
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(25),
-                child: QrImageView(
-                  data: _receiveUri,
-                  semanticsLabel: _receiveUri,
-                  size: 232,
-                  padding: const EdgeInsets.all(24),
-                  backgroundColor: Colors.white,
+            child: PressScale(
+              key: const ValueKey('wallet_receive_qr'),
+              pressedScale: .95,
+              maxTiltAngle: .095,
+              artworkPerspective: true,
+              scrollAxis: Axis.vertical,
+              curve: Curves.easeInOutSine,
+              releaseCurve: Curves.easeInOutSine,
+              duration: const Duration(milliseconds: 310),
+              releaseDuration: const Duration(milliseconds: 570),
+              child: RepaintBoundary(
+                child: Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(33),
+                    border: Border.all(
+                      color: theme.colorScheme.primary.withValues(alpha: .42),
+                      width: 1.4,
+                    ),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        theme.colorScheme.primary.withValues(alpha: .22),
+                        theme.colorScheme.tertiary.withValues(alpha: .06),
+                      ],
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(25),
+                    child: QrImageView(
+                      data: _receiveUri,
+                      semanticsLabel: _receiveUri,
+                      size: 232,
+                      padding: const EdgeInsets.all(24),
+                      backgroundColor: Colors.white,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -765,7 +810,12 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       case _Step.send:
         return [
           Text(_t('SendHint')),
-          if (_usdt) Text(_t('Gas')),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 340),
+            curve: Curves.easeInOutSine,
+            alignment: Alignment.topLeft,
+            child: _usdt ? Text(_t('Gas')) : const SizedBox.shrink(),
+          ),
           _field('Recipient', _to),
           _field('Value', _amount, decimal: true),
           _field('Comment', _memo),
@@ -805,9 +855,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         (_step == _Step.receive && widget.action == TonAction.receive) ||
         (_step == _Step.send && widget.action == TonAction.send);
     return PopScope(
-      canPop: root && !_busy && !_switching,
+      canPop: root && !_busy,
       onPopInvokedWithResult: (popped, _) {
-        if (!popped && !_busy && !_switching && !root) _back();
+        if (!popped && !_busy && !root) _back();
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,
@@ -831,7 +881,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             releaseDuration: const Duration(milliseconds: 530),
             softTilt: true,
             child: BackButton(
-              onPressed: _busy || _switching
+              onPressed: _busy
                   ? null
                   : root
                   ? () => Navigator.maybePop(context)
@@ -844,6 +894,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               Padding(
                 padding: const EdgeInsets.only(right: 10),
                 child: PressScale(
+                  key: const ValueKey('wallet_asset_switch'),
+                  repeatGuard: Duration.zero,
                   pressedScale: .84,
                   softTilt: true,
                   minTapProgress: .55,
@@ -851,12 +903,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                     color: Theme.of(context).colorScheme.primaryContainer,
                     borderRadius: BorderRadius.circular(18),
                     child: InkWell(
-                      onTap: _busy ? null : _switchCurrency,
+                      onTap: _allowSwitch ? _switchCurrency : null,
+                      splashFactory: NoSplash.splashFactory,
+                      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
                       borderRadius: BorderRadius.circular(18),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 10,
+                          vertical: 14,
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -893,17 +947,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           ],
         ),
         body: SafeArea(
-          child: IgnorePointer(
-            ignoring: _switching,
-            child: AnimatedOpacity(
-              opacity: _switching ? 0 : 1,
-              duration: const Duration(milliseconds: 145),
-              curve: Curves.easeInOut,
-              onEnd: () {
-                if (_switching) _applyCurrency();
-              },
               child: TweenAnimationBuilder<double>(
-                key: ValueKey((_step, _usdt)),
+                key: ValueKey(_step),
                 duration: Duration(
                   milliseconds: MediaQuery.disableAnimationsOf(context)
                       ? 0
@@ -955,8 +1000,6 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                           .toList(),
                 ),
               ),
-            ),
-          ),
         ),
       ),
     );
