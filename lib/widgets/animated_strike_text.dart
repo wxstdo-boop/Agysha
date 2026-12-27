@@ -54,8 +54,8 @@ double _rowPhase(double progress, int row, int count) {
   );
 }
 
-/// Completion fades the text and reveals little cross marks in reading
-/// order. The text itself stays in the same position throughout the animation.
+/// Completion fades the text and draws one ink stroke in reading order.
+/// The text itself stays in the same position throughout the animation.
 class AnimatedStrikeText extends StatefulWidget {
   final String text;
   final TextStyle style;
@@ -77,7 +77,7 @@ class AnimatedStrikeText extends StatefulWidget {
   /// onSurfaceVariant) — между исходным и этим цветом идёт плавный переход.
   final Color? struckColor;
 
-  /// Color of the completion marks (defaults to the shared translucent red).
+  /// Color of the ink stroke (defaults to the shared violet).
   final Color? strikeColor;
 
   final int? maxLines;
@@ -446,7 +446,7 @@ class _StrikeLayout {
   }
 }
 
-/// Draws discrete completion marks in reading order without hiding the text.
+/// Draws one ink stroke per line, in reading order, without hiding the text.
 class _StrikePainter extends CustomPainter {
   final TextSpan span;
   final TextDirection direction;
@@ -487,51 +487,48 @@ class _StrikePainter extends CustomPainter {
       textScaler: textScaler,
     );
     final fontSize = textScaler.scale(span.style?.fontSize ?? 16.0);
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = (fontSize * .083).clamp(1.15, 2.6)
-      ..strokeCap = StrokeCap.round;
-    final marksPerLine = [
-      for (final m in metrics)
-        m.width < 5
-            ? 0
-            : math.max(1, (m.width / math.max(14.0, fontSize * 1.45)).round()),
-    ];
-    var markIndex = 0;
     final rowCount = totalRows > 0 ? totalRows : metrics.length;
     for (var i = 0; i < metrics.length; i++) {
       final line = metrics[i];
-      final count = marksPerLine[i];
-      final row = _rowPhase(progress, rowOffset + i, rowCount);
-      for (var j = 0; j < count; j++, markIndex++) {
-        // Each cross follows the row instead of flashing on and off as a
-        // narrow cursor. A slight stagger within the row keeps its wave.
-        final lead = count <= 1 ? 0.0 : .18 * j / (count - 1);
-        final phase = Curves.easeInOutSine.transform(
-          ((row - lead) / (count <= 1 ? 1 : .82)).clamp(0.0, 1.0),
-        );
-        if (phase <= 0) continue;
-        final position = (j + .5) / count;
-        final x =
-            line.left +
-            line.width *
-                (direction == TextDirection.rtl ? 1 - position : position);
-        final variation = const [-.075, .065, -.025, .04][markIndex % 4];
-        final y = line.baseline - line.ascent * (.38 + variation);
-        final radius =
-            math.min((fontSize * .14).clamp(1.9, 4.4), line.width * .26) *
-            (.75 + .25 * phase);
-        paint.color = strikeColor.withValues(alpha: strikeColor.a * phase);
-        // Draw both strokes as one path so the crossing has uniform alpha.
-        canvas.drawPath(
-          Path()
-            ..moveTo(x - radius, y - radius)
-            ..lineTo(x + radius, y + radius)
-            ..moveTo(x - radius, y + radius)
-            ..lineTo(x + radius, y - radius),
-          paint,
-        );
+      if (line.width < 5) continue;
+      final phase = Curves.easeOutCubic.transform(
+        _rowPhase(progress, rowOffset + i, rowCount),
+      );
+      if (phase <= 0) continue;
+      final revealed = line.width * phase;
+      final origin = line.left;
+      final base = line.baseline - line.ascent * .34;
+      final amp = (fontSize * .045).clamp(0.6, 1.8);
+      final path = Path();
+      final steps = math.max(8, (revealed / 4).ceil());
+      for (var s = 0; s <= steps; s++) {
+        final t = s / steps;
+        final x = origin + revealed * t;
+        final y =
+            base + math.sin(t * math.pi * 2.2 + i) * amp * (1 - t * .35);
+        if (s == 0) {
+          path.moveTo(x, y);
+        } else {
+          path.lineTo(x, y);
+        }
       }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (fontSize * .22).clamp(2.4, 5.2)
+          ..color = strikeColor.withValues(alpha: strikeColor.a * .28 * phase)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeCap = StrokeCap.round
+          ..strokeWidth = (fontSize * .09).clamp(1.35, 2.4)
+          ..color = strikeColor.withValues(alpha: strikeColor.a * phase),
+      );
     }
   }
 
