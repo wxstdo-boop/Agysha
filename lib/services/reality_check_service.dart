@@ -327,8 +327,11 @@ class RealityCheckService extends ChangeNotifier {
     }
   }
 
-  Future<void> add(RealityCheck check) async {
-    _checks.add(check);
+  Future<void> add(RealityCheck check, {int? index}) async {
+    final targetIndex = index == null
+        ? _checks.length
+        : max(0, min(index, _checks.length));
+    _checks.insert(targetIndex, check);
     notifyListeners();
     await _save();
   }

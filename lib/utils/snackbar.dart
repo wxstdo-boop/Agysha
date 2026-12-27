@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../services/haptics.dart';
+import '../l10n/translations.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import 'design_tokens.dart';
@@ -24,6 +26,7 @@ final Duration _snackCooldown = const Duration(milliseconds: 1200);
 /// своей группой: чужая плашка (например, «задача выполнена») останется.
 void dismissBeautifulSnackBar({String? groupKey}) {
   if (groupKey != null && _activeSnackGroup != groupKey) return;
+  _undoBatch = null;
   _pendingInsert?.cancel();
   _pendingInsert = null;
   final state = _activeSnackState;
@@ -92,11 +95,15 @@ void showBeautifulSnackBar(
     return;
   }
   // Полный дедуп: точно тот же текст в окне кулдауна — игнорируем.
-  if (_lastSnackMessage == message &&
+  // Плашки с действием не дедупим: при быстром удалении двух записей
+  // подряд «Отменить» должно вернуть ПОСЛЕДНЮЮ, а не первую.
+  if (!wantsAction &&
+      _lastSnackMessage == message &&
       _lastSnackTime != null &&
       now.difference(_lastSnackTime!) < _snackCooldown) {
     return;
   }
+  if (_undoBatch?.restore != onAction) _undoBatch = null;
   // Плавная замена «на месте»: пока плашка висит, ЛЮБОЕ новое сообщение
   // мягко подменяет её текст. Второй снекбар поверх неё не появляется вовсе,
   // поэтому «наложения» двух плашек больше нет: нет ни дублей, ни рывка.
@@ -119,6 +126,7 @@ void showBeautifulSnackBar(
       iconColor,
       actionLabel: actionLabel,
       onAction: onAction,
+      duration: duration,
     );
     _lastSnackTime = now;
     _lastSnackMessage = message;
@@ -151,6 +159,7 @@ void showBeautifulSnackBar(
         // entry, поэтому уходящий снекбар не спилит тот, что встал поверх.
         onFinished: () {
           if (_activeSnackBar == entry) {
+            _undoBatch = null;
             _activeSnackBar = null;
             _activeSnackState = null;
             _activeSnackGroup = null;
@@ -159,6 +168,7 @@ void showBeautifulSnackBar(
         },
         onDispose: () {
           if (_activeSnackBar == entry) {
+            _undoBatch = null;
             _activeSnackBar = null;
             _activeSnackState = null;
             _activeSnackGroup = null;
@@ -189,6 +199,74 @@ void showBeautifulSnackBar(
     return;
   }
   insert();
+}
+
+// Удалённые подряд элементы восстанавливаются в обратном порядке.
+// Так исходный индекс каждого элемента остаётся корректным.
+_UndoBatch? _undoBatch;
+
+class _UndoBatch {
+  _UndoBatch(this.context, this.group, this.message, this.label);
+  final BuildContext context;
+  final String group, message, label;
+  final actions = <FutureOr<void> Function()>[];
+  bool busy = false;
+
+  void show() {
+    showBeautifulSnackBar(
+      context,
+      message: actions.length == 1 ? message : '$message (${actions.length})',
+      icon: Icons.delete_outline_rounded,
+      iconColor: Colors.orange,
+      duration: const Duration(seconds: 6),
+      groupKey: group,
+      actionLabel: label,
+      onAction: restore,
+    );
+  }
+
+  Future<void> restore() async {
+    if (busy || actions.isEmpty || _undoBatch != this) return;
+    busy = true;
+    final action = actions.removeLast();
+    if (actions.isEmpty) dismissBeautifulSnackBar(groupKey: group);
+    try {
+      await action();
+      if (_undoBatch == this && context.mounted && actions.isNotEmpty) show();
+    } catch (_) {
+      if (context.mounted) {
+        showBeautifulSnackBar(
+          context,
+          message: Translations.t('dataStorageError', context),
+          icon: Icons.warning_amber_rounded,
+        );
+      }
+    } finally {
+      busy = false;
+    }
+  }
+}
+
+void showBeautifulUndoSnackBar(
+  BuildContext context, {
+  required String message,
+  required String groupKey,
+  required String actionLabel,
+  required FutureOr<void> Function() onAction,
+}) {
+  if (!context.mounted) return;
+  final old = _undoBatch;
+  final batch =
+      old != null &&
+          old.context == context &&
+          old.group == groupKey &&
+          _activeSnackGroup == groupKey &&
+          !(_activeSnackState?.isLeaving ?? false)
+      ? old
+      : _UndoBatch(context, groupKey, message, actionLabel);
+  _undoBatch = batch;
+  batch.actions.add(onAction);
+  batch.show();
 }
 
 class _AnimatedSnackBar extends StatefulWidget {
@@ -234,6 +312,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   String? _actionLabel;
   VoidCallback? _onAction;
 
+  late Duration _duration = widget.duration;
   Timer? _dismissTimer;
   Timer? _leaveFallback;
   bool _leaving = false;
@@ -291,7 +370,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    if (DateTime.now().difference(shownAt) > widget.duration) {
+    if (DateTime.now().difference(shownAt) > _duration) {
       if (widget.isUpdate && !_leaving) {
         dismissOut(ms: 440);
       } else if (!widget.isUpdate) {
@@ -306,10 +385,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   /// свернули посреди ухода), entry всё равно убирается из overlay.
   void _armHardStop() {
     _hardStop?.cancel();
-    _hardStop = Timer(
-      widget.duration + const Duration(milliseconds: 2500),
-      _finish,
-    );
+    _hardStop = Timer(_duration + const Duration(milliseconds: 2500), _finish);
   }
 
   Timer? _hardStop;
@@ -324,7 +400,9 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
     Color? newColor, {
     String? actionLabel,
     VoidCallback? onAction,
+    Duration? duration,
   }) {
+    if (duration != null) _duration = duration;
     // Уже уплывает — не «оживляем» его, новый снекбар встанет следом.
     if (_leaving) return;
     shownAt = DateTime.now();
@@ -360,6 +438,13 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   /// Есть ли у плашки action-кнопка — по этому признаку решается, можно ли
   /// обновить содержимое «на месте» или нужна эстафета плашек.
   bool get hasAction => _onAction != null && _actionLabel != null;
+
+  /// Нажатие на кнопку действия: короткая тактильная отдача + сам вызов.
+  void _handleAction() {
+    if (_onAction == null) return;
+    Haptics.light();
+    _onAction!.call();
+  }
 
   /// Плавный уход вниз. 400 мс — при эстафете сообщений, 900 мс — когда
   /// снекбар сам дотикал до конца. Кривая easeInOutCubic: плашка трогается
@@ -397,7 +482,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
   void _scheduleDismiss() {
     _dismissTimer?.cancel();
     _dismissTimer = Timer(
-      widget.duration,
+      _duration,
       () => dismissOut(ms: widget.isUpdate ? 520 : 900, resumeOnRepeat: true),
     );
     _armHardStop();
@@ -494,10 +579,6 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                 const SizedBox(width: 12),
                 Expanded(
                   child: AnimatedSwitcher(
-                    // 320 мс и ЧИСТЫЙ фейд без сдвига: общий префикс
-                    // сообщений («Привычка закреплена» → «…откреплена»)
-                    // остаётся на месте, буквы не «скачут» — меняется
-                    // только хвост, мягко проявляясь.
                     duration: const Duration(milliseconds: 320),
                     switchInCurve: Curves.easeInOutCubic,
                     switchOutCurve: Curves.easeInOutCubic,
@@ -505,15 +586,32 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                     // только предыдущий вариант.
                     layoutBuilder: (current, previous) => Stack(
                       alignment: Alignment.centerLeft,
-                      clipBehavior: Clip.none,
+                      clipBehavior: Clip.hardEdge,
                       children: [
                         if (previous.isNotEmpty)
                           Positioned(left: 0, right: 0, child: previous.last),
                         ?current,
                       ],
                     ),
-                    transitionBuilder: (child, anim) =>
-                        FadeTransition(opacity: anim, child: child),
+                    transitionBuilder: (child, anim) {
+                      final slide =
+                          Tween<Offset>(
+                            begin: const Offset(0.018, 0),
+                            end: Offset.zero,
+                          ).animate(
+                            CurvedAnimation(
+                              parent: anim,
+                              curve: Curves.easeOutCubic,
+                              reverseCurve: Curves.easeInCubic,
+                            ),
+                          );
+                      return ClipRect(
+                        child: SlideTransition(
+                          position: slide,
+                          child: FadeTransition(opacity: anim, child: child),
+                        ),
+                      );
+                    },
                     child: Text(
                       _message,
                       key: ValueKey(_message),
@@ -536,20 +634,36 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                   const SizedBox(width: 8),
                   PressScale(
                     softTilt: true,
+                    enableTilt: true,
                     maxTiltAngle: 0.18,
-                    pressedScale: 0.93,
-                    minTapProgress: 0.55,
+                    pressedScale: 0.9,
+                    // Текст кнопки мягко затухает вместе с вдавливанием,
+                    // а на отпускании так же плавно возвращается.
+                    pressedOpacity: 0.72,
+                    minTapProgress: 0.6,
+                    duration: const Duration(milliseconds: 150),
+                    releaseDuration: const Duration(milliseconds: 360),
                     curve: Curves.easeInOutSine,
                     child: TextButton(
-                      onPressed: _onAction,
+                      onPressed: _handleAction,
                       style: TextButton.styleFrom(
                         foregroundColor: widget.theme.colorScheme.primary,
                         overlayColor: Colors.transparent,
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(0, 36),
+                        minimumSize: const Size(48, 48),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      child: TiltLabel(child: Text(_actionLabel!)),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) =>
+                            FadeTransition(opacity: anim, child: child),
+                        child: TiltLabel(
+                          key: ValueKey<String?>(_actionLabel),
+                          child: Text(_actionLabel!),
+                        ),
+                      ),
                     ),
                   ),
                 ],

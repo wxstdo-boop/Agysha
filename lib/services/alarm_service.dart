@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import '../models/alarm.dart';
 import 'alarm_scheduler.dart';
@@ -58,8 +59,11 @@ class AlarmService extends ChangeNotifier {
     if (resolved != value) _alarms = alarmsFromJson(resolved);
   }
 
-  Future<void> add(Alarm alarm) async {
-    _alarms.add(alarm);
+  Future<void> add(Alarm alarm, {int? index}) async {
+    final targetIndex = index == null
+        ? _alarms.length
+        : math.max(0, math.min(index, _alarms.length));
+    _alarms.insert(targetIndex, alarm);
     notifyListeners();
     await _save();
   }

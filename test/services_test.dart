@@ -3,10 +3,13 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:agysha/main.dart' show buildBackupPayload;
+import 'package:agysha/models/alarm.dart';
 import 'package:agysha/models/habit.dart';
+import 'package:agysha/models/reality_check.dart';
 import 'package:agysha/models/task.dart';
 import 'package:agysha/services/ai_guide_service.dart';
 import 'package:agysha/services/alarm_service.dart';
@@ -65,6 +68,65 @@ void main() {
     await JsonFile.write('habits', jsonEncode(<Object>[]));
     await HabitService().load();
   }
+
+  group('Delete undo', () {
+    test('habit returns at its previous position', () async {
+      await resetHabits();
+      final svc = HabitService();
+      for (final id in ['h1', 'h2', 'h3']) {
+        await svc.add(Habit(id: id, name: id));
+      }
+      final removed = svc.habits[1];
+      await svc.remove(removed.id);
+      await svc.add(removed, index: 1);
+      expect(svc.habits.map((habit) => habit.id), ['h1', 'h2', 'h3']);
+    });
+
+    test('reality check returns at its previous position', () async {
+      final svc = RealityCheckService.inMemory();
+      for (final id in ['r1', 'r2', 'r3']) {
+        await svc.add(RealityCheck(id: id, question: id));
+      }
+      final removed = svc.checks[1];
+      await svc.remove(removed.id);
+      await svc.add(removed, index: 1);
+      expect(svc.checks.map((check) => check.id), ['r1', 'r2', 'r3']);
+    });
+
+    test('task returns at its previous position', () async {
+      final svc = TaskService();
+      await svc.resetAll();
+      await svc.load();
+      for (final id in ['t1', 't2', 't3']) {
+        await svc.add(Task(id: id, title: id));
+      }
+      final removed = svc.tasks[1];
+      await svc.remove(removed.id);
+      await svc.add(removed, index: 1);
+      expect(svc.tasks.map((task) => task.id), ['t1', 't2', 't3']);
+      // Синхронизируем наблюдённый снимок перед удалением файла: сервис
+      // пишет через writeWithSnapshot, а remove сверяет _observed.
+      await JsonFile.read('tasks');
+      await svc.resetAll();
+    });
+
+    test('alarm returns at its previous position', () async {
+      final svc = AlarmService();
+      await svc.resetAll();
+      await svc.load();
+      for (final id in ['a1', 'a2', 'a3']) {
+        await svc.add(
+          Alarm(id: id, time: const TimeOfDay(hour: 7, minute: 0)),
+        );
+      }
+      final removed = svc.alarms[1];
+      await svc.remove(removed.id);
+      await svc.add(removed, index: 1);
+      expect(svc.alarms.map((alarm) => alarm.id), ['a1', 'a2', 'a3']);
+      await JsonFile.read('alarms');
+      await svc.resetAll();
+    });
+  });
 
   group('Habit streaks', () {
     test(

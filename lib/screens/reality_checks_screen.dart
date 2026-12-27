@@ -212,6 +212,29 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     }
   }
 
+  Future<void> _deleteCheck(RealityCheck check) async {
+    final index = _service.checks.indexWhere((item) => item.id == check.id);
+    if (index < 0) return;
+    await _service.remove(check.id);
+    if (!mounted) return;
+    _scheduleReminders();
+    showBeautifulUndoSnackBar(
+      context,
+      message: Translations.t(
+        'realityCheckDeleted',
+        context,
+        'Reality check deleted',
+      ),
+      groupKey: 'reality_check_delete',
+      actionLabel: Translations.t('undo', context, 'Undo'),
+      onAction: () async {
+        if (_service.checks.any((item) => item.id == check.id)) return;
+        await _service.add(check, index: index);
+        if (mounted) _scheduleReminders();
+      },
+    );
+  }
+
   DateTime? _lastCheckTap;
 
   void _doCheck(RealityCheck check) async {
@@ -419,11 +442,8 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
               // Фон удаления = границы карточки (стандартный margin [Card] 4 px).
               inset: const EdgeInsets.all(4),
               confirmDismiss: (_) async =>
-                  await showAgyshaDeleteConfirm(context),
-              onDismissed: (_) async {
-                await _service.remove(check.id);
-                _scheduleReminders();
-              },
+                  await showAgyshaDeleteConfirm(context, undoAvailable: true),
+              onDismissed: (_) => _deleteCheck(check),
               child: PressScale(
                 // Та же отдача, что у карточек привычек и задач: карточка не
                 // только вдавливается, но и живо наклоняется в сторону пальца.
