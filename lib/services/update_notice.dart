@@ -97,7 +97,7 @@ class UpdateNotice {
       context,
       message:
           '${Translations.t('updateBadge', context, 'Обновление')}'
-          ' v${pending.versionName}',
+          ' · v${pending.versionName}',
       icon: Icons.system_update_rounded,
       groupKey: 'update',
       duration: const Duration(seconds: 8),

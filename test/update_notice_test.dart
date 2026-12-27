@@ -56,7 +56,7 @@ void main() {
       info,
       onAction: () {},
     );
-    final versionText = find.textContaining('Обновление v1.6.354');
+    final versionText = find.textContaining('Обновление · v1.6.354');
     double opacity() => tester
         .widgetList<FadeTransition>(
           find.ancestor(of: versionText, matching: find.byType(FadeTransition)),
@@ -134,7 +134,7 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.textContaining('Обновление v1.6.354'), findsNothing);
+    expect(find.textContaining('Обновление · v1.6.354'), findsNothing);
   });
 
   Future<void> pumpAnchor(WidgetTester tester, GlobalKey anchor) {
@@ -203,7 +203,7 @@ void main() {
     await pumpAnchor(tester, anchor);
     await UpdateNotice.instance.notifyShadeFromCache();
     expect(UpdateNotice.instance.knownUpdate(), isNull);
-    expect(find.textContaining('Обновление v1.6.354'), findsNothing);
+    expect(find.textContaining('Обновление · v1.6.354'), findsNothing);
   });
 
   test('баннер прошлого выпуска снимается, как только версия встала', () async {
