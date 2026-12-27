@@ -155,6 +155,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     reduceMotion: reduceMotion,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
+                      height: 1.35,
                     ),
                   ),
                 ),
@@ -195,8 +196,16 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                 switchInCurve: Curves.easeInOutSine,
                 switchOutCurve: Curves.easeInOutSine,
                 layoutBuilder: _latestMonthLayout,
-                transitionBuilder: (child, anim) =>
-                    FadeTransition(opacity: anim, child: child),
+                transitionBuilder: (child, anim) {
+                  final curved = CurvedAnimation(
+                    parent: anim,
+                    curve: Curves.easeInOutCubic,
+                  );
+                  return FadeTransition(
+                    opacity: Tween<double>(begin: 0.42, end: 1).animate(curved),
+                    child: child,
+                  );
+                },
                 child: RepaintBoundary(
                   key: ValueKey('calendar-${month.year}-${month.month}'),
                   // The month has at most 42 cells; use a fixed, non-scrolling
@@ -364,7 +373,7 @@ class _MonthHeadingState extends State<_MonthHeading>
     _displayed = widget.label;
     _opacity = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 160),
+      duration: const Duration(milliseconds: 240),
       value: 1,
     )..addStatusListener(_onStatus);
     _fade = CurveTween(curve: Curves.easeInOutSine).animate(_opacity);
@@ -405,18 +414,21 @@ class _MonthHeadingState extends State<_MonthHeading>
   Widget build(BuildContext context) => Semantics(
     label: widget.label,
     excludeSemantics: true,
-    child: FadeTransition(
-      key: const ValueKey('due-date-heading-fade'),
-      opacity: _fade,
-      child: SizedBox(
-        width: double.infinity,
-        child: Text(
-          _displayed,
-          key: const ValueKey('due-date-month-heading'),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: widget.style,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: FadeTransition(
+        key: const ValueKey('due-date-heading-fade'),
+        opacity: _fade,
+        child: SizedBox(
+          width: double.infinity,
+          child: Text(
+            _displayed,
+            key: const ValueKey('due-date-month-heading'),
+            maxLines: 1,
+            overflow: TextOverflow.visible,
+            textAlign: TextAlign.center,
+            style: widget.style,
+          ),
         ),
       ),
     ),

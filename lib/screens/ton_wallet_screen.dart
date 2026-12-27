@@ -448,12 +448,18 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     child: Text(text, key: ValueKey(text), style: style),
   );
 
-  Widget _button(String key, VoidCallback action, {bool secondary = false}) {
+  Widget _button(
+    String key,
+    VoidCallback action, {
+    bool secondary = false,
+    String? label,
+  }) {
     final colors = Theme.of(context).colorScheme;
     final ink = secondary ? colors.onSecondaryContainer : colors.onPrimary;
     final icon = switch (key) {
       'ShowWords' || 'Reveal' => Icons.key_rounded,
       'Copy' => Icons.copy_rounded,
+      'Saikyo' => Icons.auto_awesome_rounded,
       'Refresh' => Icons.refresh_rounded,
       'History' => Icons.history_rounded,
       'Restore' => Icons.restore_rounded,
@@ -530,7 +536,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                           Expanded(
                             child: TiltLabel(
                               child: Text(
-                                _t(key).replaceAll('TON', _symbol),
+                                (label ?? _t(key)).replaceAll('TON', _symbol),
                                 style: Theme.of(context).textTheme.labelLarge
                                     ?.copyWith(
                                       color: ink,
@@ -539,7 +545,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                               ),
                             ),
                           ),
-                          if (key != 'Copy')
+                          if (key != 'Copy' && key != 'Saikyo')
                             Icon(
                               Icons.chevron_right_rounded,
                               size: 19,
@@ -855,6 +861,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               if (mounted) setState(() => _error = 'tonFailure');
             }
           }),
+          _button(
+            'Saikyo',
+            () {},
+            label: 'С помощью saikyo • скоро',
+          ),
         ];
       case _Step.send:
         return [

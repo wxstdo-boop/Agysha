@@ -32,7 +32,6 @@ import '../utils/spring_math.dart';
 import '../utils/wide_dash_formatter.dart';
 import '../utils/wide_dash_controller.dart';
 import '../services/prefs.dart';
-import '../services/screen_reader_service.dart';
 import '../services/settings_service.dart';
 import '../overlay/overlay_bridge.dart';
 import 'ada_avatars.dart';
@@ -971,7 +970,6 @@ class _AiChatBodyState extends State<_AiChatBody>
   // Контекст экрана: Ада «видит» текст активного окна другого
   // приложения (мессенджер и т.п.) и может подсказать ответ собеседнику.
   // Работает только при выданном разрешении «Специальные возможности».
-  bool _screenAware = false;
   // Плавная передача эстафеты «печатает…» → ответ: индикатор сначала
   // гаснет, и только потом ответ всплывает — без резкого щелчка.
   bool _typingFade = false;
@@ -1148,11 +1146,6 @@ class _AiChatBodyState extends State<_AiChatBody>
     try {
       _webSearch = globalPrefs.getBool('ai_web_search') ?? false;
     } catch (_) {}
-    // Контекст экрана: помним выключатель (разрешение «Спец. возможности»
-    // проверяем отдельно, при включении и при отправке).
-    try {
-      _screenAware = globalPrefs.getBool(ScreenReaderService.prefKey) ?? false;
-    } catch (_) {}
     // Следим за возвратом из системных настроек: если пользователь выдал
     // разрешение «Спец. возможности» — значок включится сам; если отозвал
     // — сам выключится (не должен оставаться «включённым» без разрешения).
@@ -1246,18 +1239,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     );
   }
 
-  /// Сверяет выключатель с реальным системным разрешением: без разрешения
-  /// «Спец. возможности» значок глаза НЕ остаётся включённым.
-  Future<void> _refreshScreenPerm() async {
-    ScreenReaderService.clearPermissionCache();
-    final perm = await ScreenReaderService.hasPermission();
-    if (!mounted) return;
-    final saved = globalPrefs.getBool(ScreenReaderService.prefKey) ?? false;
-    final visible = saved && perm;
-    if (_screenAware != visible) {
-      setState(() => _screenAware = visible);
-    }
-  }
+  Future<void> _refreshScreenPerm() async {}
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -1967,175 +1949,6 @@ class _AiChatBodyState extends State<_AiChatBody>
     );
   }
 
-  /// Включает/выключает «контекст экрана». Значок включается ТОЛЬКО когда
-  /// системное разрешение «Специальные возможности» реально выдано: без
-  /// него значок не остаётся включённым (нельзя обещать «Ада видит экран»,
-  /// если сервис не работает).
-  Future<void> _toggleScreenAware(BuildContext context) async {
-    Haptics.light();
-    if (_screenAware) {
-      // Выключение — мгновенное.
-      setState(() => _screenAware = false);
-      try {
-        globalPrefs.setBool(ScreenReaderService.prefKey, false);
-      } catch (_) {}
-      return;
-    }
-    // Включение: сначала проверяем реальное разрешение.
-    final hasPerm = await ScreenReaderService.hasPermission();
-    if (!mounted || !context.mounted) return;
-    if (hasPerm) {
-      setState(() => _screenAware = true);
-      try {
-        await ScreenReaderService.setEnabledPref(true);
-      } catch (_) {}
-      return;
-    }
-    // Разрешения нет — объясняем и ведём в настройки. Значок при этом
-    // НЕ включается: вернёшься с выданным разрешением — включится сам
-    // (didChangeAppLifecycleState → _refreshScreenPerm).
-    final go = await showAgyshaConfirm(
-      context,
-      title: Translations.t('screenAwareTitle', context, 'Ада видит экран'),
-      body: Translations.t(
-        'screenAwareBody',
-        context,
-        'Чтобы Ада могла подсказать ответ собеседнику (например, в '
-            'мессенджере), разреши Agysha «Специальные возможности».\n\n'
-            'Текст экрана не сохраняется и никуда не отправляется — он '
-            'попадает в Аду только вместе с твоим сообщением.',
-      ),
-      icon: Icons.visibility_outlined,
-      confirmLabel: Translations.t(
-        'openSettings',
-        context,
-        'Открыть настройки',
-      ),
-      cancelLabel: Translations.t('notNow', context, 'Не сейчас'),
-    );
-    if (go == true && mounted) {
-      // Запоминаем желание ДО ухода в настройки: вернувшись с выданным
-      // разрешением, _refreshScreenPerm сам включит значок. Иначе человек
-      // выдавал доступ и видел «Ада видит экран» по-прежнему выключенным.
-      try {
-        await ScreenReaderService.setEnabledPref(true);
-      } catch (_) {}
-      if (mounted) await ScreenReaderService.openSystemSettings();
-    }
-  }
-
-  /// Таблетка «контекст экрана»: Ада видит текст активного окна другого
-  /// приложения (мессенджер, браузер) и может подсказать ответ собеседнику.
-  /// Стиль — как у веб-поиска, но пилюля с «глазом» и живой точкой:
-  /// включено — заливается фирменным цветом и пульсирует зелёной точкой
-  /// (если разрешение доступно), выключено — нейтральное.
-  Widget _buildScreenToggle(BuildContext context, ThemeData theme) {
-    final cs = theme.colorScheme;
-    final isDark = theme.brightness == Brightness.dark;
-    return SmoothTooltip(
-      message: _screenAware
-          ? Translations.t(
-              'screenContextOn',
-              context,
-              'Контекст экрана: включён — Ада видит текст на экране',
-            )
-          : Translations.t(
-              'screenContextOff',
-              context,
-              'Контекст экрана: выключен — Ада не читает экран',
-            ),
-      waitDuration: const Duration(milliseconds: 400),
-      child: PressScale(
-        scrollAxis: Axis.horizontal,
-        pressDelay: const Duration(milliseconds: 75),
-        minTapProgress: .32,
-        // Ровно та же отдача, что у кнопки веб-поиска: соседние кнопки
-        // должны ощущаться одинаково.
-        pressedScale: 0.95,
-        enableTilt: true,
-        duration: const Duration(milliseconds: 140),
-        releaseDuration: const Duration(milliseconds: 220),
-        // Растровый слой: смена заливки и кромки не перерисовывает всю
-        // строку кнопок над чатом.
-        child: RepaintBoundary(
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 340),
-            curve: Curves.easeInOutCubic,
-            // Размер и кромка — ОДИН В ОДИН как у кнопки веб-поиска
-            // (40×40, 1.5/1.0 px, те же альфы): раньше «глаз» был
-            // меньше (34) и с более плотной рамкой, и пара кнопок
-            // выглядела из разных наборов.
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: _screenAware
-                  ? cs.primary.withValues(alpha: isDark ? 0.24 : 0.16)
-                  : cs.surfaceContainerHigh.withValues(
-                      alpha: isDark ? 0.32 : 0.42,
-                    ),
-              border: Border.all(
-                color: _screenAware
-                    ? cs.primary.withValues(alpha: 0.85)
-                    : cs.outlineVariant.withValues(alpha: isDark ? 0.22 : 0.30),
-                width: _screenAware ? 1.5 : 1.0,
-              ),
-              // Тень убрана: ореол blur выходил за кружок и читался как
-              // «фон, вылезающий по бокам».
-            ),
-            child: Material(
-              color: Colors.transparent,
-              shape: const CircleBorder(),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                splashColor: Colors.white.withValues(alpha: 0.24),
-                highlightColor: Colors.white.withValues(alpha: 0.12),
-                onTap: () => _toggleScreenAware(context),
-                child: Stack(
-                  fit: StackFit.expand,
-                  alignment: Alignment.center,
-                  children: [
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 240),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) =>
-                          FadeTransition(opacity: animation, child: child),
-                      child: Icon(
-                        _screenAware
-                            ? Icons.visibility
-                            : Icons.visibility_outlined,
-                        key: ValueKey('screen_toggle_icon_$_screenAware'),
-                        size: 20,
-                        color: _screenAware ? cs.primary : cs.onSurfaceVariant,
-                      ),
-                    ),
-                    // «Живая» точка: зелёная, когда контекст экрана активен.
-                    if (_screenAware)
-                      Positioned(
-                        top: 2,
-                        right: 2,
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0xFF4CD964),
-                            border: Border.all(color: cs.surface, width: 1),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   /// [keepUserBubble] — true при повторной отправке с плашки «ИИ на курорте»:
   /// сообщение уже на экране, дубликат не добавляем.
   Future<void> _send({
@@ -2184,7 +1997,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         history: prior,
         language: _lang,
         web: _webSearch,
-        screenAware: _screenAware,
+        screenAware: false,
         replay: keepUserBubble,
         onNotice: (notice) async {
           await ready;
@@ -2666,7 +2479,6 @@ class _AiChatBodyState extends State<_AiChatBody>
         .toList();
     final lang = _callLanguage;
     final useWebSearch = _webSearch;
-    final screenAware = _screenAware;
     final session = _callSession;
     final generation = adaChatGeneration;
     _callPreferFullAnswer = _callMuted;
@@ -2698,19 +2510,13 @@ class _AiChatBodyState extends State<_AiChatBody>
     });
     _callLiveReply = liveReply;
     Future<String> request() async {
-      final screenCtx = screenAware
-          ? await ScreenReaderService.snapshot().timeout(
-              const Duration(seconds: 2),
-              onTimeout: () => '',
-            )
-          : null;
       return AiGuideService.send(
         userText: message,
         history: history,
         languageCode: lang,
         useWebSearch: useWebSearch,
-        screenContext: screenCtx,
-        screenAware: screenAware,
+        screenContext: null,
+        screenAware: false,
         spokenReply: true,
         shareConversation: true,
         beforeCallTurn: userRow?.ts,
@@ -4278,7 +4084,6 @@ class _AiChatBodyState extends State<_AiChatBody>
               // столбом слева).
               leading: [
                 _buildWebSearchToggle(context, theme),
-                _buildScreenToggle(context, theme),
               ],
               onTap: (template) {
                 _inputCtrl.text = template;

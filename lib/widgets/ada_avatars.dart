@@ -160,15 +160,18 @@ class AdaAvatar extends StatelessWidget {
           ],
           stops: const [0, 0.46, 1],
         ),
-        boxShadow: dimensional
-            ? [
-                BoxShadow(
-                  color: cs.shadow.withValues(alpha: dark ? .38 : .16),
-                  blurRadius: size * .15,
-                  offset: Offset(0, size * .065),
-                ),
-              ]
-            : null,
+        boxShadow: [
+          BoxShadow(
+            color: cs.shadow.withValues(alpha: dark ? .5 : .2),
+            blurRadius: size * .28,
+            offset: Offset(0, size * .1),
+          ),
+          BoxShadow(
+            color: Colors.white.withValues(alpha: dark ? .08 : .35),
+            blurRadius: size * .12,
+            offset: Offset(-size * .04, -size * .06),
+          ),
+        ],
         border: showRing
             ? Border.all(
                 color: cs.onSurface.withValues(alpha: dark ? 0.18 : 0.13),
@@ -176,31 +179,29 @@ class AdaAvatar extends StatelessWidget {
               )
             : null,
       ),
-      child: dimensional
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: dark ? .11 : .48),
-                      width: size >= 48 ? 1 : .65,
-                    ),
-                    gradient: RadialGradient(
-                      center: const Alignment(-.58, -.72),
-                      radius: .88,
-                      colors: [
-                        Colors.white.withValues(alpha: dark ? .12 : .50),
-                        Colors.white.withValues(alpha: 0),
-                      ],
-                    ),
-                  ),
-                ),
-                Center(child: portrait),
-              ],
-            )
-          : portrait,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: dark ? .16 : .55),
+                width: size >= 48 ? 1.1 : .7,
+              ),
+              gradient: RadialGradient(
+                center: const Alignment(-.58, -.72),
+                radius: .9,
+                colors: [
+                  Colors.white.withValues(alpha: dark ? .2 : .62),
+                  Colors.white.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+          Center(child: portrait),
+        ],
+      ),
     );
   }
 }

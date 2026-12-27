@@ -129,18 +129,18 @@ class _GlassBarsPainter extends CustomPainter {
   final Paint _glow = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
-    ..strokeWidth = 5.5
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4);
+    ..strokeWidth = 3.1
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6);
 
   final Paint _core = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
-    ..strokeWidth = 2.05;
+    ..strokeWidth = 1.15;
 
   final Paint _hair = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
-    ..strokeWidth = 0.7;
+    ..strokeWidth = 0.45;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -166,7 +166,7 @@ class _GlassBarsPainter extends CustomPainter {
       final w2 = (math.sin(spin * 3 - i * 0.41) + 1) * 0.5;
       final w3 = (math.sin(spin + i * 0.2) + 1) * 0.5;
       final wave = w1 * 0.48 + w2 * 0.34 + w3 * 0.18;
-      final height = (1.15 + wave * 8.4) * play;
+      final height = (0.55 + wave * 4.1) * play;
       final cosA = math.cos(angle);
       final sinA = math.sin(angle);
       final p1 = Offset(c.dx + base * cosA, c.dy + base * sinA);

@@ -301,7 +301,11 @@ ThemeData buildAgyshaTheme(
         return const Color(0xFFE23B4E).withValues(alpha: active ? 0.85 : 0.55);
       }),
     ),
-    textSelectionTheme: const TextSelectionThemeData(),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: scheme.primary,
+      selectionColor: scheme.primary.withValues(alpha: 0.28),
+      selectionHandleColor: scheme.primary,
+    ),
   );
   // Эксклюзивная тема «IT-шник» донашивает общий каркас и меняет только то,
   // что делает её собой: пиксельные шрифты, жёсткие углы, свечение и

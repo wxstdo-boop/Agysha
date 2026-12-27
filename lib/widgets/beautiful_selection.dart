@@ -16,31 +16,30 @@ class BeautifulSelectionControls extends TextSelectionControls {
     VoidCallback? onTap,
   ]) {
     final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 24,
-        height: 24,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: cs.primary,
-          border: Border.all(color: Colors.white, width: 3),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black38,
-              blurRadius: 6,
-              offset: Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Center(
-          child: Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.95),
-            ),
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      builder: (context, t, child) => Opacity(
+        opacity: t,
+        child: Transform.scale(scale: 0.72 + 0.28 * t, child: child),
+      ),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 16,
+          height: 16,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: cs.primary,
+            border: Border.all(color: Colors.white, width: 1.6),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black26,
+                blurRadius: 3,
+                offset: Offset(0, 1),
+              ),
+            ],
           ),
         ),
       ),
@@ -81,11 +80,11 @@ class BeautifulSelectionControls extends TextSelectionControls {
   }
 
   @override
-  Size getHandleSize(double textLineHeight) => const Size(24, 24);
+  Size getHandleSize(double textLineHeight) => const Size(16, 16);
 
   @override
   Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) {
-    return const Offset(12, 12);
+    return const Offset(8, 8);
   }
 }
 

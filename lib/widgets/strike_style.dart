@@ -9,7 +9,7 @@ class StrikeStyle {
   // With the full strike removed, dim the text without making it illegible.
   static const double textAlpha = 0.46;
   static const Color _line = Color(0xFF6D28D9);
-  static const double lineAlpha = 0.82;
+  static const double lineAlpha = 0.4;
 
   /// Цвет текста отмеченной записи.
   static Color textColor(ThemeData theme) =>

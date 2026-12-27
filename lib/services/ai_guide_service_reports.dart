@@ -281,7 +281,7 @@ Future<String> _eveningReportTextImpl(String languageCode) async {
   if (languageCode == 'system') {
     languageCode = await SettingsService.resolveLanguageCode();
   }
-  final cacheKey = 'ada_report_evening_v3_${languageCode}_${localDayKey()}';
+  final cacheKey = 'ada_report_evening_v4_${languageCode}_${localDayKey()}';
   final cached = globalPrefs.getString(cacheKey);
   if (cached != null && cached.trim().isNotEmpty) return cached;
   final text = await _eveningReportBody(languageCode);
