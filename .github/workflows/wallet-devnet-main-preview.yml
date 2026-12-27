@@ -1,0 +1,50 @@
+name: Main app Devnet debug preview
+
+# Draft opt-in test variant only. No account IDs, login, secrets, release or upload.
+on:
+  pull_request:
+    paths:
+      - 'tool/wallet_devnet/**'
+      - 'lib/services/wallet_devnet*.dart'
+      - 'lib/screens/wallet_screen.dart'
+      - 'lib/widgets/wallet_devnet_card.dart'
+      - 'test/wallet_devnet_test.dart'
+      - '.github/workflows/wallet-devnet-main-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-wallet-devnet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  staged-main-debug-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Prepare disposable checkout and verify original unchanged
+        run: |
+          bash tool/wallet_devnet/prepare_app.sh "$RUNNER_TEMP/agysha-devnet-app"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Resolve staged dependency lock
+        working-directory: ${{ runner.temp }}/agysha-devnet-app
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze and test original wallet UI in staged app
+        working-directory: ${{ runner.temp }}/agysha-devnet-app
+        run: |
+          flutter analyze
+          flutter test test/wallet_devnet_test.dart test/profile_route_test.dart --concurrency=1
+      - name: Compile isolated Agysha debug APK without client ID
+        working-directory: ${{ runner.temp }}/agysha-devnet-app
+        run: flutter build apk --debug --no-pub --dart-define=AGYSHA_NO_SELF_UPDATE=true
