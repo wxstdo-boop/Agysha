@@ -401,7 +401,7 @@ class _BankPickerState extends State<_BankPicker>
                       _RegistryTime(registry.date),
                       const SizedBox(height: 4),
                       Text(
-                        'Кредитные рейтинги АКРА • $bankCreditRatingsAsOf • выборочно',
+                        'Кредитные рейтинги АКРА • выборочно',
                         style: theme.textTheme.bodySmall,
                       ),
                       Align(
