@@ -91,6 +91,8 @@ void main() {
 
     final deposit = find.text('Пополнить');
     await tester.ensureVisible(deposit);
+    await tester.pump();
+    expect(deposit.hitTestable(), findsOneWidget);
     await tester.tap(deposit);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -101,6 +103,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     await tester.pump();
+    expect(find.text('Пополнить кошелёк'), findsNothing);
 
     final help = find.text('Как снять 115 и 161?');
     await tester.ensureVisible(help);

@@ -627,6 +627,7 @@ class _WalletScreenState extends State<WalletScreen>
             const SizedBox(height: Spacing.md),
             _WalletPress(
               onTap: () {
+                if (confirmed) return;
                 confirmed = true;
                 Navigator.of(dialogContext).pop();
               },

@@ -68,7 +68,22 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 700));
-      await tester.tap(find.byIcon(Icons.settings_rounded));
+      final settings = find.byIcon(Icons.settings_rounded);
+      await tester.ensureVisible(settings);
+      await tester.pump();
+      expect(settings.hitTestable(), findsOneWidget);
+      await tester.tap(settings);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(find.text('Настройки кошелька'), findsOneWidget);
+      expect(find.byType(TonWalletScreen), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      final next = find.text('Продолжить');
+      await tester.ensureVisible(next);
+      await tester.pump();
+      expect(next.hitTestable(), findsOneWidget);
+      await tester.tap(next);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
