@@ -163,6 +163,7 @@ extension _ProfileCards on _ProfileScreenState {
                                 child: ProfileDrop(
                                   scroll: _scrollCtrl,
                                   photoRadius: 48,
+                                  downwardOnPositiveScroll: true,
                                   color: const Color(0xff419ffa),
                                   key: ValueKey(
                                     'avatar_${_service.avatarIndex}_${_service.avatarImagePath}',
