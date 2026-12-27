@@ -41,7 +41,13 @@ shutil.copyfile(root / "tool/wallet_devnet/wallet_devnet_session.dart.in",
 
 replace_once(root / "android/build.gradle.kts", "        mavenCentral()",
     '        mavenCentral()\n        maven { url = uri("https://jitpack.io") }')
+# web3auth_flutter 8.1.0 uses the legacy kotlin-android plugin. AGP 9
+# supports the official opt-out flag; use it ONLY in this staged copy.
+replace_once(root / "android/gradle.properties",
+    "android.builtInKotlin=true", "android.builtInKotlin=false")
 gradle = root / "android/app/build.gradle.kts"
+replace_once(gradle, '    id("com.android.application")',
+    '    id("com.android.application")\n    id("org.jetbrains.kotlin.android")')
 replace_once(gradle, 'applicationId = "com.wetcorp.agysha"',
     'applicationId = "com.wetcorp.agysha.walletdevnet"')
 replace_once(gradle, "minSdk = flutter.minSdkVersion", "minSdk = 26")
