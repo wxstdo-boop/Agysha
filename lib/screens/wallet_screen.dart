@@ -543,39 +543,157 @@ class _WalletScreenState extends State<WalletScreen>
     );
   }
 
-  Widget _assetControls() {
-    return Row(
-      children: [
-        Expanded(
-          child: Wrap(
-            spacing: 6,
-            children: [
-              for (final asset in ['TON', 'USDT', '₽'])
-                ChoiceChip(
-                  label: TiltLabel(child: Text(asset)),
-                  selected: asset == _asset,
-                  showCheckmark: false,
-                  onSelected: (_) => setState(() => _asset = asset),
-                ),
-            ],
-          ),
-        ),
-        Semantics(
-          label: Translations.t('tonTitle', context),
-          child: _WalletPress(
-            slow: true,
-            onTap: () => _crypto(TonAction.settings),
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: AnimatedRotation(
-                turns: _turns,
-                duration: const Duration(milliseconds: 540),
-                curve: Curves.easeInOutCubic,
-                child: const Icon(Icons.settings_rounded),
+  Widget _assetRow(String asset, String value, {bool secondary = false}) {
+    final theme = Theme.of(context);
+    final selected = _asset == asset;
+    return Semantics(
+      selected: selected,
+      child: _WalletPress(
+        onTap: () => setState(() => _asset = asset),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeInOutSine,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface.withValues(
+              alpha: selected ? .18 : .05,
+            ),
+            borderRadius: BorderRadius.circular(Radii.lg),
+            border: Border.all(
+              color: theme.colorScheme.onPrimaryContainer.withValues(
+                alpha: selected ? .34 : .10,
               ),
             ),
           ),
+          child: Row(
+            children: [
+              TiltLabel(
+                child: Text(
+                  asset,
+                  style: theme.textTheme.labelLarge,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 420),
+                  switchInCurve: Curves.easeInOutSine,
+                  switchOutCurve: Curves.easeInOutSine,
+                  layoutBuilder: (current, previous) => Stack(
+                    alignment: Alignment.centerRight,
+                    children: [...previous, ?current],
+                  ),
+                  child: TiltLabel(
+                    key: ValueKey(value),
+                    child: Text(
+                      value,
+                      style: secondary
+                          ? theme.textTheme.titleSmall
+                          : theme.textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              AnimatedOpacity(
+                opacity: selected ? 1 : 0,
+                duration: const Duration(milliseconds: 360),
+                child: const Icon(Icons.check_rounded, size: 18),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _operationOverview(
+    String title,
+    String detail,
+    VoidCallback onContinue,
+  ) async {
+    var confirmed = false;
+    await showWalletCard(
+      context,
+      Builder(
+        builder: (dialogContext) => ListView(
+          padding: const EdgeInsets.all(18),
+          children: [
+            Text(title, style: Theme.of(dialogContext).textTheme.titleLarge),
+            const SizedBox(height: Spacing.md),
+            Text(detail),
+            const SizedBox(height: Spacing.md),
+            const Text('Здесь операция ещё не выполняется.'),
+            const SizedBox(height: Spacing.md),
+            _WalletPress(
+              onTap: () {
+                confirmed = true;
+                Navigator.of(dialogContext).pop();
+              },
+              slow: true,
+              child: Container(
+                alignment: Alignment.center,
+                constraints: const BoxConstraints(minHeight: 48),
+                decoration: BoxDecoration(
+                  color: Theme.of(dialogContext).colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(Radii.lg),
+                ),
+                child: const TiltLabel(child: Text('Продолжить')),
+              ),
+            ),
+          ],
+        ),
+      ),
+      maxHeight: 260,
+    );
+    if (confirmed && mounted) onContinue();
+  }
+
+  Widget _cryptoOverview() {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(child: Text('TON Mainnet • V4R2')),
+            Semantics(
+              label: Translations.t('tonTitle', context),
+              child: _WalletPress(
+                slow: true,
+                onTap: () => _operationOverview(
+                  'Настройки кошелька',
+                  'Управление существующим криптокошельком • TON Mainnet.',
+                  () => _crypto(TonAction.settings),
+                ),
+                child: SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: AnimatedRotation(
+                    turns: _turns,
+                    duration: const Duration(milliseconds: 540),
+                    curve: Curves.easeInOutCubic,
+                    child: const Icon(Icons.settings_rounded),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        _assetRow('USDT', _usdt ?? '—'),
+        const SizedBox(height: Spacing.xs),
+        _assetRow('TON', _ton ?? '—', secondary: true),
+        const SizedBox(height: Spacing.xs),
+        Text(
+          _offline
+              ? Translations.t('tonFailure', context)
+              : Translations.t(
+                  _provisioned
+                      ? (_device ? 'tonBackupNotice' : 'tonLegacy')
+                      : 'tonPreparing',
+                  context,
+                ),
+          style: theme.textTheme.bodySmall,
         ),
       ],
     );
@@ -605,50 +723,6 @@ class _WalletScreenState extends State<WalletScreen>
             32,
           ),
           children: [
-            if (_asset != '₽')
-              Card.filled(
-                color: theme.colorScheme.primaryContainer,
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_android) _assetControls(),
-                      const Text('TON Mainnet • V4R2'),
-                      const SizedBox(height: 8),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 420),
-                        switchInCurve: Curves.easeInOutSine,
-                        switchOutCurve: Curves.easeInOutSine,
-                        layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.centerLeft,
-                          children: [...previous, ?current],
-                        ),
-                        child: Text(
-                          "${(_asset == 'TON' ? _ton : _usdt) ?? '—'} $_asset",
-                          key: ValueKey((_asset, _ton, _usdt)),
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      if (_offline)
-                        Text(Translations.t('tonFailure', context))
-                      else
-                        Text(
-                          Translations.t(
-                            _provisioned
-                                ? (_device ? 'tonBackupNotice' : 'tonLegacy')
-                                : 'tonPreparing',
-                            context,
-                          ),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-              )
-            else ...[
               Card(
                 margin: EdgeInsets.zero,
                 color: theme.colorScheme.tertiaryContainer,
@@ -742,7 +816,6 @@ class _WalletScreenState extends State<WalletScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (_android) _assetControls(),
                               Text(
                                 'Баланс кошелька',
                                 style: theme.textTheme.labelLarge?.copyWith(
@@ -750,27 +823,37 @@ class _WalletScreenState extends State<WalletScreen>
                                 ),
                               ),
                               const SizedBox(height: Spacing.xs),
-                              TweenAnimationBuilder<double>(
-                                tween: Tween<double>(
-                                  begin: 0,
-                                  end: balanceCents?.toDouble() ?? 0,
+                              if (!_android)
+                                TweenAnimationBuilder<double>(
+                                  tween: Tween<double>(
+                                    begin: 0,
+                                    end: balanceCents?.toDouble() ?? 0,
+                                  ),
+                                  duration: const Duration(milliseconds: 650),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, animatedCents, _) => Text(
+                                    balanceCents == null
+                                        ? '—'
+                                        : _formatRub(animatedCents.round()),
+                                    style: theme.textTheme.headlineMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.8,
+                                          color: theme
+                                              .colorScheme
+                                              .onPrimaryContainer,
+                                        ),
+                                  ),
                                 ),
-                                duration: const Duration(milliseconds: 650),
-                                curve: Curves.easeOutCubic,
-                                builder: (context, animatedCents, _) => Text(
-                                  balanceCents == null
-                                      ? '—'
-                                      : _formatRub(animatedCents.round()),
-                                  style: theme.textTheme.headlineMedium
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.8,
-                                        color: theme
-                                            .colorScheme
-                                            .onPrimaryContainer,
-                                      ),
-                                ),
-                              ),
+                              if (_android) ...[
+                                _assetRow('₽', balanceCents == null
+                                    ? '—'
+                                    : _formatRub(balanceCents)),
+                                const SizedBox(height: Spacing.md),
+                                _cryptoOverview(),
+                                const SizedBox(height: Spacing.sm),
+                                Text('Для операций выбрано: $_asset'),
+                              ],
                               const SizedBox(height: Spacing.sm),
                               Row(
                                 children: [
@@ -843,7 +926,6 @@ class _WalletScreenState extends State<WalletScreen>
                   ],
                 ),
               ),
-            ],
             const SizedBox(height: Spacing.md),
             Stack(
               children: [
@@ -860,9 +942,13 @@ class _WalletScreenState extends State<WalletScreen>
                         _actionButton(
                           icon: Icons.add_rounded,
                           label: 'Пополнить',
-                          onTap: _asset == '₽'
-                              ? _topUp
-                              : () => _crypto(TonAction.receive),
+                          onTap: () => _operationOverview(
+                            'Пополнить кошелёк',
+                            _asset == '₽' ? 'Рубли • СБП' : '$_asset • TON Mainnet',
+                            _asset == '₽'
+                                ? _topUp
+                                : () => _crypto(TonAction.receive),
+                          ),
                         ),
                         const SizedBox(width: Spacing.sm),
                         _actionButton(
@@ -875,9 +961,13 @@ class _WalletScreenState extends State<WalletScreen>
                         _actionButton(
                           icon: Icons.outbox_rounded,
                           label: 'Вывести',
-                          onTap: _asset == '₽'
-                              ? _withdraw
-                              : () => _crypto(TonAction.send),
+                          onTap: () => _operationOverview(
+                            'Вывести средства',
+                            _asset == '₽' ? 'Рубли • СБП' : '$_asset • TON Mainnet',
+                            _asset == '₽'
+                                ? _withdraw
+                                : () => _crypto(TonAction.send),
+                          ),
                         ),
                       ],
                     ),

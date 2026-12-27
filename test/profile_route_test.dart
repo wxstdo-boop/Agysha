@@ -47,8 +47,10 @@ void main() {
     expect(wallet, contains('Подключить СБП'));
     expect(wallet, contains('Лимит вывода '));
     expect(wallet, contains('Серверная часть приложения'));
-    expect(wallet, contains('if (_android) _assetControls(),'));
-    expect(wallet, contains("['TON', 'USDT', '₽']"));
+    expect(wallet, contains('_cryptoOverview(),'));
+    expect(wallet, contains("_assetRow('USDT', _usdt ?? '—')"));
+    expect(wallet, contains("_assetRow('TON', _ton ?? '—'"));
+    expect(wallet, isNot(contains('ChoiceChip(')));
     expect(wallet, contains('AnimatedSize('));
     expect(wallet, contains('Ключи не входят в APK.'));
     expect(wallet, isNot(contains('https://sbp.nspk.ru/')));
@@ -86,6 +88,19 @@ void main() {
       expect(press.duration, Duration(milliseconds: deep ? 520 : 430));
       expect(press.releaseDuration, Duration(milliseconds: deep ? 760 : 680));
     }
+
+    final deposit = find.text('Пополнить');
+    await tester.ensureVisible(deposit);
+    await tester.tap(deposit);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Пополнить кошелёк'), findsOneWidget);
+    expect(find.text('Здесь операция ещё не выполняется.'), findsOneWidget);
+    expect(find.text('Продолжить'), findsOneWidget);
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    await tester.pump();
 
     final help = find.text('Как снять 115 и 161?');
     await tester.ensureVisible(help);
