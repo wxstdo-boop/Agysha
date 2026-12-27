@@ -174,8 +174,8 @@ extension _ProfileCards on _ProfileScreenState {
                                     glow: true,
                                     imagePath: _service.avatarImagePath,
                                     motion: _scrollCtrl,
-                                    motionOf: () => _scrollCtrl.hasClients
-                                        ? .48 * statusDropFlow(_scrollCtrl.offset)
+                                    motionOf: () => _scrollCtrl.positions.length == 1 && !MediaQuery.disableAnimationsOf(context)
+                                        ? .58 * avatarFlow(_scrollCtrl.offset).abs()
                                         : 0.0,
                                   ),
                                 ),

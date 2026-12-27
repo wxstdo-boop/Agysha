@@ -1,4 +1,5 @@
 import 'package:agysha/l10n/locale_provider.dart';
+import 'package:agysha/widgets/bank_directory.dart';
 import 'package:agysha/screens/ton_wallet_screen.dart';
 import 'package:agysha/screens/wallet_screen.dart';
 import 'package:agysha/services/ton_service.dart';
@@ -51,6 +52,62 @@ class _Api extends TonCenter {
 void main() {
   const recipient = 'UQCXhTIYi7zucgALWCxYRAHjwJbLDyZVUZVOa-FzD7UA5P5O';
   testWidgets(
+    'В компактном окне адрес USDT и TON общий, QR зависит от актива',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        _channel,
+        (call) async => null,
+      );
+      final vault = _Vault();
+      final api = _Api();
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        LocaleProvider(
+          locale: const Locale('ru'),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => showWalletCard(
+                    context,
+                    TonWalletScreen(
+                      service: TonService(vault, api),
+                      action: TonAction.receive,
+                      usdt: true,
+                    ),
+                    protected: true,
+                  ),
+                  child: const Text('Открыть'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Открыть'));
+      await tester.pumpAndSettle();
+      final address = (await vault.load()).address.address;
+      expect(
+        tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
+        'ton://transfer/$address?jetton=$usdtMaster',
+      );
+      await tester.tap(find.text('TON'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
+        'ton://transfer/$address',
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byType(TonWalletScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
     'Переход из AGYЛЁК без защиты экрана не открывает ввод секретов',
     (tester) async {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
@@ -73,7 +130,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
       expect(find.byType(TonWalletScreen), findsOneWidget);
-      expect(find.text('Повторить'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(TonWalletScreen),
+          matching: find.text('Повторить'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.getSize(find.byType(TonWalletScreen)).height,
+        lessThanOrEqualTo(438),
+      );
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Создать кошелёк'), findsNothing);
       await tester.pumpWidget(const SizedBox());

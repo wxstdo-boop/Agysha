@@ -138,7 +138,11 @@ void main() {
     );
     expect(find.byType(TextButton), findsNothing);
     expect(find.textContaining('Мои оценки P2P'), findsNothing);
+    expect(find.text('Нет данных АКРА'),findsNothing);
     await tester.tap(find.byType(FilterChip));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds:75));
+    expect(find.text('Найдено: 323'), findsOneWidget);
     await tester.pumpAndSettle();
     expect(find.text('Найдено: 6'), findsOneWidget);
     await tester.tap(find.byType(FilterChip));

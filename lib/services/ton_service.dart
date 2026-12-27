@@ -12,23 +12,56 @@ class TonCenter {
   final http.Client _client;
   void close() => _client.close();
 
-  // Без API-ключа действуют ограничения частоты запросов. POST не повторяем.
+  // Адрес и сумма остаются на устройстве. Получаем только публичный курс.
+  Future<int?> rubKopecks() async {
+    try {
+      final result = await _client
+          .get(
+            Uri.https('api.coingecko.com', '/api/v3/simple/price', {
+              'ids': 'tether',
+              'vs_currencies': 'rub',
+              'include_last_updated_at': 'true',
+            }),
+          )
+          .timeout(const Duration(seconds: 6));
+      if (result.statusCode != 200) return null;
+      final data = jsonDecode(result.body)['tether'];
+      final age =
+          DateTime.now().millisecondsSinceEpoch ~/ 1000 -
+          (data['last_updated_at'] as int);
+      final rate = data['rub'] as num;
+      if (age < -60 || age > 900 || !rate.isFinite || rate <= 0) return null;
+      return (rate * 100).round();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // Резервируем слот до ожидания, чтобы два одновременных обновления
+  // не стартовали в одну миллисекунду. POST никогда не повторяется.
   DateTime? _lastCall;
+  Future<void> _pace() async {
+    final now = DateTime.now();
+    final next = _lastCall?.add(const Duration(milliseconds: 1100));
+    if (next == null ||
+        !next.isAfter(now) ||
+        next.difference(now).inSeconds > 10) {
+      _lastCall = now;
+      return;
+    }
+    _lastCall = next;
+    await Future<void>.delayed(next.difference(now));
+  }
+
   Future<dynamic> _request(
     String path,
     Map<String, dynamic> data, {
     bool post = false,
     bool v3 = false,
     bool crossCheck = false,
+    bool retry = true,
   }) async {
-    final last = _lastCall;
-    if (last != null) {
-      final delay = last
-          .add(const Duration(milliseconds: 1100))
-          .difference(DateTime.now());
-      if (!delay.isNegative) await Future<void>.delayed(delay);
-    }
-    _lastCall = DateTime.now();
+    if (!crossCheck) await _pace();
     final uri = Uri.https(
       crossCheck ? 'tonapi.io' : 'toncenter.com',
       crossCheck
@@ -49,6 +82,18 @@ class TonCenter {
           .send(request)
           .then(http.Response.fromStream)
           .timeout(const Duration(seconds: 15));
+      if (retry &&
+          !post &&
+          (response.statusCode == 429 || response.statusCode >= 500)) {
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        return await _request(
+          path,
+          data,
+          v3: v3,
+          crossCheck: crossCheck,
+          retry: false,
+        );
+      }
       if (response.statusCode == 429) throw const WalletError('tonLimit');
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);

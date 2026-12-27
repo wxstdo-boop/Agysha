@@ -11,7 +11,7 @@ class TiltSurface extends Transform {
     super.key,
     required super.transform,
     this.sharedPress = false,
-    this.samplingQuality = FilterQuality.medium,
+    this.samplingQuality = FilterQuality.high,
     super.alignment = Alignment.center,
     super.transformHitTests,
     required super.child,
@@ -51,7 +51,7 @@ class RenderTiltSurface extends RenderTransform {
 
   RenderTiltSurface({
     this.sharedPress = false,
-    this.samplingQuality = FilterQuality.medium,
+    this.samplingQuality = FilterQuality.high,
     required super.transform,
     super.alignment,
     super.textDirection,
@@ -158,7 +158,7 @@ class RenderTiltSurface extends RenderTransform {
     Matrix4 pose,
     Offset center,
     double ratio, {
-    FilterQuality quality = FilterQuality.medium,
+    FilterQuality quality = FilterQuality.high,
   }) {
     final source = Matrix4.identity();
     final sampler = pose.clone();
@@ -383,7 +383,7 @@ class _RenderTiltLabel extends RenderProxyBox {
       src,
       dest,
       Paint()
-        ..filterQuality = FilterQuality.medium
+        ..filterQuality = FilterQuality.high
         ..colorFilter = mask ? ColorFilter.mode(color, BlendMode.srcIn) : null,
     );
     return true;

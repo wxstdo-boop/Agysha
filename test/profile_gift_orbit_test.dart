@@ -103,6 +103,14 @@ Widget _page({
 }
 
 void main() {
+  test('Капля и размытие монотонны при прокрутке в обе стороны', () {
+    var last = 0.0;
+    for (final y in [12.0, 74.0, 148.0, 296.0, 444.0, 920.0]) {
+      expect(avatarFlow(y), greaterThan(last));
+      expect(avatarFlow(-y).abs(), avatarFlow(y));
+      last = avatarFlow(y);
+    }
+  });
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();

@@ -15,7 +15,7 @@ const Map<String, String> _ru = {
   'tonGas': 'Для USDT контракту передаётся 0,05 TON на газ. Остаток возвращается. Адрес сверяется через Toncenter и TonAPI.',
   'tonCards': 'Виртуальная карта',
   'tonOnlyRatings': 'Только с рейтингом',
-  'tonNoRating': 'Нет данных АКРА',
+  'tonStorage': 'Не удалось открыть защищённое хранилище Android. Разблокируйте устройство и повторите. Не удаляйте данные приложения.',
   'tonDirectory': 'Банки, кошельки и карты',
   'tonTotalEntries': 'Всего',
   'tonTitle': 'Кошелёк TON',

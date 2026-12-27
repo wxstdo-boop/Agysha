@@ -21,6 +21,53 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test(
+    'Публичный курс USDT без адреса, устаревшие цены отбрасываются',
+    () async {
+      var age = 10;
+      final api = TonCenter(
+        MockClient((request) async {
+          expect(request.url.host, 'api.coingecko.com');
+          expect(request.url.queryParameters, {
+            'ids': 'tether',
+            'vs_currencies': 'rub',
+            'include_last_updated_at': 'true',
+          });
+          return http.Response(
+            jsonEncode({
+              'tether': {
+                'rub': 81.71,
+                'last_updated_at':
+                    DateTime.now().millisecondsSinceEpoch ~/ 1000 - age,
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(api.close);
+      expect(await api.rubKopecks(), 8171);
+      age = 1000;
+      expect(await api.rubKopecks(), isNull);
+    },
+  );
+  test('После 429 повторяется только чтение баланса', () async {
+    var calls = 0;
+    final api = TonCenter(
+      MockClient((request) async {
+        calls++;
+        if (request.method == 'POST' || calls == 1) {
+          return http.Response('', 429);
+        }
+        return http.Response('{"jetton_wallets":[]}', 200);
+      }),
+    );
+    addTearDown(api.close);
+    expect((await api.usdt(_address)).balance, BigInt.zero);
+    expect(calls, 2);
+    await expectLater(api.broadcast('test'), _error);
+    expect(calls, 3);
+  });
+  test(
     'Первый вход создаёт один адрес, отмена PIN блокирует подпись и слова',
     () async {
       final messenger =

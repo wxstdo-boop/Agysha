@@ -106,7 +106,9 @@ void main() {
     final footer = find.text('Powered by MetaMask and TalkBank🫶');
     await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
     expect(footer, findsOneWidget);
-    expect(find.textContaining('интеграция планируется'), findsOneWidget);
+    expect(find.textContaining('интеграция планируется'), findsNothing);
+    expect(find.textContaining('без дробления, P2P до 01.07.2027)'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
 
     final banks = find.text('Всего: 323');
     await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);

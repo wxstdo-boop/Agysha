@@ -35,6 +35,9 @@ double _profileScrollFloatOffset(ScrollController? scroll) {
   return 18 * y / math.sqrt(120 * 120 + y * y);
 }
 
+// Одна непрерывная шкала для деформации и расфокуса в обе стороны.
+double avatarFlow(double y) => y / math.sqrt(106 * 106 + y * y);
+
 /// A curved mask draws the sides
 /// inward and the coloured rim flows past the image into a liquid tip.
 class ProfileDrop extends StatelessWidget {
@@ -71,7 +74,7 @@ class ProfileDrop extends StatelessWidget {
         final direction = downwardOnPositiveScroll ? y.sign : -y.sign;
         // Аватар остаётся вытянутым до обратной прокрутки. У NFT свой цикл.
         final amount = downwardOnPositiveScroll
-            ? y / math.sqrt(106 * 106 + y * y)
+            ? avatarFlow(y)
             : direction * statusDropFlow(y);
         final radius = photoRadius;
         final shape = _LiquidOutline(amount, downwardOnPositiveScroll);

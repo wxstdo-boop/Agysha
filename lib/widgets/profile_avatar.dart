@@ -267,30 +267,23 @@ class ProfileAvatar extends StatelessWidget {
   /// поверх готового растра. Статический [blur] (без прокрутки) рисуется
   /// напрямую: там сигма постоянна и пересборки нет.
   Widget _blurLayer(Widget content, double sigma, {required bool animated}) {
-    if (sigma <= 0.2 || MotionPrefs.shouldReduceMotion) return content;
+    if ((!animated && sigma <= 0.2) || MotionPrefs.shouldReduceMotion) {
+      return content;
+    }
     if (!animated) {
       return ImageFiltered(
         imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
         child: content,
       );
     }
-    // НАСТОЯЩИЙ кросс-фейд: резкий слой ГАСНЕТ, размытый ПРОЯВЛЯЕТСЯ. Раньше
-    // размытая копия просто ложилась ПОВЕРХ резкой — резкая картинка никуда
-    // не девалась и «съедала» расфокус, поэтому размытие читалось слабым,
-    // будто его почти нет.
-    // Оба слоя — под `RepaintBoundary`: сигма размытия ПОСТОЯННА, поэтому
-    // при прокрутке перерисовывается только прозрачность, а растры слоёв
-    // берутся из кэша. Без этого размытый слой растеризовался каждый кадр,
-    // и профиль «подлагивал».
+    // Не меняем дерево при смене направления. Непрозрачная основа
+    // под размытым слоем не даёт фону просвечивать в середине перехода.
     final amount = (sigma / _maxBlurSigma).clamp(0.0, 1.0);
     return Stack(
       alignment: Alignment.center,
       clipBehavior: Clip.none,
       children: [
-        Opacity(
-          opacity: 1 - amount,
-          child: RepaintBoundary(child: content),
-        ),
+        RepaintBoundary(child: content),
         Opacity(
           opacity: amount,
           child: RepaintBoundary(
@@ -298,6 +291,7 @@ class ProfileAvatar extends StatelessWidget {
               imageFilter: ui.ImageFilter.blur(
                 sigmaX: _maxBlurSigma,
                 sigmaY: _maxBlurSigma,
+                tileMode: TileMode.clamp,
               ),
               child: content,
             ),
@@ -309,7 +303,7 @@ class ProfileAvatar extends StatelessWidget {
 
   Widget _imageAvatar(BuildContext context) {
     final file = File(imagePath!);
-    final sigma = _sigma <= 0.2 ? 0.0 : _sigma;
+    final sigma = _sigma;
     // Декодируем НЕ в родном разрешении снимка: фото из галереи на 12 Мп это
     // ~48 МБ растра ради кружка в 64–120 lp. Такой декод занимал главный
     // isolate на кадры и давал «подтормаживание» при каждом открытии экрана,
@@ -521,7 +515,7 @@ class ProfileAvatar extends StatelessWidget {
               // сигме (фильтр кэширован, меняется только прозрачность
               // слоёв), поэтому передаём полную дробную сигму — иначе
               // расфокус шёл ступенями и читался «неплавно».
-              imagePath == null && _sigma > 0.2
+              imagePath == null
                   ? (motion != null ? _sigma : _sigma.roundToDouble())
                   : 0.0,
               animated: motion != null,

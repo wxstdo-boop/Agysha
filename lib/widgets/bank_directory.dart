@@ -286,10 +286,14 @@ class _BankPickerState extends State<_BankPicker>
     }
     await _results.reverse();
     if (!mounted) return;
-    setState(() => _query = _input.text);
+    setState(() {
+      _query = _input.text;
+      _rated = _requestedRating;
+    });
     _results.forward();
   }
 
+  bool _requestedRating = false;
   bool _rated = false;
   String _query = '';
   final _scroll = ScrollController();
@@ -401,12 +405,21 @@ class _BankPickerState extends State<_BankPicker>
                       ),
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: FilterChip(
-                          label: TiltLabel(
-                            child: Text(_label(context, 'OnlyRatings')),
+                        child: PressScale(
+                          pressedScale: .91,
+                          softTilt: true,
+                          minTapProgress: .35,
+                          scrollAxis: Axis.vertical,
+                          child: FilterChip(
+                            label: TiltLabel(
+                              child: Text(_label(context, 'OnlyRatings')),
+                            ),
+                            selected: _requestedRating,
+                            onSelected: (value) {
+                              setState(() => _requestedRating = value);
+                              unawaited(_filter(_input.text));
+                            },
                           ),
-                          selected: _rated,
-                          onSelected: (value) => setState(() => _rated = value),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -456,46 +469,32 @@ class _BankPickerState extends State<_BankPicker>
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 4,
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            TiltLabel(
-                                              child: Text(
-                                                shortBankName(matches[index]),
-                                                semanticsLabel: _cleanBankLabel(
-                                                  matches[index],
-                                                ),
-                                                style:
-                                                    theme.textTheme.bodyMedium,
-                                              ),
-                                            ),
-                                            if (rating != null)
-                                              _CreditRatingPill(rating)
-                                            else if (!walletOperators
-                                                    .containsKey(
-                                                      matches[index],
-                                                    ) &&
-                                                !virtualCards.containsKey(
-                                                  matches[index],
-                                                ))
-                                              Text(
-                                                _label(context, 'NoRating'),
-                                                style:
-                                                    theme.textTheme.labelSmall,
-                                              ),
-                                            if (virtualCards.containsKey(
+                                        TiltLabel(
+                                          child: Text(
+                                            shortBankName(matches[index]),
+                                            semanticsLabel: _cleanBankLabel(
                                               matches[index],
-                                            ))
-                                              Text(
-                                                '${_label(context, 'Cards')} • ${virtualCards[matches[index]]}',
-                                                style:
-                                                    theme.textTheme.labelSmall,
-                                              ),
-                                          ],
+                                            ),
+                                            style: theme.textTheme.titleSmall
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
                                         ),
+                                        if (rating != null)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 5,
+                                            ),
+                                            child: _CreditRatingPill(rating),
+                                          ),
+                                        if (virtualCards.containsKey(
+                                          matches[index],
+                                        ))
+                                          Text(
+                                            '${_label(context, 'Cards')} • ${virtualCards[matches[index]]}',
+                                            style: theme.textTheme.labelSmall,
+                                          ),
                                         if (walletOperators.containsKey(
                                           matches[index],
                                         ))
@@ -624,12 +623,12 @@ Future<void> showWalletCard(
   BuildContext context,
   Widget content, {
   Offset? at,
+  bool protected = false,
 }) async {
   final safeTop = MediaQuery.paddingOf(context).top;
   final origin = at ?? MediaQuery.sizeOf(context).center(Offset.zero);
-  await showGeneralDialog<void>(
-    context: context,
-    barrierDismissible: true,
+  final route = RawDialogRoute<void>(
+    barrierDismissible: !protected,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: .22),
     transitionDuration: const Duration(milliseconds: 480),
@@ -641,7 +640,7 @@ Future<void> showWalletCard(
           offset: Offset(0, 14 * (1 - t)),
           child: Transform.scale(
             scale: .92 + .08 * t,
-            filterQuality: t == 1 ? null : FilterQuality.medium,
+            filterQuality: t == 1 ? null : FilterQuality.high,
             child: child,
           ),
         ),
@@ -693,7 +692,11 @@ Future<void> showWalletCard(
                           ],
                         ),
                       ),
-                      child: content,
+                      child: MediaQuery.removeViewInsets(
+                        context: context,
+                        removeBottom: true,
+                        child: content,
+                      ),
                     ),
                   ),
                 ),
@@ -704,6 +707,9 @@ Future<void> showWalletCard(
       ),
     ),
   );
+  await Navigator.of(context, rootNavigator: true).push(route);
+  // Контроллеры полей и защита окна нужны до последнего кадра закрытия.
+  await route.completed;
 }
 
 // Non-bank operators only. Banks are already represented in FullCoList.
