@@ -585,7 +585,7 @@ class _WalletScreenState extends State<WalletScreen>
                     ),
                   ),
                   IconButton(
-                    tooltip: Translations.t('tonTitle', context),
+                    // Keep the existing action without a redundant tooltip.
                     onPressed: () => _crypto(TonAction.settings),
                     icon: AnimatedRotation(
                       turns: _turns,
@@ -610,7 +610,13 @@ class _WalletScreenState extends State<WalletScreen>
                       const Text('TON Mainnet • V4R2'),
                       const SizedBox(height: 8),
                       AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 360),
+                        duration: const Duration(milliseconds: 420),
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
+                        layoutBuilder: (current, previous) => Stack(
+                          alignment: Alignment.centerLeft,
+                          children: [...previous, ?current],
+                        ),
                         child: Text(
                           "${(_asset == 'TON' ? _ton : _usdt) ?? '—'} $_asset",
                           key: ValueKey((_asset, _ton, _usdt)),
@@ -995,23 +1001,6 @@ class _WalletScreenState extends State<WalletScreen>
                     const SizedBox(height: Spacing.lg),
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
-                    const Text(
-                      'интеграция планируется',
-                      textAlign: TextAlign.center,
-                    ),
-                    Text(
-                      'Powered by MetaMask and TalkBank🫶',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '(P2P • <150 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, до 01.07.2027 • неподтверждённая памятка, не лимиты банка или закона)',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall,
-                    ),
                   ],
                 ),
               ],
@@ -1043,11 +1032,11 @@ class _WalletPress extends StatelessWidget {
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: PressScale(
-        pressedScale: .92,
-        duration: Duration(milliseconds: slow ? 490 : 300),
-        releaseDuration: Duration(milliseconds: slow ? 700 : 500),
-        curve: slow ? Curves.easeInOutSine : Curves.easeOutCubic,
-        releaseCurve: slow ? Curves.easeInOutSine : Curves.easeOutCubic,
+        pressedScale: .90,
+        duration: Duration(milliseconds: slow ? 520 : 430),
+        releaseDuration: Duration(milliseconds: slow ? 760 : 680),
+        curve: Curves.easeInOutSine,
+        releaseCurve: Curves.easeInOutSine,
         enableTilt: true,
         softTilt: true,
         maxTiltAngle: 0.16,

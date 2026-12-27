@@ -89,7 +89,10 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
         ),
         const SizedBox(height: Spacing.sm),
         PressScale(
-          pressedScale: .97,
+          pressedScale: .92,
+          enableTilt: true,
+          softTilt: true,
+          maxTiltAngle: .16,
           curve: Curves.easeInOutSine,
           releaseCurve: Curves.easeInOutSine,
           duration: const Duration(milliseconds: 470),
@@ -266,8 +269,8 @@ class _BankPickerState extends State<_BankPicker>
   late final _results = AnimationController(
     vsync: this,
     value: 1,
-    duration: const Duration(milliseconds: 330),
-    reverseDuration: const Duration(milliseconds: 155),
+    duration: const Duration(milliseconds: 430),
+    reverseDuration: const Duration(milliseconds: 280),
   );
   late final _fade = _results.drive(CurveTween(curve: Curves.easeInOutSine));
 
@@ -279,18 +282,22 @@ class _BankPickerState extends State<_BankPicker>
       unawaited(
         _scroll.animateTo(
           0,
-          duration: const Duration(milliseconds: 155),
-          curve: Curves.easeOutCubic,
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeInOutSine,
         ),
       );
     }
     await _results.reverse();
     if (!mounted) return;
-    setState(() => _query = _input.text);
+    setState(() {
+      _query = _input.text;
+      _rated = _pendingRated;
+    });
     _results.forward();
   }
 
   bool _rated = false;
+  bool _pendingRated = false;
   String _query = '';
   final _scroll = ScrollController();
   @override
@@ -401,12 +408,26 @@ class _BankPickerState extends State<_BankPicker>
                       ),
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: FilterChip(
-                          label: TiltLabel(
-                            child: Text(_label(context, 'OnlyRatings')),
+                        child: PressScale(
+                          pressedScale: .92,
+                          enableTilt: true,
+                          softTilt: true,
+                          maxTiltAngle: .16,
+                          curve: Curves.easeInOutSine,
+                          releaseCurve: Curves.easeInOutSine,
+                          duration: const Duration(milliseconds: 430),
+                          releaseDuration: const Duration(milliseconds: 680),
+                          scrollAxis: Axis.vertical,
+                          child: FilterChip(
+                            label: TiltLabel(
+                              child: Text(_label(context, 'OnlyRatings')),
+                            ),
+                            selected: _pendingRated,
+                            onSelected: (value) {
+                              setState(() => _pendingRated = value);
+                              _filter(_input.text);
+                            },
                           ),
-                          selected: _rated,
-                          onSelected: (value) => setState(() => _rated = value),
                         ),
                       ),
                       const SizedBox(height: 10),
@@ -456,56 +477,57 @@ class _BankPickerState extends State<_BankPicker>
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Wrap(
-                                          spacing: 6,
-                                          runSpacing: 4,
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
+                                        Row(
                                           children: [
-                                            TiltLabel(
-                                              child: Text(
-                                                shortBankName(matches[index]),
-                                                semanticsLabel: _cleanBankLabel(
-                                                  matches[index],
+                                            Expanded(
+                                              child: TiltLabel(
+                                                child: Text(
+                                                  shortBankName(matches[index]),
+                                                  semanticsLabel: _cleanBankLabel(
+                                                    matches[index],
+                                                  ),
+                                                  style: theme.textTheme.bodyMedium
+                                                      ?.copyWith(
+                                                        fontWeight: FontWeight.w600,
+                                                      ),
                                                 ),
-                                                style:
-                                                    theme.textTheme.bodyMedium,
                                               ),
                                             ),
-                                            if (rating != null)
-                                              _CreditRatingPill(rating)
-                                            else if (!walletOperators
-                                                    .containsKey(
-                                                      matches[index],
-                                                    ) &&
-                                                !virtualCards.containsKey(
-                                                  matches[index],
-                                                ))
-                                              Text(
-                                                _label(context, 'NoRating'),
-                                                style:
-                                                    theme.textTheme.labelSmall,
+                                            AnimatedSize(
+                                              duration: const Duration(milliseconds: 400),
+                                              curve: Curves.easeInOutSine,
+                                              child: AnimatedSwitcher(
+                                                duration: const Duration(milliseconds: 340),
+                                                switchInCurve: Curves.easeInOutSine,
+                                                switchOutCurve: Curves.easeInOutSine,
+                                                child: rating == null
+                                                    ? const SizedBox.shrink(
+                                                        key: ValueKey('no-rating'),
+                                                      )
+                                                    : Padding(
+                                                        key: ValueKey(rating.value),
+                                                        padding: const EdgeInsets.only(left: 6),
+                                                        child: _CreditRatingPill(rating),
+                                                      ),
                                               ),
-                                            if (virtualCards.containsKey(
-                                              matches[index],
-                                            ))
-                                              Text(
-                                                '${_label(context, 'Cards')} • ${virtualCards[matches[index]]}',
-                                                style:
-                                                    theme.textTheme.labelSmall,
-                                              ),
+                                            ),
                                           ],
                                         ),
-                                        if (walletOperators.containsKey(
-                                          matches[index],
-                                        ))
-                                          Text(
-                                            'Оператор ЭДС',
-                                            style: theme.textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color:
-                                                      theme.colorScheme.primary,
-                                                ),
+                                        if (virtualCards.containsKey(matches[index]))
+                                          TiltLabel(
+                                            child: Text(
+                                              '${_label(context, 'Cards')} • ${virtualCards[matches[index]]}',
+                                              style: theme.textTheme.labelSmall,
+                                            ),
+                                          ),
+                                        if (walletOperators.containsKey(matches[index]))
+                                          TiltLabel(
+                                            child: Text(
+                                              'Оператор ЭДС',
+                                              style: theme.textTheme.labelSmall?.copyWith(
+                                                color: theme.colorScheme.primary,
+                                              ),
+                                            ),
                                           ),
                                       ],
                                     ),
@@ -624,6 +646,7 @@ Future<void> showWalletCard(
   BuildContext context,
   Widget content, {
   Offset? at,
+  double maxHeight = 438,
 }) async {
   final safeTop = MediaQuery.paddingOf(context).top;
   final origin = at ?? MediaQuery.sizeOf(context).center(Offset.zero);
@@ -655,7 +678,7 @@ Future<void> showWalletCard(
         child: LayoutBuilder(
           builder: (context, box) {
             final w = math.min(box.maxWidth * .95, 348.0);
-            final h = math.min(box.maxHeight, 438.0);
+            final h = math.min(box.maxHeight, maxHeight);
             final point = origin - Offset(0, safeTop) - const Offset(12, 12);
             final left = at == null
                 ? (box.maxWidth - w) / 2
