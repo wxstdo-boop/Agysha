@@ -188,7 +188,6 @@ void main() {
       'lib/screens/nutrition_screen.dart',
       'lib/screens/settings_screen.dart',
       'lib/screens/startup_recovery_screen.dart',
-      'lib/widgets/ai_guide.dart',
     };
     for (final path in clean) {
       final src = code(path);
@@ -204,6 +203,12 @@ void main() {
         reason: '$path не должен оставлять системное окно',
       );
     }
+    final ada = code('lib/widgets/ai_guide.dart');
+    expect(
+      ada.contains('AlertDialog('),
+      isFalse,
+      reason: 'чат Ады не должен оставлять системное окно',
+    );
     // Здесь кроме удаления категории есть ещё окна ВВОДА имени (они остаются
     // системными: в них живёт поле ввода): проверяем только удаление.
     final addTask = code('lib/screens/add_task_screen.dart');

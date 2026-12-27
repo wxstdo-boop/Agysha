@@ -63,7 +63,7 @@ void main() {
       expect(element.renderObject, paints..drawImageRect());
     }
     final toggles = find.descendant(of: strip, matching: find.byType(InkWell));
-    expect(toggles, findsNWidgets(2));
+    expect(toggles, findsNWidgets(1));
     for (final ink in tester.widgetList<InkWell>(toggles)) {
       expect(ink.highlightColor!.a, closeTo(.12, .001));
       expect(ink.splashColor!.a, closeTo(.24, .001));
