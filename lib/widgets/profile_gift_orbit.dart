@@ -44,8 +44,13 @@ class ProfileDrop extends StatelessWidget {
     required this.child,
     required this.color,
     this.photoRadius,
+    this.downwardOnPositiveScroll = false,
   });
   final double? photoRadius;
+
+  /// The avatar stretches down on forward scroll; NFT drops retain the
+  /// original upward-facing tip.
+  final bool downwardOnPositiveScroll;
   final ScrollController scroll;
   final Widget child;
   final Color color;
@@ -63,7 +68,8 @@ class ProfileDrop extends StatelessWidget {
                 scroll.positions.length == 1
             ? scroll.offset
             : 0.0;
-        final amount = -y.sign * statusDropFlow(y);
+        final direction = downwardOnPositiveScroll ? y.sign : -y.sign;
+        final amount = direction * statusDropFlow(y);
         final radius = photoRadius;
         final shape = _LiquidOutline(amount);
         // Fill the tip with actual photo pixels. Keep the centre pinned

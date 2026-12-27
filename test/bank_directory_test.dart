@@ -12,7 +12,11 @@ class _TestDirectory extends BankDirectoryController {
   Future<bool> refresh({bool force = false}) async {
     if (force) pulls++;
     await Future<void>.delayed(const Duration(milliseconds: 220));
-    value = BankRegistry(value.names, '27.12.2026, 00:00 МСК');
+    value = BankRegistry(
+      value.names,
+      '27.12.2026, 00:00 МСК',
+      identityCodes: value.identityCodes,
+    );
     return true;
   }
 }
@@ -28,7 +32,10 @@ void main() {
       const heading =
           '<title>Реестр по состоянию на 26.12.2026 (00:00 МСК)</title>';
       final rows = [
-        for (var i = 1; i <= 301; i++) row(i, '', 'Действующая'),
+        '<tr><td>1</td><td></td><td>1326</td><td>1027700067328</td>'
+        '<td><a href="/finorg/foinfo/?ogrn=1027700067328">АО "АЛЬФА-БАНК"</a></td>'
+        '<td>АО</td><td>03.01.1991</td><td>Действующая</td><td></td></tr>',
+        for (var i = 2; i <= 301; i++) row(i, '', 'Действующая'),
         row(302, 'НКО', 'Действующая'),
         row(303, '', 'Отозвана'),
       ].join();
@@ -37,6 +44,9 @@ void main() {
       );
       expect(live.names, hasLength(301));
       expect(live.names.last, 'Банк & 301');
+      expect(live.identityCodes['АО "АЛЬФА-БАНК"'], '1326:1027700067328');
+      expect(live.creditRatingFor('АО "АЛЬФА-БАНК"')?.value, 'AAA(RU)');
+      expect(live.creditRatingFor('ПАО Сбербанк'), isNull);
       expect(live.date, bankDirectoryAsOf);
       expect(
         () => BankRegistry.parse(utf8.encode('$heading<table></table>')),
@@ -51,6 +61,19 @@ void main() {
     expect(licensedBankNames.every((name) => name.trim().isNotEmpty), isTrue);
     expect(bankDirectoryAsOf, '26.12.2026, 00:00 МСК');
     expect(Uri.parse(bankDirectorySource).host, 'www.cbr.ru');
+    expect(bankCreditRatings, hasLength(6));
+    expect(licensedBankNames, containsAll(bankCreditRatings.keys));
+    for (final entry in bankCreditRatings.entries) {
+      expect(BankRegistry.bundled.creditRatingFor(entry.key), entry.value);
+      expect(Uri.parse(entry.value.disclosure).scheme, 'https');
+      expect(Uri.parse(entry.value.registry).host, 'www.cbr.ru');
+    }
+    const wrongIdentity = BankRegistry(
+      ['АО "АЛЬФА-БАНК"'],
+      bankDirectoryAsOf,
+      identityCodes: {'АО "АЛЬФА-БАНК"': '1234:0000000000000'},
+    );
+    expect(wrongIdentity.creditRatingFor('АО "АЛЬФА-БАНК"'), isNull);
   });
 
   test('search is insensitive to case and surrounding whitespace', () {
@@ -61,22 +84,43 @@ void main() {
     expect(searchLicensedBanks('Нет такого банка 847356'), isEmpty);
   });
 
-  test('wallet aliases and user ratings sort ahead of unrated entries', () {
-    final money = directoryResults('YooMoney', licensedBankNames, {}).single;
+  test('wallet aliases, clean bank labels and alphabetical ordering', () {
+    final money = directoryResults('YooMoney', licensedBankNames).single;
     expect(shortBankName(money), 'ЮМани');
-    expect(directoryResults('юмани', licensedBankNames, {}), [money]);
-    final banks = directoryResults('', licensedBankNames, {
-      money: 5,
-      licensedBankNames.last: 3,
-    });
-    expect(banks.take(2), [money, licensedBankNames.last]);
+    expect(directoryResults('юмани', licensedBankNames), [money]);
+    final banks = directoryResults('', licensedBankNames);
     expect(banks.toSet().length, 315);
+    expect(
+      shortBankName('ООО КБ "Алтайкапиталбанк"'),
+      'ООО КБ Алтайкапиталбанк',
+    );
+    expect(shortBankName('"Банк "МБА-МОСКВА" ООО'), 'Банк МБА-МОСКВА ООО');
+    expect(
+      directoryResults('«алтайкапиталбанк»', licensedBankNames),
+      ['ООО КБ "Алтайкапиталбанк"'],
+    );
+    expect(
+      banks.map(shortBankName).every(
+        (name) => !RegExp(r'["«»„“”]').hasMatch(name),
+      ),
+      isTrue,
+    );
+    final sorted = banks
+        .map((name) => shortBankName(name).toLowerCase().replaceAll('ё', 'е'))
+        .toList();
+    expect(sorted, orderedEquals([...sorted]..sort()));
   });
 
-  testWidgets('personal stars persist after closing the directory', (
+  testWidgets('inline ratings stay readable on narrow screens without stars', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({
+      'wallet.personal.p2p.v1': '{"ООО НКО ЮМани":5}',
+    });
     final controller = _TestDirectory();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -87,21 +131,29 @@ void main() {
     final button = find.text('Банки и кошельки: 315');
     await tester.tap(button);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Юмани');
+    expect(
+      find.text('Кредитные рейтинги АКРА • $bankCreditRatingsAsOf • выборочно'),
+      findsOneWidget,
+    );
+    expect(find.byType(TextButton), findsNothing);
+    expect(find.textContaining('Мои оценки P2P'), findsNothing);
+    expect(find.byType(PopupMenuButton<int>), findsNothing);
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'московский кредитный банк');
     await tester.pumpAndSettle();
-    final star = find.byType(PopupMenuButton<int>);
-    await tester.ensureVisible(star);
+    expect(find.text('A+(RU)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.enterText(field, 'альфа-банк');
     await tester.pumpAndSettle();
-    await tester.tap(star);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('★  5 из 5'));
-    await tester.pumpAndSettle();
-    await tester.tapAt(const Offset(4, 4));
-    await tester.pumpAndSettle();
-    await tester.tap(button);
+    expect(find.text('AAA(RU)'), findsOneWidget);
+    await tester.enterText(field, 'Юмани');
     await tester.pumpAndSettle();
     expect(find.text('ЮМани'), findsOneWidget);
-    expect(find.text('5'), findsOneWidget);
+    expect(find.text('Оператор ЭДС'), findsOneWidget);
+    expect(find.byIcon(Icons.star_border_rounded), findsNothing);
+    expect(find.text('AAA(RU)'), findsNothing);
+    expect(find.text('A+(RU)'), findsNothing);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -139,7 +191,7 @@ void main() {
         expect(controller.pulls, 1);
         expect(find.byType(RefreshProgressIndicator), findsNothing);
         expect(
-          find.text('Реестр ЦБ · 27.12.2026', skipOffstage: false),
+          find.text('Реестр ЦБ • 27.12.2026', skipOffstage: false),
           findsNWidgets(2),
         );
         expect(scroll.outOfRange, isFalse);
@@ -159,7 +211,7 @@ void main() {
       await tester.enterText(field, 'алтайкапиталбанк');
       await tester.pumpAndSettle();
       expect(find.text('Найдено: 1'), findsOneWidget);
-      expect(find.text('ООО КБ "Алтайкапиталбанк"'), findsOneWidget);
+      expect(find.text('ООО КБ Алтайкапиталбанк'), findsOneWidget);
       expect(find.text('Пополнить'), findsNothing);
       expect(find.text('Вывести'), findsNothing);
       await tester.enterText(find.byType(TextField), 'нет такого банка 847356');

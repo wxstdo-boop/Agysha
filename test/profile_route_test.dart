@@ -103,10 +103,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 550));
     await tester.pump();
-    final footer = find.text('Soon by TalkBank🫶');
+    final footer = find.text('MetaMask and TalkBank • скоро 🫶');
     await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
     expect(footer, findsOneWidget);
-    expect(find.text('Soon by TalkBank and P2P'), findsNothing);
+    expect(find.textContaining('Powered by'), findsNothing);
 
     final banks = find.text('Банки и кошельки: 315');
     await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);
