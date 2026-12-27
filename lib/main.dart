@@ -2239,8 +2239,12 @@ class AgyshaAppState extends State<AgyshaApp>
     // в фоне: забираем её до обычной проверки.
     if (kSelfUpdateEnabled) {
       unawaited(
-        _consumePendingUpdateAction().then((_) {
-          if (mounted && !_shadeBusy) return _checkUpdates();
+        _consumePendingUpdateAction().then((_) async {
+          if (!mounted || _shadeBusy) return;
+          try {
+            await UpdateService.instance.adoptBackgroundDownload(resumed: true);
+          } catch (_) {}
+          if (mounted && !_shadeBusy) await _checkUpdates();
         }),
       );
     }

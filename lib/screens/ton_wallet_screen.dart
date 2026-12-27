@@ -189,8 +189,15 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     super.dispose();
   }
 
+  bool _inactive = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final inactive = state != AppLifecycleState.resumed;
+    if (_inactive != inactive) {
+      _inactive = inactive;
+      if (_step == _Step.backup) setState(() {});
+    }
     if (_step == _Step.backup &&
         (state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused ||
@@ -713,6 +720,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             ),
         ];
       case _Step.backup:
+        if (_inactive) return const [];
         final words = _phrase!.split(' ');
         return [
           Text(_t('Backup')),
@@ -1087,7 +1095,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             curve: Curves.easeInOutSine,
             tween: Tween(begin: 0, end: 1),
             builder: (_, value, child) => Opacity(
-              opacity: .66 + .34 * value,
+              opacity: .18 + .82 * value,
               child: Transform.translate(
                 offset: Offset(0, 13 * (1 - value)),
                 child: child,

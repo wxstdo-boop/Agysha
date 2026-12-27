@@ -167,7 +167,7 @@ class ShadeUpdateReceiver : BroadcastReceiver() {
                 work.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             }
             val result = WorkManager.getInstance(context)
-                .enqueueUniqueWork("agysha.shade.download", ExistingWorkPolicy.REPLACE, work.build()).result
+                .enqueueUniqueWork("agysha.shade.download", ExistingWorkPolicy.KEEP, work.build()).result
             result.addListener({
                 try { result.get() } catch (_: Exception) { shade.failed(data) }
                 finally { pending.finish() }
@@ -192,7 +192,7 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
         val apk = File(dir, "$sha.apk")
         val expected = info.getLong("size")
         return try {
-            // A second tap can replace queued work, but cannot open the same file twice.
+            // Serialize verification and publication of the APK.
             synchronized(ShadeUpdateWorker::class.java) {
                 check(!isStopped)
                 if (!verified(apk, expected, sha)) {
