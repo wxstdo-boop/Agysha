@@ -119,7 +119,7 @@ class _Glyph {
   Offset shift = Offset.zero;
   double movedAt = 0;
   bool acrossField = false;
-  static const travel = .225;
+  double travel = .225;
   Offset displacement(double now) {
     if (shift == Offset.zero) return Offset.zero;
     final t = ((now - movedAt) / travel).clamp(0.0, 1.0);
@@ -410,7 +410,7 @@ class _SmoothTypingState extends State<SmoothTyping>
     var active = false;
     for (final g in _glyphs) {
       if (g.shift != Offset.zero) {
-        if (now - g.movedAt >= _Glyph.travel) {
+        if (now - g.movedAt >= g.travel) {
           g.shift = Offset.zero;
         } else {
           active = true;
@@ -747,10 +747,17 @@ class _SmoothTypingPainter extends CustomPainter {
               // A line break can move a word from the far right to the far
               // left. Never sweep it across the intervening, unchanged text.
               g.acrossField = delta.dx.abs() > next.height;
-              final travel = g.acrossField ? next.height * .32 : next.height;
+              // При вставке нескольких строк предыдущая позиция может
+              // оказаться далеко от новой. Не срезаем путь до одной строки.
+              final rows = delta.dy.abs() / math.max(1.0, next.height);
+              g.travel = .225 + .055 * (rows - 1).clamp(0.0, 4.0);
+              if (g.acrossField) g.travel = math.max(g.travel, .31);
+              final limit = g.acrossField
+                  ? next.height * .32
+                  : math.max(next.height, editable.size.height);
               g.shift = Offset(
                 delta.dx.clamp(-8.0, 8.0),
-                delta.dy.clamp(-travel, travel),
+                delta.dy.clamp(-limit, limit),
               );
               g.movedAt = now;
             }
@@ -823,14 +830,15 @@ class _SmoothTypingPainter extends CustomPainter {
       if (r == null ||
           r.isEmpty ||
           g.shift == Offset.zero ||
-          !visible.overlaps(r)) {
+          (!visible.overlaps(r) &&
+              !visible.overlaps(r.shift(g.displacement(now))))) {
         continue;
       }
       final delta = g.displacement(now);
       if (delta.distanceSquared < .0001) continue;
       final alpha = g.acrossField
           ? Curves.easeOutSine.transform(
-              ((now - g.movedAt) / _Glyph.travel).clamp(0.0, 1.0),
+              ((now - g.movedAt) / g.travel).clamp(0.0, 1.0),
             )
           : 1.0;
       if (runs.isNotEmpty) {
@@ -855,20 +863,26 @@ class _SmoothTypingPainter extends CustomPainter {
     }
     tp.paint(canvas, Offset.zero);
     canvas.restore();
+    // Строки с одинаковым смещением рисуем одним проходом по абзацу.
+    final groups = <(Offset, double), Path>{};
     for (final run in runs) {
+      (groups[(run.delta, run.alpha)] ??= Path()).addRect(run.rect);
+    }
+    groups.forEach((key, path) {
+      final (delta, alpha) = key;
       canvas.save();
-      canvas.translate(run.delta.dx, run.delta.dy);
-      canvas.clipRect(run.rect, doAntiAlias: false);
-      if (run.alpha < 1) {
+      canvas.translate(delta.dx, delta.dy);
+      canvas.clipPath(path, doAntiAlias: false);
+      if (alpha < 1) {
         canvas.saveLayer(
-          run.rect,
-          Paint()..color = const Color(0xffffffff).withValues(alpha: run.alpha),
+          path.getBounds(),
+          Paint()..color = const Color(0xffffffff).withValues(alpha: alpha),
         );
       }
       tp.paint(canvas, Offset.zero);
-      if (run.alpha < 1) canvas.restore();
+      if (alpha < 1) canvas.restore();
       canvas.restore();
-    }
+    });
   }
 
   /// Гаснущая буква из кэша. Прозрачность квантуется на 16 ступеней: на

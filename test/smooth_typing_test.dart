@@ -26,7 +26,11 @@ Future<double> _ink(WidgetTester tester) async {
   return sum;
 }
 
-Widget _host(TextEditingController controller, {bool enabled = true}) {
+Widget _host(
+  TextEditingController controller, {
+  bool enabled = true,
+  int? minLines,
+}) {
   return MaterialApp(
     home: Scaffold(
       backgroundColor: Colors.white,
@@ -42,6 +46,7 @@ Widget _host(TextEditingController controller, {bool enabled = true}) {
               builder: (style) => TextField(
                 controller: controller,
                 style: style,
+                minLines: minLines,
                 maxLines: null,
                 decoration: const InputDecoration(border: InputBorder.none),
               ),
@@ -90,6 +95,28 @@ Future<Rect?> _bounds(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'При переносе на четыре строки нет скачка в первом кадре и при развороте',
+    (tester) async {
+      final c = TextEditingController(text: 'Текст');
+      addTearDown(c.dispose);
+      await tester.pumpWidget(_host(c, minLines: 7));
+      await tester.pumpAndSettle();
+      final initial = (await _bounds(tester))!.top;
+      c.text = '\n\n\n\nТекст';
+      await tester.pump();
+      expect((await _bounds(tester))!.top, closeTo(initial, 1));
+      await tester.pump(const Duration(milliseconds: 195));
+      final middle = (await _bounds(tester))!.top;
+      expect(middle, greaterThan(initial + 15));
+      c.text = 'Текст';
+      await tester.pump();
+      expect((await _bounds(tester))!.top, closeTo(middle, 1));
+      await tester.pumpAndSettle();
+      expect((await _bounds(tester))!.top, closeTo(initial, 1));
+    },
+  );
+
   testWidgets('Существующая строка плавно переезжает при переносе и возврате', (
     tester,
   ) async {

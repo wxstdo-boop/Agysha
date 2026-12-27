@@ -52,6 +52,45 @@ void main() {
     }
   });
 
+  testWidgets('long title height change is animated', (tester) async {
+    Future<void> mount(String text) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 240,
+            child: CardTitleActions(
+              actionHeight: 40,
+              actions: const SizedBox(width: 54, height: 40),
+              title: AnimatedStrikeText(
+                text: text,
+                style: const TextStyle(fontSize: 18, height: 1.2),
+                struck: false,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await mount('Check');
+    await tester.pumpAndSettle();
+    final initial = tester.getSize(find.byType(CardTitleActions)).height;
+
+    await mount(
+      'A very long title which wraps into several lines below the action',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final during = tester.getSize(find.byType(CardTitleActions)).height;
+    await tester.pumpAndSettle();
+    final settled = tester.getSize(find.byType(CardTitleActions)).height;
+
+    expect(settled, greaterThan(initial));
+    expect(during, greaterThan(initial));
+    expect(during, lessThan(settled));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a short title keeps its trailing action level', (tester) async {
     await _mount(tester, 'Check');
     expect(

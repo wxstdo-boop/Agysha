@@ -391,6 +391,23 @@ class _HabitsScreenState extends State<HabitsScreen>
     if (result != null) await _persist(() => _service.update(result));
   }
 
+  Future<void> _deleteHabit(Habit habit) async {
+    final index = _service.habits.indexWhere((item) => item.id == habit.id);
+    if (index < 0) return;
+    await _persist(() => _service.remove(habit.id));
+    if (!mounted) return;
+    showBeautifulUndoSnackBar(
+      context,
+      message: Translations.t('habitDeleted', context, 'Habit deleted'),
+      groupKey: 'habit_delete',
+      actionLabel: Translations.t('undo', context, 'Undo'),
+      onAction: () async {
+        if (_service.habits.any((item) => item.id == habit.id)) return;
+        await _persist(() => _service.add(habit, index: index));
+      },
+    );
+  }
+
   void _loadPerfectionismMode() {
     SettingsService.loadPerfectionism().then((v) {
       if (mounted) setState(() => _perfectionismMode = v);
@@ -1310,8 +1327,8 @@ class _HabitsScreenState extends State<HabitsScreen>
       // Фон удаления = границы карточки (у неё margin снизу 8, см. Card ниже).
       inset: const EdgeInsets.only(bottom: 8),
       confirmDismiss: (_) async =>
-          await showAgyshaDeleteConfirm(context) ?? false,
-      onDismissed: (_) => _service.remove(habit.id),
+          await showAgyshaDeleteConfirm(context, undoAvailable: true) ?? false,
+      onDismissed: (_) => _deleteHabit(habit),
       child: PressScale(
         pressedScale: 0.963,
         softTilt: true,

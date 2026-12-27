@@ -253,6 +253,43 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     }
   }
 
+  Future<void> _deleteAlarm(Alarm alarm) async {
+    final index = _service.alarms.indexWhere((item) => item.id == alarm.id);
+    if (index < 0) return;
+    await notificationService.cancelAlarm(alarm.id);
+    await AlarmScheduler.stopRingingAlarm(alarm.id.hashCode);
+    await _service.remove(alarm.id);
+    if (!mounted) return;
+    showBeautifulUndoSnackBar(
+      context,
+      message: Translations.t('alarmDeleted', context, 'Alarm deleted'),
+      groupKey: 'alarm_delete',
+      actionLabel: Translations.t('undo', context, 'Undo'),
+      onAction: () async {
+        if (_service.alarms.any((item) => item.id == alarm.id)) return;
+        await _service.add(alarm, index: index);
+        if (alarm.enabled) {
+          notificationService.requestPermissionsSoft();
+          final ok = await notificationService.scheduleAlarm(alarm);
+          if (!ok && mounted) {
+            showBeautifulSnackBar(
+              context,
+              message: Translations.t('alarmNoExact', context),
+              icon: Icons.warning_amber_outlined,
+              iconColor: Colors.orange,
+              actionLabel: Translations.t(
+                'openSettings',
+                context,
+                'Открыть настройки',
+              ),
+              onAction: () => notificationService.requestPermissions(),
+            );
+          }
+        }
+      },
+    );
+  }
+
   void _editAlarm(Alarm alarm) async {
     final result = await Navigator.of(
       context,
@@ -746,12 +783,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           // Фон удаления = границы карточки: у неё margin снизу 8 (зазор
           // между будильниками). Без этого красная плашка выше карточки.
           inset: const EdgeInsets.only(bottom: 8),
-          confirmDismiss: (_) async => await showAgyshaDeleteConfirm(context),
-          onDismissed: (_) async {
-            await notificationService.cancelAlarm(alarm.id);
-            await AlarmScheduler.stopRingingAlarm(alarm.id.hashCode);
-            await _service.remove(alarm.id);
-          },
+          confirmDismiss: (_) async =>
+              await showAgyshaDeleteConfirm(context, undoAvailable: true),
+          onDismissed: (_) => _deleteAlarm(alarm),
           child: PressScale(
             // «Вдавливание» при зажатии + тот же 3D-наклон по направлению
             // пальца, что у карточек привычек и задач: раньше будильники
