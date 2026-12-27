@@ -7,12 +7,12 @@ import '../services/profile_service.dart';
 import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
 
-/// Зелёный кружок онлайна: «горит» справа от последней буквы заголовка и рядом
-/// с именем в профиле.
+/// Фиолетовая капля статуса: объёмная, чуть кривая, справа от последней
+/// буквы заголовка и рядом с именем в профиле.
 ///
-/// Слушает [ProfileService]: когда профиль переключает онлайн-статус, кружок
-/// сам перетекает между «зелёным» и «пустым» (прозрачная середина,
-/// тонкое кольцо) — без резкого щелчка цвета. Тап по кружку открывает профиль
+/// Слушает [ProfileService]: когда профиль переключает онлайн-статус, капля
+/// сама перетекает между фиолетовой и «пустой» (прозрачная середина,
+/// тонкое кольцо) — без резкого щелчка цвета. Тап открывает профиль
 /// (или переключает статус — задаёт вызывающий): зона нажатия заметно больше
 /// самого глифа (см. [tapTarget]), чтобы по нему было удобно попадать пальцем.
 class OnlineDot extends StatefulWidget {
@@ -40,7 +40,7 @@ class OnlineDot extends StatefulWidget {
   /// задаётся скруглённый прямоугольник, чтобы подсветка не читалась углом.
   final double pressedBorderRadius;
 
-  /// Длительность перетекания «зелёный ↔ пустой» и вдавливания. Долгая по
+  /// Длительность перетекания «фиолетовая ↔ пустая» и вдавливания. Долгая по
   /// умолчанию: смена статуса читается как «дыхание», а не как мигание.
   final Duration duration;
 
@@ -105,7 +105,7 @@ class _OnlineDotState extends State<OnlineDot> {
                   curve: Curves.easeInOutCubic,
                   decoration: BoxDecoration(
                     color: _pressed
-                        ? const Color(0x243DDC90)
+                        ? const Color(0x2E8B5CFF)
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(
                       widget.pressedBorderRadius,
@@ -166,20 +166,41 @@ class _StatusDrop extends CustomPainter {
     final y = controller != null && controller.positions.length == 1
         ? controller.offset
         : 0.0;
-    // A round bead stretches into a trailing neck, then gathers again.
-    // The path follows displacement in both directions, with no queued tweens.
+    // A round bead stretches into a lopsided neck, then gathers again.
     final flow = statusDropFlow(y) * fill;
     final r = size.width / 2;
     canvas.translate(r, r);
-    final width = r * (1 - .18 * flow);
-    final end = r * (1 + 1.6 * flow);
-    final neck = width * (.552 - .43 * flow);
+    final width = r * (1.08 - .12 * flow);
+    final end = r * (1.22 + 1.35 * flow);
+    final neck = width * (.62 - .28 * flow);
+    final lobe = width * (.22 + .18 * flow);
     final silhouette = Path()
-      ..moveTo(0, -r)
-      ..cubicTo(width * .552, -r, width, -r * .552, width, 0)
-      ..cubicTo(width, r * (.552 + .53 * flow), neck, end, 0, end)
-      ..cubicTo(-neck, end, -width, r * (.552 + .53 * flow), -width, 0)
-      ..cubicTo(-width, -r * .552, -width * .552, -r, 0, -r)
+      ..moveTo(0, -r * 1.05)
+      ..cubicTo(
+        width * .72,
+        -r * 1.08,
+        width * 1.05,
+        -r * .35,
+        width * .92,
+        lobe * .15,
+      )
+      ..cubicTo(width * 1.28, r * .15, width * .95, r * .72, neck, end)
+      ..cubicTo(
+        -neck * .72,
+        end * 1.04,
+        -width * 1.12,
+        r * .55,
+        -width * .95,
+        0,
+      )
+      ..cubicTo(
+        -width * .9,
+        -r * .62,
+        -width * .48,
+        -r * 1.02,
+        0,
+        -r * 1.05,
+      )
       ..close();
     // Flip geometry, not the highlight. At zero offset the same round bead
     // must keep its light on the upper-left when the scroll reverses.
@@ -191,10 +212,10 @@ class _StatusDrop extends CustomPainter {
         center: const Alignment(-.36, -.48),
         radius: .84,
         colors: [
-          Colors.white.withValues(alpha: .88 * fill),
-          const Color(0xff70ffc2).withValues(alpha: .86 * fill),
-          const Color(0xff13cc76).withValues(alpha: .78 * fill),
-          const Color(0xff018852).withValues(alpha: .68 * fill),
+          Colors.white.withValues(alpha: .92 * fill),
+          const Color(0xFFE9D5FF).withValues(alpha: .9 * fill),
+          const Color(0xFFA855F7).withValues(alpha: .88 * fill),
+          const Color(0xFF4C1D95).withValues(alpha: .82 * fill),
         ],
         stops: const [0, .19, .64, 1],
       );
@@ -210,10 +231,10 @@ class _StatusDrop extends CustomPainter {
       drop,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
+        ..strokeWidth = 1.35
         ..color = Color.lerp(
-          outline.withValues(alpha: .65),
-          const Color(0xb322bd76),
+          outline.withValues(alpha: .7),
+          const Color(0xCC6D28D9),
           fill,
         )!,
     );
