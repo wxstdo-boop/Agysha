@@ -54,6 +54,15 @@ jobs:
         run: |
           flutter analyze
           flutter test test/wallet_devnet_test.dart test/profile_route_test.dart --concurrency=1
+      - name: Apply normal release CI resource settings to disposable tree
+        working-directory: ${{ runner.temp }}/agysha-devnet-app
+        run: |
+          # Home-PC defaults exhaust 1 GB heap during DEX merge on the CI runner.
+          # Match release.yml exactly; the actual project's gradle.properties stays unchanged.
+          sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m -XX:+UseParallelGC -Dfile.encoding=UTF-8|' android/gradle.properties
+          sed -i 's|^org.gradle.workers.max=.*|org.gradle.workers.max=4|' android/gradle.properties
+          sed -i 's|^kotlin.daemon.jvmargs=.*|kotlin.daemon.jvmargs=-Xmx1g|' android/gradle.properties
+          grep -E '^(org.gradle.jvmargs|org.gradle.workers.max|kotlin.daemon.jvmargs)=' android/gradle.properties
       - name: Compile isolated Agysha debug APK without client ID
         working-directory: ${{ runner.temp }}/agysha-devnet-app
         run: flutter --verbose build apk --debug --no-pub --dart-define=AGYSHA_NO_SELF_UPDATE=true
