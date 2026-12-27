@@ -180,13 +180,13 @@ class _WalletScreenState extends State<WalletScreen>
       final balance = _apiTon.usdt(address);
       unawaited(_loadActivity(address, revision));
       final amount = (await balance).balance;
+      final rate = await price;
       if (!mounted || revision != _revisionTon) return;
       setState(() {
         _usdt = amount;
+        _rate = rate;
         _balanceError = null;
       });
-      final rate = await price;
-      if (mounted && revision == _revisionTon) setState(() => _rate = rate);
     } catch (e) {
       if (!mounted || revision != _revisionTon) return;
       setState(() {
@@ -365,11 +365,13 @@ class _WalletScreenState extends State<WalletScreen>
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
         key: ValueKey(value),
-        child: Text(
-          value,
-          maxLines: 1,
-          style: style?.copyWith(
-            fontFeatures: const [FontFeature.tabularFigures()],
+        child: TiltLabel(
+          child: Text(
+            value,
+            maxLines: 1,
+            style: style?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ),
@@ -476,22 +478,35 @@ class _WalletScreenState extends State<WalletScreen>
                 ),
               ),
               const SizedBox(height: 5),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 480),
-                layoutBuilder: (current, old) => Stack(
-                  alignment: Alignment.centerRight,
-                  children: [...old, ?current],
+              DefaultTextStyle.merge(
+                style: theme.textTheme.labelMedium?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  fontWeight: FontWeight.w700,
                 ),
-                child: Text(
-                  key: ValueKey(cents != null),
-                  cents == null
-                      ? '— / 50 000 ₽'
-                      : '${_formatRub(value.round()).replaceFirst(" ₽", "")} / 50 000 ₽',
-                  textAlign: TextAlign.right,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 520),
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
+                        layoutBuilder: (now, old) => Stack(
+                          alignment: Alignment.centerRight,
+                          children: [...old, ?now],
+                        ),
+                        child: FittedBox(
+                          key: ValueKey(cents != null),
+                          fit: BoxFit.scaleDown,
+                          child: TiltLabel(
+                            child: Text(cents == null ? '—' :
+                                _formatRub(value.round()).replaceFirst(' ₽', '')),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const TiltLabel(child: Text(' / 50 000 ₽')),
+                  ],
                 ),
               ),
             ],
@@ -1012,22 +1027,7 @@ class _WalletScreenState extends State<WalletScreen>
       backgroundColor: wine,
       appBar: AppBar(
         backgroundColor: wine,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(13),
-                color: const Color(0x38df334e),
-                border: Border.all(color: const Color(0x66ed6578)),
-              ),
-              child: const Icon(Icons.account_balance_wallet_rounded, size: 20),
-            ),
-            const SizedBox(width: 9),
-            const Text('AGYЛЁК🦊'),
-          ],
-        ),
+        title: const Text('AGYЛЁК🦊'),
         leading: const BackButtonTooltip(),
         centerTitle: true,
       ),
@@ -1085,9 +1085,21 @@ class _WalletScreenState extends State<WalletScreen>
               ),
               const SizedBox(height: Spacing.md),
             ],
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.xl),
+            PressScale(
+              key: const ValueKey('wallet_metal_card'),
+              artworkPerspective: true,
+              pressedScale: .956,
+              maxTiltAngle: .155,
+              duration: const Duration(milliseconds: 310),
+              releaseDuration: const Duration(milliseconds: 650),
+              curve: Curves.easeInOutSine,
+              releaseCurve: Curves.easeInOutSine,
+              scrollAxis: Axis.vertical,
+              deferToChildPress: true,
+              smoothPressOverlay: true,
+              reflection: (strength, point) => Padding(
+                padding: const EdgeInsets.all(8),
+                child: CustomPaint(painter: _CardLight(strength, point)),
               ),
               child: Stack(
                 clipBehavior: Clip.none,
@@ -1117,7 +1129,9 @@ class _WalletScreenState extends State<WalletScreen>
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [
+                              Color.lerp(theme.colorScheme.primaryContainer, const Color(0xffadb7c9), .22)!,
                               theme.colorScheme.primaryContainer,
+                              Color.lerp(theme.colorScheme.secondaryContainer, Colors.white, .105)!,
                               theme.colorScheme.secondaryContainer,
                             ],
                             begin: Alignment.topLeft,
@@ -1443,19 +1457,6 @@ class _WalletScreenState extends State<WalletScreen>
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
-                        maxLines: 1,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant.withValues(
-                            alpha: .70,
-                          ),
-                        ),
-                      ),
-                    ),
                     if (_android) ...[
                       const SizedBox(height: 8),
                       TweenAnimationBuilder<double>(
@@ -1484,6 +1485,20 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     ],
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: .70,
+                          ),
+                        ),
+                      ),
+                    ),
+
                   ],
                 ),
               ],
@@ -1616,4 +1631,56 @@ class _Snowfall extends CustomPainter {
 
   @override
   bool shouldRepaint(_Snowfall old) => color != old.color || clock != old.clock;
+}
+
+class _CardLight extends CustomPainter {
+  const _CardLight(this.strength, this.point);
+  final double strength;
+  final Offset point;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final shape = RRect.fromRectAndRadius(
+      bounds.deflate(.8), const Radius.circular(Radii.lg),
+    );
+    final axis = point.dx * .62 + point.dy * .38;
+    final band = LinearGradient(
+      begin: Alignment(-1.6 + axis, -1),
+      end: Alignment(1.6 + axis, 1),
+      colors: [
+        Colors.transparent,
+        Colors.white.withValues(alpha: .035 + strength * .045),
+        Colors.transparent,
+        Colors.white.withValues(alpha: .04 + strength * .10),
+        Colors.transparent,
+      ],
+      stops: const [0, .28, .45, .58, .86],
+    );
+    canvas.drawRRect(shape, Paint()..shader = band.createShader(bounds));
+    final rim = SweepGradient(
+      transform: GradientRotation(axis * .85),
+      colors: [
+        const Color(0x3078869b),
+        Colors.white.withValues(alpha: .55 + .4 * strength),
+        const Color(0x287a8298),
+        const Color(0x3078869b),
+        Colors.white.withValues(alpha: .5 + .45 * strength),
+        const Color(0x287a8298),
+        const Color(0x3078869b),
+      ],
+      stops: const [0, .10, .22, .45, .60, .74, 1],
+    );
+    canvas.drawRRect(
+      shape,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4
+        ..shader = rim.createShader(bounds),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CardLight old) =>
+      old.strength != strength || old.point != point;
 }
