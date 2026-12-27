@@ -1,6 +1,8 @@
 include: package:flutter_lints/flutter.yaml
 analyzer:
   exclude:
+    # Separate demo package has its own pubspec and analysis options.
+    - tool/embedded_wallet_devnet/**
     - third_party/**
     - worktrees/**
     - build/**
