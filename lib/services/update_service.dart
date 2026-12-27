@@ -1041,8 +1041,9 @@ class UpdateService {
   /// качает — ведёт прогресс и доставит установку, когда будет готово.
   /// Возвращает итог, только когда установку действительно запускали.
   Future<UpdateOutcome?> adoptBackgroundDownload({bool resumed = false}) async {
-    if (_adoption != null || _installing || _activeDownload != null)
+    if (_adoption != null || _installing || _activeDownload != null) {
       return null;
+    }
     final operation = _adoption = _adopt(resumed);
     try {
       return await operation;

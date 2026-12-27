@@ -131,8 +131,9 @@ void main() {
       expect(await api.rubKopecks(), isNull);
       final fallback = TonCenter(
         MockClient((request) async {
-          if (request.url.host != 'api.coinpaprika.com')
+          if (request.url.host != 'api.coinpaprika.com') {
             return http.Response('', 429);
+          }
           return http.Response(
             jsonEncode({
               'id': 'usdt-tether',
