@@ -52,8 +52,9 @@ class Transfer {
     } catch (_) {
       throw invalid;
     }
-    if (recipient.isTestOnly || recipient.hash.every((b) => b == 0))
+    if (recipient.isTestOnly || recipient.hash.every((b) => b == 0)) {
       throw invalid;
+    }
     if (recipient.toRawAddress() == sender.toRawAddress()) {
       throw const WalletError('tonSelf');
     }
@@ -229,8 +230,9 @@ class WalletVault {
       phrase: phrase,
       password: password,
     ));
-    if (await _store.containsKey(key: _key))
+    if (await _store.containsKey(key: _key)) {
       throw const WalletError('tonExists');
+    }
     await _store.write(key: _key, value: record);
   }
 

@@ -43,6 +43,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   String? _status;
   String? _details;
   String get _address => _wallet!.address.address;
+  String get _receiveUri => 'ton://transfer/$_address';
   String _t(String key) => Translations.t('ton$key', context);
 
   @override
@@ -313,8 +314,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             _button(
               'Dismiss',
               () => _run(() async {
-                if (await _service.canDismiss())
+                if (await _service.canDismiss()) {
                   await _service.vault.savePending(null);
+                }
                 await _refresh();
               }),
               secondary: true,
@@ -325,7 +327,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           Text(_t('ReceiveHint')),
           Center(
             child: QrImageView(
-              data: 'ton://transfer/$_address',
+              data: _receiveUri,
+              semanticsLabel: _receiveUri,
               size: 224,
               backgroundColor: Colors.white,
             ),
@@ -335,10 +338,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             'Copy',
             () => _run(() async {
               await Clipboard.setData(ClipboardData(text: _address));
-              if (mounted)
+              if (mounted) {
                 ScaffoldMessenger.of(
                   context,
                 ).showSnackBar(SnackBar(content: Text(_t('Copied'))));
+              }
             }),
           ),
         ];
