@@ -69,9 +69,12 @@ class ProfileDrop extends StatelessWidget {
             ? scroll.offset
             : 0.0;
         final direction = downwardOnPositiveScroll ? y.sign : -y.sign;
-        final amount = direction * statusDropFlow(y);
+        // Аватар остаётся вытянутым до обратной прокрутки. У NFT свой цикл.
+        final amount = downwardOnPositiveScroll
+            ? y / math.sqrt(106 * 106 + y * y)
+            : direction * statusDropFlow(y);
         final radius = photoRadius;
-        final shape = _LiquidOutline(amount);
+        final shape = _LiquidOutline(amount, downwardOnPositiveScroll);
         // Fill the tip with actual photo pixels. Keep the centre pinned
         // and the upper edge nearly stationary as the lower edge flows.
         final t = amount.abs();
@@ -79,8 +82,8 @@ class ProfileDrop extends StatelessWidget {
             ? child
             : Transform(
                 alignment: Alignment.center,
-                transform: Matrix4.diagonal3Values(1 + .06 * t, 1 + .21 * t, 1)
-                  ..setEntry(3, 1, -.195 * amount / radius),
+                transform: Matrix4.diagonal3Values(1 + .06 * t, 1 + (downwardOnPositiveScroll ? .30 : .21) * t, 1)
+                  ..setEntry(3, 1, -(downwardOnPositiveScroll ? .30 : .195) * amount / radius),
                 child: child,
               );
         return CustomPaint(
@@ -97,7 +100,8 @@ class ProfileDrop extends StatelessWidget {
 }
 
 class _LiquidOutline extends CustomClipper<Path> {
-  const _LiquidOutline(this.amount);
+  const _LiquidOutline(this.amount, this.avatar);
+  final bool avatar;
   final double amount;
 
   @override
@@ -105,7 +109,7 @@ class _LiquidOutline extends CustomClipper<Path> {
     final t = amount.abs();
     final r = size.shortestSide / 2;
     final w = r * (1 - .12 * t);
-    final end = r * (1 + .49 * t);
+    final end = r * (1 + (avatar ? .8 : .49) * t);
     final neck = r * (.552 - .478 * t);
     final shoulder = r * (.552 + .12 * t);
     final path = Path()
@@ -124,7 +128,7 @@ class _LiquidOutline extends CustomClipper<Path> {
   }
 
   @override
-  bool shouldReclip(_LiquidOutline old) => amount != old.amount;
+  bool shouldReclip(_LiquidOutline old) => amount != old.amount || avatar != old.avatar;
 }
 
 class _LiquidRim extends CustomPainter {

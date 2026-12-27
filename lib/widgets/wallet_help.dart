@@ -99,10 +99,22 @@ class WalletHelp extends StatelessWidget {
         for (final source in _sources)
           PressScale(
             scrollAxis: Axis.vertical,
+            enableTilt: true,
+            softTilt: true,
+            samplingQuality: FilterQuality.high,
             child: TextButton.icon(
               onPressed: () => _open(context, source.$2),
               icon: const Icon(Icons.open_in_new_rounded, size: 17),
-              label: TiltLabel(child: Text(source.$1)),
+              label: TiltLabel(
+                child: Text(
+                  source.$1,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
             ),
           ),
       ],

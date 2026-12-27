@@ -10,10 +10,19 @@ import '../l10n/translations.dart';
 import '../services/ton_service.dart';
 import '../services/ton_wallet.dart';
 
-enum _Step { start, backup, verify, restore, home, receive, send, confirm }
+enum TonAction { settings, receive, send }
+
+enum _Step { start, backup, restore, home, receive, send, confirm }
 
 class TonWalletScreen extends StatefulWidget {
-  const TonWalletScreen({super.key, this.service});
+  const TonWalletScreen({
+    super.key,
+    this.service,
+    this.action = TonAction.settings,
+    this.usdt = false,
+  });
+  final TonAction action;
+  final bool usdt;
   final TonService? service;
   @override
   State<TonWalletScreen> createState() => _TonWalletScreenState();
@@ -35,6 +44,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   String? _phrase;
   bool _busy = false;
   bool _ready = false;
+  bool _device = false;
+  bool _another = false;
+  bool _canRestore = false;
+  String get _symbol => widget.usdt ? 'USDT' : 'TON';
   String? _error;
   WalletV4? _wallet;
   BigInt? _balance;
@@ -43,7 +56,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   String? _status;
   String? _details;
   String get _address => _wallet!.address.address;
-  String get _receiveUri => 'ton://transfer/$_address';
+  String get _receiveUri =>
+      'ton://transfer/$_address${widget.usdt ? '?jetton=$usdtMaster' : ''}';
   String _t(String key) => Translations.t('ton$key', context);
 
   @override
@@ -56,12 +70,19 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   Future<void> _open() async {
     // Без защиты Android не показываем ни слова восстановления, ни пароль.
     await _privacy.invokeMethod<void>('protect', true);
-    _wallet = await _service.vault.load();
+    final vault = _service.vault;
+    _wallet = await vault.load() ?? await vault.openOrCreate();
+    _device = await vault.isDevice();
+    _canRestore = !await vault.hasImported();
+    _another = !_canRestore && await vault.hasDevice();
+    _pending = await vault.pending() != null;
     _ready = true;
-    if (_wallet != null) {
-      _step = _Step.home;
-      await _refresh();
-    }
+    _step = switch (widget.action) {
+      TonAction.receive => _Step.receive,
+      TonAction.send when !_pending => _Step.send,
+      _ => _Step.home,
+    };
+    if (_step == _Step.home) await _refresh();
   }
 
   @override
@@ -82,8 +103,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _password.clear();
       _repeat.clear();
       _words.clear();
-      if (!_busy && (_step == _Step.backup || _step == _Step.verify)) {
-        _go(_Step.start);
+      if (!_busy && _step == _Step.backup) {
+        _go(_Step.home);
       }
     }
   }
@@ -110,7 +131,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _password.clear();
     _repeat.clear();
     _words.clear();
-    if (step != _Step.verify && step != _Step.backup) _phrase = null;
+    if (step != _Step.backup) _phrase = null;
     if (step != _Step.confirm) _quote = null;
     setState(() {
       _step = step;
@@ -121,9 +142,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   void _back() {
     _go(switch (_step) {
       _Step.confirm => _Step.send,
-      _Step.verify => _Step.backup,
-      _Step.send || _Step.receive => _Step.home,
-      _ => _Step.start,
+
+      _ => _Step.home,
     });
   }
 
@@ -132,7 +152,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _pending = await _service.vault.pending() != null;
     _status = _pending ? 'tonWaiting' : null;
     _details = null;
-    _balance = (await _service.api.account(_address)).balance;
+    _balance = widget.usdt
+        ? (await _service.api.usdt(_address)).balance
+        : (await _service.api.account(_address)).balance;
     if (!_pending) return;
     final result = await _service.checkPending(_address);
     _status = result?.key;
@@ -141,18 +163,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   }
 
   Future<void> _create() async {
-    if (_step == _Step.verify) {
-      final words = _phrase!.split(' ');
-      final check = [words[2], words[10], words[22]].join(' ');
-      if (_words.text.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ') !=
-          check) {
-        throw const WalletError('tonCheckFailed');
-      }
-    }
     if (_password.text != _repeat.text) throw const WalletError('tonMismatch');
-    await _service.vault.create(_phrase ?? _words.text, _password.text);
+    await _service.vault.create(_words.text, _password.text);
     if (!mounted) return;
-    _go(_Step.start);
+    _go(_Step.home);
     _ready = false;
     await _open();
   }
@@ -163,6 +177,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _amount.text,
       _memo.text,
       _wallet!.address,
+      usdt: widget.usdt,
     );
     _quote = await _service.prepare(_wallet!, transfer);
     if (mounted) _go(_Step.confirm);
@@ -179,8 +194,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         _balance = null;
         _status = 'tonWaiting';
         final transfer = _quote!.order.transfer;
-        _details =
-            '${formatTon(transfer.amount)} TON → ${transfer.recipient.address}';
+        _details = '${transfer.label} → ${transfer.recipient.address}';
         _to.clear();
         _amount.clear();
         _memo.clear();
@@ -210,7 +224,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           ? TextInputType.visiblePassword
           : TextInputType.text,
       decoration: InputDecoration(
-        labelText: _t(label),
+        labelText: _t(label).replaceAll('TON', _symbol),
         border: const OutlineInputBorder(),
       ),
     );
@@ -218,8 +232,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   Widget _button(String key, VoidCallback action, {bool secondary = false}) =>
       secondary
-      ? OutlinedButton(onPressed: _busy ? null : action, child: Text(_t(key)))
-      : FilledButton(onPressed: _busy ? null : action, child: Text(_t(key)));
+      ? OutlinedButton(
+          onPressed: _busy ? null : action,
+          child: Text(_t(key).replaceAll('TON', _symbol)),
+        )
+      : FilledButton(
+          onPressed: _busy ? null : action,
+          child: Text(_t(key).replaceAll('TON', _symbol)),
+        );
 
   Widget _panel(List<Widget> children) => Card.filled(
     margin: EdgeInsets.zero,
@@ -239,21 +259,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     if (!_ready) return [if (!_busy) _button('Retry', () => _run(_open))];
     switch (_step) {
       case _Step.start:
-        return [
-          _panel([
-            const Icon(Icons.diamond_outlined, size: 44),
-            Text(_t('Intro')),
-          ]),
-          Text(_t('Safety')),
-          _button(
-            'Create',
-            () => _run(() async {
-              _phrase = await generatePhrase();
-              if (mounted) _go(_Step.backup);
-            }),
-          ),
-          _button('Restore', () => _go(_Step.restore), secondary: true),
-        ];
+        return [];
       case _Step.backup:
         final words = _phrase!.split(' ');
         return [
@@ -270,12 +276,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               ),
             ]),
           ),
-          _button('Saved', () => _go(_Step.verify)),
+          _button('Saved', () => _go(_Step.home)),
         ];
-      case _Step.verify:
       case _Step.restore:
         return [
-          Text(_t(_step == _Step.verify ? 'Check' : 'RestoreHint')),
+          Text(_t('RestoreHint')),
           _field('Phrase', _words, secret: true),
           Text(_t('PasswordHint')),
           _field('Pass', _password, secret: true),
@@ -287,7 +292,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           _panel([
             Text(_t('Funds')),
             Text(
-              '${_balance == null ? '—' : formatTon(_balance!)} TON',
+              '${_balance == null ? '—' : formatTon(_balance!, decimals: widget.usdt ? 6 : 9)} $_symbol',
               style: theme.textTheme.headlineMedium,
             ),
             Text(_address, textDirection: TextDirection.ltr),
@@ -295,6 +300,30 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           if (_status != null) Text(Translations.t(_status!, context)),
           if (_details != null)
             Text(_details!, textDirection: TextDirection.ltr),
+          if (_device) ...[
+            Text(_t('BackupNotice')),
+            _button(
+              'ShowWords',
+              () => _run(() async {
+                final phrase = await _service.vault.recovery();
+                if (!mounted) return;
+                _phrase = phrase;
+                _go(_Step.backup);
+              }),
+            ),
+          ] else
+            Text(_t('Legacy')),
+          if (_canRestore && !_pending)
+            _button('Restore', () => _go(_Step.restore), secondary: true),
+          if (_another && !_pending)
+            _button(
+              'Switch',
+              () => _run(() async {
+                await _service.vault.switchAccount();
+                await _open();
+              }),
+              secondary: true,
+            ),
           _button('Receive', () => _go(_Step.receive)),
           if (!_pending) _button('Send', () => _go(_Step.send)),
           _button('Refresh', () => _run(_refresh), secondary: true),
@@ -324,7 +353,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         ];
       case _Step.receive:
         return [
-          Text(_t('ReceiveHint')),
+          if (_device) Text(_t('BackupNotice')),
+          Text(_t(widget.usdt ? 'UsdtReceive' : 'ReceiveHint')),
           Center(
             child: QrImageView(
               data: _receiveUri,
@@ -349,6 +379,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       case _Step.send:
         return [
           Text(_t('SendHint')),
+          if (widget.usdt) Text(_t('Gas')),
           _field('Recipient', _to),
           _field('Value', _amount, decimal: true),
           _field('Comment', _memo),
@@ -361,21 +392,19 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           _panel([
             Text(_t('Recipient')),
             Text(transfer.recipient.address, textDirection: TextDirection.ltr),
-            Text(
-              '${formatTon(transfer.amount)} TON',
-              style: theme.textTheme.headlineSmall,
-            ),
+            Text(transfer.label, style: theme.textTheme.headlineSmall),
             if (transfer.memo.isNotEmpty) ...[
               Text(_t('Comment')),
               Text(transfer.memo),
             ],
+            if (widget.usdt) Text(_t('Gas')),
             Text('${_t('NetworkFee')} ≈ ${formatTon(quote.fee)} TON'),
             Text(
-              '${_t('Total')} ≈ ${formatTon(quote.fee + transfer.amount)} TON',
+              '${_t('Total')} ≈ ${widget.usdt ? '${transfer.label} + ' : ''}${formatTon(quote.fee + transfer.attached)} TON',
             ),
           ]),
           Text(_t('Warning')),
-          _field('Pass', _password, secret: true),
+          if (!_device) _field('Pass', _password, secret: true),
           _button('Confirm', () => _run(_send)),
           _button('Change', _back, secondary: true),
         ];
@@ -384,7 +413,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   @override
   Widget build(BuildContext context) {
-    final root = _step == _Step.home || _step == _Step.start;
+    final root =
+        _step == _Step.home ||
+        _step == _Step.start ||
+        (_step == _Step.receive && widget.action == TonAction.receive) ||
+        (_step == _Step.send && widget.action == TonAction.send);
     return PopScope(
       canPop: root && !_busy,
       onPopInvokedWithResult: (popped, _) {
@@ -392,7 +425,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('TON · Mainnet'),
+          title: Text(widget.usdt ? 'USDT · TON' : 'TON · Mainnet'),
           leading: BackButton(
             onPressed: _busy
                 ? null

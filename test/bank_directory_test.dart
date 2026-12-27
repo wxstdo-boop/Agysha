@@ -87,9 +87,10 @@ void main() {
   test('wallet aliases, clean bank labels and alphabetical ordering', () {
     final money = directoryResults('YooMoney', licensedBankNames).single;
     expect(shortBankName(money), 'ЮМани');
-    expect(directoryResults('юмани', licensedBankNames), [money]);
+    expect(directoryResults('юмани', licensedBankNames), contains(money));
+    expect(directoryResults('виртуальная', licensedBankNames), hasLength(8));
     final banks = directoryResults('', licensedBankNames);
-    expect(banks.toSet().length, 315);
+    expect(banks.toSet().length, 323);
     expect(
       shortBankName('ООО КБ "Алтайкапиталбанк"'),
       'ООО КБ Алтайкапиталбанк',
@@ -128,7 +129,7 @@ void main() {
         home: Scaffold(body: BankDirectorySection(controller: controller)),
       ),
     );
-    final button = find.text('Банки и кошельки: 315');
+    final button = find.text('Всего: 323');
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(
@@ -137,6 +138,11 @@ void main() {
     );
     expect(find.byType(TextButton), findsNothing);
     expect(find.textContaining('Мои оценки P2P'), findsNothing);
+    await tester.tap(find.byType(FilterChip));
+    await tester.pumpAndSettle();
+    expect(find.text('Найдено: 6'), findsOneWidget);
+    await tester.tap(find.byType(FilterChip));
+    await tester.pumpAndSettle();
     expect(find.byType(PopupMenuButton<int>), findsNothing);
     final field = find.byType(TextField);
     await tester.enterText(field, 'московский кредитный банк');
@@ -167,10 +173,10 @@ void main() {
           home: Scaffold(body: BankDirectorySection(controller: controller)),
         ),
       );
-      expect(find.text('Банки и кошельки: 315'), findsOneWidget);
-      await tester.tap(find.text('Банки и кошельки: 315'));
+      expect(find.text('Всего: 323'), findsOneWidget);
+      await tester.tap(find.text('Всего: 323'));
       await tester.pumpAndSettle();
-      expect(find.text('Найдено: 315'), findsOneWidget);
+      expect(find.text('Найдено: 323'), findsOneWidget);
       expect(find.byType(Scaffold), findsOneWidget);
       final list = find.byType(CustomScrollView);
       final scroll = tester

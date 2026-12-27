@@ -23,9 +23,9 @@ class BankRegistry {
   );
 
   BankCreditRating? creditRatingFor(String name) {
-    final rating = bankCreditRatings[name];
-    if (rating == null || identityCodes[name] != rating.identity) return null;
-    return rating;
+    final identity = identityCodes[name];
+    if (identity == null) return null;
+    return bankCreditRatings.values.where((r) => r.identity == identity).firstOrNull;
   }
 
   static const _cacheKey = 'cbr.bank.registry.v1';
@@ -91,7 +91,7 @@ class BankRegistry {
                 : const {},
           );
           if (_dateKey(saved.date) >= _dateKey(current.date) &&
-              saved.names.length >= 200) {
+              saved.names.length >= 200 && saved.identityCodes.isNotEmpty) {
             current = saved;
             if (!force) yield saved;
             final age = DateTime.now().difference(
@@ -119,6 +119,7 @@ class BankRegistry {
           fresh.names.length < current.names.length * .9) {
         return;
       }
+      if (fresh.identityCodes.isEmpty) return;
       yield fresh;
       await prefs.setString(
         _cacheKey,
