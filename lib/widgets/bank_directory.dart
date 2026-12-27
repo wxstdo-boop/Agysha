@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../services/bank_registry.dart';
 import '../utils/bank_directory_data.dart';
@@ -234,23 +233,6 @@ class _BankPicker extends StatefulWidget {
 class _BankPickerState extends State<_BankPicker>
     with SingleTickerProviderStateMixin {
   final _input = TextEditingController();
-  Future<void> _openCreditRatings() async {
-    try {
-      if (await launchUrl(
-        Uri.parse('https://ratings.cbr.ru/'),
-        mode: LaunchMode.externalApplication,
-      )) {
-        return;
-      }
-    } catch (_) {}
-    if (mounted) {
-      showBeautifulSnackBar(
-        context,
-        message: 'Не удалось открыть кредитные рейтинги',
-      );
-    }
-  }
-
   late final _results = AnimationController(
     vsync: this,
     value: 1,
@@ -378,15 +360,10 @@ class _BankPickerState extends State<_BankPicker>
                         child: _BankCount('Найдено', matches.length),
                       ),
                       _RegistryTime(registry.date),
-                      PressScale(
-                        scrollAxis: Axis.vertical,
-                        child: TextButton.icon(
-                          onPressed: _openCreditRatings,
-                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                          label: const TiltLabel(
-                            child: Text('Кредитные рейтинги • Банк России'),
-                          ),
-                        ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Кредитные рейтинги АКРА • $bankCreditRatingsAsOf • выборочно',
+                        style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(height: 10),
                     ],
@@ -402,61 +379,76 @@ class _BankPickerState extends State<_BankPicker>
                         )
                       : SliverList.builder(
                           itemCount: matches.length,
-                          itemBuilder: (context, index) => Container(
-                            key: ValueKey(matches[index]),
-                            margin: const EdgeInsets.only(bottom: 8),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            decoration: ShapeDecoration(
-                              color: theme.colorScheme.primary.withValues(
-                                alpha: .055,
+                          itemBuilder: (context, index) {
+                            final rating = registry.creditRatingFor(
+                              matches[index],
+                            );
+                            return Container(
+                              key: ValueKey(matches[index]),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
                               ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(26),
-                                side: BorderSide(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: .23,
+                              decoration: ShapeDecoration(
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: .055,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(26),
+                                  side: BorderSide(
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: .23,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                _BankMark(matches[index]),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      TiltLabel(
-                                        child: Text(
-                                          shortBankName(matches[index]),
-                                          semanticsLabel: _cleanBankLabel(
-                                            matches[index],
-                                          ),
-                                          style: theme.textTheme.bodyMedium,
-                                        ),
-                                      ),
-                                      if (walletOperators.containsKey(
-                                        matches[index],
-                                      ))
-                                        Text(
-                                          'Оператор ЭДС',
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color:
-                                                    theme.colorScheme.primary,
+                              child: Row(
+                                children: [
+                                  _BankMark(matches[index]),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            TiltLabel(
+                                              child: Text(
+                                                shortBankName(matches[index]),
+                                                semanticsLabel: _cleanBankLabel(
+                                                  matches[index],
+                                                ),
+                                                style: theme.textTheme.bodyMedium,
                                               ),
+                                            ),
+                                            if (rating != null)
+                                              _CreditRatingPill(rating),
+                                          ],
                                         ),
-                                    ],
+                                        if (walletOperators.containsKey(
+                                          matches[index],
+                                        ))
+                                          Text(
+                                            'Оператор ЭДС',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.primary,
+                                                ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                 ),
               ],
@@ -464,6 +456,46 @@ class _BankPickerState extends State<_BankPicker>
           ),
         );
       },
+    );
+  }
+}
+
+/// Displays the unmodified agency rating on its national scale.
+class _CreditRatingPill extends StatelessWidget {
+  const _CreditRatingPill(this.rating);
+  final BankCreditRating rating;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'Кредитный рейтинг АКРА: ${rating.value}, '
+          'по раскрытию банка на $bankCreditRatingsAsOf',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: theme.colorScheme.primary.withValues(alpha: .08),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: theme.colorScheme.primary.withValues(alpha: .25),
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            child: TiltLabel(
+              child: Text(
+                rating.value,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
