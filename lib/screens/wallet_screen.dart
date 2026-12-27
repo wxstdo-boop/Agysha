@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/wallet_api_service.dart';
+import '../services/wallet_devnet.dart';
+import '../services/wallet_devnet_session.dart';
 import '../utils/app_sheet_style.dart';
 import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
@@ -13,12 +16,16 @@ import '../utils/italic_controller.dart';
 import '../utils/snackbar.dart';
 import '../widgets/bank_directory.dart';
 import '../widgets/wallet_help.dart';
+import '../widgets/wallet_devnet_card.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 
 class WalletScreen extends StatefulWidget {
-  const WalletScreen({super.key});
+  const WalletScreen({super.key, this.devnetSession, this.devnetBalanceClient});
+
+  final TestWalletSession? devnetSession;
+  final http.Client? devnetBalanceClient;
 
   @override
   State<WalletScreen> createState() => _WalletScreenState();
@@ -71,6 +78,8 @@ class _WalletGarlandPainter extends CustomPainter {
 
 class _WalletScreenState extends State<WalletScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final TestWalletSession _devnetSession =
+      widget.devnetSession ?? createWalletDevnetSession();
   Timer? _timer;
   final _banks = BankDirectoryController();
   Future<void> _refreshAll() async {
@@ -550,6 +559,13 @@ class _WalletScreenState extends State<WalletScreen>
               ),
             ),
             const SizedBox(height: Spacing.md),
+            if (_devnetSession.configured) ...[
+              WalletDevnetCard(
+                session: _devnetSession,
+                balanceClient: widget.devnetBalanceClient,
+              ),
+              const SizedBox(height: Spacing.md),
+            ],
             Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(Radii.xl),

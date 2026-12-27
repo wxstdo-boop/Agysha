@@ -1,0 +1,68 @@
+name: Main app Devnet debug preview
+
+# Draft opt-in test variant only. No account IDs, login, secrets, release or upload.
+on:
+  pull_request:
+    paths:
+      - 'tool/wallet_devnet/**'
+      - 'lib/services/wallet_devnet*.dart'
+      - 'lib/screens/wallet_screen.dart'
+      - 'lib/widgets/wallet_devnet_card.dart'
+      - 'test/wallet_devnet_test.dart'
+      - '.github/workflows/wallet-devnet-main-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-wallet-devnet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  staged-main-debug-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/gradle.properties
+            android/gradle/wrapper/gradle-wrapper.properties
+            tool/wallet_devnet/pubspec.devnet.lock
+            tool/wallet_devnet/prepare_app.sh
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Prepare disposable checkout and verify original unchanged
+        run: |
+          bash tool/wallet_devnet/prepare_app.sh "$RUNNER_TEMP/agysha-devnet-app"
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+      - name: Resolve staged dependency lock
+        working-directory: ${{ runner.temp }}/agysha-devnet-app
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze and test original wallet UI in staged app
+        working-directory: ${{ runner.temp }}/agysha-devnet-app
+        run: |
+          flutter analyze
+          flutter test test/wallet_devnet_test.dart test/profile_route_test.dart --concurrency=1
+      - name: Apply normal release CI resource settings to disposable tree
+        working-directory: ${{ runner.temp }}/agysha-devnet-app
+        run: |
+          # Home-PC defaults exhaust 1 GB heap during DEX merge on the CI runner.
+          # Match release.yml exactly; the actual project's gradle.properties stays unchanged.
+          sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m -XX:+UseParallelGC -Dfile.encoding=UTF-8|' android/gradle.properties
+          sed -i 's|^org.gradle.workers.max=.*|org.gradle.workers.max=4|' android/gradle.properties
+          sed -i 's|^kotlin.daemon.jvmargs=.*|kotlin.daemon.jvmargs=-Xmx1g|' android/gradle.properties
+          grep -E '^(org.gradle.jvmargs|org.gradle.workers.max|kotlin.daemon.jvmargs)=' android/gradle.properties
+      - name: Compile isolated Agysha debug APK without client ID
+        working-directory: ${{ runner.temp }}/agysha-devnet-app
+        run: flutter --verbose build apk --debug --no-pub --dart-define=AGYSHA_NO_SELF_UPDATE=true
