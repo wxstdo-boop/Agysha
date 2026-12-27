@@ -586,30 +586,34 @@ class _DotTailPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xFF8B5CFF).withValues(alpha: 0.34)
+        ..color = const Color(0xFF8B5CFF).withValues(alpha: 0.14)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 8.5
+        ..strokeWidth = 10
         ..strokeCap = StrokeCap.round
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.4)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6)
         ..isAntiAlias = true,
     );
     canvas.drawPath(
       path,
       Paint()
         ..shader = const LinearGradient(
-          colors: [Color(0x66EDE7FF), Color(0xFFC4A6FF), Color(0xFF7C3AED)],
+          colors: [
+            Color(0x2EF6F1FF),
+            Color(0x59C9B6FF),
+            Color(0x447C3AED),
+          ],
         ).createShader(bounds)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.6
+        ..strokeWidth = 2.2
         ..strokeCap = StrokeCap.round
         ..isAntiAlias = true,
     );
     canvas.drawPath(
       path,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.62)
+        ..color = Colors.white.withValues(alpha: 0.20)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.15
+        ..strokeWidth = 0.65
         ..strokeCap = StrokeCap.round
         ..isAntiAlias = true,
     );

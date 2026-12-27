@@ -4,10 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../utils/motion_prefs.dart';
 
-/// Тонкий орбитальный обод вокруг аватара, пока играет музыка.
+/// Мягкий ореол вокруг аватара, пока играет музыка.
 ///
-/// Не эквалайзер: одна серебряная дуга, встречная нить и фиолетовая
-/// искра. Появление и уход едут одной кривой, без рывка на первом кадре.
+/// Не спиннер: широкое стекло дышит синусом, а длинный хвост света
+/// едет с постоянной скоростью и растворяется, без точки и без рывка.
 class AudioSpectrumRing extends StatefulWidget {
   final double radius;
   final bool playing;
@@ -33,15 +33,13 @@ class _AudioSpectrumRingState extends State<AudioSpectrumRing>
   @override
   void initState() {
     super.initState();
-    // Обратная связь проигрывания, не фон. Свой vsync, чтобы заморозка
-    // декора не бросала кольцо на середине вспышки.
     _phase = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 9000),
+      duration: const Duration(milliseconds: 14000),
     );
     _fade = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 820),
+      duration: const Duration(milliseconds: 780),
       value: widget.playing && !motionPaused ? 1 : 0,
     );
     _repaint = Listenable.merge([_phase, _fade]);
@@ -89,22 +87,22 @@ class _AudioSpectrumRingState extends State<AudioSpectrumRing>
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
     final metal = Color.lerp(
-      const Color(0xFFD7DCE4),
+      const Color(0xFFE4E7EE),
       cs.onSurface,
-      dark ? 0.16 : 0.30,
+      dark ? 0.12 : 0.22,
     )!;
     return Stack(
       clipBehavior: Clip.none,
       alignment: Alignment.center,
       children: [
         Positioned(
-          left: -16,
-          top: -16,
-          right: -16,
-          bottom: -16,
+          left: -18,
+          top: -18,
+          right: -18,
+          bottom: -18,
           child: RepaintBoundary(
             child: CustomPaint(
-              painter: _OrbitRingPainter(
+              painter: _HaloPainter(
                 phase: _phase,
                 visibility: _fade,
                 repaint: _repaint,
@@ -121,14 +119,14 @@ class _AudioSpectrumRingState extends State<AudioSpectrumRing>
   }
 }
 
-class _OrbitRingPainter extends CustomPainter {
+class _HaloPainter extends CustomPainter {
   final Animation<double> phase;
   final Animation<double> visibility;
   final Color metal;
   final Color spark;
   final double radius;
 
-  _OrbitRingPainter({
+  _HaloPainter({
     required this.phase,
     required this.visibility,
     required Listenable repaint,
@@ -144,65 +142,52 @@ class _OrbitRingPainter extends CustomPainter {
     if (visibility.value <= 0.001) return;
     final t = Curves.easeInOutCubic.transform(visibility.value);
     final spin = phase.value * _tau;
+    final breath = 0.5 - 0.5 * math.cos(spin * 2);
     final c = Offset(size.width / 2, size.height / 2);
-    final r = radius + 5;
+    final r = radius + 4.5 + breath * 0.7;
 
-    final halo = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 8
-      ..color = spark.withValues(alpha: 0.10 * t)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.4);
-    canvas.drawCircle(c, r, halo);
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 11
+        ..color = spark.withValues(alpha: (0.045 + 0.035 * breath) * t)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9
+        ..color = metal.withValues(alpha: 0.22 * t),
+    );
 
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
-      ..color = metal.withValues(alpha: 0.62 * t);
-    canvas.drawCircle(c, r, ring);
-
-    final hair = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.6
-      ..color = Colors.white.withValues(alpha: 0.30 * t);
-    canvas.drawCircle(c, r - 2.6, hair);
-
-    void arc(double start, double sweep, double width, Color color, double a) {
+    const segments = 22;
+    const tail = 2.15;
+    for (var i = 0; i < segments; i++) {
+      final u = i / segments;
+      final fade = math.pow(1 - u, 1.7).toDouble();
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
-        ..strokeWidth = width
-        ..color = color.withValues(alpha: a * t);
+        ..strokeWidth = 0.8 + 1.7 * (1 - u)
+        ..color = Color.lerp(metal, spark, (1 - u) * 0.85)!.withValues(
+          alpha: 0.42 * fade * t,
+        );
       canvas.drawArc(
         Rect.fromCircle(center: c, radius: r),
-        start,
-        sweep,
+        spin - u * tail,
+        tail / segments + 0.035,
         false,
         paint,
       );
     }
-
-    arc(spin, 1.35, 2.5, spark, 0.95);
-    arc(spin + 0.22, 0.48, 1.15, metal, 0.70);
-    arc(-spin * 0.62 + 0.8, 0.62, 1.2, metal, 0.36);
-
-    final head = Offset(
-      c.dx + r * math.cos(spin + 1.35),
-      c.dy + r * math.sin(spin + 1.35),
-    );
-    canvas.drawCircle(
-      head,
-      2.1,
-      Paint()..color = spark.withValues(alpha: 0.35 * t),
-    );
-    canvas.drawCircle(
-      head,
-      1.35,
-      Paint()..color = Colors.white.withValues(alpha: 0.88 * t),
-    );
   }
 
   @override
-  bool shouldRepaint(covariant _OrbitRingPainter old) =>
+  bool shouldRepaint(covariant _HaloPainter old) =>
       old.phase != phase ||
       old.visibility != visibility ||
       old.radius != radius ||

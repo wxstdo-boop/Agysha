@@ -117,6 +117,10 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
+          # Кэш Gradle между прогонами: dex и R8 не качаются и не
+          # пересобираются с нуля. Первый выпуск после холодного раннера
+          # всё ещё долгий, следующие заметно короче.
+          cache: gradle
 
       - uses: subosito/flutter-action@v2
         with:
@@ -183,8 +187,13 @@ jobs:
           # не трогая локальные настройки разработчика.
           sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m -XX:+UseParallelGC -Dfile.encoding=UTF-8|' android/gradle.properties
           sed -i 's|^org.gradle.workers.max=.*|org.gradle.workers.max=4|' android/gradle.properties
+          sed -i 's|^org.gradle.parallel=.*|org.gradle.parallel=true|' android/gradle.properties
           sed -i 's|^kotlin.daemon.jvmargs=.*|kotlin.daemon.jvmargs=-Xmx1g|' android/gradle.properties
-          grep -E '^(org.gradle.jvmargs|org.gradle.workers.max|kotlin.daemon.jvmargs)=' android/gradle.properties
+          # На раннере один диск, инкрементальный Kotlin безопасен и
+          # ускоряет повторную сборку из кэша. Локально его нельзя:
+          # там проект и pub-кэш на разных корнях.
+          sed -i 's|^kotlin.incremental=.*|kotlin.incremental=true|' android/gradle.properties
+          grep -E '^(org.gradle.jvmargs|org.gradle.workers.max|org.gradle.parallel|kotlin.daemon.jvmargs|kotlin.incremental)=' android/gradle.properties
 
       - name: Сжать модель голоса без потерь
         run: |

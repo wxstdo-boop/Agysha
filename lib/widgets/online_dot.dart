@@ -212,10 +212,10 @@ class _StatusDrop extends CustomPainter {
         center: const Alignment(-.36, -.48),
         radius: .84,
         colors: [
-          Colors.white.withValues(alpha: .92 * fill),
-          const Color(0xFFE9D5FF).withValues(alpha: .9 * fill),
-          const Color(0xFFA855F7).withValues(alpha: .88 * fill),
-          const Color(0xFF4C1D95).withValues(alpha: .82 * fill),
+          Colors.white.withValues(alpha: .48 * fill),
+          const Color(0xFFE9D5FF).withValues(alpha: .36 * fill),
+          const Color(0xFFA855F7).withValues(alpha: .32 * fill),
+          const Color(0xFF4C1D95).withValues(alpha: .22 * fill),
         ],
         stops: const [0, .19, .64, 1],
       );
@@ -226,15 +226,23 @@ class _StatusDrop extends CustomPainter {
             -width, y > 0 ? -end : -r, width, y > 0 ? r : end,
           )),
       );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(-r * 0.18, -r * 0.32),
+          width: r * 0.72,
+          height: r * 0.36,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.28 * fill),
+      );
     }
     canvas.drawPath(
       drop,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.35
+        ..strokeWidth = 0.9
         ..color = Color.lerp(
-          outline.withValues(alpha: .7),
-          const Color(0xCC6D28D9),
+          outline.withValues(alpha: .38),
+          const Color(0x806D28D9),
           fill,
         )!,
     );
