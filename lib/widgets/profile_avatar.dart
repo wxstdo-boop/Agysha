@@ -267,7 +267,9 @@ class ProfileAvatar extends StatelessWidget {
   /// поверх готового растра. Статический [blur] (без прокрутки) рисуется
   /// напрямую: там сигма постоянна и пересборки нет.
   Widget _blurLayer(Widget content, double sigma, {required bool animated}) {
-    if ((!animated && sigma <= 0.2) || MotionPrefs.shouldReduceMotion) {
+    // Animated opacity is continuous down to zero. A 0.2 cutoff would
+    // abruptly replace both layers while the finger is still moving.
+    if (MotionPrefs.shouldReduceMotion || sigma <= (animated ? 0 : 0.2)) {
       return content;
     }
     if (!animated) {
@@ -276,22 +278,31 @@ class ProfileAvatar extends StatelessWidget {
         child: content,
       );
     }
-    // Не меняем дерево при смене направления. Непрозрачная основа
-    // под размытым слоем не даёт фону просвечивать в середине перехода.
+    // НАСТОЯЩИЙ кросс-фейд: резкий слой ГАСНЕТ, размытый ПРОЯВЛЯЕТСЯ. Раньше
+    // размытая копия просто ложилась ПОВЕРХ резкой — резкая картинка никуда
+    // не девалась и «съедала» расфокус, поэтому размытие читалось слабым,
+    // будто его почти нет.
+    // Оба слоя — под `RepaintBoundary`: сигма размытия ПОСТОЯННА, поэтому
+    // при прокрутке перерисовывается только прозрачность, а растры слоёв
+    // берутся из кэша. Без этого размытый слой растеризовался каждый кадр,
+    // и профиль «подлагивал».
     final amount = (sigma / _maxBlurSigma).clamp(0.0, 1.0);
     return Stack(
       alignment: Alignment.center,
       clipBehavior: Clip.none,
       children: [
-        RepaintBoundary(child: content),
         Opacity(
+          opacity: 1 - amount,
+          child: RepaintBoundary(child: content),
+        ),
+        Opacity(
+          key: const ValueKey('profile_avatar_blur_opacity'),
           opacity: amount,
           child: RepaintBoundary(
             child: ImageFiltered(
               imageFilter: ui.ImageFilter.blur(
                 sigmaX: _maxBlurSigma,
                 sigmaY: _maxBlurSigma,
-                tileMode: TileMode.clamp,
               ),
               child: content,
             ),

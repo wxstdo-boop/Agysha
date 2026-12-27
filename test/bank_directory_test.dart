@@ -139,14 +139,19 @@ void main() {
     expect(find.byType(TextButton), findsNothing);
     expect(find.textContaining('Мои оценки P2P'), findsNothing);
     expect(find.text('Нет данных АКРА'),findsNothing);
+    final caption=find.text('Только с рейтингом');
+    final start=tester.getTopLeft(caption).dx;
     await tester.tap(find.byType(FilterChip));
     await tester.pump();
     await tester.pump(const Duration(milliseconds:75));
     expect(find.text('Найдено: 323'), findsOneWidget);
+    final moving=tester.getTopLeft(caption).dx;
     await tester.pumpAndSettle();
+    expect(moving,inExclusiveRange(start,tester.getTopLeft(caption).dx));
     expect(find.text('Найдено: 6'), findsOneWidget);
     await tester.tap(find.byType(FilterChip));
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(caption).dx,closeTo(start,.1));
     expect(find.byType(PopupMenuButton<int>), findsNothing);
     final field = find.byType(TextField);
     await tester.enterText(field, 'московский кредитный банк');
@@ -222,6 +227,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Найдено: 1'), findsOneWidget);
       expect(find.text('ООО КБ Алтайкапиталбанк'), findsOneWidget);
+      expect(find.text('Нет рейтинга'), findsNothing);
+      expect(find.text('Без рейтинга'), findsNothing);
       expect(find.text('Пополнить'), findsNothing);
       expect(find.text('Вывести'), findsNothing);
       await tester.enterText(find.byType(TextField), 'нет такого банка 847356');

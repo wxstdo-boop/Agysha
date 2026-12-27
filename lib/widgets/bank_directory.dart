@@ -266,8 +266,8 @@ class _BankPickerState extends State<_BankPicker>
   late final _results = AnimationController(
     vsync: this,
     value: 1,
-    duration: const Duration(milliseconds: 330),
-    reverseDuration: const Duration(milliseconds: 155),
+    duration: const Duration(milliseconds: 410),
+    reverseDuration: const Duration(milliseconds: 225),
   );
   late final _fade = _results.drive(CurveTween(curve: Curves.easeInOutSine));
 
@@ -406,13 +406,44 @@ class _BankPickerState extends State<_BankPicker>
                       Align(
                         alignment: Alignment.centerLeft,
                         child: PressScale(
-                          pressedScale: .91,
+                          pressedScale: .90,
                           softTilt: true,
-                          minTapProgress: .35,
+                          minTapProgress: .32,
+                          maxTiltAngle: .16,
+                          curve: Curves.easeInOutSine,
+                          releaseCurve: Curves.easeInOutSine,
+                          duration: const Duration(milliseconds: 430),
+                          releaseDuration: const Duration(milliseconds: 680),
                           scrollAxis: Axis.vertical,
                           child: FilterChip(
-                            label: TiltLabel(
-                              child: Text(_label(context, 'OnlyRatings')),
+                            showCheckmark: false,
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TweenAnimationBuilder<double>(
+                                  duration: const Duration(milliseconds: 420),
+                                  curve: Curves.easeInOutSine,
+                                  tween: Tween(
+                                    end: _requestedRating ? 1.0 : 0.0,
+                                  ),
+                                  builder: (_, t, child) => ClipRect(
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      widthFactor: t,
+                                      child: Opacity(opacity: t, child: child),
+                                    ),
+                                  ),
+                                  child: const SizedBox(
+                                    width: 24,
+                                    child: Icon(Icons.check_rounded, size: 18),
+                                  ),
+                                ),
+                                Flexible(
+                                  child: TiltLabel(
+                                    child: Text(_label(context, 'OnlyRatings')),
+                                  ),
+                                ),
+                              ],
                             ),
                             selected: _requestedRating,
                             onSelected: (value) {

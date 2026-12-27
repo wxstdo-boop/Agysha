@@ -35,8 +35,11 @@ double _profileScrollFloatOffset(ScrollController? scroll) {
   return 18 * y / math.sqrt(120 * 120 + y * y);
 }
 
-// Одна непрерывная шкала для деформации и расфокуса в обе стороны.
-double avatarFlow(double y) => y / math.sqrt(106 * 106 + y * y);
+/// Signed, continuous deformation of the avatar. The magnitude is shared
+/// by its blur so the outline and content cannot fall out of phase.
+/// Unlike NFT and status drops, the avatar never repeats a scroll cycle.
+double profileAvatarDropAmount(double offset) =>
+    offset / math.sqrt(106 * 106 + offset * offset);
 
 /// A curved mask draws the sides
 /// inward and the coloured rim flows past the image into a liquid tip.
@@ -71,11 +74,10 @@ class ProfileDrop extends StatelessWidget {
                 scroll.positions.length == 1
             ? scroll.offset
             : 0.0;
-        final direction = downwardOnPositiveScroll ? y.sign : -y.sign;
         // Аватар остаётся вытянутым до обратной прокрутки. У NFT свой цикл.
         final amount = downwardOnPositiveScroll
-            ? avatarFlow(y)
-            : direction * statusDropFlow(y);
+            ? profileAvatarDropAmount(y)
+            : -y.sign * statusDropFlow(y);
         final radius = photoRadius;
         final shape = _LiquidOutline(amount, downwardOnPositiveScroll);
         // Fill the tip with actual photo pixels. Keep the centre pinned

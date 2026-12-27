@@ -78,10 +78,10 @@ void main() {
         find.ancestor(of: text, matching: find.byType(PressScale)),
       );
       expect(press.enableTilt, isTrue);
-      expect(press.pressedScale, .92);
+      expect(press.pressedScale, .90);
       final deep = label == 'Подключить СБП';
-      expect(press.duration, Duration(milliseconds: deep ? 490 : 300));
-      expect(press.releaseDuration, Duration(milliseconds: deep ? 700 : 500));
+      expect(press.duration, Duration(milliseconds: deep ? 520 : 430));
+      expect(press.releaseDuration, Duration(milliseconds: deep ? 760 : 680));
     }
 
     final help = find.text('Как снять 115 и 161?');
@@ -107,7 +107,7 @@ void main() {
     await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
     expect(footer, findsOneWidget);
     expect(find.textContaining('интеграция планируется'), findsNothing);
-    expect(find.textContaining('без дробления, P2P до 01.07.2027)'), findsOneWidget);
+    expect(find.text('(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)'), findsOneWidget);
     expect(find.byType(ChoiceChip), findsNothing);
 
     final banks = find.text('Всего: 323');

@@ -7,6 +7,16 @@ import 'ton_wallet.dart';
 typedef Account = ({BigInt balance, int seqno, bool deploy});
 typedef Quote = ({TonOrder order, BigInt fee});
 
+typedef WalletActivity = ({
+  String id,
+  String asset,
+  String amount,
+  bool incoming,
+  int timestamp,
+  bool success,
+  bool finalised,
+});
+
 class TonCenter {
   TonCenter([http.Client? client]) : _client = client ?? http.Client();
   final http.Client _client;
@@ -108,6 +118,60 @@ class TonCenter {
     throw const WalletError('tonNetwork');
   }
 
+  // Используем только адреса участников и официальный master USDT.
+  // Имена, ссылки и комментарии из произвольных токенов не отображаем.
+  Future<List<WalletActivity>> activity(String owner) async {
+    final raw = TonAddress(owner).toRawAddress().toLowerCase();
+    final master = TonAddress(usdtMaster).toRawAddress().toLowerCase();
+    final data = await _request('actions', {
+      'account': owner,
+      'limit': 30,
+      'sort': 'desc',
+    }, v3: true);
+    final result = <WalletActivity>[];
+    for (final row in data['actions'] as List) {
+      final token = row['type'] == 'jetton_transfer';
+      if (!token && row['type'] != 'ton_transfer') continue;
+      final details = row['details'];
+      if (details is! Map) continue;
+      if (token && details['asset'].toString().toLowerCase() != master) {
+        continue;
+      }
+      final from = details[token ? 'sender' : 'source']
+          .toString()
+          .toLowerCase();
+      final to = details[token ? 'receiver' : 'destination']
+          .toString()
+          .toLowerCase();
+      if (from == to || (from != raw && to != raw)) continue;
+      final units = BigInt.tryParse(
+        details[token ? 'amount' : 'value'].toString(),
+      );
+      final stamp = row['end_utime'];
+      final id = row['action_id'];
+      if (units == null ||
+          units <= BigInt.zero ||
+          stamp is! int ||
+          stamp <= 0 ||
+          stamp > 8640000000000 ||
+          id is! String ||
+          row['success'] is! bool) {
+        continue;
+      }
+      result.add((
+        id: id,
+        asset: token ? 'USDT' : 'TON',
+        amount: formatTon(units, decimals: token ? 6 : 9),
+        incoming: to == raw,
+        timestamp: stamp,
+        success: row['success'] as bool,
+        finalised: row['finality'] == 'finalized',
+      ));
+      if (result.length == 5) break;
+    }
+    return result;
+  }
+
   Future<Account> account(String address) async {
     final data = await _request('getWalletInformation', {'address': address});
     final deploy = data['account_state'] == 'uninitialized';
@@ -137,7 +201,7 @@ class TonCenter {
             TonAddress(usdtMaster).toRawAddress().toLowerCase()) {
       throw const WalletError('tonJetton');
     }
-    final balance = BigInt.parse(row['balance']);
+    final balance = BigInt.parse(row['balance'].toString());
     final contract = TonAddress(row['address']);
     if (balance.isNegative || contract.workchain.id != 0) {
       throw const WalletError('tonJetton');
@@ -160,7 +224,7 @@ class TonCenter {
             TonAddress(usdtMaster).toRawAddress().toLowerCase() ||
         other['wallet_address']['address'].toString().toLowerCase() !=
             token.contract!.toRawAddress().toLowerCase() ||
-        BigInt.parse(other['balance']) < amount) {
+        BigInt.parse(other['balance'].toString()) < amount) {
       throw const WalletError('tonJetton');
     }
     return token.contract!;

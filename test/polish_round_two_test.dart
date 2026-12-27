@@ -14,6 +14,7 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/animated_blur_title.dart';
 import 'package:agysha/widgets/online_dot.dart';
 import 'package:agysha/widgets/press_scale.dart';
+import 'package:agysha/widgets/profile_gift_orbit.dart';
 
 /// Регрессы второго круга полировки:
 ///  * кружок онлайна в шапке крупнее и стоит справа от буквы;
@@ -162,6 +163,41 @@ void main() {
     await g.up();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump(const Duration(milliseconds: 300));
+
+    final drop = find.byWidgetPredicate(
+      (w) => w is ProfileDrop && w.downwardOnPositiveScroll,
+    );
+    final blur = find.descendant(
+      of: drop,
+      matching: find.byType(ImageFiltered),
+    );
+    final controller = tester.widget<ListView>(list).controller!;
+    final blurFade = find.descendant(
+      of: drop,
+      matching: find.byKey(const ValueKey('profile_avatar_blur_opacity')),
+    );
+    double blurOpacity() => tester.widget<Opacity>(blurFade).opacity;
+    controller.jumpTo(74);
+    await tester.pump();
+    expect(blur, findsOneWidget);
+    final initial = blurOpacity();
+    final layer = tester.element(blur);
+    expect(initial, allOf(greaterThan(0), lessThan(1)));
+    // The old periodic blur disappeared at precisely 148 dp, even while
+    // the avatar stayed stretched. A reversal must reuse the same layer.
+    controller.jumpTo(148);
+    await tester.pump();
+    expect(blur, findsOneWidget);
+    expect(blurOpacity(), greaterThan(initial));
+    expect(tester.element(blur), same(layer));
+    controller.jumpTo(74);
+    await tester.pump();
+    expect(blurOpacity(), closeTo(initial, 0.000001));
+    expect(tester.element(blur), same(layer));
+    controller.jumpTo(0);
+    await tester.pump();
+    expect(blur, findsNothing);
+    expect(blurFade, findsNothing);
     expect(tester.takeException(), isNull);
   });
 

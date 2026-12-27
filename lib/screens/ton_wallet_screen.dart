@@ -22,7 +22,11 @@ class TonWalletScreen extends StatefulWidget {
     this.service,
     this.action = TonAction.settings,
     this.usdt = false,
+    this.initialOwner,
+    this.initialUsdt,
   });
+  final String? initialOwner;
+  final BigInt? initialUsdt;
   final TonAction action;
   final bool usdt;
   final TonService? service;
@@ -85,7 +89,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       TonAction.send when !_pending => _Step.send,
       _ => _Step.home,
     };
-    if (_step == _Step.home) await _refresh();
+    _balance = (_usdt && widget.initialOwner == _address)
+        ? widget.initialUsdt
+        : null;
+    if (_step == _Step.home && (_balance == null || _pending)) await _refresh();
   }
 
   @override
@@ -248,7 +255,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       softTilt: true,
       enabled: !_busy,
       scrollAxis: Axis.vertical,
-      minTapProgress: .28,
+      curve: Curves.easeInOutSine,
+      releaseCurve: Curves.easeInOutSine,
+      duration: const Duration(milliseconds: 340),
+      releaseDuration: const Duration(milliseconds: 570),
+      minTapProgress: .35,
       child: secondary
           ? OutlinedButton(onPressed: _busy ? null : action, child: label)
           : FilledButton(onPressed: _busy ? null : action, child: label),
@@ -483,31 +494,45 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           ],
         ),
         body: SafeArea(
-          child: ListView(
+          child: TweenAnimationBuilder<double>(
             key: ValueKey(_step),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children:
-                [
-                      ..._content(),
-                      if (_busy) const LinearProgressIndicator(),
-                      if (_error != null)
-                        Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            Translations.t(_error!, context),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 300,
+            ),
+            curve: Curves.easeOutCubic,
+            tween: Tween(begin: 0, end: 1),
+            builder: (_, value, child) => Opacity(
+              opacity: value,
+              child: Transform.translate(
+                offset: Offset(0, 8 * (1 - value)),
+                child: child,
+              ),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children:
+                  [
+                        ..._content(),
+                        if (_busy) const LinearProgressIndicator(),
+                        if (_error != null)
+                          Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              Translations.t(_error!, context),
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
                             ),
                           ),
+                      ]
+                      .map(
+                        (w) => Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: w,
                         ),
-                    ]
-                    .map(
-                      (w) => Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: w,
-                      ),
-                    )
-                    .toList(),
+                      )
+                      .toList(),
+            ),
           ),
         ),
       ),
