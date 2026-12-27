@@ -277,7 +277,7 @@ class _RenderTiltLabel extends RenderProxyBox {
         size.height * ratio > 768) {
       return false;
     }
-    // Store dark single-colour glyphs as a white coverage mask. Apply the
+    // Store single-colour glyphs as a white coverage mask. Apply the
     // current ink at draw time so a theme switch can't reuse stale pixels.
     // Rich spans, emoji and shadows keep their original colours.
     final span = line.text;
@@ -294,9 +294,6 @@ class _RenderTiltLabel extends RenderProxyBox {
         style.backgroundColor == null &&
         (style.shadows?.isEmpty ?? true) &&
         (style.decoration == null || style.decoration == TextDecoration.none) &&
-        color.r < .55 &&
-        color.g < .55 &&
-        color.b < .55 &&
         !(span.text?.runes.any(
               (r) => r >= 0x2000 && r != 0x2026 && r != 0x2013 && r != 0x2014,
             ) ??

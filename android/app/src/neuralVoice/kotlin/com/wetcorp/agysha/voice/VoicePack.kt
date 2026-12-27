@@ -35,8 +35,10 @@ internal class VoicePack(
         }
         check(root.isDirectory || root.mkdirs())
         marker.delete()
+        val packed = assets.list(ASSET_ROOT)?.contains("model.planes.xz") == true
+        val model = if (packed) "model.planes.xz" else "model.onnx"
         val files=listOf(
-            Triple(ASSET_ROOT+"/model.onnx",weights,Pin.MODEL),
+            Triple("$ASSET_ROOT/$model",weights,Pin.MODEL),
             // AAPT transparently inflates *.gz assets and removes that
             // suffix. Preserve the exact pinned gzip bytes under a neutral name.
             Triple(ASSET_ROOT+"/stress.bin",dictionary,Pin.DICT),
@@ -48,7 +50,11 @@ internal class VoicePack(
                 check(!cancelled()) { "Voice install cancelled" }
                 val tmp=temps[index]
                 assets.open(asset).use { input -> tmp.outputStream().use { output ->
-                    copyExact(input,output,pin.size,cancelled)
+                    if (packed && dst == weights) {
+                        VoicePlanes.decode(input,output,pin.size) { cancelled() }
+                    } else {
+                        copyExact(input,output,pin.size,cancelled)
+                    }
                 } }
                 Pin.requireApproved(tmp,pin)
                 check(!cancelled()) { "Voice install cancelled" }

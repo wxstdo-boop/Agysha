@@ -13,13 +13,16 @@ import 'package:ton_dart/ton_dart.dart' show WalletV4, TonPrivateKey;
 const _channel = MethodChannel('agysha/ton_privacy');
 
 class _Vault extends WalletVault {
+  bool local = false;
+  @override
+  Future<bool> isDevice() async => local;
   final key = TonPrivateKey.fromBytes(List.filled(32, 7));
   String? saved;
   int signatures = 0;
   @override
-  Future<bool> hasDevice() async => false;
+  Future<bool> hasDevice() async => local;
   @override
-  Future<bool> hasImported() async => true;
+  Future<bool> hasImported() async => !local;
   @override
   Future<WalletV4> load() async =>
       WalletV4.create(publicKey: key.toPublicKey().toBytes());
@@ -51,6 +54,42 @@ class _Api extends TonCenter {
 
 void main() {
   const recipient = 'UQCXhTIYi7zucgALWCxYRAHjwJbLDyZVUZVOa-FzD7UA5P5O';
+  testWidgets(
+    'Настройки ограничивают фразу и оба новых пароля без обрезки вставки',
+    (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        _channel,
+        (call) async => null,
+      );
+      final vault = _Vault()..local = true;
+      final api = _Api();
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        LocaleProvider(
+          locale: const Locale('ru'),
+          child: MaterialApp(
+            home: Scaffold(
+              body: TonWalletScreen(service: TonService(vault, api)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final restore = find.text('Восстановить по 24 словам');
+      await tester.ensureVisible(restore);
+      await tester.tap(restore);
+      await tester.pumpAndSettle();
+      for (final entry in {'Phrase': 256, 'Pass': 128, 'Repeat': 128}.entries) {
+        final field = find.byKey(ValueKey(entry.key));
+        await tester.ensureVisible(field);
+        final widget = tester.widget<TextField>(field);
+        expect(widget.maxLength, entry.value);
+        await tester.enterText(field, 'a' * (entry.value + 1));
+        await tester.pump();
+        expect(widget.controller!.text, isEmpty);
+      }
+    },
+  );
   testWidgets(
     'В компактном окне адрес USDT и TON общий, QR зависит от актива',
     (tester) async {
@@ -174,6 +213,17 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(protected, [true]);
+      expect(find.text('2 TON'), findsOneWidget);
+      final refresh = find.text('Обновить баланс и статус');
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(refresh, findsNothing);
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.pumpAndSettle();
+      expect(refresh, findsOneWidget);
       expect(find.text('2 TON'), findsOneWidget);
       expect(find.text('Получить TON'), findsNothing);
       expect(find.text('Отправить TON'), findsNothing);

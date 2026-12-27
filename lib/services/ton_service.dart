@@ -175,13 +175,17 @@ class TonCenter {
   Future<Account> account(String address) async {
     final data = await _request('getWalletInformation', {'address': address});
     final deploy = data['account_state'] == 'uninitialized';
+    final balance = BigInt.tryParse(data['balance'].toString());
+    if (balance == null || balance.isNegative) {
+      throw const WalletError('tonNetwork');
+    }
     if (!deploy &&
         (data['account_state'] != 'active' ||
             data['wallet_type'] != 'wallet v4 r2')) {
       throw const WalletError('tonState');
     }
     return (
-      balance: BigInt.parse(data['balance'].toString()),
+      balance: balance,
       seqno: deploy ? 0 : data['seqno'] as int,
       deploy: deploy,
     );

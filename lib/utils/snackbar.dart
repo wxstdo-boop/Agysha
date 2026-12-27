@@ -508,12 +508,10 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
       alignment: Alignment.bottomCenter,
       child: Padding(
         padding: const EdgeInsets.only(bottom: 48, left: 16, right: 16),
-        child: undo
-            ? ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 354),
-                child: child,
-              )
-            : child,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 354),
+          child: child,
+        ),
       ),
     );
     final panel = Material(
@@ -552,9 +550,9 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
           ],
         ),
         child: Container(
-          padding: undo
-              ? const EdgeInsets.only(left: 12, right: 6, top: 2, bottom: 2)
-              : const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: hasAction
+              ? const EdgeInsets.only(left: 12, right: 4)
+              : const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
           decoration: BoxDecoration(
             // Заметно прозрачный фон: сквозь плашку виден экран под
             // ней. Без размытия — `BackdropFilter` под анимацией
@@ -588,7 +586,7 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                     color: _iconColor,
                   ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 Expanded(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 320),
@@ -630,30 +628,25 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                       style: widget.theme.textTheme.bodyMedium?.copyWith(
                         color: widget.theme.colorScheme.onPrimaryContainer,
                         fontWeight: FontWeight.w600,
-                        height: 1.3,
-                        // «Чуть крупнее»: снекбар — короткое
-                        // служебное сообщение, мелким быть не
-                        // должно. +2 к базовому размеру.
-                        fontSize:
-                            (widget.theme.textTheme.bodyMedium?.fontSize ??
-                                14) +
-                            2,
+                        height: 1.2,
+                        fontSize: 14,
                       ),
                     ),
                   ),
                 ),
                 if (hasAction) ...[
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   PressScale(
                     softTilt: true,
                     enableTilt: true,
                     maxTiltAngle: 0.18,
                     pressedScale: 0.9,
 
-                    pressedOpacity: undo ? 1 : 0.72,
+                    pressedOpacity: 1,
                     minTapProgress: 0.6,
-                    duration: const Duration(milliseconds: 150),
-                    releaseDuration: const Duration(milliseconds: 360),
+                    duration: const Duration(milliseconds: 235),
+                    releaseDuration: const Duration(milliseconds: 480),
+                    releaseCurve: Curves.easeInOutSine,
                     curve: Curves.easeInOutSine,
                     child: TextButton(
                       onPressed: _handleAction,
@@ -665,9 +658,9 @@ class _AnimatedSnackBarState extends State<_AnimatedSnackBar>
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
+                        duration: const Duration(milliseconds: 380),
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
                         transitionBuilder: (child, anim) =>
                             FadeTransition(opacity: anim, child: child),
                         child: TiltLabel(

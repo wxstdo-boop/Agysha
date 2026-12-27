@@ -47,23 +47,34 @@ class _WalletGarlandPainter extends CustomPainter {
       );
 
     for (final metric in path.computeMetrics()) {
-      const bulbCount = 18;
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .8
+          ..color = colors.first.withValues(alpha: .13),
+      );
+      const bulbCount = 24;
       for (var i = 0; i < bulbCount; i++) {
-        final base = i / (bulbCount - 1);
+        final base = i / bulbCount;
         final distance = metric.length * base;
         final tangent = metric.getTangentForOffset(distance);
         if (tangent == null) continue;
-        final wave = (math.sin((progress * math.pi * 2) + i * 1.7) + 1) / 2;
-        final color = colors[i % colors.length];
+        final wave = (math.sin((progress - base * 2) * math.pi * 2) + 1) / 2;
+        final color = Color.lerp(
+          colors[i % colors.length],
+          colors[(i + 1) % colors.length],
+          wave * .65,
+        )!;
         final bulb = Paint()
-          ..color = color.withValues(alpha: 0.42 + wave * 0.58)
+          ..color = color.withValues(alpha: .2 + wave * .39)
           ..style = PaintingStyle.fill;
-        canvas.drawCircle(tangent.position, 2.4 + wave * 1.4, bulb);
+        canvas.drawCircle(tangent.position, 1.65 + wave * 1.15, bulb);
         canvas.drawCircle(
           tangent.position,
-          5.5 + wave * 2,
+          3.4 + wave * 2.5,
           Paint()
-            ..color = color.withValues(alpha: 0.10 * wave)
+            ..color = color.withValues(alpha: .09 * wave)
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
         );
       }
@@ -72,7 +83,8 @@ class _WalletGarlandPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WalletGarlandPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress ||
+      oldDelegate.colors.first != colors.first;
 }
 
 class _WalletScreenState extends State<WalletScreen>
@@ -93,12 +105,16 @@ class _WalletScreenState extends State<WalletScreen>
   int? _reserved;
   Future<void> _updateQuota() async {
     try {
-      final count = await _vault.quota.count();
+      final count = await _vault.reportedCount();
       if (mounted && count > (_reserved ?? -1)) {
         setState(() => _reserved = count);
       }
-    } on WalletError {
-      /* Последнее известное число сохраняется. */
+    } on WalletError catch (e) {
+      if (mounted && e.message == 'tonQuotaFull') {
+        setState(() => _reserved = WalletQuota.limit);
+      }
+    } on PlatformException {
+      // Ошибка чтения метки не должна закрывать ранее созданный кошелёк.
     }
   }
 
@@ -498,7 +514,13 @@ class _WalletScreenState extends State<WalletScreen>
                         : 'tonLegacy'),
                 context,
               ),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: _balanceError == null && _device
+                    ? theme.colorScheme.onPrimaryContainer.withValues(
+                        alpha: .68,
+                      )
+                    : null,
+              ),
             ),
           ),
         ),
@@ -568,7 +590,7 @@ class _WalletScreenState extends State<WalletScreen>
     unawaited(_syncTon());
     _garlandController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 3),
+      duration: const Duration(milliseconds: 7800),
     )..repeat();
     WidgetsBinding.instance.addObserver(this);
     didChangeAppLifecycleState(
@@ -647,9 +669,13 @@ class _WalletScreenState extends State<WalletScreen>
   int? _parseAmount(String? value) {
     if (value == null || value.trim().isEmpty) return null;
     final normalized = value.trim().replaceAll(',', '.');
-    final parsed = double.tryParse(normalized);
-    if (parsed == null || !parsed.isFinite) return null;
-    return (parsed * 100).round();
+    if (value.length > 10 ||
+        !RegExp(r'^\d+(?:\.\d{1,2})?$').hasMatch(normalized)) {
+      return null;
+    }
+    final parts = normalized.split('.');
+    return int.parse(parts.first) * 100 +
+        (parts.length == 1 ? 0 : int.parse(parts.last.padRight(2, '0')));
   }
 
   void _toast(BuildContext target, String text) {
@@ -725,10 +751,7 @@ class _WalletScreenState extends State<WalletScreen>
                         decimal: true,
                       ),
                       maxLength: 10,
-                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                      ],
+                      maxLengthEnforcement: MaxLengthEnforcement.none,
                       decoration: walletDecoration(
                         sheetContext,
                         'Сумма, ₽',
@@ -834,19 +857,16 @@ class _WalletScreenState extends State<WalletScreen>
                       autofocus: true,
                       textInputAction: TextInputAction.next,
                       maxLength: 12,
-                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                      maxLengthEnforcement: MaxLengthEnforcement.none,
                       keyboardType: TextInputType.phone,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9+]')),
-                      ],
                       decoration: walletDecoration(
                         sheetContext,
                         'Телефон для СБП',
                         Icons.person_outline_rounded,
                       ),
                       validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Укажите получателя'
+                          !RegExp(r'^(?:\+7|8)\d{10}$').hasMatch(value ?? '')
+                          ? 'Введите номер в формате +7XXXXXXXXXX'
                           : null,
                     ),
                   ),
@@ -865,10 +885,7 @@ class _WalletScreenState extends State<WalletScreen>
                         decimal: true,
                       ),
                       maxLength: 10,
-                      maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                      inputFormatters: [
-                        FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                      ],
+                      maxLengthEnforcement: MaxLengthEnforcement.none,
                       decoration: walletDecoration(
                         sheetContext,
                         'Сумма, ₽',
@@ -988,14 +1005,29 @@ class _WalletScreenState extends State<WalletScreen>
       balanceCents ?? 0,
     ).replaceFirst(' ₽', '');
     final wine = Color.alphaBlend(
-      const Color(0x207e0e22),
+      const Color(0x317e0e22),
       theme.colorScheme.surface,
     );
     return Scaffold(
       backgroundColor: wine,
       appBar: AppBar(
         backgroundColor: wine,
-        title: const Text('AGYЛЁК🦊'),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(13),
+                color: const Color(0x38df334e),
+                border: Border.all(color: const Color(0x66ed6578)),
+              ),
+              child: const Icon(Icons.account_balance_wallet_rounded, size: 20),
+            ),
+            const SizedBox(width: 9),
+            const Text('AGYЛЁК🦊'),
+          ],
+        ),
         leading: const BackButtonTooltip(),
         centerTitle: true,
       ),
@@ -1412,35 +1444,42 @@ class _WalletScreenState extends State<WalletScreen>
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: .70,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant.withValues(
+                            alpha: .70,
+                          ),
                         ),
                       ),
                     ),
                     if (_android) ...[
                       const SizedBox(height: 8),
-                      Text(
-                        'Максимально кошельков — 1000🚧',
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      TweenAnimationBuilder<double>(
+                        tween: Tween(
+                          begin: 0,
+                          end: (_reserved ?? 0).toDouble(),
                         ),
-                      ),
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 580),
-                        switchInCurve: Curves.easeInOutSine,
-                        child: Text(
-                          'Занято мест — ${_reserved ?? "—"}',
-                          key: ValueKey(_reserved),
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant
-                                .withValues(alpha: .75),
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                        duration: Duration(
+                          milliseconds: MediaQuery.disableAnimationsOf(context)
+                              ? 0
+                              : 980,
+                        ),
+                        curve: Curves.easeInOutSine,
+                        builder: (_, value, _) => FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Максимальное количество кошельков — ${_reserved == null ? "—" : value.round()}/1000🚧',
+                            maxLines: 1,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                         ),
                       ),

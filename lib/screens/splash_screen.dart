@@ -384,7 +384,7 @@ class _SplashScreenState extends State<SplashScreen>
                             filterQuality: FilterQuality.low,
                           )
                         : Image.asset(
-                            'assets/splash_velvet.png',
+                            'assets/splash_velvet.webp',
                             filterQuality: FilterQuality.low,
                           ),
                   ),

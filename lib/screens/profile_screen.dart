@@ -1717,6 +1717,10 @@ class _ProfileScreenState extends State<ProfileScreen>
                         profileRoute<void>(const WalletScreen()),
                       );
                     },
+                    style:IconButton.styleFrom(
+                      backgroundColor:const Color(0x38df334e),
+                      side:const BorderSide(color:Color(0x66ed6578)),
+                      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15))),
                     icon: const Icon(
                       Icons.account_balance_wallet_rounded,
                       size: 24,

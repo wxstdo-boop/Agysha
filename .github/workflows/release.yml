@@ -186,6 +186,11 @@ jobs:
           sed -i 's|^kotlin.daemon.jvmargs=.*|kotlin.daemon.jvmargs=-Xmx1g|' android/gradle.properties
           grep -E '^(org.gradle.jvmargs|org.gradle.workers.max|kotlin.daemon.jvmargs)=' android/gradle.properties
 
+      - name: Сжать модель голоса без потерь
+        run: |
+          python3 tool/pack_voice.py "$RUNNER_TEMP/voice-assets"
+          echo "AGYSHA_VOICE_ASSETS=$RUNNER_TEMP/voice-assets" >> "$GITHUB_ENV"
+
       - name: Сборка APK (retry x3)
         env:
           # Плейсхолдер `enableImpeller` в build.gradle.kts читает этот env.

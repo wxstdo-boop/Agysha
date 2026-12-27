@@ -193,6 +193,7 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
             val digest = MessageDigest.getInstance("SHA-256")
             val conn = URL(info.getString("downloadUrl")).openConnection() as HttpsURLConnection
             try {
+                conn.setRequestProperty("User-Agent", "Agysha")
                 conn.connectTimeout = 15000
                 conn.readTimeout = 30000
                 check(conn.responseCode == 200)
@@ -219,6 +220,7 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
             dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
             Result.success()
         } catch (e: Exception) {
+            if (!isStopped && runAttemptCount < 2 && e is java.io.IOException) return Result.retry()
             if (!isStopped) shade.failed(inputData)
             Result.failure()
         } finally { part.delete() }

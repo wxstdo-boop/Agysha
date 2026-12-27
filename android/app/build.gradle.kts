@@ -27,7 +27,10 @@ android {
     sourceSets.named("main") {
         val flavor = if (includeAdaNeuralVoice) "neuralVoice" else "systemVoiceOnly"
         kotlin.directories += "src/$flavor/kotlin"
-        if (includeAdaNeuralVoice) assets.srcDir("src/neuralVoice/assets")
+        if (includeAdaNeuralVoice) {
+            java.srcDir("src/neuralVoice/java")
+            assets.srcDir(System.getenv("AGYSHA_VOICE_ASSETS") ?: "src/neuralVoice/assets")
+        }
     }
 
     compileOptions {
@@ -122,6 +125,7 @@ kotlin {
 dependencies {
     implementation("androidx.work:work-runtime:2.11.2")
     if (includeAdaNeuralVoice) {
+        implementation("org.tukaani:xz:1.10")
         implementation("com.microsoft.onnxruntime:onnxruntime-android:1.23.2")
     }
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")

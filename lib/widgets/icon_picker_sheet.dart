@@ -17,7 +17,7 @@ import '../utils/ambient_loop.dart' show markScrollMotion;
 const _columns = 8;
 const _rowsPerBlock = 6;
 const _blockSize = _columns * _rowsPerBlock;
-const _pickerImage = ExactAssetImage('assets/picker.png');
+const _pickerImage = ExactAssetImage('assets/picker.webp');
 
 /// The dense catalogue is read by scanning, not paging across a timeline.
 /// Retain direct drag motion and the native edge spring, but never stack the
