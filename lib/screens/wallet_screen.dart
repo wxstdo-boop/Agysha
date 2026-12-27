@@ -615,7 +615,7 @@ class _WalletScreenState extends State<WalletScreen>
                         switchOutCurve: Curves.easeInOutSine,
                         layoutBuilder: (current, previous) => Stack(
                           alignment: Alignment.centerLeft,
-                          children: [...previous, if (current != null) current],
+                          children: [...previous, ?current],
                         ),
                         child: Text(
                           "${(_asset == 'TON' ? _ton : _usdt) ?? '—'} $_asset",
