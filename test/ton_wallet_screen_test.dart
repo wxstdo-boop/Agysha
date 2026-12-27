@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/bank_directory.dart';
 import 'package:agysha/screens/ton_wallet_screen.dart';
@@ -8,7 +11,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:ton_dart/ton_dart.dart' show WalletV4, TonPrivateKey, TonAddress;
+import 'package:ton_dart/ton_dart.dart'
+    show WalletV4, TonPrivateKey, TonAddress;
 
 const _channel = MethodChannel('agysha/ton_privacy');
 
@@ -56,17 +60,23 @@ class _Api extends TonCenter {
 }
 
 void main() {
-  testWidgets('Пять операций сменяются свайпом и возвращаются назад', (tester) async {
+  testWidgets('Пять операций сменяются свайпом и возвращаются назад', (
+    tester,
+  ) async {
     var calls = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: WalletHistoryPager(
-          count: 8,
-          row: (index) => Text('Запись $index'),
-          more: () { calls++; },
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: WalletHistoryPager(
+            count: 8,
+            row: (index) => Text('Запись $index'),
+            more: () {
+              calls++;
+            },
+          ),
         ),
       ),
-    ));
+    );
     final pages = find.byType(PageView);
     expect(find.text('Запись 0').hitTestable(), findsOneWidget);
     expect(find.text('Запись 4').hitTestable(), findsOneWidget);
@@ -167,8 +177,10 @@ void main() {
       final hold = await tester.startGesture(tester.getCenter(qr));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 310));
-      expect(tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
-          'ton://transfer/$address?jetton=$usdtMaster');
+      expect(
+        tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
+        'ton://transfer/$address?jetton=$usdtMaster',
+      );
       await hold.up();
       final toggle = find.byKey(const ValueKey('wallet_asset_switch'));
       for (var i = 0; i < 3; i++) {
@@ -263,9 +275,14 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(tester.getSize(action), before);
-      expect(tester.widget<AnimatedOpacity>(
-        find.byKey(const ValueKey('wallet_label_Refresh')),
-      ).opacity, 0);
+      expect(
+        tester
+            .widget<AnimatedOpacity>(
+              find.byKey(const ValueKey('wallet_label_Refresh')),
+            )
+            .opacity,
+        0,
+      );
       final swap = find.byKey(const ValueKey('wallet_asset_switch'));
       await tester.tap(swap);
       await tester.pump();
@@ -292,6 +309,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final asset = find.byKey(const ValueKey('wallet_asset_switch'));
+      await tester.tap(asset);
+      await tester.pumpAndSettle();
+      expect(find.text('Сумма в USDT'), findsOneWidget);
+      expect(find.textContaining('Для USDT контракту'), findsOneWidget);
+      await tester.tap(asset);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.textContaining('Для USDT контракту'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Сумма в TON'), findsOneWidget);
+      expect(find.textContaining('Для USDT контракту'), findsNothing);
       for (final entry in {
         'Recipient': 200,
         'Value': 50,
@@ -339,6 +368,110 @@ void main() {
       expect(find.text('Отправить TON'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       expect(protected, [true, false, true, false]);
+    },
+  );
+
+  test(
+    'USDT от расчёта до одной отправки с повторной проверкой контракта',
+    () async {
+      final vault = _Vault();
+      final wallet = await vault.load();
+      final owner = wallet.address.toRawAddress();
+      final master = TonAddress(usdtMaster).toRawAddress();
+      final contract = TonAddress('0:${'a' * 64}').toRawAddress();
+      var checks = 0;
+      var posts = 0;
+      final api = TonCenter(
+        MockClient((request) async {
+          http.Response ok(Object result) =>
+              http.Response(jsonEncode({'ok': true, 'result': result}), 200);
+          final url = request.url;
+          if (url.host == 'tonapi.io') {
+            checks++;
+            expect(
+              url.path,
+              '/v2/accounts/${wallet.address.address}/jettons/$usdtMaster',
+            );
+            return http.Response(
+              jsonEncode({
+                'jetton': {'address': master, 'decimals': 6},
+                'balance': '3456789',
+                'wallet_address': {'address': contract},
+              }),
+              200,
+            );
+          }
+          expect(url.host, 'toncenter.com');
+          switch (url.path) {
+            case '/api/v2/getWalletInformation':
+              return ok({
+                'wallet_type': 'wallet v4 r2',
+                'account_state': 'active',
+                'seqno': 8,
+                'balance': '200000000',
+              });
+            case '/api/v3/jetton/wallets':
+              expect(
+                url.queryParameters['owner_address'],
+                wallet.address.address,
+              );
+              expect(url.queryParameters['jetton_address'], usdtMaster);
+              return http.Response(
+                jsonEncode({
+                  'jetton_wallets': [
+                    {
+                      'owner': owner,
+                      'jetton': master,
+                      'balance': '3456789',
+                      'address': contract,
+                    },
+                  ],
+                }),
+                200,
+              );
+            case '/api/v2/estimateFee':
+              return ok({
+                'source_fees': {
+                  'in_fwd_fee': 1,
+                  'storage_fee': 1,
+                  'gas_fee': 1000000,
+                  'fwd_fee': 1,
+                },
+              });
+            case '/api/v2/sendBocReturnHash':
+              posts++;
+              expect(request.method, 'POST');
+              expect(base64Decode(jsonDecode(request.body)['boc']), isNotEmpty);
+              expect(vault.saved, isNotNull);
+              return ok({'hash': 'test'});
+            default:
+              fail('Unexpected service path ${url.path}');
+          }
+        }),
+      );
+      addTearDown(api.close);
+      final service = TonService(vault, api);
+      final transfer = Transfer.parse(
+        recipient,
+        '1.000012',
+        '00192',
+        wallet.address,
+        usdt: true,
+      );
+      final quote = await service.prepare(wallet, transfer);
+      expect(quote.order.jetton!.toRawAddress(), contract);
+      await service.send(quote, 'test');
+      expect(checks, 2);
+      expect(posts, 1);
+      expect(vault.signatures, 1);
+      await expectLater(
+        service.send(quote, 'test'),
+        throwsA(
+          isA<WalletError>().having((e) => e.message, 'message', 'tonPending'),
+        ),
+      );
+      expect(posts, 1);
+      expect(vault.signatures, 1);
     },
   );
 

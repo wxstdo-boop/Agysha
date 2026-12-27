@@ -37,15 +37,17 @@ Widget walletMenu(BuildContext context, EditableTextState state) {
 InputDecoration walletDecoration(
   BuildContext context,
   String title,
-  IconData icon,
-) {
+  IconData icon, {
+  Widget? animatedLabel,
+}) {
   final colors = Theme.of(context).colorScheme;
   final shape = OutlineInputBorder(
     borderRadius: BorderRadius.circular(20),
     borderSide: BorderSide(color: colors.outlineVariant),
   );
   return InputDecoration(
-    labelText: title,
+    labelText: animatedLabel == null ? title : null,
+    label: animatedLabel,
     counterText: '',
     filled: true,
     fillColor: colors.surfaceContainerLowest,
@@ -423,6 +425,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         context,
         _t(label).replaceAll('TON', _symbol),
         icon,
+        animatedLabel: label == 'Value'
+            ? _fadeText(_t(label).replaceAll('TON', _symbol))
+            : null,
       ),
     );
     if (secret) return input(Theme.of(context).textTheme.bodyLarge!);
@@ -433,6 +438,25 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     );
   }
 
+  // Keep the text mounted while collapsing so a fast reversal can resume in place.
+  Widget _usdtNote(Widget note) => TweenAnimationBuilder<double>(
+    duration: Duration(
+      milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 520,
+    ),
+    curve: Curves.easeInOutSine,
+    tween: Tween(end: _usdt ? 1 : 0),
+    builder: (_, t, child) => t == 0
+        ? const SizedBox.shrink()
+        : ClipRect(
+            child: Align(
+              alignment: Alignment.topLeft,
+              heightFactor: t,
+              child: Opacity(opacity: t, child: child),
+            ),
+          ),
+    child: note,
+  );
+
   Widget _fadeText(String text, {TextStyle? style}) => AnimatedSwitcher(
     duration: const Duration(milliseconds: 360),
     switchInCurve: Curves.easeInOutSine,
@@ -441,7 +465,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     layoutBuilder: (now, old) => Stack(
       alignment: Alignment.centerLeft,
       children: [
-        if (old.isNotEmpty) KeyedSubtree(key: ObjectKey(old.last), child: old.last),
+        if (old.isNotEmpty)
+          KeyedSubtree(key: ObjectKey(old.last), child: old.last),
         ?now,
       ],
     ),
@@ -555,40 +580,46 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                       ),
                     ),
                   ),
-                  if (key == 'Refresh') Positioned.fill(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 400),
-                      switchInCurve: Curves.easeInOutSine,
-                      switchOutCurve: Curves.easeInOutSine,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: Tween(begin: .78, end: 1.0).animate(animation),
-                          child: child,
-                        ),
-                      ),
-                      child: _refreshing ? SizedBox(
-                        key: const ValueKey('balance_spinner'),
-                        height: 32,
-                        width: double.infinity,
-                        child: Center(
-                          child: RotationTransition(
-                            turns: _spin,
-                            child: SizedBox.square(
-                              dimension: 22,
-                              child: CircularProgressIndicator(
-                                semanticsLabel: _t('Refreshing'),
-                                value: .74,
-                                strokeWidth: 2.4,
-                                color: ink,
-                                strokeCap: StrokeCap.round,
-                              ),
-                            ),
+                  if (key == 'Refresh')
+                    Positioned.fill(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 400),
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: Tween(
+                              begin: .78,
+                              end: 1.0,
+                            ).animate(animation),
+                            child: child,
                           ),
                         ),
-                      ) : const SizedBox.shrink(),
+                        child: _refreshing
+                            ? SizedBox(
+                                key: const ValueKey('balance_spinner'),
+                                height: 32,
+                                width: double.infinity,
+                                child: Center(
+                                  child: RotationTransition(
+                                    turns: _spin,
+                                    child: SizedBox.square(
+                                      dimension: 22,
+                                      child: CircularProgressIndicator(
+                                        semanticsLabel: _t('Refreshing'),
+                                        value: .74,
+                                        strokeWidth: 2.4,
+                                        color: ink,
+                                        strokeCap: StrokeCap.round,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -773,23 +804,35 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         ];
       case _Step.receive:
         return [
-          AnimatedSize(
-            duration: const Duration(milliseconds: 360),
-            curve: Curves.easeInOutSine,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _fadeText(_t(_usdt ? 'UsdtReceive' : 'ReceiveHint')),
-                if (_usdt)
-                  Text(
-                    _t('TopUpServices'),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontStyle: FontStyle.italic,
-                    ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AnimatedCrossFade(
+                firstChild: Text(_t('ReceiveHint')),
+                secondChild: Text(_t('UsdtReceive')),
+                crossFadeState: _usdt
+                    ? CrossFadeState.showSecond
+                    : CrossFadeState.showFirst,
+                duration: Duration(
+                  milliseconds: MediaQuery.disableAnimationsOf(context)
+                      ? 0
+                      : 520,
+                ),
+                firstCurve: Curves.easeInOutSine,
+                secondCurve: Curves.easeInOutSine,
+                sizeCurve: Curves.easeInOutSine,
+                alignment: Alignment.topLeft,
+              ),
+              _usdtNote(
+                Text(
+                  _t('TopUpServices'),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontStyle: FontStyle.italic,
                   ),
-              ],
-            ),
+                ),
+              ),
+            ],
           ),
           Center(
             child: PressScale(
@@ -827,8 +870,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                       // Only the active URI can be scanned, even mid-transition.
                       child: TweenAnimationBuilder<double>(
                         key: ValueKey(_receiveUri),
-                        duration: Duration(milliseconds:
-                            MediaQuery.disableAnimationsOf(context) ? 0 : 490),
+                        duration: Duration(
+                          milliseconds: MediaQuery.disableAnimationsOf(context)
+                              ? 0
+                              : 490,
+                        ),
                         tween: Tween(begin: 0, end: 1),
                         curve: Curves.easeInOutSine,
                         builder: (_, value, child) => Opacity(
@@ -840,11 +886,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                           ),
                         ),
                         child: QrImageView(
-                      data: _receiveUri,
-                      semanticsLabel: _receiveUri,
-                      size: 232,
-                      padding: const EdgeInsets.all(24),
-                      backgroundColor: Colors.white,
+                          data: _receiveUri,
+                          semanticsLabel: _receiveUri,
+                          size: 232,
+                          padding: const EdgeInsets.all(24),
+                          backgroundColor: Colors.white,
                         ),
                       ),
                     ),
@@ -861,20 +907,21 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               if (mounted) setState(() => _error = 'tonFailure');
             }
           }),
-          _button(
-            'Saikyo',
-            () {},
-            label: 'С помощью saikyo • скоро',
-          ),
+          _button('Saikyo', () {}, label: 'С помощью saikyo • скоро'),
         ];
       case _Step.send:
         return [
-          Text(_t('SendHint')),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 340),
-            curve: Curves.easeInOutSine,
-            alignment: Alignment.topLeft,
-            child: _usdt ? Text(_t('Gas')) : const SizedBox.shrink(),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_t('SendHint')),
+              _usdtNote(
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(_t('Gas')),
+                ),
+              ),
+            ],
           ),
           _field('Recipient', _to),
           _field('Value', _amount, decimal: true),
@@ -965,7 +1012,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                     child: InkWell(
                       onTap: _allowSwitch ? _switchCurrency : null,
                       splashFactory: NoSplash.splashFactory,
-                      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+                      overlayColor: const WidgetStatePropertyAll(
+                        Colors.transparent,
+                      ),
                       borderRadius: BorderRadius.circular(18),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
@@ -1007,59 +1056,57 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           ],
         ),
         body: SafeArea(
-              child: TweenAnimationBuilder<double>(
-                key: ValueKey(_step),
-                duration: Duration(
-                  milliseconds: MediaQuery.disableAnimationsOf(context)
-                      ? 0
-                      : 480,
-                ),
-                curve: Curves.easeInOutSine,
-                tween: Tween(begin: 0, end: 1),
-                builder: (_, value, child) => Opacity(
-                  opacity: .89 + .11 * value,
-                  child: Transform.translate(
-                    offset: Offset(0, 5 * (1 - value)),
-                    child: child,
-                  ),
-                ),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  children:
-                      [
-                            ..._content(),
-                            AnimatedSize(
-                              duration: const Duration(milliseconds: 360),
-                              alignment: Alignment.topLeft,
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 300),
-                                child: _error == null
-                                    ? const SizedBox.shrink()
-                                    : Semantics(
-                                        key: ValueKey(_error),
-                                        liveRegion: true,
-                                        child: Text(
-                                          Translations.t(_error!, context),
-                                          style: TextStyle(
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.error,
-                                          ),
-                                        ),
-                                      ),
-                              ),
-                            ),
-                            SizedBox(key: _errorAnchor, height: 1),
-                          ]
-                          .map(
-                            (w) => Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: w,
-                            ),
-                          )
-                          .toList(),
-                ),
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(_step),
+            duration: Duration(
+              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 480,
+            ),
+            curve: Curves.easeInOutSine,
+            tween: Tween(begin: 0, end: 1),
+            builder: (_, value, child) => Opacity(
+              opacity: .89 + .11 * value,
+              child: Transform.translate(
+                offset: Offset(0, 5 * (1 - value)),
+                child: child,
               ),
+            ),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children:
+                  [
+                        ..._content(),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 360),
+                          alignment: Alignment.topLeft,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 300),
+                            child: _error == null
+                                ? const SizedBox.shrink()
+                                : Semantics(
+                                    key: ValueKey(_error),
+                                    liveRegion: true,
+                                    child: Text(
+                                      Translations.t(_error!, context),
+                                      style: TextStyle(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.error,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        SizedBox(key: _errorAnchor, height: 1),
+                      ]
+                      .map(
+                        (w) => Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: w,
+                        ),
+                      )
+                      .toList(),
+            ),
+          ),
         ),
       ),
     );

@@ -8,7 +8,7 @@ internal class InvalidVoicePackException(message: String) : IllegalArgumentExcep
 internal object Pin {
     data class Blob(val size:Long,val sha:String)
     val MODEL=Blob(21_398_935,"52427c7cba5cd0ae92634d93fd52ed7fb42935617bb3393f0d89a9d069210f42")
-    val DICT=Blob(1436313,"5db248f5131abe59bf7b20a6ee1ffec8f946bfeb7e5bb69cbe6c6a6a1735e539")
+    val DICT=Blob(1009752,"276151d01372dc5d297d6683d504b1ab9459771d09e27b13162646ed6da0a149")
     val ACCENT=Blob(803402,"4e393144e45626f6f1062a0784ef06f921b97321a8e7b87ac2a09a892286500a")
 
     fun requireApproved(file:File, pin:Blob) {

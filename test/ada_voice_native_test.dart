@@ -18,7 +18,18 @@ void main() {
     ).readAsBytesSync();
     expect(read('$voice/VoicePack.kt'), contains('ASSET_ROOT+"/$asset"'));
     expect(read('$voice/Pin.kt'), contains(sha256.convert(data).toString()));
-    expect(gzip.decode(data).length, greaterThan(data.length));
+    expect(data.take(6), [0xfd, 0x37, 0x7a, 0x58, 0x5a, 0]);
+    if (Platform.isLinux) {
+      final unpacked = Process.runSync("xz", [
+        "-dc",
+        "$prefix/assets/voice_a/tiny-voca/$asset",
+      ], stdoutEncoding: null);
+      expect(unpacked.exitCode, 0);
+      expect(
+        sha256.convert(unpacked.stdout as List<int>).toString(),
+        "2c39a4db2dd7c7d8fde17f3c2917a20b9df9f3036e20ddf425e117386fa2d8f1",
+      );
+    }
   });
 
   test('манифест разрешает запись звука для звонка', () {

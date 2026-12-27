@@ -131,7 +131,7 @@ Future<void> _appIcons() async {
 
   await render('$res/drawable-nodpi/ic_notification_large', 216, 21.15);
   await render('assets/music_velvet', 1024, 0);
-  await render('$res/drawable/ic_launcher_velvet', 432, 0, overlay: true);
+  await render('assets/ic_launcher_velvet', 432, 0, overlay: true);
   for (final (density, px) in const [
     ('m', 48),
     ('h', 72),

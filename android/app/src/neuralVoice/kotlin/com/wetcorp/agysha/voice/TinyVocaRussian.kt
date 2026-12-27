@@ -14,7 +14,7 @@ import java.nio.LongBuffer
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
-import java.util.zip.GZIPInputStream
+import org.tukaani.xz.SingleXZInputStream
 import kotlin.math.exp
 
 internal class TinyVocaRussian private constructor(
@@ -428,7 +428,7 @@ internal class TinyVocaRussian private constructor(
             Pin.requireApproved(dict, Pin.DICT)
             Pin.requireApproved(stressModel, Pin.ACCENT)
             val t=RussianPhoneTables
-            val lexicon=GZIPInputStream(dict.inputStream()).bufferedReader(Charsets.UTF_8).useLines { rows ->
+            val lexicon=SingleXZInputStream(dict.inputStream().buffered(), 16384).bufferedReader(Charsets.UTF_8).useLines { rows ->
                 rows.filter(String::isNotEmpty).associate { line ->
                     val readings=line.split(" ")
                     val key=readings[0].replace("+","").replace('ё','е')

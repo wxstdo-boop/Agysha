@@ -13,9 +13,9 @@ internal class VoicePack(
     private val root: File,
 ) {
     val weights get() = File(root,"model.onnx")
-    val dictionary get() = File(root,"stress.txt.gz")
+    val dictionary get() = File(root,"stress.txt.xz")
     val accent get() = File(root,"accent.onnx")
-    private val marker get() = File(root,"installed-v3")
+    private val marker get() = File(root,"installed-v4")
     val installed get() = marker.isFile && weights.isFile && dictionary.isFile && accent.isFile
 
     fun remove() {
@@ -40,7 +40,7 @@ internal class VoicePack(
         val files=listOf(
             Triple("$ASSET_ROOT/$model",weights,Pin.MODEL),
             // AAPT transparently inflates *.gz assets and removes that
-            // suffix. Preserve the exact pinned gzip bytes under a neutral name.
+            // suffix. Preserve the exact pinned XZ bytes under a neutral name.
             Triple(ASSET_ROOT+"/stress.bin",dictionary,Pin.DICT),
             Triple(ASSET_ROOT+"/accent.onnx",accent,Pin.ACCENT),
         )
@@ -66,6 +66,8 @@ internal class VoicePack(
             // Убираем прежние веса только после проверки нового комплекта.
             File(root, "irina-medium-int8.onnx").delete()
             File(root, "installed-v2").delete()
+            File(root, "installed-v3").delete()
+            File(root, "stress.txt.gz").delete()
         } finally {
             temps.forEach { it.delete() }
         }

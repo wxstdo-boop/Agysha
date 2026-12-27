@@ -3,7 +3,7 @@
 The GitHub Android APK includes Tiny Voca F, its stress dictionary and
 accent model. Ada extracts and verifies these files locally on first use.
 The dictionary is stored as `assets/voice_a/tiny-voca/stress.bin` so Android's
-asset packager preserves the gzip bytes. The local filename is `stress.txt.gz`.
+asset packager preserves the XZ bytes. The local filename is `stress.txt.xz`.
 For unsupported input or a failed startup, Ada prefers an installed offline
 female voice and can use another local voice in the same language.
 The F-Droid build uses system speech synthesis only.
