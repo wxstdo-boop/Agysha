@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/locale_provider.dart';
+import '../l10n/translations.dart';
 import '../services/bank_registry.dart';
 import '../utils/bank_directory_data.dart';
 import 'smooth_typing.dart';
@@ -11,6 +13,15 @@ import '../utils/snackbar.dart';
 import '../utils/steady_scroll_physics.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
+
+String _label(BuildContext context, String key) => Translations.tFor(
+  context
+          .dependOnInheritedWidgetOfExactType<LocaleProvider>()
+          ?.locale
+          .languageCode ??
+      'ru',
+  'ton$key',
+);
 
 class BankDirectoryController extends ValueNotifier<BankRegistry> {
   BankDirectoryController() : super(BankRegistry.bundled);
@@ -71,7 +82,7 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Список банков + кошельки',
+          _label(context, 'Directory'),
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
           ),
@@ -96,8 +107,10 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
                 builder: (context, registry, _) => ListTile(
                   leading: const Icon(Icons.account_balance_rounded),
                   title: _BankCount(
-                    'Банки и кошельки',
-                    registry.names.length + walletOperators.length,
+                    _label(context, 'TotalEntries'),
+                    registry.names.length +
+                        walletOperators.length +
+                        virtualCards.length,
                   ),
                   subtitle: _RegistryTime(registry.date),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -188,9 +201,7 @@ class _RegistryTimeState extends State<_RegistryTime>
     child: Wrap(
       spacing: 4,
       children: [
-        TiltLabel(
-          child: Text('Реестр ЦБ • ${widget.date.split(',').first.trim()}'),
-        ),
+        _ChangingText('Реестр ЦБ • ${widget.date.split(',').first.trim()}'),
         _ChangingText('• $_time'),
       ],
     ),
@@ -202,11 +213,30 @@ class _ChangingText extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: const Duration(milliseconds: 490),
-    switchInCurve: Curves.easeOutCubic,
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 650),
+    switchInCurve: Curves.easeInOutSine,
+    switchOutCurve: Curves.easeInOutSine,
+    transitionBuilder: (child, animation) => FadeTransition(
+      opacity: animation,
+      child: SlideTransition(
+        position: Tween(
+          begin: const Offset(0, .22),
+          end: Offset.zero,
+        ).animate(animation),
+        child: child,
+      ),
+    ),
     layoutBuilder: (current, old) =>
         Stack(alignment: Alignment.centerLeft, children: [...old, ?current]),
-    child: TiltLabel(key: ValueKey(text), child: Text(text)),
+    child: TiltLabel(
+      key: ValueKey(text),
+      child: Text(
+        text,
+        style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+      ),
+    ),
   );
 }
 
@@ -260,6 +290,7 @@ class _BankPickerState extends State<_BankPicker>
     _results.forward();
   }
 
+  bool _rated = false;
   String _query = '';
   final _scroll = ScrollController();
   @override
@@ -277,6 +308,9 @@ class _BankPickerState extends State<_BankPicker>
       valueListenable: widget.registry,
       builder: (context, registry, _) {
         final matches = directoryResults(_query, registry.names);
+        if (_rated) {
+          matches.removeWhere((name) => registry.creditRatingFor(name) == null);
+        }
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: RefreshIndicator(
@@ -309,7 +343,7 @@ class _BankPickerState extends State<_BankPicker>
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         child: TiltLabel(
                           child: Text(
-                            'Список банков + кошельки',
+                            _label(context, 'Directory'),
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w800,
                             ),
@@ -364,6 +398,16 @@ class _BankPickerState extends State<_BankPicker>
                       Text(
                         'Кредитные рейтинги АКРА • $bankCreditRatingsAsOf • выборочно',
                         style: theme.textTheme.bodySmall,
+                      ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilterChip(
+                          label: TiltLabel(
+                            child: Text(_label(context, 'OnlyRatings')),
+                          ),
+                          selected: _rated,
+                          onSelected: (value) => setState(() => _rated = value),
+                        ),
                       ),
                       const SizedBox(height: 10),
                     ],
@@ -424,11 +468,32 @@ class _BankPickerState extends State<_BankPicker>
                                                 semanticsLabel: _cleanBankLabel(
                                                   matches[index],
                                                 ),
-                                                style: theme.textTheme.bodyMedium,
+                                                style:
+                                                    theme.textTheme.bodyMedium,
                                               ),
                                             ),
                                             if (rating != null)
-                                              _CreditRatingPill(rating),
+                                              _CreditRatingPill(rating)
+                                            else if (!walletOperators
+                                                    .containsKey(
+                                                      matches[index],
+                                                    ) &&
+                                                !virtualCards.containsKey(
+                                                  matches[index],
+                                                ))
+                                              Text(
+                                                _label(context, 'NoRating'),
+                                                style:
+                                                    theme.textTheme.labelSmall,
+                                              ),
+                                            if (virtualCards.containsKey(
+                                              matches[index],
+                                            ))
+                                              Text(
+                                                '${_label(context, 'Cards')} • ${virtualCards[matches[index]]}',
+                                                style:
+                                                    theme.textTheme.labelSmall,
+                                              ),
                                           ],
                                         ),
                                         if (walletOperators.containsKey(
@@ -469,7 +534,8 @@ class _CreditRatingPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Semantics(
-      label: 'Кредитный рейтинг АКРА: ${rating.value}, '
+      label:
+          'Кредитный рейтинг АКРА: ${rating.value}, '
           'по раскрытию банка на $bankCreditRatingsAsOf',
       child: ExcludeSemantics(
         child: DecoratedBox(
@@ -660,6 +726,18 @@ const walletOperators = <String, String>{
   "ООО НКО \"ЮМани\"": "ЮМани",
 };
 
+// Отдельные продукты, не дополнительные банковские лицензии.
+const virtualCards = <String, String>{
+  'Виртуальная карта ЮМани': 'ЮМани',
+  'Карта Пэй': 'Яндекс Банк',
+  'Ozon Карта': 'Озон Банк',
+  'WB Карта': 'Вайлдберриз Банк',
+  'Цифровая СберКарта': 'Сбербанк',
+  'Цифровая карта ВТБ': 'ВТБ',
+  'Виртуальная Black': 'Т-Банк',
+  'Цифровая Альфа-Карта': 'Альфа-Банк',
+};
+
 // Registry names are kept verbatim as data. Display/search removes inconsistent
 // decorative quotes (including unmatched quotes in some official short names).
 String _cleanBankLabel(String name) => name
@@ -678,21 +756,25 @@ String shortBankName(String name) {
   return compact.isEmpty ? clean : compact;
 }
 
-List<String> directoryResults(
-  String query,
-  List<String> banks,
-) {
+List<String> directoryResults(String query, List<String> banks) {
   final q = _normalize(query);
-  final entries = [...banks, ...walletOperators.keys].where((name) {
-    if (q.isEmpty || _normalize(name).contains(q)) return true;
-    if (!walletOperators.containsKey(name)) return false;
-    return 'кошелек эдс'.contains(q) ||
-        (walletOperators[name] == 'ЮМани' &&
-            'юмани юmoney yoomoney яндекс.деньги'.contains(q));
-  }).toList();
+  final entries = [...banks, ...walletOperators.keys, ...virtualCards.keys]
+      .where((name) {
+        if (q.isEmpty || _normalize(name).contains(q)) return true;
+        final issuer = virtualCards[name];
+        if (issuer != null) {
+          return _normalize(
+            'виртуальная карта электронная карта цифровая карта $issuer',
+          ).contains(q);
+        }
+        if (!walletOperators.containsKey(name)) return false;
+        return 'кошелек эдс'.contains(q) ||
+            (walletOperators[name] == 'ЮМани' &&
+                'юмани юmoney yoomoney яндекс.деньги'.contains(q));
+      })
+      .toList();
   final keys = {
-    for (final name in entries)
-      name: _normalize(shortBankName(name)),
+    for (final name in entries) name: _normalize(shortBankName(name)),
   };
   entries.sort((a, b) {
     final label = keys[a]!.compareTo(keys[b]!);

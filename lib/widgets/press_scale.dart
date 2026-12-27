@@ -209,7 +209,7 @@ class PressScale extends StatefulWidget {
     this.surfaceStretch = .245,
     this.scrollAxis,
     this.pressDelay = Duration.zero,
-    this.samplingQuality = FilterQuality.medium,
+    this.samplingQuality = FilterQuality.high,
     this.tiltDepthOnly = false,
     this.maxTiltAngle = 0.15,
     this.pressTint,
@@ -1010,7 +1010,9 @@ class _PressScaleState extends State<PressScale> {
         progress: _tintAnim,
         onChildDown: widget.deferToChildPress ? _claimed.add : null,
         fade: _swipeAnim,
-        child: widget.child,
+        child: widget.child is Text || widget.child is RichText
+            ? TiltLabel(child: widget.child)
+            : widget.child,
       ),
     );
 

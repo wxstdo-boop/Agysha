@@ -16,6 +16,10 @@ class _Vault extends WalletVault {
   String? saved;
   int signatures = 0;
   @override
+  Future<bool> hasDevice() async => false;
+  @override
+  Future<bool> hasImported() async => true;
+  @override
   Future<WalletV4> load() async =>
       WalletV4.create(publicKey: key.toPublicKey().toBytes());
   @override
@@ -64,7 +68,7 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 700));
-      await tester.tap(find.text('Кошелёк TON'));
+      await tester.tap(find.byIcon(Icons.settings_rounded));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();

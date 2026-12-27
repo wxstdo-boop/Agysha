@@ -113,7 +113,7 @@ void main() {
     setDecorFrozen(false);
   });
 
-  testWidgets('avatar drops down while the NFT keeps its upward tip and both loop', (
+  testWidgets('avatar drops down while the NFT keeps its upward tip and only the NFT loops', (
     tester,
   ) async {
     final scroll = ScrollController();
@@ -164,10 +164,14 @@ void main() {
     expect(outline(giftClip).contains(const Offset(48, 108)), isFalse);
     expect(outline(giftClip).contains(const Offset(80, -12)), isFalse);
     expect(tester.getSize(find.byKey(photo)), const Size.square(96));
+    final firstDepth = outline(avatarClip).getBounds().bottom;
     scroll.jumpTo(148);
     await tester.pump();
-    expect(tester.widget<ClipPath>(avatarClip).clipBehavior, Clip.none);
+    expect(outline(avatarClip).getBounds().bottom, greaterThan(firstDepth));
     expect(tester.widget<ClipPath>(giftClip).clipBehavior, Clip.none);
+    scroll.jumpTo(0);
+    await tester.pump();
+    expect(tester.widget<ClipPath>(avatarClip).clipBehavior, Clip.none);
     await tester.pumpWidget(const SizedBox.shrink());
     scroll.dispose();
   });

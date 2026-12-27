@@ -497,10 +497,42 @@ class MainActivity : AudioServiceActivity() {
         true
     }
 
+    private var walletConfirmation: MethodChannel.Result? = null
+
+    @Deprecated("Системное подтверждение для старых версий Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 4917 && walletConfirmation != null) {
+            val result = walletConfirmation
+            walletConfirmation = null
+            result?.success(resultCode == android.app.Activity.RESULT_OK && ScreenReaderService.walletVisible)
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agysha/ton_privacy")
             .setMethodCallHandler { call, result ->
+                if (call.method == "authenticate") {
+                    val manager = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+                    @Suppress("DEPRECATION")
+                    val prompt = manager.createConfirmDeviceCredentialIntent("Agysha • TON", null)
+                    if (walletConfirmation != null || !ScreenReaderService.walletVisible ||
+                        !manager.isDeviceSecure || prompt == null) {
+                        result.success(false)
+                    } else {
+                        walletConfirmation = result
+                        try {
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(prompt, 4917)
+                        } catch (_: Exception) {
+                            walletConfirmation = null
+                            result.success(false)
+                        }
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "protect" || call.arguments !is Boolean) {
                     result.notImplemented()
                     return@setMethodCallHandler

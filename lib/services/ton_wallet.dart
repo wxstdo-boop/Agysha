@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:blockchain_utils/blockchain_utils.dart' as bu;
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ton_dart/ton_dart.dart';
 
@@ -11,28 +12,59 @@ class WalletError implements Exception {
   final String message;
 }
 
-String formatTon(BigInt nano) {
-  final digits = nano.toString().padLeft(10, '0');
-  final split = digits.length - 9;
+// https://tether.to/en/supported-protocols/ • TON Mainnet
+const usdtMaster = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
+final jettonGas = BigInt.from(50000000);
+
+String formatTon(BigInt nano, {int decimals = 9}) {
+  final digits = nano.toString().padLeft(decimals + 1, '0');
+  final split = digits.length - decimals;
   final fraction = digits.substring(split).replaceFirst(RegExp(r'0+$'), '');
   return digits.substring(0, split) + (fraction.isEmpty ? '' : '.$fraction');
 }
 
-BigInt parseTon(String input) {
+BigInt parseTon(String input, {bool usdt = false}) {
   final parts = input.trim().replaceAll(',', '.');
   if (!RegExp(r'^\d{1,10}(\.\d{1,9})?$').hasMatch(parts)) {
-    throw const WalletError('tonAmount');
+    throw WalletError(usdt ? 'tonSix' : 'tonAmount');
   }
   final fields = parts.split('.');
+  if (usdt && fields.length == 2 && fields.last.length > 6) {
+    throw const WalletError('tonSix');
+  }
   final amount = BigInt.parse(
-    fields.first + (fields.length == 1 ? '' : fields.last).padRight(9, '0'),
+    fields.first +
+        (fields.length == 1 ? '' : fields.last).padRight(usdt ? 6 : 9, '0'),
   );
   if (amount <= BigInt.zero) throw const WalletError('tonPositive');
   return amount;
 }
 
 class Transfer {
-  Transfer._(this.recipient, this.amount, this.memo);
+  Transfer._(this.recipient, this.amount, this.memo, this.usdt);
+  final bool usdt;
+  String get label => usdt
+      ? '${formatTon(amount, decimals: 6)} USDT'
+      : '${formatTon(amount)} TON';
+  BigInt get attached => usdt ? jettonGas : amount;
+
+  // TEP-74. Сумма токена в миллионных долях. Один нанотон для
+  // transfer_notification, остаток газа возвращается отправителю.
+  Cell messageBody(TonAddress owner) {
+    final comment = TonHelper.buildMessageBody(memo.isEmpty ? null : memo);
+    if (!usdt) return comment;
+    final builder = beginCell()
+        .storeUint(0x0f8a7ea5, 32)
+        .storeUint(DateTime.now().microsecondsSinceEpoch, 64)
+        .storeCoins(amount)
+        .storeAddress(recipient)
+        .storeAddress(owner)
+        .storeBit(0)
+        .storeCoins(BigInt.one);
+    if (memo.isEmpty) return builder.storeBit(0).endCell();
+    return builder.storeBit(1).storeRef(comment).endCell();
+  }
+
   final TonAddress recipient;
   final BigInt amount;
   final String memo;
@@ -41,8 +73,9 @@ class Transfer {
     String address,
     String value,
     String comment,
-    TonAddress sender,
-  ) {
+    TonAddress sender, {
+    bool usdt = false,
+  }) {
     final text = address.trim();
     const invalid = WalletError('tonAddress');
     if (!RegExp(r'^[UE]Q[\w-]{46}$').hasMatch(text)) throw invalid;
@@ -63,7 +96,7 @@ class Transfer {
         RegExp(r'[\x00-\x1f\u202a-\u202e\u2066-\u2069]').hasMatch(memo)) {
       throw const WalletError('tonMemo');
     }
-    return Transfer._(recipient, parseTon(value), memo);
+    return Transfer._(recipient, parseTon(value, usdt: usdt), memo, usdt);
   }
 }
 
@@ -75,7 +108,11 @@ class TonOrder {
     this.seqno,
     this.expires, {
     required this.deploy,
-  });
+    this.jetton,
+  }) {
+    if (transfer.usdt != (jetton != null)) throw const WalletError('tonJetton');
+  }
+  final TonAddress? jetton;
   final WalletV4 wallet;
   final Transfer transfer;
   final int seqno;
@@ -94,12 +131,10 @@ class TonOrder {
       .storeUint(SendModeConst.payGasSeparately, 8)
       .storeRef(
         TonHelper.internal(
-          destination: transfer.recipient,
-          amount: transfer.amount,
-          bounce: transfer.recipient.isBounceable,
-          body: TonHelper.buildMessageBody(
-            transfer.memo.isEmpty ? null : transfer.memo,
-          ),
+          destination: jetton ?? transfer.recipient,
+          amount: transfer.attached,
+          bounce: transfer.usdt || transfer.recipient.isBounceable,
+          body: transfer.messageBody(wallet.address),
         ).serialize(),
       )
       .endCell();
@@ -206,6 +241,41 @@ Future<List<int>> _sign(
   }
 }
 
+// Для нового кошелька храним одну запись в защищённом хранилище
+// Android. Открытый адрес доступен без запроса PIN, слова и подпись — после него.
+T _withKey<T>(String words, T Function(TonPrivateKey key) use) {
+  final mnemonic = bu.Mnemonic.fromString(words);
+  try {
+    final seed = bu.TonSeedGenerator(mnemonic).generate();
+    try {
+      final key = TonPrivateKey.fromBytes(seed.sublist(0, 32));
+      try {
+        return use(key);
+      } finally {
+        key.dispose();
+      }
+    } finally {
+      seed.zero();
+    }
+  } finally {
+    mnemonic.dispose();
+  }
+}
+
+String _newDeviceRecord(void _) {
+  final phrase = _generatePhrase(null);
+  return _withKey(
+    phrase,
+    (key) => jsonEncode({
+      'public': base64Encode(key.toPublicKey().toBytes()),
+      'phrase': phrase,
+    }),
+  );
+}
+
+List<int> _deviceSignature(({String phrase, List<int> digest}) args) =>
+    _withKey(args.phrase, (key) => key.sign(args.digest));
+
 class WalletVault {
   static const _store = FlutterSecureStorage(
     aOptions: AndroidOptions(
@@ -216,8 +286,58 @@ class WalletVault {
   static const _key = 'agysha_ton_v4r2_v1';
   static const _pending = 'agysha_ton_pending_v1';
 
+  static const _auto = 'agysha_ton_device_v1';
+  static const _public = 'agysha_ton_device_public_v1';
+  static const _selected = 'agysha_ton_selected';
+  static const _privacy = MethodChannel('agysha/ton_privacy');
+  static Future<void>? _creating;
+
+  Future<bool> hasDevice() => _store.containsKey(key: _auto);
+  Future<bool> hasImported() => _store.containsKey(key: _key);
+  Future<bool> isDevice() async =>
+      await hasDevice() &&
+      (await _store.read(key: _selected) != _key || !await hasImported());
+
+  Future<void> switchAccount() async {
+    if (await pending() != null) throw const WalletError('tonPending');
+    if (!await hasDevice() || !await hasImported()) {
+      throw const WalletError('tonMissing');
+    }
+    await _store.write(key: _selected, value: await isDevice() ? _key : _auto);
+  }
+
+  Future<void> _ensure() async {
+    if (await hasImported() || await hasDevice()) return;
+    final record = await compute(_newDeviceRecord, null);
+    if (!await hasDevice() && !await hasImported()) {
+      await _store.write(key: _auto, value: record);
+      await _store.write(key: _public, value: jsonDecode(record)['public']);
+    }
+  }
+
+  Future<WalletV4> openOrCreate() async {
+    await (_creating ??= _ensure().whenComplete(() => _creating = null));
+    return (await load()) ?? (throw const WalletError('tonMissing'));
+  }
+
+  Future<String> recovery() async {
+    if (!await isDevice()) throw const WalletError('tonMissing');
+    final ok = await _privacy.invokeMethod<bool>('authenticate');
+    if (ok != true) throw const WalletError('tonUnlock');
+    final raw = await _store.read(key: _auto);
+    if (raw == null) throw const WalletError('tonMissing');
+    return jsonDecode(raw)['phrase'] as String;
+  }
+
   Future<WalletV4?> load() async {
-    final record = await _store.read(key: _key);
+    final device = await isDevice();
+    if (device) {
+      final cached = await _store.read(key: _public);
+      if (cached != null) {
+        return WalletV4.create(publicKey: base64Decode(cached));
+      }
+    }
+    final record = await _store.read(key: device ? _auto : _key);
     if (record == null) return null;
     return WalletV4.create(
       publicKey: base64Decode(jsonDecode(record)['public']),
@@ -233,10 +353,16 @@ class WalletVault {
     if (await _store.containsKey(key: _key)) {
       throw const WalletError('tonExists');
     }
+    if (await pending() != null) throw const WalletError('tonPending');
     await _store.write(key: _key, value: record);
+    if (await hasDevice()) await _store.write(key: _selected, value: _key);
   }
 
   Future<List<int>> sign(String password, List<int> digest) async {
+    if (await isDevice()) {
+      final phrase = await recovery();
+      return compute(_deviceSignature, (phrase: phrase, digest: digest));
+    }
     final record = await _store.read(key: _key);
     if (record == null) throw const WalletError('tonMissing');
     return compute(_sign, (record: record, password: password, digest: digest));

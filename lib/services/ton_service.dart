@@ -18,6 +18,8 @@ class TonCenter {
     String path,
     Map<String, dynamic> data, {
     bool post = false,
+    bool v3 = false,
+    bool crossCheck = false,
   }) async {
     final last = _lastCall;
     if (last != null) {
@@ -28,8 +30,12 @@ class TonCenter {
     }
     _lastCall = DateTime.now();
     final uri = Uri.https(
-      'toncenter.com',
-      '/api/v2/$path',
+      crossCheck ? 'tonapi.io' : 'toncenter.com',
+      crossCheck
+          ? '/v2/$path'
+          : v3
+          ? '/api/v3/$path'
+          : '/api/v2/$path',
       post ? null : data.map((key, value) => MapEntry(key, value.toString())),
     );
     final request = http.Request(post ? 'POST' : 'GET', uri)
@@ -46,6 +52,7 @@ class TonCenter {
       if (response.statusCode == 429) throw const WalletError('tonLimit');
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
+        if (v3 || crossCheck) return decoded;
         if (decoded['ok'] == true) return decoded['result'];
       }
     } on WalletError {
@@ -69,6 +76,49 @@ class TonCenter {
       seqno: deploy ? 0 : data['seqno'] as int,
       deploy: deploy,
     );
+  }
+
+  Future<({BigInt balance, TonAddress? contract})> usdt(String owner) async {
+    final data = await _request('jetton/wallets', {
+      'jetton_address': usdtMaster,
+      'owner_address': owner,
+    }, v3: true);
+    final rows = data['jetton_wallets'] as List;
+    if (rows.isEmpty) return (balance: BigInt.zero, contract: null);
+    final row = rows.single;
+    if (TonAddress(row['owner']).toRawAddress().toLowerCase() !=
+            TonAddress(owner).toRawAddress().toLowerCase() ||
+        TonAddress(row['jetton']).toRawAddress().toLowerCase() !=
+            TonAddress(usdtMaster).toRawAddress().toLowerCase()) {
+      throw const WalletError('tonJetton');
+    }
+    final balance = BigInt.parse(row['balance']);
+    final contract = TonAddress(row['address']);
+    if (balance.isNegative || contract.workchain.id != 0) {
+      throw const WalletError('tonJetton');
+    }
+    return (balance: balance, contract: contract);
+  }
+
+  Future<TonAddress> checkUsdt(String owner, BigInt amount) async {
+    final token = await usdt(owner);
+    if (token.balance < amount || token.contract == null) {
+      throw const WalletError('tonNoUsdt');
+    }
+    final other = await _request(
+      'accounts/$owner/jettons/$usdtMaster',
+      {},
+      crossCheck: true,
+    );
+    if (other['jetton']['decimals'] != 6 ||
+        other['jetton']['address'].toString().toLowerCase() !=
+            TonAddress(usdtMaster).toRawAddress().toLowerCase() ||
+        other['wallet_address']['address'].toString().toLowerCase() !=
+            token.contract!.toRawAddress().toLowerCase() ||
+        BigInt.parse(other['balance']) < amount) {
+      throw const WalletError('tonJetton');
+    }
+    return token.contract!;
   }
 
   Future<BigInt> estimate(TonOrder order) async {
@@ -125,16 +175,20 @@ class TonService {
 
   Future<Quote> prepare(WalletV4 wallet, Transfer transfer) async {
     final state = await api.account(wallet.address.address);
-    _checkBalance(state, transfer.amount);
+    _checkBalance(state, transfer.attached);
+    final jetton = transfer.usdt
+        ? await api.checkUsdt(wallet.address.address, transfer.amount)
+        : null;
     final order = TonOrder(
       wallet,
       transfer,
       state.seqno,
       _now + 180,
       deploy: state.deploy,
+      jetton: jetton,
     );
     final fee = await api.estimate(order);
-    _checkBalance(state, transfer.amount + fee);
+    _checkBalance(state, transfer.attached + fee);
     return (order: order, fee: fee);
   }
 
@@ -146,20 +200,29 @@ class TonService {
       final order = quote.order;
       final signature = await vault.sign(password, order.payload.hash());
       final message = order.signed(signature);
+      if (order.transfer.usdt) {
+        final verified = await api.checkUsdt(
+          order.wallet.address.address,
+          order.transfer.amount,
+        );
+        if (verified.toRawAddress() != order.jetton!.toRawAddress()) {
+          throw const WalletError('tonJetton');
+        }
+      }
       final current = await api.account(order.wallet.address.address);
       if (current.seqno != order.seqno ||
           current.deploy != order.deploy ||
           order.expires <= _now + 15) {
         throw const WalletError('tonStale');
       }
-      _checkBalance(current, order.transfer.amount + quote.fee);
+      _checkBalance(current, order.transfer.attached + quote.fee);
       final boc = message.serialize().toBase64();
       // Сохраняем до запроса. Обрыв связи не означает отказ сети.
       await vault.savePending(
         jsonEncode({
           'expires': order.expires,
           'body': base64Encode(message.body.hash()),
-          'amount': formatTon(order.transfer.amount),
+          'label': order.transfer.label,
           'to': order.transfer.recipient.address,
         }),
       );
@@ -177,7 +240,8 @@ class TonService {
     final saved = await vault.pending();
     if (saved == null) return null;
     final pending = jsonDecode(saved);
-    final details = "${pending['amount']} TON → ${pending['to']}";
+    final label = pending['label'] ?? "${pending['amount']} TON";
+    final details = "$label → ${pending['to']}";
     if (await api.hasOutgoing(address, pending['body'])) {
       await vault.savePending(null);
       return (key: 'tonRecorded', details: details);

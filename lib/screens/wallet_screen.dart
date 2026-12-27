@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart'
+    show kIsWeb, defaultTargetPlatform, TargetPlatform;
 import '../l10n/translations.dart';
 import 'ton_wallet_screen.dart';
+import '../services/ton_service.dart';
+import '../services/ton_wallet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -76,10 +79,60 @@ class _WalletScreenState extends State<WalletScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   Timer? _timer;
   final _banks = BankDirectoryController();
+  final _apiTon = TonCenter();
+  final _vault = WalletVault();
+  bool get _android =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  late String _asset = _android ? 'TON' : '₽';
+  String? _ton, _usdt;
+  int _revisionTon = 0;
+  bool _offline = false;
+  bool _provisioned = false;
+  bool _device = false;
+  double _turns = 0;
+
+  Future<void> _syncTon() async {
+    if (!_android) return;
+    final revision = ++_revisionTon;
+    try {
+      final wallet = await _vault.openOrCreate();
+      final device = await _vault.isDevice();
+      if (!mounted || revision != _revisionTon) return;
+      setState(() {
+        _device = device;
+        _provisioned = true;
+        _offline = false;
+        _ton = null;
+        _usdt = null;
+      });
+      final address = wallet.address.address;
+      final ton = await _apiTon.account(address);
+      if (!mounted || revision != _revisionTon) return;
+      setState(() => _ton = formatTon(ton.balance));
+      final usdt = await _apiTon.usdt(address);
+      if (mounted && revision == _revisionTon) {
+        setState(() => _usdt = formatTon(usdt.balance, decimals: 6));
+      }
+    } catch (_) {
+      if (mounted && revision == _revisionTon) setState(() => _offline = true);
+    }
+  }
+
+  Future<void> _crypto(TonAction action) async {
+    if (action == TonAction.settings) setState(() => _turns += .5);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TonWalletScreen(action: action, usdt: _asset == 'USDT'),
+      ),
+    );
+    if (mounted) await _syncTon();
+  }
+
   Future<void> _refreshAll() async {
     final banks = _banks.refresh(force: true);
     await Future.wait([
       _refreshServerWallet(),
+      _syncTon(),
       Future<void>.delayed(const Duration(milliseconds: 600)),
     ]);
     final updated = await banks;
@@ -122,6 +175,7 @@ class _WalletScreenState extends State<WalletScreen>
   void initState() {
     super.initState();
     _banks.refresh();
+    unawaited(_syncTon());
     _garlandController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 3),
@@ -137,6 +191,7 @@ class _WalletScreenState extends State<WalletScreen>
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _banks.dispose();
+    _apiTon.close();
     _garlandController.dispose();
     super.dispose();
   }
@@ -512,212 +567,268 @@ class _WalletScreenState extends State<WalletScreen>
             32,
           ),
           children: [
-            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+            if (_android) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      children: [
+                        for (final asset in ['TON', 'USDT', '₽'])
+                          ChoiceChip(
+                            label: TiltLabel(child: Text(asset)),
+                            selected: asset == _asset,
+                            showCheckmark: false,
+                            onSelected: (_) => setState(() => _asset = asset),
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: Translations.t('tonTitle', context),
+                    onPressed: () => _crypto(TonAction.settings),
+                    icon: AnimatedRotation(
+                      turns: _turns,
+                      duration: const Duration(milliseconds: 540),
+                      curve: Curves.easeInOutCubic,
+                      child: const Icon(Icons.settings_rounded),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: Spacing.sm),
+            ],
+            if (_asset != '₽')
               Card.filled(
-                margin: EdgeInsets.zero,
                 color: theme.colorScheme.primaryContainer,
-                child: ListTile(
-                  leading: const Icon(Icons.diamond_outlined),
-                  title: Text(Translations.t('tonTitle', context)),
-                  subtitle: Text(Translations.t('tonSubtitle', context)),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => const TonWalletScreen(),
-                  )),
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('TON Mainnet • V4R2'),
+                      const SizedBox(height: 8),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 360),
+                        child: Text(
+                          "${(_asset == 'TON' ? _ton : _usdt) ?? '—'} $_asset",
+                          key: ValueKey((_asset, _ton, _usdt)),
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      if (_offline)
+                        Text(Translations.t('tonFailure', context))
+                      else
+                        Text(
+                          Translations.t(
+                            _provisioned
+                                ? (_device ? 'tonBackupNotice' : 'tonLegacy')
+                                : 'tonPreparing',
+                            context,
+                          ),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
+              Card(
+                margin: EdgeInsets.zero,
+                color: theme.colorScheme.tertiaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(Spacing.md),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.info_outline_rounded,
+                        color: theme.colorScheme.onTertiaryContainer,
+                      ),
+                      const SizedBox(width: Spacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Серверная часть приложения',
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                color: theme.colorScheme.onTertiaryContainer,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: Spacing.xxs),
+                            Text(
+                              'Agysha бесплатна и FOSS как приложение. Рублёвые '
+                              'операции требуют отдельного лицензированного '
+                              'провайдера и договора. Ключи не входят в APK.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onTertiaryContainer,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: Spacing.md),
-            ],
-            Card(
-              margin: EdgeInsets.zero,
-              color: theme.colorScheme.tertiaryContainer,
-              child: Padding(
-                padding: const EdgeInsets.all(Spacing.md),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Radii.xl),
+                ),
+                child: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    Icon(
-                      Icons.info_outline_rounded,
-                      color: theme.colorScheme.onTertiaryContainer,
-                    ),
-                    const SizedBox(width: Spacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Серверная часть приложения',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: theme.colorScheme.onTertiaryContainer,
-                              fontWeight: FontWeight.w800,
-                            ),
+                    AnimatedBuilder(
+                      animation: _garlandController,
+                      builder: (context, child) => CustomPaint(
+                        painter: _WalletGarlandPainter(
+                          progress: _garlandController.value,
+                          colors: [
+                            theme.colorScheme.primary,
+                            theme.colorScheme.tertiary,
+                            theme.colorScheme.secondary,
+                          ],
+                        ),
+                        child: child,
+                      ),
+                      child: RepaintBoundary(
+                        child: Container(
+                          margin: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.fromLTRB(
+                            Spacing.lg,
+                            Spacing.lg,
+                            Spacing.lg,
+                            Spacing.md,
                           ),
-                          const SizedBox(height: Spacing.xxs),
-                          Text(
-                            'Agysha бесплатна и FOSS как приложение. Рублёвые '
-                            'операции требуют отдельного лицензированного '
-                            'провайдера и договора. Ключи не входят в APK.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onTertiaryContainer,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                theme.colorScheme.primaryContainer,
+                                theme.colorScheme.secondaryContainer,
+                              ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
                             ),
+                            borderRadius: BorderRadius.circular(Radii.lg),
+                            boxShadow: [
+                              BoxShadow(
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: 0.16,
+                                ),
+                                blurRadius: 24,
+                                spreadRadius: 2,
+                              ),
+                            ],
                           ),
-                        ],
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Баланс кошелька',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                ),
+                              ),
+                              const SizedBox(height: Spacing.xs),
+                              TweenAnimationBuilder<double>(
+                                tween: Tween<double>(
+                                  begin: 0,
+                                  end: balanceCents?.toDouble() ?? 0,
+                                ),
+                                duration: const Duration(milliseconds: 650),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, animatedCents, _) => Text(
+                                  balanceCents == null
+                                      ? '—'
+                                      : _formatRub(animatedCents.round()),
+                                  style: theme.textTheme.headlineMedium
+                                      ?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.8,
+                                        color: theme
+                                            .colorScheme
+                                            .onPrimaryContainer,
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(height: Spacing.sm),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(
+                                        Radii.pill,
+                                      ),
+                                      child: TweenAnimationBuilder<double>(
+                                        tween: Tween<double>(
+                                          begin: 0,
+                                          end:
+                                              (balanceCents ?? 0) /
+                                              _maxBalanceCents,
+                                        ),
+                                        duration: const Duration(
+                                          milliseconds: 680,
+                                        ),
+                                        curve: Curves.easeOutCubic,
+                                        builder: (context, value, _) =>
+                                            LinearProgressIndicator(
+                                              value: value.clamp(0.0, 1.0),
+                                              minHeight: 6,
+                                              backgroundColor: theme
+                                                  .colorScheme
+                                                  .onPrimaryContainer
+                                                  .withValues(alpha: 0.12),
+                                            ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: Spacing.sm),
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 320),
+                                    child: Text(
+                                      '$compactBalance/${_formatCompactLimit(_maxBalanceCents)}',
+                                      key: ValueKey((
+                                        balanceCents,
+                                        _maxBalanceCents,
+                                      )),
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: theme
+                                                .colorScheme
+                                                .onPrimaryContainer,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: Spacing.xs),
+                              Text(
+                                _api.configured
+                                    ? (_serverLoading && balanceCents == null
+                                          ? 'Синхронизация с сервером…'
+                                          : (_serverError ??
+                                                'Лимит вывода ${_formatRub(_maxPayoutCents)}'))
+                                    : 'СБП не подключён · рублёвые операции недоступны',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onPrimaryContainer
+                                      .withValues(alpha: 0.72),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-            const SizedBox(height: Spacing.md),
-            Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.xl),
-              ),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AnimatedBuilder(
-                    animation: _garlandController,
-                    builder: (context, child) => CustomPaint(
-                      painter: _WalletGarlandPainter(
-                        progress: _garlandController.value,
-                        colors: [
-                          theme.colorScheme.primary,
-                          theme.colorScheme.tertiary,
-                          theme.colorScheme.secondary,
-                        ],
-                      ),
-                      child: child,
-                    ),
-                    child: RepaintBoundary(
-                      child: Container(
-                        margin: const EdgeInsets.all(8),
-                        padding: const EdgeInsets.fromLTRB(
-                          Spacing.lg,
-                          Spacing.lg,
-                          Spacing.lg,
-                          Spacing.md,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              theme.colorScheme.primaryContainer,
-                              theme.colorScheme.secondaryContainer,
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(Radii.lg),
-                          boxShadow: [
-                            BoxShadow(
-                              color: theme.colorScheme.primary.withValues(
-                                alpha: 0.16,
-                              ),
-                              blurRadius: 24,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Баланс кошелька',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: theme.colorScheme.onPrimaryContainer,
-                              ),
-                            ),
-                            const SizedBox(height: Spacing.xs),
-                            TweenAnimationBuilder<double>(
-                              tween: Tween<double>(
-                                begin: 0,
-                                end: balanceCents?.toDouble() ?? 0,
-                              ),
-                              duration: const Duration(milliseconds: 650),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, animatedCents, _) => Text(
-                                balanceCents == null
-                                    ? '—'
-                                    : _formatRub(animatedCents.round()),
-                                style: theme.textTheme.headlineMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.8,
-                                  color: theme.colorScheme.onPrimaryContainer,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: Spacing.sm),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(
-                                      Radii.pill,
-                                    ),
-                                    child: TweenAnimationBuilder<double>(
-                                      tween: Tween<double>(
-                                        begin: 0,
-                                        end:
-                                            (balanceCents ?? 0) /
-                                            _maxBalanceCents,
-                                      ),
-                                      duration: const Duration(
-                                        milliseconds: 680,
-                                      ),
-                                      curve: Curves.easeOutCubic,
-                                      builder: (context, value, _) =>
-                                          LinearProgressIndicator(
-                                            value: value.clamp(0.0, 1.0),
-                                            minHeight: 6,
-                                            backgroundColor: theme
-                                                .colorScheme
-                                                .onPrimaryContainer
-                                                .withValues(alpha: 0.12),
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: Spacing.sm),
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 320),
-                                  child: Text(
-                                    '$compactBalance/${_formatCompactLimit(_maxBalanceCents)}',
-                                    key: ValueKey((
-                                      balanceCents,
-                                      _maxBalanceCents,
-                                    )),
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: theme
-                                              .colorScheme
-                                              .onPrimaryContainer,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: Spacing.xs),
-                            Text(
-                              _api.configured
-                                  ? (_serverLoading && balanceCents == null
-                                        ? 'Синхронизация с сервером…'
-                                        : (_serverError ??
-                                              'Лимит вывода ${_formatRub(_maxPayoutCents)}'))
-                                  : 'СБП не подключён · рублёвые операции недоступны',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onPrimaryContainer
-                                    .withValues(alpha: 0.72),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            ],
             const SizedBox(height: Spacing.md),
             Stack(
               children: [
@@ -734,7 +845,9 @@ class _WalletScreenState extends State<WalletScreen>
                         _actionButton(
                           icon: Icons.add_rounded,
                           label: 'Пополнить',
-                          onTap: _topUp,
+                          onTap: _asset == '₽'
+                              ? _topUp
+                              : () => _crypto(TonAction.receive),
                         ),
                         const SizedBox(width: Spacing.sm),
                         _actionButton(
@@ -747,7 +860,9 @@ class _WalletScreenState extends State<WalletScreen>
                         _actionButton(
                           icon: Icons.outbox_rounded,
                           label: 'Вывести',
-                          onTap: _withdraw,
+                          onTap: _asset == '₽'
+                              ? _withdraw
+                              : () => _crypto(TonAction.send),
                         ),
                       ],
                     ),
@@ -819,7 +934,7 @@ class _WalletScreenState extends State<WalletScreen>
                     ),
                     const SizedBox(height: Spacing.lg),
                     Text(
-                      'История',
+                      _asset == '₽' ? 'История' : 'История • ₽',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w800,
                       ),
@@ -880,12 +995,22 @@ class _WalletScreenState extends State<WalletScreen>
                     const SizedBox(height: Spacing.lg),
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
+                    const Text(
+                      'интеграция планируется',
+                      textAlign: TextAlign.center,
+                    ),
                     Text(
-                      'MetaMask and TalkBank • скоро 🫶',
+                      'Powered by MetaMask and TalkBank🫶',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '(P2P • <150 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, до 01.07.2027 • неподтверждённая памятка, не лимиты банка или закона)',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall,
                     ),
                   ],
                 ),

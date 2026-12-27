@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'dart:convert';
 
 import 'package:agysha/services/ton_service.dart';
@@ -19,6 +20,118 @@ final _error = throwsA(isA<WalletError>());
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  test(
+    'Первый вход создаёт один адрес, отмена PIN блокирует подпись и слова',
+    () async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      const channel = MethodChannel('agysha/ton_privacy');
+      var allow = false;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'authenticate' && allow,
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final vault = WalletVault();
+      final wallets = await Future.wait([
+        vault.openOrCreate(),
+        WalletVault().openOrCreate(),
+      ]);
+      final wallet = wallets.first;
+      expect(wallet.address.address, wallets.last.address.address);
+      expect(await vault.isDevice(), true);
+      final order = TonOrder(
+        wallet,
+        Transfer.parse(_recipient, '1', '', wallet.address),
+        0,
+        1800000000,
+        deploy: true,
+      );
+      await expectLater(vault.recovery(), _error);
+      await expectLater(vault.sign('', order.payload.hash()), _error);
+      allow = true;
+      expect((await vault.recovery()).split(' '), hasLength(24));
+      expect(
+        order.signed(await vault.sign('', order.payload.hash())).init,
+        isNotNull,
+      );
+      await vault.create(_words, _password);
+      expect((await vault.openOrCreate()).address.address, _address);
+      await vault.switchAccount();
+      expect((await vault.load())!.address.address, wallet.address.address);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'USDT TEP-74 хранит миллионные доли, получателя, возврат газа и комментарий',
+    () {
+      final owner = TonAddress(_address);
+      expect(() => parseTon('0.0000001', usdt: true), _error);
+      final transfer = Transfer.parse(
+        _recipient,
+        '1,234567',
+        'тест',
+        owner,
+        usdt: true,
+      );
+      expect(transfer.label, '1.234567 USDT');
+      expect(transfer.attached, parseTon('0.05'));
+      final slice = transfer.messageBody(owner).beginParse();
+      expect(slice.loadUint32(), 0x0f8a7ea5);
+      slice.skip(64);
+      expect(slice.loadCoins(), BigInt.from(1234567));
+      expect(
+        slice.loadAddress().toRawAddress(),
+        TonAddress(_recipient).toRawAddress(),
+      );
+      expect(slice.loadAddress().toRawAddress(), owner.toRawAddress());
+      expect(slice.loadBit(), false);
+      expect(slice.loadCoins(), BigInt.one);
+      expect(slice.loadBit(), true);
+      final memo = slice.loadRef().beginParse();
+      expect(memo.loadUint32(), 0);
+      expect(memo.loadStringTail(), 'тест');
+    },
+  );
+
+  test('USDT блокирует расхождение адресов TonAPI и Toncenter', () async {
+    final jetton = TonAddress(usdtMaster).toRawAddress().toLowerCase();
+    final api = TonCenter(
+      MockClient(
+        (request) async => http.Response(
+          jsonEncode(
+            request.url.host == 'toncenter.com'
+                ? {
+                    'jetton_wallets': [
+                      {
+                        'owner': _address,
+                        'jetton': jetton,
+                        'address': _recipient,
+                        'balance': '2000000',
+                      },
+                    ],
+                  }
+                : {
+                    'balance': '2000000',
+                    'wallet_address': {
+                      'address': TonAddress(_address).toRawAddress(),
+                    },
+                    'jetton': {'address': jetton, 'decimals': 6},
+                  },
+          ),
+          200,
+        ),
+      ),
+    );
+    addTearDown(api.close);
+    await expectLater(
+      api.checkUsdt(_address, BigInt.one),
+      throwsA(
+        isA<WalletError>().having((e) => e.message, 'причина', 'tonJetton'),
+      ),
+    );
+  });
 
   test('Суммы хранятся в нанотонах без округления', () {
     for (final text in [
