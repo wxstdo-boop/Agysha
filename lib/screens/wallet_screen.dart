@@ -19,6 +19,7 @@ import '../utils/italic_controller.dart';
 import '../utils/snackbar.dart';
 import '../widgets/bank_directory.dart';
 import '../widgets/wallet_help.dart';
+import '../widgets/wallet_card.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
@@ -90,6 +91,8 @@ class _WalletGarlandPainter extends CustomPainter {
 class _WalletScreenState extends State<WalletScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   Timer? _timer;
+  Timer? _hintTimer;
+  bool _showHint = true;
   final _banks = BankDirectoryController();
   final _apiTon = TonCenter();
   final _vault = WalletVault();
@@ -244,8 +247,7 @@ class _WalletScreenState extends State<WalletScreen>
         final keep = page.next != null && overlap >= 0;
         _activity = [
           ...page.items,
-          if (keep)
-            ...old.skip(overlap).where((row) => !ids.contains(row.id)),
+          if (keep) ...old.skip(overlap).where((row) => !ids.contains(row.id)),
         ];
         _nextHistory = keep && _nextHistory != null
             ? math.max(page.next!, _nextHistory!)
@@ -281,9 +283,13 @@ class _WalletScreenState extends State<WalletScreen>
         _nextHistory = page.next;
       });
     } catch (_) {
-      if (mounted && epoch == _historyEpoch) setState(() => _olderFailed = true);
+      if (mounted && epoch == _historyEpoch) {
+        setState(() => _olderFailed = true);
+      }
     } finally {
-      if (mounted && epoch == _historyEpoch) setState(() => _loadingOlder = false);
+      if (mounted && epoch == _historyEpoch) {
+        setState(() => _loadingOlder = false);
+      }
     }
   }
 
@@ -299,80 +305,79 @@ class _WalletScreenState extends State<WalletScreen>
     Widget row(int index) {
       if (_pending && index == 0) {
         return _WalletPress(
-                onTap: () => _crypto(TonAction.settings),
-                child: const ListTile(
-                  leading: Icon(Icons.schedule_rounded),
-                  title: TiltLabel(child: Text('Проверить отправку')),
-                  subtitle: TiltLabel(child: Text('Ожидает проверки в сети')),
-                ),
-              );
+          onTap: () => _crypto(TonAction.settings),
+          child: const ListTile(
+            leading: Icon(Icons.schedule_rounded),
+            title: TiltLabel(child: Text('Проверить отправку')),
+            subtitle: TiltLabel(child: Text('Ожидает проверки в сети')),
+          ),
+        );
       }
       final item = items![index - (_pending ? 1 : 0)];
       return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      Icon(
-                        !item.success
-                            ? Icons.error_outline_rounded
-                            : !item.finalised
-                            ? Icons.schedule_rounded
-                            : item.incoming
-                            ? Icons.south_west_rounded
-                            : Icons.north_east_rounded,
+        margin: const EdgeInsets.only(bottom: 8),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(
+                !item.success
+                    ? Icons.error_outline_rounded
+                    : !item.finalised
+                    ? Icons.schedule_rounded
+                    : item.incoming
+                    ? Icons.south_west_rounded
+                    : Icons.north_east_rounded,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      !item.success
+                          ? 'Не выполнено'
+                          : !item.finalised
+                          ? 'В обработке'
+                          : item.incoming
+                          ? 'Получено'
+                          : 'Отправлено',
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _when(item.timestamp),
+                        style: theme.textTheme.bodySmall,
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              !item.success
-                                  ? 'Не выполнено'
-                                  : !item.finalised
-                                  ? 'В обработке'
-                                  : item.incoming
-                                  ? 'Получено'
-                                  : 'Отправлено',
-                              style: theme.textTheme.titleSmall,
-                            ),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                _when(item.timestamp),
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                          "${!item.success || !item.finalised
-                              ? ''
-                              : item.incoming
-                              ? '+'
-                              : '−'}${item.amount} ${item.asset}",
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                            color:
-                                item.success && item.incoming && item.finalised
-                                ? theme.colorScheme.primary
-                                : null,
-                          ),
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    "${!item.success || !item.finalised
+                        ? ''
+                        : item.incoming
+                        ? '+'
+                        : '−'}${item.amount} ${item.asset}",
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: item.success && item.incoming && item.finalised
+                          ? theme.colorScheme.primary
+                          : null,
+                    ),
                   ),
                 ),
-              );
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     return AnimatedSize(
@@ -382,14 +387,17 @@ class _WalletScreenState extends State<WalletScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-            if (_historyFailed)
-              const Text(
-                'Не удалось обновить историю. Потяните вниз для повтора.',
-              )
-            else if (items == null && _owner != null)
-              const Text('Загружаем операции…')
-            else if (items != null && items.isEmpty && !_pending && _nextHistory == null)
-              const Text('Переводов TON и USDT пока нет'),
+          if (_historyFailed)
+            const Text(
+              'Не удалось обновить историю. Потяните вниз для повтора.',
+            )
+          else if (items == null && _owner != null)
+            const Text('Загружаем операции…')
+          else if (items != null &&
+              items.isEmpty &&
+              !_pending &&
+              _nextHistory == null)
+            const Text('Переводов TON и USDT пока нет'),
           if (count > 0)
             WalletHistoryPager(
               key: ValueKey(_owner),
@@ -401,8 +409,13 @@ class _WalletScreenState extends State<WalletScreen>
             Center(
               child: TextButton(
                 onPressed: _loadingOlder ? null : _olderActivity,
-                child: Text(_loadingOlder ? 'Загрузка…' :
-                    _olderFailed ? 'Повторить загрузку' : 'Загрузить ещё'),
+                child: Text(
+                  _loadingOlder
+                      ? 'Загрузка…'
+                      : _olderFailed
+                      ? 'Повторить загрузку'
+                      : 'Загрузить ещё',
+                ),
               ),
             ),
         ],
@@ -474,9 +487,7 @@ class _WalletScreenState extends State<WalletScreen>
         ? null
         : (amount * BigInt.from(rate) + BigInt.from(500000)) ~/
               BigInt.from(1000000);
-    final rub = cents != null && cents.isValidInt
-        ? _formatRub(cents.toInt())
-        : '— ₽';
+    final rubles = cents != null && cents.isValidInt ? cents.toInt() : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -538,70 +549,43 @@ class _WalletScreenState extends State<WalletScreen>
           amount == null ? '— USDT' : "${formatTon(amount, decimals: 6)} USDT",
           theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
         ),
-        _smoothValue(
-          cents == null ? '— ₽' : '≈ $rub',
-          theme.textTheme.titleMedium,
-        ),
-        const SizedBox(height: 12),
-        TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: cents?.toDouble() ?? 0),
-          duration: Duration(
-            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 950,
+        DefaultTextStyle.merge(
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+            fontWeight: FontWeight.w700,
           ),
-          curve: Curves.easeInOutSine,
-          builder: (_, value, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: LinearProgressIndicator(
-                  value: (value / maxPayoutCents).clamp(0, 1),
-                  minHeight: 6,
-                  color: theme.colorScheme.primary,
-                  backgroundColor: theme.colorScheme.onPrimaryContainer
-                      .withValues(alpha: .12),
-                ),
-              ),
-              const SizedBox(height: 5),
-              DefaultTextStyle.merge(
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  fontWeight: FontWeight.w700,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Flexible(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 520),
-                        switchInCurve: Curves.easeInOutSine,
-                        switchOutCurve: Curves.easeInOutSine,
-                        layoutBuilder: (now, old) => Stack(
-                          alignment: Alignment.centerRight,
-                          children: [
-                            if (old.isNotEmpty)
-                              KeyedSubtree(key: ObjectKey(old.last), child: old.last),
-                            ?now,
-                          ],
-                        ),
-                        child: FittedBox(
-                          key: ValueKey(cents != null),
-                          fit: BoxFit.scaleDown,
-                          child: TiltLabel(
-                            child: Text(cents == null ? '—' :
-                                _formatRub(value.round()).replaceFirst(' ₽', '')),
-                          ),
-                        ),
-                      ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (rubles == null)
+                  const Text('—')
+                else
+                  TweenAnimationBuilder<int>(
+                    key: ValueKey(_owner),
+                    tween: IntTween(begin: rubles, end: rubles),
+                    duration: Duration(
+                      milliseconds: MediaQuery.disableAnimationsOf(context)
+                          ? 0
+                          : 780,
                     ),
-                    const TiltLabel(child: Text(' / 50 000 ₽')),
-                  ],
-                ),
-              ),
-            ],
+                    curve: Curves.easeInOutSine,
+                    builder: (_, value, _) => Text(
+                      '≈ ${_formatRub(value).replaceFirst(" ₽", "")}',
+                      key: const ValueKey('rub_equivalent'),
+                    ),
+                  ),
+                const Text(' / 50 000 ₽'),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 10),
+        if (_owner != null)
+          DailyDeals(owner: _owner!)
+        else
+          const SizedBox(height: 48),
+
         AnimatedSize(
           duration: const Duration(milliseconds: 380),
           alignment: Alignment.topLeft,
@@ -690,6 +674,9 @@ class _WalletScreenState extends State<WalletScreen>
   @override
   void initState() {
     super.initState();
+    _hintTimer = Timer(const Duration(seconds: 10), () {
+      if (mounted) setState(() => _showHint = false);
+    });
     _banks.refresh();
     unawaited(_syncTon());
     _garlandController = AnimationController(
@@ -707,6 +694,7 @@ class _WalletScreenState extends State<WalletScreen>
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _retryBalance?.cancel();
+    _hintTimer?.cancel();
     _banks.dispose();
     _apiTon.close();
     _garlandController.dispose();
@@ -1175,43 +1163,8 @@ class _WalletScreenState extends State<WalletScreen>
               ),
               const SizedBox(height: Spacing.md),
             ],
-            PressScale(
-              key: const ValueKey('wallet_metal_card'),
-              artworkPerspective: true,
-              pressedScale: .956,
-              maxTiltAngle: .155,
-              duration: const Duration(milliseconds: 310),
-              releaseDuration: const Duration(milliseconds: 650),
-              curve: Curves.easeInOutSine,
-              releaseCurve: Curves.easeInOutSine,
-              scrollAxis: Axis.vertical,
-              deferToChildPress: true,
-              smoothPressOverlay: true,
-              reflection: (strength, point) => Padding(
-                padding: const EdgeInsets.all(8),
-                child: TweenAnimationBuilder<Offset>(
-                  tween: Tween<Offset>(begin: Offset.zero, end: point * strength),
-                  duration: const Duration(milliseconds: 540),
-                  curve: Curves.easeOutSine,
-                  builder: (_, light, child) => CustomPaint(
-                    painter: _CardLight(strength, light),
-                    child: child,
-                  ),
-                  child: Center(
-                    child: ExcludeSemantics(
-                      child: Transform.rotate(
-                        angle: -.22,
-                        child: Icon(
-                          Icons.credit_card_rounded,
-                          size: 108,
-                          color: theme.colorScheme.onPrimaryContainer.withValues(alpha: .065),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              child: Stack(
+            WalletFlipCard(
+              front: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   AnimatedBuilder(
@@ -1239,9 +1192,17 @@ class _WalletScreenState extends State<WalletScreen>
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             colors: [
-                              Color.lerp(theme.colorScheme.primaryContainer, const Color(0xffadb7c9), .22)!,
+                              Color.lerp(
+                                theme.colorScheme.primaryContainer,
+                                const Color(0xffadb7c9),
+                                .22,
+                              )!,
                               theme.colorScheme.primaryContainer,
-                              Color.lerp(theme.colorScheme.secondaryContainer, Colors.white, .105)!,
+                              Color.lerp(
+                                theme.colorScheme.secondaryContainer,
+                                Colors.white,
+                                .105,
+                              )!,
                               theme.colorScheme.secondaryContainer,
                             ],
                             begin: Alignment.topLeft,
@@ -1596,20 +1557,37 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     ],
-                    const SizedBox(height: 2),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
-                        maxLines: 1,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant.withValues(
-                            alpha: .70,
+                    TweenAnimationBuilder<double>(
+                      duration: Duration(
+                        milliseconds: MediaQuery.disableAnimationsOf(context)
+                            ? 0
+                            : 680,
+                      ),
+                      curve: Curves.easeInOutSine,
+                      tween: Tween(end: _showHint ? 1 : 0),
+                      builder: (_, value, child) => value == 0
+                          ? const SizedBox.shrink()
+                          : ClipRect(
+                              child: Align(
+                                heightFactor: value,
+                                child: Opacity(opacity: value, child: child),
+                              ),
+                            ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
+                            maxLines: 1,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant
+                                  .withValues(alpha: .70),
+                            ),
                           ),
                         ),
                       ),
                     ),
-
                   ],
                 ),
               ],
@@ -1744,58 +1722,6 @@ class _Snowfall extends CustomPainter {
   bool shouldRepaint(_Snowfall old) => color != old.color || clock != old.clock;
 }
 
-class _CardLight extends CustomPainter {
-  const _CardLight(this.strength, this.point);
-  final double strength;
-  final Offset point;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    final shape = RRect.fromRectAndRadius(
-      bounds.deflate(.8), const Radius.circular(Radii.lg),
-    );
-    final axis = point.dx * .44 + point.dy * .29;
-    final band = LinearGradient(
-      begin: Alignment(-1.6 + axis, -1),
-      end: Alignment(1.6 + axis, 1),
-      colors: [
-        Colors.transparent,
-        Colors.white.withValues(alpha: .035 + strength * .045),
-        Colors.transparent,
-        Colors.white.withValues(alpha: .035 + strength * .08),
-        Colors.transparent,
-      ],
-      stops: const [0, .28, .45, .58, .86],
-    );
-    canvas.drawRRect(shape, Paint()..shader = band.createShader(bounds));
-    final rim = SweepGradient(
-      transform: GradientRotation(axis * .64),
-      colors: [
-        const Color(0x3078869b),
-        Colors.white.withValues(alpha: .55 + .4 * strength),
-        const Color(0x287a8298),
-        const Color(0x3078869b),
-        Colors.white.withValues(alpha: .5 + .45 * strength),
-        const Color(0x287a8298),
-        const Color(0x3078869b),
-      ],
-      stops: const [0, .10, .22, .45, .60, .74, 1],
-    );
-    canvas.drawRRect(
-      shape,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..shader = rim.createShader(bounds),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_CardLight old) =>
-      old.strength != strength || old.point != point;
-}
-
 /// The horizontal gesture does not compete with pull-to-refresh.
 class WalletHistoryPager extends StatefulWidget {
   const WalletHistoryPager({
@@ -1821,6 +1747,7 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
     super.didUpdateWidget(oldWidget);
     if (widget.count <= 5 || oldWidget.count <= 5) _index = 0;
   }
+
   int _index = 0;
 
   @override

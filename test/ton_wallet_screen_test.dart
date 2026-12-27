@@ -292,6 +292,18 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final asset = find.byKey(const ValueKey('wallet_asset_switch'));
+      await tester.tap(asset);
+      await tester.pumpAndSettle();
+      expect(find.text('Сумма в USDT'), findsOneWidget);
+      expect(find.textContaining('Для USDT контракту'), findsOneWidget);
+      await tester.tap(asset);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.textContaining('Для USDT контракту'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Сумма в TON'), findsOneWidget);
+      expect(find.textContaining('Для USDT контракту'), findsNothing);
       for (final entry in {
         'Recipient': 200,
         'Value': 50,
