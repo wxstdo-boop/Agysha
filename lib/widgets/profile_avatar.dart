@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -538,8 +537,8 @@ class ProfileAvatar extends StatelessWidget {
   );
 }
 
-/// Гравированный знак на стеклянном шаре. Не системная иконка:
-/// светлый штрих с тёмной тенью, чтобы читался и на блике, и на красном.
+/// Силуэт на стеклянном шаре: человек, зверь или птица.
+/// Белая заливка с тёмной тенью читается на красном блике.
 class _AvatarMarkPainter extends CustomPainter {
   final int index;
 
@@ -550,110 +549,206 @@ class _AvatarMarkPainter extends CustomPainter {
     final s = size.shortestSide;
     final c = Offset(s / 2, s / 2);
     canvas.save();
-    canvas.translate(0, s * 0.045);
-    _draw(canvas, c, s, Colors.black.withValues(alpha: 0.42));
+    canvas.translate(0, s * 0.04);
+    _draw(canvas, c, s, Colors.black.withValues(alpha: 0.38), false);
     canvas.restore();
-    _draw(canvas, c, s, Colors.white.withValues(alpha: 0.96));
+    _draw(canvas, c, s, Colors.white.withValues(alpha: 0.96), true);
   }
 
-  void _draw(Canvas canvas, Offset c, double s, Color color) {
+  void _draw(Canvas canvas, Offset c, double s, Color color, bool eyes) {
     final kind = index % 12;
     final band = index ~/ 12;
-    final stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = (s * 0.075).clamp(1.1, 2.4).toDouble()
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final a = s * 0.30;
-    void line(double x1, double y1, double x2, double y2) {
-      canvas.drawLine(
-        Offset(c.dx + x1 * a, c.dy + y1 * a),
-        Offset(c.dx + x2 * a, c.dy + y2 * a),
-        stroke,
-      );
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    if (band == 1) canvas.scale(0.88, 0.88);
+    if (band == 2) canvas.rotate(-0.22);
+    if (band == 3) canvas.scale(-1, 1);
+    canvas.translate(-c.dx, -c.dy);
+    final fill = Paint()..color = color;
+    final a = s * 0.46;
+    Offset p(double x, double y) => Offset(c.dx + x * a, c.dy + y * a);
+
+    void head(double y, double r) => canvas.drawCircle(p(0, y), a * r, fill);
+
+    void ears(double spread, double top, double base, {bool round = false}) {
+      if (round) {
+        canvas.drawCircle(p(-spread, top), a * 0.22, fill);
+        canvas.drawCircle(p(spread, top), a * 0.22, fill);
+        return;
+      }
+      final left = Path()
+        ..moveTo(p(-spread * 0.45, base).dx, p(-spread * 0.45, base).dy)
+        ..lineTo(p(-spread, top).dx, p(-spread, top).dy)
+        ..lineTo(p(-spread * 0.05, base).dx, p(-spread * 0.05, base).dy)
+        ..close();
+      final right = Path()
+        ..moveTo(p(spread * 0.45, base).dx, p(spread * 0.45, base).dy)
+        ..lineTo(p(spread, top).dx, p(spread, top).dy)
+        ..lineTo(p(spread * 0.05, base).dx, p(spread * 0.05, base).dy)
+        ..close();
+      canvas.drawPath(left, fill);
+      canvas.drawPath(right, fill);
+    }
+
+    void look(double y, double spread) {
+      if (!eyes) return;
+      final eye = Paint()..color = const Color(0xFF3A1014);
+      canvas.drawCircle(p(-spread, y), a * 0.07, eye);
+      canvas.drawCircle(p(spread, y), a * 0.07, eye);
     }
 
     switch (kind) {
-      case 0:
-        line(-1.1, 0.7, 1.1, 0.7);
-        line(-0.65, 0.7, -0.65, -0.1);
-        line(0.05, 0.7, 0.05, -0.95);
-        line(0.7, 0.7, 0.7, -0.25);
-      case 1:
-        line(-0.8, 0.85, 0.85, -0.85);
-        line(0.15, -0.85, 0.85, -0.85);
-        line(0.85, -0.85, 0.85, -0.15);
-      case 2:
-        line(0, -1, 1, 0);
-        line(1, 0, 0, 1);
-        line(0, 1, -1, 0);
-        line(-1, 0, 0, -1);
-      case 3:
-        canvas.drawCircle(c, a * 0.72, stroke);
-        line(-0.95, 0, 0.95, 0);
-        line(0, -0.95, 0, 0.95);
-      case 4:
-        line(-0.95, 0.35, 0, -0.8);
-        line(0, -0.8, 0.95, 0.35);
-        line(-0.55, 0.35, 0.55, 0.35);
-      case 5:
-        canvas.drawArc(
-          Rect.fromCircle(center: Offset(c.dx + a * 0.15, c.dy), radius: a * 0.85),
-          math.pi * 0.55,
-          math.pi * 1.15,
-          false,
-          stroke,
+      case 0: // человек
+        head(-0.38, 0.30);
+        canvas.drawPath(
+          Path()
+            ..moveTo(p(-0.62, 0.95).dx, p(-0.62, 0.95).dy)
+            ..quadraticBezierTo(p(-0.7, 0.15).dx, p(-0.7, 0.15).dy, p(0, 0.02).dx, p(0, 0.02).dy)
+            ..quadraticBezierTo(p(0.7, 0.15).dx, p(0.7, 0.15).dy, p(0.62, 0.95).dx, p(0.62, 0.95).dy)
+            ..close(),
+          fill,
         );
-      case 6:
-        for (final p in const [
-          Offset(-0.55, 0.45),
-          Offset(0.55, 0.45),
-          Offset(0, -0.55),
-        ]) {
-          canvas.drawCircle(
-            Offset(c.dx + p.dx * a, c.dy + p.dy * a),
-            a * 0.18,
-            Paint()..color = color,
-          );
-        }
-      case 7:
-        line(-0.15, -0.95, 0.55, -0.15);
-        line(0.55, -0.15, -0.35, 0.15);
-        line(-0.35, 0.15, 0.35, 0.95);
-      case 8:
-        line(-1, 0.45, -0.35, -0.45);
-        line(-0.35, -0.45, 0.35, 0.45);
-        line(0.35, 0.45, 1, -0.45);
-      case 9:
-        line(0, -1, 0.35, -0.35);
-        line(0.35, -0.35, 1, 0);
-        line(1, 0, 0.35, 0.35);
-        line(0.35, 0.35, 0, 1);
-        line(0, 1, -0.35, 0.35);
-        line(-0.35, 0.35, -1, 0);
-        line(-1, 0, -0.35, -0.35);
-        line(-0.35, -0.35, 0, -1);
-      case 10:
-        line(0, -1, 0.9, 0.75);
-        line(0.9, 0.75, -0.9, 0.75);
-        line(-0.9, 0.75, 0, -1);
-      case 11:
-        line(0, -0.95, 0, 0.85);
-        line(-0.6, -0.3, 0.6, -0.3);
-        line(-0.28, 0.85, 0.28, 0.85);
+        look(-0.4, 0.12);
+      case 1: // лиса
+        ears(0.62, -0.95, -0.2);
+        head(0.05, 0.48);
+        canvas.drawOval(
+          Rect.fromCenter(center: p(0, 0.42), width: a * 0.42, height: a * 0.28),
+          fill,
+        );
+        look(-0.02, 0.16);
+      case 2: // кот
+        ears(0.55, -0.72, -0.28, round: true);
+        head(0.08, 0.52);
+        look(0.02, 0.18);
+      case 3: // кролик
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: p(-0.22, -0.42), width: a * 0.22, height: a * 0.72),
+            Radius.circular(a * 0.12),
+          ),
+          fill,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: p(0.22, -0.42), width: a * 0.22, height: a * 0.72),
+            Radius.circular(a * 0.12),
+          ),
+          fill,
+        );
+        head(0.28, 0.42);
+        look(0.22, 0.14);
+      case 4: // птица
+        canvas.drawOval(
+          Rect.fromCenter(center: p(-0.05, 0.05), width: a * 0.85, height: a * 0.62),
+          fill,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(p(0.35, -0.02).dx, p(0.35, -0.02).dy)
+            ..lineTo(p(0.95, 0.08).dx, p(0.95, 0.08).dy)
+            ..lineTo(p(0.35, 0.2).dx, p(0.35, 0.2).dy)
+            ..close(),
+          fill,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: p(-0.15, 0.22), width: a * 0.55, height: a * 0.28),
+          fill,
+        );
+        look(-0.05, 0.12);
+      case 5: // рыба
+        canvas.drawOval(
+          Rect.fromCenter(center: p(0.05, 0), width: a * 1.05, height: a * 0.62),
+          fill,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(p(-0.35, 0).dx, p(-0.35, 0).dy)
+            ..lineTo(p(-0.95, -0.42).dx, p(-0.95, -0.42).dy)
+            ..lineTo(p(-0.95, 0.42).dx, p(-0.95, 0.42).dy)
+            ..close(),
+          fill,
+        );
+        look( -0.02, 0.28);
+      case 6: // медведь
+        ears(0.48, -0.55, -0.22, round: true);
+        head(0.1, 0.58);
+        canvas.drawOval(
+          Rect.fromCenter(center: p(0, 0.28), width: a * 0.38, height: a * 0.26),
+          fill,
+        );
+        look(0.02, 0.18);
+      case 7: // сова
+        ears(0.42, -0.85, -0.25);
+        canvas.drawOval(
+          Rect.fromCenter(center: p(0, 0.12), width: a * 0.95, height: a * 1.15),
+          fill,
+        );
+        look(-0.05, 0.22);
+      case 8: // волк
+        ears(0.5, -0.98, -0.28);
+        head(0.02, 0.42);
+        canvas.drawPath(
+          Path()
+            ..moveTo(p(-0.16, 0.15).dx, p(-0.16, 0.15).dy)
+            ..lineTo(p(0.16, 0.15).dx, p(0.16, 0.15).dy)
+            ..lineTo(p(0, 0.72).dx, p(0, 0.72).dy)
+            ..close(),
+          fill,
+        );
+        look(-0.05, 0.14);
+      case 9: // бабочка
+        canvas.drawOval(
+          Rect.fromCenter(center: p(-0.38, -0.12), width: a * 0.62, height: a * 0.78),
+          fill,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: p(0.38, -0.12), width: a * 0.62, height: a * 0.78),
+          fill,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: p(-0.32, 0.42), width: a * 0.42, height: a * 0.48),
+          fill,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: p(0.32, 0.42), width: a * 0.42, height: a * 0.48),
+          fill,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: c, width: a * 0.14, height: a * 1.15),
+            Radius.circular(a * 0.08),
+          ),
+          fill,
+        );
+      case 10: // призрак
+        canvas.drawPath(
+          Path()
+            ..moveTo(p(-0.55, 0.85).dx, p(-0.55, 0.85).dy)
+            ..lineTo(p(-0.55, -0.05).dx, p(-0.55, -0.05).dy)
+            ..arcToPoint(p(0.55, -0.05), radius: Radius.circular(a * 0.55), clockwise: true)
+            ..lineTo(p(0.55, 0.85).dx, p(0.55, 0.85).dy)
+            ..quadraticBezierTo(p(0.28, 0.45).dx, p(0.28, 0.45).dy, p(0, 0.85).dx, p(0, 0.85).dy)
+            ..quadraticBezierTo(p(-0.28, 0.45).dx, p(-0.28, 0.45).dy, p(-0.55, 0.85).dx, p(-0.55, 0.85).dy)
+            ..close(),
+          fill,
+        );
+        look(-0.08, 0.18);
+      case 11: // луна
+        final moon = Path()
+          ..addOval(Rect.fromCircle(center: p(-0.05, 0), radius: a * 0.62));
+        final bite = Path()
+          ..addOval(Rect.fromCircle(center: p(0.28, -0.08), radius: a * 0.48));
+        canvas.drawPath(
+          Path.combine(ui.PathOperation.difference, moon, bite),
+          fill,
+        );
       default:
         break;
     }
-    if (band == 1 || band == 3) {
-      canvas.drawCircle(c, a * 0.16, Paint()..color = color);
-    }
-    if (band >= 2) {
-      canvas.drawCircle(c, a * 1.15, stroke);
-    }
+    canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _AvatarMarkPainter old) => old.index != index;
 }
-

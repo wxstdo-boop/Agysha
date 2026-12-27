@@ -419,53 +419,18 @@ extension _ProfileCards on _ProfileScreenState {
 
   Widget _titleMark(String title, double size) {
     final glyph = _insignia[title] ?? _legacyMarks[title] ?? '🏅';
-    final ink = Theme.of(context).colorScheme.onSurface;
     return SizedBox(
       width: size,
       height: size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          CustomPaint(
-            size: Size.square(size),
-            painter: _PrestigeMarkPainter(id: _markId(title), ink: ink),
-          ),
-          // Текст оставлен для проверок списка: на экране его не видно,
-          // вместо эмодзи рисуется монохромная метка.
-          ExcludeSemantics(
-            child: Text(
-              glyph,
-              key: ValueKey('title_mark_$title'),
-              textScaler: TextScaler.noScaling,
-              style: const TextStyle(
-                fontSize: 1,
-                height: 1,
-                color: Colors.transparent,
-              ),
-            ),
-          ),
-        ],
+      child: Center(
+        child: Text(
+          glyph,
+          key: ValueKey('title_mark_$title'),
+          textScaler: TextScaler.noScaling,
+          style: TextStyle(fontSize: size * 0.82, height: 1),
+        ),
       ),
     );
-  }
-
-  int _markId(String title) {
-    final current = _prestigeTitles.indexOf(title);
-    if (current >= 0) return current;
-    const legacy = [
-      'Громила',
-      'Решала',
-      'Кочевник',
-      'Отступник',
-      'Бессмертный',
-      'Безымянный',
-      'Палач',
-      'Бунтарь',
-      'Ночной волк',
-      'Мясник',
-    ];
-    final old = legacy.indexOf(title);
-    return old >= 0 ? 18 + old : 0;
   }
 
   Future<void> _showPrestigeTitlePicker() async {
@@ -1731,140 +1696,3 @@ class _LeaderboardRowsState extends State<_LeaderboardRows> {
   }
 }
 
-/// Монохромная печать статуса: мягкий диск и жирный знак.
-///
-/// Раньше штрих был тоньше пикселя и терялся в кольце. Теперь знак
-/// занимает почти весь кружок и читается с одного взгляда.
-class _PrestigeMarkPainter extends CustomPainter {
-  final int id;
-  final Color ink;
-
-  const _PrestigeMarkPainter({required this.id, required this.ink});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final c = Offset(s / 2, s / 2);
-    canvas.drawCircle(
-      c,
-      s * 0.46,
-      Paint()..color = ink.withValues(alpha: 0.13),
-    );
-    final stroke = Paint()
-      ..color = ink
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = s * 0.155
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final fill = Paint()..color = ink;
-    final a = s * 0.34;
-    final kind = id % 18;
-
-    void line(double x1, double y1, double x2, double y2) {
-      canvas.drawLine(
-        Offset(c.dx + x1 * a, c.dy + y1 * a),
-        Offset(c.dx + x2 * a, c.dy + y2 * a),
-        stroke,
-      );
-    }
-
-    void dot(double x, double y, [double scale = 0.2]) {
-      canvas.drawCircle(
-        Offset(c.dx + x * a, c.dy + y * a),
-        a * scale,
-        fill,
-      );
-    }
-
-    switch (kind) {
-      case 0:
-        line(-0.9, 0.72, 0.9, 0.72);
-        line(-0.55, 0.72, -0.55, -0.05);
-        line(0.02, 0.72, 0.02, -0.82);
-        line(0.58, 0.72, 0.58, -0.32);
-      case 1:
-        line(-0.72, 0.78, 0.82, -0.78);
-        line(0.22, -0.78, 0.82, -0.78);
-        line(0.82, -0.78, 0.82, -0.18);
-      case 2:
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: c, width: a * 1.45, height: a * 1.45),
-            Radius.circular(s * 0.1),
-          ),
-          stroke,
-        );
-      case 3:
-        canvas.drawCircle(c, a * 0.62, stroke);
-        line(-0.95, 0, 0.95, 0);
-        line(0, -0.95, 0, 0.95);
-      case 4:
-        dot(-0.55, 0.42, 0.24);
-        dot(0.55, 0.42, 0.24);
-        dot(0, -0.5, 0.24);
-      case 5:
-        line(-0.7, -0.7, 0.7, 0.7);
-        line(-0.7, 0.7, 0.7, -0.7);
-      case 6:
-        canvas.drawCircle(c, a * 0.72, stroke);
-        dot(0, 0, 0.2);
-      case 7:
-        line(0, -0.9, 0.78, 0);
-        line(0.78, 0, 0, 0.9);
-        line(0, 0.9, -0.78, 0);
-        line(-0.78, 0, 0, -0.9);
-      case 8:
-        line(-0.85, 0.28, 0, -0.72);
-        line(0, -0.72, 0.85, 0.28);
-      case 9:
-        line(-0.9, 0, 0.9, 0);
-        line(-0.42, -0.48, -0.42, 0.48);
-        line(0.42, -0.48, 0.42, 0.48);
-      case 10:
-        line(0, -0.88, 0.86, 0.7);
-        line(0.86, 0.7, -0.86, 0.7);
-        line(-0.86, 0.7, 0, -0.88);
-      case 11:
-        line(-0.85, 0, 0.7, 0);
-        line(0.15, -0.62, 0.82, 0);
-        line(0.15, 0.62, 0.82, 0);
-      case 12:
-        line(-0.95, 0.55, -0.35, -0.65);
-        line(-0.35, -0.65, 0.15, 0.2);
-        line(0.15, 0.2, 0.7, -0.45);
-      case 13:
-        line(-0.72, -0.38, 0.72, -0.38);
-        line(-0.72, 0.38, 0.72, 0.38);
-      case 14:
-        line(-0.85, 0.55, -0.25, -0.55);
-        line(-0.25, -0.55, 0.28, 0.5);
-        line(0.28, 0.5, 0.88, -0.45);
-      case 15:
-        line(-0.62, -0.7, -0.62, 0.62);
-        line(-0.62, 0.62, 0.72, 0.62);
-      case 16:
-        line(-0.78, -0.5, 0.78, -0.5);
-        line(-0.78, 0.02, 0.78, 0.02);
-        line(-0.78, 0.54, 0.78, 0.54);
-      case 17:
-        line(0, -0.95, 0, 0.85);
-        line(-0.55, -0.38, 0.55, -0.38);
-      default:
-        break;
-    }
-    if (id >= 18) {
-      canvas.drawCircle(
-        c,
-        s * 0.46,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = s * 0.06
-          ..color = ink.withValues(alpha: 0.85),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _PrestigeMarkPainter old) =>
-      old.id != id || old.ink != ink;
-}

@@ -4,10 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../utils/motion_prefs.dart';
 
-/// Мягкий ореол вокруг аватара, пока играет музыка.
+/// Стеклянные палочки вокруг аватара, пока играет музыка.
 ///
-/// Не спиннер: широкое стекло дышит синусом, а длинный хвост света
-/// едет с постоянной скоростью и растворяется, без точки и без рывка.
+/// Тот же приём, что у нити к кружку: широкое фиолетовое свечение,
+/// тонкое ядро и блик. Высота дышит синусом и сходится на границе цикла,
+/// поэтому нет рывка. Это не спиннер и не золотые лучи.
 class AudioSpectrumRing extends StatefulWidget {
   final double radius;
   final bool playing;
@@ -35,7 +36,7 @@ class _AudioSpectrumRingState extends State<AudioSpectrumRing>
     super.initState();
     _phase = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 14000),
+      duration: const Duration(milliseconds: 8400),
     );
     _fade = AnimationController(
       vsync: this,
@@ -84,13 +85,6 @@ class _AudioSpectrumRingState extends State<AudioSpectrumRing>
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final metal = Color.lerp(
-      const Color(0xFFE4E7EE),
-      cs.onSurface,
-      dark ? 0.12 : 0.22,
-    )!;
     return Stack(
       clipBehavior: Clip.none,
       alignment: Alignment.center,
@@ -102,12 +96,10 @@ class _AudioSpectrumRingState extends State<AudioSpectrumRing>
           bottom: -18,
           child: RepaintBoundary(
             child: CustomPaint(
-              painter: _HaloPainter(
+              painter: _GlassBarsPainter(
                 phase: _phase,
                 visibility: _fade,
                 repaint: _repaint,
-                metal: metal,
-                spark: const Color(0xFF8B5CFF),
                 radius: widget.radius,
               ),
             ),
@@ -119,78 +111,88 @@ class _AudioSpectrumRingState extends State<AudioSpectrumRing>
   }
 }
 
-class _HaloPainter extends CustomPainter {
+class _GlassBarsPainter extends CustomPainter {
   final Animation<double> phase;
   final Animation<double> visibility;
-  final Color metal;
-  final Color spark;
   final double radius;
 
-  _HaloPainter({
+  _GlassBarsPainter({
     required this.phase,
     required this.visibility,
     required Listenable repaint,
-    required this.metal,
-    required this.spark,
     required this.radius,
   }) : super(repaint: repaint);
 
+  static const int _bars = 28;
   static const double _tau = math.pi * 2;
+
+  final Paint _glow = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 5.5
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4);
+
+  final Paint _core = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 2.05;
+
+  final Paint _hair = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = 0.7;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (visibility.value <= 0.001) return;
-    final t = Curves.easeInOutCubic.transform(visibility.value);
+    final play = Curves.easeInOutCubic.transform(visibility.value);
     final spin = phase.value * _tau;
-    final breath = 0.5 - 0.5 * math.cos(spin * 2);
     final c = Offset(size.width / 2, size.height / 2);
-    final r = radius + 4.5 + breath * 0.7;
+    final base = radius + 3.4;
 
     canvas.drawCircle(
       c,
-      r,
+      base + 1.2,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 11
-        ..color = spark.withValues(alpha: (0.045 + 0.035 * breath) * t)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-    );
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.9
-        ..color = metal.withValues(alpha: 0.22 * t),
+        ..strokeWidth = 6
+        ..color = const Color(0xFF8B5CFF).withValues(alpha: 0.10 * play)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
 
-    const segments = 22;
-    const tail = 2.15;
-    for (var i = 0; i < segments; i++) {
-      final u = i / segments;
-      final fade = math.pow(1 - u, 1.7).toDouble();
-      final paint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeWidth = 0.8 + 1.7 * (1 - u)
-        ..color = Color.lerp(metal, spark, (1 - u) * 0.85)!.withValues(
-          alpha: 0.42 * fade * t,
-        );
-      canvas.drawArc(
-        Rect.fromCircle(center: c, radius: r),
-        spin - u * tail,
-        tail / segments + 0.035,
-        false,
-        paint,
+    for (var i = 0; i < _bars; i++) {
+      final angle = (i / _bars) * _tau - math.pi / 2;
+      final w1 = (math.sin(spin * 2 + i * 0.62) + 1) * 0.5;
+      final w2 = (math.sin(spin * 3 - i * 0.41) + 1) * 0.5;
+      final w3 = (math.sin(spin + i * 0.2) + 1) * 0.5;
+      final wave = w1 * 0.48 + w2 * 0.34 + w3 * 0.18;
+      final height = (1.15 + wave * 8.4) * play;
+      final cosA = math.cos(angle);
+      final sinA = math.sin(angle);
+      final p1 = Offset(c.dx + base * cosA, c.dy + base * sinA);
+      final p2 = Offset(
+        c.dx + (base + height) * cosA,
+        c.dy + (base + height) * sinA,
       );
+      final ink = Color.lerp(
+        const Color(0xFFE7E0FF),
+        const Color(0xFF7C3AED),
+        0.25 + wave * 0.75,
+      )!;
+      _glow.color = const Color(0xFF8B5CFF).withValues(
+        alpha: (0.10 + 0.16 * wave) * play,
+      );
+      _core.color = ink.withValues(alpha: (0.28 + 0.42 * wave) * play);
+      canvas.drawLine(p1, p2, _glow);
+      canvas.drawLine(p1, p2, _core);
+      if (wave > 0.62) {
+        _hair.color = Colors.white.withValues(alpha: 0.28 * play * wave);
+        canvas.drawLine(p1, p2, _hair);
+      }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _HaloPainter old) =>
-      old.phase != phase ||
-      old.visibility != visibility ||
-      old.radius != radius ||
-      old.metal != metal ||
-      old.spark != spark;
+  bool shouldRepaint(covariant _GlassBarsPainter old) =>
+      old.phase != phase || old.visibility != visibility || old.radius != radius;
 }
