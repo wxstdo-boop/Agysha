@@ -104,6 +104,9 @@ void main() {
       await svc.remove(removed.id);
       await svc.add(removed, index: 1);
       expect(svc.tasks.map((task) => task.id), ['t1', 't2', 't3']);
+      // Синхронизируем наблюдённый снимок перед удалением файла: сервис
+      // пишет через writeWithSnapshot, а remove сверяет _observed.
+      await JsonFile.read('tasks');
       await svc.resetAll();
     });
 
@@ -120,6 +123,7 @@ void main() {
       await svc.remove(removed.id);
       await svc.add(removed, index: 1);
       expect(svc.alarms.map((alarm) => alarm.id), ['a1', 'a2', 'a3']);
+      await JsonFile.read('alarms');
       await svc.resetAll();
     });
   });
