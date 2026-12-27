@@ -499,6 +499,18 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agysha/ton_privacy")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "protect" || call.arguments !is Boolean) {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                val active = call.arguments == true
+                val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                ScreenReaderService.protectWallet(active)
+                if (active) window.addFlags(flag) else window.clearFlags(flag)
+                result.success(null)
+            }
         AdaReplyService.bindEngine(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         AlarmSchedulerPlugin.registerWith(flutterEngine, applicationContext)
         registerUpdaterChannel(flutterEngine)

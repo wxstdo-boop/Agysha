@@ -16,6 +16,20 @@ import android.view.accessibility.AccessibilityNodeInfo
 class ScreenReaderService : AccessibilityService() {
 
     companion object {
+        // Один процесс с MainActivity. На экране TON отключаем и события,
+        // и синхронные запросы Ады, включая содержимое клавиатуры.
+        @Volatile var walletVisible = false
+            private set
+
+        fun protectWallet(active: Boolean) {
+            walletVisible = active
+            if (active) {
+                latestText = ""
+                latestPackage = ""
+                latestAt = 0L
+            }
+        }
+
         @Volatile var latestText: String = ""
             private set
         @Volatile var latestPackage: String = ""
@@ -50,6 +64,7 @@ class ScreenReaderService : AccessibilityService() {
     private var lastCaptureAt = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (walletVisible) return
         event ?: return
         val pkg = event.packageName?.toString() ?: return
 
@@ -82,6 +97,7 @@ class ScreenReaderService : AccessibilityService() {
      * собрался. [pkg] == null — берём пакет из корня (путь «по запросу»).
      */
     private fun captureFrom(root: AccessibilityNodeInfo?, pkgHint: String?): Boolean {
+        if (walletVisible) return false
         root ?: return false
         val pkg = pkgHint ?: root.packageName?.toString() ?: packageName
         // Окно самой Ады не читаем: иначе она видит собственный чат.
@@ -90,7 +106,7 @@ class ScreenReaderService : AccessibilityService() {
             val sb = StringBuilder()
             collect(root, sb, 0)
             val text = normalize(sb.toString())
-            if (text.isEmpty()) {
+            if (walletVisible || text.isEmpty()) {
                 false
             } else {
                 latestText = text
@@ -128,7 +144,7 @@ class ScreenReaderService : AccessibilityService() {
 
     /** Обход дерева нод в глубину: собираем видимый текст и описания. */
     private fun collect(node: AccessibilityNodeInfo?, sb: StringBuilder, depth: Int) {
-        if (node == null || depth > 24 || sb.length > 4500) return
+        if (node == null || node.isPassword || depth > 24 || sb.length > 4500) return
         val t = node.text?.toString()?.trim()
         if (!t.isNullOrEmpty() && t != "null") {
             sb.append(t).append('\n')

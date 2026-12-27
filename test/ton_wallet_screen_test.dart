@@ -1,0 +1,171 @@
+import 'package:agysha/l10n/locale_provider.dart';
+import 'package:agysha/screens/ton_wallet_screen.dart';
+import 'package:agysha/screens/wallet_screen.dart';
+import 'package:agysha/services/ton_service.dart';
+import 'package:agysha/services/ton_wallet.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:ton_dart/ton_dart.dart' show WalletV4, TonPrivateKey;
+
+const _channel = MethodChannel('agysha/ton_privacy');
+
+class _Vault extends WalletVault {
+  final key = TonPrivateKey.fromBytes(List.filled(32, 7));
+  String? saved;
+  int signatures = 0;
+  @override
+  Future<WalletV4> load() async =>
+      WalletV4.create(publicKey: key.toPublicKey().toBytes());
+  @override
+  Future<String?> pending() async => saved;
+  @override
+  Future<void> savePending(String? value) async => saved = value;
+  @override
+  Future<List<int>> sign(String password, List<int> digest) async {
+    if (password != 'test') throw const WalletError('tonPassword');
+    signatures++;
+    return key.sign(digest);
+  }
+}
+
+class _Api extends TonCenter {
+  int submitted = 0;
+  int seqno = 1;
+  @override
+  Future<Account> account(String address) async =>
+      (balance: BigInt.from(2000000000), seqno: seqno, deploy: false);
+  @override
+  Future<BigInt> estimate(TonOrder order) async => BigInt.from(5000000);
+  @override
+  Future<void> broadcast(String boc) async {
+    submitted++;
+  }
+}
+
+void main() {
+  const recipient = 'UQCXhTIYi7zucgALWCxYRAHjwJbLDyZVUZVOa-FzD7UA5P5O';
+  testWidgets(
+    'Переход из AGYЛЁК без защиты экрана не открывает ввод секретов',
+    (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
+        call,
+      ) async {
+        if (call.arguments == true) {
+          throw PlatformException(code: 'privacy_failed');
+        }
+        return null;
+      });
+      await tester.pumpWidget(
+        const LocaleProvider(
+          locale: Locale('ru'),
+          child: MaterialApp(home: WalletScreen()),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.tap(find.text('Кошелёк TON'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+      expect(find.byType(TonWalletScreen), findsOneWidget);
+      expect(find.text('Повторить'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Создать кошелёк'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'На узком экране QR содержит адрес, подпись требует подтверждения и пароля',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final protected = <bool>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
+        call,
+      ) async {
+        protected.add(call.arguments as bool);
+        return null;
+      });
+      final vault = _Vault();
+      final api = _Api();
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        LocaleProvider(
+          locale: const Locale('ru'),
+          child: MaterialApp(
+            home: TonWalletScreen(service: TonService(vault, api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(protected, [true]);
+      expect(find.text('2 TON'), findsOneWidget);
+      await tester.tap(find.text('Получить TON'));
+      await tester.pumpAndSettle();
+      final qr = tester.widget<QrImageView>(find.byType(QrImageView));
+      expect(
+        qr.semanticsLabel,
+        'ton://transfer/${(await vault.load()).address}',
+      );
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Отправить TON'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('Recipient')),
+        recipient,
+      );
+      await tester.enterText(find.byKey(const ValueKey('Value')), '1,1');
+      await tester.enterText(find.byKey(const ValueKey('Comment')), 'Код 123');
+      await tester.tap(find.text('Рассчитать комиссию'));
+      await tester.pumpAndSettle();
+      expect(find.text(recipient), findsOneWidget);
+      expect(find.text('Код 123'), findsOneWidget);
+      expect(find.text('Итого ≈ 1.105 TON'), findsOneWidget);
+      expect(vault.signatures, 0);
+      final submit = find.text('Подписать и отправить TON');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(api.submitted, 0);
+      await tester.enterText(find.byKey(const ValueKey('Pass')), 'test');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+      await tester.pumpAndSettle();
+      expect(api.submitted, 1);
+      expect(vault.signatures, 1);
+      expect(find.textContaining('Ожидает подтверждения'), findsOneWidget);
+      expect(find.text('Отправить TON'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      expect(protected, [true, false]);
+    },
+  );
+
+  test(
+    'Если seqno изменился между просмотром и отправкой, запрос в сеть не уходит',
+    () async {
+      final vault = _Vault();
+      final api = _Api();
+      addTearDown(api.close);
+      final wallet = await vault.load();
+      final service = TonService(vault, api);
+      final quote = await service.prepare(
+        wallet,
+        Transfer.parse(recipient, '1', '', wallet.address),
+      );
+      api.seqno++;
+      await expectLater(
+        service.send(quote, 'test'),
+        throwsA(
+          isA<WalletError>().having((e) => e.message, 'статус', 'tonStale'),
+        ),
+      );
+      expect(api.submitted, 0);
+      expect(await vault.pending(), isNull);
+    },
+  );
+}

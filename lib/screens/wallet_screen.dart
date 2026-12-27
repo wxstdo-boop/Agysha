@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import '../l10n/translations.dart';
+import 'ton_wallet_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -509,6 +512,22 @@ class _WalletScreenState extends State<WalletScreen>
             32,
           ),
           children: [
+            if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+              Card.filled(
+                margin: EdgeInsets.zero,
+                color: theme.colorScheme.primaryContainer,
+                child: ListTile(
+                  leading: const Icon(Icons.diamond_outlined),
+                  title: Text(Translations.t('tonTitle', context)),
+                  subtitle: Text(Translations.t('tonSubtitle', context)),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => const TonWalletScreen(),
+                  )),
+                ),
+              ),
+              const SizedBox(height: Spacing.md),
+            ],
             Card(
               margin: EdgeInsets.zero,
               color: theme.colorScheme.tertiaryContainer,
@@ -535,7 +554,7 @@ class _WalletScreenState extends State<WalletScreen>
                           ),
                           const SizedBox(height: Spacing.xxs),
                           Text(
-                            'Agysha бесплатна и FOSS как приложение. Денежные '
+                            'Agysha бесплатна и FOSS как приложение. Рублёвые '
                             'операции требуют отдельного лицензированного '
                             'провайдера и договора. Ключи не входят в APK.',
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -685,7 +704,7 @@ class _WalletScreenState extends State<WalletScreen>
                                         ? 'Синхронизация с сервером…'
                                         : (_serverError ??
                                               'Лимит вывода ${_formatRub(_maxPayoutCents)}'))
-                                  : 'СБП не подключён · денежные операции недоступны',
+                                  : 'СБП не подключён · рублёвые операции недоступны',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.onPrimaryContainer
                                     .withValues(alpha: 0.72),
