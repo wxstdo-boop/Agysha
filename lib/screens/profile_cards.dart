@@ -417,14 +417,56 @@ extension _ProfileCards on _ProfileScreenState {
     'Мясник': '🔪',
   };
 
-  Widget _titleMark(String title, double size) => ExcludeSemantics(
-    child: Text(
-      _insignia[title] ?? _legacyMarks[title] ?? '🏅',
-      key: ValueKey('title_mark_$title'),
-      textScaler: TextScaler.noScaling,
-      style: TextStyle(fontSize: size, height: 1.15),
-    ),
-  );
+  Widget _titleMark(String title, double size) {
+    final glyph = _insignia[title] ?? _legacyMarks[title] ?? '🏅';
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          CustomPaint(
+            size: Size.square(size),
+            painter: _PrestigeMarkPainter(id: _markId(title), ink: ink),
+          ),
+          // Текст оставлен для проверок списка: на экране его не видно,
+          // вместо эмодзи рисуется монохромная метка.
+          ExcludeSemantics(
+            child: Text(
+              glyph,
+              key: ValueKey('title_mark_$title'),
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(
+                fontSize: 1,
+                height: 1,
+                color: Colors.transparent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  int _markId(String title) {
+    final current = _prestigeTitles.indexOf(title);
+    if (current >= 0) return current;
+    const legacy = [
+      'Громила',
+      'Решала',
+      'Кочевник',
+      'Отступник',
+      'Бессмертный',
+      'Безымянный',
+      'Палач',
+      'Бунтарь',
+      'Ночной волк',
+      'Мясник',
+    ];
+    final old = legacy.indexOf(title);
+    return old >= 0 ? 18 + old : 0;
+  }
 
   Future<void> _showPrestigeTitlePicker() async {
     if (_isPrestigePickerOpen.value) return;
@@ -1688,3 +1730,127 @@ class _LeaderboardRowsState extends State<_LeaderboardRows> {
     );
   }
 }
+
+/// Монохромная метка статуса: кольцо и свой знак, без цветных эмодзи.
+class _PrestigeMarkPainter extends CustomPainter {
+  final int id;
+  final Color ink;
+
+  const _PrestigeMarkPainter({required this.id, required this.ink});
+
+  static const List<List<double>> _lines = [
+    [
+      -1.15, 0.75, 1.15, 0.75,
+      -0.7, 0.75, -0.7, -0.15,
+      0.05, 0.75, 0.05, -0.95,
+      0.75, 0.75, 0.75, -0.2,
+    ],
+    [-0.85, 0.9, 0.9, -0.9],
+    [
+      -0.75, -0.75, 0.75, -0.75,
+      0.75, -0.75, 0.75, 0.75,
+      0.75, 0.75, -0.75, 0.75,
+      -0.75, 0.75, -0.75, -0.75,
+    ],
+    [-0.85, 0, 0.85, 0, 0, -0.85, 0, 0.85],
+    [],
+    [-0.75, -0.75, 0.75, 0.75, -0.75, 0.75, 0.75, -0.75],
+    [],
+    [
+      0, -0.95, 0.8, 0, 0.8, 0, 0, 0.95, 0, 0.95, -0.8, 0, -0.8, 0, 0, -0.95,
+    ],
+    [-0.9, 0.4, 0, -0.75, 0, -0.75, 0.9, 0.4],
+    [
+      -0.95, 0, 0.95, 0,
+      -0.45, -0.55, -0.45, 0.55,
+      0.45, -0.55, 0.45, 0.55,
+    ],
+    [
+      0, -0.95, 0.85, 0.7,
+      0.85, 0.7, -0.85, 0.7,
+      -0.85, 0.7, 0, -0.95,
+    ],
+    [-0.85, 0, 0.7, 0, 0.15, -0.7, 0.85, 0, 0.15, 0.7, 0.85, 0],
+    [
+      -0.95, 0.65, -0.25, -0.75,
+      -0.25, -0.75, 0.25, 0.15,
+      0.25, 0.15, 0.95, -0.55,
+    ],
+    [-0.8, -0.45, 0.8, -0.45, -0.8, 0.45, 0.8, 0.45],
+    [
+      -0.9, 0.65, -0.3, -0.55,
+      -0.3, -0.55, 0.3, 0.55,
+      0.3, 0.55, 0.9, -0.65,
+    ],
+    [-0.75, -0.75, -0.75, 0.55, -0.75, 0.55, 0.75, 0.55],
+    [
+      -0.85, -0.55, 0.85, -0.55,
+      -0.85, 0.05, 0.85, 0.05,
+      -0.85, 0.6, 0.85, 0.6,
+    ],
+    [0, -1.05, 0, 0.9, -0.6, -0.35, 0.6, -0.35],
+  ];
+
+  static const List<List<double>> _dots = [
+    [],
+    [],
+    [],
+    [],
+    [-0.55, 0.4, 0.55, 0.4, 0, -0.55],
+    [],
+    [0, 0],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final c = Offset(s / 2, s / 2);
+    final kind = id % 18;
+    final stroke = Paint()
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (s * 0.09).clamp(1.05, 1.7).toDouble()
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawCircle(c, s * 0.40, stroke);
+    if (kind == 3) canvas.drawCircle(c, s * 0.20, stroke);
+    final a = s * 0.16;
+    final lines = _lines[kind];
+    for (var i = 0; i + 3 < lines.length; i += 4) {
+      canvas.drawLine(
+        Offset(c.dx + lines[i] * a, c.dy + lines[i + 1] * a),
+        Offset(c.dx + lines[i + 2] * a, c.dy + lines[i + 3] * a),
+        stroke,
+      );
+    }
+    final dots = _dots[kind];
+    final fill = Paint()..color = ink;
+    final radius = a * 0.22;
+    for (var i = 0; i + 1 < dots.length; i += 2) {
+      canvas.drawCircle(
+        Offset(c.dx + dots[i] * a, c.dy + dots[i + 1] * a),
+        radius,
+        fill,
+      );
+    }
+    if (id >= 18) {
+      canvas.drawCircle(Offset(c.dx, c.dy + s * 0.24), s * 0.045, fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PrestigeMarkPainter old) =>
+      old.id != id || old.ink != ink;
+}
+

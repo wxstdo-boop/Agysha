@@ -4,14 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../utils/motion_prefs.dart';
 
-/// Деликатный, ультра-плавный неоновый аудиоспектр вокруг аватара в профиле.
+/// Тонкий орбитальный обод вокруг аватара, пока играет музыка.
 ///
-/// Улучшения:
-/// - Тонкие микро-лучи (44 радиальные полоски, stroke 1.6 px, деликатная высота до 6.5 px).
-/// - Плавный вход и выход: [AnimationController] плавного перехода разгоняет и
-///   схлопывает лучи при старте/паузе музыки без резких рывков.
-/// - Непрерывные гармонические синусоиды без резких изломов (без жестких .abs() пиков).
-/// - Обновляется только слой спектра, без перестройки аватара или раскладки.
+/// Не эквалайзер: одна серебряная дуга, встречная нить и фиолетовая
+/// искра. Появление и уход едут одной кривой, без рывка на первом кадре.
 class AudioSpectrumRing extends StatefulWidget {
   final double radius;
   final bool playing;
@@ -30,87 +26,90 @@ class AudioSpectrumRing extends StatefulWidget {
 
 class _AudioSpectrumRingState extends State<AudioSpectrumRing>
     with TickerProviderStateMixin, MotionAwareRepeat {
-  late final AnimationController _phaseController;
-  late final AnimationController _playTransition;
+  late final AnimationController _phase;
+  late final AnimationController _fade;
   late final Listenable _repaint;
 
   @override
   void initState() {
     super.initState();
-    // This ring is playback feedback, not decorative background. Use the
-    // normal vsync so idle freeze doesn't strand it mid-pulse.
-    _phaseController = AnimationController(
+    // Обратная связь проигрывания, не фон. Свой vsync, чтобы заморозка
+    // декора не бросала кольцо на середине вспышки.
+    _phase = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 5600),
+      duration: const Duration(milliseconds: 9000),
     );
-    _playTransition = AnimationController(
+    _fade = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 700),
+      duration: const Duration(milliseconds: 820),
       value: widget.playing && !motionPaused ? 1 : 0,
     );
-    _repaint = Listenable.merge([_phaseController, _playTransition]);
-    _playTransition.addStatusListener(_onVisibilityChanged);
+    _repaint = Listenable.merge([_phase, _fade]);
+    _fade.addStatusListener(_onFade);
     watchMotion();
-    _syncPlayback();
+    _sync();
   }
 
   @override
   void didUpdateWidget(covariant AudioSpectrumRing oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.playing != widget.playing) _syncPlayback();
+    if (oldWidget.playing != widget.playing) _sync();
   }
 
   @override
-  void onMotionChanged() => _syncPlayback();
+  void onMotionChanged() => _sync();
 
-  void _syncPlayback() {
+  void _sync() {
     if (motionPaused) {
-      // Offscreen/background: don't tick and don't catch up on resume.
-      _phaseController.stop();
-      _playTransition.value = 0;
+      _phase.stop();
+      _fade.value = 0;
       return;
     }
     if (widget.playing) {
-      if (!_phaseController.isAnimating) _phaseController.repeat();
-      if (!_playTransition.isForwardOrCompleted) _playTransition.forward();
-    } else if (_playTransition.isForwardOrCompleted) {
-      // Keep the wave moving until its fade has reached zero.
-      _playTransition.reverse();
+      if (!_phase.isAnimating) _phase.repeat();
+      if (!_fade.isForwardOrCompleted) _fade.forward();
+    } else if (_fade.isForwardOrCompleted) {
+      _fade.reverse();
     }
   }
 
-  void _onVisibilityChanged(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed) _phaseController.stop();
+  void _onFade(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) _phase.stop();
   }
 
   @override
   void dispose() {
-    _playTransition.dispose();
-    _phaseController.dispose();
+    _fade.dispose();
+    _phase.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final metal = Color.lerp(
+      const Color(0xFFD7DCE4),
+      cs.onSurface,
+      dark ? 0.16 : 0.30,
+    )!;
     return Stack(
       clipBehavior: Clip.none,
       alignment: Alignment.center,
       children: [
         Positioned(
-          // Give the outward rays their own paint bounds around the avatar.
-          left: -12,
-          top: -12,
-          right: -12,
-          bottom: -12,
+          left: -16,
+          top: -16,
+          right: -16,
+          bottom: -16,
           child: RepaintBoundary(
             child: CustomPaint(
-              painter: _DelicateSpectrumPainter(
-                phase: _phaseController,
-                visibility: _playTransition,
+              painter: _OrbitRingPainter(
+                phase: _phase,
+                visibility: _fade,
                 repaint: _repaint,
-                primaryColor: colors.primary,
-                secondaryColor: colors.secondary,
+                metal: metal,
+                spark: const Color(0xFF8B5CFF),
                 radius: widget.radius,
               ),
             ),
@@ -122,105 +121,91 @@ class _AudioSpectrumRingState extends State<AudioSpectrumRing>
   }
 }
 
-class _DelicateSpectrumPainter extends CustomPainter {
+class _OrbitRingPainter extends CustomPainter {
   final Animation<double> phase;
   final Animation<double> visibility;
-  final Color primaryColor;
-  final Color secondaryColor;
+  final Color metal;
+  final Color spark;
   final double radius;
 
-  _DelicateSpectrumPainter({
+  _OrbitRingPainter({
     required this.phase,
     required this.visibility,
     required Listenable repaint,
-    required this.primaryColor,
-    required this.secondaryColor,
+    required this.metal,
+    required this.spark,
     required this.radius,
   }) : super(repaint: repaint);
 
-  static const int _barCount = 44;
   static const double _tau = math.pi * 2;
-
-  final Paint _barPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeWidth = 1.6;
-
-  final Paint _glowPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeCap = StrokeCap.round
-    ..strokeWidth = 3.0;
-
-  final Paint _auraPaint = Paint()
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.5;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (visibility.value <= 0.001) return;
-    final playFactor = Curves.easeInOutCubic.transform(visibility.value);
-    final progress = this.phase.value;
-    final center = Offset(size.width / 2, size.height / 2);
-    final baseRadius = radius + 3.0;
-    final phase = progress * _tau;
+    final t = Curves.easeInOutCubic.transform(visibility.value);
+    final spin = phase.value * _tau;
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = radius + 5;
 
-    // Мягкая фоновая неоновая аура (плавно нарастает при playFactor)
-    if (playFactor > 0.01) {
-      final pulse = math.sin(phase * 2.0) * 1.5;
-      final auraRadius = baseRadius + 1.5 + pulse;
-      _auraPaint.color = primaryColor.withValues(alpha: 0.15 * playFactor);
-      canvas.drawCircle(center, auraRadius, _auraPaint);
+    final halo = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 8
+      ..color = spark.withValues(alpha: 0.10 * t)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.4);
+    canvas.drawCircle(c, r, halo);
+
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15
+      ..color = metal.withValues(alpha: 0.62 * t);
+    canvas.drawCircle(c, r, ring);
+
+    final hair = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.6
+      ..color = Colors.white.withValues(alpha: 0.30 * t);
+    canvas.drawCircle(c, r - 2.6, hair);
+
+    void arc(double start, double sweep, double width, Color color, double a) {
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = width
+        ..color = color.withValues(alpha: a * t);
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        start,
+        sweep,
+        false,
+        paint,
+      );
     }
 
-    for (var i = 0; i < _barCount; i++) {
-      final angle = (i / _barCount) * _tau - math.pi / 2;
+    arc(spin, 1.35, 2.5, spark, 0.95);
+    arc(spin + 0.22, 0.48, 1.15, metal, 0.70);
+    arc(-spin * 0.62 + 0.8, 0.62, 1.2, metal, 0.36);
 
-      // Плавная органическая интерполяция волн: частоты — строгие целые
-      // множители (2.0), что гарантирует 100% математическую непрерывность f(0) == f(1)
-      // без резких рывков при смене циклов
-      final w1 = (math.sin(phase * 2.0 + i * 0.45) + 1.0) * 0.5;
-      final w2 = (math.cos(phase * 2.0 - i * 0.35) + 1.0) * 0.5;
-      final wave = w1 * 0.62 + w2 * 0.38;
-
-      // Деликатный размер: плавный вход и схлопывание в 0
-      final dynamicHeight = wave * 4.4 * playFactor;
-      final height = 0.6 * playFactor + dynamicHeight;
-
-      final rInner = baseRadius;
-      final rOuter = baseRadius + height;
-
-      final cosA = math.cos(angle);
-      final sinA = math.sin(angle);
-
-      final p1 = Offset(center.dx + rInner * cosA, center.dy + rInner * sinA);
-      final p2 = Offset(center.dx + rOuter * cosA, center.dy + rOuter * sinA);
-
-      // Непрерывный замкнутый цветовой цикл
-      final colorFraction = (i / _barCount + progress * 1.0) % 1.0;
-      final barColor = Color.lerp(
-        primaryColor,
-        secondaryColor,
-        (math.sin(colorFraction * _tau) + 1.0) * 0.5,
-      )!;
-
-      final alpha = (0.22 + 0.78 * (0.35 + wave * 0.65)) * playFactor;
-      _barPaint.color = barColor.withValues(alpha: alpha.clamp(0.0, 1.0));
-
-      if (playFactor > 0.25 && dynamicHeight > 2.0) {
-        _glowPaint.color = barColor.withValues(alpha: 0.20 * playFactor);
-        canvas.drawLine(p1, p2, _glowPaint);
-      }
-
-      canvas.drawLine(p1, p2, _barPaint);
-    }
+    final head = Offset(
+      c.dx + r * math.cos(spin + 1.35),
+      c.dy + r * math.sin(spin + 1.35),
+    );
+    canvas.drawCircle(
+      head,
+      2.1,
+      Paint()..color = spark.withValues(alpha: 0.35 * t),
+    );
+    canvas.drawCircle(
+      head,
+      1.35,
+      Paint()..color = Colors.white.withValues(alpha: 0.88 * t),
+    );
   }
 
   @override
-  bool shouldRepaint(covariant _DelicateSpectrumPainter oldDelegate) {
-    return oldDelegate.phase != phase ||
-        oldDelegate.visibility != visibility ||
-        oldDelegate.radius != radius ||
-        oldDelegate.primaryColor != primaryColor ||
-        oldDelegate.secondaryColor != secondaryColor;
-  }
+  bool shouldRepaint(covariant _OrbitRingPainter old) =>
+      old.phase != phase ||
+      old.visibility != visibility ||
+      old.radius != radius ||
+      old.metal != metal ||
+      old.spark != spark;
 }

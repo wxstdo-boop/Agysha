@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -484,22 +485,12 @@ class ProfileAvatar extends StatelessWidget {
                 children: [
                   if (showIcon)
                     Center(
-                      child: Icon(
-                        profileAvatarIcon(index),
-                        size: size * 0.46,
-                        color: Colors.white.withValues(alpha: 0.98),
-                        // Тень под глифом: верхняя часть шара почти белая,
-                        // и белый значок в ней растворялся — особенно
-                        // заметно на тёмной теме.
-                        shadows: [
-                          Shadow(
-                            color: Colors.black.withValues(
-                              alpha: dark ? 0.48 : 0.30,
-                            ),
-                            blurRadius: size * 0.10,
-                            offset: Offset(0, size * 0.02),
-                          ),
-                        ],
+                      child: SizedBox(
+                        width: size * 0.50,
+                        height: size * 0.50,
+                        child: CustomPaint(
+                          painter: _AvatarMarkPainter(index: index),
+                        ),
                       ),
                     ),
                   // Блестящие пятна: яркий «зайчик» и вторичный, слабее —
@@ -546,3 +537,123 @@ class ProfileAvatar extends StatelessWidget {
     ),
   );
 }
+
+/// Гравированный знак на стеклянном шаре. Не системная иконка:
+/// светлый штрих с тёмной тенью, чтобы читался и на блике, и на красном.
+class _AvatarMarkPainter extends CustomPainter {
+  final int index;
+
+  const _AvatarMarkPainter({required this.index});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final c = Offset(s / 2, s / 2);
+    canvas.save();
+    canvas.translate(0, s * 0.045);
+    _draw(canvas, c, s, Colors.black.withValues(alpha: 0.42));
+    canvas.restore();
+    _draw(canvas, c, s, Colors.white.withValues(alpha: 0.96));
+  }
+
+  void _draw(Canvas canvas, Offset c, double s, Color color) {
+    final kind = index % 12;
+    final band = index ~/ 12;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (s * 0.075).clamp(1.1, 2.4).toDouble()
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final a = s * 0.30;
+    void line(double x1, double y1, double x2, double y2) {
+      canvas.drawLine(
+        Offset(c.dx + x1 * a, c.dy + y1 * a),
+        Offset(c.dx + x2 * a, c.dy + y2 * a),
+        stroke,
+      );
+    }
+
+    switch (kind) {
+      case 0:
+        line(-1.1, 0.7, 1.1, 0.7);
+        line(-0.65, 0.7, -0.65, -0.1);
+        line(0.05, 0.7, 0.05, -0.95);
+        line(0.7, 0.7, 0.7, -0.25);
+      case 1:
+        line(-0.8, 0.85, 0.85, -0.85);
+        line(0.15, -0.85, 0.85, -0.85);
+        line(0.85, -0.85, 0.85, -0.15);
+      case 2:
+        line(0, -1, 1, 0);
+        line(1, 0, 0, 1);
+        line(0, 1, -1, 0);
+        line(-1, 0, 0, -1);
+      case 3:
+        canvas.drawCircle(c, a * 0.72, stroke);
+        line(-0.95, 0, 0.95, 0);
+        line(0, -0.95, 0, 0.95);
+      case 4:
+        line(-0.95, 0.35, 0, -0.8);
+        line(0, -0.8, 0.95, 0.35);
+        line(-0.55, 0.35, 0.55, 0.35);
+      case 5:
+        canvas.drawArc(
+          Rect.fromCircle(center: Offset(c.dx + a * 0.15, c.dy), radius: a * 0.85),
+          math.pi * 0.55,
+          math.pi * 1.15,
+          false,
+          stroke,
+        );
+      case 6:
+        for (final p in const [
+          Offset(-0.55, 0.45),
+          Offset(0.55, 0.45),
+          Offset(0, -0.55),
+        ]) {
+          canvas.drawCircle(
+            Offset(c.dx + p.dx * a, c.dy + p.dy * a),
+            a * 0.18,
+            Paint()..color = color,
+          );
+        }
+      case 7:
+        line(-0.15, -0.95, 0.55, -0.15);
+        line(0.55, -0.15, -0.35, 0.15);
+        line(-0.35, 0.15, 0.35, 0.95);
+      case 8:
+        line(-1, 0.45, -0.35, -0.45);
+        line(-0.35, -0.45, 0.35, 0.45);
+        line(0.35, 0.45, 1, -0.45);
+      case 9:
+        line(0, -1, 0.35, -0.35);
+        line(0.35, -0.35, 1, 0);
+        line(1, 0, 0.35, 0.35);
+        line(0.35, 0.35, 0, 1);
+        line(0, 1, -0.35, 0.35);
+        line(-0.35, 0.35, -1, 0);
+        line(-1, 0, -0.35, -0.35);
+        line(-0.35, -0.35, 0, -1);
+      case 10:
+        line(0, -1, 0.9, 0.75);
+        line(0.9, 0.75, -0.9, 0.75);
+        line(-0.9, 0.75, 0, -1);
+      case 11:
+        line(0, -0.95, 0, 0.85);
+        line(-0.6, -0.3, 0.6, -0.3);
+        line(-0.28, 0.85, 0.28, 0.85);
+      default:
+        break;
+    }
+    if (band == 1 || band == 3) {
+      canvas.drawCircle(c, a * 0.16, Paint()..color = color);
+    }
+    if (band >= 2) {
+      canvas.drawCircle(c, a * 1.15, stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AvatarMarkPainter old) => old.index != index;
+}
+

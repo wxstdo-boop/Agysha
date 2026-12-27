@@ -697,6 +697,13 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                   ),
                 ),
               ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _NyPlatePainter(dark: isDark, accent: accent),
+                  ),
+                ),
+              ),
               AnimatedBuilder(
                 animation: _contentIn,
                 builder: (context, child) => Opacity(
@@ -867,13 +874,18 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                                       child: child,
                                     ),
                                   ),
-                              child: Icon(
+                              child: SizedBox(
                                 key: ValueKey(_prize),
-                                _prize
-                                    ? Icons.check_circle_rounded
-                                    : Icons.card_giftcard_rounded,
-                                size: 14,
-                                color: accent,
+                                width: 16,
+                                height: 16,
+                                child: CustomPaint(
+                                  painter: _prize
+                                      ? _NyTickPainter(color: accent)
+                                      : const _GiftPainter(
+                                          base: _kHatRed,
+                                          ribbon: _kHatFur,
+                                        ),
+                                ),
                               ),
                             ),
                             const SizedBox(width: 7),
@@ -2039,3 +2051,87 @@ class _DigitSlot extends StatelessWidget {
     );
   }
 }
+
+/// Тихая рамка окна: внутренний кант, углы и несколько искр.
+class _NyPlatePainter extends CustomPainter {
+  final bool dark;
+  final Color accent;
+
+  const _NyPlatePainter({required this.dark, required this.accent});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Rect.fromLTWH(8, 8, size.width - 16, size.height - 16);
+    final frame = RRect.fromRectAndRadius(rect, const Radius.circular(18));
+    canvas.drawRRect(
+      frame,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.8
+        ..color = Colors.white.withValues(alpha: dark ? 0.16 : 0.50),
+    );
+    final tick = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.35
+      ..strokeCap = StrokeCap.round
+      ..color = accent.withValues(alpha: dark ? 0.75 : 0.62);
+    void corner(double x, double y, double sx, double sy) {
+      canvas.drawLine(Offset(x, y), Offset(x + sx * 11, y), tick);
+      canvas.drawLine(Offset(x, y), Offset(x, y + sy * 11), tick);
+    }
+
+    corner(15, 15, 1, 1);
+    corner(size.width - 15, 15, -1, 1);
+    corner(15, size.height - 15, 1, -1);
+    corner(size.width - 15, size.height - 15, -1, -1);
+
+    final spark = Paint()..color = accent.withValues(alpha: dark ? 0.55 : 0.40);
+    void star(Offset c, double r) {
+      final path = Path()
+        ..moveTo(c.dx, c.dy - r)
+        ..lineTo(c.dx + r * 0.28, c.dy - r * 0.28)
+        ..lineTo(c.dx + r, c.dy)
+        ..lineTo(c.dx + r * 0.28, c.dy + r * 0.28)
+        ..lineTo(c.dx, c.dy + r)
+        ..lineTo(c.dx - r * 0.28, c.dy + r * 0.28)
+        ..lineTo(c.dx - r, c.dy)
+        ..lineTo(c.dx - r * 0.28, c.dy - r * 0.28)
+        ..close();
+      canvas.drawPath(path, spark);
+    }
+
+    star(Offset(size.width - 28, 26), 3.2);
+    star(Offset(size.width - 44, 40), 1.7);
+    star(Offset(size.width - 18, 46), 1.4);
+  }
+
+  @override
+  bool shouldRepaint(covariant _NyPlatePainter old) =>
+      old.dark != dark || old.accent != accent;
+}
+
+class _NyTickPainter extends CustomPainter {
+  final Color color;
+
+  const _NyTickPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = s * 0.14
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final path = Path()
+      ..moveTo(s * 0.18, s * 0.52)
+      ..lineTo(s * 0.40, s * 0.74)
+      ..lineTo(s * 0.82, s * 0.28);
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _NyTickPainter old) => old.color != color;
+}
+

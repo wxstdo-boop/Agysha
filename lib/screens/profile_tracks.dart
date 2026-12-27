@@ -101,20 +101,38 @@ class _TrackRowState extends State<_TrackRow>
                 tween: Tween<double>(end: playing ? 1.0 : 0.0),
                 duration: reduce
                     ? Duration.zero
-                    : const Duration(milliseconds: 300),
+                    : const Duration(milliseconds: 560),
                 curve: Curves.easeInOutCubic,
                 builder: (context, value, _) {
-                  // Морф значка плюс лёгкая «отдача»: на середине смены
-                  // иконка чуть ужимается и возвращается — смена читается
-                  // как движение, а не как подмена картинки.
+                  // Середина морфа чуть ужимает значок и проводит дугу:
+                  // смена читается движением, а не подменой картинки.
                   final bump = reduce ? 0.0 : math.sin(math.pi * value);
-                  return Transform.scale(
-                    scale: 1.0 - 0.12 * bump,
-                    child: AnimatedIcon(
-                      icon: AnimatedIcons.play_pause,
-                      progress: AlwaysStoppedAnimation<double>(value),
-                      color: cs.primary,
-                      size: 26,
+                  return Transform.rotate(
+                    angle: bump * 0.07,
+                    child: Transform.scale(
+                      scale: 1.0 - 0.05 * bump,
+                      child: SizedBox(
+                        width: 26,
+                        height: 26,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            CustomPaint(
+                              size: const Size.square(26),
+                              painter: _PlayEasePainter(
+                                t: value,
+                                color: cs.primary,
+                              ),
+                            ),
+                            AnimatedIcon(
+                              icon: AnimatedIcons.play_pause,
+                              progress: AlwaysStoppedAnimation<double>(value),
+                              color: cs.primary,
+                              size: 22,
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   );
                 },
@@ -317,3 +335,35 @@ class _TrackTitleRevealClipper extends CustomClipper<Rect> {
   bool shouldReclip(_TrackTitleRevealClipper oldClipper) =>
       oldClipper.fraction != fraction || oldClipper.direction != direction;
 }
+
+/// Дуга вокруг значка play/pause: жива только в середине перехода.
+class _PlayEasePainter extends CustomPainter {
+  final double t;
+  final Color color;
+
+  const _PlayEasePainter({required this.t, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final life = math.sin(math.pi * t);
+    if (life < 0.02) return;
+    final c = Offset(size.width / 2, size.height / 2);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.4
+      ..color = color.withValues(alpha: 0.55 * life);
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: size.shortestSide * 0.46),
+      -math.pi / 2,
+      math.pi * 2 * t,
+      false,
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlayEasePainter old) =>
+      old.t != t || old.color != color;
+}
+
