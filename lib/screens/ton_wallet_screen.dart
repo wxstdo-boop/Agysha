@@ -105,6 +105,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   String? _phrase;
   bool _busy = false;
   bool _refreshing = false;
+  Timer? _spinStop;
   bool _reading = false;
   bool _refreshAgain = false;
   bool get _allowSwitch => !_busy || _reading || _refreshing;
@@ -173,6 +174,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   @override
   void dispose() {
+    _spinStop?.cancel();
     _spin.dispose();
     WidgetsBinding.instance.removeObserver(this);
     if (widget.service == null) _service.api.close();
@@ -272,6 +274,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   }
 
   Future<void> _manualRefresh() async {
+    _spinStop?.cancel();
     if (!MediaQuery.disableAnimationsOf(context)) _spin.repeat();
     setState(() => _refreshing = true);
     try {
@@ -282,8 +285,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     } finally {
       if (mounted) {
         setState(() => _refreshing = false);
-        await Future<void>.delayed(const Duration(milliseconds: 410));
-        if (mounted) _spin.stop();
+        // Let the wheel finish fading without locking taps for another 400 ms.
+        _spinStop = Timer(const Duration(milliseconds: 400), _spin.stop);
       }
     }
   }
