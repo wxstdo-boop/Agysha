@@ -198,13 +198,33 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 700));
       await tapVisible(tester, 'Войти через Google');
+      final before = tester.getSize(find.byType(WalletDevnetCard)).height;
       await tapVisible(tester, 'Выйти из тестовой сессии');
       expect(find.text(address), findsNothing);
       expect(find.textContaining('private exception'), findsNothing);
       expect(find.text('Войти через Google'), findsNothing);
+      expect(find.text('Выйти из тестовой сессии'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(WalletDevnetCard)).height,
+        greaterThanOrEqualTo(before),
+      );
       session.failLogout = false;
       await tapVisible(tester, 'Выйти из тестовой сессии');
-      expect(find.text('Войти через Google'), findsOneWidget);
+      expect(session.logoutCalls, 2);
+      // A confirmed logout may shrink the card above the current viewport.
+      // Scroll back to it before asserting the account-free state.
+      final login = find.text('Войти через Google');
+      if (login.evaluate().isEmpty) {
+        final scroll = find
+            .descendant(
+              of: find.byType(WalletScreen),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(login, -160, scrollable: scroll);
+      }
+      expect(login, findsOneWidget);
+      expect(find.text(address), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

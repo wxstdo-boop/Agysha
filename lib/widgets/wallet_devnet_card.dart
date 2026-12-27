@@ -29,6 +29,7 @@ class _WalletDevnetCardState extends State<WalletDevnetCard>
   bool _busy = false;
   bool _loginPending = false;
   bool _logoutUnconfirmed = false;
+  double? _maskedHeight;
   String? _address;
   BigInt? _balance;
   String? _message;
@@ -82,6 +83,7 @@ class _WalletDevnetCardState extends State<WalletDevnetCard>
       _address = address;
       _balance = null;
       _logoutUnconfirmed = false;
+      _maskedHeight = null;
       if (address == null) _message = 'Нет активной тестовой сессии.';
     });
   }
@@ -112,14 +114,26 @@ class _WalletDevnetCardState extends State<WalletDevnetCard>
 
   Future<void> _logout() => _operate(() async {
     if (mounted) {
+      final render = context.findRenderObject();
       setState(() {
+        // Clear all displayed account data immediately, but retain the card's
+        // previous size while logout is unconfirmed so the retry never jumps
+        // away below/above the user's current scroll position.
+        if (render is RenderBox && render.hasSize) {
+          _maskedHeight = render.size.height;
+        }
         _address = null;
         _balance = null;
         _logoutUnconfirmed = true;
       });
     }
     await widget.session.signOut();
-    if (mounted) setState(() => _logoutUnconfirmed = false);
+    if (mounted) {
+      setState(() {
+        _logoutUnconfirmed = false;
+        _maskedHeight = null;
+      });
+    }
   }, 'Выход не подтверждён. Повторите выход.');
 
   @override
@@ -131,59 +145,67 @@ class _WalletDevnetCardState extends State<WalletDevnetCard>
     return Card(
       margin: EdgeInsets.zero,
       color: theme.colorScheme.surfaceContainerHigh,
-      child: Padding(
-        padding: const EdgeInsets.all(Spacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'MetaMask • тестовый кошелёк',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: Spacing.xs),
-            const Text(
-              'Sapphire Devnet • Ethereum Sepolia. Только тестовые данные, '
-              'не отправляйте реальные средства. Вход открывает сервис '
-              'MetaMask и Google, используйте отдельную тестовую сессию.',
-            ),
-            const SizedBox(height: Spacing.sm),
-            if (!connected && !_logoutUnconfirmed) ...[
-              FilledButton(
-                onPressed: _busy ? null : _signIn,
-                child: const Text('Войти через Google'),
-              ),
-              OutlinedButton(
-                onPressed: _busy ? null : _restore,
-                child: const Text('Восстановить тестовую сессию'),
-              ),
-            ],
-            if (connected) ...[
-              const Text('Публичный адрес тестовой сессии:'),
-              SelectableText(_address!),
-              const SizedBox(height: Spacing.sm),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: _logoutUnconfirmed ? (_maskedHeight ?? 0) : 0,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(Spacing.md),
+          child: Column(
+            mainAxisAlignment: _logoutUnconfirmed
+                ? MainAxisAlignment.spaceBetween
+                : MainAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Text(
-                _balance == null
-                    ? 'Тестовый баланс: не запрошен'
-                    : 'Тестовый баланс: ${SepoliaBalanceReader.formatEther(_balance!)} SEP ETH',
+                'MetaMask • тестовый кошелёк',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
               ),
+              const SizedBox(height: Spacing.xs),
               const Text(
-                'При обновлении адрес передаётся провайдеру PublicNode Sepolia.',
+                'Sapphire Devnet • Ethereum Sepolia. Только тестовые данные, '
+                'не отправляйте реальные средства. Вход открывает сервис '
+                'MetaMask и Google, используйте отдельную тестовую сессию.',
               ),
-              OutlinedButton(
-                onPressed: _busy ? null : _refresh,
-                child: const Text('Проверить тестовый баланс'),
-              ),
+              const SizedBox(height: Spacing.sm),
+              if (!connected && !_logoutUnconfirmed) ...[
+                FilledButton(
+                  onPressed: _busy ? null : _signIn,
+                  child: const Text('Войти через Google'),
+                ),
+                OutlinedButton(
+                  onPressed: _busy ? null : _restore,
+                  child: const Text('Восстановить тестовую сессию'),
+                ),
+              ],
+              if (connected) ...[
+                const Text('Публичный адрес тестовой сессии:'),
+                SelectableText(_address!),
+                const SizedBox(height: Spacing.sm),
+                Text(
+                  _balance == null
+                      ? 'Тестовый баланс: не запрошен'
+                      : 'Тестовый баланс: ${SepoliaBalanceReader.formatEther(_balance!)} SEP ETH',
+                ),
+                const Text(
+                  'При обновлении адрес передаётся провайдеру PublicNode Sepolia.',
+                ),
+                OutlinedButton(
+                  onPressed: _busy ? null : _refresh,
+                  child: const Text('Проверить тестовый баланс'),
+                ),
+              ],
+              if (connected || _logoutUnconfirmed)
+                OutlinedButton(
+                  onPressed: _busy ? null : _logout,
+                  child: const Text('Выйти из тестовой сессии'),
+                ),
+              if (_busy) const LinearProgressIndicator(),
+              if (_message != null) Text(_message!),
             ],
-            if (connected || _logoutUnconfirmed)
-              OutlinedButton(
-                onPressed: _busy ? null : _logout,
-                child: const Text('Выйти из тестовой сессии'),
-              ),
-            if (_busy) const LinearProgressIndicator(),
-            if (_message != null) Text(_message!),
-          ],
+          ),
         ),
       ),
     );
