@@ -1705,26 +1705,55 @@ class _ProfileScreenState extends State<ProfileScreen>
                 showDuration: const Duration(milliseconds: 2600),
                 child: PressScale(
                   key: const ValueKey('profile_wallet_button'),
-                  pressedScale: 0.86,
-                  duration: const Duration(milliseconds: 180),
-                  releaseDuration: const Duration(milliseconds: 440),
-                  releaseCurve: Curves.easeOutBack,
-                  maxTiltAngle: 0.2,
+                  pressedScale: .85,
+                  duration: const Duration(milliseconds: 390),
+                  releaseDuration: const Duration(milliseconds: 720),
+                  curve: Curves.easeInOutSine,
+                  releaseCurve: Curves.easeInOutSine,
+                  maxTiltAngle: .19,
                   softTilt: true,
-                  child: IconButton(
-                    onPressed: () {
-                      Navigator.of(context).push(
-                        profileRoute<void>(const WalletScreen()),
-                      );
-                    },
-                    style:IconButton.styleFrom(
-                      backgroundColor:const Color(0x38df334e),
-                      side:const BorderSide(color:Color(0x66ed6578)),
-                      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(15))),
-                    icon: const Icon(
-                      Icons.account_balance_wallet_rounded,
-                      size: 24,
-                      semanticLabel: 'AGYЛЁК для P2P',
+                  smoothPressOverlay: true,
+                  reflection: (strength, point) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: RadialGradient(
+                        center: Alignment(point.dx, point.dy),
+                        radius: .88,
+                        colors: [
+                          Colors.white.withValues(alpha: .34 * strength),
+                          const Color(0xffef365a).withValues(alpha: .09 * strength),
+                        ],
+                      ),
+                    ),
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0x66ff8596), Color(0x32d83252), Color(0x50930f37)],
+                      ),
+                      border: Border.all(color: const Color(0x6aff8f9e)),
+                      boxShadow: const [
+                        BoxShadow(color: Color(0x48a51e42), offset: Offset(0, 3), blurRadius: 7),
+                      ],
+                    ),
+                    child: IconButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          profileRoute<void>(const WalletScreen()),
+                        );
+                      },
+                      style: IconButton.styleFrom(
+                        fixedSize: const Size.square(46),
+                        overlayColor: Colors.transparent,
+                      ),
+                      icon: const Icon(
+                        Icons.account_balance_wallet_rounded,
+                        size: 24,
+                        semanticLabel: 'AGYЛЁК для P2P',
+                      ),
                     ),
                   ),
                 ),

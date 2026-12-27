@@ -165,6 +165,9 @@ class PressScale extends StatefulWidget {
   /// a quick tap reverses the compression mid-frame.
   final bool smoothPressOverlay;
 
+  /// Reflections follow the damped direction of the tilted surface.
+  final Widget Function(double intensity, Offset direction)? reflection;
+
   /// Страховка от «залипшей» отдачи: если по каким-то причинам pointer-up
   /// до элемента не дошёл (виджет переехал в дереве, жест отобрал родитель),
   /// отдача снимается сама через это время. `null` — без страховки.
@@ -216,6 +219,7 @@ class PressScale extends StatefulWidget {
     this.pressTintStrength = 0.12,
     this.pressTintRadius,
     this.pressOverlay,
+    this.reflection,
     this.smoothPressOverlay = false,
     this.maxPressDuration,
     this.repeatGuard = const Duration(milliseconds: 150),
@@ -932,6 +936,18 @@ class _PressScaleState extends State<PressScale> {
         // обратный.
         final currentTilt = _tiltNotifier.value;
         final tiltFade = _tiltFadeAnim.value;
+        final reflection = widget.reflection;
+        if (reflection != null) {
+          content = Stack(
+            fit: StackFit.passthrough,
+            children: [
+              content,
+              Positioned.fill(
+                child: IgnorePointer(child: reflection(tintV, currentTilt)),
+              ),
+            ],
+          );
+        }
         // «Оптимизация» наклон больше не выключает: это отклик на палец,
         // а не декоративный цикл. Дорогой перспективный слой поднимается
         // только пока палец на элементе.

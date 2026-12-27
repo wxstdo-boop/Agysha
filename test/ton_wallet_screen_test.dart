@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:ton_dart/ton_dart.dart' show WalletV4, TonPrivateKey;
+import 'package:ton_dart/ton_dart.dart' show WalletV4, TonPrivateKey, TonAddress;
 
 const _channel = MethodChannel('agysha/ton_privacy');
 
@@ -39,6 +39,9 @@ class _Vault extends WalletVault {
 }
 
 class _Api extends TonCenter {
+  @override
+  Future<({BigInt balance, TonAddress? contract})> usdt(String owner) async =>
+      (balance: BigInt.from(3500000), contract: null);
   int submitted = 0;
   int seqno = 1;
   @override
@@ -134,7 +137,18 @@ void main() {
         tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
         'ton://transfer/$address?jetton=$usdtMaster',
       );
-      await tester.tap(find.text('TON'));
+      final qr = find.byKey(const ValueKey('wallet_receive_qr'));
+      final hold = await tester.startGesture(tester.getCenter(qr));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 310));
+      expect(tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
+          'ton://transfer/$address?jetton=$usdtMaster');
+      await hold.up();
+      final toggle = find.byKey(const ValueKey('wallet_asset_switch'));
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(toggle);
+        await tester.pump(const Duration(milliseconds: 55));
+      }
       await tester.pumpAndSettle();
       expect(
         tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
@@ -216,11 +230,23 @@ void main() {
       expect(find.text('2 TON'), findsOneWidget);
       final refresh = find.text('Обновить баланс и статус');
       await tester.ensureVisible(refresh);
+      final action = find.byKey(const ValueKey('wallet_action_Refresh'));
+      final before = tester.getSize(action);
       await tester.tap(refresh);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(refresh, findsNothing);
+      expect(tester.getSize(action), before);
+      expect(tester.widget<AnimatedOpacity>(
+        find.byKey(const ValueKey('wallet_label_Refresh')),
+      ).opacity, 0);
+      final swap = find.byKey(const ValueKey('wallet_asset_switch'));
+      await tester.tap(swap);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
+      expect(find.text('TON'), findsOneWidget);
+      await tester.tap(swap);
+      await tester.pump();
       await tester.pump(const Duration(milliseconds: 800));
       await tester.pumpAndSettle();
       expect(refresh, findsOneWidget);
