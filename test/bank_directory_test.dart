@@ -172,7 +172,7 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(
-      find.text('Кредитные рейтинги АКРА • $bankCreditRatingsAsOf • выборочно'),
+      find.text('Кредитные рейтинги АКРА • выборочно'),
       findsOneWidget,
     );
     expect(find.byType(TextButton), findsNothing);
