@@ -113,27 +113,61 @@ void main() {
     setDecorFrozen(false);
   });
 
-  testWidgets('drop tip follows the scroll and leaves the photo scale fixed', (tester) async {
+  testWidgets('avatar drops down while the NFT keeps its upward tip and both loop', (
+    tester,
+  ) async {
     final scroll = ScrollController();
+    const avatar = ValueKey('avatar-drop');
+    const gift = ValueKey('nft-drop');
     const photo = ValueKey('drop-photo');
-    await tester.pumpWidget(MaterialApp(home: SingleChildScrollView(
-      controller: scroll,
-      child: Column(children: [
-        ProfileDrop(scroll: scroll, color: Colors.blue,
-          child: const SizedBox.square(key: photo, dimension: 96)),
-        const SizedBox(height: 1100),
-      ]),
-    )));
-    final clip = find.descendant(of: find.byType(ProfileDrop), matching: find.byType(ClipPath));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SingleChildScrollView(
+          controller: scroll,
+          child: Column(
+            children: [
+              ProfileDrop(
+                key: avatar,
+                scroll: scroll,
+                color: Colors.blue,
+                photoRadius: 48,
+                downwardOnPositiveScroll: true,
+                child: const SizedBox.square(key: photo, dimension: 96),
+              ),
+              ProfileDrop(
+                key: gift,
+                scroll: scroll,
+                color: Colors.blue,
+                child: const SizedBox.square(dimension: 96),
+              ),
+              const SizedBox(height: 1100),
+            ],
+          ),
+        ),
+      ),
+    );
+    final avatarClip = find.descendant(
+      of: find.byKey(avatar),
+      matching: find.byType(ClipPath),
+    );
+    final giftClip = find.descendant(
+      of: find.byKey(gift),
+      matching: find.byType(ClipPath),
+    );
+    Path outline(Finder clip) =>
+        tester.widget<ClipPath>(clip).clipper!.getClip(const Size.square(96));
     scroll.jumpTo(74);
     await tester.pump();
-    final path = tester.widget<ClipPath>(clip).clipper!.getClip(const Size.square(96));
-    expect(path.contains(const Offset(48, -12)), isTrue);
-    expect(path.contains(const Offset(80, -12)), isFalse);
+    expect(outline(avatarClip).contains(const Offset(48, 108)), isTrue);
+    expect(outline(avatarClip).contains(const Offset(48, -12)), isFalse);
+    expect(outline(giftClip).contains(const Offset(48, -12)), isTrue);
+    expect(outline(giftClip).contains(const Offset(48, 108)), isFalse);
+    expect(outline(giftClip).contains(const Offset(80, -12)), isFalse);
     expect(tester.getSize(find.byKey(photo)), const Size.square(96));
     scroll.jumpTo(148);
     await tester.pump();
-    expect(tester.widget<ClipPath>(clip).clipBehavior, Clip.none);
+    expect(tester.widget<ClipPath>(avatarClip).clipBehavior, Clip.none);
+    expect(tester.widget<ClipPath>(giftClip).clipBehavior, Clip.none);
     await tester.pumpWidget(const SizedBox.shrink());
     scroll.dispose();
   });

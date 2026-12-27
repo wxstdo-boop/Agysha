@@ -1,7 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -188,9 +186,11 @@ class _RegistryTimeState extends State<_RegistryTime>
   Widget build(BuildContext context) => DefaultTextStyle.merge(
     style: Theme.of(context).textTheme.bodySmall,
     child: Wrap(
-      spacing: 6,
+      spacing: 4,
       children: [
-        TiltLabel(child: Text('Реестр ЦБ · ${widget.date.split(',').first}')),
+        TiltLabel(
+          child: Text('Реестр ЦБ • ${widget.date.split(',').first.trim()}'),
+        ),
         _ChangingText('• $_time'),
       ],
     ),
@@ -211,7 +211,7 @@ class _ChangingText extends StatelessWidget {
 }
 
 String _normalize(String input) =>
-    input.trim().toLowerCase().replaceAll('ё', 'е');
+    _cleanBankLabel(input).toLowerCase().replaceAll('ё', 'е');
 List<String> searchLicensedBanks(
   String query, [
   List<String> names = licensedBankNames,
@@ -233,89 +233,6 @@ class _BankPicker extends StatefulWidget {
 class _BankPickerState extends State<_BankPicker>
     with SingleTickerProviderStateMixin {
   final _input = TextEditingController();
-  static const _key = 'wallet.personal.p2p.v1';
-  final _ratings = <String, int>{};
-  SharedPreferences? _prefs;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadRatings();
-  }
-
-  Future<void> _loadRatings() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (!mounted) return;
-      _prefs = prefs;
-      final data =
-          jsonDecode(prefs.getString(_key) ?? '{}') as Map<String, dynamic>;
-      setState(() {
-        for (final e in data.entries) {
-          final score = e.value;
-          if (score is int && score >= 1 && score <= 5) {
-            _ratings.putIfAbsent(e.key, () => score);
-          }
-        }
-      });
-    } catch (_) {
-      // A damaged preference does not prevent use of the directory.
-    }
-  }
-
-  Future<void> _rate(String name, int score) async {
-    setState(() {
-      if (score == 0) {
-        _ratings.remove(name);
-      } else {
-        _ratings[name] = score;
-      }
-    });
-    try {
-      final prefs = _prefs ?? await SharedPreferences.getInstance();
-      if (await prefs.setString(_key, jsonEncode(_ratings))) return;
-    } catch (_) {}
-    if (mounted) {
-      showBeautifulSnackBar(
-        context,
-        message: 'Оценка сохранена только до закрытия списка',
-      );
-    }
-  }
-
-  Widget _rating(String name) {
-    final score = _ratings[name];
-    final cs = Theme.of(context).colorScheme;
-    return PopupMenuButton<int>(
-      tooltip: 'Моя оценка P2P · $name',
-      onSelected: (value) => _rate(name, value),
-      itemBuilder: (_) => [
-        for (var i = 5; i >= 1; i--)
-          PopupMenuItem(value: i, child: Text('★  $i из 5')),
-        if (score != null)
-          const PopupMenuItem(value: 0, child: Text('Убрать оценку')),
-      ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              score == null ? Icons.star_border_rounded : Icons.star_rounded,
-              size: 17,
-              color: cs.primary,
-            ),
-            const SizedBox(width: 3),
-            Text(
-              score?.toString() ?? '—',
-              style: Theme.of(context).textTheme.labelLarge,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   late final _results = AnimationController(
     vsync: this,
     value: 1,
@@ -359,7 +276,7 @@ class _BankPickerState extends State<_BankPicker>
     return ValueListenableBuilder(
       valueListenable: widget.registry,
       builder: (context, registry, _) {
-        final matches = directoryResults(_query, registry.names, _ratings);
+        final matches = directoryResults(_query, registry.names);
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: RefreshIndicator(
@@ -443,14 +360,9 @@ class _BankPickerState extends State<_BankPicker>
                         child: _BankCount('Найдено', matches.length),
                       ),
                       _RegistryTime(registry.date),
-                      const SizedBox(height: 6),
-                      Text(
-                        '★ Мои оценки P2P · от 5 до 1. Нажмите на звезду, чтобы оценить свой опыт.',
-                        style: theme.textTheme.bodySmall,
-                      ),
                       const SizedBox(height: 4),
                       Text(
-                        'ЭДС · небанковские операторы из перечня ЦБ на 01.12.2026. Доступность кошельков уточняйте у оператора.',
+                        'Кредитные рейтинги АКРА • $bankCreditRatingsAsOf • выборочно',
                         style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(height: 10),
@@ -467,60 +379,76 @@ class _BankPickerState extends State<_BankPicker>
                         )
                       : SliverList.builder(
                           itemCount: matches.length,
-                          itemBuilder: (context, index) => Container(
-                            key: ValueKey(matches[index]),
-                            margin: const EdgeInsets.only(bottom: 8),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            decoration: ShapeDecoration(
-                              color: theme.colorScheme.primary.withValues(
-                                alpha: .055,
+                          itemBuilder: (context, index) {
+                            final rating = registry.creditRatingFor(
+                              matches[index],
+                            );
+                            return Container(
+                              key: ValueKey(matches[index]),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 12,
                               ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(26),
-                                side: BorderSide(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: .23,
+                              decoration: ShapeDecoration(
+                                color: theme.colorScheme.primary.withValues(
+                                  alpha: .055,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(26),
+                                  side: BorderSide(
+                                    color: theme.colorScheme.primary.withValues(
+                                      alpha: .23,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                            child: Row(
-                              children: [
-                                _BankMark(matches[index]),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      TiltLabel(
-                                        child: Text(
-                                          shortBankName(matches[index]),
-                                          semanticsLabel: matches[index],
-                                          style: theme.textTheme.bodyMedium,
-                                        ),
-                                      ),
-                                      if (walletOperators.containsKey(
-                                        matches[index],
-                                      ))
-                                        Text(
-                                          'ЭДС',
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color:
-                                                    theme.colorScheme.primary,
+                              child: Row(
+                                children: [
+                                  _BankMark(matches[index]),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          crossAxisAlignment:
+                                              WrapCrossAlignment.center,
+                                          children: [
+                                            TiltLabel(
+                                              child: Text(
+                                                shortBankName(matches[index]),
+                                                semanticsLabel: _cleanBankLabel(
+                                                  matches[index],
+                                                ),
+                                                style: theme.textTheme.bodyMedium,
                                               ),
+                                            ),
+                                            if (rating != null)
+                                              _CreditRatingPill(rating),
+                                          ],
                                         ),
-                                    ],
+                                        if (walletOperators.containsKey(
+                                          matches[index],
+                                        ))
+                                          Text(
+                                            'Оператор ЭДС',
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      theme.colorScheme.primary,
+                                                ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                _rating(matches[index]),
-                              ],
-                            ),
-                          ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                 ),
               ],
@@ -528,6 +456,46 @@ class _BankPickerState extends State<_BankPicker>
           ),
         );
       },
+    );
+  }
+}
+
+/// Displays the unmodified agency rating on its national scale.
+class _CreditRatingPill extends StatelessWidget {
+  const _CreditRatingPill(this.rating);
+  final BankCreditRating rating;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'Кредитный рейтинг АКРА: ${rating.value}, '
+          'по раскрытию банка на $bankCreditRatingsAsOf',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: theme.colorScheme.primary.withValues(alpha: .08),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: theme.colorScheme.primary.withValues(alpha: .25),
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            child: TiltLabel(
+              child: Text(
+                rating.value,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -692,20 +660,27 @@ const walletOperators = <String, String>{
   "ООО НКО \"ЮМани\"": "ЮМани",
 };
 
+// Registry names are kept verbatim as data. Display/search removes inconsistent
+// decorative quotes (including unmatched quotes in some official short names).
+String _cleanBankLabel(String name) => name
+    .replaceAll(RegExp(r'["«»„“”]'), '')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
 String shortBankName(String name) {
   if (walletOperators.containsKey(name)) return walletOperators[name]!;
-  if (name.length <= 28) return name;
-  final compact = name
+  final clean = _cleanBankLabel(name);
+  if (clean.length <= 28) return clean;
+  final compact = clean
       .replaceFirst(RegExp(r'^(?:(?:ПАО|АО|ООО|АКБ|КБ|ОАО|ЗАО)\s+)+'), '')
       .replaceFirst(RegExp(r'\s+\(?(?:ПАО|АО|ООО|ОАО|ЗАО)\)?$'), '')
       .trim();
-  return compact.isEmpty ? name : compact;
+  return compact.isEmpty ? clean : compact;
 }
 
 List<String> directoryResults(
   String query,
   List<String> banks,
-  Map<String, int> ratings,
 ) {
   final q = _normalize(query);
   final entries = [...banks, ...walletOperators.keys].where((name) {
@@ -717,11 +692,11 @@ List<String> directoryResults(
   }).toList();
   final keys = {
     for (final name in entries)
-      name: _normalize(shortBankName(name)).replaceAll('"', ''),
+      name: _normalize(shortBankName(name)),
   };
   entries.sort((a, b) {
-    final score = (ratings[b] ?? 0).compareTo(ratings[a] ?? 0);
-    return score != 0 ? score : keys[a]!.compareTo(keys[b]!);
+    final label = keys[a]!.compareTo(keys[b]!);
+    return label != 0 ? label : a.compareTo(b);
   });
   return entries;
 }

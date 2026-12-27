@@ -310,3 +310,55 @@ const licensedBankNames = <String>[
   "Эс-Би-Ай Банк ООО",
   "ЮГ-Инвестбанк (ПАО)",
 ];
+
+/// Informational snapshot of issuer credit ratings by ACRA, disclosed by
+/// the banks themselves and checked on 27.12.2026. These are individual
+/// published facts, not an agency database, transfer rating or recommendation.
+/// This subset is not exhaustive. A missing entry says nothing about a bank.
+/// Each identity is the registration number and OGRN from the CBR registry.
+/// Source URLs are retained for independent verification.
+const bankCreditRatingsAsOf = '27.12.2026';
+typedef BankCreditRating = ({
+  String identity,
+  String value,
+  String disclosure,
+  String registry,
+});
+const bankCreditRatings = <String, BankCreditRating>{
+  'АО "АЛЬФА-БАНК"': (
+    identity: '1326:1027700067328',
+    value: 'AAA(RU)',
+    disclosure: 'https://alfabank.ru/news/t/release/alfa-bank-poluchil-naivisshii-kreditnii-reiting-ot-akra/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027700067328',
+  ),
+  'Банк ВТБ (ПАО)': (
+    identity: '1000:1027739609391',
+    value: 'AAA(RU)',
+    disclosure: 'https://www.vtb.ru/ir/shares/rating/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027739609391',
+  ),
+  'Банк ГПБ (АО)': (
+    identity: '354:1027700167110',
+    value: 'AA+(RU)',
+    disclosure: 'https://www.gazprombank.ru/investors/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027700167110',
+  ),
+  'ПАО "МОСКОВСКИЙ КРЕДИТНЫЙ БАНК"': (
+    identity: '1978:1027739555282',
+    value: 'A+(RU)',
+    disclosure: 'https://ir.mkb.ru/investor-relations/credit-ratings',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027739555282',
+  ),
+  'ПАО "Совкомбанк"': (
+    identity: '963:1144400000425',
+    value: 'AA(RU)',
+    disclosure: 'https://sovcombank.ru/about/ratings/more',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1144400000425',
+  ),
+  'ПАО Сбербанк': (
+    identity: '1481:1027700132195',
+    value: 'AAA(RU)',
+    disclosure: 'https://www.sberbank.ru/ru/sberpress/all/article?blockID=1303&lang=ru&newsID=8fccd68c-fa50-4689-b2d1-471199ed7eec&regionID=31&type=NEWS',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027700132195',
+  ),
+};
