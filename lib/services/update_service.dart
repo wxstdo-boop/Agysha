@@ -388,14 +388,7 @@ class UpdateService {
   /// включены. Пусто — значит сети нет или GitHub отказал.
   static Future<Map<String, dynamic>?> _releaseJson({required bool beta}) {
     final active = _releaseInFlight[beta];
-    if (active != null) {
-      if (_activeHash == info.sha256) return active;
-      return active.then(
-        (_) => ensureDownloaded(info),
-        onError: (Object _) => ensureDownloaded(info),
-      );
-    }
-    _activeHash = info.sha256;
+    if (active != null) return active;
     late final Future<Map<String, dynamic>?> future;
     future = _fetchReleaseJson(beta: beta).whenComplete(() {
       // Завершённый (в том числе неудачный) ответ НЕ должен оставаться в
@@ -949,7 +942,14 @@ class UpdateService {
   /// работа живёт в сервисе, экран лишь смотрит на [downloadProgress].
   Future<String?> ensureDownloaded(UpdateInfo info) {
     final active = _activeDownload;
-    if (active != null) return active;
+    if (active != null) {
+      if (_activeHash == info.sha256) return active;
+      return active.then(
+        (_) => ensureDownloaded(info),
+        onError: (Object _) => ensureDownloaded(info),
+      );
+    }
+    _activeHash = info.sha256;
     downloadProgress.value = 0;
     late final Future<String?> f;
     f = _downloadPreferBackground(info).whenComplete(() {
