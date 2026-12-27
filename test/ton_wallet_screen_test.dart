@@ -49,17 +49,25 @@ void main() {
   testWidgets(
     'Переход из AGYЛЁК без защиты экрана не открывает ввод секретов',
     (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
+        call,
+      ) async {
+        if (call.arguments == true)
+          throw PlatformException(code: 'privacy_failed');
+        return null;
+      });
       await tester.pumpWidget(
         const LocaleProvider(
           locale: Locale('ru'),
           child: MaterialApp(home: WalletScreen()),
         ),
       );
-      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
       await tester.tap(find.text('Кошелёк TON'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
+      expect(find.byType(TonWalletScreen), findsOneWidget);
       expect(find.text('Повторить'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Создать кошелёк'), findsNothing);

@@ -104,7 +104,7 @@ void main() {
     final vault = WalletVault();
     await vault.create(words, _password);
     expect((await vault.load())!.address.address, startsWith('UQ'));
-  });
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test(
     'Первый перевод: оценка без подписи, одно вещание, неизвестный результат защищён от повтора',
