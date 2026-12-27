@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'pin_service.dart';
 
 import 'package:blockchain_utils/blockchain_utils.dart' as bu;
 import 'package:cryptography/cryptography.dart';
@@ -320,13 +321,59 @@ class WalletVault {
     return (await load()) ?? (throw const WalletError('tonMissing'));
   }
 
-  Future<String> recovery() async {
-    if (!await isDevice()) throw const WalletError('tonMissing');
+  static const _pinBinding = 'agysha_ton_app_pin_binding_v1';
+  static const _attempts = 'agysha_ton_app_pin_attempts_v1';
+  static bool _verifying = false;
+
+  Future<void> _confirmDevice() async {
     final ok = await _privacy.invokeMethod<bool>('authenticate');
     if (ok != true) throw const WalletError('tonUnlock');
+  }
+
+  Future<String> _deviceWords() async {
+    if (!await isDevice()) throw const WalletError('tonMissing');
     final raw = await _store.read(key: _auto);
     if (raw == null) throw const WalletError('tonMissing');
     return jsonDecode(raw)['phrase'] as String;
+  }
+
+  // Смена или импорт PIN не должны сами по себе открывать мнемонику.
+  Future<String> recovery(String pin) async {
+    if (_verifying) throw const WalletError('tonBusy');
+    _verifying = true;
+    try {
+      if (!await isDevice()) throw const WalletError('tonMissing');
+      if (!await PinService.hasPin()) throw const WalletError('tonPinSetup');
+      final state =
+          jsonDecode(await _store.read(key: _attempts) ?? '[0,0]') as List;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now < state[1]) throw const WalletError('tonPinWait');
+      final verifier = await PinService.exportVerifier();
+      if (verifier == null) throw const WalletError('tonPinSetup');
+      if (!RegExp(r'^\d{4}$').hasMatch(pin) ||
+          !await PinService.verifyPin(pin)) {
+        final count = (state[0] as int) + 1;
+        await _store.write(
+          key: _attempts,
+          value: jsonEncode(count >= 5 ? [0, now + 60000] : [count, 0]),
+        );
+        throw WalletError(count >= 5 ? 'tonPinWait' : 'wrongPin');
+      }
+      final binding = base64Encode(
+        (await Sha256().hash(utf8.encode(verifier))).bytes,
+      );
+      if (await _store.read(key: _pinBinding) != binding) {
+        await _confirmDevice();
+        await _store.write(key: _pinBinding, value: binding);
+      }
+      if (await PinService.exportVerifier() != verifier) {
+        throw const WalletError('tonPinSetup');
+      }
+      await _store.delete(key: _attempts);
+      return await _deviceWords();
+    } finally {
+      _verifying = false;
+    }
   }
 
   Future<WalletV4?> load() async {
@@ -360,7 +407,8 @@ class WalletVault {
 
   Future<List<int>> sign(String password, List<int> digest) async {
     if (await isDevice()) {
-      final phrase = await recovery();
+      await _confirmDevice();
+      final phrase = await _deviceWords();
       return compute(_deviceSignature, (phrase: phrase, digest: digest));
     }
     final record = await _store.read(key: _key);

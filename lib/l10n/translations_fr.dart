@@ -2,8 +2,18 @@ part of 'translations.dart';
 
 /// Французский словарь.
 const Map<String, String> _fr = {
+  'tonTooLong': 'Saisie refusée. Corrigez le champ (adresse de 200 caractères maximum, montant 50, commentaire 100).',
+  'tonAppPin': 'Code PIN',
+  'tonPinHint': 'Saisissez le PIN Agysha. À la première utilisation ou après modification, confirmez aussi le verrouillage Android.',
+  'tonPinSetup': 'Définissez un PIN dans les paramètres Agysha.',
+  'tonPinWait': 'Trop de tentatives. Réessayez dans une minute.',
+  'tonReveal': 'Afficher la phrase',
+  'tonRefreshing': 'Actualisation…',
+  'tonUnavailable': 'Solde indisponible',
+  'tonSettings': 'Paramètres du portefeuille',
+  'tonChecking': 'Vérification du solde…',
   'tonPreparing': 'Préparation de votre adresse…',
-  'tonBackupNotice': 'Sauvegardez les 24 mots dans les réglages ⚙ avant tout dépôt. Soldes fournis par Toncenter.',
+  'tonBackupNotice': 'Sauvegardez les 24 mots dans les réglages avant tout dépôt. Soldes fournis par Toncenter.',
   'tonLegacy': 'Adresse protégée par mot de passe. Conservez vos 24 mots d’origine.',
   'tonShowWords': 'Afficher les 24 mots',
   'tonSwitch': 'Changer de portefeuille',

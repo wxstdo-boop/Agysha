@@ -175,23 +175,46 @@ void main() {
       await tester.pumpAndSettle();
       expect(protected, [true]);
       expect(find.text('2 TON'), findsOneWidget);
-      await tester.tap(find.text('Получить TON'));
-      await tester.pumpAndSettle();
-      final qr = tester.widget<QrImageView>(find.byType(QrImageView));
-      expect(
-        qr.semanticsLabel,
-        'ton://transfer/${(await vault.load()).address}',
+      expect(find.text('Получить TON'), findsNothing);
+      expect(find.text('Отправить TON'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        LocaleProvider(
+          locale: const Locale('ru'),
+          child: MaterialApp(
+            home: TonWalletScreen(
+              action: TonAction.send,
+              service: TonService(vault, api),
+            ),
+          ),
+        ),
       );
-      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Отправить TON'));
-      await tester.pumpAndSettle();
+      for (final entry in {
+        'Recipient': 200,
+        'Value': 50,
+        'Comment': 100,
+      }.entries) {
+        final field = tester.widget<TextField>(find.byKey(ValueKey(entry.key)));
+        expect(field.maxLength, entry.value);
+        expect(field.decoration?.counterText, '');
+        expect(
+          field.magnifierConfiguration,
+          TextMagnifierConfiguration.disabled,
+        );
+      }
       await tester.enterText(
         find.byKey(const ValueKey('Recipient')),
         recipient,
       );
-      await tester.enterText(find.byKey(const ValueKey('Value')), '1,1');
+      final amount = find.byKey(const ValueKey('Value'));
+      await tester.enterText(amount, '9' * 51);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(amount).controller!.text, isEmpty);
+      expect(find.textContaining('Ввод отклонён'), findsOneWidget);
+      await tester.enterText(amount, '1,1');
       await tester.enterText(find.byKey(const ValueKey('Comment')), 'Код 123');
+      await tester.ensureVisible(find.text('Рассчитать комиссию'));
       await tester.tap(find.text('Рассчитать комиссию'));
       await tester.pumpAndSettle();
       expect(find.text(recipient), findsOneWidget);
@@ -212,7 +235,7 @@ void main() {
       expect(find.textContaining('Ожидает подтверждения'), findsOneWidget);
       expect(find.text('Отправить TON'), findsNothing);
       await tester.pumpWidget(const SizedBox());
-      expect(protected, [true, false]);
+      expect(protected, [true, false, true, false]);
     },
   );
 

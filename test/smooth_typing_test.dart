@@ -29,6 +29,7 @@ Future<double> _ink(WidgetTester tester) async {
 Widget _host(
   TextEditingController controller, {
   bool enabled = true,
+  bool smoothCursor = false,
   int? minLines,
 }) {
   return MaterialApp(
@@ -43,6 +44,7 @@ Widget _host(
               controller: controller,
               color: Colors.black,
               enabled: enabled,
+              smoothCursor: smoothCursor,
               builder: (style) => TextField(
                 controller: controller,
                 style: style,
@@ -95,6 +97,34 @@ Future<Rect?> _bounds(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'курсор проходит промежуточную позицию при переносе на три строки',
+    (tester) async {
+      EditableText.debugDeterministicCursor = true;
+      addTearDown(() => EditableText.debugDeterministicCursor = false);
+      final c = TextEditingController();
+      addTearDown(c.dispose);
+      await tester.pumpWidget(_host(c, minLines: 7, smoothCursor: true));
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      final first = await _bounds(tester);
+      c.value = const TextEditingValue(
+        text: '\n\n\n',
+        selection: TextSelection.collapsed(offset: 3),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 170));
+      final mid = await _bounds(tester);
+      await tester.pump(const Duration(milliseconds: 240));
+      final end = await _bounds(tester);
+      expect(mid!.top, greaterThan(first!.top));
+      expect(mid.bottom, lessThan(end!.bottom));
+      expect(mid.height, closeTo(first.height, 2));
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   testWidgets(
     'При переносе на четыре строки нет скачка в первом кадре и при развороте',
     (tester) async {
