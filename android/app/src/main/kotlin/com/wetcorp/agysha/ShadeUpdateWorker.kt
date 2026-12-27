@@ -96,10 +96,12 @@ internal class ShadeUpdate(private val ctx: Context) {
         return true
     }
 
-    fun progress(): Boolean {
+    fun progress(bytes: Long = 0, total: Long = 0): Boolean {
         if (!BuildConfig.SELF_UPDATE) return false
         val title = label("Скачиваю обновление…", "Downloading update…", "Téléchargement de la mise à jour…")
-        manager.notify(id, row(title).setOngoing(true).setSilent(true).build())
+        val percent = if (total > 0) (bytes * 100 / total).coerceIn(0L, 99L).toInt() else 0
+        manager.notify(id, row(title, if (total > 0) "$percent%" else null)
+            .setOngoing(true).setSilent(true).setProgress(100, percent, total <= 0).build())
         return true
     }
 
@@ -165,7 +167,7 @@ class ShadeUpdateReceiver : BroadcastReceiver() {
                 work.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             }
             val result = WorkManager.getInstance(context)
-                .enqueueUniqueWork("agysha.shade.download", ExistingWorkPolicy.KEEP, work.build()).result
+                .enqueueUniqueWork("agysha.shade.download", ExistingWorkPolicy.REPLACE, work.build()).result
             result.addListener({
                 try { result.get() } catch (_: Exception) { shade.failed(data) }
                 finally { pending.finish() }
@@ -185,44 +187,113 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
         if (ShadeUpdate.releaseData(info) == null) return Result.failure()
         val shade = ShadeUpdate(applicationContext)
         val dir = File(applicationContext.cacheDir, "shade-updates").apply { mkdirs() }
-        val part = File(dir, "$id.part")
+        val sha = info.getString("sha256").lowercase()
+        val part = File(dir, "$sha.part")
+        val apk = File(dir, "$sha.apk")
+        val expected = info.getLong("size")
         return try {
-            val sha = info.getString("sha256")
-            val apk = File(dir, "$sha.apk")
-            val expected = info.getLong("size")
-            val digest = MessageDigest.getInstance("SHA-256")
-            val conn = URL(info.getString("downloadUrl")).openConnection() as HttpsURLConnection
-            try {
-                conn.setRequestProperty("User-Agent", "Agysha")
-                conn.connectTimeout = 15000
-                conn.readTimeout = 30000
-                check(conn.responseCode == 200)
-                conn.inputStream.buffered().use { source ->
-                    part.outputStream().use { sink ->
-                        val buffer = ByteArray(65536)
-                        var total = 0L
-                        while (true) {
-                            check(!isStopped)
-                            val count = source.read(buffer)
-                            if (count < 0) break
-                            total += count
-                            check(total <= ShadeUpdate.LIMIT)
-                            digest.update(buffer, 0, count)
-                            sink.write(buffer, 0, count)
+            // A second tap can replace queued work, but cannot open the same file twice.
+            synchronized(ShadeUpdateWorker::class.java) {
+                check(!isStopped)
+                if (!verified(apk, expected, sha)) {
+                    var complete = false
+                    for (attempt in 0..2) {
+                        check(!isStopped)
+                        if (part.length() >= ShadeUpdate.LIMIT ||
+                            (expected > 0 && part.length() >= expected)) {
+                            if (verified(part, expected, sha)) {
+                                complete = true
+                                break
+                            }
+                            part.delete()
                         }
-                        check(total > 0 && (expected == 0L || expected == total))
+                        try {
+                            download(info.getString("downloadUrl"), part, expected, shade)
+                            if (verified(part, expected, sha)) {
+                                complete = true
+                                break
+                            }
+                            part.delete()
+                        } catch (e: java.io.IOException) {
+                            if (attempt == 2) throw e
+                        }
                     }
+                    check(complete && !isStopped && part.renameTo(apk))
                 }
-            } finally { conn.disconnect() }
-            check(digest.digest().joinToString("") { "%02x".format(it) } == sha)
-            check(!isStopped && part.renameTo(apk))
-            shade.ready(apk, info.getString("versionName"))
-            dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
+                check(!isStopped)
+                shade.ready(apk, info.getString("versionName"))
+                dir.listFiles()?.filter { it != apk }?.forEach { it.delete() }
+            }
             Result.success()
         } catch (e: Exception) {
-            if (!isStopped && runAttemptCount < 2 && e is java.io.IOException) return Result.retry()
             if (!isStopped) shade.failed(inputData)
             Result.failure()
-        } finally { part.delete() }
+        }
+    }
+
+    private fun verified(file: File, expected: Long, sha: String): Boolean {
+        if (!file.isFile || file.length() !in 1L..ShadeUpdate.LIMIT ||
+            (expected > 0 && file.length() != expected)) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { source ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                check(!isStopped)
+                val n = source.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) } == sha
+    }
+
+    private fun download(url: String, part: File, expected: Long, shade: ShadeUpdate) {
+        val offset = part.length()
+        val conn = URL(url).openConnection() as HttpsURLConnection
+        try {
+            conn.setRequestProperty("User-Agent", "Agysha")
+            conn.setRequestProperty("Accept-Encoding", "identity")
+            conn.setRequestProperty("Cache-Control", "no-cache")
+            if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
+            conn.connectTimeout = 12000
+            conn.readTimeout = 15000
+            val code = conn.responseCode
+            val append = code == 206
+            if (code == 416 || (append &&
+                conn.getHeaderField("Content-Range")?.startsWith("bytes $offset-") != true)) {
+                part.delete()
+                throw java.io.IOException("Invalid APK range")
+            }
+            if (!append && code != 200) throw java.io.IOException("APK HTTP $code")
+            var total = if (append) offset else 0L
+            val length = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
+            val target = if (expected > 0) expected else if (length > 0) total + length else 0L
+            var last = android.os.SystemClock.elapsedRealtime()
+            shade.progress(total, target)
+            conn.inputStream.buffered().use { source ->
+                java.io.FileOutputStream(part, append).use { sink ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        check(!isStopped)
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        if (total > ShadeUpdate.LIMIT || (target > 0 && total > target)) {
+                            part.delete()
+                            throw java.io.IOException("Unexpected APK length")
+                        }
+                        sink.write(buffer, 0, count)
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - last >= 750 && !isStopped) {
+                            shade.progress(total, target)
+                            last = now
+                        }
+                    }
+                    if (total == 0L || (target > 0 && total < target)) {
+                        throw java.io.IOException("Incomplete APK")
+                    }
+                }
+            }
+        } finally { conn.disconnect() }
     }
 }
