@@ -153,3 +153,18 @@ flutter run
 На Android 12+ нужны `SCHEDULE_EXACT_ALARM` / `USE_EXACT_ALARM`. Если
 пользователь их не выдал, система даёт вольное расписание — отсюда «минута
 позже, минута раньше».
+
+### Упаковка ресурсов Android
+
+Для APK с голосом CI выполняет `python3 tool/pack_voice.py "$RUNNER_TEMP/voice-assets"`
+и передаёт этот каталог в Gradle через `AGYSHA_VOICE_ASSETS`. Локально без
+переменной используется исходный ONNX. Приложение проверяет размер и SHA-256
+распакованной модели перед установкой.
+
+После изменения исходных PNG обновите файлы приложения без потерь через ImageMagick.
+
+```bash
+for a in picker music_velvet splash_velvet; do
+  magick "assets/$a.png" -define webp:lossless=true -define webp:exact=true -define webp:method=6 "assets/$a.webp"
+done
+```

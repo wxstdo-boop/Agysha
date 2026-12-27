@@ -128,6 +128,51 @@ void main() {
       expect(await api.rubKopecks(), isNull);
     },
   );
+  test(
+    'В TON учитываются все девять цифр и не подменяется ошибочный ответ',
+    () async {
+      var balance = '2000000001';
+      final api = TonCenter(
+        MockClient((request) async {
+          expect(request.url.path, '/api/v2/getWalletInformation');
+          return http.Response(
+            jsonEncode({
+              'ok': true,
+              'result': {
+                'balance': balance,
+                'seqno': 31,
+                'wallet_type': 'wallet v4 r2',
+                'account_state': 'active',
+              },
+            }),
+            200,
+          );
+        }),
+      );
+      addTearDown(api.close);
+      expect(formatTon((await api.account(_address)).balance), '2.000000001');
+      balance = '-1';
+      await expectLater(api.account(_address), _error);
+    },
+  );
+
+  test('Старое устройство занимает одно место без отправки адреса', () async {
+    FlutterSecureStorage.setMockInitialValues({
+      'agysha_ton_device_v1': 'local-only',
+    });
+    final methods = <String>[];
+    final quota = WalletQuota(
+      client: MockClient((request) async {
+        methods.add(request.method);
+        expect(request.body, isEmpty);
+        expect(request.url.query, isEmpty);
+        return http.Response('{"used":1,"limit":1000,"accepted":true}', 200);
+      }),
+    );
+    expect(await WalletVault(quota: quota).reportedCount(), 1);
+    expect(await WalletVault(quota: quota).reportedCount(), 1);
+    expect(methods, ['POST', 'GET']);
+  });
   test('После 429 повторяется только чтение баланса', () async {
     var calls = 0;
     final api = TonCenter(
@@ -208,6 +253,7 @@ void main() {
         quota: WalletQuota(
           client: MockClient((request) async {
             reservations++;
+            expect(request.method, reservations == 1 ? 'POST' : 'GET');
             return http.Response(
               '{"used":1000,"limit":1000,"accepted":true}',
               200,
@@ -220,6 +266,8 @@ void main() {
         WalletVault().openOrCreate(),
       ]);
       expect(reservations, 1);
+      expect(await vault.reportedCount(), 1000);
+      expect(reservations, 2);
       final wallet = wallets.first;
       expect(wallet.address.address, wallets.last.address.address);
       expect(await vault.isDevice(), true);
@@ -424,7 +472,7 @@ void main() {
     final words = await generatePhrase();
     expect(words.split(' '), hasLength(24));
     final vault = WalletVault();
-    await vault.create(words, _password);
+    await vault.create(words.replaceAll(' ', '  \n '), _password);
     expect((await vault.load())!.address.address, startsWith('UQ'));
   }, timeout: const Timeout(Duration(minutes: 2)));
 

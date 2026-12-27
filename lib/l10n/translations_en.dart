@@ -2,6 +2,7 @@ part of 'translations.dart';
 
 /// Английский словарь: база и запасной вариант для забытых ключей.
 const Map<String, String> _en = {
+  'tonRestoreLength': 'Up to 256 characters for the phrase and 128 for a new password. Input rejected.',
   'tonTooLong': 'Input rejected. Edit the field (address up to 200 characters, amount 50, comment 100).',
   'tonAppPin': 'App PIN',
   'tonPinHint': 'Enter your Agysha PIN.',

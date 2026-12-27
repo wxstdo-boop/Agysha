@@ -408,6 +408,8 @@ class _BankPickerState extends State<_BankPicker>
                         alignment: Alignment.centerLeft,
                         child: PressScale(
                           pressedScale: .90,
+                          pressedOpacity: 1,
+                          enableTilt: true,
                           softTilt: true,
                           minTapProgress: .32,
                           maxTiltAngle: .16,
@@ -481,6 +483,10 @@ class _BankPickerState extends State<_BankPicker>
                                       child: TiltLabel(
                                         child: Text(
                                           _label(context, 'OnlyRatings'),
+                                          style: TextStyle(
+                                            color: ink,
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                         ),
                                       ),
                                     ),

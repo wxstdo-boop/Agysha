@@ -2,6 +2,7 @@ part of 'translations.dart';
 
 /// Французский словарь.
 const Map<String, String> _fr = {
+  'tonRestoreLength': 'Phrase de 256 caractères maximum, nouveau mot de passe de 128 caractères maximum. Saisie refusée.',
   'tonTooLong': 'Saisie refusée. Corrigez le champ (adresse de 200 caractères maximum, montant 50, commentaire 100).',
   'tonAppPin': 'Code PIN',
   'tonPinHint': 'Saisissez le PIN Agysha.',

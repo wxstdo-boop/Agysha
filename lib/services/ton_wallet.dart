@@ -179,7 +179,9 @@ SecretKey _derive(String password, List<int> salt) => SecretKey(
 );
 
 Future<String> _encrypt(({String phrase, String password}) args) async {
-  final mnemonic = bu.Mnemonic.fromString(args.phrase.trim().toLowerCase());
+  final normalized = args.phrase.trim().toLowerCase().split(RegExp(r'\s+'));
+  if (normalized.length != 24) throw const WalletError('tonWords');
+  final mnemonic = bu.Mnemonic.fromString(normalized.join(' '));
   try {
     if (mnemonic.wordsCount() != 24 ||
         !mnemonic.toList().every(
@@ -372,7 +374,8 @@ class WalletVault {
 
   // Закрепляем уже настроенный PIN при первом открытии, до показа слов.
   Future<void> _rememberCurrentPin() async {
-    if (!PinService.hasPinSync() || await _store.containsKey(key: _pinBinding)) {
+    if (!PinService.hasPinSync() ||
+        await _store.containsKey(key: _pinBinding)) {
       return;
     }
     final verifier = await PinService.exportVerifier();
@@ -386,14 +389,23 @@ class WalletVault {
     }
   }
 
-  Future<void> _ensure() async {
-    if (await hasDevice()) {
-      await _rememberCurrentPin();
-      return;
+  // В счётчик уходит только случайный номер брони.
+  // Сохранённое подтверждение не даёт повторно занимать место после перезапуска.
+  static const _counted = 'agysha_wallet_counted_v1';
+  static Future<int>? _booking;
+  Future<int> _book() async {
+    final existing = _booking;
+    if (existing != null) return existing;
+    final result = _reserveOnce();
+    _booking = result;
+    try {
+      return await result;
+    } finally {
+      _booking = null;
     }
-    if (await hasImported()) return;
-    // Сохраняем случайный номер до запроса. После таймаута повторяем ту же
-    // заявку. Адрес, публичный ключ и фраза не попадают в счётчик.
+  }
+
+  Future<int> _reserveOnce() async {
     var id = await _store.read(key: _reservation);
     if (id == null) {
       final rng = Random.secure();
@@ -403,7 +415,26 @@ class WalletVault {
       ).join();
       await _store.write(key: _reservation, value: id);
     }
-    await quota.reserve(id);
+    final used = await quota.reserve(id);
+    await _store.write(key: _counted, value: used.toString());
+    return used;
+  }
+
+  Future<int> reportedCount() async {
+    // Старые адреса регистрируются в фоне. Ошибка сети не блокирует ключи.
+    if (await hasDevice() && !await _store.containsKey(key: _counted)) {
+      return _book();
+    }
+    return quota.count();
+  }
+
+  Future<void> _ensure() async {
+    if (await hasDevice()) {
+      await _rememberCurrentPin();
+      return;
+    }
+    if (await hasImported()) return;
+    await _book();
     final record = await compute(_newDeviceRecord, null);
     if (!await hasDevice() && !await hasImported()) {
       await _rememberCurrentPin();

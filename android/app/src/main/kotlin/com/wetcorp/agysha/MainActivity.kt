@@ -2546,6 +2546,7 @@ class MainActivity : AudioServiceActivity() {
                 }
                 else -> mapOf(
                     "status" to "running",
+                    "bytes" to soFar,
                     "progress" to if (total > 0) soFar.toDouble() / total else 0.0,
                     "sha256" to sha,
                 )

@@ -79,9 +79,7 @@ void main() {
     return result;
   }
 
-  testWidgets('маленькие крестики разделены чистыми просветами', (
-    tester,
-  ) async {
+  testWidgets('черта непрерывна и покрывает всю ширину текста', (tester) async {
     final image = await render(tester, text: 'Привычка', fontSize: 22);
     final profile = await thicknessProfile(tester, image);
     final runs = <int>[];
@@ -94,17 +92,12 @@ void main() {
         length = 0;
       }
     }
-    expect(runs.length, greaterThanOrEqualTo(3));
-    expect(runs, everyElement(inInclusiveRange(6, 11)));
-    expect(
-      profile.where((height) => height > 0).length,
-      lessThan('Привычка'.length * 22 * .4),
-    );
+    expect(runs, hasLength(1));
+    expect(runs.single, closeTo('Привычка'.length * 22, 4));
+    expect(profile.indexWhere((height) => height > 0), closeTo(16, 2));
   });
 
-  testWidgets('у каждой отметки две диагонали, а не сплошной мазок', (
-    tester,
-  ) async {
+  testWidgets('у черты тонкая сердцевина и плавный изгиб', (tester) async {
     final image = await render(tester, text: 'Задача', fontSize: 22);
     final data = await tester.runAsync(
       () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
@@ -118,15 +111,21 @@ void main() {
     final profile = await thicknessProfile(tester, image);
     final left = profile.indexWhere((height) => height > 0);
     final right = profile.indexWhere((height) => height == 0, left) - 1;
-    final middle = (left + right) ~/ 2;
     List<int> rows(int x) => [
       for (var y = 0; y < image.height; y++)
         if (marked(x, y)) y,
     ];
-    final edges = rows(left + 1);
-    final center = rows(middle);
-    expect(edges.last - edges.first, greaterThan(center.last - center.first));
-    expect(edges.length, lessThan(edges.last - edges.first + 1));
+    final centers = <double>[];
+    for (var x = left + 2; x < right - 1; x++) {
+      final pixels = rows(x);
+      expect(pixels.length, inInclusiveRange(1, 4));
+      expect(pixels.last - pixels.first + 1, pixels.length);
+      final center = (pixels.first + pixels.last) / 2;
+      if (centers.isNotEmpty) expect(center, closeTo(centers.last, 1));
+      centers.add(center);
+    }
+    centers.sort();
+    expect(centers.last - centers.first, inInclusiveRange(1, 3));
   });
 
   test('все три экрана берут вид зачёркивания из одного места', () {

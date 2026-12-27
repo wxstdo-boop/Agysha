@@ -491,9 +491,8 @@ class _StrikePainter extends CustomPainter {
     for (var i = 0; i < metrics.length; i++) {
       final line = metrics[i];
       if (line.width < 5) continue;
-      final phase = Curves.easeOutCubic.transform(
-        _rowPhase(progress, rowOffset + i, rowCount),
-      );
+      final opacity = _rowPhase(progress, rowOffset + i, rowCount);
+      final phase = Curves.easeOutCubic.transform(opacity);
       if (phase <= 0) continue;
       final revealed = line.width * phase;
       final origin = line.left;
@@ -502,10 +501,9 @@ class _StrikePainter extends CustomPainter {
       final path = Path();
       final steps = math.max(8, (revealed / 4).ceil());
       for (var s = 0; s <= steps; s++) {
-        final t = s / steps;
-        final x = origin + revealed * t;
-        final y =
-            base + math.sin(t * math.pi * 2.2 + i) * amp * (1 - t * .35);
+        final t = phase * s / steps;
+        final x = origin + line.width * t;
+        final y = base + math.sin(t * math.pi * 2.2 + i) * amp * (1 - t * .35);
         if (s == 0) {
           path.moveTo(x, y);
         } else {
@@ -518,7 +516,7 @@ class _StrikePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
           ..strokeWidth = (fontSize * .22).clamp(2.4, 5.2)
-          ..color = strikeColor.withValues(alpha: strikeColor.a * .28 * phase)
+          ..color = strikeColor.withValues(alpha: strikeColor.a * .28 * opacity)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.2),
       );
       canvas.drawPath(
@@ -527,7 +525,7 @@ class _StrikePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
           ..strokeWidth = (fontSize * .09).clamp(1.35, 2.4)
-          ..color = strikeColor.withValues(alpha: strikeColor.a * phase),
+          ..color = strikeColor.withValues(alpha: strikeColor.a * opacity),
       );
     }
   }

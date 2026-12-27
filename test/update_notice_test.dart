@@ -34,7 +34,6 @@ void main() {
     expect(UpdateNotice.shouldNotifyShade(info.versionName), isFalse);
     expect(UpdateNotice.shouldNotifyShade('1.6.355'), isTrue);
     expect(UpdateNotice.shouldNotifyShade(''), isFalse);
-
   });
 
   testWidgets('ручная плашка плавно показывает версию и кнопку', (
@@ -57,7 +56,7 @@ void main() {
       info,
       onAction: () {},
     );
-    final versionText = find.textContaining('Доступна свежая версия');
+    final versionText = find.textContaining('Обновление · v1.6.354');
     double opacity() => tester
         .widgetList<FadeTransition>(
           find.ancestor(of: versionText, matching: find.byType(FadeTransition)),
@@ -67,6 +66,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 85));
     expect(versionText, findsOneWidget);
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('snackbar_content_size')))
+          .height,
+      lessThanOrEqualTo(48),
+    );
     final entryY = tester.getCenter(versionText).dy;
     expect(opacity(), inExclusiveRange(0, 1));
     await tester.pump(const Duration(milliseconds: 450));
@@ -90,7 +95,7 @@ void main() {
     expect(chrome.entry(0, 0), lessThan(.97));
     expect(
       Offset(pressed.entry(0, 1), pressed.entry(1, 1)).distance,
-      closeTo(Offset(chrome.entry(0,1),chrome.entry(1,1)).distance, 1e-6),
+      closeTo(Offset(chrome.entry(0, 1), chrome.entry(1, 1)).distance, 1e-6),
     );
     expect(pressed.entry(0, 2).abs(), greaterThan(.02));
     await hold.cancel();
@@ -129,7 +134,7 @@ void main() {
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.textContaining('Доступна свежая версия'), findsNothing);
+    expect(find.textContaining('Обновление · v1.6.354'), findsNothing);
   });
 
   Future<void> pumpAnchor(WidgetTester tester, GlobalKey anchor) {
@@ -145,42 +150,43 @@ void main() {
     );
   }
 
-  testWidgets('кэш доступен после запуска и возврата без плашки поверх экрана', (
-    tester,
-  ) async {
-    // Проверка идёт не чаще раза в час, а показ баннера мог не удаться:
-    // плагин ещё не готов, канал выключен в системе, разрешение выдали позже.
-    // В новом процессе pendingUpdate пуст — новость берётся из кэша.
-    final saved = UpdateInfo(
-      versionCode: 99999,
-      versionName: '9.9.9',
-      downloadUrl: 'https://example.invalid/app.apk',
-      sha256:
-          '0000000000000000000000000000000000000000000000000000000000000000',
-      size: 1024,
-      notes: '- пункт из кэша',
-    );
-    await UpdateService.savePendingCache(saved);
+  testWidgets(
+    'кэш доступен после запуска и возврата без плашки поверх экрана',
+    (tester) async {
+      // Проверка идёт не чаще раза в час, а показ баннера мог не удаться:
+      // плагин ещё не готов, канал выключен в системе, разрешение выдали позже.
+      // В новом процессе pendingUpdate пуст — новость берётся из кэша.
+      final saved = UpdateInfo(
+        versionCode: 99999,
+        versionName: '9.9.9',
+        downloadUrl: 'https://example.invalid/app.apk',
+        sha256:
+            '0000000000000000000000000000000000000000000000000000000000000000',
+        size: 1024,
+        notes: '- пункт из кэша',
+      );
+      await UpdateService.savePendingCache(saved);
 
-    final cached = UpdateService.cachedPendingUpdate();
-    expect(cached?.versionName, '9.9.9');
-    expect(cached?.downloadUrl, saved.downloadUrl);
-    expect(cached?.notes, '- пункт из кэша');
+      final cached = UpdateService.cachedPendingUpdate();
+      expect(cached?.versionName, '9.9.9');
+      expect(cached?.downloadUrl, saved.downloadUrl);
+      expect(cached?.notes, '- пункт из кэша');
 
-    final anchor = GlobalKey();
-    await pumpAnchor(tester, anchor);
-    // The app calls this cached system-shade path on launch and resume.
-    await UpdateNotice.instance.notifyShadeFromCache();
-    await UpdateNotice.instance.notifyShadeFromCache();
-    expect(UpdateNotice.instance.knownUpdate()?.versionName, '9.9.9');
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    expect(find.textContaining('9.9.9'), findsNothing);
+      final anchor = GlobalKey();
+      await pumpAnchor(tester, anchor);
+      // The app calls this cached system-shade path on launch and resume.
+      await UpdateNotice.instance.notifyShadeFromCache();
+      await UpdateNotice.instance.notifyShadeFromCache();
+      expect(UpdateNotice.instance.knownUpdate()?.versionName, '9.9.9');
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.textContaining('9.9.9'), findsNothing);
 
-    dismissBeautifulSnackBar();
-    await tester.pump(const Duration(milliseconds: 600));
-  });
+      dismissBeautifulSnackBar();
+      await tester.pump(const Duration(milliseconds: 600));
+    },
+  );
 
   testWidgets('устаревший кэш после установки не всплывает', (tester) async {
     await UpdateService.savePendingCache(
@@ -197,7 +203,7 @@ void main() {
     await pumpAnchor(tester, anchor);
     await UpdateNotice.instance.notifyShadeFromCache();
     expect(UpdateNotice.instance.knownUpdate(), isNull);
-    expect(find.textContaining('Доступна свежая версия'), findsNothing);
+    expect(find.textContaining('Обновление · v1.6.354'), findsNothing);
   });
 
   test('баннер прошлого выпуска снимается, как только версия встала', () async {

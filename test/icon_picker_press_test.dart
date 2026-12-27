@@ -57,7 +57,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
     await tester.runAsync(() async {
       await precacheImage(
-        const ExactAssetImage('assets/picker.png'),
+        const ExactAssetImage('assets/picker.webp'),
         tester.element(find.byType(ScaffoldMessenger)),
       );
     });

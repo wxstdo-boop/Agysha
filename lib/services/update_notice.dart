@@ -96,7 +96,7 @@ class UpdateNotice {
     showBeautifulSnackBar(
       context,
       message:
-          '${Translations.t('updateAvailable', context, 'Доступна свежая версия')}'
+          '${Translations.t('updateBadge', context, 'Обновление')}'
           ' · v${pending.versionName}',
       icon: Icons.system_update_rounded,
       groupKey: 'update',

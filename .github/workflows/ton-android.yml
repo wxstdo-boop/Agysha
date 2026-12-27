@@ -30,6 +30,11 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
       - run: flutter pub get --enforce-lockfile
+      - name: Сжать модель голоса без потерь
+        run: |
+          python3 tool/pack_voice.py "$RUNNER_TEMP/voice-assets"
+          echo "AGYSHA_VOICE_ASSETS=$RUNNER_TEMP/voice-assets" >> "$GITHUB_ENV"
+
       - name: Собрать отладочный APK без публикации
         run: |
           sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8|' android/gradle.properties

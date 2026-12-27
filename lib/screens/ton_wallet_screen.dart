@@ -81,7 +81,11 @@ class TonWalletScreen extends StatefulWidget {
 }
 
 class _TonWalletScreenState extends State<TonWalletScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1650),
+  );
   static const _privacy = MethodChannel('agysha/ton_privacy');
   late final _service =
       widget.service ?? TonService(WalletVault(), TonCenter());
@@ -100,6 +104,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   _Step _step = _Step.start;
   String? _phrase;
   bool _busy = false;
+  bool _refreshing = false;
   bool _switching = false;
   final _tooLong = <String>{};
   bool _ready = false;
@@ -166,6 +171,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   @override
   void dispose() {
+    _spin.dispose();
     WidgetsBinding.instance.removeObserver(this);
     if (widget.service == null) _service.api.close();
     _hideWords?.cancel();
@@ -232,6 +238,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _words.clear();
     _pin.clear();
     _hideWords?.cancel();
+    _tooLong.clear();
     if (step == _Step.backup) {
       _hideWords = Timer(const Duration(minutes: 1), () {
         if (mounted) _go(_Step.home);
@@ -258,6 +265,22 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     });
   }
 
+  Future<void> _manualRefresh() async {
+    if (!MediaQuery.disableAnimationsOf(context)) _spin.repeat();
+    setState(() => _refreshing = true);
+    try {
+      await Future.wait<void>([
+        _refresh(),
+        Future<void>.delayed(const Duration(milliseconds: 1300)),
+      ]);
+    } finally {
+      if (mounted) {
+        setState(() => _refreshing = false);
+        _spin.stop();
+      }
+    }
+  }
+
   Future<void> _refresh() async {
     _pending = await _service.vault.pending() != null;
     _status = _pending ? 'tonWaiting' : null;
@@ -274,6 +297,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   }
 
   Future<void> _create() async {
+    if (_tooLong.isNotEmpty) throw const WalletError('tonRestoreLength');
     if (_password.text != _repeat.text) throw const WalletError('tonMismatch');
     await _service.vault.create(_words.text, _password.text);
     if (!mounted) return;
@@ -328,6 +352,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       'Value' => 50,
       'Comment' => 100,
       'AppPin' => 4,
+      'Phrase' => 256,
+      'Pass' || 'Repeat' when _step == _Step.restore => 128,
       _ => null,
     };
     final icon = switch (label) {
@@ -355,12 +381,12 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       magnifierConfiguration: TextMagnifierConfiguration.disabled,
       inputFormatters: [
         if (pin) FilteringTextInputFormatter.digitsOnly,
-        if (!secret && limit != null)
+        if (!pin && limit != null)
           TextInputFormatter.withFunction((old, next) {
             if (next.text.characters.length <= limit) return next;
             setState(() {
               _tooLong.add(label);
-              _error = 'tonTooLong';
+              _error = secret ? 'tonRestoreLength' : 'tonTooLong';
             });
             return old;
           }),
@@ -453,41 +479,64 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             overlayColor: const WidgetStatePropertyAll(Colors.transparent),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: ink.withValues(alpha: .09),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: Icon(icon, size: 17, color: ink),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TiltLabel(
-                      child: Text(
-                        _t(key).replaceAll('TON', _symbol),
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: ink,
-                          fontWeight: FontWeight.w700,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 420),
+                switchInCurve: Curves.easeInOutSine,
+                switchOutCurve: Curves.easeInOutSine,
+                child: key == 'Refresh' && _refreshing
+                    ? SizedBox(
+                        height: 32,
+                        width: double.infinity,
+                        child: Center(
+                          child: RotationTransition(
+                            turns: _spin,
+                            child: SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                semanticsLabel: _t('Refreshing'),
+                                value: .74,
+                                strokeWidth: 2.4,
+                                color: ink,
+                                strokeCap: StrokeCap.round,
+                              ),
+                            ),
+                          ),
                         ),
+                      )
+                    : Row(
+                        key: ValueKey(key),
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: ink.withValues(alpha: .09),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(6),
+                              child: Icon(icon, size: 17, color: ink),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TiltLabel(
+                              child: Text(
+                                _t(key).replaceAll('TON', _symbol),
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(
+                                      color: ink,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                            ),
+                          ),
+                          if (key != 'Copy')
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 19,
+                              color: ink,
+                            ),
+                        ],
                       ),
-                    ),
-                  ),
-                  if (key == 'Refresh' && _busy)
-                    SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(
-                        color: ink,
-                        strokeWidth: 2,
-                      ),
-                    )
-                  else if (key != 'Copy')
-                    Icon(Icons.chevron_right_rounded, size: 19, color: ink),
-                ],
               ),
             ),
           ),
@@ -646,7 +695,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               }),
               secondary: true,
             ),
-          _button('Refresh', () => _run(_refresh), secondary: true),
+          _button('Refresh', () => _run(_manualRefresh), secondary: true),
           _button(
             'History',
             () => _run(() async {

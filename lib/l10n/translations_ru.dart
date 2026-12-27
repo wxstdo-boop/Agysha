@@ -2,6 +2,7 @@ part of 'translations.dart';
 
 /// Русский словарь.
 const Map<String, String> _ru = {
+  'tonRestoreLength': 'Фраза до 256 символов, новый пароль до 128. Ввод отклонён.',
   'tonTooLong': 'Текст слишком длинный. Ввод отклонён. Исправьте поле (адрес до 200 символов, сумма до 50, комментарий до 100).',
   'tonAppPin': 'PIN приложения',
   'tonPinHint': 'Введите PIN Agysha.',

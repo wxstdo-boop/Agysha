@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' as crypto;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -12,11 +13,10 @@ import 'notification_service.dart';
 import 'prefs.dart';
 import '../utils/snackbar.dart';
 import '../models/changelog_entry.dart';
-import '../utils/swallow.dart';
 
 /// Репозиторий, из релизов которого приложение берёт обновления.
 const String kUpdateRepoOwner = 'wxstdo-boop';
-const String kUpdateRepoName = 'agysha';
+const String kUpdateRepoName = 'Agysha';
 
 /// Включено ли самообновление. F-Droid/IzzyOnDroid переподписывают APK своим
 /// ключом, поэтому GitHub-APK поверх такой сборки не встанет — в этих сборках
@@ -220,6 +220,13 @@ class UpdateService {
         ? digest.substring('sha256:'.length)
         : '';
 
+    if (!hasValidSha256(sha) && !includePrereleases) {
+      return _checkFromAtom(
+        abi: abi,
+        currentVersionCode: currentVersionCode,
+        currentVersionName: currentVersionName,
+      );
+    }
     return UpdateInfo(
       versionCode: versionCode,
       versionName: versionName,
@@ -415,6 +422,9 @@ class UpdateService {
       for (final item in decoded) {
         if (item is Map<String, dynamic> && item['draft'] != true) return item;
       }
+      return null;
+    } catch (_) {
+      // При таймауте API проверка продолжится по Atom.
       return null;
     } finally {
       _releaseInFlight.remove(beta);
@@ -976,14 +986,16 @@ class UpdateService {
     }
     // Менеджер качает; приложение может уйти в фон — опрос продолжится,
     // когда система снова даст изоляту процессор.
-    final nativePath = await _waitForNativeDownload();
+    final nativePath = await _waitForNativeDownload(fallback: true);
     if (nativePath != null) return nativePath;
     // Статус потерялся или загрузка не поднялась — второй шанс внутри Dart.
     return download(info, onProgress: (v) => downloadProgress.value = v);
   }
 
   /// Ждёт готовности APK у системного менеджера загрузок.
-  Future<String?> _waitForNativeDownload() async {
+  Future<String?> _waitForNativeDownload({bool fallback = false}) async {
+    final idle = Stopwatch()..start();
+    var lastBytes = -1;
     final startedAt = DateTime.now();
     // Запас с большим избытком: 27 МБ на медленной сети. Если и это
     // истекло — загрузка всё равно осталась у менеджера и подхватится
@@ -992,12 +1004,21 @@ class UpdateService {
     while (DateTime.now().difference(startedAt) < overall) {
       final st = await Installer.nativeDownloadStatus();
       final status = st?['status'] as String?;
+      if (status == null) return null;
       if (status == 'done') {
         downloadProgress.value = 1;
         return st?['path'] as String?;
       }
       if (status == 'failed' || status == 'none') return null;
       final p = (st?['progress'] as num?)?.toDouble() ?? 0;
+      final bytes = (st?['bytes'] as num?)?.toInt() ?? 0;
+      if (bytes > lastBytes || p > downloadProgress.value) {
+        idle.reset();
+        lastBytes = bytes;
+      } else if (fallback && idle.elapsed >= const Duration(seconds: 35)) {
+        await Installer.cancelNativeDownload();
+        break;
+      }
       if (p > downloadProgress.value) {
         downloadProgress.value = p.clamp(0.0, 1.0);
       }
@@ -1021,7 +1042,15 @@ class UpdateService {
     String? path = st?['path'] as String?;
     if (status == 'running') {
       final notifications = NotificationService();
-      final resumed = _waitForNativeDownload();
+      final cached = pendingUpdate.value ?? cachedPendingUpdate();
+      final same =
+          cached != null &&
+          hasValidSha256(cached.sha256) &&
+          cached.sha256 == st?['sha256'];
+      final resumed = _waitForNativeDownload(fallback: same).then((path) {
+        if (path != null || !same) return Future<String?>.value(path);
+        return download(cached, onProgress: (v) => downloadProgress.value = v);
+      });
       _activeDownload = resumed;
       unawaited(notifications.showUpdateDownloadProgress());
       try {
@@ -1118,100 +1147,126 @@ class UpdateService {
       );
     }
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/agysha-${info.versionName}.apk');
-    // Докачка: если приложение убили посреди загрузки, рядом лежит .part.
-    // Продолжаем с его длины через Range, а не начинаем 27 МБ заново.
-    final part = File('${file.path}.part');
-    var have = 0;
+    final api = http.Client();
     try {
-      if (await part.exists()) have = await part.length();
-    } catch (_) {
-      have = 0;
-    }
-    if (have <= 0 && await file.exists()) {
-      try {
-        await file.delete();
-      } catch (error, stack) {
-        swallow('update: delete partial download', error, stack);
-      }
-    }
-    // .part уже целый (загрузка успела до конца, а приложение убили до
-    // переименования) — Range на полный файл дал бы 416. Завершаем сразу.
-    if (have > 0 && info.size > 0 && have >= info.size) {
-      if (await file.exists()) {
-        try {
-          await file.delete();
-        } catch (error, stack) {
-          swallow('update: replace finished download', error, stack);
-        }
-      }
-      await part.rename(file.path);
-      downloadProgress.value = 1;
-      return file.path;
-    }
-    final client = http.Client();
-    IOSink? sink;
-    try {
-      final req = http.Request('GET', Uri.parse(info.downloadUrl));
-      req.headers['User-Agent'] = 'Agysha';
-      if (have > 0) req.headers['Range'] = 'bytes=$have-';
-      final res = await client
-          .send(req)
-          // Таймаут на открытие соединения: сервер может принять запрос и
-          // не ответить — без таймаута прогресс-бар зависает навсегда.
-          .timeout(const Duration(seconds: 20));
-      // 206 — сервер принял Range и отдаёт хвост; 200 — Range не понят,
-      // качаем файл целиком, предварительно обнулив .part.
-      if (res.statusCode != 200 && res.statusCode != 206) return null;
-      final resumed = res.statusCode == 206 && have > 0;
-      if (!resumed) have = 0;
-      final total = (res.contentLength ?? info.size) + have;
-      var received = have;
-      sink = resumed ? part.openWrite(mode: FileMode.append) : part.openWrite();
-      // Общий дедлайн на ВЕСЬ скачивание, а не только на паузу между
-      // пакетами: «капающее» соединение (пакет раз в ~30 с) иначе тянется
-      // бесконечно — таблетка крутится вечно, а APK так и не скачался.
-      // После дедлайна бросаем TimeoutException и уходим в catch → null.
-      final startedAt = DateTime.now();
-      const overall = Duration(minutes: 10);
-      await for (final chunk in res.stream.timeout(
-        const Duration(seconds: 30),
-      )) {
-        if (DateTime.now().difference(startedAt) > overall) {
-          throw TimeoutException('APK download exceeded overall deadline');
-        }
-        sink.add(chunk);
-        received += chunk.length;
-        if (onProgress != null && total > 0) {
-          onProgress((received / total).clamp(0.0, 1.0));
-        }
-      }
-      await sink.flush();
-      await sink.close();
-      sink = null;
-      // Готовый APK: .part становится финальным именем (перезапись старого).
-      if (await file.exists()) {
-        try {
-          await file.delete();
-        } catch (_) {}
-      }
-      await part.rename(file.path);
-      return file.path;
-    } catch (_) {
-      // Любой сбой (дедлайн, обрыв, ошибка записи) — тихий отказ:
-      // таблетка просто покажет «не удалось скачать» и вернётся в покой.
-      return null;
+      return await fetchApk(info, dir, api, onProgress: onProgress);
     } finally {
-      // Скачивание оборвалось — закрываем поток и убираем наполовину-скачанный
-      // файл, чтобы он не занимал место и не попал в установщик.
-      if (sink != null) {
-        try {
-          await sink.close();
-        } catch (_) {}
-        // .part ОСТАВЛЯЕМ: с него продолжим при следующем запуске.
-      }
-      client.close();
+      api.close();
     }
+  }
+
+  /// Не смешиваем разные ABI или пересборки. Недокачанное продолжим по
+  /// Range, а неверный хеш требует чистой повторной загрузки.
+  @visibleForTesting
+  static Future<String?> fetchApk(
+    UpdateInfo info,
+    Directory dir,
+    http.Client api, {
+    ValueChanged<double>? onProgress,
+  }) async {
+    final hash = info.sha256.toLowerCase();
+    if (!hasValidSha256(hash)) throw const FormatException('Invalid SHA-256');
+    final file = File('${dir.path}/agysha-$hash.apk');
+    final part = File('${file.path}.part');
+    Future<bool> verified(File candidate) async {
+      if (info.size > 0 && await candidate.length() != info.size) return false;
+      return (await crypto.sha256.bind(candidate.openRead()).first)
+              .toString() ==
+          hash;
+    }
+
+    if (await file.exists()) {
+      if (await verified(file)) {
+        onProgress?.call(1);
+        return file.path;
+      }
+      await file.delete();
+    }
+    const maxBytes = 300 * 1024 * 1024;
+    final clock = Stopwatch()..start();
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (clock.elapsed >= const Duration(minutes: 10)) break;
+      try {
+        var have = await part.exists() ? await part.length() : 0;
+        if (have > 0 && (info.size == 0 || have >= info.size)) {
+          if (await verified(part)) {
+            await part.rename(file.path);
+            onProgress?.call(1);
+            return file.path;
+          }
+          if (info.size > 0 || have >= maxBytes) {
+            await part.delete();
+            have = 0;
+          }
+        }
+        final req = http.Request('GET', Uri.parse(info.downloadUrl));
+        req.headers.addAll({
+          'User-Agent': 'Agysha',
+          'Accept-Encoding': 'identity',
+          if (have > 0) 'Range': 'bytes=$have-',
+          if (attempt > 0) 'Cache-Control': 'no-cache',
+        });
+        final res = await api.send(req).timeout(const Duration(seconds: 20));
+        final resumed = res.statusCode == 206;
+        final range =
+            res.headers['content-range'] ?? res.headers['Content-Range'];
+        if (res.statusCode != 200 && !resumed ||
+            resumed &&
+                (have == 0 ||
+                    range == null ||
+                    !range.startsWith('bytes $have-'))) {
+          await res.stream.listen(null).cancel();
+          if ((res.statusCode == 416 || resumed) && have > 0) {
+            await part.delete();
+            continue;
+          }
+          if (res.statusCode < 500 && res.statusCode != 429) return null;
+          throw const HttpException('Temporary download error');
+        }
+        if (!resumed) have = 0;
+        final total = info.size > 0
+            ? info.size
+            : (res.contentLength ?? 0) + have;
+        var received = have;
+        final output = part.openWrite(
+          mode: resumed ? FileMode.append : FileMode.write,
+        );
+        try {
+          await output.addStream(
+            res.stream.timeout(const Duration(seconds: 30)).map((bytes) {
+              received += bytes.length;
+              if (received > maxBytes ||
+                  info.size > 0 && received > info.size ||
+                  clock.elapsed >= const Duration(minutes: 10)) {
+                throw const HttpException('Invalid download size or deadline');
+              }
+              if (total > 0) {
+                onProgress?.call((received / total).clamp(0.0, .99));
+              }
+              return bytes;
+            }),
+          );
+        } finally {
+          await output.close();
+        }
+        if (received < total) continue;
+        if (await verified(part)) {
+          await part.rename(file.path);
+          onProgress?.call(1);
+          return file.path;
+        }
+        await part.delete();
+      } on FileSystemException {
+        return null;
+      } catch (_) {
+        if (attempt < 2) {
+          await Future<void>.delayed(
+            Duration(milliseconds: 600 * (attempt + 1)),
+          );
+        }
+      }
+    }
+    return null;
   }
 
   /// Тихая проверка при старте и возврате из фона: БЕЗ диалогов, только

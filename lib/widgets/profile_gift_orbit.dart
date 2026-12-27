@@ -113,15 +113,22 @@ class _LiquidOutline extends CustomClipper<Path> {
   Path getClip(Size size) {
     final t = amount.abs();
     final r = size.shortestSide / 2;
-    final w = r * (1 - .12 * t);
-    final end = r * (1 + (avatar ? .8 : .49) * t);
-    final neck = r * (.552 - .478 * t);
-    final shoulder = r * (.552 + .12 * t);
+    // Плечо сначала расплывается, затем образуется округлое утолщение.
+    // Две кубические кривые стыкуются по общей касательной.
+    final wave = math.sin(math.pi*t);
+    final w = r * (1 - .10*t + .055*wave);
+    final end = r * (1 + (avatar ? .8 : .49)*t);
+    final lobe = r*(.7071 - .27*t + .035*wave);
+    final middle = end*(.7071 + .014*t);
+    final dx = r*(.1875 - .27*t);
+    final dy = r*(.1875 - .045*t);
     final path = Path()
       ..moveTo(0, -r)
       ..cubicTo(.552 * w, -r, w, -.552 * r, w, 0)
-      ..cubicTo(w, shoulder, neck, end, 0, end)
-      ..cubicTo(-neck, end, -w, shoulder, -w, 0)
+      ..cubicTo(w,r*(.265+.43*t),lobe+dx,middle-dy,lobe,middle)
+      ..cubicTo(lobe-dx,middle+dy,r*(.265+.035*t),end,0,end)
+      ..cubicTo(-r*(.265+.035*t),end,-lobe+dx,middle+dy,-lobe,middle)
+      ..cubicTo(-lobe-dx,middle-dy,-w,r*(.265+.43*t),-w,0)
       ..cubicTo(-w, -.552 * r, -.552 * w, -r, 0, -r)
       ..close();
     return path.transform(
