@@ -8,10 +8,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/bank_directory_data.dart';
 
 class BankRegistry {
-  const BankRegistry(this.names, this.date);
+  const BankRegistry(this.names, this.date, {this.identityCodes = const {}});
   final List<String> names;
   final String date;
-  static const bundled = BankRegistry(licensedBankNames, bankDirectoryAsOf);
+  final Map<String, String> identityCodes;
+
+  static final bundled = BankRegistry(
+    licensedBankNames,
+    bankDirectoryAsOf,
+    identityCodes: Map<String, String>.unmodifiable({
+      for (final entry in bankCreditRatings.entries)
+        entry.key: entry.value.identity,
+    }),
+  );
+
+  BankCreditRating? creditRatingFor(String name) {
+    final rating = bankCreditRatings[name];
+    if (rating == null || identityCodes[name] != rating.identity) return null;
+    return rating;
+  }
+
   static const _cacheKey = 'cbr.bank.registry.v1';
 
   static int _dateKey(String date) {
@@ -26,6 +42,7 @@ class BankRegistry {
     ).firstMatch(document.querySelector('title')?.text ?? '');
     if (date == null) throw const FormatException('Unknown registry date');
     final names = <String>{};
+    final identities = <String, String>{};
     for (final row in document.querySelectorAll('tr')) {
       final cells = row.children;
       if (cells.length < 9 ||
@@ -42,9 +59,19 @@ class BankRegistry {
         throw const FormatException('Unexpected bank record');
       }
       names.add(name);
+      final registration = cells[2].text.trim();
+      final ogrn = cells[3].text.trim();
+      if (RegExp(r'^\d{1,4}$').hasMatch(registration) &&
+          RegExp(r'^\d{13}$').hasMatch(ogrn)) {
+        identities[name] = '$registration:$ogrn';
+      }
     }
     if (names.length < 200) throw const FormatException('Incomplete register');
-    return BankRegistry(names.toList(), '${date[1]}, ${date[2]}');
+    return BankRegistry(
+      names.toList(),
+      '${date[1]}, ${date[2]}',
+      identityCodes: Map<String, String>.unmodifiable(identities),
+    );
   }
 
   // Load the last usable copy immediately and check the CBR once per day.
@@ -59,6 +86,9 @@ class BankRegistry {
           final saved = BankRegistry(
             List<String>.from(data['names'] as List),
             data['date'] as String,
+            identityCodes: data['identityCodes'] is Map
+                ? Map<String, String>.from(data['identityCodes'] as Map)
+                : const {},
           );
           if (_dateKey(saved.date) >= _dateKey(current.date) &&
               saved.names.length >= 200) {
@@ -67,7 +97,12 @@ class BankRegistry {
             final age = DateTime.now().difference(
               DateTime.parse(data['checked'] as String),
             );
-            if (!force && !age.isNegative && age.inHours < 24) return;
+            if (!force &&
+                !age.isNegative &&
+                age.inHours < 24 &&
+                saved.identityCodes.isNotEmpty) {
+              return;
+            }
           }
         } catch (_) {
           // A damaged cache must not prevent a fresh download.
@@ -90,6 +125,7 @@ class BankRegistry {
         jsonEncode({
           'names': fresh.names,
           'date': fresh.date,
+          'identityCodes': fresh.identityCodes,
           'checked': DateTime.now().toIso8601String(),
         }),
       );
