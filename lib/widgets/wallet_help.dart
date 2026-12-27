@@ -45,14 +45,6 @@ class WalletHelp extends StatelessWidget {
 
   static const _sources = [
     (
-      'ОЗОН Банк в реестре ЦБ',
-      'https://www.cbr.ru/finorg/foinfo/?ogrn=1227700133792',
-    ),
-    (
-      'ВБ Банк в реестре ЦБ',
-      'https://www.cbr.ru/finorg/foinfo/?ogrn=1020100002340',
-    ),
-    (
       'Отказ в операции по 115-ФЗ',
       'https://www.cbr.ru/protection_rights/rassmotrenie-obrascheniy-potrebiteley-finansovykh-uslug/',
     ),

@@ -18,6 +18,7 @@ Future<String?> showRenameItemDialog(
   required String label,
   required int maxLength,
   bool waitForExit = false,
+  bool showCounter = true,
 }) async {
   ModalRoute<dynamic>? route;
   final result = await showDialog<String>(
@@ -29,6 +30,7 @@ Future<String?> showRenameItemDialog(
         title: title,
         label: label,
         maxLength: maxLength,
+        showCounter: showCounter,
       );
     },
   );
@@ -44,12 +46,14 @@ class _RenameItemDialog extends StatefulWidget {
     required this.title,
     required this.label,
     required this.maxLength,
+    required this.showCounter,
   });
 
   final String value;
   final String title;
   final String label;
   final int maxLength;
+  final bool showCounter;
 
   @override
   State<_RenameItemDialog> createState() => _RenameItemDialogState();
@@ -78,10 +82,11 @@ class _RenameItemDialogState extends State<_RenameItemDialog> {
         maxLength: widget.maxLength,
         enableSuggestions: false,
         autocorrect: false,
-        buildCounter: smoothCharCounterBuilder,
+        buildCounter: widget.showCounter ? smoothCharCounterBuilder : null,
         inputFormatters: [WideDashFormatter()],
         decoration: InputDecoration(
           labelText: widget.label,
+          counterText: widget.showCounter ? null : '',
           border: const OutlineInputBorder(),
         ),
         onSubmitted: (v) => Navigator.pop(context, v.trim()),

@@ -97,6 +97,45 @@ Future<Rect?> _bounds(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('капля следует за курсором при смене строки и потере фокуса', (
+    tester,
+  ) async {
+    final c = TextEditingController(text: 'первая\nвторая\nтретья');
+    addTearDown(c.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SmoothTyping(
+            controller: c,
+            smoothCursor: true,
+            builder: (style) => Builder(
+              builder: (context) => TextField(
+                style: style,
+                controller: c,
+                selectionControls: SmoothTyping.handles(context),
+                minLines: 5,
+                maxLines: 5,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final field = find.byType(TextField);
+    await tester.tapAt(tester.getTopLeft(field) + const Offset(22, 16));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(tester.widget<TextField>(field).selectionControls, isNotNull);
+    await tester.tapAt(tester.getTopLeft(field) + const Offset(52, 61));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 130));
+    expect(tester.takeException(), isNull);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'курсор проходит промежуточную позицию при переносе на три строки',
     (tester) async {

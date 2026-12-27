@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:math' show Random;
+import 'package:http/http.dart' as http;
 import 'pin_service.dart';
 
 import 'package:blockchain_utils/blockchain_utils.dart' as bu;
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
+import 'package:characters/characters.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:ton_dart/ton_dart.dart';
@@ -277,7 +280,67 @@ String _newDeviceRecord(void _) {
 List<int> _deviceSignature(({String phrase, List<int> digest}) args) =>
     _withKey(args.phrase, (key) => key.sign(args.digest));
 
+class WalletQuota {
+  WalletQuota({this.client});
+  final http.Client? client;
+  static const host = 'agysha-wallet-limit.mildpond512.chatgpt.site';
+  static const limit = 1000;
+
+  Future<int> _request(String? id) async {
+    final api = client ?? http.Client();
+    try {
+      final request = http.Request(
+        id == null ? 'GET' : 'POST',
+        Uri.https(host, id == null ? '/v1/count' : '/v1/reserve'),
+      )..followRedirects = false;
+      if (id != null) request.headers['X-Reservation'] = id;
+      final response = await api
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(const Duration(seconds: 9));
+      final data = jsonDecode(response.body);
+      if (response.statusCode == 409 &&
+          data['used'] == limit &&
+          data['accepted'] == false) {
+        throw const WalletError('tonQuotaFull');
+      }
+      final used = data['used'];
+      if (response.statusCode != 200 ||
+          data['limit'] != limit ||
+          used is! int ||
+          used > limit ||
+          used < 0 ||
+          (id != null && (data['accepted'] != true || used == 0))) {
+        throw const WalletError('tonQuotaOffline');
+      }
+      return used;
+    } on WalletError {
+      rethrow;
+    } catch (_) {
+      throw const WalletError('tonQuotaOffline');
+    } finally {
+      if (client == null) api.close();
+    }
+  }
+
+  Future<int> count() => _request(null);
+  Future<int> reserve(String id) => _request(id);
+}
+
 class WalletVault {
+  WalletVault({WalletQuota? quota}) : quota = quota ?? WalletQuota();
+  final WalletQuota quota;
+  static const _reservation = 'agysha_wallet_reservation_v1';
+  Future<String?> name(String address) =>
+      _store.read(key: 'wallet_name_$address');
+  Future<void> rename(String address, String value) async {
+    final title = value.trim();
+    if (title.isEmpty || title.characters.length > 20) {
+      throw const WalletError('tonFailure');
+    }
+    await _store.write(key: 'wallet_name_$address', value: title);
+  }
+
   static const _store = FlutterSecureStorage(
     aOptions: AndroidOptions(
       resetOnError: false,
@@ -307,11 +370,45 @@ class WalletVault {
     await _store.write(key: _selected, value: await isDevice() ? _key : _auto);
   }
 
+  // Закрепляем уже настроенный PIN при первом открытии, до показа слов.
+  Future<void> _rememberCurrentPin() async {
+    if (!PinService.hasPinSync() || await _store.containsKey(key: _pinBinding)) {
+      return;
+    }
+    final verifier = await PinService.exportVerifier();
+    if (verifier == null) return;
+    final binding = base64Encode(
+      (await Sha256().hash(utf8.encode(verifier))).bytes,
+    );
+    if (!await _store.containsKey(key: _pinBinding) &&
+        await PinService.exportVerifier() == verifier) {
+      await _store.write(key: _pinBinding, value: binding);
+    }
+  }
+
   Future<void> _ensure() async {
-    if (await hasImported() || await hasDevice()) return;
+    if (await hasDevice()) {
+      await _rememberCurrentPin();
+      return;
+    }
+    if (await hasImported()) return;
+    // Сохраняем случайный номер до запроса. После таймаута повторяем ту же
+    // заявку. Адрес, публичный ключ и фраза не попадают в счётчик.
+    var id = await _store.read(key: _reservation);
+    if (id == null) {
+      final rng = Random.secure();
+      id = List.generate(
+        32,
+        (_) => rng.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      await _store.write(key: _reservation, value: id);
+    }
+    await quota.reserve(id);
     final record = await compute(_newDeviceRecord, null);
     if (!await hasDevice() && !await hasImported()) {
+      await _rememberCurrentPin();
       await _store.write(key: _auto, value: record);
+      await _store.delete(key: _reservation);
       await _store.write(key: _public, value: jsonDecode(record)['public']);
     }
   }
@@ -335,6 +432,21 @@ class WalletVault {
     final raw = await _store.read(key: _auto);
     if (raw == null) throw const WalletError('tonMissing');
     return jsonDecode(raw)['phrase'] as String;
+  }
+
+  // Подтверждение Android доступно только отдельной командой смены привязки.
+  Future<void> rebindPin() async {
+    if (_verifying || !await isDevice()) throw const WalletError('tonBusy');
+    final verifier = await PinService.exportVerifier();
+    if (verifier == null) throw const WalletError('tonPinSetup');
+    await _confirmDevice();
+    if (await PinService.exportVerifier() != verifier) {
+      throw const WalletError('tonPinSetup');
+    }
+    await _store.write(
+      key: _pinBinding,
+      value: base64Encode((await Sha256().hash(utf8.encode(verifier))).bytes),
+    );
   }
 
   // Смена или импорт PIN не должны сами по себе открывать мнемонику.
@@ -362,8 +474,11 @@ class WalletVault {
       final binding = base64Encode(
         (await Sha256().hash(utf8.encode(verifier))).bytes,
       );
-      if (await _store.read(key: _pinBinding) != binding) {
-        await _confirmDevice();
+      final previous = await _store.read(key: _pinBinding);
+      if (previous != null && previous != binding) {
+        throw const WalletError('tonPinChanged');
+      }
+      if (previous == null) {
         await _store.write(key: _pinBinding, value: binding);
       }
       if (await PinService.exportVerifier() != verifier) {

@@ -22,6 +22,46 @@ class _TestDirectory extends BankDirectoryController {
 }
 
 void main() {
+  testWidgets(
+    'окно движется постепенно в обе стороны при изменении клавиатуры',
+    (tester) async {
+      const panel = ValueKey('inset-card');
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () =>
+                    showWalletCard(context, const SizedBox.expand(key: panel)),
+                child: const Text('Открыть'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Открыть'));
+      await tester.pumpAndSettle();
+      double y() => tester.getTopLeft(find.byKey(panel)).dy;
+      final start = y();
+      tester.view.viewInsets = FakeViewPadding(
+        bottom: 230 * tester.view.devicePixelRatio,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      final rising = y();
+      await tester.pumpAndSettle();
+      final high = y();
+      expect(rising, inExclusiveRange(high, start));
+      tester.view.resetViewInsets();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      expect(y(), inExclusiveRange(high, start));
+      await tester.pumpAndSettle();
+      expect(y(), closeTo(start, .01));
+    },
+  );
+
   test(
     'live registry excludes non-banks, inactive licences and broken pages',
     () {
@@ -33,8 +73,8 @@ void main() {
           '<title>Реестр по состоянию на 26.12.2026 (00:00 МСК)</title>';
       final rows = [
         '<tr><td>1</td><td></td><td>1326</td><td>1027700067328</td>'
-        '<td><a href="/finorg/foinfo/?ogrn=1027700067328">АО "АЛЬФА-БАНК"</a></td>'
-        '<td>АО</td><td>03.01.1991</td><td>Действующая</td><td></td></tr>',
+            '<td><a href="/finorg/foinfo/?ogrn=1027700067328">АО "АЛЬФА-БАНК"</a></td>'
+            '<td>АО</td><td>03.01.1991</td><td>Действующая</td><td></td></tr>',
         for (var i = 2; i <= 301; i++) row(i, '', 'Действующая'),
         row(302, 'НКО', 'Действующая'),
         row(303, '', 'Отозвана'),
@@ -96,14 +136,13 @@ void main() {
       'ООО КБ Алтайкапиталбанк',
     );
     expect(shortBankName('"Банк "МБА-МОСКВА" ООО'), 'Банк МБА-МОСКВА ООО');
+    expect(directoryResults('«алтайкапиталбанк»', licensedBankNames), [
+      'ООО КБ "Алтайкапиталбанк"',
+    ]);
     expect(
-      directoryResults('«алтайкапиталбанк»', licensedBankNames),
-      ['ООО КБ "Алтайкапиталбанк"'],
-    );
-    expect(
-      banks.map(shortBankName).every(
-        (name) => !RegExp(r'["«»„“”]').hasMatch(name),
-      ),
+      banks
+          .map(shortBankName)
+          .every((name) => !RegExp(r'["«»„“”]').hasMatch(name)),
       isTrue,
     );
     final sorted = banks
@@ -138,20 +177,20 @@ void main() {
     );
     expect(find.byType(TextButton), findsNothing);
     expect(find.textContaining('Мои оценки P2P'), findsNothing);
-    expect(find.text('Нет данных АКРА'),findsNothing);
-    final caption=find.text('Только с рейтингом');
-    final start=tester.getTopLeft(caption).dx;
+    expect(find.text('Нет данных АКРА'), findsNothing);
+    final caption = find.text('Только с рейтингом');
+    final start = tester.getTopLeft(caption).dx;
     await tester.tap(find.byType(FilterChip));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds:75));
+    await tester.pump(const Duration(milliseconds: 75));
     expect(find.text('Найдено: 337'), findsOneWidget);
-    final moving=tester.getTopLeft(caption).dx;
+    final moving = tester.getTopLeft(caption).dx;
     await tester.pumpAndSettle();
-    expect(moving,inExclusiveRange(start,tester.getTopLeft(caption).dx));
+    expect(moving, inExclusiveRange(start, tester.getTopLeft(caption).dx));
     expect(find.text('Найдено: 6'), findsOneWidget);
     await tester.tap(find.byType(FilterChip));
     await tester.pumpAndSettle();
-    expect(tester.getTopLeft(caption).dx,closeTo(start,.1));
+    expect(tester.getTopLeft(caption).dx, closeTo(start, .1));
     expect(find.byType(PopupMenuButton<int>), findsNothing);
     final field = find.byType(TextField);
     await tester.enterText(field, 'московский кредитный банк');

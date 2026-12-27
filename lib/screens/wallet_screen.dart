@@ -13,6 +13,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../services/wallet_api_service.dart';
 import '../widgets/smooth_typing.dart';
+import '../widgets/rename_item_dialog.dart';
 import '../utils/design_tokens.dart';
 import '../utils/italic_controller.dart';
 import '../utils/snackbar.dart';
@@ -88,6 +89,45 @@ class _WalletScreenState extends State<WalletScreen>
   BigInt? _usdt;
   int? _rate;
   String? _owner, _balanceError;
+  String? _title;
+  int? _reserved;
+  Future<void> _updateQuota() async {
+    try {
+      final count = await _vault.quota.count();
+      if (mounted && count > (_reserved ?? -1)) {
+        setState(() => _reserved = count);
+      }
+    } on WalletError {
+      /* Последнее известное число сохраняется. */
+    }
+  }
+
+  Future<void> _rename() async {
+    final address = _owner;
+    if (address == null || _dialog) return;
+    _dialog = true;
+    try {
+      final result = await showRenameItemDialog(
+        context,
+        value: _title ?? 'Баланс кошелька',
+        title: Translations.t('tonRename', context),
+        label: Translations.t('tonName', context),
+        maxLength: 20,
+        showCounter: false,
+        waitForExit: true,
+      );
+      if (!mounted || result == null || result.isEmpty || address != _owner) {
+        return;
+      }
+      await _vault.rename(address, result);
+      if (mounted && address == _owner) setState(() => _title = result);
+    } catch (_) {
+      if (mounted) _toast(context, Translations.t('tonStorage', context));
+    } finally {
+      _dialog = false;
+    }
+  }
+
   bool _device = false;
   bool _dialog = false;
   int _revisionTon = 0;
@@ -103,8 +143,12 @@ class _WalletScreenState extends State<WalletScreen>
       final pending = await _vault.pending() != null;
       if (!mounted || revision != _revisionTon) return;
       final address = wallet.address.address;
+      final title = address == _owner ? _title : await _vault.name(address);
+      if (!mounted || revision != _revisionTon) return;
+      unawaited(_updateQuota());
       setState(() {
         if (_owner != address) {
+          _title = title;
           _usdt = null;
           _rate = null;
           _balanceError = null;
@@ -130,7 +174,11 @@ class _WalletScreenState extends State<WalletScreen>
     } catch (e) {
       if (!mounted || revision != _revisionTon) return;
       setState(() {
+        if (e is WalletError && e.message == 'tonQuotaFull') {
+          _reserved = WalletQuota.limit;
+        }
         if (!readingNetwork) {
+          _title = null;
           _activity = null;
           _pending = false;
           _owner = null;
@@ -167,7 +215,7 @@ class _WalletScreenState extends State<WalletScreen>
   }
 
   Widget _recent(ThemeData theme) {
-    final items = _activity;
+    final items = _activity?.take(_pending ? 4 : 5).toList();
     return AnimatedSize(
       duration: const Duration(milliseconds: 480),
       curve: Curves.easeInOutSine,
@@ -297,11 +345,16 @@ class _WalletScreenState extends State<WalletScreen>
         alignment: Alignment.centerLeft,
         children: [...previous, ?current],
       ),
-      child: Text(
-        value,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
         key: ValueKey(value),
-        style: style?.copyWith(
-          fontFeatures: const [FontFeature.tabularFigures()],
+        child: Text(
+          value,
+          maxLines: 1,
+          style: style?.copyWith(
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     ),
@@ -327,9 +380,32 @@ class _WalletScreenState extends State<WalletScreen>
         Row(
           children: [
             Expanded(
-              child: Text(
-                'Баланс кошелька  •  USDT / ₽',
-                style: theme.textTheme.titleSmall,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _smoothValue(
+                    _title ?? 'Баланс кошелька',
+                    theme.textTheme.titleSmall,
+                  ),
+                  Text('USDT / ₽', style: theme.textTheme.labelSmall),
+                ],
+              ),
+            ),
+            PressScale(
+              pressedScale: .70,
+              softTilt: true,
+              enableTilt: true,
+              minTapProgress: .75,
+              curve: Curves.easeInOutSine,
+              releaseCurve: Curves.easeInOutSine,
+              duration: const Duration(milliseconds: 320),
+              releaseDuration: const Duration(milliseconds: 720),
+              child: IconButton(
+                onPressed: _owner == null ? null : _rename,
+                icon: Icon(
+                  Icons.drive_file_rename_outline_rounded,
+                  semanticLabel: Translations.t('tonRename', context),
+                ),
               ),
             ),
             PressScale(
@@ -356,15 +432,13 @@ class _WalletScreenState extends State<WalletScreen>
           ],
         ),
         _smoothValue(
-          amount == null
-              ? Translations.t(
-                  _balanceError == null ? 'tonChecking' : 'tonUnavailable',
-                  context,
-                )
-              : "${formatTon(amount, decimals: 6)} USDT",
+          amount == null ? '— USDT' : "${formatTon(amount, decimals: 6)} USDT",
           theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
         ),
-        if (cents != null) _smoothValue('≈ $rub', theme.textTheme.titleMedium),
+        _smoothValue(
+          cents == null ? '— ₽' : '≈ $rub',
+          theme.textTheme.titleMedium,
+        ),
         const SizedBox(height: 12),
         TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: cents?.toDouble() ?? 0),
@@ -386,14 +460,22 @@ class _WalletScreenState extends State<WalletScreen>
                 ),
               ),
               const SizedBox(height: 5),
-              Text(
-                cents == null
-                    ? 'Курс или баланс недоступен'
-                    : '${_formatRub(value.round()).replaceFirst(" ₽", "")} / 50 000 ₽',
-                textAlign: TextAlign.right,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                  fontWeight: FontWeight.w700,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 480),
+                layoutBuilder: (current, old) => Stack(
+                  alignment: Alignment.centerRight,
+                  children: [...old, ?current],
+                ),
+                child: Text(
+                  key: ValueKey(cents != null),
+                  cents == null
+                      ? '— / 50 000 ₽'
+                      : '${_formatRub(value.round()).replaceFirst(" ₽", "")} / 50 000 ₽',
+                  textAlign: TextAlign.right,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
@@ -403,17 +485,21 @@ class _WalletScreenState extends State<WalletScreen>
         AnimatedSize(
           duration: const Duration(milliseconds: 380),
           alignment: Alignment.topLeft,
-          child: Text(
-            Translations.t(
-              _balanceError ??
-                  (_owner == null
-                      ? 'tonPreparing'
-                      : _device
-                      ? 'tonBackupNotice'
-                      : 'tonLegacy'),
-              context,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 380),
+            child: Text(
+              key: ValueKey((_balanceError, _owner, _device)),
+              Translations.t(
+                _balanceError ??
+                    (_owner == null
+                        ? 'tonPreparing'
+                        : _device
+                        ? 'tonBackupNotice'
+                        : 'tonLegacy'),
+                context,
+              ),
+              style: theme.textTheme.bodySmall,
             ),
-            style: theme.textTheme.bodySmall,
           ),
         ),
         if (_balanceError != null)
@@ -524,6 +610,7 @@ class _WalletScreenState extends State<WalletScreen>
         _serverTransactions = transactions is List
             ? transactions
                   .whereType<Map>()
+                  .take(5)
                   .map(
                     (item) => item.map(
                       (key, value) =>
@@ -900,8 +987,14 @@ class _WalletScreenState extends State<WalletScreen>
     final compactBalance = _formatCompactLimit(
       balanceCents ?? 0,
     ).replaceFirst(' ₽', '');
+    final wine = Color.alphaBlend(
+      const Color(0x207e0e22),
+      theme.colorScheme.surface,
+    );
     return Scaffold(
+      backgroundColor: wine,
       appBar: AppBar(
+        backgroundColor: wine,
         title: const Text('AGYЛЁК🦊'),
         leading: const BackButtonTooltip(),
         centerTitle: true,
@@ -1328,6 +1421,30 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     ),
+                    if (_android) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        'Максимально кошельков — 1000🚧',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 580),
+                        switchInCurve: Curves.easeInOutSine,
+                        child: Text(
+                          'Занято мест — ${_reserved ?? "—"}',
+                          key: ValueKey(_reserved),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant
+                                .withValues(alpha: .75),
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ],

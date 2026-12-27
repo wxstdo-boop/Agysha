@@ -39,6 +39,19 @@ import '../utils/motion_prefs.dart';
 /// )
 /// ```
 class SmoothTyping extends StatefulWidget {
+  static TextSelectionControls? handles(BuildContext context) {
+    final state = context.findAncestorStateOfType<_SmoothTypingState>();
+    if (state == null ||
+        !state.widget.smoothCursor ||
+        !state.widget.enabled ||
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context) ||
+        Theme.of(context).platform != TargetPlatform.android) {
+      return null;
+    }
+    return state._handles;
+  }
+
   /// Контроллер настоящего [TextField].
   final TextEditingController controller;
 
@@ -189,11 +202,25 @@ class _Ghost {
 class _SmoothTypingState extends State<SmoothTyping>
     with TickerProviderStateMixin {
   final _caretMotion = _CaretMotion();
+  late final _handles = _CaretHandles(_caretMotion, _repaint, () => _now);
+  late final _blinkFade = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: const Duration(milliseconds: 155),
+  );
+  void _onBlink() {
+    if (_blink?.value == true) {
+      _blinkFade.forward();
+    } else {
+      _blinkFade.reverse();
+    }
+  }
+
   ValueNotifier<bool>? _blink;
   void _observeBlink(ValueNotifier<bool> blink) {
     if (identical(_blink, blink)) return;
-    _blink?.removeListener(_ping);
-    _blink = blink..addListener(_ping);
+    _blink?.removeListener(_onBlink);
+    _blink = blink..addListener(_onBlink);
   }
 
   final GlobalKey _fieldKey = GlobalKey();
@@ -273,7 +300,8 @@ class _SmoothTypingState extends State<SmoothTyping>
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
     _attachedOffset?.removeListener(_ping);
-    _blink?.removeListener(_ping);
+    _blink?.removeListener(_onBlink);
+    _blinkFade.dispose();
     _caretCtrl.dispose();
     for (final p in _ghostPainters.values) {
       p.dispose();
@@ -540,7 +568,11 @@ class _SmoothTypingState extends State<SmoothTyping>
         if (focused) {
           _caretCtrl.forward(from: 0);
         } else {
-          _caretCtrl.value = 1.0;
+          if (follow) {
+            _caretCtrl.reverse();
+          } else {
+            _caretCtrl.value = 1;
+          }
         }
       },
       child: AnimatedBuilder(
@@ -559,7 +591,11 @@ class _SmoothTypingState extends State<SmoothTyping>
                       key: _overlayKey,
                       painter: _SmoothTypingPainter(
                         repaint: follow
-                            ? Listenable.merge([_repaint, _caretCtrl])
+                            ? Listenable.merge([
+                                _repaint,
+                                _caretCtrl,
+                                _blinkFade,
+                              ])
                             : _repaint,
                         drawCursor: follow
                             ? (canvas, editable, origin) {
@@ -570,6 +606,7 @@ class _SmoothTypingState extends State<SmoothTyping>
                                   origin,
                                   caretBase.withValues(alpha: _caretCtrl.value),
                                   _now,
+                                  _blinkFade.value,
                                   _ensureTicking,
                                 );
                               }
@@ -609,6 +646,55 @@ class _SmoothTypingState extends State<SmoothTyping>
 
 // Только отрисовка каретки. Координаты выделения, ввода и прокрутки
 // остаются у RenderEditable. Позиции хранятся без смещения прокрутки.
+class _CaretHandles extends MaterialTextSelectionControls
+    with TextSelectionHandleControls {
+  _CaretHandles(this.motion, this.frames, this.now);
+  final _CaretMotion motion;
+  final Listenable frames;
+  final double Function() now;
+  @override
+  Widget buildHandle(
+    BuildContext context,
+    TextSelectionHandleType type,
+    double textHeight, [
+    VoidCallback? onTap,
+  ]) {
+    final handle = super.buildHandle(context, type, textHeight, onTap);
+    if (type != TextSelectionHandleType.collapsed) return handle;
+    // Flutter сохраняет системное управление выделением и жестами.
+    return SizedBox.fromSize(
+      size: getHandleSize(textHeight),
+      child: Flow(
+        clipBehavior: Clip.none,
+        delegate: _HandleFlow(motion, now, frames),
+        children: [handle],
+      ),
+    );
+  }
+}
+
+class _HandleFlow extends FlowDelegate {
+  _HandleFlow(this.motion, this.now, Listenable frames)
+    : super(repaint: frames);
+  final _CaretMotion motion;
+  final double Function() now;
+  @override
+  void paintChildren(FlowPaintingContext context) {
+    final target = motion.to;
+    final t = motion.phase(now());
+    final delta = target == null
+        ? Offset.zero
+        : motion.position(t).bottomCenter - target.bottomCenter;
+    context.paintChild(
+      0,
+      transform: Matrix4.translationValues(delta.dx, delta.dy, 0),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HandleFlow old) => motion != old.motion;
+}
+
 class _CaretMotion {
   Rect? from, to;
   double start = 0, duration = 0;
@@ -619,13 +705,7 @@ class _CaretMotion {
       : Curves.easeInOutSine.transform(
           ((now - start) / duration).clamp(0.0, 1.0),
         );
-  Rect position(double t) {
-    if (!wrap) return Rect.lerp(from, to, t)!;
-    final h = to!.height * .30 * (to!.top - from!.top).sign;
-    return t < .5
-        ? from!.shift(Offset(0, h * t * 2))
-        : to!.shift(Offset(0, -h * (1 - t) * 2));
-  }
+  Rect position(double t) => Rect.lerp(from, to, t)!;
 
   void draw(
     Canvas canvas,
@@ -633,9 +713,23 @@ class _CaretMotion {
     Offset origin,
     Color color,
     double now,
+    double blink,
     VoidCallback tick,
   ) {
     final selection = editable.selection;
+    if (!editable.hasFocus && color.a > 0 && to != null) {
+      final dy = editable.maxLines == 1
+          ? Offset(editable.offset.pixels, 0)
+          : Offset(0, editable.offset.pixels);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          position(phase(now)).shift(origin - dy),
+          const Radius.circular(1),
+        ),
+        Paint()..color = color.withValues(alpha: color.a * blink),
+      );
+      return;
+    }
     if (!editable.hasFocus ||
         selection == null ||
         !selection.isValid ||
@@ -659,14 +753,18 @@ class _CaretMotion {
       final rows = diff.dy.abs() / math.max(1.0, target.height);
       wrap = rows > .45 && diff.dx.abs() > target.height;
       duration = rows < .45
-          ? 0
+          ? (diff.dx.abs() < 1
+                ? 0
+                : diff.dx.abs() > target.height * 2
+                ? .22
+                : .085)
           : wrap
           ? .31
           : .225 + .055 * (rows - 1).clamp(0.0, 4.0);
       if (duration > 0) tick();
     }
     final t = phase(now);
-    if (!editable.showCursor.value && t >= 1) return;
+    final visibility = blink + (1 - blink) * math.sin(t * math.pi);
     final rect = position(t).shift(origin - offset);
     canvas.save();
     canvas.clipRect(origin & editable.size);
@@ -676,9 +774,7 @@ class _CaretMotion {
         editable.cursorRadius ?? const Radius.circular(1),
       ),
       Paint()
-        ..color = color.withValues(
-          alpha: color.a * (wrap ? (2 * t - 1).abs() : 1),
-        ),
+        ..color = color.withValues(alpha: (color.a * visibility).clamp(0, 1)),
     );
     canvas.restore();
   }

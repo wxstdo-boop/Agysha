@@ -131,7 +131,15 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     // Без защиты Android не показываем ни слова восстановления, ни пароль.
     await _privacy.invokeMethod<void>('protect', true);
     final vault = _service.vault;
-    _wallet = await vault.load() ?? await vault.openOrCreate();
+    try {
+      _wallet = await vault.load() ?? await vault.openOrCreate();
+    } on WalletError catch (e) {
+      _canRestore = const [
+        'tonQuotaFull',
+        'tonQuotaOffline',
+      ].contains(e.message);
+      rethrow;
+    }
     _device = await vault.isDevice();
     _canRestore = !await vault.hasImported();
     _another = !_canRestore && await vault.hasDevice();
@@ -239,6 +247,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   }
 
   void _back() {
+    if (!_ready) {
+      _go(_Step.start);
+      return;
+    }
     _go(switch (_step) {
       _Step.confirm => _Step.send,
 
@@ -541,12 +553,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   List<Widget> _content() {
     final theme = Theme.of(context);
-    if (!_ready) {
+    if (!_ready && _step != _Step.restore) {
       return [
         if (_busy)
           _fadeText(_t('Preparing'))
         else
           _button('Retry', () => _run(_open)),
+        if (_canRestore && !_busy)
+          _button('Restore', () => _go(_Step.restore), secondary: true),
       ];
     }
     switch (_step) {
@@ -557,6 +571,12 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           Text(_t('PinHint')),
           _field('AppPin', _pin, secret: true),
           _button('Reveal', () => _run(_reveal)),
+          if (_error == 'tonPinChanged')
+            _button(
+              'PinRebind',
+              () => _run(_service.vault.rebindPin),
+              secondary: true,
+            ),
         ];
       case _Step.backup:
         final words = _phrase!.split(' ');
@@ -655,11 +675,33 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         return [
           Text(_t(_usdt ? 'UsdtReceive' : 'ReceiveHint')),
           Center(
-            child: QrImageView(
-              data: _receiveUri,
-              semanticsLabel: _receiveUri,
-              size: 224,
-              backgroundColor: Colors.white,
+            child: Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(33),
+                border: Border.all(
+                  color: theme.colorScheme.primary.withValues(alpha: .42),
+                  width: 1.4,
+                ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    theme.colorScheme.primary.withValues(alpha: .22),
+                    theme.colorScheme.tertiary.withValues(alpha: .06),
+                  ],
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(25),
+                child: QrImageView(
+                  data: _receiveUri,
+                  semanticsLabel: _receiveUri,
+                  size: 232,
+                  padding: const EdgeInsets.all(24),
+                  backgroundColor: Colors.white,
+                ),
+              ),
             ),
           ),
           Text(_address, textDirection: TextDirection.ltr),
