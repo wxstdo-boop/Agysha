@@ -1,0 +1,43 @@
+name: Embedded Wallets Devnet preview
+
+# Isolated prototype only. No account IDs, login, secrets, artifact publication or release.
+on:
+  pull_request:
+    paths:
+      - 'tool/embedded_wallet_devnet/**'
+      - '.github/workflows/embedded-wallet-devnet-preview.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: embedded-wallet-devnet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  devnet-debug-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          cache: true
+      - name: Generate the separate test Android app
+        run: bash tool/embedded_wallet_devnet/prepare_android.sh "$RUNNER_TEMP/agysha-wallet-preview"
+      - name: Resolve verified dependency lock
+        working-directory: ${{ runner.temp }}/agysha-wallet-preview
+        run: flutter pub get --enforce-lockfile
+      - name: Analyze and run mocked tests
+        working-directory: ${{ runner.temp }}/agysha-wallet-preview
+        run: |
+          flutter analyze
+          flutter test
+      - name: Compile isolated Android debug app with no client ID
+        working-directory: ${{ runner.temp }}/agysha-wallet-preview
+        run: flutter build apk --debug --no-pub
