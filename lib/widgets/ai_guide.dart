@@ -946,7 +946,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   String? _callPendingText;
   int? _callPendingGeneration;
   final List<AiMessage> _callReplies = [];
-  double _callSpeechRate = 0.98;
+  double _callSpeechRate = 0.92;
   Timer? _callRestartTimer;
   Timer? _callTtsGuard;
   Timer? _callLimitTimer;
@@ -3838,7 +3838,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                       opacity: _historyLoaded ? 1.0 : 0.0,
                       duration: const Duration(milliseconds: 240),
                       curve: Curves.easeOut,
-                      child: Stack(
+                      child: SelectionAbove(
+                        child: Stack(
                         fit: StackFit.expand,
                         children: [
                           // Тап по пустому месту над клавиатурой сворачивает её:
@@ -4062,6 +4063,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                             ),
                           ),
                         ],
+                        ),
                       ),
                     ),
                   ),

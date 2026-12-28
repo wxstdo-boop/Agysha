@@ -14,7 +14,7 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/animated_strike_text.dart';
 import 'package:agysha/widgets/press_scale.dart';
-import 'package:agysha/widgets/sliding_picker.dart';
+import 'package:agysha/widgets/strike_style.dart';
 import 'package:agysha/widgets/tilt_surface.dart';
 
 /// Глобальная физика приложения (main.dart) — BouncingScrollPhysics.
@@ -463,9 +463,9 @@ void main() {
     await tapAndSettle(
       tester,
       find.byKey(const ValueKey('task_toggle_a1')),
-      midway: () => expect(alpha(), inExclusiveRange(.46, initial)),
+      midway: () => expect(alpha(), inExclusiveRange(StrikeStyle.textAlpha, initial)),
     );
-    expect(alpha(), closeTo(.46, .01));
+    expect(alpha(), closeTo(StrikeStyle.textAlpha, .01));
 
     expect(
       TaskService().tasks.firstWhere((t) => t.id == 'a1').done,

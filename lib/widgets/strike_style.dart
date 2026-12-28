@@ -6,9 +6,10 @@ import '../utils/design_tokens.dart' show GlassTextColors;
 class StrikeStyle {
   const StrikeStyle._();
 
-  // With the full strike removed, dim the text without making it illegible.
-  static const double textAlpha = 0.46;
-  static const double lineAlpha = 0.42;
+  // Чернила должны отступать, а не спорить с карточкой. Черта остаётся
+  // чуть плотнее текста, чтобы отметка читалась, но не выбивалась.
+  static const double textAlpha = 0.28;
+  static const double lineAlpha = 0.34;
 
   /// Чернила, не акцент. Фиолетовая черта красилась в цвет темы и читалась
   /// как чужая подсветка. На тёмной карточке чистый чёрный пропадает, поэтому

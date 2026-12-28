@@ -36,19 +36,18 @@ class BeautifulSelectionControls extends TextSelectionControls {
         child: SizedBox(
           width: 22,
           height: 28,
-          child: Align(
-            alignment: Alignment.topCenter,
+          child: Center(
             child: Container(
-              width: 18,
-              height: 18,
+              width: 16,
+              height: 16,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: cs.surface,
-                border: Border.all(color: cs.primary, width: 2.4),
+                border: Border.all(color: cs.primary, width: 2.2),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    blurRadius: 6,
+                    color: Colors.black.withValues(alpha: 0.55),
+                    blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
                 ],
@@ -98,8 +97,37 @@ class BeautifulSelectionControls extends TextSelectionControls {
 
   @override
   Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) {
-    // Верх шарика совпадает с концом строки, сам круг уходит вниз.
-    return const Offset(11, 1);
+    // Центр шарика — точка захвата. Иначе при ведении круг уезжает
+    // от пальца и ныряет под заливку пузыря.
+    return const Offset(11, 14);
+  }
+}
+
+/// Лента сообщений в своём оверлее. Шарики выделения Flutter кладёт в
+/// ближайший [Overlay] и рисует их после пузырей, а не под их фоном.
+class SelectionAbove extends StatefulWidget {
+  const SelectionAbove({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<SelectionAbove> createState() => _SelectionAboveState();
+}
+
+class _SelectionAboveState extends State<SelectionAbove> {
+  late final OverlayEntry _entry = OverlayEntry(
+    builder: (_) => widget.child,
+  );
+
+  @override
+  void didUpdateWidget(covariant SelectionAbove oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _entry.markNeedsBuild();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Overlay(clipBehavior: Clip.none, initialEntries: [_entry]);
   }
 }
 

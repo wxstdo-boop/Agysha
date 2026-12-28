@@ -1495,12 +1495,12 @@ class _HabitsScreenState extends State<HabitsScreen>
                                 index: dragIndex,
                                 updateWithoutNativeEdgeScroll: _updateHabitDrag,
                                 child: PressScale(
-                                  pressedScale: 0.84,
+                                  pressedScale: 0.92,
                                   enableTilt: true,
-                                  maxTiltAngle: 0.32,
-                                  duration: const Duration(milliseconds: 160),
+                                  maxTiltAngle: 0.12,
+                                  duration: const Duration(milliseconds: 220),
                                   releaseDuration: const Duration(
-                                    milliseconds: 240,
+                                    milliseconds: 380,
                                   ),
                                   child: const Padding(
                                     padding: EdgeInsets.symmetric(

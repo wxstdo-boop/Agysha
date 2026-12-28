@@ -90,7 +90,7 @@ void main() {
     expect(activity.contains('it.name == previousId'), isTrue);
     expect(activity.contains('it == "rud" || it == "ruc"'), isFalse);
     expect(
-      activity.contains('engine.setPitch(if (selected) 1.02f else 1.0f)'),
+      activity.contains('engine.setPitch(if (selected) 1.06f else 1.0f)'),
       isTrue,
     );
     // Встроенный голос доступен без скачивания.

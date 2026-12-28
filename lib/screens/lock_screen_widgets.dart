@@ -330,26 +330,37 @@ class _KIDCapsuleButton extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 26,
-                  height: 26,
+                  width: 28,
+                  height: 28,
                   decoration: BoxDecoration(
-                    color: isDark
-                        ? cs.onSurface.withValues(alpha: 0.14)
-                        : cs.surface.withValues(alpha: 0.6),
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isDark
-                          ? cs.outlineVariant.withValues(alpha: 0.4)
-                          : cs.outlineVariant.withValues(alpha: 0.5),
-                      width: 1,
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.35, -0.45),
+                      radius: 0.95,
+                      colors: [
+                        Colors.white.withValues(alpha: isDark ? 0.28 : 0.9),
+                        (isDark ? cs.onSurface : cs.primary).withValues(
+                          alpha: isDark ? 0.16 : 0.22,
+                        ),
+                      ],
                     ),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: isDark ? 0.35 : 0.8),
+                      width: 1.1,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: (isDark ? Colors.black : cs.primary).withValues(
+                          alpha: isDark ? 0.45 : 0.28,
+                        ),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
                   ),
                   child: Center(
-                    // Векторная эмблема вместо растрового логотипа: PNG в
-                    // 24 px тянулся с потерей деталей и выглядел мылом,
-                    // CustomPaint остаётся бритвенно-чётким на любой плотности.
                     child: BrandEmblem(
-                      size: 22,
+                      size: 20,
                       color: isDark ? cs.onSurface : cs.primary,
                     ),
                   ),

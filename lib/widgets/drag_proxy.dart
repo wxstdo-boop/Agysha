@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
     show
@@ -74,10 +75,10 @@ Widget buildDragProxy(
   final proxy = AnimatedBuilder(
     animation: animation,
     builder: (context, child) {
-      final t = (softLift ? Curves.easeInOutSine : Curves.easeOut).transform(
-        animation.value,
+      final t = Curves.easeInOutCubic.transform(
+        (softLift ? animation.value : animation.value).clamp(0.0, 1.0),
       );
-      final scale = 1.0 + (softLift ? 0.012 : 0.02) * t;
+      final scale = 1.0 + (softLift ? 0.006 : 0.02) * t;
       final ringAlpha = 0.45 * (softLift ? t : animation.value);
       return Transform.scale(
         scale: scale,
@@ -178,19 +179,59 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
   /// именно это читалось как «драг привычек тормозит».
   static const double _step = 4.0;
 
+  /// Резиновый запас за границей секции. Первые пиксели почти следуют
+  /// за пальцем, дальше карточка вязнет и не уезжает в чужой список.
+  static double _rubber(double over) {
+    const reach = 26.0;
+    return reach * (1 - math.exp(-over.abs() / 84));
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
     var dy = 0.0;
+    var pull = 0.0;
+    var anchorTop = true;
     final bounds = clampY?.call();
     if (bounds != null && attached && size.height > 0) {
       final top = localToGlobal(Offset.zero).dy;
       final bottom = top + size.height;
-      if (bounds.top.isFinite && top < bounds.top) dy = bounds.top - top;
-      if (bounds.bottom.isFinite && bottom + dy > bounds.bottom) {
-        dy += bounds.bottom - (bottom + dy);
+      // Мёртвая зона: погрешность оверлея в несколько пикселей не должна
+      // дёргать карточку в момент захвата.
+      const slack = 16.0;
+      if (bounds.top.isFinite && top < bounds.top - slack) {
+        final over = (bounds.top - slack) - top;
+        dy = _rubber(over);
+        pull = dy;
+        anchorTop = false;
+      }
+      if (bounds.bottom.isFinite && bottom + dy > bounds.bottom + slack) {
+        final over = (bottom + dy) - (bounds.bottom + slack);
+        final give = _rubber(over);
+        dy -= give;
+        pull = give;
+        anchorTop = true;
       }
     }
-    super.paint(context, offset + Offset(0, dy));
+    if (pull < 0.6) {
+      super.paint(context, offset + Offset(0, dy));
+    } else {
+      // У границы карточка тянется, а не упирается в стену: чуть уже
+      // по ширине и длиннее от края секции, углы уезжают мягко.
+      final t = (pull / 28).clamp(0.0, 1.0);
+      final sx = 1 - 0.04 * t;
+      final sy = 1 + 0.075 * t;
+      final pivot = anchorTop ? 0.0 : size.height;
+      final matrix = Matrix4.identity()
+        ..translateByDouble(size.width / 2, pivot, 0, 1)
+        ..scaleByDouble(sx, sy, 1, 1)
+        ..translateByDouble(-size.width / 2, -pivot, 0, 1);
+      context.pushTransform(
+        needsCompositing,
+        offset + Offset(0, dy),
+        matrix,
+        super.paint,
+      );
+    }
     final y = localToGlobal(Offset.zero).dy + dy;
     if (!y.isFinite) return;
     if (_lastY != null && (y - _lastY!).abs() < _step) return;

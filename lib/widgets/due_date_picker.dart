@@ -94,7 +94,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
         MediaQuery.disableAnimationsOf(context);
     final monthDuration = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 140);
+        : const Duration(milliseconds: 240);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -158,7 +158,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     reduceMotion: reduceMotion,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
-                      height: 1.35,
+                      height: 1.5,
                     ),
                   ),
                 ),
@@ -205,7 +205,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     curve: Curves.easeInOutCubic,
                   );
                   return FadeTransition(
-                    opacity: Tween<double>(begin: 0.78, end: 1).animate(curved),
+                    opacity: Tween<double>(begin: 0.55, end: 1).animate(curved),
                     child: child,
                   );
                 },
@@ -308,7 +308,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
     final isToday = _sameDay(date, today);
     final duration = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 160);
+        : const Duration(milliseconds: 280);
     return Padding(
       padding: const EdgeInsets.all(3),
       child: GestureDetector(
@@ -320,7 +320,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
         },
         child: AnimatedContainer(
           duration: duration,
-          curve: Curves.easeInOutSine,
+          curve: Curves.easeInOutCubic,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: selected ? cs.primary : Colors.transparent,
@@ -334,7 +334,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
           child: Center(
             child: AnimatedDefaultTextStyle(
               duration: duration,
-              curve: Curves.easeInOutSine,
+              curve: Curves.easeInOutCubic,
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
@@ -379,10 +379,12 @@ class _MonthHeadingState extends State<_MonthHeading>
     _displayed = widget.label;
     _opacity = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 100),
+      duration: const Duration(milliseconds: 200),
       value: 1,
     )..addStatusListener(_onStatus);
-    _fade = CurveTween(curve: Curves.easeInOutSine).animate(_opacity);
+    _fade = Tween<double>(begin: 0.62, end: 1).animate(
+      CurvedAnimation(parent: _opacity, curve: Curves.easeInOutCubic),
+    );
   }
 
   @override
@@ -421,7 +423,7 @@ class _MonthHeadingState extends State<_MonthHeading>
     label: widget.label,
     excludeSemantics: true,
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: FadeTransition(
         key: const ValueKey('due-date-heading-fade'),
         opacity: _fade,
@@ -471,16 +473,27 @@ class _DueDateAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(999);
     return PressScale(
-      pressedScale: .88,
+      pressedScale: .94,
       softTilt: true,
-      maxTiltAngle: .28,
-      curve: Curves.easeInOutSine,
-      duration: const Duration(milliseconds: 185),
-      releaseDuration: const Duration(milliseconds: 330),
+      maxTiltAngle: .16,
+      curve: Curves.easeInOutCubic,
+      duration: const Duration(milliseconds: 360),
+      releaseDuration: const Duration(milliseconds: 560),
       pressTint: filled ? null : Theme.of(context).colorScheme.primary,
       pressTintRadius: radius,
-      pressTintStrength: .12,
-      pressOverlay: filled ? pressGloss(radius) : null,
+      pressTintStrength: .10,
+      pressOverlay: filled
+          ? (context, progress) => IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: radius,
+                  color: Colors.black.withValues(
+                    alpha: 0.18 * progress.clamp(0.0, 1.0),
+                  ),
+                ),
+              ),
+            )
+          : null,
       child: child,
     );
   }
@@ -496,8 +509,9 @@ class _MonthNavButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return PressScale(
-      pressedScale: 0.9,
-      duration: const Duration(milliseconds: 160),
+      pressedScale: 0.92,
+      duration: const Duration(milliseconds: 280),
+      releaseDuration: const Duration(milliseconds: 420),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

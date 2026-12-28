@@ -391,7 +391,10 @@ extension _SettingsSectionTop on _SettingsScreenState {
                       ),
                       child: Row(
                         children: [
-                          const _ThemedSettingIcon(Icons.language),
+                          const _ThemedSettingIcon(
+                            Icons.language,
+                            glyph: _LanguageMark(size: 18),
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Align(

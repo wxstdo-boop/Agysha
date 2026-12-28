@@ -964,16 +964,16 @@ class InlineKeyboardHandle extends StatelessWidget {
       onPointerUp: (_) => onExpand(),
       // Та же отдача, что у клавиш: свёрнутая панель — тоже кнопка.
       child: PressScale(
-        pressedScale: 0.86,
+        pressedScale: 0.9,
         softTilt: true,
         enableTilt: true,
-        maxTiltAngle: 0.18,
-        duration: const Duration(milliseconds: 110),
-        releaseDuration: const Duration(milliseconds: 320),
-        curve: Curves.easeInOutSine,
-        releaseCurve: Curves.easeInOutSine,
+        maxTiltAngle: 0.14,
+        duration: const Duration(milliseconds: 160),
+        releaseDuration: const Duration(milliseconds: 420),
+        curve: Curves.easeInOutCubic,
+        releaseCurve: Curves.easeInOutCubic,
         smoothPressOverlay: true,
-        surfaceStretch: 0.42,
+        surfaceStretch: 0.34,
         repeatGuard: Duration.zero,
         child: Container(
           height: 38,
@@ -1034,26 +1034,38 @@ class _KeyboardMarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = ink
-      ..style = PaintingStyle.fill;
-    final gap = size.width * 0.08;
-    final w = (size.width - gap * 2) / 3;
-    final h = size.height * 0.62;
-    final y = (size.height - h) / 2;
+    final body = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, size.height * 0.08, size.width, size.height * 0.84),
+      Radius.circular(size.height * 0.22),
+    );
+    canvas.drawRRect(
+      body,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (size.height * 0.08).clamp(1.1, 1.8)
+        ..color = ink,
+    );
+    final fill = Paint()..color = ink;
+    final gap = size.width * 0.07;
+    final w = (size.width * 0.72 - gap * 2) / 3;
+    final h = size.height * 0.22;
+    final y = size.height * 0.28;
+    final x0 = size.width * 0.14;
     for (var i = 0; i < 3; i++) {
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(i * (w + gap), y, w, h),
-        Radius.circular(h * 0.28),
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x0 + i * (w + gap), y, w, h),
+          Radius.circular(h * 0.45),
+        ),
+        fill,
       );
-      canvas.drawRRect(rect, paint);
     }
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, y + h + size.height * 0.12, size.width, h * 0.38),
-        Radius.circular(h * 0.2),
+        Rect.fromLTWH(x0, y + h + size.height * 0.1, w * 3 + gap * 2, h * 0.7),
+        Radius.circular(h * 0.4),
       ),
-      paint,
+      fill,
     );
   }
 

@@ -32,6 +32,7 @@ import '../widgets/drag_proxy.dart'
 import '../widgets/animated_strike_text.dart';
 import '../widgets/strike_style.dart';
 import '../widgets/animated_fab_row.dart';
+import '../widgets/category_chip.dart';
 import '../widgets/sliding_picker.dart';
 import '../widgets/smooth_char_counter.dart';
 import '../widgets/smooth_typing.dart';
@@ -736,16 +737,8 @@ class _TasksScreenState extends State<TasksScreen>
                                   curve: Curves.easeInOutSine,
                                   builder: (context, amount, _) {
                                     final colors = theme.colorScheme;
-                                    final plate = Color.lerp(
-                                      colors.surfaceContainerHighest,
-                                      colors.primary,
-                                      amount,
-                                    )!;
-                                    final ink = Color.lerp(
-                                      colors.onSurface,
-                                      colors.onPrimary,
-                                      amount,
-                                    )!;
+                                    final plate = categoryPlate(colors, amount);
+                                    final ink = categoryInk(plate);
                                     return Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 14,
@@ -758,9 +751,7 @@ class _TasksScreenState extends State<TasksScreen>
                                         color: plate,
                                         border: Border.all(
                                           color: Color.lerp(
-                                            colors.onSurface.withValues(
-                                              alpha: 0.45,
-                                            ),
+                                            ink.withValues(alpha: 0.55),
                                             colors.primary,
                                             amount,
                                           )!,

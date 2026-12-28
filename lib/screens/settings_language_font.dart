@@ -44,7 +44,10 @@ extension _SettingsLanguageFont on _SettingsScreenState {
           glyph: Text('🇫🇷', style: TextStyle(fontSize: 20)),
         );
       default:
-        return const _ThemedSettingIcon(Icons.language);
+        return const _ThemedSettingIcon(
+          Icons.language,
+          glyph: _LanguageMark(size: 20),
+        );
     }
   }
 
@@ -329,4 +332,50 @@ extension _SettingsLanguageFont on _SettingsScreenState {
       },
     );
   }
+}
+
+/// Глобус языка: меридиан и широта, не системная пиктограмма.
+class _LanguageMark extends StatelessWidget {
+  const _LanguageMark({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Color.lerp(
+      Theme.of(context).colorScheme.primary,
+      Colors.white,
+      0.28,
+    )!;
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _LanguageMarkPainter(ink),
+    );
+  }
+}
+
+class _LanguageMarkPainter extends CustomPainter {
+  const _LanguageMarkPainter(this.ink);
+
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide * 0.42;
+    final stroke = Paint()
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (size.shortestSide * 0.08).clamp(1.1, 1.7);
+    canvas.drawCircle(c, r, stroke);
+    canvas.drawOval(
+      Rect.fromCenter(center: c, width: r * 0.72, height: r * 2),
+      stroke,
+    );
+    canvas.drawLine(Offset(c.dx - r, c.dy), Offset(c.dx + r, c.dy), stroke);
+  }
+
+  @override
+  bool shouldRepaint(covariant _LanguageMarkPainter oldDelegate) =>
+      oldDelegate.ink != ink;
 }

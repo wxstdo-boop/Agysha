@@ -138,9 +138,14 @@ class AdaAvatar extends StatelessWidget {
     final portrait = AdaPortraitGlyph(
       size: size * 0.78,
       variantIndex: index,
-      color: Color.lerp(cs.onSurface, Colors.white, dark ? 0.22 : 0.55)!,
+      color: Color.lerp(
+        cs.onSurface,
+        Colors.white,
+        dark ? 0.22 : 0.55,
+      )!.withValues(alpha: dark ? 0.78 : 0.72),
       relief: showGlow,
     );
+    Color glass(Color color, double alpha) => color.withValues(alpha: alpha);
     return Container(
       width: size,
       height: size,
@@ -151,9 +156,18 @@ class AdaAvatar extends StatelessWidget {
           center: const Alignment(-0.42, -0.62),
           radius: 1.05,
           colors: <Color>[
-            Color.lerp(near, Colors.white, dark ? 0.34 : 0.78)!,
-            Color.lerp(near, accent, dark ? 0.16 : 0.08)!,
-            Color.lerp(far, const Color(0xFF14081C), dark ? 0.55 : 0.16)!,
+            glass(
+              Color.lerp(near, Colors.white, dark ? 0.34 : 0.78)!,
+              dark ? 0.42 : 0.50,
+            ),
+            glass(
+              Color.lerp(near, accent, dark ? 0.16 : 0.08)!,
+              dark ? 0.34 : 0.40,
+            ),
+            glass(
+              Color.lerp(far, const Color(0xFF14081C), dark ? 0.55 : 0.16)!,
+              dark ? 0.28 : 0.34,
+            ),
           ],
           stops: const [0, 0.48, 1],
         ),

@@ -3,6 +3,23 @@ import 'package:material_ui/material_ui.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
 
+/// Плашка категории. Белая плашка темы сливается с белым листом, и подпись
+/// пропадает — поэтому спокойное состояние всегда чуть темнее фона.
+Color categoryPlate(ColorScheme cs, double amount) {
+  final idle = cs.brightness == Brightness.dark
+      ? Color.alphaBlend(
+          const Color(0xFFFFFFFF).withValues(alpha: 0.16),
+          cs.surfaceContainerHigh,
+        )
+      : const Color(0xFFE3DCEB);
+  return Color.lerp(idle, cs.primary, amount.clamp(0.0, 1.0))!;
+}
+
+/// Чернила по яркости плашки, а не `onSurface`: на белом он тоже бывал светлым.
+Color categoryInk(Color plate) => plate.computeLuminance() > 0.58
+    ? const Color(0xFF1B1424)
+    : const Color(0xFFF8F5FC);
+
 /// Чип категории с ПЛАВНОЙ шириной.
 ///
 /// Ширина пилюли ведётся не снаружи: внешний `AnimatedSize` режет таблетку
@@ -63,6 +80,8 @@ class _CategoryChipState extends State<CategoryChip> {
     final cs = theme.colorScheme;
     final selected = widget.selected;
 
+    final plate = categoryPlate(cs, selected ? 1 : 0);
+    final ink = categoryInk(plate);
     final base = theme.textTheme.bodyMedium ?? const TextStyle();
     final style = base.copyWith(
       fontSize: base.fontSize ?? 14,
@@ -72,14 +91,14 @@ class _CategoryChipState extends State<CategoryChip> {
       // выбранный был жирнее — и в момент выбора его ширина менялась, а
       // вместе с ней уезжали все соседи по ряду. Переключение читалось как
       // «дёрнулось». Выбор и так виден по заливке и цвету подписи.
-      fontWeight: FontWeight.w600,
-      color: selected ? cs.onPrimary : cs.onSurface,
+      fontWeight: FontWeight.w700,
+      color: ink,
     );
 
     // Ширина, к которой едет пилюля. Запас на округление, чтобы длинная
     // подпись «Без категории» не обрезалась на последней букве.
     final target =
-        _measure(context, widget.label, style) + CategoryChip.hPad * 2 + 8;
+        _measure(context, widget.label, style) + CategoryChip.hPad * 2 + 18;
 
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -97,14 +116,12 @@ class _CategoryChipState extends State<CategoryChip> {
               curve: Curves.easeInOutCubic,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                color: selected
-                    ? cs.primary
-                    : cs.surfaceContainerHigh,
+                color: plate,
                 border: Border.all(
                   width: CategoryChip.borderWidth,
                   color: selected
                       ? cs.primary
-                      : cs.onSurface.withValues(alpha: 0.42),
+                      : ink.withValues(alpha: 0.55),
                 ),
               ),
               child: ClipRRect(
