@@ -298,7 +298,10 @@ void main() {
             key.value.startsWith('icon_picker_block_');
       }, skipOffstage: false);
       final original = blocks.evaluate().toList();
-      expect(original.length, 10);
+      expect(
+        original.length,
+        (HabitTaskIconList.picker.length + 47) ~/ 48,
+      );
       final painters = find.descendant(
         of: blocks,
         matching: find.byType(CustomPaint, skipOffstage: false),
