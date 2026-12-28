@@ -235,6 +235,44 @@ void main() {
     expect(AgyshaApp.of(tester.element(revolver)).themeKey, isNot(before));
     await tester.pump(const Duration(seconds: 1));
   });
+  testWidgets('лента тем: быстрый жест с сопротивлением даёт ровно одну тему', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    final revolver = find.byKey(const ValueKey('theme_revolver'));
+    await tester.ensureVisible(revolver);
+    await tester.pump(const Duration(milliseconds: 200));
+    final appState = AgyshaApp.of(tester.element(revolver));
+    final before = appState.themeKey;
+    final box = tester.getRect(revolver);
+
+    // Очень быстрый длинный жест: больше одной каморы за раз лента не уходит.
+    final gesture = await tester.startGesture(box.center);
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(-120, 0));
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1800));
+    expect(
+      appState.themeKey,
+      isNot(before),
+      reason: 'длинный жест должен перелистнуть хотя бы одну тему',
+    );
+
+    // Один обычный шаг назад возвращает исходную тему — значит, вперёд
+    // ушла ровно одна карточка, а не несколько.
+    await tester.drag(revolver, const Offset(68, 0));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1800));
+    expect(
+      appState.themeKey,
+      before,
+      reason: 'быстрый жест не должен ускорять ленту через карточки',
+    );
+    await tester.pump(const Duration(seconds: 1));
+  });
   testWidgets('лента тем: ход вперёд и назад возвращает ту же тему', (
     tester,
   ) async {

@@ -269,7 +269,7 @@ const Map<String, String> _ru = {
   'importDone': 'Настройки импортированы',
   'importError': 'Не удалось импортировать',
   'importWrongFile': 'Выберите файл .json',
-  'license': 'Лицензия: MIT',
+  'license': 'Лицензия MIT',
   'madeWithLove': 'С Новым Годом🍑🐻‍❄️',
   'refresh': 'Обновить',
   'save': 'Сохранить',

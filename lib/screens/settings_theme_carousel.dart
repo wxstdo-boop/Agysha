@@ -24,10 +24,7 @@ extension _SettingsThemeCarousel on _SettingsScreenState {
         Translations.t('themeOled', context, 'Cyberpunk 2077'),
       ),
       _ThemeEntry('system', Translations.systemOf(context)),
-      _ThemeEntry(
-        'systemLight',
-        Translations.t('themeSystemLight', context),
-      ),
+      _ThemeEntry('systemLight', Translations.t('themeSystemLight', context)),
       // «Матрица» — зелёный терминал с дождём цифр. Не переводится:
       // название темы — имя собственное, как MUTILATED и Grok.
       const _ThemeEntry(MatrixPalette.key, 'Матрица'),
@@ -81,7 +78,11 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   /// Предел скорости, которую палец может передать пружине. Резкий флик
   /// всё равно доводит барабан до соседней каморы, но не швыряет его
   /// через несколько карточек.
-  static const double _maxSpringVelocity = 0.8;
+  static const double _maxSpringVelocity = 0.55;
+
+  /// Сколько пикселей палец прошёл за текущий жест: нужно для мягкого
+  /// сопротивления, чтобы лента не разгонялась через несколько карточек.
+  double _dragPx = 0;
 
   /// Довод барабана — не таймлайн с кривой, а настоящая пружина на
   /// unbounded-контроллере: AnimationController.unbounded умеет
@@ -176,7 +177,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   ///
   /// [velocity] — камор в секунду; знак задаёт направление. Пружина
   /// критически задемпфирована (z = 1) и нарочно мягкая: колесо не
-  /// перелетает цель и не болтается, а плавно тормозит за ~1 с. Начальная
+  /// перелетает цель и не болтается, а плавно тормозит за ~1.5 с. Начальная
   /// скорость пальца ограничена — даже резкий флик не швыряет ленту.
   void _springTo(double target, {double velocity = 0, bool commit = true}) {
     final token = ++_spinToken;
@@ -199,9 +200,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _spin
         .animateWith(
           SpringSimulation(
-            // Критическое демпфирование при stiffness 36 (2*sqrt(36)=12):
-            // без перелёта и без «пружинного» отскока, время доезда ~1 с.
-            const SpringDescription(mass: 1, stiffness: 36, damping: 12.0),
+            // Критическое демпфирование при stiffness 28 (2*sqrt(28)≈10.58):
+            // без перелёта и без «пружинного» отскока, но медленнее: карточка
+            // доезжает примерно за 1.5 с.
+            const SpringDescription(mass: 1, stiffness: 28, damping: 10.6),
             _pos,
             target,
             startVelocity,
@@ -307,18 +309,21 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _lastLocal = details.localPosition;
     _dragging = true;
     _dragStartPos = _pos;
+    _dragPx = 0;
     _velocity = 0;
     _lastMoveStamp = details.sourceTimeStamp ?? Duration.zero;
     _hapticIndex = _index;
     _spinToken++;
   }
 
-  /// Тянем ленту по горизонтали: сдвиг пальца в пикселях переходит в
-  /// карточки строго 1:1, а скорость руки запоминается для пружинного довода.
+  /// Тянем ленту по горизонтали: до одной каморы карточка идёт за пальцем,
+  /// дальше включается мягкое сопротивление. Так жест не разгоняет ленту
+  /// через пол-колеса, даже если вести пальцем очень быстро.
   void _onDragUpdate(DragUpdateDetails details) {
     final local = details.localPosition;
-    final delta = (local.dx - _lastLocal.dx) / _dragStep;
+    final dx = local.dx - _lastLocal.dx;
     _lastLocal = local;
+    _dragPx += dx;
     // Скорость руки в карточках в секунду: из неё пружина берёт разгон на
     // доводе. Сглаживаем, иначе один дребезжащий кадр задаёт всему доводу
     // чужое направление. Старшие 35 % веса оставляем прошлому замеру.
@@ -326,15 +331,27 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     final dt = (stamp - _lastMoveStamp).inMicroseconds / 1e6;
     _lastMoveStamp = stamp;
     if (dt > 0.004 && dt < 0.25) {
-      final inst = -delta / dt;
-      _velocity = (_velocity * 0.35 + inst * 0.65).clamp(-9.0, 9.0);
+      final inst = -(dx / _dragStep) / dt;
+      _velocity = (_velocity * 0.35 + inst * 0.65).clamp(-3.5, 3.5);
     }
-    if (delta == 0) return;
+    if (dx == 0) return;
+    final raw = -_dragPx / _dragStep;
+    final offset = _rubberBand(raw);
     setState(() {
-      _pos -= delta;
+      _pos = _dragStartPos + offset;
       _syncHub();
     });
     _tickHaptics();
+  }
+
+  /// Затухающая отдача после одной каморы: продолжение жеста двигает
+  /// карточку всё меньше, но не обрывает её резко.
+  double _rubberBand(double x) {
+    const limit = 1.0;
+    final abs = x.abs();
+    if (abs <= limit) return x;
+    final over = abs - limit;
+    return x.sign * (limit + 0.34 * over / (1 + over * 0.65));
   }
 
   void _onDragEnd(DragEndDetails details) {
@@ -403,10 +420,11 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
         final width = constraints.maxWidth.clamp(180.0, 320.0).toDouble();
         final cardW = (width * 0.40).clamp(84.0, 132.0).toDouble();
         final cardH = (cardW * 1.06).clamp(90.0, 140.0).toDouble();
-        // Соседние карточки стоят на шаг шире самой карточки: между ними
-        // остаётся зазор, поэтому при смене они не налезают друг на друга
-        // и не просвечивают одна сквозь другую.
-        final stepX = cardW + 12;
+        // Соседние карточки частично перекрываются, как в объёмной
+        // карусели: это и даёт «барабан». Просвечивание убрано не зазором,
+        // а плотной соседней карточкой и обычным Container без анимации
+        // декораций (см. _tile).
+        final stepX = width * 0.30;
         final wheelH = cardH + 24;
         // Дальние карточки рисуем первыми, центральную — последней, чтобы
         // она всегда была на переднем плане.
@@ -474,28 +492,35 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       child: child,
                     ),
                   ),
-                  child: TiltLabel(stable: true, key: ValueKey('theme_heading_${entry.key}_${entry.label}'), child: Text(
-                    entry.label,
-                    // В ключе — сама подпись: у Cyberpunk и персика она
-                    // меняется вместе с вариантом, и без этого переключение
-                    // подменялось кадром вместо плавного затухания.
-                    key: ValueKey('theme_label_${entry.key}_${entry.label}'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.2,
+                  child: TiltLabel(
+                    stable: true,
+                    key: ValueKey('theme_heading_${entry.key}_${entry.label}'),
+                    child: Text(
+                      entry.label,
+                      // В ключе — сама подпись: у Cyberpunk и персика она
+                      // меняется вместе с вариантом, и без этого переключение
+                      // подменялось кадром вместо плавного затухания.
+                      key: ValueKey('theme_label_${entry.key}_${entry.label}'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.2,
+                      ),
                     ),
-                  )),
+                  ),
                 ),
               ),
-              TiltLabel(stable: true, child: Text(
-                Translations.t('themeHint', context, 'Крути барабан'),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+              TiltLabel(
+                stable: true,
+                child: Text(
+                  Translations.t('themeHint', context, 'Крути барабан'),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: cs.onSurfaceVariant.withValues(alpha: 0.7),
+                  ),
                 ),
-              )),
+              ),
             ],
           ),
         );
@@ -531,16 +556,16 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     final sel = (1 - a).clamp(0.0, 1.0);
     final smooth = sel * sel * (3 - 2 * sel);
     // Разворот вокруг вертикальной оси: соседи повёрнуты лицом к центру,
-    // а не просто уменьшены — это и даёт объём. Угол мягкий, чтобы карточки
-    // не «захлопывались» друг за другом при быстром движении.
+    // а не просто уменьшены — это и даёт объём. Геометрия прежняя,
+    // «барабанная»: перекрытие соседей сохраняем.
     final turn = off.clamp(-1.0, 1.0);
-    final angle = turn * 0.44;
-    final scale = 1 - 0.18 * a.clamp(0.0, 1.3) / 1.3;
+    final angle = turn * 0.62;
+    final scale = 1 - 0.22 * a.clamp(0.0, 1.3) / 1.3;
     // Соседи остаются плотными; в прозрачность уходят только карточки,
-    // уже уезжающие за край ленты.
+    // уже уезжающие за край ленты. Именно это убирает просвечивание.
     final opacity = (1 - (a - 1.05) / 0.65).clamp(0.0, 1.0).toDouble();
     final left = (width - cardW) / 2 + off * stepX;
-    final top = (wheelH - cardH) / 2 + 6 * a.clamp(0.0, 1.0);
+    final top = (wheelH - cardH) / 2 + 8 * a.clamp(0.0, 1.0);
     final radius = cardW * 0.26;
     final surfaceTop = Color.lerp(
       cs.surfaceContainerHighest,
@@ -596,8 +621,9 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       : null,
                   child: PressScale(
                     pressedScale: 0.95,
-                    duration: const Duration(milliseconds: 120),
-                    releaseDuration: const Duration(milliseconds: 260),
+                    duration: const Duration(milliseconds: 260),
+                    releaseDuration: const Duration(milliseconds: 520),
+                    curve: Curves.easeInOutCubic,
                     enableTilt: true,
                     maxTiltAngle: 0.10,
                     pressTint: cs.primary,

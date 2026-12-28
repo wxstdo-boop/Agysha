@@ -277,7 +277,7 @@ const Map<String, String> _fr = {
   'importDone': 'Paramètres importés',
   'importError': 'Échec de l’importation',
   'importWrongFile': 'Veuillez sélectionner un fichier .json',
-  'license': 'Licence : MIT',
+  'license': 'Licence MIT',
   'madeWithLove': 'Bonne année🍑🐻‍❄️',
   'refresh': 'Actualiser',
   'save': 'Enregistrer',

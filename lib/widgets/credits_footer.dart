@@ -40,12 +40,15 @@ class CreditsFooter extends StatelessWidget {
       letterSpacing: 0.2,
       color: cs.onSurface.withValues(alpha: dark ? 0.46 : 0.42),
     );
+    // Как и раньше: обе подписи — спокойный полупрозрачный цвет, без
+    // красного акцента. Лицензия не блеклая — того же тона, что Agysha.
+    final muted = cs.onSurfaceVariant.withValues(alpha: dark ? 0.50 : 0.54);
     final licenseStyle = TextStyle(
       fontSize: 8.5,
       height: 1.0,
       fontWeight: FontWeight.w600,
       letterSpacing: 0.8,
-      color: accent.withValues(alpha: dark ? 0.86 : 0.82),
+      color: muted,
     );
     return Semantics(
       container: true,
@@ -72,14 +75,13 @@ class CreditsFooter extends StatelessWidget {
                   softWrap: false,
                   style: licenseStyle,
                 ),
-                const SizedBox(width: 6),
                 // «• Agysha» — кнопка со скрытым входом в dev-режим: та же
                 // отдача, что у остальных (вдавливание, мягкий наклон и едва
                 // заметное пятно со скруглением, равным InkWell).
                 PressScale(
                   pressedScale: 0.9,
                   maxTiltAngle: 0.12,
-                  pressTint: accent,
+                  pressTint: cs.onSurfaceVariant,
                   pressTintRadius: BorderRadius.circular(8),
                   pressTintStrength: 0.08,
                   child: InkWell(
@@ -88,14 +90,7 @@ class CreditsFooter extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: TiltLabel(
-                        child: Text(
-                          '• Agysha',
-                          style: licenseStyle.copyWith(
-                            color: accent.withValues(
-                              alpha: dark ? 0.90 : 0.86,
-                            ),
-                          ),
-                        ),
+                        child: Text('• Agysha', style: licenseStyle),
                       ),
                     ),
                   ),

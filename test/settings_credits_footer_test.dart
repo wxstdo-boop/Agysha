@@ -108,7 +108,7 @@ void main() {
     expect(find.text('ТЕСТЕРЫ'), findsOneWidget);
     expect(find.text('👪'), findsOneWidget);
     expect(find.text(CreditsFooter.names), findsOneWidget);
-    expect(find.text('Лицензия: MIT'), findsOneWidget);
+    expect(find.text('Лицензия MIT'), findsOneWidget);
     expect(find.text('• Agysha'), findsOneWidget);
 
     final footer = tester.getRect(find.byType(CreditsFooter));
@@ -142,7 +142,7 @@ void main() {
     expect(bars, hasLength(1), reason: 'лишняя полоса у подписи');
     final bar = tester.getRect(find.byWidget(bars.single));
     final footer = tester.getRect(find.byType(CreditsFooter));
-    final license = tester.getRect(find.text('Лицензия: MIT'));
+    final license = tester.getRect(find.text('Лицензия MIT'));
     final agysha = tester.getRect(find.text('• Agysha'));
     final names = tester.getRect(find.text(CreditsFooter.names));
     final label = tester.getRect(find.text('ТЕСТЕРЫ'));
@@ -164,7 +164,7 @@ void main() {
     await openSettings(tester);
     await scrollToFooter(tester);
 
-    final license = tester.getRect(find.text('Лицензия: MIT'));
+    final license = tester.getRect(find.text('Лицензия MIT'));
     final agysha = tester.getRect(find.text('• Agysha'));
     expect(
       (license.center.dy - agysha.center.dy).abs(),
@@ -177,13 +177,23 @@ void main() {
       lessThanOrEqualTo(12),
       reason: 'лицензия и Agysha должны стоять вплотную',
     );
-    final licenseText = tester.widget<Text>(find.text('Лицензия: MIT'));
+    final licenseText = tester.widget<Text>(find.text('Лицензия MIT'));
+    final agyshaText = tester.widget<Text>(find.text('• Agysha'));
     expect(
-      licenseText.style!.color!.r,
-      greaterThan(licenseText.style!.color!.g),
-      reason: 'лицензия должна быть цветной, как Agysha',
+      licenseText.style!.color,
+      agyshaText.style!.color,
+      reason: 'лицензия и Agysha должны быть одного спокойного тона',
     );
-    expect(licenseText.style!.color!.a, greaterThan(0.7));
+    expect(
+      licenseText.style!.color!.a,
+      lessThan(0.7),
+      reason: 'подписи полупрозрачные, без плотного красного',
+    );
+    expect(
+      licenseText.style!.color!.a,
+      greaterThan(0.3),
+      reason: 'лицензия не должна быть блеклой',
+    );
 
     final emoji = tester.getRect(find.text('👪'));
     final label = tester.getRect(find.text('ТЕСТЕРЫ'));

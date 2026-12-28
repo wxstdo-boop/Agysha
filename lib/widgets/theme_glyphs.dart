@@ -20,14 +20,19 @@ class ThemeGlyph extends StatelessWidget {
   Widget build(BuildContext context) {
     final onDark = Theme.of(context).brightness == Brightness.dark;
     final (primary, secondary) = _paletteFor(themeKey, onDark);
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _ThemeGlyphPainter(
-        themeKey: themeKey,
-        primary: primary,
-        secondary: secondary,
-        onDark: onDark,
-        selected: selected,
+    // Значок — полупрозрачная «стеклянная» эмблема: не спорит с карточкой
+    // и выглядит легче, особенно у соседних тем.
+    return Opacity(
+      opacity: selected ? 0.84 : 0.68,
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _ThemeGlyphPainter(
+          themeKey: themeKey,
+          primary: primary,
+          secondary: secondary,
+          onDark: onDark,
+          selected: selected,
+        ),
       ),
     );
   }
@@ -137,7 +142,7 @@ class _ThemeGlyphPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            primary.withValues(alpha: selected ? 0.34 : 0.20),
+            primary.withValues(alpha: selected ? 0.28 : 0.17),
             Colors.transparent,
           ],
         ).createShader(Rect.fromCircle(center: center, radius: 47)),
@@ -145,16 +150,33 @@ class _ThemeGlyphPainter extends CustomPainter {
     canvas.drawCircle(
       center,
       38,
-      _fill(
-        onDark
-            ? Colors.black.withValues(alpha: 0.28)
-            : Colors.white.withValues(alpha: 0.58),
-      ),
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.42, -0.55),
+          radius: 1.05,
+          colors: [
+            onDark
+                ? Colors.white.withValues(alpha: 0.14)
+                : Colors.white.withValues(alpha: 0.62),
+            onDark
+                ? Colors.black.withValues(alpha: 0.16)
+                : Colors.white.withValues(alpha: 0.26),
+          ],
+        ).createShader(Rect.fromCircle(center: center, radius: 38)),
     );
     canvas.drawCircle(
       center,
       38,
-      _line(primary.withValues(alpha: selected ? 0.55 : 0.30), 2),
+      _line(primary.withValues(alpha: selected ? 0.46 : 0.25), 1.8),
+    );
+    // Стеклянный блик сверху слева — общий, но лёгкий штрих, который
+    // делает эмблему объёмнее и не мешает собственному силуэту темы.
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: 32),
+      math.pi * 1.06,
+      math.pi * 0.44,
+      false,
+      _line(Colors.white.withValues(alpha: onDark ? 0.16 : 0.42), 1.8),
     );
 
     switch (themeKey) {
@@ -201,10 +223,7 @@ class _ThemeGlyphPainter extends CustomPainter {
       15,
       Paint()
         ..shader = RadialGradient(
-          colors: [
-            Color.lerp(primary, Colors.white, 0.82)!,
-            primary,
-          ],
+          colors: [Color.lerp(primary, Colors.white, 0.82)!, primary],
         ).createShader(Rect.fromCircle(center: c, radius: 15)),
     );
     canvas.drawCircle(c, 9, _line(Colors.white.withValues(alpha: 0.42), 2));
@@ -239,6 +258,17 @@ class _ThemeGlyphPainter extends CustomPainter {
     canvas.drawPath(_star(30, 24, 4.8), _fill(secondary));
     canvas.drawPath(_star(74, 68, 4.2), _fill(secondary));
     canvas.drawCircle(const Offset(62, 70), 1.6, _fill(secondary));
+    // Созвездие: тонкие нити связывают звёзды в отдельный рисунок.
+    final thread = Path()
+      ..moveTo(30, 24)
+      ..lineTo(72, 27)
+      ..lineTo(74, 68)
+      ..lineTo(62, 70);
+    canvas.drawPath(
+      thread,
+      _line(secondary.withValues(alpha: 0.38), 1.2)
+        ..style = PaintingStyle.stroke,
+    );
   }
 
   void _paintMutilated(Canvas canvas) {
@@ -299,10 +329,7 @@ class _ThemeGlyphPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [
-            secondary.withValues(alpha: 0.26),
-            Colors.transparent,
-          ],
+          colors: [secondary.withValues(alpha: 0.26), Colors.transparent],
         ).createShader(const Rect.fromLTWH(20, 44, 60, 30)),
     );
 
@@ -371,10 +398,7 @@ class _ThemeGlyphPainter extends CustomPainter {
     final topEnd = startTop + sweep;
     _arrowHead(
       canvas,
-      Offset(
-        50 + math.cos(topEnd) * 29,
-        50 + math.sin(topEnd) * 29,
-      ),
+      Offset(50 + math.cos(topEnd) * 29, 50 + math.sin(topEnd) * 29),
       topEnd + math.pi / 2,
     );
 
@@ -383,10 +407,7 @@ class _ThemeGlyphPainter extends CustomPainter {
     final bottomEnd = startBottom + sweep;
     _arrowHead(
       canvas,
-      Offset(
-        50 + math.cos(bottomEnd) * 29,
-        50 + math.sin(bottomEnd) * 29,
-      ),
+      Offset(50 + math.cos(bottomEnd) * 29, 50 + math.sin(bottomEnd) * 29),
       bottomEnd + math.pi / 2,
     );
 
@@ -400,7 +421,11 @@ class _ThemeGlyphPainter extends CustomPainter {
       _fill(secondary.withValues(alpha: 0.85)),
     );
     // Тень-полумесяц на правой половине.
-    canvas.drawCircle(const Offset(57, 46), 14, _fill(primary.withValues(alpha: 0.62)));
+    canvas.drawCircle(
+      const Offset(57, 46),
+      14,
+      _fill(primary.withValues(alpha: 0.62)),
+    );
     canvas.restore();
     canvas.drawCircle(c, 18, _line(primary.withValues(alpha: 0.85), 2.4));
   }
@@ -411,10 +436,7 @@ class _ThemeGlyphPainter extends CustomPainter {
       const Rect.fromLTWH(23, 23, 54, 39),
       const Radius.circular(8),
     );
-    canvas.drawRRect(
-      frame,
-      _fill(primary.withValues(alpha: 0.16)),
-    );
+    canvas.drawRRect(frame, _fill(primary.withValues(alpha: 0.16)));
     canvas.drawRRect(frame, _line(primary, 4.2));
 
     const sun = Offset(44, 42);
@@ -437,8 +459,16 @@ class _ThemeGlyphPainter extends CustomPainter {
     canvas.drawPath(_star(65, 36, 6), _fill(secondary));
     canvas.drawPath(_star(68, 50, 3.4), _fill(secondary));
 
-    canvas.drawLine(const Offset(50, 62), const Offset(50, 72), _line(primary, 4));
-    canvas.drawLine(const Offset(38, 75), const Offset(62, 75), _line(primary, 4));
+    canvas.drawLine(
+      const Offset(50, 62),
+      const Offset(50, 72),
+      _line(primary, 4),
+    );
+    canvas.drawLine(
+      const Offset(38, 75),
+      const Offset(62, 75),
+      _line(primary, 4),
+    );
   }
 
   void _paintMatrix(Canvas canvas) {
@@ -490,9 +520,9 @@ class _ThemeGlyphPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(center: Offset.zero, width: 17, height: 8),
       Paint()
-        ..shader = LinearGradient(
-          colors: [secondary, primary],
-        ).createShader(Rect.fromCenter(center: Offset.zero, width: 17, height: 8)),
+        ..shader = LinearGradient(colors: [secondary, primary]).createShader(
+          Rect.fromCenter(center: Offset.zero, width: 17, height: 8),
+        ),
     );
     canvas.restore();
 
@@ -565,7 +595,10 @@ class _ThemeGlyphPainter extends CustomPainter {
       ..quadraticBezierTo(45, 55, 50, 79);
     canvas.drawPath(
       cleft,
-      _line(Color.lerp(primary, Colors.black, 0.28)!.withValues(alpha: 0.5), 2.2),
+      _line(
+        Color.lerp(primary, Colors.black, 0.28)!.withValues(alpha: 0.5),
+        2.2,
+      ),
     );
     // Блик.
     canvas.drawArc(
@@ -587,9 +620,9 @@ class _ThemeGlyphPainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(center: Offset.zero, width: 19, height: 9),
       Paint()
-        ..shader = LinearGradient(
-          colors: [secondary, primary],
-        ).createShader(Rect.fromCenter(center: Offset.zero, width: 19, height: 9)),
+        ..shader = LinearGradient(colors: [secondary, primary]).createShader(
+          Rect.fromCenter(center: Offset.zero, width: 19, height: 9),
+        ),
     );
     canvas.restore();
   }
@@ -603,6 +636,14 @@ class _ThemeGlyphPainter extends CustomPainter {
       Rect.fromCenter(center: Offset.zero, width: 68, height: 24),
       _line(primary, 3.6),
     );
+    // Две планеты на орбите — рисунок сразу читается как «грок», а не
+    // просто звезда в кольце.
+    canvas.drawCircle(
+      const Offset(-30, 1),
+      4.2,
+      _fill(Color.lerp(secondary, Colors.white, 0.35)!),
+    );
+    canvas.drawCircle(const Offset(28, -3), 2.6, _fill(primary));
     canvas.restore();
     // Сияющая звезда в центре.
     canvas.drawCircle(
@@ -615,10 +656,13 @@ class _ThemeGlyphPainter extends CustomPainter {
     canvas.drawPath(
       _star(50, 50, 15),
       Paint()
-        ..shader = RadialGradient(
-          colors: [Colors.white, secondary, primary],
-          stops: const [0.0, 0.45, 1.0],
-        ).createShader(Rect.fromCircle(center: const Offset(50, 50), radius: 15)),
+        ..shader =
+            RadialGradient(
+              colors: [Colors.white, secondary, primary],
+              stops: const [0.0, 0.45, 1.0],
+            ).createShader(
+              Rect.fromCircle(center: const Offset(50, 50), radius: 15),
+            ),
     );
     canvas.drawCircle(const Offset(50, 50), 2.8, _fill(Colors.white));
     canvas.drawPath(_star(73, 30, 5.2), _fill(secondary));
@@ -639,11 +683,7 @@ class _ThemeGlyphPainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: c, radius: 20)),
     );
     canvas.drawCircle(c, 20, _line(primary, 4));
-    canvas.drawCircle(
-      c,
-      20,
-      _line(secondary.withValues(alpha: 0.45), 1.4),
-    );
+    canvas.drawCircle(c, 20, _line(secondary.withValues(alpha: 0.45), 1.4));
     // Узкий светящийся серп.
     final outer = Path()..addOval(Rect.fromCircle(center: c, radius: 15));
     final cut = Path()
@@ -653,8 +693,16 @@ class _ThemeGlyphPainter extends CustomPainter {
       _fill(Color.lerp(primary, Colors.white, 0.35)!.withValues(alpha: 0.65)),
     );
     canvas.drawPath(_star(72, 28, 7.5), _fill(secondary));
-    canvas.drawCircle(const Offset(28, 31), 2.2, _fill(secondary.withValues(alpha: 0.85)));
-    canvas.drawCircle(const Offset(76, 66), 1.7, _fill(primary.withValues(alpha: 0.85)));
+    canvas.drawCircle(
+      const Offset(28, 31),
+      2.2,
+      _fill(secondary.withValues(alpha: 0.85)),
+    );
+    canvas.drawCircle(
+      const Offset(76, 66),
+      1.7,
+      _fill(primary.withValues(alpha: 0.85)),
+    );
   }
 
   void _paintMetel(Canvas canvas) {
@@ -670,6 +718,19 @@ class _ThemeGlyphPainter extends CustomPainter {
     final swirlPaint = _line(secondary.withValues(alpha: 0.42), 2.2);
     canvas.drawArc(swirl, -0.5, 1.45, false, swirlPaint);
     canvas.drawArc(swirl, math.pi - 0.5, 1.45, false, swirlPaint);
+    // Ледяная пыль вокруг хлопьев.
+    for (final (x, y, r) in const [
+      (21.0, 26.0, 1.8),
+      (79.0, 31.0, 1.5),
+      (72.0, 75.0, 1.6),
+      (24.0, 70.0, 1.3),
+    ]) {
+      canvas.drawCircle(
+        Offset(x, y),
+        r,
+        _fill(secondary.withValues(alpha: 0.72)),
+      );
+    }
 
     // Шестилучевая снежинка с веточками.
     final arm = _line(primary, 4.2);
