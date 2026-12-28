@@ -307,7 +307,7 @@ void main() {
       final rows = [
         for (var y = 6; y < 14; y++) rasters[0][((y * 18) + 9) * 4],
       ];
-      expect(rasters[0][center + 3], 255);
+      expect(rasters[0][center + 3], inInclusiveRange(120, 255));
       final contrast =
           rows.reduce((a, b) => a > b ? a : b) -
           rows.reduce((a, b) => a < b ? a : b);

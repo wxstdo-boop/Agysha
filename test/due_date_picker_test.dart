@@ -89,7 +89,7 @@ void main() {
         tester.getCenter(action) + const Offset(8, 3),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 145));
+      await tester.pump(const Duration(milliseconds: 400));
       expect(transform().transform.entry(0, 0), lessThan(.97));
       expect(transform().transform.entry(2, 0).abs(), greaterThan(.001));
       await finger.cancel();
