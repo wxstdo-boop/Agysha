@@ -144,6 +144,33 @@ void main() {
     ]) {
       expect(p2pPersonFriendly(name), isFalse);
     }
+    // В 2026-м ни один банк не заявляет лояльности к P2P: отметка
+    // ставится только по отзывам, а не тем, кого фиксируют на 161-ФЗ.
+    for (final name in [
+      'Т-Банк',
+      'Тинькофф Банк',
+      'Виртуальная Black',
+      'Виртуальная Платинум Т-Банка',
+      'Сбербанк',
+      'Цифровая СберКарта',
+      'ВТБ',
+      'Цифровая карта ВТБ',
+      'Альфа-Банк',
+      'Цифровая Альфа-Карта',
+      'Озон Банк',
+    ]) {
+      expect(p2pPersonFriendly(name), isFalse, reason: name);
+    }
+    for (final name in [
+      'Райффайзенбанк',
+      'Цифровая карта Райффайзенбанка',
+      'МТС Банк',
+      'Виртуальная МТС Деньги',
+      'Wallet в Telegram',
+      'CryptoBot',
+    ]) {
+      expect(p2pPersonFriendly(name), isTrue, reason: name);
+    }
     expect(directoryResults('юмани', licensedBankNames), contains(money));
     expect(
       directoryResults('виртуальная', licensedBankNames),

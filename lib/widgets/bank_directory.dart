@@ -762,6 +762,17 @@ class _BankPickerState extends State<_BankPicker>
                           },
                         ),
                 ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 16),
+                    child: Text(
+                      '«Реже блокируют» — по отзывам, не гарантия. '
+                      'Лояльных к P2P банков нет: Т-Банк, Сбер, ВТБ, Альфа '
+                      'и Озон проверяют переводы по 115-ФЗ и 161-ФЗ.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -1137,18 +1148,16 @@ List<String> directoryResults(String query, List<String> banks) {
   return entries;
 }
 
-/// Переводы между людьми, не гарантия банка. Отметка только у тех,
-/// кого в отзывах и на площадках называют реже остальных.
+/// Переводы между людьми. В 2026 году ни один банк не заявляет лояльности
+/// к P2P: всех обязывают 115-ФЗ, 161-ФЗ и 16-МР ЦБ. Отметка — только по
+/// отзывам. Т-Банк с его картами, Сбер, ВТБ, Альфа и Озон не отмечаются:
+/// их в 2026-м называют теми, кто блокирует и рассылает 161-ФЗ дальше.
 bool p2pPersonFriendly(String name) {
   final n = _normalize(name).replaceAll(RegExp(r'[^a-zа-я0-9]'), '');
   const marks = <String>[
-    'тбанк',
-    'тинькофф',
     'райффайзен',
     'мтсбанк',
     'мтсденьги',
-    'виртуальнаяblack',
-    'платинумтбанка',
     'walletвtelegram',
     'cryptobot',
   ];
@@ -1166,7 +1175,7 @@ class _P2PLoyalPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Semantics(
-      label: 'Лоялен к переводам между людьми',
+      label: 'По отзывам реже блокирует переводы между людьми, не гарантия',
       child: ExcludeSemantics(
         child: DecoratedBox(
           decoration: ShapeDecoration(
@@ -1181,7 +1190,7 @@ class _P2PLoyalPill extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             child: Text(
-              'Лоялен к P2P',
+              'Реже блокируют',
               style: theme.textTheme.labelSmall?.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.w700,
