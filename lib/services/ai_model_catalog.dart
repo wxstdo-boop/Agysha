@@ -97,9 +97,20 @@ class AiModelCatalog {
     return resp.body;
   }
 
-  static Future<List<String>?> agnes() async {
-    final body = await _getText('https://apihub.agnes-ai.com/v1/models');
-    return body == null ? null : parseChatModels(body, agnes: true);
+  static Future<List<String>?> agnes([String key = '']) async {
+    final headers = <String, String>{
+      'Accept': 'application/json',
+      'User-Agent': _userAgent,
+      if (key.isNotEmpty) 'Authorization': 'Bearer $key',
+    };
+    final resp = await http
+        .get(
+          Uri.parse('https://apihub.agnes-ai.com/v1/models'),
+          headers: headers,
+        )
+        .timeout(const Duration(seconds: 6));
+    if (resp.statusCode != 200) return null;
+    return parseChatModels(resp.body, agnes: true);
   }
 
   static Future<List<String>?> poolside(String key) async {

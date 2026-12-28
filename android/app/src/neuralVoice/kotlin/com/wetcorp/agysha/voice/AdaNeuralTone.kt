@@ -16,14 +16,14 @@ internal object AdaNeuralTone {
         if (pcm.isEmpty() || sampleRate !in 8_000..96_000) return
         val filters = arrayOf(
             Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
-            Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 0.35, sampleRate),
-            Biquad(FilterType.PEAKING, 3100.0, 0.9, -0.9, sampleRate),
-            Biquad(FilterType.PEAKING, 4250.0, 5.5, -0.8, sampleRate),
-            Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, -0.5, sampleRate),
+            Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 3.2, sampleRate),
+            Biquad(FilterType.PEAKING, 3100.0, 0.9, -0.4, sampleRate),
+            Biquad(FilterType.PEAKING, 4250.0, 5.5, -0.35, sampleRate),
+            Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, -0.2, sampleRate),
         )
         // Use the energy rejected by the notch as the detector. Blend only
         // during high-frequency bursts, retaining the body of quiet vowels.
-        val deEsser = Biquad(FilterType.PEAKING, 5900.0, 0.88, -5.0, sampleRate)
+        val deEsser = Biquad(FilterType.PEAKING, 5900.0, 0.88, -2.4, sampleRate)
         // The 24 kHz voice has a narrow spur near 11.6 kHz outside the
         // de-esser band. Fourth-order Butterworth, flat through the vowels.
         val upperBand = if (sampleRate >= 20000) arrayOf(
@@ -36,8 +36,8 @@ internal object AdaNeuralTone {
         // standalone sibilants. Detect the low voiced component separately
         // and ease only the presence bands down, leaving pitch untouched.
         val bodyFilter = Biquad(FilterType.LOW_PASS, 900.0, 0.707, 0.0, sampleRate)
-        val upperMid = Biquad(FilterType.PEAKING, 2350.0, 1.25, -5.2, sampleRate)
-        val edge = Biquad(FilterType.PEAKING, 3930.0, 1.35, -4.2, sampleRate)
+        val upperMid = Biquad(FilterType.PEAKING, 2350.0, 1.25, -1.6, sampleRate)
+        val edge = Biquad(FilterType.PEAKING, 3930.0, 1.35, -1.2, sampleRate)
         var body = 0.0
         var bite = 0.0
         var soften = 0.0

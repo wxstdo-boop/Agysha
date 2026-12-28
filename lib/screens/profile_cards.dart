@@ -799,6 +799,7 @@ extension _ProfileCards on _ProfileScreenState {
                   controller: _nameCtrl,
                   style: theme.textTheme.bodyLarge,
                   builder: (style) => TextField(
+                    selectionControls: SmoothTyping.balls(context),
                     controller: _nameCtrl,
                     style: style,
                     magnifierConfiguration: TextMagnifierConfiguration.disabled,
@@ -1698,3 +1699,4 @@ class _LeaderboardRowsState extends State<_LeaderboardRows> {
   }
 }
 
+import '../widgets/smooth_typing.dart';

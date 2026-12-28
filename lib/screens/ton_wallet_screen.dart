@@ -404,6 +404,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _ => Icons.lock_outline_rounded,
     };
     Widget input(TextStyle style) => TextField(
+      selectionControls: SmoothTyping.balls(context),
       key: ValueKey(label),
       controller: controller,
       readOnly: _busy,

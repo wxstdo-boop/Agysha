@@ -2332,7 +2332,7 @@ class AiGuideService {
     // которой вставлен ключ. Раньше первым шёл Poolside с долгим таймаутом и
     // съедал бюджет — до Agnes дело доходило уже без времени.
     var keyRejected = false;
-    final agnesBudget = budget(5);
+    final agnesBudget = budget(12);
     final openRouter =
         SettingsService.providerKeyKindOf(userKey) == 'openrouter';
     if (!openRouter && userKey.isNotEmpty && agnesBudget > 0) {

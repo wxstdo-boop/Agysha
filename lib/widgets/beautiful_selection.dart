@@ -103,6 +103,33 @@ class BeautifulSelectionControls extends TextSelectionControls {
   }
 }
 
+/// Шарик как у поля Ады, но с обычным меню: копировать, вставить, вырезать.
+/// [BeautifulSelectionControls] оставляет только «Копировать» — для пузыря
+/// чата, не для полей, куда человек вставляет текст.
+class RoundSelectionControls extends MaterialTextSelectionControls {
+  RoundSelectionControls();
+
+  @override
+  Size getHandleSize(double textLineHeight) => const Size(22, 28);
+
+  @override
+  Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) =>
+      const Offset(11, 4);
+
+  @override
+  Widget buildHandle(
+    BuildContext context,
+    TextSelectionHandleType type,
+    double textLineHeight, [
+    VoidCallback? onTap,
+  ]) => BeautifulSelectionControls().buildHandle(
+    context,
+    type,
+    textLineHeight,
+    onTap,
+  );
+}
+
 /// Лента остаётся в своём месте. Отдельный вложенный [Overlay] сдвигал
 /// шарики вверх на высоту шапки: координаты были глобальные, а ноль оверлея
 /// уже ниже аватара, и ручки уезжали за Аду.

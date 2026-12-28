@@ -387,7 +387,7 @@ void main() {
       'lib/services/ai_guide_service_providers.dart',
     ).readAsStringSync();
     expect(src, contains("'agnes-3.0-flash'"));
-    expect(src, contains('for (final model in _agnesModels)'));
+    expect(src, contains('for (final model in agnesModels)'));
     expect(
       RegExp(r"'agnes-2\.0-flash'").hasMatch(src),
       isFalse,

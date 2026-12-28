@@ -1267,7 +1267,7 @@ class MainActivity : AudioServiceActivity() {
                     ttsFailed = false
                     try {
                         tts?.setAudioAttributes(AdaCallAudioRoute.speechAttributes())
-                        tts?.setPitch(1.16f)
+                        tts?.setPitch(1.0f)
                         tts?.setSpeechRate(0.88f)
                     } catch (_: Throwable) {}
                     tts?.setOnUtteranceProgressListener(
@@ -1326,6 +1326,17 @@ class MainActivity : AudioServiceActivity() {
         pendingTtsFallback = null
         runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
+        // Сначала настоящий женский голос телефона. Встроенный TinyVoca
+        // остаётся запасом: его тембр человек слышит как роботизированную хрипоту.
+        if (isRussianTts(language) && ttsReady) {
+            applyTtsLanguage(language)
+            if (doTtsSpeak(text)) return true
+            if (selectNetworkFeminine(language) &&
+                doTtsSpeak(text, allowNetwork = true)
+            ) {
+                return true
+            }
+        }
         if (isRussianTts(language) && adaVoiceA.supported) {
             var audible = false
             val accepted = adaVoiceA.speak(
@@ -1413,14 +1424,18 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun doTtsSpeak(text: String, useEnvelope: Boolean = true): Boolean {
+    private fun doTtsSpeak(
+        text: String,
+        useEnvelope: Boolean = true,
+        allowNetwork: Boolean = false,
+    ): Boolean {
         val engine = tts ?: return false
         val voice = try { engine.voice } catch (_: Exception) { null } ?: return false
         // Verify the actual engine voice, including direct retries. Some
         // engines silently restore the default speaker after setVoice().
         if (!isFeminineVoice(voice)) return false
         if (voice.locale.language != pendingTtsLanguage.lowercase(Locale.ROOT).take(2) ||
-            voice.isNetworkConnectionRequired ||
+            (!allowNetwork && voice.isNetworkConnectionRequired) ||
             TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in voice.features.orEmpty()
         ) return false
         val id = "ada_${++nextTtsId}"
@@ -1442,7 +1457,11 @@ class MainActivity : AudioServiceActivity() {
                 adaPlayback.clear()
                 // If synthesizeToFile failed immediately, use a fresh id so a
                 // late error from it cannot end the replacement utterance.
-                return doTtsSpeak(text, useEnvelope = false)
+                return doTtsSpeak(
+                    text,
+                    useEnvelope = false,
+                    allowNetwork = allowNetwork,
+                )
             }
             noteAdaAudible()
             directTtsMayBeAudible = true
@@ -1521,11 +1540,35 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun applyAdaProsody(engine: TextToSpeech, rate: Float, selected: Boolean) {
-        // Выше и мягче: 1.16 поднимает женский тембр, темп спокойный.
-        engine.setPitch(if (selected) 1.16f else 1.0f)
+        // Настоящий женский голос не поднимаем цифрой: setPitch выше 1.0
+        // даёт ту самую роботизированную хрипоту. Мягкость — только темп.
+        engine.setPitch(1.0f)
         engine.setSpeechRate(
-            if (selected) (rate * 0.97f).coerceIn(0.90f, 1.04f) else rate,
+            if (selected) (rate * 0.94f).coerceIn(0.88f, 1.0f) else rate,
         )
+    }
+
+    private fun selectNetworkFeminine(language: String): Boolean {
+        val engine = tts ?: return false
+        val locale = ttsLocale(language)
+        val chosen = runCatching {
+            (engine.voices.orEmpty())
+                .filter { voice ->
+                    voice.isNetworkConnectionRequired &&
+                        isFeminineVoice(voice) &&
+                        voice.locale.language == locale.language &&
+                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in
+                        voice.features.orEmpty()
+                }
+                .sortedWith(
+                    compareByDescending<android.speech.tts.Voice> { it.quality }
+                        .thenBy { it.latency }
+                        .thenBy { it.name },
+                )
+                .firstOrNull()
+        }.getOrNull() ?: return false
+        return engine.setVoice(chosen) == TextToSpeech.SUCCESS &&
+            engine.voice?.name == chosen.name
     }
 
     private fun applyTtsLanguage(language: String) {

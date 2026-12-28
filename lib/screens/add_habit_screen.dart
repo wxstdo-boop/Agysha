@@ -185,7 +185,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
           builder: (style) => SmoothCaret(
             builder: (context, caret) => TextField(
               scrollController: caret,
-              selectionControls: SmoothTyping.handles(context),
+              selectionControls: SmoothTyping.balls(context),
               style: style,
               cursorOpacityAnimates: SmoothTyping.handles(context) == null,
               magnifierConfiguration: TextMagnifierConfiguration.disabled,
@@ -507,7 +507,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                       builder: (style) => SmoothCaret(
                         builder: (context, caret) => TextField(
                           scrollController: caret,
-                          selectionControls: SmoothTyping.handles(context),
+                          selectionControls: SmoothTyping.balls(context),
                           style: style,
                           cursorOpacityAnimates: SmoothTyping.handles(context) == null,
                           magnifierConfiguration:
@@ -595,9 +595,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                             builder: (style) => SmoothCaret(
                               builder: (context, caret) => TextField(
                                 scrollController: caret,
-                                selectionControls: SmoothTyping.handles(
-                                  context,
-                                ),
+                                selectionControls: SmoothTyping.balls(context),
                                 style: style,
                                 cursorOpacityAnimates: SmoothTyping.handles(context) == null,
                                 magnifierConfiguration:
@@ -965,6 +963,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                       fontWeight: FontWeight.w600,
                                     ),
                                     builder: (style) => TextField(
+                                      selectionControls: SmoothTyping.balls(context),
                                       style: style,
                                       cursorOpacityAnimates: true,
                                       controller: _reminderTextCtrl,

@@ -867,6 +867,7 @@ class _AiFloatingBubbleState extends State<AiFloatingBubble>
                         builder: (style) => SmoothCaret(
                           followEnd: _inputCtrl,
                           builder: (context, caret) => TextField(
+                            selectionControls: SmoothTyping.balls(context),
                             scrollController: caret,
                             textCapitalization: TextCapitalization.sentences,
                             style: style,
@@ -1063,3 +1064,4 @@ class _MiniBubble extends StatelessWidget {
     return AdaChatReveal(visible: true, onEnd: onRevealed, child: bubble);
   }
 }
+import 'smooth_typing.dart';

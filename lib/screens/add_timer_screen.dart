@@ -411,6 +411,7 @@ class _AddTimerScreenState extends State<AddTimerScreen> {
                       SmoothTyping(
                         controller: _labelCtrl,
                         builder: (style) => TextField(
+                          selectionControls: SmoothTyping.balls(context),
                           style: style,
                           cursorOpacityAnimates: true,
                           magnifierConfiguration:

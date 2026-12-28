@@ -968,12 +968,12 @@ class InlineKeyboardHandle extends StatelessWidget {
         softTilt: true,
         enableTilt: true,
         maxTiltAngle: 0.14,
-        duration: const Duration(milliseconds: 160),
-        releaseDuration: const Duration(milliseconds: 420),
-        curve: Curves.easeInOutCubic,
-        releaseCurve: Curves.easeInOutCubic,
+        duration: const Duration(milliseconds: 90),
+        releaseDuration: const Duration(milliseconds: 150),
+        curve: Curves.easeOutCubic,
+        releaseCurve: Curves.easeOutCubic,
         smoothPressOverlay: true,
-        surfaceStretch: 0.34,
+        surfaceStretch: 0.07,
         repeatGuard: Duration.zero,
         keySurface: DecoratedBox(
           decoration: BoxDecoration(

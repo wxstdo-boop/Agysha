@@ -105,10 +105,13 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         title: Text(Translations.t('newCategory', context)),
         content: SmoothTyping(
           controller: ctrl,
           builder: (style) => TextField(
+            selectionControls: SmoothTyping.balls(context),
             style: style,
             cursorOpacityAnimates: true,
             magnifierConfiguration: TextMagnifierConfiguration.disabled,
@@ -663,7 +666,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                     builder: (style) => SmoothCaret(
                       builder: (context, caret) => TextField(
                         scrollController: caret,
-                        selectionControls: SmoothTyping.handles(context),
+                        selectionControls: SmoothTyping.balls(context),
                         style: style,
                         cursorOpacityAnimates: SmoothTyping.handles(context) == null,
                         magnifierConfiguration:

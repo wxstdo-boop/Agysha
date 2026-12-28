@@ -46,15 +46,27 @@ List<Map<String, dynamic>> providerMessagesForTest(
 // ---- Agnes AI (нужен свой ключ) ----
 const _agnesUrl = 'https://apihub.agnes-ai.com/v1/chat/completions';
 
-List<String> get _agnesModels => AiModelHealth.order(
-  'Agnes',
-  AiModelCatalog.load(
+List<String> _orderedAgnesModels(String apiKey) {
+  final ordered = AiModelHealth.order(
     'Agnes',
-    fallback: const ['agnes-3.0-pro', 'agnes-3.0-flash', 'agnes-2.5-flash'],
-    fetch: AiModelCatalog.agnes,
-  ),
-  preferQuality: true,
-).take(4).toList();
+    AiModelCatalog.load(
+      'Agnes',
+      // Сначала быстрые: 3.0-pro за 5 секунд не успевает, и ключ
+      // выглядит мёртвым. Каталог с ключом обновляется в фоне.
+      fallback: const [
+        'agnes-3.0-flash',
+        'agnes-2.5-flash',
+        'agnes-2.5-pro',
+        'agnes-3.0-pro',
+      ],
+      fetch: () => AiModelCatalog.agnes(apiKey),
+    ),
+    preferQuality: true,
+  );
+  final flash = ordered.where((model) => model.endsWith('-flash'));
+  final rest = ordered.where((model) => !model.endsWith('-flash'));
+  return [...flash, ...rest].take(4).toList();
+}
 
 Future<String> _sendAgnes(
   String userText,
@@ -73,25 +85,34 @@ Future<String> _sendAgnes(
     address: address,
   );
   Object? lastError;
-  for (final model in _agnesModels) {
+  final agnesModels = _orderedAgnesModels(apiKey);
+  for (final model in agnesModels) {
     if (stream?.active == false) break;
     try {
       if (stream != null) {
-        final answer = await _askStreamingOpenAiStyle(
-          url: _agnesUrl,
-          model: model,
-          messages: messages,
-          label: 'Agnes',
-          maxTokens: 6000,
-          stream: stream,
-          headers: {'Authorization': 'Bearer $apiKey'},
-        );
-        if (AiGuideService._isRefusal(answer.text)) {
-          throw Exception('Agnes refusal');
+        try {
+          final answer = await _askStreamingOpenAiStyle(
+            url: _agnesUrl,
+            model: model,
+            messages: messages,
+            label: 'Agnes',
+            maxTokens: 6000,
+            stream: stream,
+            headers: {'Authorization': 'Bearer $apiKey'},
+          );
+          if (AiGuideService._isRefusal(answer.text)) {
+            throw Exception('Agnes refusal');
+          }
+          AiModelHealth.noteOk('Agnes', model);
+          AiGuideService._noteModelWith('Agnes', answer.model);
+          return answer.text;
+        } catch (e) {
+          // Поток у Agnes часто обрывается на первом байте. Если фраза
+          // ещё не прозвучала — тот же ключ и модель, но обычным ответом.
+          if (stream.spokenPrefix != null) rethrow;
+          stream.discardUnheard();
+          lastError = e;
         }
-        AiModelHealth.noteOk('Agnes', model);
-        AiGuideService._noteModelWith('Agnes', answer.model);
-        return answer.text;
       }
       final resp = await http
           .post(
@@ -169,7 +190,9 @@ Future<String> _sendAgnes(
       lastError = e;
     }
   }
-  unawaited(AiModelCatalog.refreshNow('Agnes', AiModelCatalog.agnes));
+  unawaited(
+    AiModelCatalog.refreshNow('Agnes', () => AiModelCatalog.agnes(apiKey)),
+  );
   throw lastError ?? Exception('Agnes unavailable');
 }
 

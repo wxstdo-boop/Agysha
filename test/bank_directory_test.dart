@@ -134,9 +134,14 @@ void main() {
     final money = directoryResults('YooMoney', licensedBankNames).single;
     expect(shortBankName(money), 'ЮМани');
     expect(directoryResults('юмани', licensedBankNames), contains(money));
-    expect(directoryResults('виртуальная', licensedBankNames), hasLength(22));
+    expect(directoryResults('виртуальная', licensedBankNames), hasLength(virtualCards.length));
     final banks = directoryResults('', licensedBankNames);
-    expect(banks.toSet().length, 337);
+    final total =
+        licensedBankNames.length +
+        walletOperators.length +
+        virtualCards.length +
+        telegramWallets.length;
+    expect(banks.toSet().length, total);
     expect(
       shortBankName('ООО КБ "Алтайкапиталбанк"'),
       'ООО КБ Алтайкапиталбанк',
@@ -174,7 +179,12 @@ void main() {
         home: Scaffold(body: BankDirectorySection(controller: controller)),
       ),
     );
-    final button = find.text('Всего: 337');
+    final total =
+        licensedBankNames.length +
+        walletOperators.length +
+        virtualCards.length +
+        telegramWallets.length;
+    final button = find.text('Всего: $total');
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(
@@ -189,11 +199,18 @@ void main() {
     await tester.tap(find.byType(FilterChip));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
-    expect(find.text('Найдено: 337'), findsOneWidget);
+    expect(find.text('Найдено: $total'), findsOneWidget);
     final moving = tester.getTopLeft(caption).dx;
     await tester.pumpAndSettle();
     expect(moving, inExclusiveRange(start, tester.getTopLeft(caption).dx));
-    expect(find.text('Найдено: ${bankCreditRatings.length}'), findsOneWidget);
+    final ratedOrLoyal = directoryResults('', licensedBankNames)
+        .where(
+          (name) =>
+              BankRegistry.bundled.creditRatingFor(name) != null ||
+              p2pPersonFriendly(name),
+        )
+        .length;
+    expect(find.text('Найдено: $ratedOrLoyal'), findsOneWidget);
     await tester.tap(find.byType(FilterChip));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(caption).dx, closeTo(start, .1));
@@ -227,10 +244,15 @@ void main() {
           home: Scaffold(body: BankDirectorySection(controller: controller)),
         ),
       );
-      expect(find.text('Всего: 337'), findsOneWidget);
-      await tester.tap(find.text('Всего: 337'));
+      final total =
+          licensedBankNames.length +
+          walletOperators.length +
+          virtualCards.length +
+          telegramWallets.length;
+      expect(find.text('Всего: $total'), findsOneWidget);
+      await tester.tap(find.text('Всего: $total'));
       await tester.pumpAndSettle();
-      expect(find.text('Найдено: 337'), findsOneWidget);
+      expect(find.text('Найдено: $total'), findsOneWidget);
       expect(find.byType(Scaffold), findsOneWidget);
       final list = find.byType(CustomScrollView);
       final scroll = tester

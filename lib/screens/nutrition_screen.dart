@@ -943,6 +943,7 @@ class _NutritionScreenState extends State<NutritionScreen>
     return SmoothTyping(
       controller: _mealCtrl,
       builder: (style) => TextField(
+        selectionControls: SmoothTyping.balls(context),
         style: style,
         cursorOpacityAnimates: true,
         magnifierConfiguration: TextMagnifierConfiguration.disabled,
@@ -981,6 +982,7 @@ class _NutritionScreenState extends State<NutritionScreen>
       enabled: true,
       controller: controller,
       builder: (style) => TextField(
+        selectionControls: SmoothTyping.balls(context),
         style: style,
         cursorOpacityAnimates: true,
         magnifierConfiguration: TextMagnifierConfiguration.disabled,

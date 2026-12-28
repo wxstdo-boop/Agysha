@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:agysha/screens/wallet_screen.dart';
+import 'package:agysha/utils/bank_directory_data.dart';
+import 'package:agysha/widgets/bank_directory.dart';
 import 'package:agysha/widgets/press_scale.dart';
 import 'package:agysha/widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
@@ -108,10 +110,28 @@ void main() {
     await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
     expect(footer, findsOneWidget);
     expect(find.textContaining('интеграция планируется'), findsNothing);
-    expect(find.text('(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)'), findsOneWidget);
+    expect(
+      find.text(
+        'Переводы от людей держи на отдельной карте, так у банка возникнет меньше вопросов.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'За раз до 15 000 ₽. Меньше отправителей. Делай перерывы. В один платёж.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Это не обещание'), findsNothing);
+    expect(find.textContaining('(<15 000'), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
 
-    final banks = find.text('Всего: 337');
+    final total =
+        licensedBankNames.length +
+        walletOperators.length +
+        virtualCards.length +
+        telegramWallets.length;
+    final banks = find.text('Всего: $total');
     await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);
     expect(banks, findsOneWidget);
     await tester.pump();
@@ -121,7 +141,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Поиск по названию'), findsOneWidget);
-    expect(find.text('Найдено: 337'), findsOneWidget);
+    expect(find.text('Найдено: $total'), findsOneWidget);
     expect(find.byIcon(Icons.close_rounded), findsNothing);
     await tester.tapAt(const Offset(4, 4));
     await tester.pump();

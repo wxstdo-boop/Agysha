@@ -389,6 +389,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
         content: SmoothTyping(
           controller: ctrl,
           builder: (style) => TextField(
+            selectionControls: SmoothTyping.balls(context),
             style: style,
             cursorOpacityAnimates: true,
             magnifierConfiguration: TextMagnifierConfiguration.disabled,
@@ -827,7 +828,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                     builder: (style) => SmoothCaret(
                       builder: (context, caret) => TextField(
                         scrollController: caret,
-                        selectionControls: SmoothTyping.handles(context),
+                        selectionControls: SmoothTyping.balls(context),
                         style: style,
                         cursorOpacityAnimates: SmoothTyping.handles(context) == null,
                         magnifierConfiguration:

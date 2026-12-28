@@ -2158,6 +2158,7 @@ class _TaskNoteSheetState extends State<_TaskNoteSheet> {
                 controller: _ctrl,
                 builder: (style) => SmoothCaret(
                   builder: (context, caret) => TextField(
+                    selectionControls: SmoothTyping.balls(context),
                     scrollController: caret,
                     style: style,
                     cursorOpacityAnimates: true,

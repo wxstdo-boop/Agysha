@@ -143,6 +143,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
                               // по точкам анимация бессмысленна.
                               enabled: _aiKeyVisible,
                               builder: (style) => TextField(
+                                selectionControls: SmoothTyping.balls(context),
                                 style: style,
                                 cursorOpacityAnimates: true,
                                 magnifierConfiguration:
@@ -324,3 +325,4 @@ extension _SettingsSectionAda on _SettingsScreenState {
     );
   }
 }
+import '../widgets/smooth_typing.dart';

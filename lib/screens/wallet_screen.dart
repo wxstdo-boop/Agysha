@@ -679,7 +679,7 @@ class _WalletScreenState extends State<WalletScreen>
   @override
   void initState() {
     super.initState();
-    _hintTimer = Timer(const Duration(seconds: 10), () {
+    _hintTimer = Timer(const Duration(seconds: 15), () {
       if (mounted) setState(() => _showHint = false);
     });
     _banks.refresh();
@@ -1528,24 +1528,6 @@ class _WalletScreenState extends State<WalletScreen>
                           ),
                         ),
                       ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: Spacing.md),
-                      child: Text(
-                        'Переводы от людей держи на отдельной карте. '
-                        'Зарплату туда не клади: так основной счёт реже '
-                        'попадает под вопросы банка.\n'
-                        'В TON-кошелёк монета приходит двумя спокойными путями. '
-                        'Редкий перевод с этой карты человеку на P2P-площадке, '
-                        'затем вывод к себе. Либо сначала на идентифицированный '
-                        'ЮMoney, и уже оттуда. Прямые сделки людей ЦБ описывает '
-                        'как допустимые до 1 июля 2027. Это не обещание, что '
-                        'конкретный перевод пройдёт.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          height: 1.38,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
                     TiltLabel(
@@ -1578,15 +1560,25 @@ class _WalletScreenState extends State<WalletScreen>
                                 ),
                               ),
                               AnimatedSize(
-                                duration: const Duration(milliseconds: 500),
+                                duration: const Duration(milliseconds: 280),
+                                curve: Curves.easeOutCubic,
                                 child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 520),
-                                  switchInCurve: Curves.easeInOutSine,
-                                  switchOutCurve: Curves.easeInOutSine,
+                                  duration: const Duration(milliseconds: 280),
+                                  switchInCurve: Curves.easeOutCubic,
+                                  switchOutCurve: Curves.easeOutCubic,
+                                  layoutBuilder: (current, previous) =>
+                                      current ?? const SizedBox.shrink(),
                                   child: TiltLabel(
                                     stable: true,
                                     key: ValueKey(_reserved),
-                                    child: Text(_reserved?.toString() ?? '—'),
+                                    child: Text(
+                                      _reserved?.toString() ?? '—',
+                                      style: const TextStyle(
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1603,9 +1595,9 @@ class _WalletScreenState extends State<WalletScreen>
                       duration: Duration(
                         milliseconds: MediaQuery.disableAnimationsOf(context)
                             ? 0
-                            : 680,
+                            : 820,
                       ),
-                      curve: Curves.easeInOutSine,
+                      curve: Curves.easeInOutCubic,
                       tween: Tween(end: _showHint ? 1 : 0),
                       builder: (_, value, child) => value == 0
                           ? const SizedBox.shrink()
@@ -1616,20 +1608,28 @@ class _WalletScreenState extends State<WalletScreen>
                               ),
                             ),
                       child: Padding(
-                        padding: const EdgeInsets.only(top: 2),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: TiltLabel(
-                            stable: true,
-                            child: Text(
-                              '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
-                              maxLines: 1,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant
-                                    .withValues(alpha: .70),
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Column(
+                          children: [
+                            Text(
+                              'Переводы от людей держи на отдельной карте, так у банка возникнет меньше вопросов.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                height: 1.35,
+                                color: theme.colorScheme.onSurfaceVariant,
                               ),
                             ),
-                          ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'За раз до 15 000 ₽. Меньше отправителей. Делай перерывы. В один платёж.',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                height: 1.3,
+                                fontWeight: FontWeight.w600,
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

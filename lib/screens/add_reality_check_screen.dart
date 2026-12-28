@@ -194,7 +194,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                     builder: (style) => SmoothCaret(
                       builder: (context, caret) => TextField(
                         scrollController: caret,
-                        selectionControls: SmoothTyping.handles(context),
+                        selectionControls: SmoothTyping.balls(context),
                         style: style,
                         cursorOpacityAnimates: SmoothTyping.handles(context) == null,
                         magnifierConfiguration:

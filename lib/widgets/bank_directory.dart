@@ -114,7 +114,8 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
                     _label(context, 'TotalEntries'),
                     registry.names.length +
                         walletOperators.length +
-                        virtualCards.length,
+                        virtualCards.length +
+                        telegramWallets.length,
                   ),
                   subtitle: _RegistryTime(registry.date),
                   trailing: const Icon(Icons.chevron_right_rounded),
@@ -141,12 +142,7 @@ class _BankCount extends StatelessWidget {
       opacity: t,
       child: Transform.translate(offset: Offset(0, 5 * (1 - t)), child: child),
     ),
-    child: TweenAnimationBuilder<int>(
-      tween: IntTween(begin: count, end: count),
-      duration: const Duration(milliseconds: 600),
-      curve: Curves.easeInOutSine,
-      builder: (_, value, _) => TiltLabel(child: Text('$label: $value')),
-    ),
+    child: TiltLabel(child: Text('$label: $count')),
   );
 }
 
@@ -204,44 +200,99 @@ class _RegistryTimeState extends State<_RegistryTime>
     style: Theme.of(context).textTheme.bodySmall,
     child: Wrap(
       spacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _ChangingText('Реестр ЦБ • ${widget.date.split(',').first.trim()}'),
-        _ChangingText('• $_time'),
+        _RegistryClock(_time),
       ],
     ),
   );
 }
 
-class _ChangingText extends StatelessWidget {
+class _ChangingText extends StatefulWidget {
   const _ChangingText(this.text);
   final String text;
+
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 650),
-    switchInCurve: Curves.easeInOutSine,
-    switchOutCurve: Curves.easeInOutSine,
-    transitionBuilder: (child, animation) => FadeTransition(
-      opacity: animation,
-      child: SlideTransition(
-        position: Tween(
-          begin: const Offset(0, .22),
-          end: Offset.zero,
-        ).animate(animation),
-        child: child,
-      ),
-    ),
-    layoutBuilder: (current, old) =>
-        Stack(alignment: Alignment.centerLeft, children: [...old, ?current]),
+  State<_ChangingText> createState() => _ChangingTextState();
+}
+
+/// Одна строка, без стопки старых копий: разделитель не двоится,
+/// и дата с временем едут одним и тем же растворением.
+class _ChangingTextState extends State<_ChangingText>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _fade;
+  late String _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    _shown = widget.text;
+    _fade = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+      value: 1,
+    )..addStatusListener((status) {
+      if (status != AnimationStatus.dismissed || !mounted) return;
+      setState(() => _shown = widget.text);
+      _fade.forward();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChangingText oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.text == _shown) {
+      if (_fade.status == AnimationStatus.reverse) _fade.forward();
+      return;
+    }
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _shown = widget.text);
+      _fade.value = 1;
+      return;
+    }
+    if (_fade.status != AnimationStatus.reverse) _fade.reverse();
+  }
+
+  @override
+  void dispose() {
+    _fade.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic),
     child: TiltLabel(
-      key: ValueKey(text),
       child: Text(
-        text,
+        _shown,
         style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
       ),
     ),
   );
+}
+
+/// Часы рядом с датой реестра. Двоеточие стоит на месте: меняются только
+/// цифры, и старая копия разделителя не остаётся поверх новой.
+class _RegistryClock extends StatelessWidget {
+  const _RegistryClock(this.time);
+  final String time;
+
+  @override
+  Widget build(BuildContext context) {
+    final colon = time.indexOf(':');
+    final hour = colon < 0 ? time : time.substring(0, colon);
+    final rest = colon < 0 ? '' : time.substring(colon + 1);
+    const mark = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _ChangingText(hour),
+        const Text(':', style: mark),
+        _ChangingText(rest),
+      ],
+    );
+  }
 }
 
 String _normalize(String input) =>
@@ -317,7 +368,11 @@ class _BankPickerState extends State<_BankPicker>
       builder: (context, registry, _) {
         final matches = directoryResults(_query, registry.names);
         if (_rated) {
-          matches.removeWhere((name) => registry.creditRatingFor(name) == null);
+          matches.removeWhere(
+            (name) =>
+                registry.creditRatingFor(name) == null &&
+                !p2pPersonFriendly(name),
+          );
         }
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -360,6 +415,7 @@ class _BankPickerState extends State<_BankPicker>
                       ),
                       SmoothTyping(
                         controller: _input,
+                        smoothCursor: true,
                         initialOpacity: .18,
                         style: theme.textTheme.bodyLarge,
                         builder: (style) => TextField(
@@ -373,7 +429,9 @@ class _BankPickerState extends State<_BankPicker>
                             ),
                           ],
                           textInputAction: TextInputAction.search,
-                          cursorOpacityAnimates: true,
+                          showCursor: true,
+                          cursorColor: Colors.transparent,
+                          cursorOpacityAnimates: false,
                           enableInteractiveSelection: false,
                           magnifierConfiguration:
                               TextMagnifierConfiguration.disabled,
@@ -605,6 +663,16 @@ class _BankPickerState extends State<_BankPicker>
                                                         .colorScheme
                                                         .primary,
                                                   ),
+                                            ),
+                                          ),
+                                        if (telegramWallets.containsKey(
+                                          matches[index],
+                                        ))
+                                          TiltLabel(
+                                            stable: true,
+                                            child: Text(
+                                              telegramWallets[matches[index]]!,
+                                              style: theme.textTheme.labelSmall,
                                             ),
                                           ),
                                       ],
@@ -916,6 +984,14 @@ const virtualCards = <String, String>{
   'Цифровая карта ВТБ': 'ВТБ',
   'Виртуальная Black': 'Т-Банк',
   'Цифровая Альфа-Карта': 'Альфа-Банк',
+  'Виртуальная Платинум Т-Банка': 'Т-Банк',
+};
+
+/// Кошельки Telegram, через которые люди меняют монету на рубли.
+/// Это не лицензии ЦБ и не банковские карты.
+const telegramWallets = <String, String>{
+  'Wallet в Telegram': 'P2P в Telegram, не карта банка',
+  'Crypto Bot': 'Обмен в Telegram, не карта банка',
 };
 
 // Registry names are kept verbatim as data. Display/search removes inconsistent
@@ -938,8 +1014,12 @@ String shortBankName(String name) {
 
 List<String> directoryResults(String query, List<String> banks) {
   final q = _normalize(query);
-  final entries = [...banks, ...walletOperators.keys, ...virtualCards.keys]
-      .where((name) {
+  final entries = [
+    ...banks,
+    ...walletOperators.keys,
+    ...virtualCards.keys,
+    ...telegramWallets.keys,
+  ].where((name) {
         if (q.isEmpty || _normalize(name).contains(q)) return true;
         final issuer = virtualCards[name];
         if (issuer != null) {
@@ -947,7 +1027,15 @@ List<String> directoryResults(String query, List<String> banks) {
             'виртуальная карта электронная карта цифровая карта $issuer',
           ).contains(q);
         }
-        if (!walletOperators.containsKey(name)) return false;
+        if (!walletOperators.containsKey(name) &&
+            !telegramWallets.containsKey(name)) {
+          return false;
+        }
+        if (telegramWallets.containsKey(name)) {
+          return _normalize(
+            '${telegramWallets[name]} телеграм telegram кошелек',
+          ).contains(q);
+        }
         return 'кошелек эдс'.contains(q) ||
             (walletOperators[name] == 'ЮМани' &&
                 'юмани юmoney yoomoney яндекс.деньги'.contains(q));
@@ -975,13 +1063,14 @@ bool p2pPersonFriendly(String name) {
     'тинькофф',
     'райффайзен',
     'мтсбанк',
-    'озонбанк',
-    'ozonкарта',
     'юмани',
     'юmoney',
     'yoomoney',
     'мтсденьги',
     'виртуальнаяblack',
+    'платинумтбанка',
+    'walletвtelegram',
+    'cryptobot',
   ];
   for (final mark in marks) {
     if (n.contains(mark)) return true;

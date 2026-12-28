@@ -74,6 +74,7 @@ class _RenameItemDialogState extends State<_RenameItemDialog> {
     content: SmoothTyping(
       controller: _controller,
       builder: (style) => TextField(
+        selectionControls: SmoothTyping.balls(context),
         style: style,
         cursorOpacityAnimates: true,
         magnifierConfiguration: TextMagnifierConfiguration.disabled,

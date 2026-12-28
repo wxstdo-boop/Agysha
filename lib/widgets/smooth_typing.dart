@@ -53,6 +53,11 @@ class SmoothTyping extends StatefulWidget {
     return state._handles;
   }
 
+  /// Круглые ручки на любом поле. Внутри плавной каретки — те же шарики,
+  /// которые едут вместе с ней; иначе обычное меню с вставкой.
+  static TextSelectionControls balls(BuildContext context) =>
+      handles(context) ?? RoundSelectionControls();
+
   /// Контроллер настоящего [TextField].
   final TextEditingController controller;
 
@@ -781,14 +786,10 @@ class _CaretMotion {
       final rows = diff.dy.abs() / math.max(1.0, target.height);
       wrap = rows > .45 && diff.dx.abs() > target.height;
       duration = rows < .45
-          ? (diff.dx.abs() < 1
-                ? 0
-                : diff.dx.abs() > target.height * 2
-                ? .22
-                : .085)
+          ? (diff.dx.abs() < 1 ? 0 : .16)
           : wrap
-          ? .31
-          : .225 + .055 * (rows - 1).clamp(0.0, 4.0);
+          ? .28
+          : .18 + .03 * (rows - 1).clamp(0.0, 4.0);
       if (duration > 0) tick();
     }
     final t = phase(now);

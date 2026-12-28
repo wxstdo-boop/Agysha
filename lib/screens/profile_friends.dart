@@ -312,6 +312,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                                       controller: _ctrl,
                                       style: theme.textTheme.bodyLarge,
                                       builder: (style) => TextField(
+                                        selectionControls: SmoothTyping.balls(context),
                                         controller: _ctrl,
                                         style: style,
                                         focusNode: _nameFocus,
@@ -404,6 +405,7 @@ class _AddFriendSheetState extends State<_AddFriendSheet> {
                                       controller: _scoreCtrl,
                                       style: theme.textTheme.bodyLarge,
                                       builder: (style) => TextField(
+                                        selectionControls: SmoothTyping.balls(context),
                                         controller: _scoreCtrl,
                                         style: style,
                                         focusNode: _scoreFocus,
@@ -920,6 +922,7 @@ class _FriendScoreSheetState extends State<_FriendScoreSheet> {
                                       controller: _ctrl,
                                       style: theme.textTheme.bodyLarge,
                                       builder: (style) => TextField(
+                                        selectionControls: SmoothTyping.balls(context),
                                         controller: _ctrl,
                                         style: style,
                                         focusNode: _focus,
@@ -1038,3 +1041,4 @@ class _FriendScoreSheetState extends State<_FriendScoreSheet> {
     );
   }
 }
+import '../widgets/smooth_typing.dart';

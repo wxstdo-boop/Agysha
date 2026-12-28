@@ -89,10 +89,8 @@ void main() {
     // запуске берётся лучший установленный тембр из отсортированного списка.
     expect(activity.contains('it.name == previousId'), isTrue);
     expect(activity.contains('it == "rud" || it == "ruc"'), isFalse);
-    expect(
-      activity.contains('engine.setPitch(if (selected) 1.16f else 1.0f)'),
-      isTrue,
-    );
+    expect(activity.contains('engine.setPitch(1.0f)'), isTrue);
+    expect(activity.contains('1.16f'), isFalse);
     // Встроенный голос доступен без скачивания.
     expect(
       activity.contains('isRussianTts(language) && adaVoiceA.downloaded'),
@@ -112,9 +110,9 @@ void main() {
     final tone = read(
       'android/app/src/main/kotlin/com/wetcorp/agysha/AdaVoiceTone.kt',
     );
-    expect(neural, contains('FilterType.LOW_SHELF, 210.0, 0.707, 0.35'));
-    expect(neural, contains('FilterType.PEAKING, 3100.0, 0.9, -0.9'));
-    expect(neural, contains('FilterType.HIGH_SHELF, 5700.0, 0.707, -0.5'));
+    expect(neural, contains('FilterType.LOW_SHELF, 210.0, 0.707, 3.2'));
+    expect(neural, contains('FilterType.PEAKING, 3100.0, 0.9, -0.4'));
+    expect(neural, contains('FilterType.HIGH_SHELF, 5700.0, 0.707, -0.2'));
     expect(tone, contains('sample + low[channel] * 0.05'));
     expect(tone, contains('5600 / rate'));
   });

@@ -1605,7 +1605,7 @@ class FreePoolForgeChat implements ForgeChat {
   // Kilo и Murakumo сами выбирают модель по своему текущему пулу.
   String _activeModel(_FreeProvider provider) {
     final Future<List<String>?> Function()? fetch = switch (provider.label) {
-      'Agnes AI' => AiModelCatalog.agnes,
+      'Agnes AI' => () => AiModelCatalog.agnes(),
       'OpenRouter' => AiModelCatalog.openRouter,
       'Poolside' => () => AiModelCatalog.poolside(apiKey),
       'OVHcloud' => AiModelCatalog.ovh,

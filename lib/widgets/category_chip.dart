@@ -94,10 +94,10 @@ class _CategoryChipState extends State<CategoryChip> {
       color: ink,
     );
 
-    // Ширина, к которой едет пилюля. Запас на округление, чтобы длинная
-    // подпись «Без категории» не обрезалась на последней букве.
+    // Запас только на субпиксель. Лишние 18 px раньше оставались справа
+    // от подписи: текст стоял слева, а пилюля была шире букв.
     final target =
-        _measure(context, widget.label, style) + CategoryChip.hPad * 2 + 18;
+        _measure(context, widget.label, style) + CategoryChip.hPad * 2 + 2;
 
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -143,7 +143,7 @@ class _CategoryChipState extends State<CategoryChip> {
                         // ведёт только Tween выше. Иначе ряд прыгал бы на
                         // ширину более длинной из двух подписей.
                         layoutBuilder: (current, previous) => Stack(
-                          alignment: Alignment.centerLeft,
+                          alignment: Alignment.center,
                           clipBehavior: Clip.none,
                           children: [...previous, ?current],
                         ),
@@ -165,7 +165,7 @@ class _CategoryChipState extends State<CategoryChip> {
                             curve: Curves.easeInOutCubic,
                             style: style,
                             child: Align(
-                              alignment: Alignment.centerLeft,
+                              alignment: Alignment.center,
                               child: Text(
                                 widget.label,
                                 maxLines: 1,

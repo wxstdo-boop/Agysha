@@ -1267,6 +1267,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                           alignment: Alignment.topCenter,
                           clipBehavior: Clip.hardEdge,
                           child: TextField(
+                            selectionControls: SmoothTyping.balls(context),
                             key: const ValueKey('forge_input_field'),
                             controller: _inputController,
                             scrollController: caret,

@@ -94,7 +94,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
         MediaQuery.disableAnimationsOf(context);
     final monthDuration = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 220);
+        : const Duration(milliseconds: 280);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -196,8 +196,8 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
               height: 6 * _cellSize,
               child: AnimatedSwitcher(
                 duration: monthDuration,
-                switchInCurve: Curves.linear,
-                switchOutCurve: Curves.linear,
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic,
                 layoutBuilder: _latestMonthLayout,
                 transitionBuilder: (child, anim) =>
                     FadeTransition(opacity: anim, child: child),
@@ -263,6 +263,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                       backgroundColor: cs.primary,
                       foregroundColor: cs.onPrimary,
                       splashFactory: NoSplash.splashFactory,
+                      overlayColor: Colors.transparent,
                       shape: const StadiumBorder(),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 22,
@@ -371,14 +372,14 @@ class _MonthHeadingState extends State<_MonthHeading>
     _displayed = widget.label;
     _opacity = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 180),
+      duration: const Duration(milliseconds: 240),
       value: 1,
     )..addStatusListener(_onStatus);
-    _fade = Tween<double>(begin: 0.35, end: 1).animate(
+    _fade = Tween<double>(begin: 0.22, end: 1).animate(
       CurvedAnimation(
         parent: _opacity,
         curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
+        reverseCurve: Curves.easeOutCubic,
       ),
     );
   }
@@ -424,9 +425,9 @@ class _MonthHeadingState extends State<_MonthHeading>
         key: const ValueKey('due-date-heading-fade'),
         opacity: _fade,
         child: Padding(
-          // Слой прозрачности режет чернила, которые шрифт рисует
-          // выше строки. Запас внутри слоя держит верх года целым.
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          // Слой прозрачности режет чернила выше строки. Высокий strut
+          // и запас внутри слоя держат верх цифр года.
+          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
           child: SizedBox(
             width: double.infinity,
             child: Text(
@@ -435,7 +436,16 @@ class _MonthHeadingState extends State<_MonthHeading>
               maxLines: 1,
               overflow: TextOverflow.visible,
               textAlign: TextAlign.center,
-              style: widget.style,
+              textHeightBehavior: const TextHeightBehavior(
+                leadingDistribution: TextLeadingDistribution.even,
+              ),
+              strutStyle: StrutStyle(
+                fontFamily: widget.style?.fontFamily,
+                fontSize: widget.style?.fontSize,
+                height: 2,
+                leadingDistribution: TextLeadingDistribution.even,
+              ),
+              style: widget.style?.copyWith(height: 2),
             ),
           ),
         ),
@@ -483,18 +493,6 @@ class _DueDateAction extends StatelessWidget {
       pressTint: filled ? null : Theme.of(context).colorScheme.primary,
       pressTintRadius: radius,
       pressTintStrength: .10,
-      pressOverlay: filled
-          ? (context, progress) => IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: radius,
-                  color: Theme.of(context).colorScheme.onPrimary.withValues(
-                    alpha: 0.16 * progress.clamp(0.0, 1.0),
-                  ),
-                ),
-              ),
-            )
-          : null,
       child: child,
     );
   }

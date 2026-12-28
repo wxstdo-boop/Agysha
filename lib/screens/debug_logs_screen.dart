@@ -214,6 +214,7 @@ class _DebugLogsScreenState extends State<DebugLogsScreen> {
                   controller: _search,
                   style: theme.textTheme.bodyMedium,
                   builder: (typingStyle) => TextField(
+                    selectionControls: SmoothTyping.balls(context),
                     contextMenuBuilder: minimalContextMenuBuilder,
                     controller: _search,
                     onChanged: (value) => setState(() => _query = value),
