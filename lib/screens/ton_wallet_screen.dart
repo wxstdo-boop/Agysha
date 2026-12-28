@@ -310,9 +310,16 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _pending = await _service.vault.pending() != null;
       _status = _pending ? 'tonWaiting' : null;
       _details = null;
-      final balance = asset
-          ? (await _service.api.usdt(_address)).balance
-          : (await _service.api.account(_address)).balance;
+      late final BigInt balance;
+      try {
+        balance = asset
+            ? (await _service.api.usdt(_address)).balance
+            : await _service.api.displayTonBalance(_address);
+      } on WalletError {
+        _balances.remove(asset);
+        if (_usdt == asset) _balance = null;
+        rethrow;
+      }
       _balances[asset] = balance;
       if (_usdt == asset) _balance = balance;
       if (!_pending) return;
@@ -537,7 +544,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             border: Border.all(color: ink.withValues(alpha: .09)),
           ),
           child: InkWell(
-            onTap: _busy ? null : action,
+            onTap: _busy || key == 'Saikyo' ? null : action,
             borderRadius: BorderRadius.circular(18),
             splashFactory: NoSplash.splashFactory,
             overlayColor: const WidgetStatePropertyAll(Colors.transparent),
@@ -938,6 +945,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           _field('Value', _amount, decimal: true),
           _field('Comment', _memo),
           _button('Review', () => _run(_prepare)),
+          _button('Saikyo', () {}, label: 'С помощью saikyo • скоро'),
         ];
       case _Step.confirm:
         final quote = _quote!;
