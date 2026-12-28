@@ -106,7 +106,8 @@ class BeautifulSelectionControls extends TextSelectionControls {
 /// Шарик как у поля Ады, но с обычным меню: копировать, вставить, вырезать.
 /// [BeautifulSelectionControls] оставляет только «Копировать» — для пузыря
 /// чата, не для полей, куда человек вставляет текст.
-class RoundSelectionControls extends MaterialTextSelectionControls {
+class RoundSelectionControls extends MaterialTextSelectionControls
+    with TextSelectionHandleControls {
   RoundSelectionControls();
 
   @override
