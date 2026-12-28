@@ -55,8 +55,11 @@ class SmoothTyping extends StatefulWidget {
 
   /// Круглые ручки на любом поле. Внутри плавной каретки — те же шарики,
   /// которые едут вместе с ней; иначе обычное меню с вставкой.
+  /// Один экземпляр: новый объект на каждом кадре прятал панель вставки.
+  static final TextSelectionControls roundHandles = RoundSelectionControls();
+
   static TextSelectionControls balls(BuildContext context) =>
-      handles(context) ?? RoundSelectionControls();
+      handles(context) ?? roundHandles;
 
   /// Контроллер настоящего [TextField].
   final TextEditingController controller;
