@@ -136,18 +136,21 @@ class _PinShapePainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = color.withValues(alpha: 0.14 * fill)
+          ..color = color.withValues(alpha: .065 * fill)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
       );
       // Основная заливка + тонкий верхний блик для объёма.
-      canvas.drawPath(path, Paint()..color = color.withValues(alpha: .74 * fill));
+      canvas.drawPath(
+        path,
+        Paint()..color = color.withValues(alpha: .46 * fill),
+      );
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(c - r * 0.25, c - r * 0.35),
           width: r * 0.9,
           height: r * 0.45,
         ),
-        Paint()..color = Colors.white.withValues(alpha: 0.13 * fill),
+        Paint()..color = Colors.white.withValues(alpha: .085 * fill),
       );
       canvas.restore();
     }
@@ -285,6 +288,65 @@ class _IdBadgeCapsule extends StatelessWidget {
 }
 
 /// Левая часть ID-капсулы: KID + версия со стеклом (без зажатия/масштаба).
+class _KidMark extends CustomPainter {
+  const _KidMark(this.ink, this.tint);
+  final Color ink;
+  final Color tint;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final body = Path()
+      ..moveTo(3, 5)
+      ..quadraticBezierTo(3, 2, 6, 3)
+      ..lineTo(14.5, 7)
+      ..lineTo(23, 3)
+      ..quadraticBezierTo(26, 2, 26, 5)
+      ..lineTo(24, 18)
+      ..quadraticBezierTo(24, 20, 22, 21)
+      ..lineTo(16, 26)
+      ..quadraticBezierTo(14.5, 27, 13, 26)
+      ..lineTo(7, 21)
+      ..quadraticBezierTo(5, 20, 5, 18)
+      ..close();
+    canvas.drawPath(
+      body,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(tint, ink, .5)!,
+            tint,
+            Color.lerp(tint, ink, .32)!,
+          ],
+        ).createShader(Offset.zero & size),
+    );
+    final dark = Paint()
+      ..color = const Color(0xbb311522)
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 2;
+    for (final sign in [-1, 1]) {
+      canvas.save();
+      canvas.translate(14.5, 0);
+      canvas.scale(sign.toDouble(), 1);
+      canvas.drawPath(
+        Path()
+          ..moveTo(0, 24)
+          ..lineTo(0, 11)
+          ..lineTo(9, 8)
+          ..lineTo(7, 18)
+          ..close(),
+        Paint()..color = Colors.white.withValues(alpha: sign < 0 ? .36 : .60),
+      );
+      canvas.drawLine(const Offset(4, 16), const Offset(6, 14.5), dark);
+      canvas.restore();
+    }
+    canvas.drawCircle(const Offset(14.5, 21), 1.6, dark);
+  }
+
+  @override
+  bool shouldRepaint(_KidMark old) => old.tint != tint || old.ink != ink;
+}
+
 class _KIDCapsuleButton extends StatelessWidget {
   final bool isDark;
   final ColorScheme cs;
@@ -329,22 +391,9 @@ class _KIDCapsuleButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(9),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft, end: Alignment.bottomRight,
-                      colors: [cs.primary.withValues(alpha: .32), cs.tertiary.withValues(alpha: .09)],
-                    ),
-                    border: Border.all(color: cs.primary.withValues(alpha: .28)),
-                  ),
-                  child: SizedBox.square(
-                    dimension: 27,
-                    child: Stack(alignment: Alignment.center, children: [
-                      Icon(Icons.shield_rounded, size: 22, color: textPrimary.withValues(alpha: .89)),
-                      Icon(Icons.key_rounded, size: 13, color: cs.surface),
-                    ]),
-                  ),
+                CustomPaint(
+                  size: const Size.square(29),
+                  painter: _KidMark(textPrimary, cs.primary),
                 ),
                 const SizedBox(width: 8),
                 // Без версии — только KID, крупнее и шире, по центру капсулы.

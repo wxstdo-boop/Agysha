@@ -185,8 +185,12 @@ void main() {
         walletOperators.length +
         virtualCards.length +
         telegramWallets.length;
+    await tester.pump(const Duration(milliseconds: 180));
+    final partial = find.textContaining(RegExp(r'^Всего: [0-9]{2}$'));
+    final anchor = tester.getTopLeft(partial);
     await tester.pumpAndSettle();
     final button = find.text('Всего: $total');
+    expect(tester.getTopLeft(button), anchor);
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(

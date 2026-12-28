@@ -324,7 +324,7 @@ class _ProfileOrbitArtworkState extends State<ProfileOrbitArtwork> {
               : RawImage(
                   image: image,
                   fit: BoxFit.fill,
-                  filterQuality: FilterQuality.low,
+                  filterQuality: FilterQuality.medium,
                 ),
         ),
       ),
@@ -836,19 +836,14 @@ class _RenderOrbitProjection extends RenderProxyBox {
     final lift = 44 * depth + 12 * z + frontDip + x * .11;
     final scale = .94 + .16 * depth;
     final distanceSquared = x * x + lift * lift;
-    // Fade softly at narrow seams. The product avoids the sharp derivative
-    // change of max(depth, distance). The normal-width seam stays opaque.
-    final seamDistance = _smootherStep(
-      (math.sqrt(distanceSquared) - radius) / token,
-    );
-    final seamDepth = _smootherStep(depth.abs() * 5);
-    final seam = 1 - (1 - seamDepth) * (1 - seamDistance);
+    // Changing depth must never hide a token for a single frame on
+    // narrow headers. Occlusion is provided by the actual avatar layer.
     final scrollLift = _profileScrollFloatOffset(_config.scroll);
     // The name remains on the layout plane; only avatar and NFT artwork
     // drift together. Keep the existing fade and hit exclusion relative to
     // the name's actual location rather than the translated avatar plane.
     final nameFade = _smootherStep((lift + scrollLift - 43) / 29);
-    final alpha = (.86 + .13 * depth) * seam * (1 - .52 * nameFade);
+    final alpha = (.89 + .08 * depth) * (1 - .24 * nameFade);
     final overPhoto = distanceSquared < (radius + 10) * (radius + 10);
     final overName =
         lift + scrollLift > 43 && x.abs() < _config.sceneWidth * .31;

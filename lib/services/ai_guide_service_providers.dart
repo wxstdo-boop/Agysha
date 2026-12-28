@@ -51,22 +51,22 @@ List<String> _orderedAgnesModels(String apiKey) {
     'Agnes',
     AiModelCatalog.load(
       'Agnes',
-      // Сначала быстрые: 3.0-pro за 5 секунд не успевает, и ключ
-      // выглядит мёртвым. Каталог с ключом обновляется в фоне.
+      // Prefer Pro even before the first successful catalogue refresh.
       fallback: const [
+        'agnes-3.0-pro',
+        'agnes-2.5-pro',
         'agnes-3.0-flash',
         'agnes-2.5-flash',
-        'agnes-2.5-pro',
-        'agnes-3.0-pro',
       ],
       fetch: () => AiModelCatalog.agnes(apiKey),
     ),
     preferQuality: true,
   );
   final flash = ordered.where((model) => model.endsWith('-flash'));
-  final rest = ordered.where((model) => !model.endsWith('-flash'));
-  // Alternate tiers so an unavailable Flash model cannot starve Pro.
-  return [...flash.take(1), ...rest.take(1), ...flash.skip(1), ...rest.skip(1)].take(4).toList();
+  final pro = ordered.where((model) => model.endsWith('-pro'));
+  return [...pro.take(1), ...flash.take(1), ...pro.skip(1), ...flash.skip(1)]
+      .take(4)
+      .toList();
 }
 
 Future<String> _sendAgnes(
@@ -119,7 +119,11 @@ Future<String> _sendAgnes(
       }
       final left = timeout - watch.elapsed;
       if (stream?.active == false || left < const Duration(seconds: 1)) break;
-      final limit = model.endsWith('-flash') ? const Duration(seconds: 5) : const Duration(seconds: 9);
+      final reserve = model == agnesModels.first && agnesModels.length > 1
+          ? const Duration(seconds: 4) : Duration.zero;
+      final budget = left - reserve;
+      if (budget <= Duration.zero) continue;
+      final limit = model.endsWith('-pro') ? const Duration(seconds: 11) : const Duration(seconds: 5);
       final client = http.Client();
       final http.Response resp;
       try {
@@ -138,7 +142,7 @@ Future<String> _sendAgnes(
               'stream': false,
             }),
           )
-          .timeout(left < limit ? left : limit);
+          .timeout(budget < limit ? budget : limit);
       } finally {
         client.close();
       }

@@ -134,17 +134,36 @@ class _BankCount extends StatelessWidget {
   final String label;
   final int count;
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<int>(
-    tween: IntTween(begin: 0, end: count),
-    duration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 720),
-    curve: Curves.easeInOutSine,
-    builder: (_, value, _) => Text(
-      '$label: $value',
-      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
-    ),
-  );
+  Widget build(BuildContext context) {
+    const digits = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+    // Reserve all three digits before counting. Keep the whole label
+    // left-aligned even when the parent centers its children.
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Stack(
+        alignment: AlignmentDirectional.centerStart,
+        children: [
+          ExcludeSemantics(
+            child: Visibility(
+              visible: false,
+              maintainSize: true,
+              maintainAnimation: true,
+              maintainState: true,
+              child: Text('$label: 888', style: digits),
+            ),
+          ),
+          TweenAnimationBuilder<int>(
+            tween: IntTween(begin: 0, end: count),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 780),
+            curve: Curves.easeInOutSine,
+            builder: (_, value, _) => Text('$label: $value', style: digits),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _RegistryTime extends StatefulWidget {

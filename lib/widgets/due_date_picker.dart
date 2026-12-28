@@ -425,28 +425,54 @@ class _MonthHeadingState extends State<_MonthHeading>
         key: const ValueKey('due-date-heading-fade'),
         opacity: _fade,
         child: Padding(
-          // Слой прозрачности режет чернила выше строки. Высокий strut
-          // и запас внутри слоя держат верх цифр года.
-          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 4),
-          child: SizedBox(
-            width: double.infinity,
-            child: Text(
-              _displayed,
-              key: const ValueKey('due-date-month-heading'),
-              maxLines: 1,
-              overflow: TextOverflow.visible,
-              textAlign: TextAlign.center,
-              textHeightBehavior: const TextHeightBehavior(
-                leadingDistribution: TextLeadingDistribution.even,
-              ),
-              strutStyle: StrutStyle(
-                fontFamily: widget.style?.fontFamily,
-                fontSize: widget.style?.fontSize,
-                height: 2,
-                leadingDistribution: TextLeadingDistribution.even,
-              ),
-              style: widget.style?.copyWith(height: 2),
-            ),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: LayoutBuilder(
+            builder: (context, bounds) {
+              // Reserve the widest local month, including the year suffix.
+              final local = MaterialLocalizations.of(context);
+              final style = DefaultTextStyle.of(
+                context,
+              ).style.merge(widget.style).copyWith(height: 1.55);
+              final scaler = MediaQuery.textScalerOf(context);
+              final probe = TextPainter(
+                textDirection: Directionality.of(context),
+                textScaler: scaler,
+                maxLines: 1,
+              );
+              double width = 0;
+              for (var i = 1; i <= 12; i++) {
+                probe.text = TextSpan(
+                  text: local.formatMonthYear(DateTime(2088, i)),
+                  style: style,
+                );
+                probe.layout();
+                if (probe.width > width) width = probe.width;
+              }
+              probe.dispose();
+              final scale = width > bounds.maxWidth
+                  ? bounds.maxWidth / width
+                  : 1.0;
+              return SizedBox(
+                width: bounds.maxWidth,
+                child: Text(
+                  _displayed,
+                  key: const ValueKey('due-date-month-heading'),
+                  softWrap: false,
+                  maxLines: 1,
+                  overflow: TextOverflow.visible,
+                  textScaler: TextScaler.linear(
+                    scaler.scale(style.fontSize ?? 14) *
+                        scale /
+                        (style.fontSize ?? 14),
+                  ),
+                  textAlign: TextAlign.center,
+                  textHeightBehavior: const TextHeightBehavior(
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                  style: style,
+                ),
+              );
+            },
           ),
         ),
       ),

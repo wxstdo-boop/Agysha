@@ -914,17 +914,31 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                         duration: Duration(
                           milliseconds: MediaQuery.disableAnimationsOf(context)
                               ? 0
-                              : 820,
+                              : 1060,
                         ),
                         tween: Tween(begin: 0, end: 1),
                         curve: Curves.easeInOutSine,
-                        builder: (_, value, child) => Transform.translate(
-                          offset: Offset((_usdt ? 1 : -1) * 7 * (1 - value), 0),
-                          child: Opacity(
-                            opacity: .64 + .36 * value,
-                            child: child,
-                          ),
-                        ),
+                        builder: (_, value, child) {
+                          final center = -2.3 + 4.6 * value;
+                          return Transform.translate(
+                            offset: Offset((_usdt ? 1 : -1) * 7 * (1 - value), 0),
+                            child: ShaderMask(
+                              blendMode: BlendMode.dstIn,
+                              shaderCallback: (rect) => LinearGradient(
+                                begin: Alignment(center - 1.1, -.3),
+                                end: Alignment(center + 1.1, .3),
+                                colors: const [
+                                  Colors.white,
+                                  Color(0xeaffffff),
+                                  Color(0xbaffffff),
+                                  Color(0x60ffffff),
+                                ],
+                                stops: const [0, .38, .72, 1],
+                              ).createShader(rect),
+                              child: child,
+                            ),
+                          );
+                        },
                         child: QrImageView(
                           data: _receiveUri,
                           semanticsLabel: _receiveUri,

@@ -65,6 +65,9 @@ internal object AdaVoiceTone {
         val block = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
         val low = DoubleArray(channels)
         val smooth = DoubleArray(channels)
+        val hiss = DoubleArray(channels)
+        val attack = 1 - exp(-1.0 / (0.004 * rate))
+        val release = 1 - exp(-1.0 / (0.065 * rate))
         val lowBlend = 1 - exp(-2 * PI * 160 / rate)
         val smoothBlend = 1 - exp(-2 * PI * 5600 / rate)
         var offset = 0L
@@ -81,7 +84,12 @@ internal object AdaVoiceTone {
                 val warm = sample + low[channel] * 0.05
                 // Ease sibilants and lift quiet speech by 4 dB. A continuous
                 // knee preserves headroom on loud vowels without hard clipping.
-                val mixed = (warm * 0.75 + smooth[channel] * 0.25) * 1.585
+                val edge = abs(sample - smooth[channel])
+                val blend = if (edge > hiss[channel]) attack else release
+                hiss[channel] += blend * (edge - hiss[channel])
+                // Ease only harsh consonants. Keep quieter vowels articulate.
+                val soft = 0.16 + 0.46 * (hiss[channel] / 2100.0).coerceIn(0.0, 1.0)
+                val mixed = (warm + soft * (smooth[channel] - warm)) * 1.585
                 val level = abs(mixed)
                 val limited = if (level <= 20500.0) mixed else Math.copySign(
                     20500.0 + 10000.0 * tanh((level - 20500.0) / 10000.0), mixed,

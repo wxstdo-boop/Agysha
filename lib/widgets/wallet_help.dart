@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../utils/snackbar.dart';
+import '../utils/design_tokens.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
 
@@ -97,7 +98,7 @@ class WalletHelp extends StatelessWidget {
           Text(
             section.$1,
             style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.primary,
+              color: theme.colorScheme.cardAccentInk,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -118,11 +119,15 @@ class WalletHelp extends StatelessWidget {
               onPressed: () => _open(context, source.$2),
               icon: const Icon(Icons.open_in_new_rounded, size: 17),
               label: TiltLabel(
+                stable: true,
                 child: Text(
                   source.$1,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.primary,
+                    color: theme.colorScheme.readableInk(
+                      theme.colorScheme.primary.withValues(alpha: .77),
+                      theme.colorScheme.surfaceContainerLow,
+                    ),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
