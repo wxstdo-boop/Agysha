@@ -645,7 +645,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                 color: (focused ? cs.primary : cs.outlineVariant).withValues(
                   alpha: focused ? 0.75 : (dark ? 0.5 : 0.7),
                 ),
-                width: focused ? 1.4 : 1.1,
+                width: focused ? 1.9 : 1.5,
               ),
               boxShadow: [
                 BoxShadow(
@@ -795,20 +795,20 @@ class _SettingsScreenState extends State<SettingsScreen>
                 color: cs.onSurfaceVariant.withValues(alpha: 0.6),
               ),
               const SizedBox(height: 12),
-              Text(
+              TiltLabel(stable: true, child: Text(
                 'Ничего не найдено',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: cs.onSurface,
                 ),
-              ),
+              )),
               const SizedBox(height: 4),
-              Text(
+              TiltLabel(stable: true, child: Text(
                 'Попробуйте другое слово',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: cs.onSurfaceVariant,
                 ),
-              ),
+              )),
             ],
           ),
         ),
@@ -987,13 +987,13 @@ class _SettingsScreenState extends State<SettingsScreen>
                   child: _searchOpen
                       ? _buildSearchField(context, theme)
                       : Center(
-                          child: Text(
+                          child: TiltLabel(stable: true, child: Text(
                             key: const ValueKey('settingsTitle'),
                             Translations.settingsOf(context),
                             maxLines: 1,
                             softWrap: false,
                             overflow: TextOverflow.ellipsis,
-                          ),
+                          )),
                         ),
                 ),
               );

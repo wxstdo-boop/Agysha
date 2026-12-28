@@ -1,4 +1,4 @@
-import 'dart:async';
+import 'package:flutter/scheduler.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart'
@@ -93,7 +93,7 @@ Widget buildDragProxy(
     animation: animation,
     builder: (context, child) {
       final t = Curves.easeInOutSine.transform(animation.value.clamp(0.0, 1.0));
-      final scale = 1.0 + (softLift ? 0.006 : 0.02) * t;
+      final scale = 1.0 + (softLift ? 0.0 : 0.02) * t;
       final ringAlpha = 0.45 * (softLift ? t : animation.value);
       return Transform.scale(
         scale: scale,
@@ -215,9 +215,9 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     } else {
       // У границы карточка тянется, а не упирается в стену: чуть уже
       // по ширине и длиннее от края секции, углы уезжают мягко.
-      final t = (pull / 12).clamp(0.0, 1.0);
-      final sx = 1 - 0.04 * t;
-      final sy = 1 + 0.035 * t;
+      final t = Curves.easeInOutSine.transform((pull / 6).clamp(0.0, 1.0));
+      final sx = 1 - 0.009 * t;
+      final sy = 1 + 0.012 * t;
       final pivot = anchorTop ? size.height : 0.0;
       final matrix = Matrix4.identity()
         ..translateByDouble(size.width / 2, pivot, 0, 1)
@@ -357,7 +357,7 @@ class FingerReorderDragStartListener
         final oversized =
             height != null &&
             height > scrollable.position.viewportDimension * .72;
-        final recognizer = oversized
+        final recognizer = oversized || !wholeRow
             ? _FingerDragRecognizer(scrollable, updateWithoutNativeEdgeScroll)
             : super.createRecognizer();
         list.startItemDragReorder(
@@ -420,68 +420,83 @@ class _FingerDrag extends Drag {
   final void Function(VoidCallback) _updateWithoutNativeEdgeScroll;
   Offset _finger;
   bool _active = true;
-  bool _scrolling = false;
+  int? _frame;
+  Duration? _lastFrame;
+  double _speed = 0;
   static const _edge = 82.0;
 
   @override
   void update(DragUpdateDetails details) {
-    if (!_active) return;
+    if (!_active || !_scrollable.mounted) return;
     _finger = details.globalPosition;
     _updateWithoutNativeEdgeScroll(() => _delegate.update(details));
-    if (!_scrolling) unawaited(_scrollAtFinger());
+    _schedule();
   }
 
-  Future<void> _scrollAtFinger() async {
-    _scrolling = true;
-    try {
-      while (_active && _scrollable.mounted) {
-        final box = _scrollable.context.findRenderObject();
-        if (box is! RenderBox ||
-            !box.attached ||
-            !box.hasSize ||
-            box.size.height < 2) {
-          break;
-        }
-        final localY = box.globalToLocal(_finger).dy;
-        if (!localY.isFinite) break;
-        final edge = _edge.clamp(1.0, box.size.height / 2);
-        final pull =
-            ((localY - (box.size.height - edge)) / edge).clamp(0.0, 1.0) -
-            ((edge - localY) / edge).clamp(0.0, 1.0);
-        final position = _scrollable.position;
-        if (!position.haveDimensions) break;
-        // A squared ramp avoids a jump at the edge of the active zone.
-        final next = (position.pixels + pull * pull.abs() * 16.2).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        );
-        if ((next - position.pixels).abs() < .3) break;
-        await position.animateTo(
-          next,
-          duration: const Duration(milliseconds: 48),
-          curve: Curves.linear,
-        );
-        if (!_active ||
-            !_scrollable.mounted ||
-            !identical(position, _scrollable.position)) {
-          break;
-        }
-        // Re-evaluate the drop gap after the viewport moves without nudging
-        // the overlay, exactly the same as a stationary finger should behave.
-        _updateWithoutNativeEdgeScroll(() {
-          _delegate.update(DragUpdateDetails(globalPosition: _finger));
-        });
-      }
-    } finally {
-      _scrolling = false;
+  void _schedule() {
+    if (_active && _frame == null) {
+      _frame = SchedulerBinding.instance.scheduleFrameCallback(_scrollAtFinger);
     }
   }
 
+  // One cancellable frame callback. Starting a new animateTo every 48 ms
+  // used to compete with reorder, especially while a tall item was removed.
+  void _scrollAtFinger(Duration stamp) {
+    _frame = null;
+    if (!_active || !_scrollable.mounted) return;
+    final box = _scrollable.context.findRenderObject();
+    if (box is! RenderBox ||
+        !box.attached ||
+        !box.hasSize ||
+        box.size.height < 2) {
+      return;
+    }
+    final y = box.globalToLocal(_finger).dy;
+    if (!y.isFinite) return;
+    final edge = math.min(_edge, box.size.height / 2);
+    final pull =
+        ((y - box.size.height + edge) / edge).clamp(0.0, 1.0) -
+        ((edge - y) / edge).clamp(0.0, 1.0);
+    if (pull == 0) {
+      _speed = 0;
+      _lastFrame = null;
+      return;
+    }
+    final pos = _scrollable.position;
+    if (!pos.haveDimensions || !pos.hasPixels) return;
+    final dt = _lastFrame == null
+        ? .016
+        : (stamp - _lastFrame!).inMicroseconds.clamp(1, 32000) / 1000000.0;
+    _lastFrame = stamp;
+    if (_speed * pull < 0) _speed = 0;
+    _speed += (330 * pull * pull.abs() - _speed) * (1 - math.exp(-dt / .085));
+    final next = (pos.pixels + _speed * dt).clamp(
+      pos.minScrollExtent,
+      pos.maxScrollExtent,
+    );
+    if ((next - pos.pixels).abs() < .001) {
+      _speed = 0;
+      _lastFrame = null;
+      return;
+    }
+    pos.jumpTo(next);
+    if (!_active ||
+        !_scrollable.mounted ||
+        !identical(pos, _scrollable.position)) {
+      return;
+    }
+    _updateWithoutNativeEdgeScroll(
+      () => _delegate.update(DragUpdateDetails(globalPosition: _finger)),
+    );
+    _schedule();
+  }
+
   void _stop() {
-    // Let the current short edge step settle. Calling goIdle synchronously
-    // from recognizer disposal dispatches notifications while the framework
-    // is resetting its drag state. No new step is scheduled after this flag.
     _active = false;
+    if (_frame != null) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(_frame!);
+    }
+    _frame = null;
   }
 
   @override

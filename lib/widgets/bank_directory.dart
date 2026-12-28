@@ -144,6 +144,24 @@ class _BankCount extends ImplicitlyAnimatedWidget {
 
 class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
   Tween<double>? _number;
+  late double _digitWidth;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final probe = TextPainter(
+      text: TextSpan(
+        text: '888',
+        style: DefaultTextStyle.of(
+          context,
+        ).style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    _digitWidth = probe.width / 3;
+    probe.dispose();
+  }
+
   @override
   void forEachTween(TweenVisitor<dynamic> visitor) {
     _number =
@@ -192,6 +210,7 @@ class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
           ),
           DigitDissolve(
             from: caption(index),
+            digitWidth: _digitWidth,
             to: caption(index + 1),
             progress: phase - index,
             style: digits,
@@ -321,6 +340,7 @@ class _ChangingTextState extends State<_ChangingText>
   Widget build(BuildContext context) => FadeTransition(
     opacity: _fade.drive(CurveTween(curve: Curves.easeInOutSine)),
     child: TiltLabel(
+      stable: true,
       child: Text(
         _shown,
         style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
@@ -331,26 +351,35 @@ class _ChangingTextState extends State<_ChangingText>
 
 /// Часы рядом с датой реестра. Двоеточие стоит на месте: меняются только
 /// цифры, и старая копия разделителя не остаётся поверх новой.
-class _RegistryClock extends StatelessWidget {
+class _RegistryClock extends StatefulWidget {
   const _RegistryClock(this.time);
   final String time;
+  @override
+  State<_RegistryClock> createState() => _RegistryClockState();
+}
+
+class _RegistryClockState extends State<_RegistryClock> {
+  late String _previous = widget.time;
+  @override
+  void didUpdateWidget(_RegistryClock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.time != oldWidget.time) _previous = oldWidget.time;
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final colon = time.indexOf(':');
-    final hour = colon < 0 ? time : time.substring(0, colon);
-    final rest = colon < 0 ? '' : time.substring(colon + 1);
-    const mark = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text('• '),
-        _ChangingText(hour),
-        const Text(':', style: mark),
-        _ChangingText(rest),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    key: ValueKey(widget.time),
+    tween: Tween(begin: _previous == widget.time ? 1 : 0, end: 1),
+    duration: Duration(
+      milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 900,
+    ),
+    builder: (_, t, _) => DigitDissolve(
+      from: '• $_previous',
+      to: '• ${widget.time}',
+      progress: t,
+      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+    ),
+  );
 }
 
 String _normalize(String input) =>
@@ -498,8 +527,7 @@ class _BankPickerState extends State<_BankPicker>
                             ),
                           ],
                           textInputAction: TextInputAction.search,
-                          showCursor: true,
-                          cursorColor: Colors.transparent,
+                          showCursor: !SmoothTyping.animatedCaret(context),
                           cursorOpacityAnimates: false,
                           enableInteractiveSelection: false,
                           magnifierConfiguration:

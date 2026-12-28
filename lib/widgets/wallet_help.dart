@@ -107,6 +107,56 @@ class WalletHelp extends StatelessWidget {
             section.$2,
             style: theme.textTheme.bodyMedium?.copyWith(height: 1.42),
           ),
+          if (section == _sections[1]) ...[
+            const SizedBox(height: 16),
+            DecoratedBox(
+              decoration: ShapeDecoration(
+                color: theme.colorScheme.primary.withValues(alpha: .075),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: BorderSide(
+                    color: theme.colorScheme.primary.withValues(alpha: .23),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.shield_outlined,
+                          color: theme.colorScheme.cardAccentInk,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Как не попасть в «чёрный треугольник» P2P',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Мошенник открывает у вас сделку и даёт ваши реквизиты другому человеку, например покупателю товара. Деньги приходят от покупателя, а криптовалюту забирает мошенник. Потом покупатель обращается в банк, и в переводе видны ваши реквизиты.\n\n'
+                      'Перед сделкой сверьте имя владельца счёта с именем участника на площадке. Проверяйте поступление в своём банке. Скриншот или сообщение об оплате легко подделать.\n\n'
+                      'Если платит другой человек или вас просят перевести деньги на чужую карту, остановитесь. Не отпускайте криптовалюту и не возвращайте деньги по присланным реквизитам. Откройте спор на площадке, сохраните ордер, переписку и выписку. Если деньги уже пришли, сообщите банку и согласуйте возврат через него.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        height: 1.42,
+                        color: theme.colorScheme.glassText,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
         const SizedBox(height: 14),
         for (final source in _sources)

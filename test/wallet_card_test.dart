@@ -146,6 +146,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 340));
       expect(find.text('$i сделка'), findsNWidgets(2));
       expect(fill(), i / 3);
+      expect(find.byKey(const ValueKey('third_deal_celebration')),i==3?findsOneWidget:findsNothing);
     }
     await tester.pumpAndSettle();
     await tester.tap(strip);

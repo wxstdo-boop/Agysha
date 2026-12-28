@@ -41,12 +41,12 @@ extension _SettingsSectionAda on _SettingsScreenState {
                   // канарейки в уголке разработчика, только другой персонаж.
                   const AdaIcon(size: 34),
                   const SizedBox(width: 10),
-                  Text(
+                  TiltLabel(stable: true, child: Text(
                     Translations.t('aiGuide', context, 'AI guide'),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
-                  ),
+                  )),
                 ],
               ),
               const SizedBox(height: 4),
@@ -107,7 +107,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const SizedBox(height: 10),
-                            Text(
+                            TiltLabel(stable: true, child: Text(
                               Translations.t(
                                 'aiGuideKeysTitle',
                                 context,
@@ -116,9 +116,9 @@ extension _SettingsSectionAda on _SettingsScreenState {
                               style: theme.textTheme.titleSmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
-                            ),
+                            )),
                             const SizedBox(height: 6),
-                            Text(
+                            TiltLabel(stable: true, child: Text(
                               Translations.t(
                                 'aiGuideKey',
                                 context,
@@ -127,7 +127,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
                               style: theme.textTheme.labelMedium?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                               ),
-                            ),
+                            )),
                             const SizedBox(height: 4),
                             // Поле обёрнуто в FadeTransition: при переключении
                             // глазка текст плавно «переливается» (пульсация),
@@ -204,9 +204,13 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                         },
                                       ),
                                     ),
-                                    border: OutlineInputBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+                                    enabledBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: BorderSide(color:theme.colorScheme.outline.withValues(alpha:.58),width:1.5)),
+                                    focusedBorder: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                      borderSide: BorderSide(color:theme.colorScheme.primary.withValues(alpha:.8),width:1.9)),
                                   ),
                                   onChanged: (v) {
                                     _aiKey = v;

@@ -73,173 +73,174 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
         'sounds',
         'updates',
       ],
-    Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-        child: Column(
-          children: [
-            // «Экспериментальное» — показ/скрытие секции таймеров на экране
-            // будильников. Только видимость: таймеры при выключении НЕ
-            // удаляются, они остаются в хранилище.
-            PressScale(
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                leading: TweenAnimationBuilder<Color?>(
-                  // Цвет значка секции таймера меняется ПЛАВНО при
-                  // включении/выключении (300 мс), а не мигает резко.
-                  tween: ColorTween(
-                    end: _experimental
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
+      Card(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+          child: Column(
+            children: [
+              // «Экспериментальное» — показ/скрытие секции таймеров на экране
+              // будильников. Только видимость: таймеры при выключении НЕ
+              // удаляются, они остаются в хранилище.
+              PressScale(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeOutCubic,
+                  leading: TweenAnimationBuilder<Color?>(
+                    // Цвет значка секции таймера меняется ПЛАВНО при
+                    // включении/выключении (300 мс), а не мигает резко.
+                    tween: ColorTween(
+                      end: _experimental
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutCubic,
                     builder: (context, color, _) => _ThemedSettingIcon(
                       Icons.science_outlined,
                       color: color,
                     ),
-                ),
-                title: _SettingsTiltText(
-                  Translations.t('experimentalSettings', context),
-                ),
-                subtitle: _SettingsTiltText(
-                  Translations.t('experimentalDesc', context),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                ),
-                onTap: () async {
-                  final newVal = !_experimental;
-                  await SettingsService.saveExperimental(newVal);
-                  _refresh(() => _experimental = newVal);
-                },
-                trailing: VolumetricSwitch(
-                  value: _experimental,
-                  semanticLabel: Translations.t(
-                    'experimentalSettings',
-                    context,
+                  title: _SettingsTiltText(
+                    Translations.t('experimentalSettings', context),
                   ),
-                  onChanged: (v) async {
-                    await SettingsService.saveExperimental(v);
-                    _refresh(() => _experimental = v);
+                  subtitle: _SettingsTiltText(
+                    Translations.t('experimentalDesc', context),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onTap: () async {
+                    final newVal = !_experimental;
+                    await SettingsService.saveExperimental(newVal);
+                    _refresh(() => _experimental = newVal);
                   },
-                  activeColor: theme.colorScheme.primary,
+                  trailing: VolumetricSwitch(
+                    value: _experimental,
+                    semanticLabel: Translations.t(
+                      'experimentalSettings',
+                      context,
+                    ),
+                    onChanged: (v) async {
+                      await SettingsService.saveExperimental(v);
+                      _refresh(() => _experimental = v);
+                    },
+                    activeColor: theme.colorScheme.primary,
+                  ),
                 ),
               ),
-            ),
-            const Divider(height: 1),
-            PressScale(
-              // Своя раскладка вместо ListTile: у ListTile высота
-              // переключается дискретными порогами (56/72/88), и при
-              // появлении строки «Последнее сохранение» заголовок со
-              // значком дёргались вниз рывком. Здесь высота идёт только
-              // через AnimatedCrossFade, а Row каждый кадр центрирует
-              // значок и текст — они поднимаются и опускаются плавно.
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => _applyAutoSave(!_autoSave),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      const _ThemedSettingIcon(Icons.save_outlined),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _SettingsTiltText(
-                              Translations.t('autoSave', context),
-                              style: theme.textTheme.bodyLarge,
-                            ),
-                            const SizedBox(height: 2),
-                            _SettingsTiltText(
-                              Translations.t('autoSaveDesc', context),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+              const Divider(height: 1),
+              PressScale(
+                // Своя раскладка вместо ListTile: у ListTile высота
+                // переключается дискретными порогами (56/72/88), и при
+                // появлении строки «Последнее сохранение» заголовок со
+                // значком дёргались вниз рывком. Здесь высота идёт только
+                // через AnimatedCrossFade, а Row каждый кадр центрирует
+                // значок и текст — они поднимаются и опускаются плавно.
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _applyAutoSave(!_autoSave),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      children: [
+                        const _ThemedSettingIcon(Icons.save_outlined),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _SettingsTiltText(
+                                Translations.t('autoSave', context),
+                                style: theme.textTheme.bodyLarge,
                               ),
-                            ),
-                            ValueListenableBuilder<bool>(
+                              const SizedBox(height: 2),
+                              _SettingsTiltText(
+                                Translations.t('autoSaveDesc', context),
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              ValueListenableBuilder<bool>(
                                 valueListenable:
                                     SettingsService.autoSaveEnabled,
-                              builder: (context, on, _) => AnimatedCrossFade(
-                                duration: const Duration(milliseconds: 320),
-                                sizeCurve: Curves.easeOutCubic,
-                                firstCurve: Curves.easeOutCubic,
-                                secondCurve: Curves.easeInCubic,
-                                crossFadeState: on && _autoSave
-                                    ? CrossFadeState.showFirst
-                                    : CrossFadeState.showSecond,
-                                firstChild: _AutoSaveStamp(
-                                  style: theme.textTheme.bodySmall?.copyWith(
+                                builder: (context, on, _) => AnimatedCrossFade(
+                                  duration: const Duration(milliseconds: 320),
+                                  sizeCurve: Curves.easeOutCubic,
+                                  firstCurve: Curves.easeOutCubic,
+                                  secondCurve: Curves.easeInCubic,
+                                  crossFadeState: on && _autoSave
+                                      ? CrossFadeState.showFirst
+                                      : CrossFadeState.showSecond,
+                                  firstChild: _AutoSaveStamp(
+                                    style: theme.textTheme.bodySmall?.copyWith(
                                       color: theme.colorScheme.primary
                                           .withValues(alpha: 0.85),
-                                    fontFeatures: const [
-                                      FontFeature.tabularFigures(),
-                                    ],
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  secondChild: const SizedBox(
+                                    key: ValueKey('auto_save_stamp_hidden'),
+                                    width: double.infinity,
+                                    height: 0,
                                   ),
                                 ),
-                                secondChild: const SizedBox(
-                                  key: ValueKey('auto_save_stamp_hidden'),
-                                  width: double.infinity,
-                                  height: 0,
-                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      VolumetricSwitch(
-                        value: _autoSave,
-                        semanticLabel: Translations.t('autoSave', context),
-                        onChanged: _applyAutoSave,
-                        activeColor: theme.colorScheme.primary,
-                      ),
-                    ],
+                        const SizedBox(width: 12),
+                        VolumetricSwitch(
+                          value: _autoSave,
+                          semanticLabel: Translations.t('autoSave', context),
+                          onChanged: _applyAutoSave,
+                          activeColor: theme.colorScheme.primary,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            const Divider(height: 1),
-            PressScale(
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+              const Divider(height: 1),
+              PressScale(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   leading: const _ThemedSettingIcon(
-                  Icons.cleaning_services_outlined,
-                ),
-                title: _SettingsTiltText(Translations.t('clearCache', context)),
-                subtitle: _SettingsTiltText(
-                  Translations.t('clearCacheDesc', context),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    Icons.cleaning_services_outlined,
                   ),
+                  title: _SettingsTiltText(
+                    Translations.t('clearCache', context),
+                  ),
+                  subtitle: _SettingsTiltText(
+                    Translations.t('clearCacheDesc', context),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  trailing: const Icon(Icons.chevron_right, size: 20),
+                  onTap: _clearCache,
                 ),
-                trailing: const Icon(Icons.chevron_right, size: 20),
-                onTap: _clearCache,
               ),
-            ),
-            const Divider(height: 1),
-            // Вибрация и звуки — один пункт: два отклика на нажатие жили
-            // отдельными строками и читались как разные настройки. Теперь
-            // одна строка и две круглые кнопки-переключателя справа: каждая
-            // гасит свой отклик и сразу запоминается.
-            PressScale(
-              child: ListTile(
+              const Divider(height: 1),
+              // Вибрация и звуки — один пункт: два отклика на нажатие жили
+              // отдельными строками и читались как разные настройки. Теперь
+              // одна строка и две круглые кнопки-переключателя справа: каждая
+              // гасит свой отклик и сразу запоминается.
+              ListTile(
                 contentPadding: EdgeInsets.zero,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                  leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
+                leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
                 title: _SettingsTiltText(Translations.t('feel', context)),
                 subtitle: _SettingsTiltText(
                   Translations.t('feelDesc', context),
@@ -266,47 +267,46 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
                   ],
                 ),
               ),
-            ),
-            const Divider(height: 1),
-            // Уведомления о выпусках: выключенный тумблер гасит и шторку,
-            // и плашку внутри приложения, но сама проверка версии и кнопка
-            // «Скачать» в настройках остаются — человек сам решает, когда
-            // обновляться.
-            PressScale(
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                  leading: const _ThemedSettingIcon(
-                  Icons.notifications_active_outlined,
-                ),
-                title: _SettingsTiltText(
-                  Translations.t('updateNotificationsTitle', context),
-                ),
-                subtitle: _SettingsTiltText(
-                  Translations.t('updateNotificationsDesc', context),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+              const Divider(height: 1),
+              // Уведомления о выпусках: выключенный тумблер гасит и шторку,
+              // и плашку внутри приложения, но сама проверка версии и кнопка
+              // «Скачать» в настройках остаются — человек сам решает, когда
+              // обновляться.
+              PressScale(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                ),
-                onTap: () => _setUpdateNotifications(!_updateNotifications),
-                trailing: VolumetricSwitch(
-                  value: _updateNotifications,
-                  onChanged: _setUpdateNotifications,
-                  activeColor: theme.colorScheme.primary,
-                  semanticLabel: Translations.t(
-                    'updateNotificationsTitle',
-                    context,
+                  leading: const _ThemedSettingIcon(
+                    Icons.notifications_active_outlined,
+                  ),
+                  title: _SettingsTiltText(
+                    Translations.t('updateNotificationsTitle', context),
+                  ),
+                  subtitle: _SettingsTiltText(
+                    Translations.t('updateNotificationsDesc', context),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  onTap: () => _setUpdateNotifications(!_updateNotifications),
+                  trailing: VolumetricSwitch(
+                    value: _updateNotifications,
+                    onChanged: _setUpdateNotifications,
+                    activeColor: theme.colorScheme.primary,
+                    semanticLabel: Translations.t(
+                      'updateNotificationsTitle',
+                      context,
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),
-      ),
   ];
 }
 
@@ -334,29 +334,34 @@ class _FeelToggle extends StatelessWidget {
       toggled: active,
       label: semanticLabel,
       child: PressScale(
+        pressedScale: .88,
+        softTilt: true,
+        duration: const Duration(milliseconds: 280),
+        releaseDuration: const Duration(milliseconds: 420),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 380),
+            curve: Curves.easeInOutSine,
             width: 40,
             height: 40,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
+            decoration: ShapeDecoration(
               color: active
                   ? cs.primary.withValues(alpha: 0.16)
                   : Colors.transparent,
-              border: Border.all(
-                color: active
-                    ? cs.primary.withValues(alpha: 0.55)
-                    : cs.onSurfaceVariant.withValues(alpha: 0.28),
-                width: 1.4,
+              shape: CircleBorder(
+                side: BorderSide(
+                  color: active
+                      ? cs.primary.withValues(alpha: 0.55)
+                      : cs.onSurfaceVariant.withValues(alpha: 0.28),
+                  width: 1.8,
+                ),
               ),
             ),
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
-              switchInCurve: Curves.easeOutCubic,
+              switchInCurve: Curves.easeInOutSine,
               switchOutCurve: Curves.easeInCubic,
               child: Icon(
                 icon,

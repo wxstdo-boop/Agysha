@@ -928,6 +928,11 @@ class UpdateService {
     ).hasMatch(text.trim());
   }
 
+  static void _reportProgress(double value) {
+    downloadProgress.value = value;
+    NotificationService().advanceDownloadProgress(value);
+  }
+
   /// Прогресс общего скачивания 0..1 — живёт в сервисе, а не в экране.
   static final ValueNotifier<double> downloadProgress = ValueNotifier<double>(
     0,
@@ -968,7 +973,7 @@ class UpdateService {
   Future<String?> _downloadPreferBackground(UpdateInfo info) async {
     // Installer owns platform detection and returns null when unsupported.
     if (info.downloadUrl.isEmpty) {
-      return download(info, onProgress: (v) => downloadProgress.value = v);
+      return download(info, onProgress: _reportProgress);
     }
     final fileName = 'agysha-${info.versionName}.apk';
     final res = await Installer.startNativeDownload(
@@ -984,20 +989,20 @@ class UpdateService {
     }
     if (status == null) {
       // Натив не ответил (старая сборка канала) — обычный путь.
-      return download(info, onProgress: (v) => downloadProgress.value = v);
+      return download(info, onProgress: _reportProgress);
     }
     if (status == 'failed') {
       // DownloadManager отказал (MIUI/HyperOS иногда запрещают фоновые
       // загрузки). Не оставляем кнопку «Обновить» мёртвой — качаем тем же
       // путём, что и на остальных платформах.
-      return download(info, onProgress: (v) => downloadProgress.value = v);
+      return download(info, onProgress: _reportProgress);
     }
     // Менеджер качает; приложение может уйти в фон — опрос продолжится,
     // когда система снова даст изоляту процессор.
     final nativePath = await _waitForNativeDownload();
     if (nativePath != null) return nativePath;
     // Статус потерялся или загрузка не поднялась — второй шанс внутри Dart.
-    return download(info, onProgress: (v) => downloadProgress.value = v);
+    return download(info, onProgress: _reportProgress);
   }
 
   /// Ждёт готовности APK у системного менеджера загрузок.
@@ -1028,7 +1033,7 @@ class UpdateService {
         break;
       }
       if (p > downloadProgress.value) {
-        downloadProgress.value = p.clamp(0.0, 1.0);
+        _reportProgress(p.clamp(0.0, 1.0));
       }
       await Future<void>.delayed(const Duration(seconds: 1));
     }
@@ -1076,7 +1081,7 @@ class UpdateService {
           cached.sha256 == st?['sha256'];
       final resumed = _waitForNativeDownload().then((path) {
         if (path != null || !same) return Future<String?>.value(path);
-        return download(cached, onProgress: (v) => downloadProgress.value = v);
+        return download(cached, onProgress: _reportProgress);
       });
       _activeHash = st?['sha256'] as String?;
       _activeDownload = resumed;

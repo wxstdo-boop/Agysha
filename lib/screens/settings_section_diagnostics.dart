@@ -102,12 +102,12 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                   color: theme.colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
-                Text(
+                TiltLabel(stable: true, child: Text(
                   Translations.t('data', context),
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: theme.colorScheme.primary,
                   ),
-                ),
+                )),
               ],
             ),
             const SizedBox(height: 8),
@@ -184,7 +184,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     child: FilledButton.tonalIcon(
                       onPressed: _exportData,
                       icon: const Icon(Icons.upload_outlined, size: 18),
-                      label: TiltLabel(child: Text(Translations.t('export', context))),
+                      label: TiltLabel(stable: true, child: Text(Translations.t('export', context))),
                     ),
                   ),
                 ),
@@ -196,7 +196,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                     child: FilledButton.tonalIcon(
                       onPressed: _importData,
                       icon: const Icon(Icons.download_outlined, size: 18),
-                      label: TiltLabel(child: Text(Translations.t('import', context))),
+                      label: TiltLabel(stable: true, child: Text(Translations.t('import', context))),
                     ),
                   ),
                 ),

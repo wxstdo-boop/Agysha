@@ -6,11 +6,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.ColorMatrixColorFilter
-import android.graphics.Paint
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -43,23 +38,6 @@ internal class ShadeUpdate(private val ctx: Context) {
             else -> ru
         }
 
-    // Tint the dark velvet, retaining white artwork, texture and rounded alpha.
-    // Notification.color only affects the small Android status glyph.
-    private val avatar by lazy {
-        val source = BitmapFactory.decodeResource(ctx.resources, R.drawable.ic_notification_large)
-        Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888).also {
-            val paint = Paint().apply {
-                colorFilter = ColorMatrixColorFilter(floatArrayOf(
-                    .57f,0f,0f,0f,110f,
-                    0f,.96f,0f,0f,10f,
-                    0f,0f,.925f,0f,19f,
-                    0f,0f,0f,1f,0f
-                ))
-            }
-            Canvas(it).drawBitmap(source, 0f, 0f, paint)
-        }
-    }
-
     private fun row(title: String, body: String? = null): NotificationCompat.Builder {
         if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(channel) == null) {
             manager.createNotificationChannel(NotificationChannel(
@@ -68,7 +46,7 @@ internal class ShadeUpdate(private val ctx: Context) {
             ))
         }
         return NotificationCompat.Builder(ctx, channel)
-            .setSmallIcon(R.drawable.ic_notification).setLargeIcon(avatar)
+            .setSmallIcon(R.drawable.ic_notification).setShowWhen(false)
             .setColor(0xFFE01B2C.toInt()).setContentTitle(title)
             .apply { if (!body.isNullOrBlank() && body != title) setContentText(body) }
             .setOnlyAlertOnce(true)
@@ -269,6 +247,7 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
             val length = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
             val target = if (expected > 0) expected else if (length > 0) total + length else 0L
             var last = android.os.SystemClock.elapsedRealtime()
+            var shown = if (target > 0) total * 100 / target else 0L
             shade.progress(total, target)
             conn.inputStream.buffered().use { source ->
                 java.io.FileOutputStream(part, append).use { sink ->
@@ -284,7 +263,9 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
                         }
                         sink.write(buffer, 0, count)
                         val now = android.os.SystemClock.elapsedRealtime()
-                        if (now - last >= 750 && !isStopped) {
+                        if (target > 0 && now - last >= 260 && !isStopped &&
+                            (total * 100 / target).coerceAtMost(99L) > shown) {
+                            shown = (total * 100 / target).coerceAtMost(99L)
                             shade.progress(total, target)
                             last = now
                         }

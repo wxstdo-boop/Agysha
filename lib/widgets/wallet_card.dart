@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/prefs.dart';
 import '../services/profile_service.dart';
 import '../utils/design_tokens.dart';
+import '../utils/motion_prefs.dart';
 import 'gift_card_3d.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
@@ -334,6 +335,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
   Timer? _midnight;
   Timer? _tapLock;
   final _labels = <int, Offset>{};
+  Offset? _burst;
 
   int _date(DateTime now) => now.year * 10000 + now.month * 100 + now.day;
 
@@ -357,6 +359,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
     final stored = globalPrefs.getInt(_key) ?? 0;
     _count = stored ~/ 10 == _day ? (stored % 10).clamp(0, 3).toInt() : 0;
     _labels.clear();
+    _burst = null;
     _tapLock?.cancel();
     _midnight?.cancel();
     final next = DateTime(now.year, now.month, now.day + 1);
@@ -383,13 +386,47 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
     _tapLock = Timer(const Duration(milliseconds: 420), () {});
     setState(() {
       _labels.clear();
+      _burst = null;
       if (_count == 3) {
         _count = 0;
       } else {
         _labels[++_count] = position;
+        if (_count == 3 &&
+            !MotionPrefs.shouldReduceMotion &&
+            !MediaQuery.disableAnimationsOf(context)) {
+          _burst = position;
+        }
       }
     });
     unawaited(globalPrefs.setInt(_key, _day * 10 + _count));
+  }
+
+  Widget _spark(int i, double phase, Offset origin, double width) {
+    const symbols = ['🎉', '✨', '🥳', '🎊', '⭐'];
+    final t = ((phase - .022 * (i % 4)) / .93).clamp(0.0, 1.0);
+    final drift = Curves.easeOutCubic.transform(t);
+    final x =
+        origin.dx +
+        (12 + (width - 24) * ((i * 7) % 10) / 9 - origin.dx) * drift;
+    final y = origin.dy - (265 + 36.0 * (i % 4)) * t + 246 * t * t;
+    return Positioned(
+      left: x - 11,
+      top: y - 11,
+      child: Opacity(
+        opacity: .73 * math.sin(math.pi * t),
+        child: Transform.rotate(
+          angle: (i.isEven ? 1 : -1) * (.18 + .65 * t),
+          child: Transform.scale(
+            scale: .58 + .46 * drift,
+            child: Text(
+              symbols[i % symbols.length],
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(fontSize: 20, height: 1.1),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -492,6 +529,26 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+                  if (_burst case final origin?)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: TweenAnimationBuilder<double>(
+                            key: const ValueKey('third_deal_celebration'),
+                            tween: Tween(begin: 0, end: 1),
+                            duration: const Duration(milliseconds: 1760),
+                            onEnd: () => setState(() => _burst = null),
+                            builder: (_, t, _) => Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                for (int i = 0; i < 10; i++)
+                                  _spark(i, t, origin, width),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   for (final entry in _labels.entries)
                     Positioned(
                       key: ValueKey((_day, entry.key)),

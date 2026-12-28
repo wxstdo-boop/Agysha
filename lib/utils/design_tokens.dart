@@ -178,12 +178,18 @@ extension GlassTextColors on ColorScheme {
     return target;
   }
 
+  /// Use the actual fill for text on tinted cards. This keeps 4.5:1 after
+  /// blending without dimming the entire widget or its icons.
+  Color get summaryInk => readableInk(
+    onPrimaryContainer.withValues(alpha: .76), primaryContainer,
+  );
+
   Color get cardAccentInk => readableInk(
     primary.withValues(alpha: primary.a * .82),
     surfaceContainerLow,
   );
   Color get cardDetailInk => readableInk(
-    onSurfaceVariant.withValues(alpha: onSurfaceVariant.a * .82),
+    onSurfaceVariant.withValues(alpha: onSurfaceVariant.a * .76),
     surfaceContainerLow,
   );
 

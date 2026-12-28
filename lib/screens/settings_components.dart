@@ -116,7 +116,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             color: fgColor,
                           ),
-                          child: TiltLabel(child: Text(title)),
+                          child: TiltLabel(stable: true, child: Text(title)),
                         ),
                         const SizedBox(height: 4),
                         AnimatedDefaultTextStyle(
@@ -125,7 +125,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                           style: theme.textTheme.bodySmall!.copyWith(
                             color: fgMuted,
                           ),
-                          child: TiltLabel(child: Text(body)),
+                          child: TiltLabel(stable: true, child: Text(body)),
                         ),
                       ],
                     ),
@@ -210,7 +210,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                         height: 1.15,
                         color: fgColor,
                       ),
-                      child: TiltLabel(
+                      child: TiltLabel(stable: true,
                         child: Text(
                           title,
                           maxLines: 2,
@@ -456,7 +456,7 @@ class _SupportPillState extends State<_SupportPill> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TiltLabel(
+                    TiltLabel(stable: true,
                       child: Text(
                         widget.label,
                         maxLines: 1,
@@ -474,7 +474,7 @@ class _SupportPillState extends State<_SupportPill> {
                       const SizedBox(height: 2),
                       // Две строки: на длинных русских подписях одна строка
                       // обрезалась многоточием посреди слова.
-                      TiltLabel(
+                      TiltLabel(stable: true,
                         child: Text(
                           widget.subtitle!,
                           maxLines: 2,
@@ -608,7 +608,7 @@ class _CtaButtonState extends State<_CtaButton> {
               // Длинные подписи («Угостить автора», «Offrir un café»)
               // ужимаются многоточием, а не распирают кнопку и не
               // съезжают вверх, как было с FittedBox.
-              child: TiltLabel(child: Text(
+              child: TiltLabel(stable: true, child: Text(
                 widget.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -688,12 +688,14 @@ class _ThemeEntry {
 
 /// Keep settings descriptions and titles readable while their tile tilts.
 class _SettingsTiltText extends StatelessWidget {
-  const _SettingsTiltText(this.data, {super.key, this.style});
+  const _SettingsTiltText(this.data, {super.key, this.style, this.maxLines, this.overflow});
 
   final String data;
+  final int? maxLines;
+  final TextOverflow? overflow;
   final TextStyle? style;
 
   @override
   Widget build(BuildContext context) =>
-      TiltLabel(child: Text(data, style: style));
+      TiltLabel(stable: true, child: Text(data, style: style, maxLines:maxLines, overflow:overflow));
 }

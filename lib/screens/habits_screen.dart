@@ -1148,7 +1148,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       },
       // Медленнее штатного автоскролла (по умолчанию 50): при подтаскивании
       // карточки к кромке список едет спокойно, а не «улетает» рывком.
-      autoScrollerVelocityScalar: 28,
+      autoScrollerVelocityScalar: 12,
       proxyDecorator: (child, index, animation) {
         if (identical(child, _habitDragProxyChild) &&
             identical(animation, _habitDragProxyAnimation)) {

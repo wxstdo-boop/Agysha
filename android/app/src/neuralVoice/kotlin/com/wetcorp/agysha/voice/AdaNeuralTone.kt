@@ -20,12 +20,12 @@ internal object AdaNeuralTone {
             // Reduce box resonance without suppressing the vocal fundamental.
             Biquad(FilterType.PEAKING, 460.0, 1.05, -2.2, sampleRate),
             Biquad(FilterType.PEAKING, 3100.0, 0.9, -0.4, sampleRate),
-            Biquad(FilterType.PEAKING, 4250.0, 5.5, -0.35, sampleRate),
-            Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, 0.45, sampleRate),
+            Biquad(FilterType.PEAKING, 4250.0, 2.2, -1.05, sampleRate),
+            Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, 0.05, sampleRate),
         )
         // Use the energy rejected by the notch as the detector. Blend only
         // during high-frequency bursts, retaining the body of quiet vowels.
-        val deEsser = Biquad(FilterType.PEAKING, 5900.0, 0.88, -3.2, sampleRate)
+        val deEsser = Biquad(FilterType.PEAKING, 5900.0, 0.88, -4.25, sampleRate)
         // The 24 kHz voice has a narrow spur near 11.6 kHz outside the
         // de-esser band. Fourth-order Butterworth, flat through the vowels.
         val upperBand = if (sampleRate >= 20000) arrayOf(
@@ -261,7 +261,7 @@ internal object AdaNeuralTone {
         check(active())
     }
 
-    private const val TARGET_RMS = 10_300.0
+    private const val TARGET_RMS = 9_100.0
     private const val MAX_GAIN = 2.818383 // +9 dB for quiet phrases, limited by HEADROOM
-    private const val HEADROOM = 30_000.0
+    private const val HEADROOM = 26_800.0
 }

@@ -279,14 +279,14 @@ class _SupportSheetState extends State<_SupportSheet>
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text(
+                        child: TiltLabel(stable: true, child: Text(
                           Translations.t('support', context, 'Support'),
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: cs.glassText,
                             fontWeight: FontWeight.w900,
                             letterSpacing: 0.15,
                           ),
-                        ),
+                        )),
                       ),
                       PressScale(
                         pressedScale: 0.86,
@@ -305,7 +305,7 @@ class _SupportSheetState extends State<_SupportSheet>
                     ],
                   ),
                   const SizedBox(height: 6),
-                  Text(
+                  TiltLabel(stable: true, child: Text(
                     Translations.t(
                       'supportAuthorBody',
                       context,
@@ -317,7 +317,7 @@ class _SupportSheetState extends State<_SupportSheet>
                       fontWeight: FontWeight.w700,
                       height: 1.4,
                     ),
-                  ),
+                  )),
                   const SizedBox(height: 18),
                   _SupportPill(
                     label: 'Ozon',

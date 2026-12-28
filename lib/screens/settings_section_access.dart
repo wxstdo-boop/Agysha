@@ -27,12 +27,12 @@ extension _SettingsSectionAccess on _SettingsScreenState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            TiltLabel(stable: true, child: Text(
               Translations.pinLockOf(context),
               style: theme.textTheme.titleSmall?.copyWith(
                 color: theme.colorScheme.primary,
               ),
-            ),
+            )),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -50,20 +50,20 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                           opacity: anim,
                           child: SizeTransition(sizeFactor: anim),
                         ),
-                        child: Text(
+                        child: TiltLabel(stable: true, child: Text(
                           _hasPin
                               ? Translations.changePinOf(context)
                               : Translations.setPinOf(context),
                           key: ValueKey('pin_title_$_hasPin'),
-                        ),
+                        )),
                       ),
                       const SizedBox(height: 4),
-                      Text(
+                      TiltLabel(stable: true, child: Text(
                         Translations.pinDescriptionOf(context),
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ),
+                      )),
                     ],
                   ),
                 ),
@@ -177,12 +177,12 @@ extension _SettingsSectionAccess on _SettingsScreenState {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                TiltLabel(stable: true, child: Text(
                   Translations.notificationsOf(context),
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: theme.colorScheme.primary,
                   ),
-                ),
+                )),
                 const SizedBox(height: 8),
                 PressScale(
                   child: ListTile(
@@ -333,7 +333,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                         ? Padding(
                             key: const ValueKey('fs_blocked'),
                             padding: const EdgeInsets.only(top: 6, bottom: 4),
-                            child: Text(
+                            child: TiltLabel(stable: true, child: Text(
                                 Translations.t(
                                   'fullScreenGrantMissing',
                                   context,
@@ -341,7 +341,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: theme.colorScheme.error,
                               ),
-                            ),
+                            )),
                           )
                         : const SizedBox(
                             key: ValueKey('fs_ok'),
@@ -375,12 +375,12 @@ extension _SettingsSectionAccess on _SettingsScreenState {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
+            TiltLabel(stable: true, child: Text(
               Translations.batteryOptimizationOf(context),
               style: theme.textTheme.titleSmall?.copyWith(
                 color: theme.colorScheme.primary,
               ),
-            ),
+            )),
             const SizedBox(height: 8),
             PressScale(
               child: ListTile(
@@ -508,7 +508,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
               Icons.warning_amber_outlined,
               color: theme.colorScheme.error,
             ),
-          title: Text(Translations.t('resetWarnings', context)),
+          title: TiltLabel(stable: true, child: Text(Translations.t('resetWarnings', context))),
           trailing: const Icon(Icons.restart_alt_outlined, size: 20),
           onTap: () async {
             await globalPrefs.setBool('welcome_dismissed', false);
