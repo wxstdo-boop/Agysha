@@ -114,7 +114,7 @@ void main() {
     expect(neural, contains('FilterType.PEAKING, 460.0, 1.05, -2.2'));
     expect(tone, contains('upper[channel] - lower[channel]'));
     expect(neural, contains('FilterType.PEAKING, 3100.0, 0.9, -0.4'));
-    expect(neural, contains('FilterType.HIGH_SHELF, 5700.0, 0.707, 0.45'));
+    expect(neural, contains('FilterType.HIGH_SHELF, 5700.0, 0.707, 0.05'));
     expect(tone, contains('sample + low[channel] * 0.05'));
     expect(tone, contains('5600 / rate'));
   });

@@ -733,7 +733,7 @@ class _TasksScreenState extends State<TasksScreen>
                                 ),
                                 child: TweenAnimationBuilder<double>(
                                   tween: Tween(end: selected ? 1 : 0),
-                                  duration: const Duration(milliseconds: 220),
+                                  duration: const Duration(milliseconds: 430),
                                   curve: Curves.easeInOutSine,
                                   builder: (context, amount, _) {
                                     final colors = theme.colorScheme;
@@ -755,7 +755,7 @@ class _TasksScreenState extends State<TasksScreen>
                                               ),
                                               amount,
                                             )!,
-                                            width: 1.4,
+                                            width: CategoryChip.borderWidth,
                                           ),
                                         ),
                                       ),
@@ -1010,9 +1010,9 @@ class _TasksScreenState extends State<TasksScreen>
             child: _TaskDragViewport(
               key: const ValueKey('task_drag_proxy'),
               viewport: dragViewport,
-              child: RepaintBoundary(
-                child: _taskDragFace(theme, child, animation),
-              ),
+              // A long note can exceed the GPU texture limit. Clip the
+              // live card to the viewport without caching a full-height layer.
+              child: _taskDragFace(theme, child, animation),
             ),
           );
         },
@@ -1921,7 +1921,7 @@ class _RenderTaskDragViewport extends RenderProxyBox {
       box.getTransformTo(this),
       Offset.zero & box.size,
     ).intersect(Offset.zero & size);
-    if (visible.isEmpty) return;
+    if (!visible.isFinite || visible.isEmpty) return;
     context.pushClipRect(
       needsCompositing,
       offset,

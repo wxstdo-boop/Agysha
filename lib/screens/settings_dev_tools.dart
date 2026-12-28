@@ -298,10 +298,10 @@ extension _SettingsDevTools on _SettingsScreenState {
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
                 leading: const _ThemedSettingIcon(Icons.hardware_outlined),
-                title: Text(
+                title: _SettingsTiltText(
                   Translations.t('forgeTitle', routeContext, 'Кузница'),
                 ),
-                subtitle: Text(
+                subtitle: _SettingsTiltText(
                   Translations.t('forgeSubtitle', routeContext),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -357,8 +357,8 @@ extension _SettingsDevTools on _SettingsScreenState {
                 leading: const _ThemedSettingIcon(
                   Icons.auto_awesome_rounded,
                 ),
-                title: Text(Translations.t('perfectionism', routeContext)),
-                subtitle: Text(
+                title: _SettingsTiltText(Translations.t('perfectionism', routeContext)),
+                subtitle: _SettingsTiltText(
                   Translations.t('perfectionismHint', routeContext),
                 ),
                 // Горжусь мгновенной стрелкой: тап перевернёт
@@ -392,8 +392,8 @@ extension _SettingsDevTools on _SettingsScreenState {
                 leading: const _ThemedSettingIcon(
                   Icons.lightbulb_outline_rounded,
                 ),
-                title: Text(Translations.t('taskNotesTitle', routeContext)),
-                subtitle: Text(
+                title: _SettingsTiltText(Translations.t('taskNotesTitle', routeContext)),
+                subtitle: _SettingsTiltText(
                   Translations.t('taskNotesSubtitle', routeContext),
                 ),
                 trailing: ValueListenableBuilder<bool>(
@@ -421,8 +421,8 @@ extension _SettingsDevTools on _SettingsScreenState {
                 leading: const _ThemedSettingIcon(
                   Icons.local_fire_department_rounded,
                 ),
-                title: Text(Translations.t('berserkCardTitle', routeContext)),
-                subtitle: Text(
+                title: _SettingsTiltText(Translations.t('berserkCardTitle', routeContext)),
+                subtitle: _SettingsTiltText(
                   Translations.t('berserkCardSubtitle', routeContext),
                 ),
                 trailing: ValueListenableBuilder<bool>(
@@ -448,8 +448,8 @@ extension _SettingsDevTools on _SettingsScreenState {
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
                 leading: const _ThemedSettingIcon(Icons.speed_rounded),
-                title: Text(Translations.t('highRefreshTitle', routeContext)),
-                subtitle: Text(
+                title: _SettingsTiltText(Translations.t('highRefreshTitle', routeContext)),
+                subtitle: _SettingsTiltText(
                   Translations.t('highRefreshSubtitle', routeContext),
                 ),
                 trailing: ValueListenableBuilder<bool>(
@@ -486,14 +486,14 @@ extension _SettingsDevTools on _SettingsScreenState {
                     leading: const _ThemedSettingIcon(
                       Icons.bug_report_outlined,
                     ),
-                    title: Text(
+                    title: _SettingsTiltText(
                       Translations.t(
                         'debugMenuTitle',
                         routeContext,
                         'Меню отладки',
                       ),
                     ),
-                    subtitle: Text(
+                    subtitle: _SettingsTiltText(
                       Translations.t(
                         'debugMenuCornerHint',
                         routeContext,

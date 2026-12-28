@@ -669,8 +669,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                         scrollController: caret,
                         selectionControls: SmoothTyping.balls(context),
                         style: style,
-                        cursorOpacityAnimates:
-                            SmoothTyping.handles(context) == null,
+                        showCursor: !SmoothTyping.animatedCaret(context),
+                        cursorOpacityAnimates: true,
                         magnifierConfiguration:
                             TextMagnifierConfiguration.disabled,
                         controller: _titleCtrl,

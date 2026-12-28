@@ -94,6 +94,9 @@ class _VolumetricSwitchState extends State<VolumetricSwitch>
     final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final active = widget.activeColor ?? scheme.primary;
+    final thumb = isDark ? const Color(0xFFD8DBE1) : Colors.white;
+    final checkInk = Color.alphaBlend(active, thumb).computeLuminance() > .33
+        ? const Color(0xff242737) : active;
     final k = widget.scale;
 
     // Выключенный желобок: нейтральная поверхность чуть темнее фона — читается
@@ -173,7 +176,7 @@ class _VolumetricSwitchState extends State<VolumetricSwitch>
                         shape: BoxShape.circle,
                         // Плотный белый круг: в тёмной теме — чуть приглушён,
                         // чтобы не слепить на тёмном треке.
-                        color: isDark ? const Color(0xFFF2F3F5) : Colors.white,
+                        color: thumb,
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(
@@ -190,7 +193,7 @@ class _VolumetricSwitchState extends State<VolumetricSwitch>
                         child: Icon(
                           Icons.check_rounded,
                           size: 16 * k,
-                          color: active.withValues(alpha: active.a * t),
+                          color: checkInk.withValues(alpha: .91 * t),
                         ),
                       ),
                     ),

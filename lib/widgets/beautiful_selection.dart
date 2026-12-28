@@ -42,11 +42,11 @@ class BeautifulSelectionControls extends TextSelectionControls {
               height: 16,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: cs.surface,
-                border: Border.all(color: cs.primary, width: 2.2),
+                color: cs.surface.withValues(alpha: .64),
+                border: Border.all(color: cs.primary.withValues(alpha: .69), width: 2.0),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.55),
+                    color: Colors.black.withValues(alpha: 0.24),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),

@@ -2203,6 +2203,10 @@ class MainActivity : AudioServiceActivity() {
                 "consumeInstallResult" -> {
                     result.success(null)
                 }
+                "advanceShadeProgress" -> result.success(runCatching {
+                    val percent = call.argument<String>("percent")?.toLongOrNull() ?: return@runCatching false
+                    ShadeUpdate(applicationContext).progress(percent.coerceIn(0L, 99L), 100L)
+                }.getOrDefault(false))
                 "showShadeProgress" -> result.success(runCatching {
                     ShadeUpdate(applicationContext).progress()
                 }.getOrDefault(false))

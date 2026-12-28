@@ -121,7 +121,7 @@ class _PinShapePainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.8
-          ..color = ghost.withValues(alpha: 0.62 * (1 - fill)),
+          ..color = ghost.withValues(alpha: 0.45 * (1 - fill)),
       );
     }
 
@@ -170,9 +170,9 @@ class _PinShapePainter extends CustomPainter {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Colors.white.withValues(alpha: .76 * fill),
-              color.withValues(alpha: .28 * fill),
-              color.withValues(alpha: .83 * fill),
+              Colors.white.withValues(alpha: .48 * fill),
+              color.withValues(alpha: .17 * fill),
+              color.withValues(alpha: .53 * fill),
             ],
           ).createShader(bounds),
       );

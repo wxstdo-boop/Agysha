@@ -196,7 +196,8 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                         scrollController: caret,
                         selectionControls: SmoothTyping.balls(context),
                         style: style,
-                        cursorOpacityAnimates: SmoothTyping.handles(context) == null,
+                        showCursor: !SmoothTyping.animatedCaret(context),
+                        cursorOpacityAnimates: true,
                         magnifierConfiguration:
                             TextMagnifierConfiguration.disabled,
                         controller: _questionCtrl,

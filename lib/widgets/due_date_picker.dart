@@ -375,7 +375,7 @@ class _MonthHeadingState extends State<_MonthHeading>
       duration: const Duration(milliseconds: 240),
       value: 1,
     )..addStatusListener(_onStatus);
-    _fade = Tween<double>(begin: 0.22, end: 1).animate(
+    _fade = Tween<double>(begin: 0.0, end: 1).animate(
       CurvedAnimation(
         parent: _opacity,
         curve: Curves.easeOutCubic,
@@ -430,9 +430,14 @@ class _MonthHeadingState extends State<_MonthHeading>
             builder: (context, bounds) {
               // Reserve the widest local month, including the year suffix.
               final local = MaterialLocalizations.of(context);
-              final style = DefaultTextStyle.of(
-                context,
-              ).style.merge(widget.style).copyWith(height: 1.55);
+              final style = DefaultTextStyle.of(context).style
+                  .merge(widget.style)
+                  .copyWith(
+                    fontFamily: 'Roboto',
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    height: 1.75,
+                    leadingDistribution: TextLeadingDistribution.even,
+                  );
               final scaler = MediaQuery.textScalerOf(context);
               final probe = TextPainter(
                 textDirection: Directionality.of(context),
@@ -454,22 +459,24 @@ class _MonthHeadingState extends State<_MonthHeading>
                   : 1.0;
               return SizedBox(
                 width: bounds.maxWidth,
-                child: Text(
-                  _displayed,
-                  key: const ValueKey('due-date-month-heading'),
-                  softWrap: false,
-                  maxLines: 1,
-                  overflow: TextOverflow.visible,
-                  textScaler: TextScaler.linear(
-                    scaler.scale(style.fontSize ?? 14) *
-                        scale /
-                        (style.fontSize ?? 14),
+                child: RepaintBoundary(
+                  child: Text(
+                    _displayed,
+                    key: const ValueKey('due-date-month-heading'),
+                    softWrap: false,
+                    maxLines: 1,
+                    overflow: TextOverflow.visible,
+                    textScaler: TextScaler.linear(
+                      scaler.scale(style.fontSize ?? 14) *
+                          scale /
+                          (style.fontSize ?? 14),
+                    ),
+                    textAlign: TextAlign.center,
+                    textHeightBehavior: const TextHeightBehavior(
+                      leadingDistribution: TextLeadingDistribution.even,
+                    ),
+                    style: style,
                   ),
-                  textAlign: TextAlign.center,
-                  textHeightBehavior: const TextHeightBehavior(
-                    leadingDistribution: TextLeadingDistribution.even,
-                  ),
-                  style: style,
                 ),
               );
             },

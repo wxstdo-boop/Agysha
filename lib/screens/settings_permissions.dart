@@ -93,7 +93,7 @@ extension _SettingsPermissions on _SettingsScreenState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  TiltLabel(stable: true, child: Text(
                     Translations.t(
                       'permNotGranted',
                       context,
@@ -104,9 +104,9 @@ extension _SettingsPermissions on _SettingsScreenState {
                       fontWeight: FontWeight.w800,
                       fontSize: 14.5,
                     ),
-                  ),
+                  )),
                   const SizedBox(height: 2),
-                  Text(
+                  TiltLabel(stable: true, child: Text(
                     Translations.t(
                       'permAlarmsOff',
                       context,
@@ -117,7 +117,7 @@ extension _SettingsPermissions on _SettingsScreenState {
                       fontSize: 12.5,
                       height: 1.25,
                     ),
-                  ),
+                  )),
                 ],
               ),
             ),
@@ -186,7 +186,7 @@ extension _SettingsPermissions on _SettingsScreenState {
                               color: Colors.white,
                             ),
                             const SizedBox(width: 6),
-                            TiltLabel(
+                            TiltLabel(stable: true,
                               child: Text(
                                 Translations.t('permGrant', context, 'Выдать'),
                                 style: TextStyle(

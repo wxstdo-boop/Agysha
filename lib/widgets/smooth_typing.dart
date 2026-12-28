@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ClipOp;
 
@@ -40,6 +41,10 @@ import 'beautiful_selection.dart';
 /// )
 /// ```
 class SmoothTyping extends StatefulWidget {
+  static bool animatedCaret(BuildContext context) =>
+      !MotionPrefs.shouldReduceMotion &&
+      !MediaQuery.disableAnimationsOf(context);
+
   static TextSelectionControls? handles(BuildContext context) {
     final state = context.findAncestorStateOfType<_SmoothTypingState>();
     if (state == null ||
@@ -217,19 +222,20 @@ class _SmoothTypingState extends State<SmoothTyping>
     value: 1,
     duration: const Duration(milliseconds: 155),
   );
-  void _onBlink() {
-    if (_blink?.value == true) {
-      _blinkFade.forward();
-    } else {
-      _blinkFade.reverse();
-    }
-  }
-
-  ValueNotifier<bool>? _blink;
-  void _observeBlink(ValueNotifier<bool> blink) {
-    if (identical(_blink, blink)) return;
-    _blink?.removeListener(_onBlink);
-    _blink = blink..addListener(_onBlink);
+  Timer? _blinkTimer;
+  void _resetBlink(bool enabled) {
+    _blinkTimer?.cancel();
+    _blinkTimer = null;
+    if (!enabled) return;
+    _blinkFade.forward();
+    if (EditableText.debugDeterministicCursor) return;
+    _blinkTimer = Timer.periodic(const Duration(milliseconds: 620), (_) {
+      if (_blinkFade.value > .5) {
+        _blinkFade.reverse();
+      } else {
+        _blinkFade.forward();
+      }
+    });
   }
 
   final GlobalKey _fieldKey = GlobalKey();
@@ -309,7 +315,7 @@ class _SmoothTypingState extends State<SmoothTyping>
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
     _attachedOffset?.removeListener(_ping);
-    _blink?.removeListener(_onBlink);
+    _blinkTimer?.cancel();
     _blinkFade.dispose();
     _caretCtrl.dispose();
     for (final p in _ghostPainters.values) {
@@ -338,6 +344,7 @@ class _SmoothTypingState extends State<SmoothTyping>
 
   void _onControllerChanged() {
     if (!mounted) return;
+    if (_blinkTimer != null) _resetBlink(true);
     // Без setState: само поле перерисовывается контроллером, а наш слой
     // букв — через _repaint. Раньше каждый введённый/стёртый символ
     // пересобирал всё дерево поля, и при быстром стирании это читалось
@@ -573,8 +580,7 @@ class _SmoothTypingState extends State<SmoothTyping>
     final follow =
         widget.smoothCursor &&
         widget.enabled &&
-        !MotionPrefs.shouldReduceMotion &&
-        !MediaQuery.disableAnimationsOf(context);
+        SmoothTyping.animatedCaret(context);
 
     // Дерево одинаковое в обоих режимах: поле всегда первый ребёнок Stack.
     // Иначе при переключении эффекта (например, «глазок» у ключа) поле
@@ -587,6 +593,7 @@ class _SmoothTypingState extends State<SmoothTyping>
       canRequestFocus: false,
       skipTraversal: true,
       onFocusChange: (focused) {
+        _resetBlink(focused && follow);
         if (focused) {
           _caretCtrl.forward(from: 0);
         } else {
@@ -621,7 +628,6 @@ class _SmoothTypingState extends State<SmoothTyping>
                             : _repaint,
                         drawCursor: follow
                             ? (canvas, editable, origin) {
-                                _observeBlink(editable.showCursor);
                                 _caretMotion.draw(
                                   canvas,
                                   editable,
@@ -754,19 +760,6 @@ class _CaretMotion {
     VoidCallback tick,
   ) {
     final selection = editable.selection;
-    if (!editable.hasFocus && color.a > 0 && to != null) {
-      final dy = editable.maxLines == 1
-          ? Offset(editable.offset.pixels, 0)
-          : Offset(0, editable.offset.pixels);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          position(phase(now)).shift(origin - dy),
-          const Radius.circular(1),
-        ),
-        Paint()..color = color.withValues(alpha: color.a * blink),
-      );
-      return;
-    }
     if (!editable.hasFocus ||
         selection == null ||
         !selection.isValid ||

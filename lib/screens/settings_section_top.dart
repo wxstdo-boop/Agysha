@@ -90,7 +90,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
                   height: 1.15,
                   color: fg,
                 ),
-                child: TiltLabel(
+                child: TiltLabel(stable: true,
                   child: Text(
                     Translations.t('reduceMotion', context),
                     maxLines: 2,
@@ -173,12 +173,12 @@ extension _SettingsSectionTop on _SettingsScreenState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              TiltLabel(stable: true, child: Text(
                 Translations.themeOf(context),
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: theme.colorScheme.primary,
                 ),
-              ),
+              )),
               const SizedBox(height: 12),
               // «IT-шник» — отдельная кнопка под барабаном, а не его камора:
               // пока тема включена, барабан не показываем вовсе, чтобы он не
@@ -229,13 +229,13 @@ extension _SettingsSectionTop on _SettingsScreenState {
                     glyphSize: 18,
                   ),
                   const SizedBox(width: 10),
-                  Text(
+                  TiltLabel(stable: true, child: Text(
                     Translations.t('fontSection', context, 'Шрифт'),
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.w800,
                     ),
-                  ),
+                  )),
                 ],
               ),
               const SizedBox(height: 12),
@@ -276,7 +276,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
                       // образец самого шрифта и есть его значок.
                       child: Align(
                         alignment: AlignmentDirectional.centerStart,
-                        child: TiltLabel(
+                        child: TiltLabel(stable: true,
                           child: Text(
                             appState.fontFamily == 'caveat'
                                 ? 'Caveat'
@@ -339,12 +339,12 @@ extension _SettingsSectionTop on _SettingsScreenState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              TiltLabel(stable: true, child: Text(
                 Translations.languageOf(context),
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: theme.colorScheme.primary,
                 ),
-              ),
+              )),
               const SizedBox(height: 12),
               // Своё «выпадающее» меню вместо DropdownButton: появляется
               // мелким квадратом и плавно растёт в полный рост (scale +
@@ -391,7 +391,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
                           Expanded(
                             child: Align(
                               alignment: AlignmentDirectional.centerStart,
-                              child: TiltLabel(
+                              child: TiltLabel(stable: true,
                                 child: Text(
                                   _languageLabel(
                                     context,

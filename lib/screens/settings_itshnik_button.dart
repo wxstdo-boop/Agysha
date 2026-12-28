@@ -107,7 +107,7 @@ class _ItshnikCarouselPause extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
+            child: TiltLabel(stable: true, child: Text(
               Translations.t(
                 'itshnikCarouselPaused',
                 context,
@@ -125,7 +125,7 @@ class _ItshnikCarouselPause extends StatelessWidget {
                 letterSpacing: resident ? 0.6 : 0,
                 color: accent.withValues(alpha: 0.68),
               ),
-            ),
+            )),
           ),
         ],
       ),

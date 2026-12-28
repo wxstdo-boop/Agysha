@@ -49,10 +49,10 @@ extension _SettingsStyleVariants on _SettingsScreenState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          TiltLabel(stable: true, child: Text(
             Translations.t('styleVariantSection', context, 'ВИД'),
             style: labelStyle,
-          ),
+          )),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -71,10 +71,10 @@ extension _SettingsStyleVariants on _SettingsScreenState {
             ],
           ),
           const SizedBox(height: 14),
-          Text(
+          TiltLabel(stable: true, child: Text(
             Translations.t('styleWallpaperSection', context, 'ОБОИ'),
             style: labelStyle,
-          ),
+          )),
           const SizedBox(height: 8),
           AnimatedSize(
             duration: const Duration(milliseconds: 220),
@@ -182,14 +182,14 @@ extension _SettingsStyleVariants on _SettingsScreenState {
                             appState.setStyleWallpaper(styleKey, null);
                           },
                           icon: Icon(Icons.close_rounded, color: accent),
-                          label: Text(
+                          label: TiltLabel(stable: true, child: Text(
                             Translations.t(
                               'styleWallpaperRemove',
                               context,
                               'Убрать обои',
                             ),
                             style: TextStyle(color: accent),
-                          ),
+                          )),
                         ),
                       ),
                     ],
@@ -308,7 +308,7 @@ class _StyleVariantChip extends StatelessWidget {
                 color: accent.withValues(alpha: selected ? 0.85 : 0.28),
               ),
             ),
-            child: TiltLabel(
+            child: TiltLabel(stable: true,
               child: Text(
                 label,
                 style: TextStyle(
@@ -363,7 +363,7 @@ class _StyleWallpaperButton extends StatelessWidget {
                 Icon(icon, size: 16, color: accent),
                 const SizedBox(width: 6),
                 Flexible(
-                  child: TiltLabel(
+                  child: TiltLabel(stable: true,
                     child: Text(
                       label,
                       overflow: TextOverflow.ellipsis,
@@ -403,10 +403,10 @@ class _StyleWallpaperSlider extends StatelessWidget {
       children: [
         SizedBox(
           width: 118,
-          child: Text(
+          child: TiltLabel(stable: true, child: Text(
             label,
             style: TextStyle(fontSize: 11.5, color: accent.withValues(alpha: 0.8)),
-          ),
+          )),
         ),
         Expanded(
           child: SliderTheme(

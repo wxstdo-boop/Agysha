@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
@@ -624,9 +625,6 @@ class NotificationService extends ChangeNotifier {
           priority: Priority.high,
           colorized: true,
           color: _lightBg,
-          largeIcon: const DrawableResourceAndroidBitmap(
-            'ic_notification_large',
-          ),
         ),
       );
       await _zonedScheduleWithFallback(
@@ -690,11 +688,41 @@ class NotificationService extends ChangeNotifier {
 
   int _progressRevision = 0;
   bool _progressActive = false;
+  bool _nativeProgress = false;
+  final _progressClock = Stopwatch();
+  int _shownPercent = 0;
+
+  // Android may throttle faster shade updates. Never invent bytes or report
+  // completion before the verified APK is handed to the installer.
+  void advanceDownloadProgress(double value) {
+    if (!_progressActive ||
+        !_nativeProgress ||
+        !_enabled ||
+        !value.isFinite ||
+        _progressClock.elapsedMilliseconds < 260) {
+      return;
+    }
+    final percent = (value * 100).floor().clamp(0, 99);
+    if (percent <= _shownPercent ||
+        !SettingsService.readUpdateNotificationsEnabled()) {
+      return;
+    }
+    _shownPercent = percent;
+    _progressClock.reset();
+    unawaited(
+      _nativeUpdateRow('advanceShadeProgress', {'percent': '$percent'}),
+    );
+  }
 
   Future<void> showUpdateDownloadProgress() async {
     final revision = ++_progressRevision;
     if (!_supported) return;
     _progressActive = true;
+    _nativeProgress = false;
+    _shownPercent = 0;
+    _progressClock
+      ..reset()
+      ..start();
     // Показ мог прийти раньше инициализации (приложение только подняли из
     // шторки): без этого строка прогресса молча пропадала бы.
     if (!_initialized) {
@@ -710,10 +738,10 @@ class NotificationService extends ChangeNotifier {
     }
     final lang = globalPrefs.getString('setting_locale') ?? 'ru';
     try {
-      if (await _nativeUpdateRow('showShadeProgress') ||
-          revision != _progressRevision) {
-        return;
-      }
+      final native = await _nativeUpdateRow('showShadeProgress');
+      if (revision != _progressRevision) return;
+      _nativeProgress = native;
+      if (native) return;
       await _plugin.show(
         id: updateProgressNotificationId,
         title: Translations.tFor(
@@ -740,9 +768,6 @@ class NotificationService extends ChangeNotifier {
             showProgress: false,
             colorized: true,
             color: _lightBg,
-            largeIcon: const DrawableResourceAndroidBitmap(
-              'ic_notification_large',
-            ),
           ),
         ),
       );
@@ -755,6 +780,8 @@ class NotificationService extends ChangeNotifier {
   /// загрузка сорвалась или приложение поднялось заново).
   Future<void> hideUpdateDownloadProgress() async {
     _progressActive = false;
+    _nativeProgress = false;
+    _progressClock.stop();
     _progressRevision++;
     if (!_supported) return;
     try {
@@ -812,7 +839,6 @@ class NotificationService extends ChangeNotifier {
           priority: Priority.high,
           colorized: true,
           color: _lightBg,
-          largeIcon: DrawableResourceAndroidBitmap('ic_notification_large'),
         ),
       );
       await _zonedScheduleWithFallback(
@@ -857,7 +883,6 @@ class NotificationService extends ChangeNotifier {
         priority: Priority.high,
         colorized: true,
         color: _lightBg,
-        largeIcon: const DrawableResourceAndroidBitmap('ic_notification_large'),
       ),
     );
     await _plugin.show(
@@ -982,7 +1007,6 @@ class NotificationService extends ChangeNotifier {
         priority: Priority.high,
         colorized: true,
         color: _lightBg,
-        largeIcon: const DrawableResourceAndroidBitmap('ic_notification_large'),
         // Развёрнутая шторка показывает всё описание (до ~200 символов),
         // а не две строки, обрезанные системой.
         styleInformation: BigTextStyleInformation(body),
@@ -1231,7 +1255,6 @@ class NotificationService extends ChangeNotifier {
         colorized: true,
         color: _lightBg,
         fullScreenIntent: _fullScreenWanted,
-        largeIcon: const DrawableResourceAndroidBitmap('ic_notification_large'),
       ),
     );
     try {
@@ -1382,9 +1405,6 @@ class NotificationService extends ChangeNotifier {
               colorized: true,
               color: _lightBg,
               enableVibration: true,
-              largeIcon: const DrawableResourceAndroidBitmap(
-                'ic_notification_large',
-              ),
             ),
           );
           await _zonedScheduleWithFallback(
@@ -1408,9 +1428,6 @@ class NotificationService extends ChangeNotifier {
             priority: Priority.high,
             colorized: true,
             color: _lightBg,
-            largeIcon: const DrawableResourceAndroidBitmap(
-              'ic_notification_large',
-            ),
           ),
         );
         await _zonedScheduleWithFallback(

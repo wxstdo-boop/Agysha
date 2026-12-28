@@ -113,6 +113,7 @@ void main() {
                 style: style,
                 controller: c,
                 selectionControls: SmoothTyping.handles(context),
+                showCursor: !SmoothTyping.animatedCaret(context),
                 minLines: 5,
                 maxLines: 5,
               ),
@@ -126,6 +127,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 260));
     expect(tester.widget<TextField>(field).selectionControls, isNotNull);
+    expect(tester.widget<EditableText>(find.byType(EditableText)).showCursor,isFalse);
     c.selection = const TextSelection(baseOffset: 1, extentOffset: 9);
     await tester.pump();
     expect(

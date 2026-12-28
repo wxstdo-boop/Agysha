@@ -389,7 +389,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                   child: Text(
                     Translations.t('overallCompletion', context),
                     style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer,
+                      color: theme.colorScheme.summaryInk,
                     ),
                   ),
                 ),
@@ -405,7 +405,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                   value: pct * 100,
                   format: (v) => '${v.round()}%',
                   style: theme.textTheme.headlineLarge?.copyWith(
-                    color: theme.colorScheme.onPrimaryContainer,
+                    color: theme.colorScheme.summaryInk,
                     fontWeight: FontWeight.bold,
                     height: 1.05,
                   ),
@@ -583,6 +583,7 @@ class _StatNumber extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TiltLabel(
+    stable: true,
     child: Text(
       text,
       maxLines: 1,

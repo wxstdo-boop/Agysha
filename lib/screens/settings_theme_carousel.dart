@@ -481,7 +481,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       child: child,
                     ),
                   ),
-                  child: Text(
+                  child: TiltLabel(stable: true, key: ValueKey('theme_heading_${entry.key}_${entry.label}'), child: Text(
                     entry.label,
                     // В ключе — сама подпись: у Cyberpunk и персика она
                     // меняется вместе с вариантом, и без этого переключение
@@ -493,16 +493,16 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       fontWeight: FontWeight.w800,
                       letterSpacing: 0.2,
                     ),
-                  ),
+                  )),
                 ),
               ),
-              Text(
+              TiltLabel(stable: true, child: Text(
                 Translations.t('themeHint', context, 'Крути барабан'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: cs.onSurfaceVariant.withValues(alpha: 0.7),
                 ),
-              ),
+              )),
             ],
           ),
         );

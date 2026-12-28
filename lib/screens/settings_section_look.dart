@@ -22,7 +22,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
         child: PressScale(
           pressedScale: 0.98,
           enableTilt: true,
-          duration: const Duration(milliseconds: 140),
+          duration: const Duration(milliseconds: 240),
           releaseDuration: const Duration(milliseconds: 220),
           child: Container(
             decoration: BoxDecoration(
@@ -34,7 +34,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                 color: theme.colorScheme.outlineVariant.withValues(
                   alpha: theme.brightness == Brightness.dark ? 0.14 : 0.20,
                 ),
-                width: 1.0,
+                width: 1.5,
               ),
             ),
             child: Material(
@@ -58,12 +58,12 @@ extension _SettingsSectionLook on _SettingsScreenState {
                       _ThemedSettingIcon(icon),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: TiltLabel(
+                        child: TiltLabel(stable: true,
                           child: Text(
                             label,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.colorScheme.glassText,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                               decorationColor: theme.colorScheme.glassText,
                               decorationThickness: 1.65,
                               decoration: isUnderline
@@ -108,13 +108,13 @@ extension _SettingsSectionLook on _SettingsScreenState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              TiltLabel(stable: true, child: Text(
                 Translations.aboutOf(context),
                 style: theme.textTheme.titleSmall?.copyWith(
                   color: theme.colorScheme.primary,
                   fontWeight: FontWeight.w800,
                 ),
-              ),
+              )),
               const SizedBox(height: 12),
               // «Agysha FOSS» — приписку FOSS выделяем розовым,
               // как она была на сплэше.
@@ -149,7 +149,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                     behavior: HitTestBehavior.opaque,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Text(
+                      child: TiltLabel(stable: true, child: Text(
                         // Версия — из установленного APK (Android) или из
                         // pubspec (web/десктоп). Раньше здесь стояла
                         // захардкоженная «1.3», и приложение на 1.6.72
@@ -158,7 +158,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ),
+                      )),
                     ),
                   ),
                   // «beta» — СТРОКОЙ рядом с версией: канал сборки читается
@@ -166,7 +166,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                   // остаётся чистым.
                   const SizedBox(width: 6),
                   // Канал сборки — в одной строке с версией.
-                  Text(
+                  TiltLabel(stable: true, child: Text(
                     'beta',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant.withValues(
@@ -175,7 +175,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                       fontWeight: FontWeight.w600,
                       letterSpacing: 0.8,
                     ),
-                  ),
+                  )),
                   const Spacer(),
                 ],
               ),
@@ -244,13 +244,13 @@ extension _SettingsSectionLook on _SettingsScreenState {
                       ),
                       borderRadius: BorderRadius.circular(998),
                     ),
-                    child: Text(
+                    child: TiltLabel(stable: true, child: Text(
                       'Recommended',
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onPrimaryContainer,
                         fontWeight: FontWeight.w800,
                       ),
-                    ),
+                    )),
                   ),
                 ),
               ),
@@ -300,14 +300,14 @@ extension _SettingsSectionLook on _SettingsScreenState {
                     glyphSize: 18,
                   ),
                   const SizedBox(width: 10),
-                  Text(
+                  TiltLabel(stable: true, child: Text(
                     Translations.t('aboutAuthorTitle', context),
                     style: theme.textTheme.titleSmall?.copyWith(
                       color: theme.colorScheme.primary,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 0.15,
                     ),
-                  ),
+                  )),
                 ],
               ),
               const SizedBox(height: 14),
@@ -337,7 +337,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                 onTap: () => _openLink('https://mutilated.pages.dev/#top'),
               ),
               const SizedBox(height: 8),
-              Text(
+              TiltLabel(stable: true, child: Text(
                 Translations.t(
                   'visitellaDesc',
                   context,
@@ -348,7 +348,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                   fontWeight: FontWeight.w700,
                 ),
                 textAlign: TextAlign.center,
-              ),
+              )),
             ],
           ),
         ),
@@ -383,7 +383,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
+                    child: TiltLabel(stable: true, child: Text(
                       Translations.t(
                         'supportAuthorTitle',
                         context,
@@ -394,12 +394,12 @@ extension _SettingsSectionLook on _SettingsScreenState {
                         fontWeight: FontWeight.w900,
                         letterSpacing: 0.15,
                       ),
-                    ),
+                    )),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
+              TiltLabel(stable: true, child: Text(
                 Translations.t(
                   'supportAuthorBody',
                   context,
@@ -410,7 +410,7 @@ extension _SettingsSectionLook on _SettingsScreenState {
                   fontWeight: FontWeight.w700,
                   height: 1.4,
                 ),
-              ),
+              )),
               const SizedBox(height: 14),
               // Кнопка «Поддержать»: открывает снизу окно с выбором способа
               // оплаты — CloudTips, Boosty (и др.). Внутри окна — крупные

@@ -3,10 +3,8 @@ import 'dart:io';
 
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:just_audio_background/just_audio_background.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../utils/motion_prefs.dart';
 import 'notification_service.dart';
@@ -478,8 +476,6 @@ class MusicService extends ChangeNotifier {
       _sourceSig = _signature(actual);
       _pendingQueueRefresh = !listEquals(actual, nextPaths);
       if (!_pendingQueueRefresh || _playing || _focusResume != null) return;
-      final art = await notificationArtUri();
-      if (generation != _playGen || _playing || _focusResume != null) return;
       final present = <String>{
         for (final child in _player.audioSources) ?_sourcePath(child),
       };
@@ -494,7 +490,6 @@ class MusicService extends ChangeNotifier {
             tag: MediaItem(
               id: p,
               title: nextTitles[p] ?? _bareName(p),
-              artUri: art,
             ),
           ),
         );
@@ -811,9 +806,6 @@ class MusicService extends ChangeNotifier {
       }
       return;
     }
-    // Обложку готовим один раз и кладём файлом: в медиауведомлении тогда
-    // фирменная Агюша вместо серой заглушки Android.
-    final art = await notificationArtUri();
     final sources = <AudioSource>[
       for (final p in paths)
         AudioSource.file(
@@ -823,7 +815,6 @@ class MusicService extends ChangeNotifier {
             // Очередь может ещё не знать подпись (трек добавлен только что):
             // тогда в уведомлении остаётся имя файла, а не пустая строка.
             title: _titles[p] ?? _bareName(p),
-            artUri: art,
           ),
         ),
     ];
@@ -835,30 +826,6 @@ class MusicService extends ChangeNotifier {
       initialIndex: paths.indexOf(current).clamp(0, paths.length - 1),
       initialPosition: Duration.zero,
     );
-  }
-
-  /// Обложка для медиауведомления: `assets/music_velvet.webp` (1024×1024,
-  /// матовая иконка приложения — в шторке она не мылится), выложенная во
-  /// внутреннюю папку приложения. `just_audio_background` умеет принимать
-  /// и `file://`, и `content://`, но не `asset://`, поэтому ассет копируем.
-  static Uri? _artUri;
-
-  @visibleForTesting
-  static Future<Uri?> notificationArtUri() async {
-    final cached = _artUri;
-    if (cached != null) return cached;
-    try {
-      final dir = await getApplicationSupportDirectory();
-      final file = File('${dir.path}/notification_art_v13.webp');
-      if (!await file.exists() || await file.length() == 0) {
-        final data = await rootBundle.load('assets/music_velvet.webp');
-        await file.writeAsBytes(data.buffer.asUint8List(), flush: true);
-      }
-      _artUri = Uri.file(file.path);
-    } catch (_) {
-      // Не вышло — уведомление покажет иконку приложения, музыка играет.
-    }
-    return _artUri;
   }
 
   static String _bareName(String path) {

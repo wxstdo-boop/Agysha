@@ -27,7 +27,7 @@ extension _SettingsItshnikStyle on _SettingsScreenState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('ВИД', style: labelStyle),
+          TiltLabel(stable: true, child: Text('ВИД', style: labelStyle)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -46,7 +46,7 @@ extension _SettingsItshnikStyle on _SettingsScreenState {
             ],
           ),
           const SizedBox(height: 16),
-          Text('ШРИФТ', style: labelStyle),
+          TiltLabel(stable: true, child: Text('ШРИФТ', style: labelStyle)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -66,7 +66,7 @@ extension _SettingsItshnikStyle on _SettingsScreenState {
             ],
           ),
           const SizedBox(height: 16),
-          Text('ОБОИ', style: labelStyle),
+          TiltLabel(stable: true, child: Text('ОБОИ', style: labelStyle)),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
@@ -109,7 +109,7 @@ extension _SettingsItshnikStyle on _SettingsScreenState {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
+          TiltLabel(stable: true, child: Text(
             appState.itshnikWallpaper == null
                 ? Translations.t(
                     'itshnikWallpaperNone',
@@ -133,7 +133,7 @@ extension _SettingsItshnikStyle on _SettingsScreenState {
               height: 1.35,
               color: skin.accentDim,
             ),
-          ),
+          )),
         ],
       ),
     );
@@ -268,7 +268,7 @@ class _ItshnikChoiceChip extends StatelessWidget {
                     ]
                   : null,
             ),
-            child: TiltLabel(
+            child: TiltLabel(stable: true,
               child: Text(
                 label,
                 style: TextStyle(
@@ -322,7 +322,7 @@ class _ItshnikActionButton extends StatelessWidget {
               children: [
                 Icon(icon, size: 16, color: color),
                 const SizedBox(width: 7),
-                TiltLabel(
+                TiltLabel(stable: true,
                   child: Text(
                     label,
                     style: TextStyle(

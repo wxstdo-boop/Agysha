@@ -210,7 +210,7 @@ void main() {
         .cast<Object?, Object?>();
     expect(specifics['channelId'], 'agysha_updates');
     expect(specifics['importance'], isNotNull);
-    expect(specifics['largeIcon'], 'ic_notification_large');
+    expect(specifics['largeIcon'], isNull);
     final actions = (specifics['actions']! as List)
         .cast<Map<Object?, Object?>>();
     expect(actions.map((a) => a['id']), contains('update'));

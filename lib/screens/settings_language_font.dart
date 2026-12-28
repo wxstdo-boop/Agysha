@@ -75,7 +75,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                   setLocal(() {});
                 },
                 leading: _languageIcon(code),
-                label: Text(_languageLabel(context, code)),
+                label: TiltLabel(stable: true, child: Text(_languageLabel(context, code))),
               ),
           ],
         );
@@ -109,12 +109,12 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                   _refresh(() {});
                   setLocal(() {});
                 },
-                label: Text(
+                label: TiltLabel(stable: true, child: Text(
                   fontLabel(f),
                   style: f == 'caveat'
                       ? const TextStyle(fontFamily: 'Caveat', fontSize: 23)
                       : null,
-                ),
+                )),
               ),
           ],
         );
@@ -172,7 +172,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                   ),
                   child: Align(
                     alignment: AlignmentDirectional.centerStart,
-                    child: TiltLabel(child: label),
+                    child: TiltLabel(stable: true, child: label),
                   ),
                 ),
               ),

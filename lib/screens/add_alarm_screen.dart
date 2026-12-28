@@ -830,7 +830,8 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                         scrollController: caret,
                         selectionControls: SmoothTyping.balls(context),
                         style: style,
-                        cursorOpacityAnimates: SmoothTyping.handles(context) == null,
+                        showCursor: !SmoothTyping.animatedCaret(context),
+                        cursorOpacityAnimates: true,
                         magnifierConfiguration:
                             TextMagnifierConfiguration.disabled,
                         controller: _labelCtrl,
