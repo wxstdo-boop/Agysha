@@ -137,21 +137,25 @@ void main() {
     expect(labelText.style!.fontSize, lessThanOrEqualTo(8));
     expect(labelText.style!.color!.a, lessThan(0.4));
 
-    // Ровно одна полоса — снизу, под лицензией и кнопкой.
+    // Ровно одна полоса — между строкой лицензии и блоком тестеров.
     final bars = accentBars(tester);
     expect(bars, hasLength(1), reason: 'лишняя полоса у подписи');
     final bar = tester.getRect(find.byWidget(bars.single));
     final footer = tester.getRect(find.byType(CreditsFooter));
     final license = tester.getRect(find.text('Лицензия: MIT'));
     final agysha = tester.getRect(find.text('• Agysha'));
+    final names = tester.getRect(find.text(CreditsFooter.names));
+    final label = tester.getRect(find.text('ТЕСТЕРЫ'));
     expect(bar.top, greaterThan(license.bottom));
     expect(bar.top, greaterThan(agysha.bottom));
+    expect(names.top, greaterThan(bar.bottom));
+    expect(label.top, greaterThan(bar.bottom));
     // Строка лицензии и кнопки — чуть выше полосы.
     expect(bar.top - agysha.bottom, lessThanOrEqualTo(12));
     expect(bar.width, lessThan(footer.width / 2), reason: 'полоса короткая');
     final deco = bars.single.decoration as BoxDecoration;
     expect(deco.color!.a, lessThan(0.26), reason: 'полоса слишком плотная');
-    expect(agysha.bottom, lessThanOrEqualTo(footer.bottom));
+    expect(names.bottom, lessThanOrEqualTo(footer.bottom));
   });
 
   testWidgets('лицензия и Agysha — на одной строке, 👪 не закрывает «Т»', (
@@ -168,6 +172,18 @@ void main() {
       reason: 'лицензия и «• Agysha» должны стоять в одну строку',
     );
     expect(license.right, lessThanOrEqualTo(agysha.left));
+    expect(
+      agysha.left - license.right,
+      lessThanOrEqualTo(12),
+      reason: 'лицензия и Agysha должны стоять вплотную',
+    );
+    final licenseText = tester.widget<Text>(find.text('Лицензия: MIT'));
+    expect(
+      licenseText.style!.color!.r,
+      greaterThan(licenseText.style!.color!.g),
+      reason: 'лицензия должна быть цветной, как Agysha',
+    );
+    expect(licenseText.style!.color!.a, greaterThan(0.7));
 
     final emoji = tester.getRect(find.text('👪'));
     final label = tester.getRect(find.text('ТЕСТЕРЫ'));

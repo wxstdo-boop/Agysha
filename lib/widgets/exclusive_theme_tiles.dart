@@ -504,43 +504,49 @@ class _CardBackdropPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    // Цветное пятно за эмблемой.
+    // Основное мягкое свечение за эмблемой — в тон обводки, без второго
+    // цвета: фон перестаёт спорить с рамкой и выглядит глубже.
+    final glow = Color.lerp(accent, Colors.white, 0.12)!;
+    final soft = Color.lerp(accent, Colors.white, 0.40)!;
     canvas.drawRect(
       rect,
       Paint()
         ..shader = RadialGradient(
           colors: [
-            accent.withValues(alpha: 0.22 + 0.18 * i),
-            accentAlt.withValues(alpha: 0.07 + 0.08 * i),
+            glow.withValues(alpha: 0.26 + 0.20 * i),
+            accent.withValues(alpha: 0.10 + 0.10 * i),
             Colors.transparent,
           ],
-          stops: const [0.0, 0.50, 1.0],
+          stops: const [0.0, 0.48, 1.0],
         ).createShader(
-          Rect.fromCircle(center: center, radius: size.width * 0.78),
+          Rect.fromCircle(center: center, radius: size.width * 0.86),
         ),
     );
 
-    // Второе пятно — второй цвет палитры из нижнего угла.
+    // Нижний угол — тот же accent, только темнее: ровный градиент вместо
+    // резкого второго пятна.
     canvas.drawRect(
       rect,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.85, 0.95),
-          radius: 1.25,
+          center: const Alignment(-0.80, 0.95),
+          radius: 1.35,
           colors: [
-            accentAlt.withValues(alpha: 0.14 + 0.10 * i),
+            accent.withValues(alpha: 0.16 + 0.12 * i),
+            accent.withValues(alpha: 0.04 + 0.03 * i),
             Colors.transparent,
           ],
+          stops: const [0.0, 0.55, 1.0],
         ).createShader(rect),
     );
 
-    // Диагональная лента-аврора: даёт фону движение и второй цвет, не
-    // споря с эмблемой и текстом.
+    // Мягкая диагональная волна: один прозрачный слой в тон, без чётких
+    // границ — только лёгкое движение света по фону.
     final ribbon = Path()
-      ..moveTo(size.width * 0.58, 0)
+      ..moveTo(size.width * 0.52, 0)
       ..lineTo(size.width * 1.05, 0)
-      ..lineTo(size.width * 0.78, size.height)
-      ..lineTo(size.width * 0.22, size.height)
+      ..lineTo(size.width * 0.82, size.height)
+      ..lineTo(size.width * 0.18, size.height)
       ..close();
     canvas.drawPath(
       ribbon,
@@ -549,11 +555,11 @@ class _CardBackdropPainter extends CustomPainter {
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
           colors: [
-            accentAlt.withValues(alpha: 0.16 + 0.10 * i),
+            soft.withValues(alpha: 0.12 + 0.09 * i),
             accent.withValues(alpha: 0.05 + 0.05 * i),
             Colors.transparent,
           ],
-          stops: const [0.0, 0.55, 1.0],
+          stops: const [0.0, 0.50, 1.0],
         ).createShader(rect),
     );
 
@@ -1312,24 +1318,29 @@ class _CardFramePainter extends CustomPainter {
     final i = intensity.clamp(0.0, 1.0);
     final turn = phase * 2 * math.pi;
 
-    // Плавный металлический перелив: один цикл из близких оттенков, первый
-    // и последний совпадают — шов при вращении не виден.
-    final lightAccent = Color.lerp(accent, Colors.white, 0.40)!;
-    final lightAlt = Color.lerp(accentAlt, Colors.white, 0.30)!;
-    final bright = Color.lerp(accent, Colors.white, 0.84)!;
+    // Плавный монохромный перелив: все оттенки — одна и та же краска accent
+    // от тёмной к белёсой и обратно. Второй цвет палитры в обводку больше не
+    // подмешивается, поэтому половина рамки не перекрашивается в чужой тон.
+    // Первый и последний цвет совпадают — шва при вращении нет.
+    final deep = Color.lerp(accent, Colors.black, 0.42)!;
+    final soft = Color.lerp(accent, Colors.white, 0.32)!;
+    final bright = Color.lerp(accent, Colors.white, 0.76)!;
+    final sheen = Color.lerp(accent, Colors.white, 0.90)!;
     SweepGradient sweep(double a) => SweepGradient(
       startAngle: turn,
       endAngle: turn + 2 * math.pi,
       colors: [
-        accentAlt.withValues(alpha: (0.72 + 0.16 * i) * a),
-        lightAlt.withValues(alpha: (0.82 + 0.12 * i) * a),
-        lightAccent.withValues(alpha: (0.90 + 0.08 * i) * a),
-        bright.withValues(alpha: (0.92 + 0.08 * i) * a),
-        lightAccent.withValues(alpha: (0.90 + 0.08 * i) * a),
-        lightAlt.withValues(alpha: (0.82 + 0.12 * i) * a),
-        accentAlt.withValues(alpha: (0.72 + 0.16 * i) * a),
+        deep.withValues(alpha: (0.78 + 0.14 * i) * a),
+        accent.withValues(alpha: (0.88 + 0.10 * i) * a),
+        soft.withValues(alpha: (0.92 + 0.08 * i) * a),
+        bright.withValues(alpha: (0.94 + 0.06 * i) * a),
+        sheen.withValues(alpha: (0.96 + 0.04 * i) * a),
+        bright.withValues(alpha: (0.94 + 0.06 * i) * a),
+        soft.withValues(alpha: (0.92 + 0.08 * i) * a),
+        accent.withValues(alpha: (0.88 + 0.10 * i) * a),
+        deep.withValues(alpha: (0.78 + 0.14 * i) * a),
       ],
-      stops: const [0.0, 0.16, 0.34, 0.5, 0.66, 0.84, 1.0],
+      stops: const [0.0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1.0],
     );
 
     // 1. Мягкий ореол вокруг линии: ровное цветное свечение по периметру,
@@ -1370,7 +1381,7 @@ class _CardFramePainter extends CustomPainter {
           end: Alignment.bottomRight,
           colors: [
             Colors.white.withValues(alpha: 0.38 + 0.18 * i),
-            accentAlt.withValues(alpha: 0.16 + 0.14 * i),
+            soft.withValues(alpha: 0.16 + 0.14 * i),
             Colors.transparent,
           ],
           stops: const [0.0, 0.42, 0.78],

@@ -58,7 +58,10 @@ extension _SettingsLanguageFont on _SettingsScreenState {
       default:
         return const _ThemedSettingIcon(
           Icons.language,
-          glyph: _LanguageMark(size: 20),
+          glyph: Opacity(
+            opacity: _flagOpacity,
+            child: _LanguageMark(size: 20),
+          ),
         );
     }
   }

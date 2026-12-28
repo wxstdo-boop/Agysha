@@ -671,19 +671,14 @@ class _CtaButtonState extends State<_CtaButton> {
   }
 }
 
-/// Одна запись карусели тем: ключ темы, название и иконка.
+/// Одна запись карусели тем: ключ темы и название. Значок рисуется
+/// отдельно по ключу (см. [ThemeGlyph]) — у каждой темы свой силуэт.
 class _ThemeEntry {
   final String key;
   final String label;
-  final IconData icon;
   final bool specialMutilated;
 
-  const _ThemeEntry(
-    this.key,
-    this.label,
-    this.icon, {
-    this.specialMutilated = false,
-  });
+  const _ThemeEntry(this.key, this.label, {this.specialMutilated = false});
 }
 
 /// Keep settings descriptions and titles readable while their tile tilts.

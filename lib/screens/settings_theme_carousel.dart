@@ -16,44 +16,29 @@ extension _SettingsThemeCarousel on _SettingsScreenState {
     final appState = AgyshaApp.of(context);
     final entries = <_ThemeEntry>[
       // MUTILATED — САМАЯ ПЕРВАЯ тема, не переводится.
-      const _ThemeEntry(
-        'mutilated',
-        'MUTILATED',
-        Icons.bloodtype_outlined,
-        specialMutilated: true,
-      ),
-      _ThemeEntry('light', Translations.lightOf(context), Icons.light_mode),
-      _ThemeEntry('dark', Translations.darkOf(context), Icons.dark_mode),
+      const _ThemeEntry('mutilated', 'MUTILATED', specialMutilated: true),
+      _ThemeEntry('light', Translations.lightOf(context)),
+      _ThemeEntry('dark', Translations.darkOf(context)),
       _ThemeEntry(
         'oled',
         Translations.t('themeOled', context, 'Cyberpunk 2077'),
-        Icons.brightness_2_outlined,
       ),
-      _ThemeEntry(
-        'system',
-        Translations.systemOf(context),
-        Icons.brightness_auto,
-      ),
+      _ThemeEntry('system', Translations.systemOf(context)),
       _ThemeEntry(
         'systemLight',
         Translations.t('themeSystemLight', context),
-        Icons.palette_outlined,
       ),
       // «Матрица» — зелёный терминал с дождём цифр. Не переводится:
       // название темы — имя собственное, как MUTILATED и Grok.
-      const _ThemeEntry(MatrixPalette.key, 'Матрица', Icons.grid_on_outlined),
-      _ThemeEntry('rose', Translations.roseOf(context), Icons.favorite_outline),
-      _ThemeEntry(
-        'peach',
-        Translations.peachOf(context),
-        Icons.local_florist_outlined,
-      ),
-      const _ThemeEntry('grok', 'Grok', Icons.auto_awesome),
-      const _ThemeEntry('darkGrok', 'Grok Dark', Icons.dark_mode),
+      const _ThemeEntry(MatrixPalette.key, 'Матрица'),
+      _ThemeEntry('rose', Translations.roseOf(context)),
+      _ThemeEntry('peach', Translations.peachOf(context)),
+      const _ThemeEntry('grok', 'Grok'),
+      const _ThemeEntry('darkGrok', 'Grok Dark'),
       // «Метель» — подарок 12-го дня ивента: в барабане появляется только
       // после его получения и пропадает вместе со сбросом события.
       if (NewYearEventService().prizeGranted)
-        _ThemeEntry('metel', Translations.t('metel', context), Icons.snowing),
+        _ThemeEntry('metel', Translations.t('metel', context)),
     ];
     return _ThemeRevolver(
       key: const ValueKey('theme_revolver'),
@@ -89,9 +74,14 @@ class _ThemeRevolver extends StatefulWidget {
 class _ThemeRevolverState extends State<_ThemeRevolver>
     with SingleTickerProviderStateMixin {
   /// Сколько пикселей тянуть, чтобы лента сдвинулась на одну карточку.
-  /// 68 px — шаг, при котором карточка успевает проехать через центр,
-  /// а лента не проскакивает через две за одно короткое движение.
-  static const double _dragStep = 68;
+  /// 80 px — неспешный шаг: быстрое движение пальцем не проскакивает
+  /// пол-ленты, а каждая карточка успевает плавно пройти через центр.
+  static const double _dragStep = 80;
+
+  /// Предел скорости, которую палец может передать пружине. Резкий флик
+  /// всё равно доводит барабан до соседней каморы, но не швыряет его
+  /// через несколько карточек.
+  static const double _maxSpringVelocity = 0.8;
 
   /// Довод барабана — не таймлайн с кривой, а настоящая пружина на
   /// unbounded-контроллере: AnimationController.unbounded умеет
@@ -184,11 +174,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
 
   /// Одна пружина на все доводы: и пуск рукой, и программный доезд.
   ///
-  /// [velocity] — камор в секунду; знак задаёт направление. Пружина слегка
-  /// некритически задемпфирована (отношение ~0.86): колесо проезжает цель
-  /// на волосок, отдаёт назад и замирает. Это и есть та «плавность», которой
-  /// не хватало линейному доводу — движение перестаёт выглядеть как
-  /// перемотка позиции.
+  /// [velocity] — камор в секунду; знак задаёт направление. Пружина
+  /// критически задемпфирована (z = 1) и нарочно мягкая: колесо не
+  /// перелетает цель и не болтается, а плавно тормозит за ~1 с. Начальная
+  /// скорость пальца ограничена — даже резкий флик не швыряет ленту.
   void _springTo(double target, {double velocity = 0, bool commit = true}) {
     final token = ++_spinToken;
     _spin.stop();
@@ -203,19 +192,19 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
       if (commit) _onSpringSettled();
       return;
     }
+    final startVelocity = velocity.clamp(
+      -_maxSpringVelocity,
+      _maxSpringVelocity,
+    );
     _spin
         .animateWith(
           SpringSimulation(
-            // Мягкая почти критическая пружина (z≈0.98): колесо плавно
-            // набирает и плавно гасит ход за ~0.9 с, без резкого рывка в
-            // конце и без «болтания» вокруг цели.
-            const SpringDescription(mass: 1, stiffness: 60, damping: 15.2),
+            // Критическое демпфирование при stiffness 36 (2*sqrt(36)=12):
+            // без перелёта и без «пружинного» отскока, время доезда ~1 с.
+            const SpringDescription(mass: 1, stiffness: 36, damping: 12.0),
             _pos,
             target,
-            // Быстрый флик не должен вылетать далеко за цель: мягкая
-            // пружина с большой начальной скоростью проскакивала бы две
-            // каморы и возвращалась — читалось как «болтается».
-            velocity.clamp(-3.5, 3.5),
+            startVelocity,
           ),
         )
         .whenComplete(() {
@@ -275,7 +264,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
 
   void _onSpinTick() {
     final target = _spinTarget;
-    if (!_dragging && target != null && (_spin.value - target).abs() < 0.004) {
+    if (!_dragging && target != null && (_spin.value - target).abs() < 0.005) {
       _finishSpring();
       return;
     }
@@ -373,15 +362,18 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     // Короткий, но резкий флик: палец почти не сдвинул колесо, зато толкнул
     // его — доводим на камору в сторону толчка, как в настоящем барабане.
     if (moved.abs() < 0.35 && _velocity.abs() > 1.1) {
-      _settleTo(_pos.roundToDouble() + _velocity.sign);
+      _settleTo(_dragStartPos.roundToDouble() + _velocity.sign);
       return;
     }
     if (moved.abs() < 0.08) {
       // Ничего осмысленного не протянули — мягко встаём на ближайшую.
-      _settleTo(_pos.roundToDouble());
+      _settleTo(_dragStartPos.roundToDouble());
       return;
     }
-    _settleTo(moved > 0 ? _pos.ceilToDouble() : _pos.floorToDouble());
+    // Один жест — не больше одной каморы. Даже если быстро провести
+    // через пол-экрана, барабан доводит лишь следующую карточку, поэтому
+    // лента не «летит» через несколько тем за раз.
+    _settleTo(_dragStartPos.roundToDouble() + moved.sign);
   }
 
   void _tapChamber(int index) {
@@ -411,9 +403,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
         final width = constraints.maxWidth.clamp(180.0, 320.0).toDouble();
         final cardW = (width * 0.40).clamp(84.0, 132.0).toDouble();
         final cardH = (cardW * 1.06).clamp(90.0, 140.0).toDouble();
-        // Соседние карточки видны по бокам от центральной целиком, а не
-        // выглядывают из-под неё.
-        final stepX = width * 0.30;
+        // Соседние карточки стоят на шаг шире самой карточки: между ними
+        // остаётся зазор, поэтому при смене они не налезают друг на друга
+        // и не просвечивают одна сквозь другую.
+        final stepX = cardW + 12;
         final wheelH = cardH + 24;
         // Дальние карточки рисуем первыми, центральную — последней, чтобы
         // она всегда была на переднем плане.
@@ -538,15 +531,17 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     final sel = (1 - a).clamp(0.0, 1.0);
     final smooth = sel * sel * (3 - 2 * sel);
     // Разворот вокруг вертикальной оси: соседи повёрнуты лицом к центру,
-    // а не просто уменьшены — это и даёт объём.
+    // а не просто уменьшены — это и даёт объём. Угол мягкий, чтобы карточки
+    // не «захлопывались» друг за другом при быстром движении.
     final turn = off.clamp(-1.0, 1.0);
-    final angle = turn * 0.62;
-    final scale = 1 - 0.22 * a.clamp(0.0, 1.3) / 1.3;
-    final opacity = (1 - (a - 0.70) / 0.75).clamp(0.0, 1.0).toDouble();
+    final angle = turn * 0.44;
+    final scale = 1 - 0.18 * a.clamp(0.0, 1.3) / 1.3;
+    // Соседи остаются плотными; в прозрачность уходят только карточки,
+    // уже уезжающие за край ленты.
+    final opacity = (1 - (a - 1.05) / 0.65).clamp(0.0, 1.0).toDouble();
     final left = (width - cardW) / 2 + off * stepX;
-    final top = (wheelH - cardH) / 2 + 8 * a.clamp(0.0, 1.0);
+    final top = (wheelH - cardH) / 2 + 6 * a.clamp(0.0, 1.0);
     final radius = cardW * 0.26;
-    final ink = Color.lerp(cs.onSurfaceVariant, cs.primary, smooth)!;
     final surfaceTop = Color.lerp(
       cs.surfaceContainerHighest,
       cs.primary,
@@ -611,9 +606,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _tapChamber(index),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOutCubic,
+                      child: Container(
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(radius),
                           gradient: LinearGradient(
@@ -640,10 +633,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                           ],
                         ),
                         child: Center(
-                          child: Icon(
-                            entry.icon,
-                            size: cardW * 0.34,
-                            color: ink,
+                          child: ThemeGlyph(
+                            themeKey: entry.key,
+                            size: cardW * 0.52,
+                            selected: smooth > 0.35,
                           ),
                         ),
                       ),

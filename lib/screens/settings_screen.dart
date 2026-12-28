@@ -54,6 +54,7 @@ import '../widgets/noise_mask_tile.dart';
 import '../widgets/volumetric_switch.dart';
 import '../widgets/confetti_burst.dart';
 import '../widgets/credits_footer.dart';
+import '../widgets/theme_glyphs.dart';
 import '../widgets/stagger_in.dart';
 import '../widgets/smooth_keyboard_body.dart';
 import '../widgets/update_pill.dart';

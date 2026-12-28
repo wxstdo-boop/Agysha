@@ -45,7 +45,7 @@ class CreditsFooter extends StatelessWidget {
       height: 1.0,
       fontWeight: FontWeight.w600,
       letterSpacing: 0.8,
-      color: cs.onSurfaceVariant.withValues(alpha: dark ? 0.34 : 0.32),
+      color: accent.withValues(alpha: dark ? 0.86 : 0.82),
     );
     return Semantics(
       container: true,
@@ -60,6 +60,60 @@ class CreditsFooter extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // Лицензия и «• Agysha» — в одну строку над красной полосой,
+            // вплотную друг к другу и по центру.
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  Translations.t('license', context),
+                  maxLines: 1,
+                  softWrap: false,
+                  style: licenseStyle,
+                ),
+                const SizedBox(width: 6),
+                // «• Agysha» — кнопка со скрытым входом в dev-режим: та же
+                // отдача, что у остальных (вдавливание, мягкий наклон и едва
+                // заметное пятно со скруглением, равным InkWell).
+                PressScale(
+                  pressedScale: 0.9,
+                  maxTiltAngle: 0.12,
+                  pressTint: accent,
+                  pressTintRadius: BorderRadius.circular(8),
+                  pressTintStrength: 0.08,
+                  child: InkWell(
+                    onTap: onAgyshaTap,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: TiltLabel(
+                        child: Text(
+                          '• Agysha',
+                          style: licenseStyle.copyWith(
+                            color: accent.withValues(
+                              alpha: dark ? 0.90 : 0.86,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            // Короткая полоса, ровного тона: делит подпись на верхнюю
+            // строку лицензии и блок тестеров под ней.
+            Container(
+              width: 84,
+              height: 1.0,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(1),
+                color: accent.withValues(alpha: dark ? 0.20 : 0.16),
+              ),
+            ),
+            const SizedBox(height: 6),
             // Эмодзи-семейка слева от подписи с небольшим зазором: не
             // заезжает на первую букву «Т».
             Row(
@@ -82,73 +136,13 @@ class CreditsFooter extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 5),
             Text(
               names,
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: namesStyle,
-            ),
-            const SizedBox(height: 10),
-            // Лицензия и «• Agysha» — в одну строку над красной полосой.
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Flexible(
-                  child: Text(
-                    Translations.t('license', context),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: licenseStyle,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // «• Agysha» — кнопка со скрытым входом в dev-режим: та же
-                // отдача, что у остальных (вдавливание, мягкий наклон и едва
-                // заметное пятно со скруглением, равным InkWell).
-                PressScale(
-                  pressedScale: 0.9,
-                  maxTiltAngle: 0.12,
-                  pressTint: cs.onSurfaceVariant,
-                  pressTintRadius: BorderRadius.circular(8),
-                  pressTintStrength: 0.08,
-                  child: InkWell(
-                    onTap: onAgyshaTap,
-                    borderRadius: BorderRadius.circular(8),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 4,
-                        horizontal: 6,
-                      ),
-                      child: TiltLabel(
-                        child: Text(
-                          '• Agysha',
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: cs.onSurfaceVariant.withValues(
-                                  alpha: 0.5,
-                                ),
-                              ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 7),
-            // Короткая полоса, ровного тона: только намёк на красный,
-            // замыкает подпись снизу.
-            Container(
-              width: 84,
-              height: 1.0,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(1),
-                color: accent.withValues(alpha: dark ? 0.20 : 0.16),
-              ),
             ),
           ],
         ),
