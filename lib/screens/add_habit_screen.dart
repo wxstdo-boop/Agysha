@@ -181,6 +181,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
         ),
         content: SmoothTyping(
           smoothCursor: true,
+          animateHeight: true,
           controller: ctrl,
           builder: (style) => SmoothCaret(
             builder: (context, caret) => TextField(
@@ -196,6 +197,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
               inputFormatters: [WideDashFormatter()],
               enableSuggestions: false,
               autocorrect: false,
+              minLines: 1,
               maxLines: 3,
               buildCounter: smoothCharCounterBuilder,
               decoration: InputDecoration(
@@ -203,7 +205,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                 border: const OutlineInputBorder(),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 12,
+                  vertical: 19,
                 ),
               ),
             ),
@@ -504,6 +506,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     padding: const EdgeInsets.all(4),
                     child: SmoothTyping(
                       smoothCursor: true,
+                      animateHeight: true,
                       controller: _nameCtrl,
                       builder: (style) => SmoothCaret(
                         builder: (context, caret) => TextField(
@@ -520,6 +523,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                           inputFormatters: [WideDashFormatter()],
                           enableSuggestions: false,
                           autocorrect: false,
+                          minLines: 1,
                           maxLines: 5,
                           buildCounter: smoothCharCounterBuilder,
                           textInputAction: TextInputAction.next,
@@ -529,7 +533,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                             border: const OutlineInputBorder(),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 16,
+                              vertical: 19,
                             ),
                           ),
                         ),
@@ -593,6 +597,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                           padding: const EdgeInsets.all(4),
                           child: SmoothTyping(
                             smoothCursor: true,
+                            animateHeight: true,
                             controller: _notesCtrl,
                             builder: (style) => SmoothCaret(
                               builder: (context, caret) => TextField(
@@ -620,7 +625,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                   border: const OutlineInputBorder(),
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 16,
-                                    vertical: 16,
+                                    vertical: 19,
                                   ),
                                 ),
                               ),

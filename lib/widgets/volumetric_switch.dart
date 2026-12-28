@@ -102,7 +102,7 @@ class _VolumetricSwitchState extends State<VolumetricSwitch>
     // Выключенный желобок: нейтральная поверхность чуть темнее фона — читается
     // как «пусто», а не как цветная каша. В тёмной теме чуть светлее фона.
     final trackOff = isDark
-        ? scheme.surfaceContainerHighest
+        ? Color.lerp(scheme.surfaceContainerHighest, scheme.surface, .16)!
         : scheme.surfaceContainerHigh;
 
     // Шайба: при нажатии чуть шире и ниже — «сплющилась» под пальцем.
@@ -141,7 +141,7 @@ class _VolumetricSwitchState extends State<VolumetricSwitch>
                     borderRadius: BorderRadius.circular(16 * k),
                     // Цвет лерпится от нейтрального к фирменному по одному
                     // параметру t — фон «течёт» вместе с шайбой, не скачет.
-                    color: Color.lerp(trackOff, active, t),
+                    color: Color.lerp(trackOff, isDark ? Color.lerp(active, scheme.surface, .19) : active, t),
                     boxShadow: [
                       // Лёгкая внутренняя тень сверху — желобок «утоплен».
                       BoxShadow(
@@ -154,7 +154,7 @@ class _VolumetricSwitchState extends State<VolumetricSwitch>
                       ),
                       // Мягкое свечение фирменного цвета — только во включённом.
                       BoxShadow(
-                        color: active.withValues(alpha: 0.32 * t),
+                        color: active.withValues(alpha: (isDark ? .20 : .32) * t),
                         blurRadius: 13 * k,
                         spreadRadius: -2 * k,
                         offset: Offset.zero,

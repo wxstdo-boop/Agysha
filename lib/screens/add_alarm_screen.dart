@@ -402,6 +402,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             buildCounter: smoothCharCounterBuilder,
             decoration: InputDecoration(
               labelText: Translations.t('soundName', context),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
             ),
           ),
         ),
@@ -824,6 +825,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                   padding: const EdgeInsets.all(8),
                   child: SmoothTyping(
                     smoothCursor: true,
+                    animateHeight: true,
                     controller: _labelCtrl,
                     builder: (style) => SmoothCaret(
                       builder: (context, caret) => TextField(
@@ -840,6 +842,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                         inputFormatters: [WideDashFormatter()],
                         enableSuggestions: false,
                         autocorrect: false,
+                        minLines: 1,
                         maxLines: 2,
                         buildCounter: smoothCharCounterBuilder,
                         decoration: InputDecoration(
@@ -850,7 +853,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           ),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 16,
+                            vertical: 19,
                           ),
                         ),
                       ),

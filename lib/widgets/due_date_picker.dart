@@ -372,16 +372,14 @@ class _MonthHeadingState extends State<_MonthHeading>
     _displayed = widget.label;
     _opacity = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 360),
+      reverseDuration: const Duration(milliseconds: 275),
       value: 1,
     )..addStatusListener(_onStatus);
-    _fade = Tween<double>(begin: 0.0, end: 1).animate(
-      CurvedAnimation(
-        parent: _opacity,
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeOutCubic,
-      ),
-    );
+    _fade = Tween<double>(
+      begin: 0.0,
+      end: 1,
+    ).animate(CurvedAnimation(parent: _opacity, curve: Curves.easeInOutSine));
   }
 
   @override
@@ -424,62 +422,81 @@ class _MonthHeadingState extends State<_MonthHeading>
       child: FadeTransition(
         key: const ValueKey('due-date-heading-fade'),
         opacity: _fade,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: LayoutBuilder(
-            builder: (context, bounds) {
-              // Reserve the widest local month, including the year suffix.
-              final local = MaterialLocalizations.of(context);
-              final style = DefaultTextStyle.of(context).style
-                  .merge(widget.style)
-                  .copyWith(
-                    fontFamily: 'Roboto',
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    height: 1.75,
-                    leadingDistribution: TextLeadingDistribution.even,
-                  );
-              final scaler = MediaQuery.textScalerOf(context);
-              final probe = TextPainter(
-                textDirection: Directionality.of(context),
-                textScaler: scaler,
-                maxLines: 1,
-              );
-              double width = 0;
-              for (var i = 1; i <= 12; i++) {
-                probe.text = TextSpan(
-                  text: local.formatMonthYear(DateTime(2088, i)),
-                  style: style,
-                );
-                probe.layout();
-                if (probe.width > width) width = probe.width;
-              }
-              probe.dispose();
-              final scale = width > bounds.maxWidth
-                  ? bounds.maxWidth / width
-                  : 1.0;
-              return SizedBox(
-                width: bounds.maxWidth,
-                child: RepaintBoundary(
-                  child: Text(
-                    _displayed,
-                    key: const ValueKey('due-date-month-heading'),
-                    softWrap: false,
-                    maxLines: 1,
-                    overflow: TextOverflow.visible,
-                    textScaler: TextScaler.linear(
-                      scaler.scale(style.fontSize ?? 14) *
-                          scale /
-                          (style.fontSize ?? 14),
-                    ),
-                    textAlign: TextAlign.center,
-                    textHeightBehavior: const TextHeightBehavior(
+        child: AnimatedBuilder(
+          animation: _fade,
+          builder: (context, child) {
+            // One line stays on its baseline. A soft gradient leads the
+            // reveal and retreats with the old title on rapid reversals.
+            final t = _fade.value;
+            return ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (rect) => LinearGradient(
+                colors: [
+                  Colors.white,
+                  Colors.white.withValues(alpha: .36 + .64 * t),
+                ],
+                stops: [t * .8, .35 + .65 * t],
+              ).createShader(rect),
+              child: child,
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                // Reserve the widest local month, including the year suffix.
+                final local = MaterialLocalizations.of(context);
+                final style = DefaultTextStyle.of(context).style
+                    .merge(widget.style)
+                    .copyWith(
+                      fontFamily: 'Roboto',
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      height: 1.75,
                       leadingDistribution: TextLeadingDistribution.even,
-                    ),
+                    );
+                final scaler = MediaQuery.textScalerOf(context);
+                final probe = TextPainter(
+                  textDirection: Directionality.of(context),
+                  textScaler: scaler,
+                  maxLines: 1,
+                );
+                double width = 0;
+                for (var i = 1; i <= 12; i++) {
+                  probe.text = TextSpan(
+                    text: local.formatMonthYear(DateTime(2088, i)),
                     style: style,
+                  );
+                  probe.layout();
+                  if (probe.width > width) width = probe.width;
+                }
+                probe.dispose();
+                final scale = width > bounds.maxWidth
+                    ? bounds.maxWidth / width
+                    : 1.0;
+                return SizedBox(
+                  width: bounds.maxWidth,
+                  child: RepaintBoundary(
+                    child: Text(
+                      _displayed,
+                      key: const ValueKey('due-date-month-heading'),
+                      softWrap: false,
+                      maxLines: 1,
+                      overflow: TextOverflow.visible,
+                      textScaler: TextScaler.linear(
+                        scaler.scale(style.fontSize ?? 14) *
+                            scale /
+                            (style.fontSize ?? 14),
+                      ),
+                      textAlign: TextAlign.center,
+                      textHeightBehavior: const TextHeightBehavior(
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
+                      style: style,
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),

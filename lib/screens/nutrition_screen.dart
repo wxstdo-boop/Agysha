@@ -469,7 +469,7 @@ class _NutritionScreenState extends State<NutritionScreen>
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(Translations.t('nutrition', context)),
+            title: Text(Translations.t('nutrition', context), style: Theme.of(context).colorScheme.sectionHeading),
             leading: const BackButtonTooltip(),
             centerTitle: true,
           ),

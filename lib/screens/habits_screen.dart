@@ -1272,10 +1272,10 @@ class _HabitsScreenState extends State<HabitsScreen>
     return ValueListenableBuilder<double?>(
       valueListenable: _dragProxyY,
       child: row,
-      builder: (context, proxyY, child) {
+      builder: (headerContext, proxyY, child) {
         double opacity = 1.0;
         if (proxyY != null) {
-          final box = context.findRenderObject() as RenderBox?;
+          final box = headerContext.findRenderObject() as RenderBox?;
           if (box != null && box.attached && box.hasSize) {
             final top = box.localToGlobal(Offset.zero).dy;
             // Центр карточки-прокси: её верх плюс ~60 (высота карточки).
@@ -1501,6 +1501,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                             : _HabitDragHandle(
                                 index: dragIndex,
                                 updateWithoutNativeEdgeScroll: _updateHabitDrag,
+                                sectionBounds: _habitDragClamp,
                                 child: PressScale(
                                   pressedScale: 0.92,
                                   enableTilt: true,
@@ -2163,7 +2164,10 @@ class _HabitDragHandle extends StatelessWidget {
   final Widget child;
   final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
 
+  final Rect? Function() sectionBounds;
+
   const _HabitDragHandle({
+    required this.sectionBounds,
     required this.index,
     required this.child,
     required this.updateWithoutNativeEdgeScroll,
@@ -2179,6 +2183,7 @@ class _HabitDragHandle extends StatelessWidget {
       child: FingerReorderDragStartListener(
         index: index,
         wholeRow: false,
+        sectionBounds: sectionBounds,
         updateWithoutNativeEdgeScroll: updateWithoutNativeEdgeScroll,
         child: child,
       ),

@@ -38,8 +38,8 @@ class BeautifulSelectionControls extends TextSelectionControls {
           height: 28,
           child: Center(
             child: Container(
-              width: 16,
-              height: 16,
+              width: 14,
+              height: 14,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: cs.surface.withValues(alpha: .64),
@@ -99,7 +99,7 @@ class BeautifulSelectionControls extends TextSelectionControls {
   Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) {
     // Центр шарика — точка захвата. Иначе при ведении круг уезжает
     // от пальца и ныряет под заливку пузыря.
-    return const Offset(11, 4);
+    return const Offset(11, 8);
   }
 }
 
@@ -115,7 +115,7 @@ class RoundSelectionControls extends MaterialTextSelectionControls
 
   @override
   Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) =>
-      const Offset(11, 4);
+      const Offset(11, 8);
 
   @override
   Widget buildHandle(

@@ -148,9 +148,13 @@ void main() {
       expect(fill(), i / 3);
       expect(find.byKey(const ValueKey('third_deal_celebration')),i==3?findsOneWidget:findsNothing);
     }
-    await tester.pumpAndSettle();
+    final burst = find.byKey(const ValueKey('third_deal_celebration'));
     await tester.tap(strip);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(burst, findsOneWidget);
     await tester.pumpAndSettle();
+    expect(burst, findsNothing);
     expect(find.textContaining('сделка'), findsNWidgets(3));
     for (final label in tester.widgetList<AnimatedOpacity>(
       find.descendant(of: strip, matching: find.byType(AnimatedOpacity)),

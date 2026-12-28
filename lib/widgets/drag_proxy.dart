@@ -180,59 +180,65 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
   /// лесенка, слишком частый пересобирал полки на каждом кадре.
   static const double _step = 8.0;
 
-  /// Резиновый запас за границей секции. Первые пиксели почти следуют
-  /// за пальцем, дальше карточка вязнет и не уезжает в чужой список.
-  static double _rubber(double over) {
-    const reach = 5.0;
-    return reach * (1 - math.exp(-over.abs() / reach));
+  // The finger can keep moving after the leading edge meets the header.
+  // Spring only the vertical strain, never the row width or list layout.
+  double _target = 0, _strain = 0, _velocity = 0;
+  int? _springFrame;
+  Duration? _lastTick;
+
+  void _tick(Duration now) {
+    _springFrame = null;
+    if (!attached) return;
+    final elapsed = (now - (_lastTick ?? now)).inMicroseconds;
+    _lastTick = now;
+    final dt = elapsed.clamp(0, 32000) / 4000000;
+    for (var i = 0; i < 4; i++) {
+      _velocity += (305 * (_target - _strain) - 26 * _velocity) * dt;
+      _strain += _velocity * dt;
+    }
+    if ((_target - _strain).abs() < .001 && _velocity.abs() < .015) {
+      _strain = _target;
+      _velocity = 0;
+      _lastTick = null;
+    }
+    markNeedsPaint();
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    var dy = 0.0;
-    var pull = 0.0;
-    var anchorTop = true;
+    final top = localToGlobal(Offset.zero).dy;
+    if (!top.isFinite) return;
     final bounds = clampY?.call();
-    if (bounds != null && attached && size.height > 0) {
-      final top = localToGlobal(Offset.zero).dy;
-      final bottom = top + size.height;
-      // Clamp the visible edge, not the pointer. A bounded elastic
-      // excursion keeps the proxy out of the adjacent header.
-      if (bounds.top.isFinite && top < bounds.top) {
-        final over = bounds.top - top;
-        pull = _rubber(over);
-        dy = over - pull;
-        anchorTop = false;
-      } else if (bounds.bottom.isFinite && bottom > bounds.bottom) {
-        final over = bottom - bounds.bottom;
-        pull = _rubber(over);
-        dy = pull - over;
-        anchorTop = true;
+    var over = 0.0;
+    if (bounds != null && size.height > 0) {
+      if (top < bounds.top) {
+        over = bounds.top - top;
+      } else if (top + size.height > bounds.bottom) {
+        over = bounds.bottom - top - size.height;
       }
     }
-    if (pull < 0.6) {
-      super.paint(context, offset + Offset(0, dy));
-    } else {
-      // У границы карточка тянется, а не упирается в стену: чуть уже
-      // по ширине и длиннее от края секции, углы уезжают мягко.
-      final t = Curves.easeInOutSine.transform((pull / 6).clamp(0.0, 1.0));
-      final sx = 1 - 0.009 * t;
-      final sy = 1 + 0.012 * t;
-      final pivot = anchorTop ? size.height : 0.0;
-      final matrix = Matrix4.identity()
-        ..translateByDouble(size.width / 2, pivot, 0, 1)
-        ..scaleByDouble(sx, sy, 1, 1)
-        ..translateByDouble(-size.width / 2, -pivot, 0, 1);
-      context.pushTransform(
-        needsCompositing,
-        offset + Offset(0, dy),
-        matrix,
-        super.paint,
-      );
+    final give = over.sign * 6 * (1 - math.exp(-over.abs() / 6));
+    final dy = over - give;
+    _target = over.sign * (1 - math.exp(-over.abs() / 58));
+    if (_strain != _target || _velocity != 0) {
+      _lastTick ??= SchedulerBinding.instance.currentFrameTimeStamp;
+      _springFrame ??= SchedulerBinding.instance.scheduleFrameCallback(_tick);
     }
-    final y = localToGlobal(Offset.zero).dy + dy;
+    final origin = offset + Offset(0, dy);
+    if (_strain == 0 || size.height == 0) {
+      super.paint(context, origin);
+    } else {
+      final stretch = math.min(14.0, size.height * .115) * _strain.abs();
+      final matrix = Matrix4.identity()
+        ..translateByDouble(0, _strain < 0 ? -stretch : 0, 0, 1)
+        ..scaleByDouble(1, 1 + stretch / size.height, 1, 1);
+      context.pushTransform(needsCompositing, origin, matrix, super.paint);
+    }
+    final y = top + dy;
     if (!y.isFinite) return;
-    if (_lastY != null && (y - _lastY!).abs() < _step) return;
+    if (_lastY != null && (y - _lastY!).abs() < (clampY == null ? _step : 2)) {
+      return;
+    }
     _lastY = y;
     // Уведомляем вне фазы paint (post-frame): слушатели делают setState,
     // а во время перерисовки это было бы нарушением.
@@ -243,6 +249,11 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
 
   @override
   void detach() {
+    if (_springFrame case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+      _springFrame = null;
+    }
+    _lastTick = null;
     // Detach runs during layout/finalization; listeners may rebuild other
     // slivers or already be disposed. Report outside that phase, and let
     // the owner reject a callback from a previous drag.
@@ -322,10 +333,12 @@ class FingerReorderDragStartListener
     required super.child,
     required this.updateWithoutNativeEdgeScroll,
     this.wholeRow = true,
+    this.sectionBounds,
   });
 
   final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
   final bool wholeRow;
+  final Rect? Function()? sectionBounds;
 
   double? _rowHeight(BuildContext context) {
     if (wholeRow) return context.size?.height;
@@ -358,7 +371,11 @@ class FingerReorderDragStartListener
             height != null &&
             height > scrollable.position.viewportDimension * .72;
         final recognizer = oversized || !wholeRow
-            ? _FingerDragRecognizer(scrollable, updateWithoutNativeEdgeScroll)
+            ? _FingerDragRecognizer(
+                scrollable,
+                updateWithoutNativeEdgeScroll,
+                sectionBounds,
+              )
             : super.createRecognizer();
         list.startItemDragReorder(
           index: index,
@@ -373,7 +390,13 @@ class FingerReorderDragStartListener
 }
 
 class _FingerDragRecognizer extends DelayedMultiDragGestureRecognizer {
-  _FingerDragRecognizer(this.scrollable, this.updateWithoutNativeEdgeScroll);
+  _FingerDragRecognizer(
+    this.scrollable,
+    this.updateWithoutNativeEdgeScroll,
+    this.sectionBounds,
+  );
+
+  final Rect? Function()? sectionBounds;
 
   final ScrollableState scrollable;
   final void Function(VoidCallback) updateWithoutNativeEdgeScroll;
@@ -391,6 +414,7 @@ class _FingerDragRecognizer extends DelayedMultiDragGestureRecognizer {
               scrollable,
               position,
               updateWithoutNativeEdgeScroll,
+              sectionBounds,
             );
           };
   }
@@ -413,8 +437,10 @@ class _FingerDrag extends Drag {
     this._scrollable,
     this._finger,
     this._updateWithoutNativeEdgeScroll,
+    this._sectionBounds,
   );
 
+  final Rect? Function()? _sectionBounds;
   final Drag _delegate;
   final ScrollableState _scrollable;
   final void Function(VoidCallback) _updateWithoutNativeEdgeScroll;
@@ -457,7 +483,11 @@ class _FingerDrag extends Drag {
     final pull =
         ((y - box.size.height + edge) / edge).clamp(0.0, 1.0) -
         ((edge - y) / edge).clamp(0.0, 1.0);
-    if (pull == 0) {
+    final bounds = _sectionBounds?.call();
+    if (pull == 0 ||
+        (bounds != null &&
+            ((pull < 0 && _finger.dy <= bounds.top) ||
+                (pull > 0 && _finger.dy >= bounds.bottom)))) {
       _speed = 0;
       _lastFrame = null;
       return;

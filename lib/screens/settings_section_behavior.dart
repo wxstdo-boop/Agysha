@@ -235,36 +235,48 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
               // отдельными строками и читались как разные настройки. Теперь
               // одна строка и две круглые кнопки-переключателя справа: каждая
               // гасит свой отклик и сразу запоминается.
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
-                title: _SettingsTiltText(Translations.t('feel', context)),
-                subtitle: _SettingsTiltText(
-                  Translations.t('feelDesc', context),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+              PressScale(
+                pressedScale: .985,
+                enableTilt: true,
+                softTilt: true,
+                maxTiltAngle: .064,
+                duration: const Duration(milliseconds: 260),
+                releaseDuration: const Duration(milliseconds: 410),
+                child: PressTintBehind(
+                  radius: BorderRadius.circular(12),
+                  strength: .075,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
+                    title: _SettingsTiltText(Translations.t('feel', context)),
+                    subtitle: _SettingsTiltText(
+                      Translations.t('feelDesc', context),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _FeelToggle(
+                          icon: Icons.vibration,
+                          active: _haptics,
+                          semanticLabel: Translations.t('haptics', context),
+                          onTap: () => _setHaptics(!_haptics),
+                        ),
+                        const SizedBox(width: 8),
+                        _FeelToggle(
+                          icon: Icons.volume_up_outlined,
+                          active: _sounds,
+                          semanticLabel: Translations.t('sounds', context),
+                          onTap: () => _setSounds(!_sounds),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _FeelToggle(
-                      icon: Icons.vibration,
-                      active: _haptics,
-                      semanticLabel: Translations.t('haptics', context),
-                      onTap: () => _setHaptics(!_haptics),
-                    ),
-                    const SizedBox(width: 8),
-                    _FeelToggle(
-                      icon: Icons.volume_up_outlined,
-                      active: _sounds,
-                      semanticLabel: Translations.t('sounds', context),
-                      onTap: () => _setSounds(!_sounds),
-                    ),
-                  ],
                 ),
               ),
               const Divider(height: 1),
@@ -334,8 +346,8 @@ class _FeelToggle extends StatelessWidget {
       toggled: active,
       label: semanticLabel,
       child: PressScale(
-        pressedScale: .88,
-        softTilt: true,
+        pressedScale: .86,
+        enableTilt: false,
         duration: const Duration(milliseconds: 280),
         releaseDuration: const Duration(milliseconds: 420),
         child: GestureDetector(
