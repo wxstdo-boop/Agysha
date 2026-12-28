@@ -7,7 +7,7 @@ class StrikeStyle {
   const StrikeStyle._();
 
   // With the full strike removed, dim the text without making it illegible.
-  static const double textAlpha = 0.5;
+  static const double textAlpha = 0.46;
   static const double lineAlpha = 0.42;
 
   /// Чернила, не акцент. Фиолетовая черта красилась в цвет темы и читалась
