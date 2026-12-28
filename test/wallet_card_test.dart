@@ -74,7 +74,12 @@ void main() {
       final height = tester
           .getSize(find.byType(WalletHistoryTransition))
           .height;
-      expect(height, inInclusiveRange(previous, previous + 35));
+      final phase = ((i + 1) * 40 / 760).clamp(0.0, 1.0);
+      expect(height, greaterThanOrEqualTo(previous));
+      expect(
+        height,
+        closeTo(24 + 386 * Curves.easeInOutSine.transform(phase), .01),
+      );
       previous = height;
     }
     expect(previous, 410);

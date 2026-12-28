@@ -730,7 +730,7 @@ class _GravityTiltState extends State<_GravityTilt>
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled &&
         (ModalRoute.isCurrentOf(context) ?? true);
-    _sync(WidgetsBinding.instance.lifecycleState);
+    _sync(WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed);
   }
 
   @override
