@@ -82,10 +82,13 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _label(context, 'Directory'),
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
+        TiltLabel(
+          stable: true,
+          child: Text(
+            _label(context, 'Directory'),
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
           ),
         ),
         const SizedBox(height: Spacing.sm),
@@ -571,20 +574,27 @@ class _BankPickerState extends State<_BankPicker>
                                         if (virtualCards.containsKey(
                                           matches[index],
                                         ))
-                                          Text(
-                                            '${_label(context, 'Cards')} • ${virtualCards[matches[index]]}',
-                                            style: theme.textTheme.labelSmall,
+                                          TiltLabel(
+                                            stable: true,
+                                            child: Text(
+                                              '${_label(context, 'Cards')} • ${virtualCards[matches[index]]}',
+                                              style: theme.textTheme.labelSmall,
+                                            ),
                                           ),
                                         if (walletOperators.containsKey(
                                           matches[index],
                                         ))
-                                          Text(
-                                            'Оператор ЭДС',
-                                            style: theme.textTheme.labelSmall
-                                                ?.copyWith(
-                                                  color:
-                                                      theme.colorScheme.primary,
-                                                ),
+                                          TiltLabel(
+                                            stable: true,
+                                            child: Text(
+                                              'Оператор ЭДС',
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: theme
+                                                        .colorScheme
+                                                        .primary,
+                                                  ),
+                                            ),
                                           ),
                                       ],
                                     ),

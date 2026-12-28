@@ -72,7 +72,7 @@ class _MetelAuroraState extends State<MetelAurora>
         hf: 0.46,
         tilt: -0.14,
         hue: 0.02,
-        alpha: 0.15,
+        alpha: 0.085,
         segs: 2,
       ),
       // Правая лента-занавесь: широкая, от лазури к лаванде.
@@ -84,7 +84,7 @@ class _MetelAuroraState extends State<MetelAurora>
         hf: 0.44,
         tilt: 0.12,
         hue: 0.18,
-        alpha: 0.14,
+        alpha: 0.08,
         segs: 2,
       ),
     ];
@@ -97,7 +97,7 @@ class _MetelAuroraState extends State<MetelAurora>
         dx: rng.nextDouble(),
         dy: rng.nextDouble(),
         r: 0.70 + rng.nextDouble() * 0.85,
-        alpha: 0.16 + rng.nextDouble() * 0.20,
+        alpha: 0.10 + rng.nextDouble() * 0.13,
         seed: rng.nextDouble() * pi * 2,
         speed: 0.045 + rng.nextDouble() * 0.065,
         wind: 0.10 + rng.nextDouble() * 0.25,
@@ -141,7 +141,7 @@ class _MetelAuroraState extends State<MetelAurora>
                   center: Alignment(0.85, -0.28),
                   radius: 0.55,
                   colors: [
-                    Color(0xFFEAF4FF).withValues(alpha: 0.22),
+                    Color(0xFFEAF4FF).withValues(alpha: 0.085),
                     Color(0xFFEAF4FF).withValues(alpha: 0.0),
                   ],
                   stops: const [0.0, 1.0],
@@ -158,7 +158,7 @@ class _MetelAuroraState extends State<MetelAurora>
                   begin: Alignment.bottomCenter,
                   end: Alignment.topCenter,
                   colors: [
-                    Color(0xFFDCE9F5).withValues(alpha: 0.34),
+                    Color(0xFFDCE9F5).withValues(alpha: 0.10),
                     Color(0xFFDCE9F5).withValues(alpha: 0.0),
                   ],
                   stops: const [0.0, 0.42],

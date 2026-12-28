@@ -8,50 +8,96 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.view.Surface
 import io.flutter.plugin.common.EventChannel
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
-/** Local, screen-relative gravity. No polling when the card is not visible. */
+/** Screen-relative angles only. The reference pose lives for one subscription. */
 internal class WalletGravity(private val activity: Activity) :
     EventChannel.StreamHandler, SensorEventListener {
     private val manager = activity.getSystemService(Context.SENSOR_SERVICE) as SensorManager
     private var sink: EventChannel.EventSink? = null
-    private var visible = false
+    private var foreground = false
     private var active = false
+    private val quaternion = FloatArray(4)
+    private var reference: FloatArray? = null
+    private var rest: Pair<Double, Double>? = null
+    private var lastRotation = 0L
+    private var displayRotation = -1
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
         sink = events
-        visible(visible)
+        visible(foreground)
     }
 
     override fun onCancel(arguments: Any?) {
         sink = null
-        visible(visible)
+        visible(foreground)
+    }
+
+    private fun register(type: Int): Boolean {
+        val sensor = manager.getDefaultSensor(type) ?: return false
+        return manager.registerListener(this, sensor, 32000)
     }
 
     fun visible(value: Boolean) {
-        visible = value
-        if (!visible || sink == null) {
+        foreground = value
+        if (!foreground || sink == null) {
             if (active) manager.unregisterListener(this)
             active = false
+            reference = null
+            rest = null
+            lastRotation = 0L
         } else if (!active) {
-            val sensor = manager.getDefaultSensor(Sensor.TYPE_GRAVITY)
-                ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) ?: return
-            active = manager.registerListener(this, sensor, 40000)
+            // Some firmwares advertise a virtual sensor but emit no samples.
+            val rotation = register(Sensor.TYPE_GAME_ROTATION_VECTOR) ||
+                register(Sensor.TYPE_ROTATION_VECTOR)
+            val fallback = register(Sensor.TYPE_ACCELEROMETER) || register(Sensor.TYPE_GRAVITY)
+            active = rotation || fallback
         }
     }
 
     @Suppress("DEPRECATION")
     override fun onSensorChanged(event: SensorEvent) {
         if (!active) return
-        val x = event.values[0].toDouble()
-        val y = event.values[1].toDouble()
-        val z = event.values[2].toDouble()
-        val (horizontal, vertical) = when (activity.windowManager.defaultDisplay.rotation) {
-            Surface.ROTATION_90 -> -y to x
-            Surface.ROTATION_180 -> -x to -y
-            Surface.ROTATION_270 -> y to -x
-            else -> x to y
+        val rotation = activity.windowManager.defaultDisplay.rotation
+        if (displayRotation != rotation) {
+            displayRotation = rotation
+            reference = null
+            rest = null
         }
-        sink?.success(listOf(horizontal, vertical, z))
+        val horizontal: Double
+        val vertical: Double
+        var roll = 0.0
+        if (event.sensor.type == Sensor.TYPE_GAME_ROTATION_VECTOR ||
+            event.sensor.type == Sensor.TYPE_ROTATION_VECTOR) {
+            lastRotation = event.timestamp
+            SensorManager.getQuaternionFromVector(quaternion, event.values)
+            // Relative rotation in the device frame, independent of magnetic north.
+            val (a, b, c, d) = reference ?: quaternion.copyOf().also { reference = it }
+            val (w, x, y, z) = quaternion
+            val sign = if (a*w + b*x + c*y + d*z < 0) -2.0 else 2.0
+            vertical = sign * (a*x - b*w - c*z + d*y)
+            horizontal = sign * (a*y + b*z - c*w - d*x)
+            roll = sign * (a*z - b*y + c*x - d*w)
+        } else {
+            if (lastRotation != 0L && event.timestamp - lastRotation < 500_000_000L) return
+            val x = event.values[0].toDouble()
+            val y = event.values[1].toDouble()
+            val z = event.values[2].toDouble()
+            val g = sqrt(x*x + y*y + z*z)
+            if (g !in 7.0..13.0) return
+            val pose = x/g to atan2(z, sqrt(x*x + y*y))
+            val origin = rest ?: pose.also { rest = it }
+            horizontal = origin.first - pose.first
+            vertical = pose.second - origin.second
+        }
+        val (h, v) = when (rotation) {
+            Surface.ROTATION_90 -> vertical to -horizontal
+            Surface.ROTATION_180 -> -horizontal to -vertical
+            Surface.ROTATION_270 -> -vertical to horizontal
+            else -> horizontal to vertical
+        }
+        sink?.success(listOf(h - roll * .64, v))
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

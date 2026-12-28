@@ -31,63 +31,6 @@ class WalletScreen extends StatefulWidget {
   State<WalletScreen> createState() => _WalletScreenState();
 }
 
-class _WalletGarlandPainter extends CustomPainter {
-  const _WalletGarlandPainter({required this.progress, required this.colors});
-
-  final double progress;
-  final List<Color> colors;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..addRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(4, 4, size.width - 8, size.height - 8),
-          const Radius.circular(Radii.lg),
-        ),
-      );
-
-    for (final metric in path.computeMetrics()) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = .8
-          ..color = colors.first.withValues(alpha: .13),
-      );
-      const bulbCount = 24;
-      for (var i = 0; i < bulbCount; i++) {
-        final base = i / bulbCount;
-        final distance = metric.length * base;
-        final tangent = metric.getTangentForOffset(distance);
-        if (tangent == null) continue;
-        final wave = (math.sin((progress - base * 2) * math.pi * 2) + 1) / 2;
-        final color = Color.lerp(
-          colors[i % colors.length],
-          colors[(i + 1) % colors.length],
-          wave * .65,
-        )!;
-        final bulb = Paint()
-          ..color = color.withValues(alpha: .2 + wave * .39)
-          ..style = PaintingStyle.fill;
-        canvas.drawCircle(tangent.position, 1.65 + wave * 1.15, bulb);
-        canvas.drawCircle(
-          tangent.position,
-          3.4 + wave * 2.5,
-          Paint()
-            ..color = color.withValues(alpha: .09 * wave)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_WalletGarlandPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.colors.first != colors.first;
-}
-
 class _WalletScreenState extends State<WalletScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   Timer? _timer;
@@ -337,21 +280,27 @@ class _WalletScreenState extends State<WalletScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      !item.success
-                          ? 'Не выполнено'
-                          : !item.finalised
-                          ? 'В обработке'
-                          : item.incoming
-                          ? 'Получено'
-                          : 'Отправлено',
-                      style: theme.textTheme.titleSmall,
+                    TiltLabel(
+                      stable: true,
+                      child: Text(
+                        !item.success
+                            ? 'Не выполнено'
+                            : !item.finalised
+                            ? 'В обработке'
+                            : item.incoming
+                            ? 'Получено'
+                            : 'Отправлено',
+                        style: theme.textTheme.titleSmall,
+                      ),
                     ),
                     FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        _when(item.timestamp),
-                        style: theme.textTheme.bodySmall,
+                      child: TiltLabel(
+                        stable: true,
+                        child: Text(
+                          _when(item.timestamp),
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
                     ),
                   ],
@@ -361,18 +310,21 @@ class _WalletScreenState extends State<WalletScreen>
               Flexible(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    "${!item.success || !item.finalised
-                        ? ''
-                        : item.incoming
-                        ? '+'
-                        : '−'}${item.amount} ${item.asset}",
-                    textAlign: TextAlign.end,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      color: item.success && item.incoming && item.finalised
-                          ? theme.colorScheme.primary
-                          : null,
+                  child: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      "${!item.success || !item.finalised
+                          ? ''
+                          : item.incoming
+                          ? '+'
+                          : '−'}${item.amount} ${item.asset}",
+                      textAlign: TextAlign.end,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: item.success && item.incoming && item.finalised
+                            ? theme.colorScheme.primary
+                            : null,
+                      ),
                     ),
                   ),
                 ),
@@ -390,66 +342,40 @@ class _WalletScreenState extends State<WalletScreen>
         : items != null && items.isEmpty && !pending && _nextHistory == null
         ? 'Переводов TON и USDT пока нет'
         : null;
-    final duration = MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero
-        : const Duration(milliseconds: 540);
-    return AnimatedSize(
-      duration: duration,
-      curve: Curves.easeInOutSine,
-      alignment: Alignment.topCenter,
+    return WalletHistoryTransition(
+      key: ValueKey(_owner),
+      populated: count > 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          AnimatedSwitcher(
-            duration: duration,
-            switchInCurve: Curves.easeInOutSine,
-            switchOutCurve: Curves.easeInOutSine,
-            transitionBuilder: (child, fade) => SizeTransition(
-              sizeFactor: fade,
-              alignment: Alignment.topCenter,
-              child: FadeTransition(opacity: fade, child: child),
-            ),
-            child: message == null
-                ? null
-                : Text(message, key: ValueKey(message)),
-          ),
+          if (message != null) TiltLabel(stable: true, child: Text(message)),
           if (count > 0)
-            TweenAnimationBuilder<double>(
-              key: ValueKey(_owner),
-              tween: Tween(begin: 0, end: 1),
-              duration: duration,
-              curve: Curves.easeInOutSine,
-              builder: (_, t, child) => Opacity(
-                opacity: t,
-                child: Transform.translate(
-                  offset: Offset(0, 12 * (1 - t)),
-                  child: child,
-                ),
+            WalletHistoryPager(
+              count: count,
+              row: (index) => PressScale(
+                pressedScale: .97,
+                curve: Curves.easeInOutSine,
+                releaseCurve: Curves.easeInOutSine,
+                duration: const Duration(milliseconds: 470),
+                releaseDuration: const Duration(milliseconds: 670),
+                scrollAxis: Axis.vertical,
+                child: row(index),
               ),
-              child: WalletHistoryPager(
-                count: count,
-                row: (index) => PressScale(
-                  pressedScale: .97,
-                  curve: Curves.easeInOutSine,
-                  releaseCurve: Curves.easeInOutSine,
-                  duration: const Duration(milliseconds: 470),
-                  releaseDuration: const Duration(milliseconds: 670),
-                  scrollAxis: Axis.vertical,
-                  child: row(index),
-                ),
-                more: _nextHistory == null ? null : _olderActivity,
-              ),
+              more: _nextHistory == null ? null : _olderActivity,
             ),
           if (_nextHistory != null)
             Center(
               child: TextButton(
                 onPressed: _loadingOlder ? null : _olderActivity,
-                child: Text(
-                  _loadingOlder
-                      ? 'Загрузка…'
-                      : _olderFailed
-                      ? 'Повторить загрузку'
-                      : 'Загрузить ещё',
+                child: TiltLabel(
+                  stable: true,
+                  child: Text(
+                    _loadingOlder
+                        ? 'Загрузка…'
+                        : _olderFailed
+                        ? 'Повторить загрузку'
+                        : 'Загрузить ещё',
+                  ),
                 ),
               ),
             ),
@@ -499,6 +425,7 @@ class _WalletScreenState extends State<WalletScreen>
         alignment: Alignment.centerLeft,
         key: ValueKey(value),
         child: TiltLabel(
+          stable: true,
           child: Text(
             value,
             maxLines: 1,
@@ -536,7 +463,10 @@ class _WalletScreenState extends State<WalletScreen>
                     _title ?? 'Баланс кошелька',
                     theme.textTheme.titleSmall,
                   ),
-                  Text('USDT / ₽', style: theme.textTheme.labelSmall),
+                  TiltLabel(
+                    stable: true,
+                    child: Text('USDT / ₽', style: theme.textTheme.labelSmall),
+                  ),
                 ],
               ),
             ),
@@ -621,7 +551,7 @@ class _WalletScreenState extends State<WalletScreen>
                           ),
                   ),
                 ),
-                const Text(' / 50 000 ₽'),
+                const TiltLabel(stable: true, child: Text(' / 50 000 ₽')),
               ],
             ),
           ),
@@ -636,23 +566,26 @@ class _WalletScreenState extends State<WalletScreen>
           alignment: Alignment.topLeft,
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 380),
-            child: Text(
+            child: TiltLabel(
+              stable: true,
               key: ValueKey((_balanceError, _owner, _device)),
-              Translations.t(
-                _balanceError ??
-                    (_owner == null
-                        ? 'tonPreparing'
-                        : _device
-                        ? 'tonBackupNotice'
-                        : 'tonLegacy'),
-                context,
-              ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: _balanceError == null && _device
-                    ? theme.colorScheme.onPrimaryContainer.withValues(
-                        alpha: .68,
-                      )
-                    : null,
+              child: Text(
+                Translations.t(
+                  _balanceError ??
+                      (_owner == null
+                          ? 'tonPreparing'
+                          : _device
+                          ? 'tonBackupNotice'
+                          : 'tonLegacy'),
+                  context,
+                ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: _balanceError == null && _device
+                      ? theme.colorScheme.onPrimaryContainer.withValues(
+                          alpha: .68,
+                        )
+                      : null,
+                ),
               ),
             ),
           ),
@@ -726,12 +659,22 @@ class _WalletScreenState extends State<WalletScreen>
     unawaited(_syncTon());
     _garlandController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 7800),
-    )..repeat();
+      duration: const Duration(milliseconds: 10400),
+    );
     WidgetsBinding.instance.addObserver(this);
     didChangeAppLifecycleState(
       WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _garlandController.stop();
+    } else if (!_garlandController.isAnimating) {
+      _garlandController.repeat();
+    }
   }
 
   @override
@@ -1119,7 +1062,12 @@ class _WalletScreenState extends State<WalletScreen>
         child: Container(
           constraints: const BoxConstraints(minHeight: 82),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerHigh,
+            color: theme.colorScheme.surfaceContainerHigh.withValues(
+              alpha: .58,
+            ),
+            border: Border.all(
+              color: theme.colorScheme.onSurface.withValues(alpha: .075),
+            ),
             borderRadius: BorderRadius.circular(Radii.lg),
           ),
           child: Column(
@@ -1208,152 +1156,132 @@ class _WalletScreenState extends State<WalletScreen>
               ),
               const SizedBox(height: Spacing.md),
             ],
-            AnimatedBuilder(
-              animation: _garlandController,
-              builder: (context, child) => CustomPaint(
-                foregroundPainter: _WalletGarlandPainter(
-                  progress: _garlandController.value,
-                  colors: [
-                    theme.colorScheme.primary,
-                    theme.colorScheme.tertiary,
-                    theme.colorScheme.secondary,
-                  ],
-                ),
-                child: child,
-              ),
-              child: WalletFlipCard(
-                front: RepaintBoundary(
-                  child: Container(
-                    margin: const EdgeInsets.all(8),
-                    padding: const EdgeInsets.fromLTRB(
-                      Spacing.lg,
-                      Spacing.lg,
-                      Spacing.lg,
-                      Spacing.md,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Color.lerp(
-                            theme.colorScheme.primaryContainer,
-                            const Color(0xffadb7c9),
-                            .22,
-                          )!,
+            WalletFlipCard(
+              garland: _garlandController,
+              front: RepaintBoundary(
+                child: Container(
+                  margin: const EdgeInsets.all(8),
+                  padding: const EdgeInsets.fromLTRB(
+                    Spacing.lg,
+                    Spacing.lg,
+                    Spacing.lg,
+                    Spacing.md,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color.lerp(
                           theme.colorScheme.primaryContainer,
-                          Color.lerp(
-                            theme.colorScheme.secondaryContainer,
-                            Colors.white,
-                            .105,
-                          )!,
+                          const Color(0xffadb7c9),
+                          .22,
+                        )!,
+                        theme.colorScheme.primaryContainer,
+                        Color.lerp(
                           theme.colorScheme.secondaryContainer,
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(Radii.lg),
-                      boxShadow: [
-                        BoxShadow(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.16,
-                          ),
-                          blurRadius: 24,
-                          spreadRadius: 2,
-                        ),
+                          Colors.white,
+                          .105,
+                        )!,
+                        theme.colorScheme.secondaryContainer,
                       ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (_android) _balanceCard(theme),
-                        if (!_android || _api.configured) ...[
-                          if (_android) const Divider(height: 24),
-                          Text(
-                            _android ? 'Счёт СБП' : 'Баланс кошелька',
-                            style: theme.textTheme.labelLarge?.copyWith(
+                    borderRadius: BorderRadius.circular(Radii.lg),
+                    boxShadow: [
+                      BoxShadow(
+                        color: theme.colorScheme.primary.withValues(
+                          alpha: 0.16,
+                        ),
+                        blurRadius: 24,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_android) _balanceCard(theme),
+                      if (!_android || _api.configured) ...[
+                        if (_android) const Divider(height: 24),
+                        Text(
+                          _android ? 'Счёт СБП' : 'Баланс кошелька',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer,
+                          ),
+                        ),
+                        const SizedBox(height: Spacing.xs),
+                        TweenAnimationBuilder<double>(
+                          tween: Tween<double>(
+                            begin: 0,
+                            end: balanceCents?.toDouble() ?? 0,
+                          ),
+                          duration: const Duration(milliseconds: 650),
+                          curve: Curves.easeOutCubic,
+                          builder: (context, animatedCents, _) => Text(
+                            balanceCents == null
+                                ? '—'
+                                : _formatRub(animatedCents.round()),
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.8,
                               color: theme.colorScheme.onPrimaryContainer,
                             ),
                           ),
-                          const SizedBox(height: Spacing.xs),
-                          TweenAnimationBuilder<double>(
-                            tween: Tween<double>(
-                              begin: 0,
-                              end: balanceCents?.toDouble() ?? 0,
-                            ),
-                            duration: const Duration(milliseconds: 650),
-                            curve: Curves.easeOutCubic,
-                            builder: (context, animatedCents, _) => Text(
-                              balanceCents == null
-                                  ? '—'
-                                  : _formatRub(animatedCents.round()),
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.8,
-                                color: theme.colorScheme.onPrimaryContainer,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: Spacing.sm),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(
-                                    Radii.pill,
+                        ),
+                        const SizedBox(height: Spacing.sm),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(Radii.pill),
+                                child: TweenAnimationBuilder<double>(
+                                  tween: Tween<double>(
+                                    begin: 0,
+                                    end: (balanceCents ?? 0) / _maxBalanceCents,
                                   ),
-                                  child: TweenAnimationBuilder<double>(
-                                    tween: Tween<double>(
-                                      begin: 0,
-                                      end:
-                                          (balanceCents ?? 0) /
-                                          _maxBalanceCents,
-                                    ),
-                                    duration: const Duration(milliseconds: 680),
-                                    curve: Curves.easeOutCubic,
-                                    builder: (context, value, _) =>
-                                        LinearProgressIndicator(
-                                          value: value.clamp(0.0, 1.0),
-                                          minHeight: 6,
-                                          backgroundColor: theme
-                                              .colorScheme
-                                              .onPrimaryContainer
-                                              .withValues(alpha: 0.12),
-                                        ),
-                                  ),
+                                  duration: const Duration(milliseconds: 680),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, value, _) =>
+                                      LinearProgressIndicator(
+                                        value: value.clamp(0.0, 1.0),
+                                        minHeight: 6,
+                                        backgroundColor: theme
+                                            .colorScheme
+                                            .onPrimaryContainer
+                                            .withValues(alpha: 0.12),
+                                      ),
                                 ),
                               ),
-                              const SizedBox(width: Spacing.sm),
-                              AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 320),
-                                child: Text(
-                                  '$compactBalance/${_formatCompactLimit(_maxBalanceCents)}',
-                                  key: ValueKey((
-                                    balanceCents,
-                                    _maxBalanceCents,
-                                  )),
-                                  style: theme.textTheme.labelMedium?.copyWith(
-                                    color: theme.colorScheme.onPrimaryContainer,
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                            ),
+                            const SizedBox(width: Spacing.sm),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 320),
+                              child: Text(
+                                '$compactBalance/${_formatCompactLimit(_maxBalanceCents)}',
+                                key: ValueKey((balanceCents, _maxBalanceCents)),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                            ],
-                          ),
-                          const SizedBox(height: Spacing.xs),
-                          Text(
-                            _api.configured
-                                ? (_serverLoading && balanceCents == null
-                                      ? 'Синхронизация с сервером…'
-                                      : (_serverError ??
-                                            'Лимит вывода ${_formatRub(_maxPayoutCents)}'))
-                                : 'СБП не подключён · рублёвые операции недоступны',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onPrimaryContainer
-                                  .withValues(alpha: 0.72),
                             ),
+                          ],
+                        ),
+                        const SizedBox(height: Spacing.xs),
+                        Text(
+                          _api.configured
+                              ? (_serverLoading && balanceCents == null
+                                    ? 'Синхронизация с сервером…'
+                                    : (_serverError ??
+                                          'Лимит вывода ${_formatRub(_maxPayoutCents)}'))
+                              : 'СБП не подключён · рублёвые операции недоступны',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onPrimaryContainer
+                                .withValues(alpha: 0.72),
                           ),
-                        ],
+                        ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ),
@@ -1470,10 +1398,13 @@ class _WalletScreenState extends State<WalletScreen>
                       ),
                     ),
                     const SizedBox(height: Spacing.lg),
-                    Text(
-                      'История операций',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    TiltLabel(
+                      stable: true,
+                      child: Text(
+                        'История операций',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                     const SizedBox(height: Spacing.sm),
@@ -1493,9 +1424,15 @@ class _WalletScreenState extends State<WalletScreen>
                                   margin: EdgeInsets.zero,
                                   child: const ListTile(
                                     leading: Icon(Icons.receipt_long_rounded),
-                                    title: Text('Пока нет операций'),
-                                    subtitle: Text(
-                                      'Подтверждённые операции появятся здесь',
+                                    title: TiltLabel(
+                                      stable: true,
+                                      child: Text('Пока нет операций'),
+                                    ),
+                                    subtitle: TiltLabel(
+                                      stable: true,
+                                      child: Text(
+                                        'Подтверждённые операции появятся здесь',
+                                      ),
                                     ),
                                   ),
                                 )
@@ -1527,21 +1464,34 @@ class _WalletScreenState extends State<WalletScreen>
                                               : Icons.north_east_rounded,
                                         ),
                                       ),
-                                      title: Text(title),
-                                      subtitle: Text(
-                                        transaction['recipient']?.toString() ??
-                                            transaction['status']?.toString() ??
-                                            '',
+                                      title: TiltLabel(
+                                        stable: true,
+                                        child: Text(title),
                                       ),
-                                      trailing: Text(
-                                        '${incoming ? '+' : '−'}${_formatRub(amount.abs())}',
-                                        style: theme.textTheme.titleSmall
-                                            ?.copyWith(
-                                              color: incoming
-                                                  ? theme.colorScheme.primary
-                                                  : theme.colorScheme.onSurface,
-                                              fontWeight: FontWeight.w800,
-                                            ),
+                                      subtitle: TiltLabel(
+                                        stable: true,
+                                        child: Text(
+                                          transaction['recipient']
+                                                  ?.toString() ??
+                                              transaction['status']
+                                                  ?.toString() ??
+                                              '',
+                                        ),
+                                      ),
+                                      trailing: TiltLabel(
+                                        stable: true,
+                                        child: Text(
+                                          '${incoming ? '+' : '−'}${_formatRub(amount.abs())}',
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                color: incoming
+                                                    ? theme.colorScheme.primary
+                                                    : theme
+                                                          .colorScheme
+                                                          .onSurface,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                        ),
                                       ),
                                     ),
                                   );
@@ -1553,11 +1503,14 @@ class _WalletScreenState extends State<WalletScreen>
                       ),
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
-                    Text(
-                      'Powered by MetaMask🫶',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    TiltLabel(
+                      stable: true,
+                      child: Text(
+                        'Powered by MetaMask🫶',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                     if (_android) ...[
@@ -1573,8 +1526,11 @@ class _WalletScreenState extends State<WalletScreen>
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text(
-                                'Максимальное количество кошельков — ',
+                              const TiltLabel(
+                                stable: true,
+                                child: Text(
+                                  'Максимальное количество кошельков — ',
+                                ),
                               ),
                               AnimatedSize(
                                 duration: const Duration(milliseconds: 500),
@@ -1582,13 +1538,17 @@ class _WalletScreenState extends State<WalletScreen>
                                   duration: const Duration(milliseconds: 520),
                                   switchInCurve: Curves.easeInOutSine,
                                   switchOutCurve: Curves.easeInOutSine,
-                                  child: Text(
-                                    _reserved?.toString() ?? '—',
+                                  child: TiltLabel(
+                                    stable: true,
                                     key: ValueKey(_reserved),
+                                    child: Text(_reserved?.toString() ?? '—'),
                                   ),
                                 ),
                               ),
-                              const Text('/1000🚧'),
+                              const TiltLabel(
+                                stable: true,
+                                child: Text('/1000🚧'),
+                              ),
                             ],
                           ),
                         ),
@@ -1614,12 +1574,15 @@ class _WalletScreenState extends State<WalletScreen>
                         padding: const EdgeInsets.only(top: 2),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text(
-                            '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
-                            maxLines: 1,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant
-                                  .withValues(alpha: .70),
+                          child: TiltLabel(
+                            stable: true,
+                            child: Text(
+                              '(<15 000 ₽, <10 отправителей, перерыв 2 часа, без дробления, P2P до 01.07.2027)',
+                              maxLines: 1,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant
+                                    .withValues(alpha: .70),
+                              ),
                             ),
                           ),
                         ),
@@ -1823,13 +1786,60 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
         ),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 350),
-          child: Text(
-            '${math.min(_index + 1, pageCount)} / $pageCount',
+          child: TiltLabel(
+            stable: true,
             key: ValueKey((_index, pageCount)),
-            style: Theme.of(context).textTheme.labelSmall,
+            child: Text(
+              '${math.min(_index + 1, pageCount)} / $pageCount',
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Only the incoming page sets the target height. The old message fades
+/// in place, without a second layout change at the end of the fade.
+class WalletHistoryTransition extends StatelessWidget {
+  const WalletHistoryTransition({
+    super.key,
+    required this.populated,
+    required this.child,
+  });
+  final bool populated;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return AnimatedSize(
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 760),
+      alignment: Alignment.topCenter,
+      curve: Curves.easeInOutSine,
+      child: AnimatedSwitcher(
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 620),
+        reverseDuration: reduced
+            ? Duration.zero
+            : const Duration(milliseconds: 270),
+        switchInCurve: const Interval(.22, 1, curve: Curves.easeInOutSine),
+        switchOutCurve: Curves.easeInOutSine,
+        layoutBuilder: (current, old) => Stack(
+          alignment: Alignment.topLeft,
+          children: [
+            if (old.isNotEmpty)
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 0,
+                child: IgnorePointer(child: ExcludeSemantics(child: old.last)),
+              ),
+            ?current,
+          ],
+        ),
+        child: KeyedSubtree(key: ValueKey(populated), child: child),
+      ),
     );
   }
 }

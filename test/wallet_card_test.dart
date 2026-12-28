@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:agysha/screens/wallet_screen.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
 import 'package:agysha/models/profile_gift.dart';
@@ -7,6 +9,77 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('Наклон, обе стороны переворота и гирлянда на ребре', (
+    tester,
+  ) async {
+    final motion = StreamController<dynamic>.broadcast(sync: true);
+    addTearDown(motion.close);
+    Widget screen(bool reduce) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduce),
+        child: Center(
+          child: WalletFlipCard(
+            motion: motion.stream,
+            garland: const AlwaysStoppedAnimation(.2),
+            front: const SizedBox(width: 310, height: 175),
+          ),
+        ),
+      ),
+    );
+    Matrix4 pose(String key) =>
+        tester.widget<Transform>(find.byKey(ValueKey(key))).transform;
+    await tester.pumpWidget(screen(false));
+    expect(motion.hasListener, isTrue);
+    motion.add([.5, -.35]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    final intermediate = pose('wallet_motion').entry(0, 2).abs();
+    expect(intermediate, greaterThan(.03));
+    await tester.pumpAndSettle();
+    expect(pose('wallet_motion').entry(0, 2).abs(), greaterThan(intermediate));
+    motion.add([0, 0]);
+    await tester.pumpAndSettle();
+    final center = tester.getCenter(find.byType(WalletFlipCard));
+    for (final side in [-1, 1]) {
+      await tester.tapAt(center + Offset(90.0 * side, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(pose('wallet_flip').entry(0, 2) * side, greaterThan(.1));
+      await tester.pump(const Duration(milliseconds: 345));
+      expect(find.byKey(const ValueKey('wallet_lights')), findsOneWidget);
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('AGYЛЁК🦊'), findsNothing);
+    await tester.pumpWidget(screen(true));
+    await tester.pump();
+    expect(motion.hasListener, isFalse);
+  });
+
+  testWidgets('Высота истории меняется непрерывно до конца появления', (
+    tester,
+  ) async {
+    Widget page(bool populated) => MaterialApp(
+      home: Center(
+        child: WalletHistoryTransition(
+          populated: populated,
+          child: SizedBox(width: 300, height: populated ? 410 : 24),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page(false));
+    await tester.pumpWidget(page(true));
+    double previous = 24;
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 40));
+      final height = tester
+          .getSize(find.byType(WalletHistoryTransition))
+          .height;
+      expect(height, inInclusiveRange(previous, previous + 35));
+      previous = height;
+    }
+    expect(previous, 410);
+  });
+
   testWidgets('Три ручные отметки, повторный вход, другой адрес и полночь', (
     tester,
   ) async {
