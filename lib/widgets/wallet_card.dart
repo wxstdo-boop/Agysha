@@ -416,10 +416,10 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                 alignment: Alignment.centerLeft,
                 children: [
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: BorderRadius.circular(16),
                     child: Container(
                       width: width,
-                      height: 9,
+                      height: 25,
                       color: colors.onPrimaryContainer.withValues(alpha: .12),
                       child: Stack(
                         fit: StackFit.expand,
@@ -431,10 +431,50 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                             widthFactor: _count / 3,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(9),
-                                color: colors.primary.withValues(alpha: .82),
+                                borderRadius: BorderRadius.circular(16),
+                                color: Color.lerp(
+                                  colors.primary,
+                                  Colors.white,
+                                  .44,
+                                )!.withValues(alpha: .92),
                               ),
                             ),
+                          ),
+                          Row(
+                            children: [
+                              for (var i = 1; i <= 3; i++)
+                                Expanded(
+                                  child: Center(
+                                    child: AnimatedOpacity(
+                                      duration: Duration(
+                                        milliseconds: reduced ? 0 : 480,
+                                      ),
+                                      curve: Curves.easeInOutSine,
+                                      opacity: i <= _count ? 1 : 0,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 4,
+                                          ),
+                                          child: Text(
+                                            '$i сделка',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelMedium
+                                                ?.copyWith(
+                                                  color: const Color(
+                                                    0xb8000000,
+                                                  ),
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           for (final step in [1, 2])
                             Positioned(
@@ -497,9 +537,11 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                           ),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: colors.surfaceContainerHigh.withValues(
-                                alpha: .79,
-                              ),
+                              color: Color.lerp(
+                                colors.primary,
+                                Colors.white,
+                                .62,
+                              )!.withValues(alpha: .90),
                               border: Border.all(
                                 color: colors.primary.withValues(alpha: .25),
                               ),
@@ -520,9 +562,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                                   textAlign: TextAlign.center,
                                   style: Theme.of(context).textTheme.labelLarge
                                       ?.copyWith(
-                                        color: colors.onSurface.withValues(
-                                          alpha: .86,
-                                        ),
+                                        color: const Color(0xb8000000),
                                         fontWeight: FontWeight.w700,
                                       ),
                                 ),

@@ -142,15 +142,20 @@ void main() {
         await tester.tap(strip);
         await tester.pump(const Duration(milliseconds: 20));
       }
-      expect(find.textContaining('сделка'), findsOneWidget);
+      expect(find.textContaining('сделка'), findsNWidgets(4));
       await tester.pump(const Duration(milliseconds: 340));
-      expect(find.text('$i сделка'), findsOneWidget);
+      expect(find.text('$i сделка'), findsNWidgets(2));
       expect(fill(), i / 3);
     }
     await tester.pumpAndSettle();
     await tester.tap(strip);
     await tester.pumpAndSettle();
-    expect(find.textContaining('сделка'), findsNothing);
+    expect(find.textContaining('сделка'), findsNWidgets(3));
+    for (final label in tester.widgetList<AnimatedOpacity>(
+      find.descendant(of: strip, matching: find.byType(AnimatedOpacity)),
+    )) {
+      expect(label.opacity, 0);
+    }
     expect(find.text('AGYЛЁК🦊'), findsNothing);
     expect(fill(), 0);
     for (var i = 0; i < 3; i++) {

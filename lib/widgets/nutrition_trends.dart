@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../l10n/translations.dart';
 import '../services/nutrition_service.dart';
 import 'rolling_counter.dart';
+import '../utils/design_tokens.dart';
 
 /// Тренды за окно истории: столбики дневных калорий, линия личной нормы и
 /// три сводки под графиком.
@@ -80,7 +81,7 @@ class NutritionTrends extends StatelessWidget {
                 Text(
                   Translations.t('trends', context, 'Тренды'),
                   style: theme.textTheme.titleSmall?.copyWith(
-                    color: cs.primary,
+                    color: cs.cardAccentInk,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -93,7 +94,7 @@ class NutritionTrends extends StatelessWidget {
                     'за {n} дней',
                   ).replaceAll('{n}', '${days.length}'),
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
+                    color: cs.cardDetailInk,
                   ),
                 ),
               ],
@@ -116,7 +117,7 @@ class NutritionTrends extends StatelessWidget {
                         child: Text(
                           Translations.t('noMeals', context),
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: cs.onSurfaceVariant,
+                            color: cs.cardDetailInk,
                           ),
                         ),
                       )
@@ -296,7 +297,7 @@ class _Summary extends StatelessWidget {
                 Text(
                   unit,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: theme.colorScheme.cardDetailInk,
                   ),
                 ),
               ],
@@ -307,7 +308,7 @@ class _Summary extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: theme.colorScheme.cardDetailInk,
             ),
           ),
         ],

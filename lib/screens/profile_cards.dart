@@ -214,10 +214,10 @@ extension _ProfileCards on _ProfileScreenState {
                                       ),
                                     ],
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.photo_camera_rounded,
-                                    size: 13,
-                                    color: Colors.white,
+                                    size: 14,
+                                    color: theme.colorScheme.onPrimary,
                                   ),
                                 ),
                               ),

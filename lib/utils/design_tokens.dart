@@ -179,24 +179,24 @@ extension GlassTextColors on ColorScheme {
   }
 
   Color get cardAccentInk => readableInk(
-    primary.withValues(alpha: primary.a * .90),
+    primary.withValues(alpha: primary.a * .82),
     surfaceContainerLow,
   );
   Color get cardDetailInk => readableInk(
-    onSurfaceVariant.withValues(alpha: onSurfaceVariant.a * .90),
+    onSurfaceVariant.withValues(alpha: onSurfaceVariant.a * .82),
     surfaceContainerLow,
   );
 
   Color get glassText => readableInk(
     onSurface.withValues(
-      alpha: onSurface.a * (brightness == Brightness.dark ? .87 : .90),
+      alpha: onSurface.a * (brightness == Brightness.dark ? .79 : .84),
     ),
     surface,
   );
 
   Color get glassCardTitle => readableInk(
     onSurface.withValues(
-      alpha: onSurface.a * (brightness == Brightness.dark ? .83 : .87),
+      alpha: onSurface.a * (brightness == Brightness.dark ? .78 : .82),
     ),
     surfaceContainerLow,
   );

@@ -8,6 +8,7 @@ import '../services/haptics.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import 'ada_avatars.dart';
+import 'digit_dissolve.dart';
 import 'ada_space_backdrop.dart';
 import 'ada_winter.dart';
 import 'press_scale.dart';
@@ -1011,6 +1012,17 @@ class _ElapsedBadge extends StatefulWidget {
 }
 
 class _ElapsedBadgeState extends State<_ElapsedBadge> {
+  late String _previous = _elapsed();
+  late String _label = _previous;
+  bool _clockTick = false;
+  void _updateLabel(bool tick) {
+    final next = _elapsed();
+    if (next == _label) return;
+    _clockTick = tick;
+    _previous = _label;
+    _label = next;
+  }
+
   Timer? _timer;
 
   @override
@@ -1024,6 +1036,7 @@ class _ElapsedBadgeState extends State<_ElapsedBadge> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.start != widget.start ||
         oldWidget.endedAt != widget.endedAt) {
+      _updateLabel(false);
       _scheduleTick();
     }
   }
@@ -1036,7 +1049,7 @@ class _ElapsedBadgeState extends State<_ElapsedBadge> {
     _timer = Timer(
       Duration(milliseconds: ms < 0 ? 1000 : 1000 - ms % 1000),
       () {
-        setState(() {});
+        setState(() => _updateLabel(true));
         _scheduleTick();
       },
     );
@@ -1062,7 +1075,7 @@ class _ElapsedBadgeState extends State<_ElapsedBadge> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final label = _elapsed();
+    final label = _label;
     return DecoratedBox(
       key: const ValueKey('ada_call_elapsed'),
       decoration: BoxDecoration(
@@ -1075,23 +1088,19 @@ class _ElapsedBadgeState extends State<_ElapsedBadge> {
         child: Semantics(
           label: label,
           excludeSemantics: true,
-          child: AnimatedSwitcher(
-            duration: widget.transitionDuration,
-            switchInCurve: Curves.easeInOutSine,
-            switchOutCurve: Curves.easeInOutSine,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: ScaleTransition(
-                scale: Tween<double>(begin: 0.96, end: 1).animate(animation),
-                child: child,
-              ),
-            ),
-            child: Text(
-              label,
-              key: ValueKey(label),
-              style: theme.textTheme.labelLarge?.copyWith(
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(label),
+            tween: Tween(begin: 0, end: 1),
+            duration: _clockTick && widget.transitionDuration != Duration.zero
+                ? const Duration(milliseconds: 620)
+                : widget.transitionDuration,
+            builder: (_, t, _) => DigitDissolve(
+              from: _previous,
+              to: label,
+              progress: t,
+              style: (theme.textTheme.labelLarge ?? const TextStyle()).copyWith(
                 fontFeatures: const [FontFeature.tabularFigures()],
-                color: cs.onSurfaceVariant,
+                color: cs.cardDetailInk,
               ),
             ),
           ),

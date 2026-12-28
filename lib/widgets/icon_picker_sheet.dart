@@ -169,11 +169,11 @@ class _IconPickerSheetState extends State<IconPickerSheet>
   // Only the pressed tile needs an animation controller.
   late final AnimationController _pressCtrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 265),
-    reverseDuration: const Duration(milliseconds: 390),
+    duration: const Duration(milliseconds: 360),
+    reverseDuration: const Duration(milliseconds: 470),
   );
   late final Animation<double> _pressScale =
-      Tween<double>(begin: 1.0, end: 0.825).animate(
+      Tween<double>(begin: 1.0, end: 0.87).animate(
         CurvedAnimation(
           parent: _pressCtrl,
           curve: Curves.easeInOutSine,
@@ -244,10 +244,13 @@ class _IconPickerSheetState extends State<IconPickerSheet>
     }
   }
 
-  /// Палец поехал — это прокрутка, а не тап. Снимаем плитку сразу, не гоняя
-  /// обратную анимацию и накладку поверх каждого кадра листания.
+  /// При длинном зажатии плавно отпускаем. У быстрого свайпа сжатие незаметно.
   void _cancelPress(int index) {
     if (_pressIndex.value != index) return;
+    if (_pressCtrl.value > .12) {
+      _endPress(index);
+      return;
+    }
     _pressCtrl.stop();
     _pressCtrl.value = 0;
     _pressIndex.value = null;
@@ -320,7 +323,6 @@ class _IconPickerSheetState extends State<IconPickerSheet>
       valueListenable: _pressIndex,
       builder: (context, index, _) {
         if (index == null) return const SizedBox.shrink();
-        final icon = icons[index];
         final col = index % columns;
         final row = index ~/ columns;
         final origin = Offset(
@@ -347,13 +349,26 @@ class _IconPickerSheetState extends State<IconPickerSheet>
               child: ScaleTransition(
                 key: const ValueKey('icon_picker_pressed_tile'),
                 scale: _pressScale,
-                child: _IconTileBox(
-                  icon: icon,
-                  selected: icon.codePoint == widget.selectedCodePoint,
-                  normalFill: normalFill,
-                  selectedFill: selectedFill,
-                  selectedBorder: selectedBorder,
-                  normalIcon: normalIcon,
+                child: ExcludeSemantics(
+                  child: CustomPaint(
+                    painter: _IconBlockPainter(
+                      icons: icons,
+                      atlas: _atlas?.image,
+                      fallback: _failed,
+                      first: index,
+                      count: 1,
+                      tileWidth: tileWidth,
+                      tileHeight: tileHeight,
+                      gap: gap,
+                      selectedCodePoint: widget.selectedCodePoint,
+                      pressedLocal: null,
+                      normalFill: normalFill,
+                      selectedFill: selectedFill,
+                      selectedBorder: selectedBorder,
+                      normalIcon: normalIcon,
+                      onSelect: _selectIndex,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -480,42 +495,6 @@ class _IconPickerSheetState extends State<IconPickerSheet>
 
 const double _tileIconSize = 18;
 const double _tileRadius = 10;
-
-/// Внешний вид одной плитки для накладки нажатия. Ряды рисуют себя тем же
-/// набором цветов и радиусов в [_IconBlockPainter].
-class _IconTileBox extends StatelessWidget {
-  final IconData icon;
-  final bool selected;
-  final Color normalFill;
-  final Color selectedFill;
-  final Color selectedBorder;
-  final Color normalIcon;
-
-  const _IconTileBox({
-    required this.icon,
-    required this.selected,
-    required this.normalFill,
-    required this.selectedFill,
-    required this.selectedBorder,
-    required this.normalIcon,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: selected ? selectedFill : normalFill,
-        borderRadius: BorderRadius.circular(_tileRadius),
-        border: selected ? Border.all(color: selectedBorder, width: 2) : null,
-      ),
-      child: Icon(
-        icon,
-        size: _tileIconSize,
-        color: selected ? selectedBorder : normalIcon,
-      ),
-    );
-  }
-}
 
 /// A block isolates press feedback from the rest of the catalogue.
 class _IconBlock extends StatefulWidget {
@@ -711,7 +690,7 @@ class _IconBlockPainter extends CustomPainter {
   final double tileHeight;
   final double gap;
   final int selectedCodePoint;
-  final ValueListenable<int?> pressedLocal;
+  final ValueListenable<int?>? pressedLocal;
   final Color normalFill;
   final Color selectedFill;
   final Color selectedBorder;
@@ -738,7 +717,7 @@ class _IconBlockPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pressed = pressedLocal.value;
+    final pressed = pressedLocal?.value;
     final fill = Paint()..style = PaintingStyle.fill;
     final border = Paint()
       ..style = PaintingStyle.stroke

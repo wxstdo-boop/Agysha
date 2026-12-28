@@ -125,14 +125,15 @@ class _CategoryChipState extends State<CategoryChip> {
               // Та же кривая, что у ширины: заливка и обводка приезжают
               // синхронно с переездом таблетки, а не раньше/позже неё.
               curve: Curves.easeInOutCubic,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
+              decoration: ShapeDecoration(
                 color: plate,
-                border: Border.all(
-                  width: CategoryChip.borderWidth,
-                  color: selected
-                      ? cs.primary.withValues(alpha: 0.72)
-                      : ink.withValues(alpha: 0.22),
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    width: CategoryChip.borderWidth,
+                    color: selected
+                        ? cs.primary.withValues(alpha: 0.72)
+                        : ink.withValues(alpha: 0.22),
+                  ),
                 ),
               ),
               child: ClipRRect(

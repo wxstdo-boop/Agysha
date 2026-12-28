@@ -364,6 +364,10 @@ void main() {
     Finder number(String value) =>
         find.descendant(of: count, matching: find.text(value));
     final size = tester.getSize(count);
+    bool struck() => tester
+        .widget<AnimatedStrikeText>(find.byType(AnimatedStrikeText).first)
+        .struck;
+    expect(struck(), isFalse);
     expect(number('9'), findsOneWidget);
 
     await put(10);
@@ -373,6 +377,7 @@ void main() {
     expect(number('10'), findsOneWidget);
     expect(tester.getSize(count), size);
     await tester.pump(const Duration(milliseconds: 260));
+    expect(struck(), isTrue);
     expect(number('9'), findsNothing);
     expect(number('10'), findsOneWidget);
 
@@ -391,7 +396,6 @@ void main() {
   // «шрифт» переполняет даже те строки, которые на телефоне помещаются, и
   // тест ловил бы артефакт стенда, а не баг. Настоящая защита от узкого окна
   // и увеличенного системного шрифта — `Expanded`/`Flexible` + многоточие.
-
 
   testWidgets('лента проверок натягивает верхний край вместе с обновлением', (
     tester,

@@ -232,6 +232,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       _skipNativeHabitEdgeScroll = false;
     }
   }
+
   // FAB-ряд прячется при прокрутке вниз и плавно возвращается у верха.
   final ValueNotifier<bool> _fabVisible = ValueNotifier<bool>(true);
   final Map<String, bool> _expandedNotes = {};
@@ -975,22 +976,22 @@ class _HabitsScreenState extends State<HabitsScreen>
     ];
 
     final scroll = CustomScrollView(
-        key: const ValueKey('list'),
-        controller: _pillCtrl,
-        // AlwaysScrollable: потягивание для RefreshIndicator работает даже
-        // при коротком списке — иначе жест «хватается» только у самого
-        // края и при отпускании список дёргается.
-        physics: FingerReorderScrollPhysics(() => _skipNativeHabitEdgeScroll),
-        scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
-        // Внешний отступ 16 по бокам — общая сетка страницы, как у задач и
-        // будильников: карточки, заголовки секций и полоса перфекционизма
-        // стоят на одной вертикали (своего отступа у карточек больше нет).
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverMainAxisGroup(slivers: slivers),
-          ),
-        ],
+      key: const ValueKey('list'),
+      controller: _pillCtrl,
+      // AlwaysScrollable: потягивание для RefreshIndicator работает даже
+      // при коротком списке — иначе жест «хватается» только у самого
+      // края и при отпускании список дёргается.
+      physics: FingerReorderScrollPhysics(() => _skipNativeHabitEdgeScroll),
+      scrollCacheExtent: const ScrollCacheExtent.pixels(1500),
+      // Внешний отступ 16 по бокам — общая сетка страницы, как у задач и
+      // будильников: карточки, заголовки секций и полоса перфекционизма
+      // стоят на одной вертикали (своего отступа у карточек больше нет).
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          sliver: SliverMainAxisGroup(slivers: slivers),
+        ),
+      ],
     );
 
     // Прокрутка самого списка (depth 0) — сигнал для декора: пока листают,
@@ -1187,16 +1188,18 @@ class _HabitsScreenState extends State<HabitsScreen>
         }
         final live = _service.habits;
         if (live.length != sorted.length ||
-            Iterable<int>.generate(sorted.length)
-                .any((i) => live[i].id != sorted[i].id)) {
+            Iterable<int>.generate(
+              sorted.length,
+            ).any((i) => live[i].id != sorted[i].id)) {
           return;
         }
         final started = _habitDragOrder;
         if (started != null &&
             (_habitDragZone != zone ||
                 started.length != list.length ||
-                Iterable<int>.generate(list.length)
-                    .any((i) => list[i].id != started[i]))) {
+                Iterable<int>.generate(
+                  list.length,
+                ).any((i) => list[i].id != started[i]))) {
           return;
         }
         // Локальный индекс (в зоне) → глобальный (в полном списке), чтобы
@@ -1285,7 +1288,14 @@ class _HabitsScreenState extends State<HabitsScreen>
             opacity = 1.0 - 0.82 * proximity;
           }
         }
-        return Opacity(opacity: opacity, child: child);
+        return AnimatedOpacity(
+          opacity: opacity,
+          curve: Curves.easeInOutSine,
+          duration: Duration(
+            milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 280,
+          ),
+          child: child,
+        );
       },
     );
   }
@@ -1443,11 +1453,13 @@ class _HabitsScreenState extends State<HabitsScreen>
                                         ),
                                       ),
                                   child: habit.doneToday
-                                      ? const Icon(
+                                      ? Icon(
                                           Icons.check,
-                                          key: ValueKey('habit_done_check'),
+                                          key: const ValueKey(
+                                            'habit_done_check',
+                                          ),
                                           size: 21,
-                                          color: Colors.white,
+                                          color: theme.colorScheme.onPrimary,
                                         )
                                       : Icon(
                                           habit.icon,
@@ -1798,8 +1810,9 @@ class _HabitsScreenState extends State<HabitsScreen>
                                             habit.notes,
                                             style: theme.textTheme.bodyMedium
                                                 ?.copyWith(
-                                                  color:
-                                                      theme.colorScheme.glassText,
+                                                  color: theme
+                                                      .colorScheme
+                                                      .glassText,
                                                   height: 1.5,
                                                 ),
                                             softWrap: true,

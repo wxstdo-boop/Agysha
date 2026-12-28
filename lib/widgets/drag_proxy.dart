@@ -72,18 +72,38 @@ Widget buildDragProxy(
   // и отпускание идут мягко. Сама карточка остаётся непрозрачной: на
   // отпускании прокси скользит к своему месту, и просвечивающая живая
   // карточка «двоилась» бы.
+  final shadow = RepaintBoundary(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        boxShadow: [
+          BoxShadow(
+            color: theme.colorScheme.primary.withValues(
+              alpha: softLift ? .10 : .20,
+            ),
+            blurStyle: BlurStyle.outer,
+            blurRadius: 18,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+    ),
+  );
   final proxy = AnimatedBuilder(
     animation: animation,
     builder: (context, child) {
-      final t = Curves.easeInOutCubic.transform(
-        (softLift ? animation.value : animation.value).clamp(0.0, 1.0),
-      );
+      final t = Curves.easeInOutSine.transform(animation.value.clamp(0.0, 1.0));
       final scale = 1.0 + (softLift ? 0.006 : 0.02) * t;
       final ringAlpha = 0.45 * (softLift ? t : animation.value);
       return Transform.scale(
         scale: scale,
         child: Stack(
           children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: Opacity(opacity: t, child: shadow),
+              ),
+            ),
             child!,
             Positioned.fill(
               child: IgnorePointer(
@@ -105,28 +125,11 @@ Widget buildDragProxy(
       );
     },
     child: RepaintBoundary(
-      // Никакой сплошной подложки под карточкой: Material с заливкой
-      // рисовал непрозрачный прямоугольник ПОД содержимым, и при зажатии
-      // карточка теряла свой фон (градиент/стекло) — «фон глотается».
-      // Тень даёт только скруглённая тень, а сам вид карточки остаётся
-      // ровно таким, каким он был в списке.
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(borderRadius),
-          boxShadow: [
-            BoxShadow(
-              color: theme.colorScheme.primary.withValues(alpha: 0.20),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(borderRadius),
-          clipBehavior: Clip.none,
-          child: child,
-        ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(borderRadius),
+        clipBehavior: Clip.none,
+        child: child,
       ),
     ),
   );
@@ -180,8 +183,8 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
   /// Резиновый запас за границей секции. Первые пиксели почти следуют
   /// за пальцем, дальше карточка вязнет и не уезжает в чужой список.
   static double _rubber(double over) {
-    const reach = 26.0;
-    return reach * (1 - math.exp(-over.abs() / 84));
+    const reach = 5.0;
+    return reach * (1 - math.exp(-over.abs() / reach));
   }
 
   @override
@@ -193,20 +196,17 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     if (bounds != null && attached && size.height > 0) {
       final top = localToGlobal(Offset.zero).dy;
       final bottom = top + size.height;
-      // Мёртвая зона: погрешность оверлея в несколько пикселей не должна
-      // дёргать карточку в момент захвата.
-      const slack = 16.0;
-      if (bounds.top.isFinite && top < bounds.top - slack) {
-        final over = (bounds.top - slack) - top;
-        dy = _rubber(over);
-        pull = dy;
+      // Clamp the visible edge, not the pointer. A bounded elastic
+      // excursion keeps the proxy out of the adjacent header.
+      if (bounds.top.isFinite && top < bounds.top) {
+        final over = bounds.top - top;
+        pull = _rubber(over);
+        dy = over - pull;
         anchorTop = false;
-      }
-      if (bounds.bottom.isFinite && bottom + dy > bounds.bottom + slack) {
-        final over = (bottom + dy) - (bounds.bottom + slack);
-        final give = _rubber(over);
-        dy -= give;
-        pull = give;
+      } else if (bounds.bottom.isFinite && bottom > bounds.bottom) {
+        final over = bottom - bounds.bottom;
+        pull = _rubber(over);
+        dy = pull - over;
         anchorTop = true;
       }
     }
@@ -215,10 +215,10 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     } else {
       // У границы карточка тянется, а не упирается в стену: чуть уже
       // по ширине и длиннее от края секции, углы уезжают мягко.
-      final t = (pull / 28).clamp(0.0, 1.0);
+      final t = (pull / 12).clamp(0.0, 1.0);
       final sx = 1 - 0.04 * t;
-      final sy = 1 + 0.075 * t;
-      final pivot = anchorTop ? 0.0 : size.height;
+      final sy = 1 + 0.035 * t;
+      final pivot = anchorTop ? size.height : 0.0;
       final matrix = Matrix4.identity()
         ..translateByDouble(size.width / 2, pivot, 0, 1)
         ..scaleByDouble(sx, sy, 1, 1)
@@ -314,7 +314,8 @@ class FingerReorderScrollPhysics extends AlwaysScrollableScrollPhysics {
       !skipNativeEdgeScroll();
 }
 
-class FingerReorderDragStartListener extends ReorderableDelayedDragStartListener {
+class FingerReorderDragStartListener
+    extends ReorderableDelayedDragStartListener {
   const FingerReorderDragStartListener({
     super.key,
     required super.index,
@@ -353,7 +354,8 @@ class FingerReorderDragStartListener extends ReorderableDelayedDragStartListener
         final scrollable = Scrollable.maybeOf(context);
         if (list == null || scrollable == null) return;
         final height = _rowHeight(context);
-        final oversized = height != null &&
+        final oversized =
+            height != null &&
             height > scrollable.position.viewportDimension * .72;
         final recognizer = oversized
             ? _FingerDragRecognizer(scrollable, updateWithoutNativeEdgeScroll)
@@ -434,7 +436,10 @@ class _FingerDrag extends Drag {
     try {
       while (_active && _scrollable.mounted) {
         final box = _scrollable.context.findRenderObject();
-        if (box is! RenderBox || !box.attached || !box.hasSize || box.size.height < 2) {
+        if (box is! RenderBox ||
+            !box.attached ||
+            !box.hasSize ||
+            box.size.height < 2) {
           break;
         }
         final localY = box.globalToLocal(_finger).dy;
@@ -493,4 +498,3 @@ class _FingerDrag extends Drag {
     _delegate.cancel();
   }
 }
-

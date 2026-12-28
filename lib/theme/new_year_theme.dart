@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 
 import 'new_year_keys.dart';
 
@@ -79,7 +80,7 @@ ThemeData applyNewYearTheme(ThemeData base) {
         height: 1.18,
         letterSpacing: size * 0.02,
         fontWeight: weight,
-        color: scheme.onSurface,
+        color: scheme.glassText,
       );
   TextStyle body(double size, {FontWeight weight = FontWeight.w500}) =>
       TextStyle(
@@ -87,7 +88,7 @@ ThemeData applyNewYearTheme(ThemeData base) {
         fontSize: size,
         height: 1.3,
         fontWeight: weight,
-        color: scheme.onSurface,
+        color: scheme.glassText,
       );
   return base.copyWith(
     scaffoldBackgroundColor: Colors.transparent,

@@ -9,6 +9,7 @@ import '../l10n/translations.dart';
 import '../services/bank_registry.dart';
 import '../utils/bank_directory_data.dart';
 import 'smooth_typing.dart';
+import 'digit_dissolve.dart';
 import '../utils/design_tokens.dart';
 import '../utils/snackbar.dart';
 import '../utils/steady_scroll_physics.dart';
@@ -129,36 +130,71 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
   }
 }
 
-class _BankCount extends StatelessWidget {
-  const _BankCount(this.label, this.count);
+class _BankCount extends ImplicitlyAnimatedWidget {
+  const _BankCount(this.label, this.count)
+    : super(
+        duration: const Duration(milliseconds: 780),
+        curve: Curves.easeInOutSine,
+      );
   final String label;
   final int count;
   @override
+  AnimatedWidgetBaseState<_BankCount> createState() => _BankCountState();
+}
+
+class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
+  Tween<double>? _number;
+  @override
+  void forEachTween(TweenVisitor<dynamic> visitor) {
+    _number =
+        visitor(
+              _number,
+              widget.count.toDouble(),
+              (v) => Tween<double>(begin: v as double),
+            )
+            as Tween<double>?;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _number!
+      ..begin = 0
+      ..end = widget.count.toDouble();
+    controller.forward(from: 0);
+  }
+
+  @override
   Widget build(BuildContext context) {
     const digits = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
-    // Reserve all three digits before counting. Keep the whole label
-    // left-aligned even when the parent centers its children.
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
+    final start = _number!.begin!;
+    final delta = widget.count - start;
+    // At most six dissolves per transition, even for 0 → 300+.
+    final steps = delta.abs().ceil().clamp(1, 6);
+    final phase =
+        (MediaQuery.disableAnimationsOf(context) ? 1.0 : animation.value) *
+        steps;
+    final index = phase.floor();
+    String caption(int i) =>
+        '${widget.label}: ${(start + delta * i.clamp(0, steps) / steps).round()}';
+    return Semantics(
+      label: '${widget.label}: ${widget.count}',
+      excludeSemantics: true,
       child: Stack(
         alignment: AlignmentDirectional.centerStart,
         children: [
-          ExcludeSemantics(
-            child: Visibility(
-              visible: false,
-              maintainSize: true,
-              maintainAnimation: true,
-              maintainState: true,
-              child: Text('$label: 888', style: digits),
-            ),
+          Visibility(
+            visible: false,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: Text('${widget.label}: 888', style: digits),
           ),
-          TweenAnimationBuilder<int>(
-            tween: IntTween(begin: 0, end: count),
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 780),
-            curve: Curves.easeInOutSine,
-            builder: (_, value, _) => Text('$label: $value', style: digits),
+          DigitDissolve(
+            from: caption(index),
+            to: caption(index + 1),
+            progress: phase - index,
+            style: digits,
           ),
         ],
       ),
@@ -1110,9 +1146,6 @@ bool p2pPersonFriendly(String name) {
     'тинькофф',
     'райффайзен',
     'мтсбанк',
-    'юмани',
-    'юmoney',
-    'yoomoney',
     'мтсденьги',
     'виртуальнаяblack',
     'платинумтбанка',

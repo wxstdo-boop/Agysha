@@ -249,11 +249,12 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               padding: const EdgeInsets.symmetric(
                 horizontal: CategoryChip.hPad,
               ),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  width: CategoryChip.borderWidth,
-                  color: theme.colorScheme.outline.withValues(alpha: 0.5),
+              decoration: ShapeDecoration(
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    width: CategoryChip.borderWidth,
+                    color: theme.colorScheme.outline.withValues(alpha: 0.5),
+                  ),
                 ),
               ),
               child: Row(
@@ -668,7 +669,8 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                         scrollController: caret,
                         selectionControls: SmoothTyping.balls(context),
                         style: style,
-                        cursorOpacityAnimates: SmoothTyping.handles(context) == null,
+                        cursorOpacityAnimates:
+                            SmoothTyping.handles(context) == null,
                         magnifierConfiguration:
                             TextMagnifierConfiguration.disabled,
                         controller: _titleCtrl,
