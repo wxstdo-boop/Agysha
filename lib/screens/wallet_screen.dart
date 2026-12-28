@@ -697,7 +697,8 @@ class _WalletScreenState extends State<WalletScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !(ModalRoute.isCurrentOf(context) ?? true)) {
       _garlandController.stop();
     } else if (!_garlandController.isAnimating) {
       _garlandController.repeat();
@@ -1090,7 +1091,7 @@ class _WalletScreenState extends State<WalletScreen>
           constraints: const BoxConstraints(minHeight: 82),
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerHigh.withValues(
-              alpha: .58,
+              alpha: .39,
             ),
             border: Border.all(
               color: theme.colorScheme.onSurface.withValues(alpha: .075),
@@ -1696,7 +1697,8 @@ class _WalletSnowState extends State<_WalletSnow>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !(ModalRoute.isCurrentOf(context) ?? true)) {
       _cycle.stop();
     } else if (!_cycle.isAnimating) {
       _cycle.repeat();

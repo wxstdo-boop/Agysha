@@ -148,7 +148,18 @@ abstract final class Weights {
 extension GlassTextColors on ColorScheme {
   // Check the composited ink, including translucency from custom palettes.
   // Keep the intended hue wherever possible, adjusting only lightness.
+  // Cards tend to reuse the same foreground and surface across the list.
+  // Cache the composited contrast calculation, including custom palettes.
+  static final _inks = <(Color, Color, Color), Color>{};
   Color readableInk(Color ink, Color background) {
+    final key = (ink, background, surface);
+    final hit = _inks[key];
+    if (hit != null) return hit;
+    if (_inks.length >= 128) _inks.clear();
+    return _inks[key] = _resolveInk(ink, background);
+  }
+
+  Color _resolveInk(Color ink, Color background) {
     final bg = Color.alphaBlend(background, surface);
     final luminance = bg.computeLuminance();
     bool readable(Color color) {
@@ -168,24 +179,24 @@ extension GlassTextColors on ColorScheme {
   }
 
   Color get cardAccentInk => readableInk(
-    primary.withValues(alpha: primary.a * .94),
+    primary.withValues(alpha: primary.a * .90),
     surfaceContainerLow,
   );
   Color get cardDetailInk => readableInk(
-    onSurfaceVariant.withValues(alpha: onSurfaceVariant.a * .94),
+    onSurfaceVariant.withValues(alpha: onSurfaceVariant.a * .90),
     surfaceContainerLow,
   );
 
   Color get glassText => readableInk(
     onSurface.withValues(
-      alpha: onSurface.a * (brightness == Brightness.dark ? .91 : .94),
+      alpha: onSurface.a * (brightness == Brightness.dark ? .87 : .90),
     ),
     surface,
   );
 
   Color get glassCardTitle => readableInk(
     onSurface.withValues(
-      alpha: onSurface.a * (brightness == Brightness.dark ? .86 : .90),
+      alpha: onSurface.a * (brightness == Brightness.dark ? .83 : .87),
     ),
     surfaceContainerLow,
   );

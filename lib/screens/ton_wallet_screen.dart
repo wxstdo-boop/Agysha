@@ -511,7 +511,6 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     final icon = switch (key) {
       'ShowWords' || 'Reveal' => Icons.key_rounded,
       'Copy' => Icons.copy_rounded,
-      'Saikyo' => Icons.auto_awesome_rounded,
       'Refresh' => Icons.refresh_rounded,
       'History' => Icons.history_rounded,
       'Restore' => Icons.restore_rounded,
@@ -538,20 +537,20 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             gradient: LinearGradient(
               colors: secondary
                   ? [
-                      colors.secondaryContainer.withValues(alpha: .68),
+                      colors.secondaryContainer.withValues(alpha: .47),
                       Color.lerp(
                         colors.secondaryContainer,
                         colors.surface,
                         .18,
-                      )!.withValues(alpha: .52),
+                      )!.withValues(alpha: .37),
                     ]
                   : [
-                      colors.primary.withValues(alpha: .93),
+                      colors.primary.withValues(alpha: .72),
                       Color.lerp(
                         colors.primary,
                         colors.tertiary,
                         .22,
-                      )!.withValues(alpha: .89),
+                      )!.withValues(alpha: .61),
                     ],
             ),
             borderRadius: BorderRadius.circular(18),
@@ -585,7 +584,12 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                             ),
                             child: Padding(
                               padding: const EdgeInsets.all(6),
-                              child: Icon(icon, size: 17, color: ink),
+                              child: key == 'Saikyo'
+                                  ? CustomPaint(
+                                      size: const Size.square(17),
+                                      painter: _ExchangeMark(ink),
+                                    )
+                                  : Icon(icon, size: 17, color: ink),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -903,22 +907,21 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(25),
                     child: ColoredBox(
-                      color: Colors.white,
+                      color: const Color(0xffdce0e6),
                       // Only the active URI can be scanned, even mid-transition.
                       child: TweenAnimationBuilder<double>(
                         key: ValueKey(_receiveUri),
                         duration: Duration(
                           milliseconds: MediaQuery.disableAnimationsOf(context)
                               ? 0
-                              : 490,
+                              : 820,
                         ),
                         tween: Tween(begin: 0, end: 1),
                         curve: Curves.easeInOutSine,
-                        builder: (_, value, child) => Opacity(
-                          opacity: value,
-                          child: Transform.scale(
-                            scale: .96 + .04 * value,
-                            filterQuality: FilterQuality.high,
+                        builder: (_, value, child) => Transform.translate(
+                          offset: Offset((_usdt ? 1 : -1) * 7 * (1 - value), 0),
+                          child: Opacity(
+                            opacity: .64 + .36 * value,
                             child: child,
                           ),
                         ),
@@ -927,7 +930,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                           semanticsLabel: _receiveUri,
                           size: 232,
                           padding: const EdgeInsets.all(24),
-                          backgroundColor: Colors.white,
+                          backgroundColor: const Color(0xffdce0e6),
                         ),
                       ),
                     ),
@@ -1063,7 +1066,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                         child: Material(
                           color: Theme.of(
                             context,
-                          ).colorScheme.primaryContainer.withValues(alpha: .72),
+                          ).colorScheme.primaryContainer.withValues(alpha: .48),
                           borderRadius: BorderRadius.circular(18),
                           child: InkWell(
                             onTap: _allowSwitch ? _switchCurrency : null,
@@ -1172,4 +1175,33 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       ),
     );
   }
+}
+
+class _ExchangeMark extends CustomPainter {
+  const _ExchangeMark(this.ink);
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(15, 3)
+      ..lineTo(7, 3)
+      ..quadraticBezierTo(2, 3, 2, 8)
+      ..lineTo(10, 8)
+      ..lineTo(7, 5.4);
+    final pen = Paint()
+      ..color = ink
+      ..strokeWidth = 1.8
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(path, pen);
+    canvas.save();
+    canvas.translate(size.width, size.height);
+    canvas.scale(-1, -1);
+    canvas.drawPath(path, pen..color = ink.withValues(alpha: .70));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ExchangeMark old) => ink != old.ink;
 }

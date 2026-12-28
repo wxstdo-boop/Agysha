@@ -149,58 +149,68 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                     ),
                     if (back)
                       Positioned.fill(
-                        child: Container(
-                          margin: const EdgeInsets.all(8),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(Radii.lg),
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [
-                                colors.secondaryContainer,
-                                Color.lerp(
-                                  colors.primaryContainer,
-                                  const Color(0xff8793a7),
-                                  .34,
-                                )!,
-                                colors.primaryContainer,
-                                Color.lerp(
-                                  colors.secondaryContainer,
-                                  Colors.black,
-                                  .14,
-                                )!,
-                              ],
-                              stops: const [0, .35, .63, 1],
-                            ),
-                          ),
-                          child: Stack(
+                        child: _PrintedBack(
+                          child: Container(
+                            margin: const EdgeInsets.all(8),
                             alignment: Alignment.center,
-                            fit: StackFit.expand,
-                            children: [
-                              const Opacity(opacity: .83, child: _CardGifts()),
-                              Center(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: const RepaintBoundary(
-                                    child: _EngravedName(),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(Radii.lg),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  colors.secondaryContainer,
+                                  Color.lerp(
+                                    colors.primaryContainer,
+                                    const Color(0xff8793a7),
+                                    .34,
+                                  )!,
+                                  colors.primaryContainer,
+                                  Color.lerp(
+                                    colors.secondaryContainer,
+                                    Colors.black,
+                                    .14,
+                                  )!,
+                                ],
+                                stops: const [0, .35, .63, 1],
+                              ),
+                            ),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              fit: StackFit.expand,
+                              children: [
+                                const Positioned.fill(
+                                  child: CustomPaint(painter: _SatinGrain()),
+                                ),
+                                const Opacity(
+                                  opacity: .80,
+                                  child: _CardGifts(),
+                                ),
+                                Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: const Opacity(
+                                      opacity: .87,
+                                      child: _EngravedName(),
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    const Positioned.fill(
-                      child: IgnorePointer(
-                        child: Padding(
-                          padding: EdgeInsets.all(8),
-                          child: RepaintBoundary(
-                            child: CustomPaint(painter: _SatinGrain()),
+                    if (!back)
+                      const Positioned.fill(
+                        child: IgnorePointer(
+                          child: Padding(
+                            padding: EdgeInsets.all(8),
+                            child: RepaintBoundary(
+                              child: CustomPaint(painter: _SatinGrain()),
+                            ),
                           ),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -599,8 +609,8 @@ class _CardGifts extends StatelessWidget {
                     child: Transform.rotate(
                       angle: _spots[i].$2,
                       child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
+                        decoration: ShapeDecoration(
+                          shape: _cuts[i],
                           gradient: const LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
@@ -612,7 +622,7 @@ class _CardGifts extends StatelessWidget {
                             ],
                             stops: [0, .28, .66, 1],
                           ),
-                          boxShadow: [
+                          shadows: [
                             BoxShadow(
                               color: Colors.black.withValues(alpha: .15),
                               offset: const Offset(0, 1),
@@ -642,6 +652,20 @@ class _CardGifts extends StatelessWidget {
     );
   }
 
+  static const _cuts = <ShapeBorder>[
+    StarBorder.polygon(sides: 6, pointRounding: .42),
+    RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
+    StarBorder(
+      points: 8,
+      innerRadiusRatio: .87,
+      pointRounding: .55,
+      valleyRounding: .44,
+    ),
+    StarBorder.polygon(sides: 5, pointRounding: .52),
+    ContinuousRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(30)),
+    ),
+  ];
   static const _spots = [
     (Alignment(-.81, -.77), -.30, 40.0),
     (Alignment(.65, .87), .24, 39.0),
@@ -761,7 +785,7 @@ class _GravityTiltState extends State<_GravityTilt>
     }
     final next = Offset(
       ((data[0] as num) * .56).clamp(-.26, .26).toDouble(),
-      ((data[1] as num) * .46).clamp(-.21, .21).toDouble(),
+      ((data[1] as num) * .74).clamp(-.32, .32).toDouble(),
     );
     if ((next - _goal).distanceSquared < .000012 &&
         (_frames.isActive || (next - _pose.value).distanceSquared < .000012)) {
@@ -813,6 +837,59 @@ class _GravityTiltState extends State<_GravityTilt>
   );
 }
 
+// Keep the grain, stickers and engraving in the same sampling space.
+// Only the decorative reverse is captured, never the wallet balance.
+class _PrintedBack extends StatefulWidget {
+  const _PrintedBack({required this.child});
+  final Widget child;
+  @override
+  State<_PrintedBack> createState() => _PrintedBackState();
+}
+
+class _PrintedBackState extends State<_PrintedBack> {
+  final controller = SnapshotController(allowSnapshotting: true);
+  final profile = ProfileService();
+  late String ids;
+  String get current =>
+      jsonEncode(profile.favoriteGifts.map((g) => g.id).toList());
+  @override
+  void initState() {
+    super.initState();
+    ids = current;
+    profile.addListener(_changed);
+  }
+
+  void _changed() {
+    final next = current;
+    if (next == ids) return;
+    ids = next;
+    controller.clear();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Theme.of(context);
+    MediaQuery.textScalerOf(context);
+    MediaQuery.devicePixelRatioOf(context);
+    controller.clear();
+  }
+
+  @override
+  void dispose() {
+    profile.removeListener(_changed);
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SnapshotWidget(
+    controller: controller,
+    autoresize: true,
+    child: widget.child,
+  );
+}
+
 class _EngravedName extends StatelessWidget {
   const _EngravedName();
   @override
@@ -825,60 +902,57 @@ class _EngravedName extends StatelessWidget {
       fontFamilyFallback: const ['Noto Color Emoji'],
       color: Colors.white,
     );
-    return TiltLabel(
-      stable: true,
-      child: Stack(
-        children: [
-          // Inset edges are separate from the foil so the shader cannot tint them.
-          ExcludeSemantics(
-            child: RichText(
-              textScaler: MediaQuery.textScalerOf(context),
-              text: TextSpan(
-                text: name,
-                style: face.copyWith(
-                  color: Colors.transparent,
-                  shadows: const [
-                    Shadow(
-                      color: Color(0xaa070e19),
-                      offset: Offset(0, -1),
-                      blurRadius: 1,
-                    ),
-                    Shadow(
-                      color: Color(0xaaffffff),
-                      offset: Offset(0, 1),
-                      blurRadius: 1,
-                    ),
-                  ],
-                ),
+    return Stack(
+      children: [
+        // Inset edges are separate from the foil so the shader cannot tint them.
+        ExcludeSemantics(
+          child: RichText(
+            textScaler: MediaQuery.textScalerOf(context),
+            text: TextSpan(
+              text: name,
+              style: face.copyWith(
+                color: Colors.transparent,
+                shadows: const [
+                  Shadow(
+                    color: Color(0xaa070e19),
+                    offset: Offset(0, -1),
+                    blurRadius: 1,
+                  ),
+                  Shadow(
+                    color: Color(0xaaffffff),
+                    offset: Offset(0, 1),
+                    blurRadius: 1,
+                  ),
+                ],
               ),
             ),
           ),
-          ShaderMask(
-            blendMode: BlendMode.modulate,
-            shaderCallback: (rect) => LinearGradient(
-              begin: const Alignment(-.35, -1),
-              end: const Alignment(.35, 1),
-              colors: Theme.of(context).brightness == Brightness.dark
-                  ? const [
-                      Color(0xee273343),
-                      Color(0xbb96a2b3),
-                      Color(0xddedf2fa),
-                      Color(0xff737e8c),
-                      Color(0xcfd9e0ea),
-                    ]
-                  : const [
-                      Color(0xdd344156),
-                      Color(0xcc798391),
-                      Color(0xdd26354c),
-                      Color(0xaa546271),
-                      Color(0xdd8c99a9),
-                    ],
-              stops: const [0, .38, .51, .64, 1],
-            ).createShader(rect),
-            child: Text(name, style: face),
-          ),
-        ],
-      ),
+        ),
+        ShaderMask(
+          blendMode: BlendMode.modulate,
+          shaderCallback: (rect) => LinearGradient(
+            begin: const Alignment(-.35, -1),
+            end: const Alignment(.35, 1),
+            colors: Theme.of(context).brightness == Brightness.dark
+                ? const [
+                    Color(0xee273343),
+                    Color(0xbb96a2b3),
+                    Color(0xddedf2fa),
+                    Color(0xff737e8c),
+                    Color(0xcfd9e0ea),
+                  ]
+                : const [
+                    Color(0xdd344156),
+                    Color(0xcc798391),
+                    Color(0xdd26354c),
+                    Color(0xaa546271),
+                    Color(0xdd8c99a9),
+                  ],
+            stops: const [0, .38, .51, .64, 1],
+          ).createShader(rect),
+          child: Text(name, style: face),
+        ),
+      ],
     );
   }
 }
