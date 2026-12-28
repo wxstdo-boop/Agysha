@@ -146,6 +146,11 @@ abstract final class Weights {
 /// Apply translucency to text alone. Icons, borders and backgrounds still
 /// use the original scheme, including any user-selected accent.
 extension GlassTextColors on ColorScheme {
+  TextStyle get sectionHeading => TextStyle(
+    fontWeight: FontWeight.w700,
+    color: readableInk(onSurface.withValues(alpha: .80), surface),
+  );
+
   // Check the composited ink, including translucency from custom palettes.
   // Keep the intended hue wherever possible, adjusting only lightness.
   // Cards tend to reuse the same foreground and surface across the list.

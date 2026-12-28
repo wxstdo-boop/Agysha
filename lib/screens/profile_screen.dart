@@ -1711,7 +1711,7 @@ class _ProfileScreenState extends State<ProfileScreen>
       onExit: _exitWithAutoSave,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(Translations.t('profile', context, 'Профиль')),
+          title: Text(Translations.t('profile', context, 'Профиль'), style: Theme.of(context).colorScheme.sectionHeading),
           leading: const BackButtonTooltip(),
           centerTitle: true,
           actions: [

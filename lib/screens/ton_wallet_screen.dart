@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../utils/design_tokens.dart';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -595,11 +597,17 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                           const SizedBox(width: 10),
                           Expanded(
                             child: TiltLabel(
+                              stable: true,
                               child: Text(
                                 (label ?? _t(key)).replaceAll('TON', _symbol),
                                 style: Theme.of(context).textTheme.labelLarge
                                     ?.copyWith(
-                                      color: ink,
+                                      color: colors.readableInk(
+                                        ink.withValues(alpha: .81),
+                                        secondary
+                                            ? colors.secondaryContainer.withValues(alpha: .43)
+                                            : colors.primary.withValues(alpha: .67),
+                                      ),
                                       fontWeight: FontWeight.w700,
                                     ),
                               ),

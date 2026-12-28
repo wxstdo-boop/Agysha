@@ -989,6 +989,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       : Center(
                           child: TiltLabel(stable: true, child: Text(
                             key: const ValueKey('settingsTitle'),
+                            style: Theme.of(context).colorScheme.sectionHeading,
                             Translations.settingsOf(context),
                             maxLines: 1,
                             softWrap: false,

@@ -30,6 +30,7 @@ Widget _host(
   TextEditingController controller, {
   bool enabled = true,
   bool smoothCursor = false,
+  bool animateHeight = false,
   int? minLines,
 }) {
   return MaterialApp(
@@ -45,6 +46,7 @@ Widget _host(
               color: Colors.black,
               enabled: enabled,
               smoothCursor: smoothCursor,
+              animateHeight: animateHeight,
               builder: (style) => TextField(
                 controller: controller,
                 style: style,
@@ -97,6 +99,27 @@ Future<Rect?> _bounds(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('multiline field grows and shrinks through intermediate heights', (tester) async {
+    final c = TextEditingController(text: 'a');
+    addTearDown(c.dispose);
+    await tester.pumpWidget(_host(c, minLines: 1, animateHeight: true));
+    double height() => tester.getSize(find.byType(SmoothTyping)).height;
+    final short = height();
+    c.text = 'a\nb\nc\nd';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    final growing = height();
+    await tester.pump(const Duration(milliseconds: 400));
+    final tall = height();
+    expect(growing, inExclusiveRange(short, tall));
+    c.text = 'a';
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(height(), inExclusiveRange(short, tall));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(height(), short);
+  });
+
   testWidgets('капля следует за курсором при смене строки и потере фокуса', (
     tester,
   ) async {

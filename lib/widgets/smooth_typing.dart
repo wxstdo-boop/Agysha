@@ -102,6 +102,7 @@ class SmoothTyping extends StatefulWidget {
   /// плавное появление: значение поля перебило бы наследованный цвет.
   final Color? cursorColor;
   final bool smoothCursor;
+  final bool animateHeight;
 
   /// Строит само поле. Полученный стиль обязательно подставить в
   /// `TextField.style` — в нём спрятан (или возвращён) цвет текста.
@@ -115,6 +116,7 @@ class SmoothTyping extends StatefulWidget {
     this.color,
     this.cursorColor,
     this.smoothCursor = false,
+    this.animateHeight = false,
     // Быстрее прежних 280 мс, но всё ещё плавно: буква успевает проявиться
     // и не отстаёт от пальцев. Общий темп для всех полей приложения.
     this.duration = const Duration(milliseconds: 220),
@@ -611,7 +613,17 @@ class _SmoothTypingState extends State<SmoothTyping>
         child: Stack(
           fit: StackFit.loose,
           children: <Widget>[
-            field,
+            if (widget.animateHeight)
+              AnimatedSize(
+                alignment: Alignment.topCenter,
+                duration: SmoothTyping.animatedCaret(context)
+                    ? const Duration(milliseconds: 320)
+                    : Duration.zero,
+                curve: Curves.easeInOutSine,
+                child: field,
+              )
+            else
+              field,
             if (widget.enabled)
               Positioned.fill(
                 child: IgnorePointer(
@@ -689,7 +701,7 @@ class _CaretHandles extends MaterialTextSelectionControls
 
   @override
   Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) =>
-      const Offset(11, 4);
+      BeautifulSelectionControls().getHandleAnchor(type, textLineHeight);
 
   @override
   Widget buildHandle(
@@ -727,7 +739,7 @@ class _HandleFlow extends FlowDelegate {
     final t = motion.phase(now());
     final delta = target == null
         ? Offset.zero
-        : motion.position(t).bottomCenter - target.bottomCenter;
+        : motion.handleDelta(t, target);
     context.paintChild(
       0,
       transform: Matrix4.translationValues(delta.dx, delta.dy, 0),
@@ -740,6 +752,18 @@ class _HandleFlow extends FlowDelegate {
 
 class _CaretMotion {
   Rect? from, to;
+  Rect _viewport = Rect.zero;
+
+  // The selection overlay lives outside the editable's clip. Keep its
+  // animated handle inside the visible lines after wrapping or scrolling.
+  Offset handleDelta(double t, Rect target) {
+    final point = position(t).bottomCenter;
+    return Offset(
+      point.dx.clamp(_viewport.left, _viewport.right),
+      point.dy.clamp(_viewport.top, _viewport.bottom),
+    ) - target.bottomCenter;
+  }
+
   double start = 0, duration = 0;
   bool wrap = false;
   bool moving(double now) => duration > 0 && now < start + duration;
@@ -771,6 +795,7 @@ class _CaretMotion {
     final offset = editable.maxLines == 1
         ? Offset(editable.offset.pixels, 0)
         : Offset(0, editable.offset.pixels);
+    _viewport = offset & editable.size;
     final target = editable
         .getLocalRectForCaret(selection.extent)
         .shift(offset);

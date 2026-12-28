@@ -386,7 +386,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
     _tapLock = Timer(const Duration(milliseconds: 420), () {});
     setState(() {
       _labels.clear();
-      _burst = null;
+      // Resetting the counter must not cancel the previous celebration.
       if (_count == 3) {
         _count = 0;
       } else {
@@ -536,7 +536,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                           child: TweenAnimationBuilder<double>(
                             key: const ValueKey('third_deal_celebration'),
                             tween: Tween(begin: 0, end: 1),
-                            duration: const Duration(milliseconds: 1760),
+                            duration: const Duration(milliseconds: 1600),
                             onEnd: () => setState(() => _burst = null),
                             builder: (_, t, _) => Stack(
                               clipBehavior: Clip.none,
