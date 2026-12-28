@@ -1,6 +1,7 @@
 package com.wetcorp.agysha
 
 import android.annotation.TargetApi
+import android.content.res.AssetFileDescriptor
 import android.media.MediaPlayer
 import android.media.VolumeShaper
 import android.os.Build
@@ -94,6 +95,34 @@ internal class AdaCallPlayback(
         return true
     }
 
+    /**
+     * Play a bundled recording on the same call route as synthesized replies.
+     * The bytes are not rewritten: stress and timbre stay exactly as recorded.
+     */
+    fun playAsset(
+        audio: AssetFileDescriptor,
+        onStarted: () -> Unit,
+        onComplete: (Boolean) -> Unit,
+    ): Boolean {
+        waveGeneration++
+        val current = MediaPlayer()
+        player = current
+        return try {
+            current.setAudioAttributes(AdaCallAudioRoute.speechAttributes())
+            current.setDataSource(audio.fileDescriptor, audio.startOffset, audio.length)
+            runCatching { audio.close() }
+            armPlayer(current, onStarted, onComplete)
+            true
+        } catch (_: Exception) {
+            runCatching { audio.close() }
+            if (player === current) {
+                player = null
+                runCatching { current.release() }
+            }
+            false
+        }
+    }
+
     private fun startPlayback(
         audio: ParcelFileDescriptor,
         onStarted: () -> Unit,
@@ -104,57 +133,65 @@ internal class AdaCallPlayback(
             current.setAudioAttributes(AdaCallAudioRoute.speechAttributes())
             current.setDataSource(audio.fileDescriptor, 0, audio.statSize)
             closeWave()
-            current.setOnPreparedListener {
-                if (player !== current) return@setOnPreparedListener
-                try {
-                    // Let the audio mixer interpolate sample-by-sample when
-                    // supported; keep a per-player ramp for OEM failures.
-                    shaper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        runCatching { MixerShaper(current) }.getOrNull()
-                    } else {
-                        null
-                    }
-                    if (shaper == null) {
-                        current.setVolume(0.46f, 0.46f)
-                        gain = 0.46f
-                    }
-                    // Publish before start, when a route can still be unknown.
-                    // The capture pump must never see this window as silent.
-                    beforeAudible()
-                    playing = true
-                    current.start()
-                    observeOutputRoute(current)
-                    val currentShaper = shaper
-                    if (currentShaper != null) {
-                        try {
-                            currentShaper.play()
-                        } catch (_: Exception) {
-                            currentShaper.close()
-                            shaper = null
-                        }
-                    } else {
-                        fadeTo(current, 1f, 54L) {}
-                    }
-                    onStarted()
-                } catch (_: Exception) {
-                    if (player === current) onComplete(false)
-                }
-            }
-            current.setOnCompletionListener {
-                if (player === current) {
-                    if (interruptCallbacks.isNotEmpty()) clear() else onComplete(true)
-                }
-            }
-            current.setOnErrorListener { _, _, _ ->
-                if (player === current) {
-                    if (interruptCallbacks.isNotEmpty()) clear() else onComplete(false)
-                }
-                true
-            }
-            current.prepareAsync()
+            armPlayer(current, onStarted, onComplete)
         } catch (_: Exception) {
             onComplete(false)
         }
+    }
+
+    private fun armPlayer(
+        current: MediaPlayer,
+        onStarted: () -> Unit,
+        onComplete: (Boolean) -> Unit,
+    ) {
+        current.setOnPreparedListener {
+            if (player !== current) return@setOnPreparedListener
+            try {
+                // Let the audio mixer interpolate sample-by-sample when
+                // supported; keep a per-player ramp for OEM failures.
+                shaper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    runCatching { MixerShaper(current) }.getOrNull()
+                } else {
+                    null
+                }
+                if (shaper == null) {
+                    current.setVolume(0.46f, 0.46f)
+                    gain = 0.46f
+                }
+                // Publish before start, when a route can still be unknown.
+                // The capture pump must never see this window as silent.
+                beforeAudible()
+                playing = true
+                current.start()
+                observeOutputRoute(current)
+                val currentShaper = shaper
+                if (currentShaper != null) {
+                    try {
+                        currentShaper.play()
+                    } catch (_: Exception) {
+                        currentShaper.close()
+                        shaper = null
+                    }
+                } else {
+                    fadeTo(current, 1f, 54L) {}
+                }
+                onStarted()
+            } catch (_: Exception) {
+                if (player === current) onComplete(false)
+            }
+        }
+        current.setOnCompletionListener {
+            if (player === current) {
+                if (interruptCallbacks.isNotEmpty()) clear() else onComplete(true)
+            }
+        }
+        current.setOnErrorListener { _, _, _ ->
+            if (player === current) {
+                if (interruptCallbacks.isNotEmpty()) clear() else onComplete(false)
+            }
+            true
+        }
+        current.prepareAsync()
     }
 
     private fun observeOutputRoute(current: MediaPlayer) {
