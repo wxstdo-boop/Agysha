@@ -230,7 +230,7 @@ void main() {
 
     await tester.drag(revolver, const Offset(-68, 0));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 1400));
 
     expect(AgyshaApp.of(tester.element(revolver)).themeKey, isNot(before));
     await tester.pump(const Duration(seconds: 1));
@@ -255,7 +255,7 @@ void main() {
       }
       await gesture.up();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pump(const Duration(milliseconds: 1400));
     }
 
     await swipe(-30);
@@ -301,7 +301,7 @@ void main() {
     for (var i = 1; i <= 16; i++) {
       await tester.drag(revolver, const Offset(-68, 0));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pump(const Duration(milliseconds: 1400));
       if (appState.themeKey == themeBefore) {
         returned = true;
         expect(i, greaterThan(1), reason: 'круг не может быть из одной темы');
@@ -450,7 +450,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
     await gesture.up();
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pump(const Duration(milliseconds: 1400));
     expect(
       themeKey(),
       isNot(before),
@@ -592,9 +592,9 @@ void main() {
         await gesture.moveBy(const Offset(-5, 0));
         await tester.pump(const Duration(milliseconds: 16));
       }
-      // Даём подписи доиграть плавный кросс-фейд (460 мс) — палец всё ещё на
+      // Даём подписи доиграть плавный кросс-фейд (620 мс) — палец всё ещё на
       // ленте.
-      await tester.pump(const Duration(milliseconds: 520));
+      await tester.pump(const Duration(milliseconds: 700));
 
       expect(
         hubLabel(tester, revolver),
@@ -609,7 +609,7 @@ void main() {
 
       await gesture.up();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pump(const Duration(milliseconds: 1400));
 
       expect(
         appState.themeKey,

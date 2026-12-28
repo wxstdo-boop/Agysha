@@ -206,16 +206,16 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _spin
         .animateWith(
           SpringSimulation(
-            // Демпфирование почти критическое (26) останавливало колесо
-            // рывком в самом конце — на флике это читалось как «жёсткое
-            // торможение». 20 даёт мягкий, чуть более длинный выкат.
-            const SpringDescription(mass: 1, stiffness: 132, damping: 18.5),
+            // Мягкая почти критическая пружина (z≈0.98): колесо плавно
+            // набирает и плавно гасит ход за ~0.9 с, без резкого рывка в
+            // конце и без «болтания» вокруг цели.
+            const SpringDescription(mass: 1, stiffness: 60, damping: 15.2),
             _pos,
             target,
-            // Быстрый флик не должен вылетать далеко за цель: пружина с
-            // огромной начальной скоростью проскакивала две каморы и
-            // возвращалась — читалось как «болтается».
-            velocity.clamp(-5.0, 5.0),
+            // Быстрый флик не должен вылетать далеко за цель: мягкая
+            // пружина с большой начальной скоростью проскакивала бы две
+            // каморы и возвращалась — читалось как «болтается».
+            velocity.clamp(-3.5, 3.5),
           ),
         )
         .whenComplete(() {
@@ -460,7 +460,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
               SizedBox(
                 height: 24,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 460),
+                  duration: const Duration(milliseconds: 620),
                   switchInCurve: const Interval(
                     0.25,
                     1.0,

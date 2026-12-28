@@ -2695,7 +2695,7 @@ class AgyshaAppState extends State<AgyshaApp>
           themeMode: themeMode,
           // Цвета тем переходят плавно. Шрифт не входит в ThemeData и не
           // участвует в этом переходе — он меняется сразу, как язык.
-          themeAnimationDuration: const Duration(milliseconds: 300),
+          themeAnimationDuration: const Duration(milliseconds: 560),
           themeAnimationCurve: Curves.easeInOutCubic,
           // Холодный старт по будильнику: домашним становится ЭКРАН ЗАДАЧИ,
           // а не сплэш и не PIN. Иначе сплэш доигрывал свою анимацию и

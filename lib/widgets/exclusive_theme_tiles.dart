@@ -6,7 +6,6 @@ import '../services/haptics.dart';
 import '../theme/cyber_theme.dart';
 import '../theme/itshnik_theme.dart';
 import '../theme/resident_theme.dart';
-import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
@@ -106,23 +105,58 @@ class _ExclusiveThemeCard extends StatefulWidget {
 }
 
 class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
-    with SingleTickerProviderStateMixin, MotionAwareRepeat {
-  /// Медленный блик и «дыхание» рамки только у включённой темы.
+    with TickerProviderStateMixin, MotionAwareRepeat {
+  /// Медленный блик, перелив рамки и «дыхание» эмблемы. Крутится всегда,
+  /// а видимость плавно проявляет [_activation] — поэтому цикл не
+  /// «врубается» рывком в момент включения темы.
   late final AnimationController _pulse;
+
+  /// Плавное включение/выключение декоративных циклов карточки.
+  late final AnimationController _activation;
+
+  late final Listenable _ambience;
 
   @override
   void initState() {
     super.initState();
     _pulse = ambientRepeat(
       AnimationController(
-        vsync: MotionPrefs.ambient(this),
-        duration: const Duration(seconds: 6),
+        // 60 fps: перелив рамки и блик идут по кругу, и на 30 fps шаг
+        // градиента был заметен как подёргивание.
+        vsync: MotionPrefs.capped(this, fps: 60),
+        duration: const Duration(seconds: 9),
       ),
     );
+    _activation = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 620),
+      value: widget.active ? 1 : 0,
+    );
+    _ambience = Listenable.merge(<Listenable>[_pulse, _activation]);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ExclusiveThemeCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.active == widget.active) return;
+    if (widget.active) {
+      _activation.animateTo(
+        1,
+        duration: const Duration(milliseconds: 620),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      _activation.animateBack(
+        0,
+        duration: const Duration(milliseconds: 420),
+        curve: Curves.easeInCubic,
+      );
+    }
   }
 
   @override
   void dispose() {
+    _activation.dispose();
     _pulse.dispose();
     super.dispose();
   }
@@ -153,8 +187,8 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
             borderRadius: BorderRadius.circular(20),
             onTap: _handleTap,
             child: AnimatedContainer(
-              duration: Motion.normal,
-              curve: Motion.emphasized,
+              duration: const Duration(milliseconds: 420),
+              curve: Curves.easeOutCubic,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 gradient: LinearGradient(
@@ -178,6 +212,7 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
               ),
               child: Stack(
                 fit: StackFit.expand,
+                clipBehavior: Clip.none,
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(20),
@@ -185,22 +220,26 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                       fit: StackFit.expand,
                       children: [
                         RepaintBoundary(
-                          child: CustomPaint(
-                            painter: _CardBackdropPainter(
-                              emblem: widget.emblem,
-                              accent: accent,
-                              accentAlt: widget.accentAlt,
-                              active: active,
+                          child: AnimatedBuilder(
+                            animation: _activation,
+                            builder: (context, _) => CustomPaint(
+                              painter: _CardBackdropPainter(
+                                base: widget.base,
+                                accent: accent,
+                                accentAlt: widget.accentAlt,
+                                intensity: _activation.value,
+                              ),
                             ),
                           ),
                         ),
                         IgnorePointer(
                           child: AnimatedBuilder(
-                            animation: _pulse,
+                            animation: _ambience,
                             builder: (context, _) => CustomPaint(
                               painter: _CardSheenPainter(
-                                progress: active ? _pulse.value : 0.18,
+                                progress: _pulse.value,
                                 accentAlt: widget.accentAlt,
+                                intensity: _activation.value,
                               ),
                             ),
                           ),
@@ -245,13 +284,14 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                     width: 60,
                                     height: 60,
                                     child: AnimatedBuilder(
-                                      animation: _pulse,
+                                      animation: _ambience,
                                       builder: (context, _) => CustomPaint(
                                         painter: _EmblemPainter(
                                           kind: widget.emblem,
                                           accent: accent,
                                           accentAlt: widget.accentAlt,
                                           active: active,
+                                          intensity: _activation.value,
                                           phase: _pulse.value,
                                         ),
                                       ),
@@ -316,12 +356,13 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                   IgnorePointer(
                     child: RepaintBoundary(
                       child: AnimatedBuilder(
-                        animation: _pulse,
+                        animation: _ambience,
                         builder: (context, _) => CustomPaint(
                           painter: _CardFramePainter(
                             accent: accent,
                             accentAlt: widget.accentAlt,
                             active: active,
+                            intensity: _activation.value,
                             phase: _pulse.value,
                           ),
                         ),
@@ -388,7 +429,7 @@ class _StateBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutCubic,
       width: 16,
       height: 16,
@@ -421,126 +462,158 @@ class _StateBadge extends StatelessWidget {
   }
 }
 
-/// Фон карточки: глубокая заливка, тонкая сетка/схема и мягкое цветное
-/// пятно под эмблемой. Рисуется один раз при смене состояния, без анимации.
+/// Фон карточки: спокойный, почти однотонный градиент из её собственных
+/// тёмных тонов, поверх — мягкие цветные пятна (за эмблемой и в нижнем
+/// углу), стеклянный блик сверху и глубокая виньетка по краям.
+/// [intensity] плавно проявляет цветной свет при включении темы.
 class _CardBackdropPainter extends CustomPainter {
   _CardBackdropPainter({
-    required this.emblem,
+    required this.base,
     required this.accent,
     required this.accentAlt,
-    required this.active,
+    required this.intensity,
   });
 
-  final _EmblemKind emblem;
+  final List<Color> base;
   final Color accent;
   final Color accentAlt;
-  final bool active;
+  final double intensity;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final i = intensity.clamp(0.0, 1.0);
     final center = Offset(size.width * 0.5, size.height * 0.47);
 
-    // Цветное пятно за эмблемой: у включённой темы ярче.
-    final halo = Paint()
-      ..shader =
-          RadialGradient(
-            colors: [
-              accent.withValues(alpha: active ? 0.30 : 0.16),
-              accentAlt.withValues(alpha: active ? 0.10 : 0.05),
-              Colors.transparent,
-            ],
-            stops: const [0.0, 0.55, 1.0],
-          ).createShader(
-            Rect.fromCircle(center: center, radius: size.width * 0.62),
-          );
-    canvas.drawRect(rect, halo);
-
-    // Геометрия фона: у IT-шника — пиксельная сетка, у кибер-резидента —
-    // скошенные штрихи неона.
-    if (emblem == _EmblemKind.itshnik) {
-      final grid = Paint()
-        ..color = accent.withValues(alpha: active ? 0.075 : 0.045)
-        ..strokeWidth = 0.6;
-      for (double x = 8; x < size.width; x += 16) {
-        canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-      }
-      for (double y = 8; y < size.height; y += 16) {
-        canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-      }
-    } else {
-      final streak = Paint()
-        ..color = accentAlt.withValues(alpha: active ? 0.09 : 0.05)
-        ..strokeWidth = 1.1;
-      for (double x = -size.height; x < size.width; x += 18) {
-        canvas.drawLine(
-          Offset(x, size.height),
-          Offset(x + size.height * 0.7, 0),
-          streak,
-        );
-      }
-    }
-
-    // Мягкий диагональный свет из верхнего левого угла: карточка выглядит
-    // стеклянной, а не плоской заливкой.
-    final beam = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: active ? 0.13 : 0.08),
-          Colors.white.withValues(alpha: 0.02),
-          Colors.transparent,
-        ],
-        stops: const [0.0, 0.34, 0.62],
-      ).createShader(rect);
-    canvas.drawRect(rect, beam);
-
-    // Тонкая световая кромка-горизонт под эмблемой.
-    canvas.drawLine(
-      Offset(size.width * 0.12, size.height * 0.76),
-      Offset(size.width * 0.88, size.height * 0.76),
+    // Основа: ровный тёмный градиент своей палитры, без клеток и полос.
+    final top = Color.lerp(
+      Color.lerp(base.first, Colors.white, 0.05),
+      accent,
+      0.08 + 0.08 * i,
+    )!;
+    final mid = Color.lerp(base.last, Colors.black, 0.10);
+    final bottom = Color.lerp(base.last, Colors.black, 0.46)!;
+    canvas.drawRect(
+      rect,
       Paint()
-        ..strokeWidth = 0.7
         ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [top, mid!, bottom],
+          stops: const [0.0, 0.50, 1.0],
+        ).createShader(rect),
+    );
+
+    // Цветное пятно за эмблемой.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
           colors: [
-            Colors.transparent,
-            accent.withValues(alpha: active ? 0.45 : 0.25),
+            accent.withValues(alpha: 0.22 + 0.18 * i),
+            accentAlt.withValues(alpha: 0.07 + 0.08 * i),
             Colors.transparent,
           ],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
+          stops: const [0.0, 0.50, 1.0],
+        ).createShader(
+          Rect.fromCircle(center: center, radius: size.width * 0.78),
+        ),
+    );
+
+    // Второе пятно — второй цвет палитры из нижнего угла.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.85, 0.95),
+          radius: 1.25,
+          colors: [
+            accentAlt.withValues(alpha: 0.14 + 0.10 * i),
+            Colors.transparent,
+          ],
+        ).createShader(rect),
+    );
+
+    // Диагональная лента-аврора: даёт фону движение и второй цвет, не
+    // споря с эмблемой и текстом.
+    final ribbon = Path()
+      ..moveTo(size.width * 0.58, 0)
+      ..lineTo(size.width * 1.05, 0)
+      ..lineTo(size.width * 0.78, size.height)
+      ..lineTo(size.width * 0.22, size.height)
+      ..close();
+    canvas.drawPath(
+      ribbon,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            accentAlt.withValues(alpha: 0.16 + 0.10 * i),
+            accent.withValues(alpha: 0.05 + 0.05 * i),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(rect),
+    );
+
+    // Мягкий верхний свет: карточка выглядит стеклянной.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.11),
+            Colors.white.withValues(alpha: 0.02),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.30, 0.58],
+        ).createShader(rect),
     );
 
     // Глубокие углы, чтобы центр выглядел объёмнее.
-    final vignette = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          Colors.transparent,
-          Colors.black.withValues(alpha: active ? 0.42 : 0.56),
-        ],
-        stops: const [0.45, 1.0],
-      ).createShader(rect.inflate(4));
-    canvas.drawRect(rect, vignette);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          radius: 0.85,
+          colors: [
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.30 + 0.08 * (1 - i)),
+          ],
+          stops: const [0.42, 1.0],
+        ).createShader(rect.inflate(4)),
+    );
   }
 
   @override
   bool shouldRepaint(covariant _CardBackdropPainter old) =>
-      old.emblem != emblem ||
+      old.base != base ||
       old.accent != accent ||
       old.accentAlt != accentAlt ||
-      old.active != active;
+      old.intensity != intensity;
 }
 
-/// Голографический блик, скользящий по диагонали. У включённой темы
-/// прогресс идёт от [AnimationController], у выключенной стоит на месте.
+/// Голографический блик, медленно скользящий по диагонали. Идёт всегда,
+/// но его прозрачность умножается на [intensity]: при включении темы блик
+/// проявляется плавно, а не появляется рывком посреди пути.
 class _CardSheenPainter extends CustomPainter {
-  _CardSheenPainter({required this.progress, required this.accentAlt});
+  _CardSheenPainter({
+    required this.progress,
+    required this.accentAlt,
+    required this.intensity,
+  });
 
   final double progress;
   final Color accentAlt;
+  final double intensity;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final k = intensity.clamp(0.0, 1.0);
+    if (k <= 0.001) return;
     // Полоса проходит путь от «до левого края» до «за правым краем».
     final travel = size.width * 1.9;
     final x = -size.width * 0.45 + travel * (progress % 1.0);
@@ -555,9 +628,9 @@ class _CardSheenPainter extends CustomPainter {
       ..shader = LinearGradient(
         colors: [
           Colors.white.withValues(alpha: 0.0),
-          Colors.white.withValues(alpha: 0.10),
-          accentAlt.withValues(alpha: 0.16),
-          Colors.white.withValues(alpha: 0.06),
+          Colors.white.withValues(alpha: 0.10 * k),
+          accentAlt.withValues(alpha: 0.16 * k),
+          Colors.white.withValues(alpha: 0.06 * k),
           Colors.white.withValues(alpha: 0.0),
         ],
         stops: const [0.0, 0.30, 0.5, 0.70, 1.0],
@@ -568,7 +641,9 @@ class _CardSheenPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CardSheenPainter old) =>
-      old.progress != progress || old.accentAlt != accentAlt;
+      old.progress != progress ||
+      old.accentAlt != accentAlt ||
+      old.intensity != intensity;
 }
 
 /// Объёмная эмблема в духе NFT-подарка: толстый металлический обод,
@@ -579,6 +654,7 @@ class _EmblemPainter extends CustomPainter {
     required this.accent,
     required this.accentAlt,
     required this.active,
+    this.intensity = 0,
     this.phase = 0,
   });
 
@@ -586,6 +662,7 @@ class _EmblemPainter extends CustomPainter {
   final Color accent;
   final Color accentAlt;
   final bool active;
+  final double intensity;
   final double phase;
 
   Path _octagon(Offset c, double r, {double rotation = math.pi / 8}) {
@@ -621,7 +698,7 @@ class _EmblemPainter extends CustomPainter {
       c,
       r * 0.98,
       Paint()
-        ..color = accent.withValues(alpha: active ? 0.28 : 0.16)
+        ..color = accent.withValues(alpha: 0.16 + 0.12 * intensity)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
     );
 
@@ -657,7 +734,7 @@ class _EmblemPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = r * 0.055
         ..strokeCap = StrokeCap.round
-        ..color = accentAlt.withValues(alpha: active ? 0.75 : 0.5),
+        ..color = accentAlt.withValues(alpha: 0.5 + 0.25 * intensity),
     );
 
     // Металлический обод: свет сверху-слева, тень снизу-справа.
@@ -703,7 +780,7 @@ class _EmblemPainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(-0.25, -0.35),
           colors: [
-            Color.lerp(accent, Colors.white, active ? 0.28 : 0.16)!,
+            Color.lerp(accent, Colors.white, 0.16 + 0.12 * intensity)!,
             Color.lerp(accent, Colors.black, 0.72)!,
             const Color(0xFF07070B),
           ],
@@ -738,7 +815,7 @@ class _EmblemPainter extends CustomPainter {
     canvas.clipPath(bevel);
     final holo = Paint()
       ..strokeWidth = r * 0.085
-      ..color = accentAlt.withValues(alpha: active ? 0.24 : 0.16);
+      ..color = accentAlt.withValues(alpha: 0.16 + 0.08 * intensity);
     final shift = (phase * r * 0.34) % (r * 0.34);
     for (double y = -r - r * 0.34; y < r + r * 0.34; y += r * 0.34) {
       final start = Offset(c.dx - r * 1.4, c.dy + y + shift + r * 0.35);
@@ -768,7 +845,7 @@ class _EmblemPainter extends CustomPainter {
       ..shader = RadialGradient(
         center: const Alignment(-0.45, -0.55),
         colors: [
-          Colors.white.withValues(alpha: active ? 0.30 : 0.22),
+          Colors.white.withValues(alpha: 0.22 + 0.08 * intensity),
           Colors.white.withValues(alpha: 0.05),
           Colors.transparent,
         ],
@@ -788,7 +865,7 @@ class _EmblemPainter extends CustomPainter {
   void _paintItshnikGlyph(Canvas canvas, Offset c, double r) {
     final unit = r * 0.085;
     final glow = Paint()
-      ..color = accent.withValues(alpha: active ? 0.8 : 0.45)
+      ..color = accent.withValues(alpha: 0.45 + 0.35 * intensity)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
     final body = Paint()..color = Color.lerp(accent, Colors.white, 0.25)!;
     final dark = Paint()..color = Color.lerp(accent, Colors.black, 0.45)!;
@@ -853,7 +930,7 @@ class _EmblemPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = r * 0.085
       ..strokeCap = StrokeCap.butt
-      ..color = red.withValues(alpha: active ? 0.85 : 0.6);
+      ..color = red.withValues(alpha: 0.6 + 0.25 * intensity);
     final haloRect = Rect.fromCircle(center: c, radius: r * 0.84);
     canvas.drawArc(haloRect, -0.28, 0.92, false, halo);
     canvas.drawArc(haloRect, 1.02, 1.12, false, halo);
@@ -861,7 +938,7 @@ class _EmblemPainter extends CustomPainter {
     final haloAcid = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = r * 0.055
-      ..color = acid.withValues(alpha: active ? 0.8 : 0.55);
+      ..color = acid.withValues(alpha: 0.55 + 0.25 * intensity);
     canvas.drawArc(haloRect, 3.55, 0.5, false, haloAcid);
     canvas.drawArc(haloRect, 4.72, 0.36, false, haloAcid);
 
@@ -987,7 +1064,7 @@ class _EmblemPainter extends CustomPainter {
       ..strokeWidth = r * 0.045
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..color = acid.withValues(alpha: active ? 0.95 : 0.7);
+      ..color = acid.withValues(alpha: 0.7 + 0.25 * intensity);
     canvas.drawPath(
       Path()
         ..moveTo(c.dx + r * 0.14, c.dy + r * 0.30)
@@ -1074,7 +1151,7 @@ class _EmblemPainter extends CustomPainter {
     // Правый глаз: кибернетическая оптика с прицелом.
     final optic = Offset(c.dx + r * 0.33, c.dy - r * 0.10);
     final opticGlow = Paint()
-      ..color = red.withValues(alpha: active ? 0.75 : 0.5)
+      ..color = red.withValues(alpha: 0.5 + 0.25 * intensity)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
     canvas.drawCircle(optic, r * 0.24, opticGlow);
     canvas.drawCircle(
@@ -1117,7 +1194,7 @@ class _EmblemPainter extends CustomPainter {
     final teethHot = Paint()
       ..strokeWidth = r * 0.075
       ..strokeCap = StrokeCap.round
-      ..color = red.withValues(alpha: active ? 0.95 : 0.75);
+      ..color = red.withValues(alpha: 0.7 + 0.25 * intensity);
     for (int i = 0; i < 5; i++) {
       final x = c.dx + (i - 2) * r * 0.125;
       canvas.drawLine(
@@ -1169,9 +1246,9 @@ class _EmblemPainter extends CustomPainter {
     );
 
     // Глитч-полосы: цифровой сбой срывает правую половину маски.
-    final glitch = Paint()..color = acid.withValues(alpha: active ? 0.55 : 0.4);
+    final glitch = Paint()..color = acid.withValues(alpha: 0.4 + 0.15 * intensity);
     final glitchRed = Paint()
-      ..color = red.withValues(alpha: active ? 0.6 : 0.45);
+      ..color = red.withValues(alpha: 0.45 + 0.15 * intensity);
     canvas.save();
     canvas.clipPath(head);
     canvas.drawRect(
@@ -1199,75 +1276,105 @@ class _EmblemPainter extends CustomPainter {
       old.accent != accent ||
       old.accentAlt != accentAlt ||
       old.active != active ||
+      old.intensity != intensity ||
       old.phase != phase;
 }
 
-/// Металлическая рамка карточки: одна непрерывная линия по всему
-/// периметру скругления, без стыков и «обрубленных» участков.
+/// Красивая многослойная рамка карточки: мягкий цветной ореол, тонкая
+/// металлическая линия с плавным переливом (без резких скачков цвета) и
+/// внутренняя стеклянная фаска. Всё идёт по одному замкнутому контуру,
+/// поэтому углы не срезаются и стыков нет.
 class _CardFramePainter extends CustomPainter {
   _CardFramePainter({
     required this.accent,
     required this.accentAlt,
     required this.active,
+    this.intensity = 0,
     this.phase = 0,
   });
 
   final Color accent;
   final Color accentAlt;
   final bool active;
+  final double intensity;
   final double phase;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    // Половина толщины + запас: штрих целиком внутри границ карточки,
-    // поэтому ни один угол его не срезает.
-    const stroke = 1.5;
-    const inset = stroke / 2 + 0.75;
+    const stroke = 1.6;
+    const inset = stroke / 2 + 1.0;
     final frame = RRect.fromRectAndRadius(
       rect.deflate(inset),
       const Radius.circular(20 - inset),
     );
-    // Перелив идёт по кругу: первый и последний цвет совпадают, поэтому
-    // шов при вращении не виден, а остановки подобраны плавными — ни один
-    // участок контура не проваливается в «дыру».
-    SweepGradient sweep(double k) => SweepGradient(
-      startAngle: phase * 2 * math.pi,
-      endAngle: phase * 2 * math.pi + 2 * math.pi,
-      colors: [
-        accentAlt.withValues(alpha: 0.82 * k),
-        accent.withValues(alpha: 0.96 * k),
-        Colors.white.withValues(alpha: 0.86 * k),
-        accent.withValues(alpha: 0.96 * k),
-        accentAlt.withValues(alpha: 0.82 * k),
-        accent.withValues(alpha: 0.96 * k),
-        Colors.white.withValues(alpha: 0.86 * k),
-        accent.withValues(alpha: 0.96 * k),
-        accentAlt.withValues(alpha: 0.82 * k),
-      ],
-      stops: const [0.0, 0.12, 0.25, 0.37, 0.5, 0.63, 0.75, 0.88, 1.0],
-    );
     final shaderRect = frame.outerRect;
+    final i = intensity.clamp(0.0, 1.0);
+    final turn = phase * 2 * math.pi;
 
-    // Мягкое свечение под линией — тем же переливом, чтобы ореол был
-    // ровный по всей карточке.
-    if (active) {
-      canvas.drawRRect(
-        frame,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = stroke + 3.2
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.6)
-          ..shader = sweep(0.42).createShader(shaderRect),
-      );
-    }
+    // Плавный металлический перелив: один цикл из близких оттенков, первый
+    // и последний совпадают — шов при вращении не виден.
+    final lightAccent = Color.lerp(accent, Colors.white, 0.40)!;
+    final lightAlt = Color.lerp(accentAlt, Colors.white, 0.30)!;
+    final bright = Color.lerp(accent, Colors.white, 0.84)!;
+    SweepGradient sweep(double a) => SweepGradient(
+      startAngle: turn,
+      endAngle: turn + 2 * math.pi,
+      colors: [
+        accentAlt.withValues(alpha: (0.72 + 0.16 * i) * a),
+        lightAlt.withValues(alpha: (0.82 + 0.12 * i) * a),
+        lightAccent.withValues(alpha: (0.90 + 0.08 * i) * a),
+        bright.withValues(alpha: (0.92 + 0.08 * i) * a),
+        lightAccent.withValues(alpha: (0.90 + 0.08 * i) * a),
+        lightAlt.withValues(alpha: (0.82 + 0.12 * i) * a),
+        accentAlt.withValues(alpha: (0.72 + 0.16 * i) * a),
+      ],
+      stops: const [0.0, 0.16, 0.34, 0.5, 0.66, 0.84, 1.0],
+    );
+
+    // 1. Мягкий ореол вокруг линии: ровное цветное свечение по периметру,
+    // при включении темы разгорается плавно.
+    canvas.drawRRect(
+      frame,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = stroke + 3.6
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0)
+        ..shader = sweep(0.16 + 0.24 * i).createShader(shaderRect),
+    );
+
+    // 2. Основная линия рамки.
     canvas.drawRRect(
       frame,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke
         ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round
         ..shader = sweep(1.0).createShader(shaderRect),
+    );
+
+    // 3. Внутренняя стеклянная фаска: тонкий светлый блик сверху, гаснущий
+    // книзу — рамка выглядит объёмной, а не плоской обводкой.
+    final inner = RRect.fromRectAndRadius(
+      rect.deflate(inset + 2.4),
+      Radius.circular(20 - inset - 2.4),
+    );
+    canvas.drawRRect(
+      inner,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 0.9
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.38 + 0.18 * i),
+            accentAlt.withValues(alpha: 0.16 + 0.14 * i),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.42, 0.78],
+        ).createShader(rect),
     );
   }
 
@@ -1276,5 +1383,6 @@ class _CardFramePainter extends CustomPainter {
       old.accent != accent ||
       old.accentAlt != accentAlt ||
       old.active != active ||
+      old.intensity != intensity ||
       old.phase != phase;
 }

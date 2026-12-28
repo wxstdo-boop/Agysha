@@ -86,7 +86,7 @@ void main() {
     await tester.drag(revolver, const Offset(-156, 0));
     await tester.pump();
     // Довод барабана — пружина: ей нужны кадры, а не один pump(700ms).
-    for (var i = 0; i < 80; i++) {
+    for (var i = 0; i < 100; i++) {
       await tester.pump(const Duration(milliseconds: 16));
     }
     expect(

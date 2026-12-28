@@ -11,8 +11,8 @@ import 'package:agysha/services/json_file.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/credits_footer.dart';
 
-/// Подпись тестеров живёт в самом низу настроек: полупрозрачный текст на
-/// красноватой полосе, ниже всех карточек.
+/// Подпись тестеров живёт в самом низу настроек: полупрозрачный текст,
+/// под ним лицензия и «• Agysha» одной строкой, снизу красноватая полоса.
 void main() {
   test('подпись тестеров — Лара Понд, Kokos, Grok Premium', () {
     expect(CreditsFooter.names, 'Лара Понд, Kokos, Grok Premium');
@@ -71,7 +71,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(names, findsOneWidget, reason: 'подпись тестеров не найдена внизу');
-    // Докручиваем до самого конца: под подписью ещё лицензия и кнопка.
+    // Докручиваем до самого конца: под подписью ещё лицензия, кнопка и полоса.
     for (var i = 0; i < 8; i++) {
       await tester.drag(find.byType(ListView), const Offset(0, -260));
       await tester.pump(const Duration(milliseconds: 200));
@@ -137,20 +137,44 @@ void main() {
     expect(labelText.style!.fontSize, lessThanOrEqualTo(8));
     expect(labelText.style!.color!.a, lessThan(0.4));
 
-    // Ровно одна полоса — сверху. Под именами подчёркивания больше нет.
+    // Ровно одна полоса — снизу, под лицензией и кнопкой.
     final bars = accentBars(tester);
-    expect(bars, hasLength(1), reason: 'лишняя полоса под подписью');
+    expect(bars, hasLength(1), reason: 'лишняя полоса у подписи');
     final bar = tester.getRect(find.byWidget(bars.single));
     final footer = tester.getRect(find.byType(CreditsFooter));
-    expect(bar.top, lessThan(tester.getRect(find.text('ТЕСТЕРЫ')).top));
-    // Полоса почти вплотную к последней карточке, а не через полэкрана.
-    expect(bar.top - footer.top, lessThanOrEqualTo(12));
+    final license = tester.getRect(find.text('Лицензия: MIT'));
+    final agysha = tester.getRect(find.text('• Agysha'));
+    expect(bar.top, greaterThan(license.bottom));
+    expect(bar.top, greaterThan(agysha.bottom));
+    // Строка лицензии и кнопки — чуть выше полосы.
+    expect(bar.top - agysha.bottom, lessThanOrEqualTo(12));
     expect(bar.width, lessThan(footer.width / 2), reason: 'полоса короткая');
     final deco = bars.single.decoration as BoxDecoration;
     expect(deco.color!.a, lessThan(0.26), reason: 'полоса слишком плотная');
+    expect(agysha.bottom, lessThanOrEqualTo(footer.bottom));
+  });
+
+  testWidgets('лицензия и Agysha — на одной строке, 👪 не закрывает «Т»', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    await scrollToFooter(tester);
+
+    final license = tester.getRect(find.text('Лицензия: MIT'));
+    final agysha = tester.getRect(find.text('• Agysha'));
     expect(
-      tester.getRect(find.text(CreditsFooter.names)).bottom,
-      lessThan(footer.bottom),
+      (license.center.dy - agysha.center.dy).abs(),
+      lessThan(4),
+      reason: 'лицензия и «• Agysha» должны стоять в одну строку',
+    );
+    expect(license.right, lessThanOrEqualTo(agysha.left));
+
+    final emoji = tester.getRect(find.text('👪'));
+    final label = tester.getRect(find.text('ТЕСТЕРЫ'));
+    expect(
+      emoji.right,
+      lessThanOrEqualTo(label.left),
+      reason: 'эмодзи не должен наезжать на первую букву «Т»',
     );
   });
 

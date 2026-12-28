@@ -8,6 +8,9 @@ extension _SettingsLanguageFont on _SettingsScreenState {
   static const double _pickerItemHeight = 46;
   static const double _pickerPadV = 6;
 
+  /// Флаги в меню языка полупрозрачные: не спорят с текстом и иконками.
+  static const double _flagOpacity = 0.58;
+
   /// Название текущего языка для поля выбора.
   String _languageLabel(BuildContext context, String code) {
     switch (code) {
@@ -31,17 +34,26 @@ extension _SettingsLanguageFont on _SettingsScreenState {
       case 'ru':
         return const _ThemedSettingIcon(
           Icons.language,
-          glyph: Text('🇷🇺', style: TextStyle(fontSize: 20)),
+          glyph: Opacity(
+            opacity: _flagOpacity,
+            child: Text('🇷🇺', style: TextStyle(fontSize: 20)),
+          ),
         );
       case 'en':
         return const _ThemedSettingIcon(
           Icons.language,
-          glyph: Text('🇬🇧', style: TextStyle(fontSize: 20)),
+          glyph: Opacity(
+            opacity: _flagOpacity,
+            child: Text('🇬🇧', style: TextStyle(fontSize: 20)),
+          ),
         );
       case 'fr':
         return const _ThemedSettingIcon(
           Icons.language,
-          glyph: Text('🇫🇷', style: TextStyle(fontSize: 20)),
+          glyph: Opacity(
+            opacity: _flagOpacity,
+            child: Text('🇫🇷', style: TextStyle(fontSize: 20)),
+          ),
         );
       default:
         return const _ThemedSettingIcon(
@@ -76,45 +88,6 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                 },
                 leading: _languageIcon(code),
                 label: TiltLabel(stable: true, child: Text(_languageLabel(context, code))),
-              ),
-          ],
-        );
-      },
-    );
-  }
-
-  Future<void> _showFontMenu(
-    BuildContext context,
-    AgyshaAppState appState,
-    Offset origin,
-  ) async {
-    const fonts = ['ordinary', 'caveat'];
-    await _showAnchoredMiniCard(
-      context: context,
-      origin: origin,
-      itemCount: fonts.length,
-      builder: (ctx, setLocal) {
-        String fontLabel(String f) => f == 'caveat'
-            ? 'Caveat'
-            : Translations.t('fontOrdinary', ctx, 'Обычный');
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final f in fonts)
-              _miniPickerRow(
-                context: ctx,
-                selected: f == appState.fontFamily,
-                onTap: () {
-                  appState.setFontFamily(f);
-                  _refresh(() {});
-                  setLocal(() {});
-                },
-                label: TiltLabel(stable: true, child: Text(
-                  fontLabel(f),
-                  style: f == 'caveat'
-                      ? const TextStyle(fontFamily: 'Caveat', fontSize: 23)
-                      : null,
-                )),
               ),
           ],
         );
