@@ -178,35 +178,12 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                             alignment: Alignment.center,
                             fit: StackFit.expand,
                             children: [
-                              const _CardGifts(),
+                              const Opacity(opacity: .83, child: _CardGifts()),
                               Center(
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  child: TiltLabel(
-                                    stable: true,
-                                    child: Text(
-                                      'AGYЛЁК🦊',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w900,
-                                            fontStyle: FontStyle.italic,
-                                            letterSpacing: 1.5,
-                                            color: colors.onPrimaryContainer
-                                                .withValues(alpha: .48),
-                                            shadows: const [
-                                              Shadow(
-                                                color: Color(0x74ffffff),
-                                                offset: Offset(0, 1),
-                                              ),
-                                              Shadow(
-                                                color: Color(0x35001028),
-                                                offset: Offset(0, -1),
-                                              ),
-                                            ],
-                                          ),
-                                    ),
+                                  child: const RepaintBoundary(
+                                    child: _EngravedName(),
                                   ),
                                 ),
                               ),
@@ -624,12 +601,22 @@ class _CardGifts extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: const Color(0xfffaf9f4),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xff74808b),
+                              Color(0xffedf0ee),
+                              Color(0xff909eaa),
+                              Color(0xfffaf9f4),
+                            ],
+                            stops: [0, .28, .66, 1],
+                          ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: .19),
-                              offset: const Offset(1, 2),
-                              blurRadius: 3,
+                              color: Colors.black.withValues(alpha: .15),
+                              offset: const Offset(0, 1),
+                              blurRadius: 1.4,
                             ),
                           ],
                         ),
@@ -714,6 +701,8 @@ class _GravityTiltState extends State<_GravityTilt>
   late final Ticker _frames;
   Duration _last = Duration.zero;
   bool _enabled = false;
+  bool _covered = false;
+  bool _inactive = false;
 
   @override
   void initState() {
@@ -727,9 +716,12 @@ class _GravityTiltState extends State<_GravityTilt>
     super.didChangeDependencies();
     _enabled =
         (widget.motion != null || (!kIsWeb && Platform.isAndroid)) &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled &&
-        (ModalRoute.isCurrentOf(context) ?? true);
+        !MediaQuery.disableAnimationsOf(context);
+    // Keep the sensor reference across wallet dialogs. Native registration
+    // restarts only after a real background transition or leaving the route.
+    _covered =
+        !(ModalRoute.isCurrentOf(context) ?? true) ||
+        !TickerMode.valuesOf(context).enabled;
     _sync(WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed);
   }
 
@@ -737,11 +729,19 @@ class _GravityTiltState extends State<_GravityTilt>
   void didChangeAppLifecycleState(AppLifecycleState state) => _sync(state);
 
   void _sync(AppLifecycleState? state) {
-    if (!_enabled || state != AppLifecycleState.resumed) {
+    _inactive = state != AppLifecycleState.resumed;
+    if (!_enabled ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
       unawaited(_stream?.cancel());
       _stream = null;
       _frames.stop();
       _pose.value = _goal = Offset.zero;
+      return;
+    }
+    if (_covered || _inactive) {
+      _frames.stop();
       return;
     }
     _stream ??= (widget.motion ?? _channel.receiveBroadcastStream()).listen(
@@ -752,6 +752,8 @@ class _GravityTiltState extends State<_GravityTilt>
 
   void _sample(dynamic data) {
     if (!mounted ||
+        _covered ||
+        _inactive ||
         data is! List ||
         data.length != 2 ||
         !data.every((v) => v is num && v.isFinite)) {
@@ -761,7 +763,10 @@ class _GravityTiltState extends State<_GravityTilt>
       ((data[0] as num) * .56).clamp(-.26, .26).toDouble(),
       ((data[1] as num) * .46).clamp(-.21, .21).toDouble(),
     );
-    if ((next - _goal).distanceSquared < .000012) return;
+    if ((next - _goal).distanceSquared < .000012 &&
+        (_frames.isActive || (next - _pose.value).distanceSquared < .000012)) {
+      return;
+    }
     _goal = next;
     if (!_frames.isActive) {
       _last = Duration.zero;
@@ -806,4 +811,74 @@ class _GravityTiltState extends State<_GravityTilt>
       child: child,
     ),
   );
+}
+
+class _EngravedName extends StatelessWidget {
+  const _EngravedName();
+  @override
+  Widget build(BuildContext context) {
+    const name = 'AGYЛЁК🦊';
+    final face = Theme.of(context).textTheme.headlineMedium!.copyWith(
+      fontWeight: FontWeight.w900,
+      fontStyle: FontStyle.italic,
+      letterSpacing: 1.6,
+      fontFamilyFallback: const ['Noto Color Emoji'],
+      color: Colors.white,
+    );
+    return TiltLabel(
+      stable: true,
+      child: Stack(
+        children: [
+          // Inset edges are separate from the foil so the shader cannot tint them.
+          ExcludeSemantics(
+            child: RichText(
+              textScaler: MediaQuery.textScalerOf(context),
+              text: TextSpan(
+                text: name,
+                style: face.copyWith(
+                  color: Colors.transparent,
+                  shadows: const [
+                    Shadow(
+                      color: Color(0xaa070e19),
+                      offset: Offset(0, -1),
+                      blurRadius: 1,
+                    ),
+                    Shadow(
+                      color: Color(0xaaffffff),
+                      offset: Offset(0, 1),
+                      blurRadius: 1,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          ShaderMask(
+            blendMode: BlendMode.modulate,
+            shaderCallback: (rect) => LinearGradient(
+              begin: const Alignment(-.35, -1),
+              end: const Alignment(.35, 1),
+              colors: Theme.of(context).brightness == Brightness.dark
+                  ? const [
+                      Color(0xee273343),
+                      Color(0xbb96a2b3),
+                      Color(0xddedf2fa),
+                      Color(0xff737e8c),
+                      Color(0xcfd9e0ea),
+                    ]
+                  : const [
+                      Color(0xdd344156),
+                      Color(0xcc798391),
+                      Color(0xdd26354c),
+                      Color(0xaa546271),
+                      Color(0xdd8c99a9),
+                    ],
+              stops: const [0, .38, .51, .64, 1],
+            ).createShader(rect),
+            child: Text(name, style: face),
+          ),
+        ],
+      ),
+    );
+  }
 }

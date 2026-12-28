@@ -89,7 +89,7 @@ lockfile и после тех же проверок, что и CI. Раньше 
 1. применяет версию к `pubspec.yaml`;
 2. `flutter pub get --enforce-lockfile` — релиз собирается ровно с теми
    зависимостями, что зафиксированы в репозитории;
-3. `flutter analyze` и `flutter test --no-pub --concurrency=3`;
+3. `flutter analyze` и полный набор тестов в трёх параллельных группах через `tool/test_shard.sh`. Сборка начинается после успеха всех трёх групп. Для локального запуска одной группы используйте `bash tool/test_shard.sh 0 3` (индексы от 0 до 2).
 4. достаёт keystore из секретов и пишет `android/key.properties`;
 5. поднимает память Gradle до 4 ГБ (только в CI);
 6. собирает `flutter build apk --release --split-per-abi`;

@@ -312,12 +312,12 @@ const licensedBankNames = <String>[
 ];
 
 /// Informational snapshot of issuer credit ratings by ACRA, disclosed by
-/// the banks themselves and checked on 27.12.2026. These are individual
+/// the banks themselves and reviewed on 27–28.12.2026. These are individual
 /// published facts, not an agency database, transfer rating or recommendation.
 /// This subset is not exhaustive. A missing entry says nothing about a bank.
 /// Each identity is the registration number and OGRN from the CBR registry.
 /// Source URLs are retained for independent verification.
-const bankCreditRatingsAsOf = '27.12.2026';
+const bankCreditRatingsAsOf = '28.12.2026';
 typedef BankCreditRating = ({
   String identity,
   String value,
@@ -360,5 +360,65 @@ const bankCreditRatings = <String, BankCreditRating>{
     value: 'AAA(RU)',
     disclosure: 'https://www.sberbank.ru/ru/sberpress/all/article?blockID=1303&lang=ru&newsID=8fccd68c-fa50-4689-b2d1-471199ed7eec&regionID=31&type=NEWS',
     registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027700132195',
+  ),
+  "АО «ТелеПорт Банк»": (
+    identity: '1052:1077711000080',
+    value: 'BB-(RU)',
+    disclosure: 'https://teleportbank.ru/about/rating/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1077711000080',
+  ),
+  "АО \"Банк ДАЛЕНА\"": (
+    identity: '1948:1247700420990',
+    value: 'BBB-(RU)',
+    disclosure: 'https://www.dalenabank.ru/o-banke/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1247700420990',
+  ),
+  "АО \"Банк Интеза\"": (
+    identity: '2216:1027739177377',
+    value: 'AA-(RU)',
+    disclosure: 'https://www.bancaintesa.ru/ru/about/ratings/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027739177377',
+  ),
+  "ПАО КБ \"Центр-инвест\"": (
+    identity: '2225:1026100001949',
+    value: 'A+(RU)',
+    disclosure: 'https://www.centrinvest.ru/about',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1026100001949',
+  ),
+  "КБ \"Кубань Кредит\" ООО": (
+    identity: '2518:1022300003703',
+    value: 'BBB+(RU)',
+    disclosure: 'https://kk.bank/about/news/sobytiya/akra-podtverdilo-kreditnyy-reyting-banka-kuban-kredit-so-stabilnym-prognozom/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1022300003703',
+  ),
+  "АО \"РенКап Банк\"": (
+    identity: '2557:1027700431296',
+    value: 'A(RU)',
+    disclosure: 'https://www.rencapbank.ru/about/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027700431296',
+  ),
+  "АО \"РФК-банк\"": (
+    identity: '3099:1037744005771',
+    value: 'BBB(RU)',
+    disclosure: 'https://www.rusfincorp.ru/news/aktsionernoe-obshchestvo-analiticheskoe-kreditnoe-reytingovoe-agentstvo-prisvoilo-ao-rfk-bank-kredit/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1037744005771',
+  ),
+  "Азия-Инвест Банк (АО)": (
+    identity: '3303:1027739278973',
+    value: 'A(RU)',
+    disclosure: 'https://ai-bank.ru/press-center/aziya-invest-bank-ao-rejtingovym-agentstvom-akra-povyshen-kreditnyj-rejting/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027739278973',
+  ),
+  "АО \"МБ Банк\"": (
+    identity: '3396:1027739669726',
+    value: 'BBB(RU)',
+    disclosure: 'https://mbbru.ru/o-banke/reytingi/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027739669726',
+  ),
+  "АО \"Райффайзенбанк\"": (
+    identity: '3292:1027739326449',
+    value: 'AAA(RU)',
+    disclosure: 'https://www.raiffeisen.ru/about/ratings/',
+    registry: 'https://www.cbr.ru/finorg/foinfo/?ogrn=1027739326449',
   ),
 };

@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:agysha/services/prefs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:agysha/l10n/locale_provider.dart';
@@ -60,6 +62,10 @@ class _Api extends TonCenter {
 }
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+  });
   testWidgets('Пять операций сменяются свайпом и возвращаются назад', (
     tester,
   ) async {
@@ -265,6 +271,19 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(protected, [true]);
+      expect(find.text('3.5 USDT'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('wallet_asset_switch')));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        LocaleProvider(
+          locale: const Locale('ru'),
+          child: MaterialApp(
+            home: TonWalletScreen(service: TonService(vault, api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(find.text('2 TON'), findsOneWidget);
       final refresh = find.text('Обновить баланс и статус');
       await tester.ensureVisible(refresh);
@@ -367,7 +386,7 @@ void main() {
       expect(find.textContaining('Ожидает подтверждения'), findsOneWidget);
       expect(find.text('Отправить TON'), findsNothing);
       await tester.pumpWidget(const SizedBox());
-      expect(protected, [true, false, true, false]);
+      expect(protected, [true, false, true, false, true, false]);
     },
   );
 

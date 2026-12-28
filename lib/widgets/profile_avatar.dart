@@ -421,9 +421,9 @@ class ProfileAvatar extends StatelessWidget {
         center: const Alignment(-0.4, -0.5),
         radius: 1.1,
         colors: [
-          Color.lerp(color, Colors.white, 0.55)!.withValues(alpha: 0.72),
-          color.withValues(alpha: 0.34),
-          color.withValues(alpha: 0.20),
+          Color.lerp(color, const Color(0xffffb49d), .45)!,
+          color,
+          Color.lerp(color, const Color(0xff410f2b), .52)!,
         ],
         stops: const [0.0, 0.5, 1.0],
       ),
@@ -484,25 +484,23 @@ class ProfileAvatar extends StatelessWidget {
                 children: [
                   if (showIcon)
                     Center(
-                      child: SizedBox(
-                        width: size * 0.50,
-                        height: size * 0.50,
-                        child: CustomPaint(
-                          painter: _AvatarMarkPainter(index: index),
-                        ),
+                      child: Icon(
+                        profileAvatarIcon(index),
+                        size: size * .51,
+                        color: const Color(0xfffff7f1),
+                        shadows: [
+                          Shadow(
+                            color: const Color(0x66310718),
+                            offset: Offset(0, size * .024),
+                            blurRadius: size * .055,
+                          ),
+                        ],
                       ),
                     ),
-                  // Блестящие пятна: яркий «зайчик» и вторичный, слабее —
-                  // аватарка читается как объёмный стеклянный шарик.
                   Positioned(
-                    left: size * 0.22,
-                    top: size * 0.18,
-                    child: _gloss(size * 0.20, 0.60),
-                  ),
-                  Positioned(
-                    left: size * 0.42,
-                    top: size * 0.33,
-                    child: _gloss(size * 0.09, 0.40),
+                    left: size * .22,
+                    top: size * .15,
+                    child: _gloss(size * .085, .34),
                   ),
                 ],
               ),
@@ -535,220 +533,4 @@ class ProfileAvatar extends StatelessWidget {
       color: Colors.white.withValues(alpha: alpha),
     ),
   );
-}
-
-/// Силуэт на стеклянном шаре: человек, зверь или птица.
-/// Белая заливка с тёмной тенью читается на красном блике.
-class _AvatarMarkPainter extends CustomPainter {
-  final int index;
-
-  const _AvatarMarkPainter({required this.index});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    final c = Offset(s / 2, s / 2);
-    canvas.save();
-    canvas.translate(0, s * 0.04);
-    _draw(canvas, c, s, Colors.black.withValues(alpha: 0.38), false);
-    canvas.restore();
-    _draw(canvas, c, s, Colors.white.withValues(alpha: 0.96), true);
-  }
-
-  void _draw(Canvas canvas, Offset c, double s, Color color, bool eyes) {
-    final kind = index % 12;
-    final band = index ~/ 12;
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    if (band == 1) canvas.scale(0.88, 0.88);
-    if (band == 2) canvas.rotate(-0.22);
-    if (band == 3) canvas.scale(-1, 1);
-    canvas.translate(-c.dx, -c.dy);
-    final fill = Paint()..color = color;
-    final a = s * 0.46;
-    Offset p(double x, double y) => Offset(c.dx + x * a, c.dy + y * a);
-
-    void head(double y, double r) => canvas.drawCircle(p(0, y), a * r, fill);
-
-    void ears(double spread, double top, double base, {bool round = false}) {
-      if (round) {
-        canvas.drawCircle(p(-spread, top), a * 0.22, fill);
-        canvas.drawCircle(p(spread, top), a * 0.22, fill);
-        return;
-      }
-      final left = Path()
-        ..moveTo(p(-spread * 0.45, base).dx, p(-spread * 0.45, base).dy)
-        ..lineTo(p(-spread, top).dx, p(-spread, top).dy)
-        ..lineTo(p(-spread * 0.05, base).dx, p(-spread * 0.05, base).dy)
-        ..close();
-      final right = Path()
-        ..moveTo(p(spread * 0.45, base).dx, p(spread * 0.45, base).dy)
-        ..lineTo(p(spread, top).dx, p(spread, top).dy)
-        ..lineTo(p(spread * 0.05, base).dx, p(spread * 0.05, base).dy)
-        ..close();
-      canvas.drawPath(left, fill);
-      canvas.drawPath(right, fill);
-    }
-
-    void look(double y, double spread) {
-      if (!eyes) return;
-      final eye = Paint()..color = const Color(0xFF3A1014);
-      canvas.drawCircle(p(-spread, y), a * 0.07, eye);
-      canvas.drawCircle(p(spread, y), a * 0.07, eye);
-    }
-
-    switch (kind) {
-      case 0: // человек
-        head(-0.38, 0.30);
-        canvas.drawPath(
-          Path()
-            ..moveTo(p(-0.62, 0.95).dx, p(-0.62, 0.95).dy)
-            ..quadraticBezierTo(p(-0.7, 0.15).dx, p(-0.7, 0.15).dy, p(0, 0.02).dx, p(0, 0.02).dy)
-            ..quadraticBezierTo(p(0.7, 0.15).dx, p(0.7, 0.15).dy, p(0.62, 0.95).dx, p(0.62, 0.95).dy)
-            ..close(),
-          fill,
-        );
-        look(-0.4, 0.12);
-      case 1: // лиса
-        ears(0.62, -0.95, -0.2);
-        head(0.05, 0.48);
-        canvas.drawOval(
-          Rect.fromCenter(center: p(0, 0.42), width: a * 0.42, height: a * 0.28),
-          fill,
-        );
-        look(-0.02, 0.16);
-      case 2: // кот
-        ears(0.55, -0.72, -0.28, round: true);
-        head(0.08, 0.52);
-        look(0.02, 0.18);
-      case 3: // кролик
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: p(-0.22, -0.42), width: a * 0.22, height: a * 0.72),
-            Radius.circular(a * 0.12),
-          ),
-          fill,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: p(0.22, -0.42), width: a * 0.22, height: a * 0.72),
-            Radius.circular(a * 0.12),
-          ),
-          fill,
-        );
-        head(0.28, 0.42);
-        look(0.22, 0.14);
-      case 4: // птица
-        canvas.drawOval(
-          Rect.fromCenter(center: p(-0.05, 0.05), width: a * 0.85, height: a * 0.62),
-          fill,
-        );
-        canvas.drawPath(
-          Path()
-            ..moveTo(p(0.35, -0.02).dx, p(0.35, -0.02).dy)
-            ..lineTo(p(0.95, 0.08).dx, p(0.95, 0.08).dy)
-            ..lineTo(p(0.35, 0.2).dx, p(0.35, 0.2).dy)
-            ..close(),
-          fill,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(center: p(-0.15, 0.22), width: a * 0.55, height: a * 0.28),
-          fill,
-        );
-        look(-0.05, 0.12);
-      case 5: // рыба
-        canvas.drawOval(
-          Rect.fromCenter(center: p(0.05, 0), width: a * 1.05, height: a * 0.62),
-          fill,
-        );
-        canvas.drawPath(
-          Path()
-            ..moveTo(p(-0.35, 0).dx, p(-0.35, 0).dy)
-            ..lineTo(p(-0.95, -0.42).dx, p(-0.95, -0.42).dy)
-            ..lineTo(p(-0.95, 0.42).dx, p(-0.95, 0.42).dy)
-            ..close(),
-          fill,
-        );
-        look( -0.02, 0.28);
-      case 6: // медведь
-        ears(0.48, -0.55, -0.22, round: true);
-        head(0.1, 0.58);
-        canvas.drawOval(
-          Rect.fromCenter(center: p(0, 0.28), width: a * 0.38, height: a * 0.26),
-          fill,
-        );
-        look(0.02, 0.18);
-      case 7: // сова
-        ears(0.42, -0.85, -0.25);
-        canvas.drawOval(
-          Rect.fromCenter(center: p(0, 0.12), width: a * 0.95, height: a * 1.15),
-          fill,
-        );
-        look(-0.05, 0.22);
-      case 8: // волк
-        ears(0.5, -0.98, -0.28);
-        head(0.02, 0.42);
-        canvas.drawPath(
-          Path()
-            ..moveTo(p(-0.16, 0.15).dx, p(-0.16, 0.15).dy)
-            ..lineTo(p(0.16, 0.15).dx, p(0.16, 0.15).dy)
-            ..lineTo(p(0, 0.72).dx, p(0, 0.72).dy)
-            ..close(),
-          fill,
-        );
-        look(-0.05, 0.14);
-      case 9: // бабочка
-        canvas.drawOval(
-          Rect.fromCenter(center: p(-0.38, -0.12), width: a * 0.62, height: a * 0.78),
-          fill,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(center: p(0.38, -0.12), width: a * 0.62, height: a * 0.78),
-          fill,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(center: p(-0.32, 0.42), width: a * 0.42, height: a * 0.48),
-          fill,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(center: p(0.32, 0.42), width: a * 0.42, height: a * 0.48),
-          fill,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromCenter(center: c, width: a * 0.14, height: a * 1.15),
-            Radius.circular(a * 0.08),
-          ),
-          fill,
-        );
-      case 10: // призрак
-        canvas.drawPath(
-          Path()
-            ..moveTo(p(-0.55, 0.85).dx, p(-0.55, 0.85).dy)
-            ..lineTo(p(-0.55, -0.05).dx, p(-0.55, -0.05).dy)
-            ..arcToPoint(p(0.55, -0.05), radius: Radius.circular(a * 0.55), clockwise: true)
-            ..lineTo(p(0.55, 0.85).dx, p(0.55, 0.85).dy)
-            ..quadraticBezierTo(p(0.28, 0.45).dx, p(0.28, 0.45).dy, p(0, 0.85).dx, p(0, 0.85).dy)
-            ..quadraticBezierTo(p(-0.28, 0.45).dx, p(-0.28, 0.45).dy, p(-0.55, 0.85).dx, p(-0.55, 0.85).dy)
-            ..close(),
-          fill,
-        );
-        look(-0.08, 0.18);
-      case 11: // луна
-        final moon = Path()
-          ..addOval(Rect.fromCircle(center: p(-0.05, 0), radius: a * 0.62));
-        final bite = Path()
-          ..addOval(Rect.fromCircle(center: p(0.28, -0.08), radius: a * 0.48));
-        canvas.drawPath(
-          Path.combine(ui.PathOperation.difference, moon, bite),
-          fill,
-        );
-      default:
-        break;
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _AvatarMarkPainter old) => old.index != index;
 }

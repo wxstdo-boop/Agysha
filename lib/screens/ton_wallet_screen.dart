@@ -10,6 +10,7 @@ import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
 import '../widgets/smooth_typing.dart';
 import '../services/pin_service.dart';
+import '../services/prefs.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../services/ton_service.dart';
@@ -69,14 +70,14 @@ class TonWalletScreen extends StatefulWidget {
     super.key,
     this.service,
     this.action = TonAction.settings,
-    this.usdt = false,
+    this.usdt,
     this.initialOwner,
     this.initialUsdt,
   });
   final String? initialOwner;
   final BigInt? initialUsdt;
   final TonAction action;
-  final bool usdt;
+  final bool? usdt;
   final TonService? service;
   @override
   State<TonWalletScreen> createState() => _TonWalletScreenState();
@@ -116,7 +117,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   bool _device = false;
   bool _another = false;
   bool _canRestore = false;
-  late bool _usdt = widget.usdt;
+  static const _assetPreference = 'wallet.settings.usdt.v1';
+  late bool _usdt =
+      widget.usdt ??
+      (widget.action == TonAction.settings &&
+          (globalPrefs.getBool(_assetPreference) ?? true));
   String get _symbol => _usdt ? 'USDT' : 'TON';
   String? _error;
   WalletV4? _wallet;
@@ -664,6 +669,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _balance = _balances[_usdt];
       _error = _tooLong.isEmpty ? null : 'tonTooLong';
     });
+    if (widget.action == TonAction.settings) {
+      unawaited(globalPrefs.setBool(_assetPreference, _usdt));
+    }
     if (_step == _Step.home) {
       // Keep at most one follow-up read. A late reply belongs to its original asset.
       if (_busy) {

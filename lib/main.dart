@@ -566,9 +566,12 @@ Future<void> _handleNotificationTap(String? payload, [String? actionId]) async {
     final svc = AlarmService();
     await svc.load();
     final alarm = svc.getById(id);
-    final taskType = alarm?.taskType ?? WakeUpTask.math;
-    final soundName = alarm?.soundName ?? 'Default';
-    final customSoundPath = alarm?.customSoundPath;
+    // A notification can outlive a deleted alarm. Only the dedicated
+    // cold-start alarm route has a fallback for an unknown identifier.
+    if (alarm == null) return;
+    final taskType = alarm.taskType;
+    final soundName = alarm.soundName;
+    final customSoundPath = alarm.customSoundPath;
     for (int i = 0; i < 30; i++) {
       final context = navigatorKey.currentContext;
       if (context != null && context.mounted) {

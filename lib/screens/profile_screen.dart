@@ -1727,40 +1727,43 @@ class _ProfileScreenState extends State<ProfileScreen>
                   filterQuality: FilterQuality.high,
                   child: PressScale(
                   key: const ValueKey('profile_wallet_button'),
-                  pressedScale: .85,
-                  duration: const Duration(milliseconds: 390),
-                  releaseDuration: const Duration(milliseconds: 720),
+                  pressedScale: .86,
+                  duration: const Duration(milliseconds: 460),
+                  releaseDuration: const Duration(milliseconds: 780),
                   curve: Curves.easeInOutSine,
                   releaseCurve: Curves.easeInOutSine,
-                  maxTiltAngle: .19,
+                  maxTiltAngle: .21,
                   softTilt: true,
+                  surfaceStretch: .095,
+                  trackOverlappingPointers: true,
                   smoothPressOverlay: true,
-                  reflection: (strength, point) => DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      gradient: RadialGradient(
-                        center: Alignment(point.dx, point.dy),
-                        radius: .88,
-                        colors: [
-                          Colors.white.withValues(alpha: .34 * strength),
-                          const Color(0xffef365a).withValues(alpha: .09 * strength),
-                        ],
-                      ),
-                    ),
-                  ),
-                  child: DecoratedBox(
+                  keySurface: DecoratedBox(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: [Color(0x66ff8596), Color(0x32d83252), Color(0x50930f37)],
+                        colors: [Color(0x49ff8596), Color(0x22d83252), Color(0x32930f37)],
                       ),
-                      border: Border.all(color: const Color(0x6aff8f9e)),
+                      border: Border.all(color: const Color(0x50ff8f9e)),
                       boxShadow: const [
-                        BoxShadow(color: Color(0x48a51e42), offset: Offset(0, 3), blurRadius: 7),
+                        BoxShadow(color: Color(0x30a51e42), offset: Offset(0, 3), blurRadius: 7),
                       ],
                     ),
+                  ),
+                  reflection: (strength, point) => DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      gradient: RadialGradient(
+                        center: Alignment(point.dx * strength, point.dy * strength),
+                        radius: .94,
+                        colors: [
+                          Colors.white.withValues(alpha: .21 * strength),
+                          const Color(0xffef365a).withValues(alpha: .06 * strength),
+                        ],
+                      ),
+                    ),
+                  ),
                     child: IconButton(
                       onPressed: () {
                         Navigator.of(context).push(
@@ -1777,7 +1780,6 @@ class _ProfileScreenState extends State<ProfileScreen>
                         semanticLabel: 'AGYЛЁК для P2P',
                       ),
                     ),
-                  ),
                 ),
                 ),
               ),

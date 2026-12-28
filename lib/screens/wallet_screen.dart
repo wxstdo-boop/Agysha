@@ -393,7 +393,7 @@ class _WalletScreenState extends State<WalletScreen>
         context,
         TonWalletScreen(
           action: action,
-          usdt: action != TonAction.settings,
+          usdt: action == TonAction.settings ? null : true,
           initialOwner: _owner,
           initialUsdt: _balanceError == null ? _usdt : null,
           service: TonService(_vault, _apiTon),
@@ -525,15 +525,42 @@ class _WalletScreenState extends State<WalletScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 AnimatedSize(
-                  duration: const Duration(milliseconds: 640),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 760),
                   curve: Curves.easeInOutSine,
                   alignment: Alignment.centerLeft,
                   child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 550),
-                    switchInCurve: Curves.easeInOutSine,
-                    switchOutCurve: Curves.easeInOutSine,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 660),
+                    switchInCurve: const Interval(
+                      .26,
+                      1,
+                      curve: Curves.easeInOutSine,
+                    ),
+                    switchOutCurve: const Interval(
+                      .45,
+                      1,
+                      curve: Curves.easeInOutSine,
+                    ),
+                    layoutBuilder: (current, old) => Stack(
+                      alignment: Alignment.centerLeft,
+                      children: [
+                        if (old.isNotEmpty)
+                          Positioned(
+                            left: 0,
+                            child: ExcludeSemantics(child: old.last),
+                          ),
+                        ?current,
+                      ],
+                    ),
                     child: rubles == null
-                        ? const Text('—')
+                        ? const TiltLabel(
+                            key: ValueKey('missing_rubles'),
+                            stable: true,
+                            child: Text('—'),
+                          )
                         : TweenAnimationBuilder<int>(
                             key: ValueKey(_owner),
                             tween: IntTween(begin: rubles, end: rubles),
