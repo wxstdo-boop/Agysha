@@ -964,11 +964,16 @@ class InlineKeyboardHandle extends StatelessWidget {
       onPointerUp: (_) => onExpand(),
       // Та же отдача, что у клавиш: свёрнутая панель — тоже кнопка.
       child: PressScale(
-        pressedScale: 0.95,
+        pressedScale: 0.86,
+        softTilt: true,
         enableTilt: true,
-        maxTiltAngle: 0.16,
-        duration: const Duration(milliseconds: 160),
-        releaseDuration: const Duration(milliseconds: 280),
+        maxTiltAngle: 0.18,
+        duration: const Duration(milliseconds: 110),
+        releaseDuration: const Duration(milliseconds: 320),
+        curve: Curves.easeInOutSine,
+        releaseCurve: Curves.easeInOutSine,
+        smoothPressOverlay: true,
+        surfaceStretch: 0.42,
         repeatGuard: Duration.zero,
         child: Container(
           height: 38,
@@ -987,11 +992,7 @@ class InlineKeyboardHandle extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.keyboard_alt_outlined,
-                size: 18,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+              const _KeyboardMark(size: 18),
               const SizedBox(width: 8),
               TiltLabel(
                 child: Text(
@@ -1008,6 +1009,57 @@ class InlineKeyboardHandle extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Три клавиши вместо системной пиктограммы клавиатуры.
+class _KeyboardMark extends StatelessWidget {
+  const _KeyboardMark({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = Theme.of(context).colorScheme.onSurface;
+    return CustomPaint(
+      size: Size(size, size * 0.72),
+      painter: _KeyboardMarkPainter(ink),
+    );
+  }
+}
+
+class _KeyboardMarkPainter extends CustomPainter {
+  const _KeyboardMarkPainter(this.ink);
+
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = ink
+      ..style = PaintingStyle.fill;
+    final gap = size.width * 0.08;
+    final w = (size.width - gap * 2) / 3;
+    final h = size.height * 0.62;
+    final y = (size.height - h) / 2;
+    for (var i = 0; i < 3; i++) {
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(i * (w + gap), y, w, h),
+        Radius.circular(h * 0.28),
+      );
+      canvas.drawRRect(rect, paint);
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, y + h + size.height * 0.12, size.width, h * 0.38),
+        Radius.circular(h * 0.2),
+      ),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _KeyboardMarkPainter oldDelegate) =>
+      oldDelegate.ink != ink;
 }
 
 /// Одна клавиша: «вдавливание» под пальцем, тактильный отклик и (для возврата)
