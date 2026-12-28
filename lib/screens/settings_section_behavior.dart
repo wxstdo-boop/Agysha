@@ -236,46 +236,39 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
               // одна строка и две круглые кнопки-переключателя справа: каждая
               // гасит свой отклик и сразу запоминается.
               PressScale(
-                pressedScale: .985,
-                enableTilt: true,
-                softTilt: true,
-                maxTiltAngle: .064,
-                duration: const Duration(milliseconds: 260),
-                releaseDuration: const Duration(milliseconds: 410),
-                child: PressTintBehind(
-                  radius: BorderRadius.circular(12),
-                  strength: .075,
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                pressTint: theme.highlightColor,
+                pressTintStrength: theme.highlightColor.a,
+                pressTintRadius: BorderRadius.circular(12),
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
+                  title: _SettingsTiltText(Translations.t('feel', context)),
+                  subtitle: _SettingsTiltText(
+                    Translations.t('feelDesc', context),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
-                    title: _SettingsTiltText(Translations.t('feel', context)),
-                    subtitle: _SettingsTiltText(
-                      Translations.t('feelDesc', context),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _FeelToggle(
+                        icon: Icons.vibration,
+                        active: _haptics,
+                        semanticLabel: Translations.t('haptics', context),
+                        onTap: () => _setHaptics(!_haptics),
                       ),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _FeelToggle(
-                          icon: Icons.vibration,
-                          active: _haptics,
-                          semanticLabel: Translations.t('haptics', context),
-                          onTap: () => _setHaptics(!_haptics),
-                        ),
-                        const SizedBox(width: 8),
-                        _FeelToggle(
-                          icon: Icons.volume_up_outlined,
-                          active: _sounds,
-                          semanticLabel: Translations.t('sounds', context),
-                          onTap: () => _setSounds(!_sounds),
-                        ),
-                      ],
-                    ),
+                      const SizedBox(width: 8),
+                      _FeelToggle(
+                        icon: Icons.volume_up_outlined,
+                        active: _sounds,
+                        semanticLabel: Translations.t('sounds', context),
+                        onTap: () => _setSounds(!_sounds),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -371,18 +364,15 @@ class _FeelToggle extends StatelessWidget {
                 ),
               ),
             ),
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              switchInCurve: Curves.easeInOutSine,
-              switchOutCurve: Curves.easeInCubic,
-              child: Icon(
-                icon,
-                key: ValueKey<bool>(active),
-                size: 20,
-                color: active
+            child: TweenAnimationBuilder<Color?>(
+              tween: ColorTween(
+                end: active
                     ? cs.primary
-                    : cs.onSurfaceVariant.withValues(alpha: 0.7),
+                    : cs.onSurfaceVariant.withValues(alpha: .7),
               ),
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeInOutSine,
+              builder: (_, color, _) => Icon(icon, size: 20, color: color),
             ),
           ),
         ),

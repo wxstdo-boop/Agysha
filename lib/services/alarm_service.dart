@@ -181,11 +181,14 @@ class AlarmService extends ChangeNotifier {
   /// угодно: на не-Android и при пустом списке это no-op.
   Future<int> disarmFiredOneShots() async {
     final fired = await AlarmScheduler.consumeFiredOneShots();
-    if (fired.isEmpty) return 0;
+    final now = DateTime.now().millisecondsSinceEpoch;
     final keys = fired.toSet();
     var changed = 0;
     for (final a in _alarms) {
-      if (a.enabled && a.repeatDays.isEmpty && keys.contains(a.id.hashCode)) {
+      final expiry = globalPrefs.getInt(a.fallbackExpiryKey);
+      if (a.enabled && a.repeatDays.isEmpty &&
+          (keys.contains(a.id.hashCode) || (expiry != null && expiry <= now))) {
+        if (expiry != null) await globalPrefs.remove(a.fallbackExpiryKey);
         a.enabled = false;
         changed++;
       }

@@ -182,6 +182,8 @@ void main() {
 
     await tester.tap(find.text('удалить'));
     await fadeIn(tester);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Привычка удалена'), findsOneWidget);
     final action = find.text('Отменить');
     expect(action, findsOneWidget);

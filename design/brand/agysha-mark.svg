@@ -10,7 +10,6 @@
       <stop offset="1" stop-color="#2a2a2c"/>
     </radialGradient>
     <path id="letter" d="M235.5 256V809.5 M235.5 256L788.5 518.5 M235.5 519L788.5 809.5" fill="none" stroke-width="205" stroke-linecap="round"/>
-    <path id="spark" d="M714 274L751 264L761 300L724 310Z M658 287L712 260L715 273Z M737 208L764 261L751 264Z M815 286L763 313L760 300Z M738 364L711 313L724 309Z"/>
   </defs>
   <g id="background">
     <rect width="1024" height="1024" fill="url(#tile)"/>
@@ -18,10 +17,8 @@
   </g>
   <g id="mark">
     <use xlink:href="#letter" stroke="#fefefe"/>
-    <use xlink:href="#spark" fill="#fffaf0"/>
   </g>
   <g id="mono" display="none">
     <use xlink:href="#letter" stroke="#fff"/>
-    <use xlink:href="#spark" fill="#fff"/>
   </g>
 </svg>

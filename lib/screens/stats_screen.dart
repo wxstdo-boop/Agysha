@@ -220,7 +220,13 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
               accent: theme.colorScheme.secondary,
               child: Container(
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.secondaryContainer,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: theme.brightness == Brightness.dark
+                        ? const [Color(0x753F0715), Color(0x608F1329)]
+                        : const [Color(0x1CA60C2B), Color(0x32B4112F)],
+                  ),
                   borderRadius: const BorderRadius.all(Radius.circular(Radii.ringInner)),
                 ),
                 padding: const EdgeInsets.all(16),
@@ -233,8 +239,8 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(12),
-                        color: theme.colorScheme.secondary.withValues(
-                          alpha: 0.10,
+                        color: const Color(0xffb31638).withValues(
+                          alpha: 0.13,
                         ),
                         border: Border.all(
                           color: theme.colorScheme.secondary.withValues(
@@ -255,7 +261,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                             child: Text(
                               Translations.t('dailyMotivation', context),
                               style: theme.textTheme.titleSmall?.copyWith(
-                                color: theme.colorScheme.onSecondaryContainer,
+                                color: theme.colorScheme.onSurface,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.2,
                               ),
@@ -289,7 +295,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                           // иконка «format_quote» и курсив самого текста.
                           motivationQuote.trim(),
                           style: theme.textTheme.bodyLarge?.copyWith(
-                            color: theme.colorScheme.onSecondaryContainer,
+                            color: theme.colorScheme.onSurface,
                             fontStyle: FontStyle.italic,
                             height: 1.4,
                           ),

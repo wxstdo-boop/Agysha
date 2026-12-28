@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../models/wake_task.dart';
 import '../services/alarm_preview_player.dart';
+import '../services/haptics.dart';
 import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
 import '../utils/design_tokens.dart';
@@ -18,6 +19,7 @@ import '../utils/wide_dash_formatter.dart';
 class WakeTaskScreen extends StatefulWidget {
   final WakeUpTask taskType;
   final bool isTest;
+  final bool vibrate;
   final String? soundName;
   final String? customSoundPath;
 
@@ -30,6 +32,7 @@ class WakeTaskScreen extends StatefulWidget {
     super.key,
     required this.taskType,
     this.isTest = true,
+    this.vibrate = false,
     this.soundName,
     this.customSoundPath,
     this.onDismissed,
@@ -97,14 +100,40 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
     // звенит каким-то другим звуком». Свой плеер остаётся только для
     // предпросмотра («Тест» в редакторе будильника).
     if (widget.isTest) {
+      _startPulses();
       Future.delayed(const Duration(milliseconds: 300), () {
         if (mounted && !_finished) _playSound();
       });
     }
   }
 
+  Timer? _pulse;
+  void _startPulses() {
+    if (!widget.isTest || !widget.vibrate || _finished || _pulse != null) return;
+    _pulse = Timer.periodic(const Duration(milliseconds: 1250), (_) {
+      if (mounted && !_finished) unawaited(_previewPulse());
+    });
+    unawaited(_previewPulse());
+  }
+
+  Future<void> _previewPulse() async {
+    final current = _pulse;
+    if (!await Haptics.alarmPreview()) current?.cancel();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _startPulses();
+    } else {
+      _pulse?.cancel();
+      _pulse = null;
+    }
+  }
+
   @override
   void dispose() {
+    _pulse?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _flipGuard?.cancel();
     _player?.dispose();
@@ -216,6 +245,7 @@ class _WakeTaskScreenState extends State<WakeTaskScreen>
     // двойной pop/stopAlarmSound роняет экран («вылетает при закрытии»).
     if (_finished) return;
     _finished = true;
+    _pulse?.cancel();
     _flipGuard?.cancel();
     _flipGuard = null;
     if (!widget.isTest) {

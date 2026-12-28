@@ -404,6 +404,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       actionLabel: Translations.t('undo', context, 'Undo'),
       onAction: () async {
         if (_service.habits.any((item) => item.id == habit.id)) return;
+        SwipeToDelete.restore(ValueKey('dismiss_${habit.id}'));
         await _persist(() => _service.add(habit, index: index));
       },
     );
@@ -1045,7 +1046,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         Icon(
-          Icons.check_circle_outline_rounded,
+          Icons.auto_awesome_rounded,
           size: 15,
           color: isDark
               ? const Color(0xFFFF9AA0).withValues(alpha: 0.92)
@@ -1317,7 +1318,9 @@ class _HabitsScreenState extends State<HabitsScreen>
     if (zone.startsWith('good:')) {
       return Rect.fromLTRB(0, double.negativeInfinity, 0, top - 6);
     }
-    return Rect.fromLTRB(0, top + box.size.height + 6, 0, double.infinity);
+    // The header already includes 12 dp of bottom padding. Start the
+    // resistance 5 dp into that gap, leaving room for the 6 dp soft limit.
+    return Rect.fromLTRB(0, top + box.size.height - 5, 0, double.infinity);
   }
 
   DateTime? _lastHabitTap;
@@ -1441,12 +1444,12 @@ class _HabitsScreenState extends State<HabitsScreen>
                                 // Плавная смена значка: привычка → галка с лёгким
                                 // «попом» (fade + scale), а не резкий щелчок.
                                 child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 280),
-                                  switchInCurve: Curves.easeOutBack,
-                                  switchOutCurve: Curves.easeInCubic,
+                                  duration: const Duration(milliseconds: 420),
+                                  switchInCurve: Curves.easeInOutSine,
+                                  switchOutCurve: Curves.easeInOutSine,
                                   transitionBuilder: (child, animation) =>
                                       ScaleTransition(
-                                        scale: animation,
+                                        scale: animation.drive(Tween(begin: .86, end: 1.0)),
                                         child: FadeTransition(
                                           opacity: animation,
                                           child: child,

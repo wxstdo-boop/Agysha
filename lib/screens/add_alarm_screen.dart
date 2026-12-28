@@ -10,6 +10,7 @@ import '../models/alarm.dart';
 import '../models/wake_task.dart';
 import '../services/alarm_service.dart';
 import '../services/alarm_preview_player.dart';
+import '../services/haptics.dart';
 import '../services/prefs.dart';
 import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
@@ -153,6 +154,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
       return;
     }
     final seq = ++_playSeq;
+    if (_vibrate) unawaited(Haptics.alarmPreview());
     _playingSound = name;
     if (mounted) setState(() {});
     try {
@@ -637,13 +639,13 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                     // при смене (как ролик в пикере), а не щёлкает.
                     child: ClipRect(
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 260),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
+                        duration: const Duration(milliseconds: 490),
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
                         transitionBuilder: (child, animation) =>
                             SlideTransition(
                               position: Tween(
-                                begin: const Offset(0, 0.4),
+                                begin: const Offset(0, .14),
                                 end: Offset.zero,
                               ).animate(animation),
                               child: FadeTransition(
@@ -656,7 +658,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                           key: ValueKey(
                             'alarmedit_${_time.format(context)}',
                           ),
-                          style: theme.textTheme.headlineMedium,
+                          style: theme.textTheme.headlineMedium?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                         ),
                       ),
                     ),
@@ -995,8 +997,9 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                   ),
                                   duration: const Duration(milliseconds: 160),
                                   releaseDuration: const Duration(
-                                    milliseconds: 240,
+                                    milliseconds: 430,
                                   ),
+                                  releaseCurve: Curves.easeInOutSine,
                                   child: GestureDetector(
                                     onTap: () => setState(() => _soundName = s),
                                     // Зажатие звука — удаление (свой файл или
@@ -1072,7 +1075,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                                                     Curves.easeInOutSine,
                                                 switchOutCurve:
                                                     Curves.easeInOutSine,
-                                                child: TiltLabel(key: ValueKey(displayName), child: Text(
+                                                child: TiltLabel(stable: true, key: ValueKey(displayName), child: Text(
                                                   displayName,
                                                   maxLines: 1,
                                                   overflow:
@@ -1115,7 +1118,8 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
         softTilt: true,
         maxTiltAngle: .18,
         duration: const Duration(milliseconds: 245),
-        releaseDuration: const Duration(milliseconds: 370),
+        releaseDuration: const Duration(milliseconds: 490),
+        releaseCurve: Curves.easeInOutSine,
         curve: Curves.easeInOutSine,
         pressOverlay: pressTintOverlay(radius, strength: .05),
         smoothPressOverlay: true,
@@ -1208,7 +1212,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
   Duration _soundMotion(BuildContext context) =>
       MediaQuery.disableAnimationsOf(context)
       ? Duration.zero
-      : const Duration(milliseconds: 340);
+      : const Duration(milliseconds: 460);
 }
 
 /// Плавный чип дня недели будильника — ровно как в повторении привычки:

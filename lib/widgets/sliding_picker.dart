@@ -390,25 +390,18 @@ class _PickerCellState<T> extends State<_PickerCell<T>> {
           // Масштаб/прозрачность по мере приближения к центру.
           final pos = _page;
           final delta = (widget.index - pos).abs().clamp(0.0, 1.0);
-          // Соседи поджимаются и гаснут МЯГЧЕ (было 0.12/0.35): при прежних
-          // значениях кромка соседней карточки читалась отдельной
-          // «скукоженной» плашкой, а не продолжением полосы.
-          final scale = 1.0 - 0.06 * delta;
-          final opacity = 1.0 - 0.18 * delta;
-          // Прозрачность 1 всё равно заводит слой и срезает выносные
-          // буквы по рамке строки. Центр рисуем живым текстом.
-          final shown = child;
-          if (shown == null) return const SizedBox.shrink();
-          final scaled = (scale - 1).abs() < 0.001
-              ? shown
-              : Transform.scale(
-                  scale: scale,
-                  filterQuality: FilterQuality.medium,
-                  alignment: Alignment.center,
-                  child: shown,
-                );
-          if (opacity > 0.999) return scaled;
-          return Opacity(opacity: opacity, child: scaled);
+          // Keep the same element tree at the centre and at the edges:
+          // removing Transform at delta zero remounted the label and its ink.
+          final t = Curves.easeInOutSine.transform(delta);
+          return Opacity(
+            opacity: 1 - .18 * t,
+            child: Transform.scale(
+              scale: 1 - .06 * t,
+              filterQuality: FilterQuality.medium,
+              alignment: Alignment.center,
+              child: child,
+            ),
+          );
         },
       ),
     );

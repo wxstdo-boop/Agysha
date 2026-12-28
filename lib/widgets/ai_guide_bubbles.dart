@@ -3,6 +3,105 @@ part of 'ai_guide.dart';
 class _BubbleHandles extends BeautifulSelectionControls
     with TextSelectionHandleControls {}
 
+// SelectionArea keeps native endpoints, handles and copying. Paint the
+// highlight from the actual paragraph boxes so markdown and wraps line up.
+class _MessageSelection extends StatefulWidget {
+  const _MessageSelection({required this.child});
+  final Widget child;
+  @override
+  State<_MessageSelection> createState() => _MessageSelectionState();
+}
+
+class _MessageSelectionState extends State<_MessageSelection> {
+  final notifier = SelectionListenerNotifier();
+  final paragraph = GlobalKey();
+
+  @override
+  void dispose() {
+    notifier.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SelectionListener(
+    selectionNotifier: notifier,
+    child: DefaultSelectionStyle.merge(
+      selectionColor: Colors.transparent,
+      child: CustomPaint(
+        painter: _SelectionInk(
+          notifier,
+          paragraph,
+          Theme.of(context).colorScheme.primary.withValues(alpha: .24),
+        ),
+        child: KeyedSubtree(key: paragraph, child: widget.child),
+      ),
+    ),
+  );
+}
+
+class _SelectionInk extends CustomPainter {
+  _SelectionInk(this.notifier, this.paragraph, this.ink)
+    : super(repaint: notifier);
+  final SelectionListenerNotifier notifier;
+  final GlobalKey paragraph;
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (!notifier.registered) return;
+    final range = notifier.selection.range;
+    if (range == null) return;
+    RenderParagraph? found;
+    void locate(RenderObject node) {
+      if (node is RenderParagraph) {
+        found = node;
+      } else if (found == null) {
+        node.visitChildren(locate);
+      }
+    }
+    final root = paragraph.currentContext?.findRenderObject();
+    if (root == null) return;
+    locate(root);
+    final text = found;
+    if (text == null || !text.hasSize) return;
+    final boxes = text.getBoxesForSelection(
+      TextSelection(
+        baseOffset: range.startOffset,
+        extentOffset: range.endOffset,
+      ),
+    );
+    final paint = Paint()..color = ink;
+    Rect? line;
+    void flush() {
+      if (line != null) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(line, const Radius.circular(6)),
+          paint,
+        );
+      }
+    }
+
+    for (final box in boxes) {
+      final rect = box.toRect();
+      if (rect.isEmpty) continue;
+      if (line != null &&
+          (line.center.dy - rect.center.dy).abs() < rect.height * .45 &&
+          rect.left <= line.right + 1 &&
+          rect.right >= line.left - 1) {
+        line = line.expandToInclude(rect);
+      } else {
+        flush();
+        line = rect;
+      }
+    }
+    flush();
+  }
+
+  @override
+  bool shouldRepaint(_SelectionInk old) =>
+      ink != old.ink || notifier != old.notifier;
+}
+
 class _EmptyChatPlaceholder extends StatelessWidget {
   const _EmptyChatPlaceholder();
 
@@ -236,21 +335,23 @@ class _MessageBubble extends StatelessWidget {
                             // A selectable paragraph can be sampled at rest. The
                             // editable layer in SelectableText bypassed TiltLabel.
                             child: TiltLabel(
-                              child: Text.rich(
-                                parseMarkdownSpans(
-                                  message.displayText,
-                                  TextStyle(
-                                    color: _isReward
-                                        ? const Color(0xFF7A4B00)
-                                        : (isUser
-                                              ? cs.onPrimaryContainer
-                                              : cs.onSurface),
-                                    // ВСЕ сообщения (и ответы, и мои) крупные;
-                                    // markdown-разметка при этом не растёт — bold/
-                                    // italic имеют тот же fontSize, что обычный
-                                    // текст (см. parseMarkdownSpans).
-                                    fontSize: 19.5,
-                                    height: 1.35,
+                              child: _MessageSelection(
+                                child: Text.rich(
+                                  parseMarkdownSpans(
+                                    message.displayText,
+                                    TextStyle(
+                                      color: _isReward
+                                          ? const Color(0xFF7A4B00)
+                                          : (isUser
+                                                ? cs.onPrimaryContainer
+                                                : cs.onSurface),
+                                      // ВСЕ сообщения (и ответы, и мои) крупные;
+                                      // markdown-разметка при этом не растёт — bold/
+                                      // italic имеют тот же fontSize, что обычный
+                                      // текст (см. parseMarkdownSpans).
+                                      fontSize: 19.5,
+                                      height: 1.35,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -319,40 +420,58 @@ class _MessageBubble extends StatelessWidget {
     final reduced =
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
-    // Keep the reply in its own list slot, even when retrying an older turn.
-    // The two complementary height factors interpolate the row's total height.
+    // A retry keeps the original row's height until the answer arrives.
+    // The indicator and text take turns in one slot, never sliding through
+    // one another in the reversed list.
+    final duration = reduced ? Duration.zero : adaChatTurnDuration;
     final bubble = isUser
         ? content
-        : AnimatedSwitcher(
-            duration: reduced ? Duration.zero : adaChatTurnDuration,
-            switchInCurve: Curves.easeInOutCubic,
-            switchOutCurve: Curves.easeInOutCubic,
-            layoutBuilder: (current, previous) => Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [...previous, ?current],
-            ),
-            transitionBuilder: (child, progress) => SizeTransition(
-              alignment: Alignment.bottomLeft,
-              sizeFactor: progress,
-              child: FadeTransition(
-                opacity: progress.drive(
-                  CurveTween(
-                    curve: const Interval(.16, 1, curve: Curves.easeInOutSine),
+        : Stack(
+            alignment: Alignment.bottomLeft,
+            children: [
+              AnimatedSize(
+                alignment: Alignment.bottomLeft,
+                duration: duration,
+                curve: Curves.easeInOutSine,
+                child: AnimatedOpacity(
+                  opacity: composing == null ? 1 : 0,
+                  duration: duration,
+                  curve: composing == null
+                      ? const Interval(.45, 1, curve: Curves.easeInOutSine)
+                      : const Interval(0, .51, curve: Curves.easeInOutSine),
+                  child: IgnorePointer(
+                    ignoring: composing != null,
+                    child: content,
                   ),
-                ),
-                child: IgnorePointer(
-                  ignoring: progress.status == AnimationStatus.reverse,
-                  child: child,
                 ),
               ),
-            ),
-            child: composing == null
-                ? content
-                : _TypingIndicator(
-                    key: const ValueKey('ada_regenerating'),
-                    animation: composing!,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Align(
+                    alignment: Alignment.bottomLeft,
+                    child: AnimatedSwitcher(
+                      duration: duration,
+                      switchInCurve: const Interval(
+                        .55,
+                        1,
+                        curve: Curves.easeInOutSine,
+                      ),
+                      switchOutCurve: const Interval(
+                        .55,
+                        1,
+                        curve: Curves.easeInOutSine,
+                      ),
+                      child: composing == null
+                          ? const SizedBox.shrink()
+                          : _TypingIndicator(
+                              key: const ValueKey('ada_regenerating'),
+                              animation: composing!,
+                            ),
+                    ),
                   ),
+                ),
+              ),
+            ],
           );
     if (reduced) return bubble;
     // Готовый ответ растёт тем же движением, что сворачивает индикатор.

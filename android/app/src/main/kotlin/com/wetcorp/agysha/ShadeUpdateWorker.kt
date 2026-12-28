@@ -74,12 +74,10 @@ internal class ShadeUpdate(private val ctx: Context) {
         return true
     }
 
-    fun progress(bytes: Long = 0, total: Long = 0): Boolean {
+    fun progress(): Boolean {
         if (!BuildConfig.SELF_UPDATE) return false
         val title = label("Скачиваю обновление…", "Downloading update…", "Téléchargement de la mise à jour…")
-        val percent = if (total > 0) (bytes * 100 / total).coerceIn(0L, 99L).toInt() else 0
-        manager.notify(id, row(title, if (total > 0) "$percent%" else null)
-            .setOngoing(true).setSilent(true).setProgress(100, percent, total <= 0).build())
+        manager.notify(id, row(title).setOngoing(true).setSilent(true).build())
         return true
     }
 
@@ -186,7 +184,7 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
                             part.delete()
                         }
                         try {
-                            download(info.getString("downloadUrl"), part, expected, shade)
+                            download(info.getString("downloadUrl"), part, expected)
                             if (verified(part, expected, sha)) {
                                 complete = true
                                 break
@@ -225,7 +223,7 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
         return digest.digest().joinToString("") { "%02x".format(it) } == sha
     }
 
-    private fun download(url: String, part: File, expected: Long, shade: ShadeUpdate) {
+    private fun download(url: String, part: File, expected: Long) {
         val offset = part.length()
         val conn = URL(url).openConnection() as HttpsURLConnection
         try {
@@ -246,9 +244,6 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
             var total = if (append) offset else 0L
             val length = conn.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
             val target = if (expected > 0) expected else if (length > 0) total + length else 0L
-            var last = android.os.SystemClock.elapsedRealtime()
-            var shown = if (target > 0) total * 100 / target else 0L
-            shade.progress(total, target)
             conn.inputStream.buffered().use { source ->
                 java.io.FileOutputStream(part, append).use { sink ->
                     val buffer = ByteArray(65536)
@@ -262,13 +257,6 @@ class ShadeUpdateWorker(context: Context, params: WorkerParameters) : Worker(con
                             throw java.io.IOException("Unexpected APK length")
                         }
                         sink.write(buffer, 0, count)
-                        val now = android.os.SystemClock.elapsedRealtime()
-                        if (target > 0 && now - last >= 260 && !isStopped &&
-                            (total * 100 / target).coerceAtMost(99L) > shown) {
-                            shown = (total * 100 / target).coerceAtMost(99L)
-                            shade.progress(total, target)
-                            last = now
-                        }
                     }
                     if (total == 0L || (target > 0 && total < target)) {
                         throw java.io.IOException("Incomplete APK")

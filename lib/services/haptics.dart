@@ -25,6 +25,19 @@ class Haptics {
 
   static DateTime? _lastFire;
 
+  // Alarm vibration has its own switch, independent of interface feedback.
+  static Future<bool> alarmPreview() async {
+    if (kIsWeb) return false;
+    try {
+      await _channel.invokeMethod<void>('alarmPreview');
+      return true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   /// Лёгкий «клик» — выбор, отметка галочки.
   static Future<void> select() => _invoke('select');
 

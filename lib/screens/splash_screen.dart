@@ -406,18 +406,34 @@ class _SplashScreenState extends State<SplashScreen>
                           opacity: ReverseAnimation(_badgeExit),
                           child: FadeTransition(
                             opacity: _fadeAnimation,
-                            child: _ShineText(
-                              'POWERED BY LARAPOND',
-                              style: TextStyle(
-                                fontFamily: 'RobotoDash',
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? Colors.grey[300]
-                                    : Colors.grey[500],
-                                letterSpacing: 3.2,
-                              ),
-                              shine: _shine,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _ShineText(
+                                  'POWERED BY LARAPOND',
+                                  style: TextStyle(
+                                    fontFamily: 'RobotoDash',
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? Colors.grey[300]
+                                        : Colors.grey[500],
+                                    letterSpacing: 3.2,
+                                  ),
+                                  shine: _shine,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'ex-AloeShat🏍️',
+                                  style: TextStyle(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.glassText,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),

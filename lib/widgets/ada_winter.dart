@@ -56,7 +56,7 @@ class _SnowCap extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.white, Color(0xffe6effa)],
+          colors: [Color(0xd0ffffff), Color(0xbde6effa)],
         ).createShader(Offset.zero & size),
     );
     canvas.restore();

@@ -362,38 +362,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
     // ── Вибрация ──────────────────────────────────────────
 
-    @Suppress("DEPRECATION")
-    private fun doVibrate(ctx: Context) {
-        try {
-            val p = longArrayOf(0, 800, 400, 800)
-            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager)
-                    .defaultVibrator
-            } else {
-                ctx.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-            }
-            // HyperOS глушит вибрацию без назначения (usage UNKNOWN стоит в
-            // «Сила вибрации → Другое = OFF»). Просим USAGE_ALARM явно —
-            // иначе будильник беззвучно дрожит лишь на бумаге.
-            // ВАЖНО: repeatIndex = -1 (однократный запуск!). Повтор вибрации
-            // при звонке будильника контролирует AlarmForegroundService,
-            // который корректно гасит её по остановке.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                vib.vibrate(
-                    VibrationEffect.createWaveform(p, -1),
-                    android.os.VibrationAttributes.Builder()
-                        .setUsage(android.os.VibrationAttributes.USAGE_ALARM)
-                        .build(),
-                )
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vib.vibrate(VibrationEffect.createWaveform(p, -1))
-            } else {
-                vib.vibrate(p, -1)
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Vibrate failed: $e")
-        }
-    }
+    private fun doVibrate(ctx: Context) = AlarmPulse.play(ctx)
 
     @Suppress("DEPRECATION")
     private fun doRealityCheckVibrate(ctx: Context) {
@@ -407,7 +376,7 @@ class AlarmReceiver : BroadcastReceiver() {
             // Проверка реальности — это обычное напоминание, а не тревога.
             // Короткий одиночный вибросигнал 250 мс с USAGE_NOTIFICATION (без зацикливания!).
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     vib.vibrate(
                         VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE),
                         android.os.VibrationAttributes.Builder()
@@ -453,7 +422,7 @@ class AlarmReceiver : BroadcastReceiver() {
         // общий канал.
         val channelId = when {
             isRealityCheck -> RC_CHANNEL
-            fallbackSound -> fallbackChannelId(soundName, customPath)
+            fallbackSound -> fallbackChannelId(soundName, customPath) + "_v$vibrate"
             else -> ALARM_CHANNEL
         }
         createChannel(ctx, nm, channelId, channelName, soundName, customPath, vibrate, isRealityCheck, fallbackSound)
@@ -624,8 +593,8 @@ class AlarmReceiver : BroadcastReceiver() {
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build(),
                 )
-                enableVibration(true)
-                vibrationPattern = longArrayOf(0, 800, 400, 800, 400, 800)
+                enableVibration(vibrate)
+                if (vibrate) vibrationPattern = longArrayOf(0, 800, 400, 800, 400, 800)
                 enableLights(true)
                 lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 setBypassDnd(true)
