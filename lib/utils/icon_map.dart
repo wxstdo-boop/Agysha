@@ -578,7 +578,7 @@ class HabitTaskIconList {
     Icons.hub_outlined,
     Icons.bug_report_outlined,
     Icons.face_outlined,
-    Icons.potted_plant_outlined,
+    Icons.local_pharmacy_outlined,
     Icons.thunderstorm_outlined,
     Icons.diversity_1_outlined,
     Icons.back_hand_outlined,

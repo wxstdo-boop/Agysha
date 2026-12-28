@@ -14,6 +14,7 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/task_service.dart';
 import 'package:agysha/widgets/animated_strike_text.dart';
 import 'package:agysha/widgets/press_scale.dart';
+import 'package:agysha/widgets/sliding_picker.dart';
 import 'package:agysha/widgets/strike_style.dart';
 import 'package:agysha/widgets/tilt_surface.dart';
 
