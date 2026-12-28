@@ -659,6 +659,7 @@ class _SmoothTypingState extends State<SmoothTyping>
           ],
         ),
         builder: (context, child) => DefaultSelectionStyle(
+          selectionColor: widget.enabled ? Colors.transparent : selectionInk,
           cursorColor: follow
               ? Colors.transparent
               : caretBase.withValues(alpha: _caretCtrl.value),
@@ -1207,7 +1208,10 @@ class _SmoothTypingPainter extends CustomPainter {
     Offset origin,
   ) {
     final selection = editable.selection;
-    if (selection == null || !selection.isValid || selection.isCollapsed) {
+    if (!editable.hasFocus ||
+        selection == null ||
+        !selection.isValid ||
+        selection.isCollapsed) {
       return;
     }
     final boxes = editable.getBoxesForSelection(selection);
@@ -1215,14 +1219,32 @@ class _SmoothTypingPainter extends CustomPainter {
     final paint = Paint()..color = selectionInk;
     canvas.save();
     canvas.clipRect(origin & editable.size);
-    for (final box in boxes) {
-      final rect = box.toRect().shift(origin).deflate(0.4);
-      if (rect.width <= 0 || rect.height <= 0) continue;
+    final viewport = origin & editable.size;
+    Rect? line;
+    void drawLine(Rect bounds) {
+      final rect = bounds.intersect(viewport).deflate(.45);
+      if (rect.isEmpty) return;
       canvas.drawRRect(
         RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
         paint,
       );
     }
+
+    // One capsule per line, even with mixed scripts, emoji or fallback fonts.
+    for (final box in boxes) {
+      final rect = box.toRect().shift(origin);
+      if (rect.isEmpty) continue;
+      if (line != null &&
+          (line.center.dy - rect.center.dy).abs() < .45 * line.height &&
+          rect.left <= line.right + 1 &&
+          rect.right >= line.left - 1) {
+        line = line.expandToInclude(rect);
+      } else {
+        if (line != null) drawLine(line);
+        line = rect;
+      }
+    }
+    if (line != null) drawLine(line);
     canvas.restore();
   }
 

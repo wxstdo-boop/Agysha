@@ -23,7 +23,7 @@ internal object AdaNeuralTone {
         )
         // Use the energy rejected by the notch as the detector. Blend only
         // during high-frequency bursts, retaining the body of quiet vowels.
-        val deEsser = Biquad(FilterType.PEAKING, 5900.0, 0.88, -2.4, sampleRate)
+        val deEsser = Biquad(FilterType.PEAKING, 5900.0, 0.88, -3.2, sampleRate)
         // The 24 kHz voice has a narrow spur near 11.6 kHz outside the
         // de-esser band. Fourth-order Butterworth, flat through the vowels.
         val upperBand = if (sampleRate >= 20000) arrayOf(

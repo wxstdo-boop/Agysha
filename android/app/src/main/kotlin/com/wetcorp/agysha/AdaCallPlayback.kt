@@ -115,8 +115,8 @@ internal class AdaCallPlayback(
                         null
                     }
                     if (shaper == null) {
-                        current.setVolume(0.25f, 0.25f)
-                        gain = 0.25f
+                        current.setVolume(0.46f, 0.46f)
+                        gain = 0.46f
                     }
                     // Publish before start, when a route can still be unknown.
                     // The capture pump must never see this window as silent.
@@ -133,7 +133,7 @@ internal class AdaCallPlayback(
                             shaper = null
                         }
                     } else {
-                        fadeTo(current, 1f, 96L) {}
+                        fadeTo(current, 1f, 54L) {}
                     }
                     onStarted()
                 } catch (_: Exception) {
@@ -256,7 +256,7 @@ internal class AdaCallPlayback(
 
     @TargetApi(Build.VERSION_CODES.O)
     private class MixerShaper(player: MediaPlayer) : CallShaper {
-        private val shaper = player.createVolumeShaper(volumeCurve(96L, 0.25f, 1f))
+        private val shaper = player.createVolumeShaper(volumeCurve(54L, 0.46f, 1f))
 
         override val volume: Float get() = shaper.volume
         override fun play() = shaper.apply(VolumeShaper.Operation.PLAY)

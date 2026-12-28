@@ -126,6 +126,12 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 260));
     expect(tester.widget<TextField>(field).selectionControls, isNotNull);
+    c.selection = const TextSelection(baseOffset: 1, extentOffset: 9);
+    await tester.pump();
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).selectionColor,
+      Colors.transparent,
+    );
     await tester.tapAt(tester.getTopLeft(field) + const Offset(52, 61));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 130));
