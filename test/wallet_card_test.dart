@@ -37,6 +37,7 @@ void main() {
     expect(intermediate, greaterThan(.03));
     await tester.pumpAndSettle();
     expect(pose('wallet_motion').entry(0, 2).abs(), greaterThan(intermediate));
+    expect(pose('wallet_motion').entry(1, 2).abs(), greaterThan(.23));
     final tilt = pose('wallet_motion').entry(0, 2);
     final context = tester.element(find.byType(WalletFlipCard));
     unawaited(
@@ -183,6 +184,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       expect(find.byKey(ValueKey('wallet_artifact_g$i')), findsOneWidget);
     }
+    expect(find.byType(SnapshotWidget), findsWidgets);
     await profile.toggleGiftFavorite('g2');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('wallet_artifact_g2')), findsNothing);

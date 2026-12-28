@@ -728,6 +728,7 @@ class _MathChallengeState extends State<_MathChallenge> {
                 controller: _ctrl,
                 style: theme.textTheme.headlineSmall,
                 builder: (style) => TextField(
+                  selectionControls: SmoothTyping.balls(context),
                   style: style,
                   cursorOpacityAnimates: true,
                   magnifierConfiguration: TextMagnifierConfiguration.disabled,
@@ -1217,6 +1218,7 @@ class _MemoryChallengeState extends State<_MemoryChallenge> {
                                                 height: 1.1,
                                               ),
                                           builder: (style) => TextField(
+                                            selectionControls: SmoothTyping.balls(context),
                                             style: style,
                                             cursorOpacityAnimates: true,
                                             magnifierConfiguration:

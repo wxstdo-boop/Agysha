@@ -124,6 +124,7 @@ void main() {
 
   test('search is insensitive to case and surrounding whitespace', () {
     expect(searchLicensedBanks(''), hasLength(301));
+    expect(directoryResults('ТестБанк', ['АО «ТестБанк»','АО "ТестБанк"']), hasLength(1));
     expect(searchLicensedBanks('  алтайкапиталбанк  '), [
       'ООО КБ "Алтайкапиталбанк"',
     ]);
@@ -184,6 +185,7 @@ void main() {
         walletOperators.length +
         virtualCards.length +
         telegramWallets.length;
+    await tester.pumpAndSettle();
     final button = find.text('Всего: $total');
     await tester.tap(button);
     await tester.pumpAndSettle();
@@ -249,6 +251,7 @@ void main() {
           walletOperators.length +
           virtualCards.length +
           telegramWallets.length;
+      await tester.pumpAndSettle();
       expect(find.text('Всего: $total'), findsOneWidget);
       await tester.tap(find.text('Всего: $total'));
       await tester.pumpAndSettle();

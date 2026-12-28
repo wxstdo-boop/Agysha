@@ -65,7 +65,8 @@ List<String> _orderedAgnesModels(String apiKey) {
   );
   final flash = ordered.where((model) => model.endsWith('-flash'));
   final rest = ordered.where((model) => !model.endsWith('-flash'));
-  return [...flash, ...rest].take(4).toList();
+  // Alternate tiers so an unavailable Flash model cannot starve Pro.
+  return [...flash.take(1), ...rest.take(1), ...flash.skip(1), ...rest.skip(1)].take(4).toList();
 }
 
 Future<String> _sendAgnes(
@@ -74,6 +75,7 @@ Future<String> _sendAgnes(
   String apiKey,
   String languageCode, {
   required bool spokenReply,
+  required Duration timeout,
   required String? address,
   _SpokenStreamAttempt? stream,
 }) async {
@@ -85,11 +87,12 @@ Future<String> _sendAgnes(
     address: address,
   );
   Object? lastError;
+  final watch = Stopwatch()..start();
   final agnesModels = _orderedAgnesModels(apiKey);
   for (final model in agnesModels) {
-    if (stream?.active == false) break;
+    if (stream?.active == false || timeout - watch.elapsed < const Duration(seconds: 1)) break;
     try {
-      if (stream != null) {
+      if (stream != null && model == agnesModels.first) {
         try {
           final answer = await _askStreamingOpenAiStyle(
             url: _agnesUrl,
@@ -114,7 +117,13 @@ Future<String> _sendAgnes(
           lastError = e;
         }
       }
-      final resp = await http
+      final left = timeout - watch.elapsed;
+      if (stream?.active == false || left < const Duration(seconds: 1)) break;
+      final limit = model.endsWith('-flash') ? const Duration(seconds: 5) : const Duration(seconds: 9);
+      final client = http.Client();
+      final http.Response resp;
+      try {
+        resp = await client
           .post(
             Uri.parse(_agnesUrl),
             headers: {
@@ -129,7 +138,15 @@ Future<String> _sendAgnes(
               'stream': false,
             }),
           )
-          .timeout(const Duration(seconds: 14));
+          .timeout(left < limit ? left : limit);
+      } finally {
+        client.close();
+      }
+      if (stream?.active == false) break;
+      if (resp.statusCode == 401 || resp.statusCode == 403) {
+        lastError = Exception('Agnes ${resp.statusCode}');
+        break;
+      }
       if (resp.statusCode != 200) {
         // Тело ответа обычно объясняет причину (401 — ключ, 429 — лимит),
         // поэтому кладём короткий фрагмент в ошибку: он виден в трассе.
@@ -182,7 +199,7 @@ Future<String> _sendAgnes(
         continue;
       }
       AiModelHealth.noteOk('Agnes', model);
-      AiGuideService._noteModelWith('Agnes', model);
+      AiGuideService._noteModelWith('Agnes', AiGuideService._asString(body['model']) ?? model);
       return cleaned;
     } catch (e) {
       if (stream?.spokenPrefix != null) rethrow;

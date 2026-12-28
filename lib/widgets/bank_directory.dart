@@ -112,7 +112,7 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
                   leading: const Icon(Icons.account_balance_rounded),
                   title: _BankCount(
                     _label(context, 'TotalEntries'),
-                    registry.names.length +
+                    _uniqueBanks(registry.names).length +
                         walletOperators.length +
                         virtualCards.length +
                         telegramWallets.length,
@@ -134,15 +134,16 @@ class _BankCount extends StatelessWidget {
   final String label;
   final int count;
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-    tween: Tween(begin: 0, end: 1),
-    duration: const Duration(milliseconds: 520),
-    curve: Curves.easeOutCubic,
-    builder: (_, t, child) => Opacity(
-      opacity: t,
-      child: Transform.translate(offset: Offset(0, 5 * (1 - t)), child: child),
+  Widget build(BuildContext context) => TweenAnimationBuilder<int>(
+    tween: IntTween(begin: 0, end: count),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 720),
+    curve: Curves.easeInOutSine,
+    builder: (_, value, _) => Text(
+      '$label: $value',
+      style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
     ),
-    child: TiltLabel(child: Text('$label: $count')),
   );
 }
 
@@ -228,15 +229,16 @@ class _ChangingTextState extends State<_ChangingText>
   void initState() {
     super.initState();
     _shown = widget.text;
-    _fade = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 240),
-      value: 1,
-    )..addStatusListener((status) {
-      if (status != AnimationStatus.dismissed || !mounted) return;
-      setState(() => _shown = widget.text);
-      _fade.forward();
-    });
+    _fade =
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 380),
+          value: 1,
+        )..addStatusListener((status) {
+          if (status != AnimationStatus.dismissed || !mounted) return;
+          setState(() => _shown = widget.text);
+          _fade.forward();
+        });
   }
 
   @override
@@ -262,7 +264,7 @@ class _ChangingTextState extends State<_ChangingText>
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-    opacity: CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic),
+    opacity: _fade.drive(CurveTween(curve: Curves.easeInOutSine)),
     child: TiltLabel(
       child: Text(
         _shown,
@@ -287,6 +289,7 @@ class _RegistryClock extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
+        const Text('• '),
         _ChangingText(hour),
         const Text(':', style: mark),
         _ChangingText(rest),
@@ -317,6 +320,23 @@ class _BankPicker extends StatefulWidget {
 
 class _BankPickerState extends State<_BankPicker>
     with SingleTickerProviderStateMixin {
+  (BankRegistry, String, bool)? _filterKey;
+  List<String> _rows = const [];
+
+  List<String> _matchingRows(BankRegistry registry) {
+    final key = (registry, _query, _rated);
+    if (key == _filterKey) return _rows;
+    final matches = directoryResults(_query, registry.names);
+    if (_rated) {
+      matches.removeWhere(
+        (name) =>
+            registry.creditRatingFor(name) == null && !p2pPersonFriendly(name),
+      );
+    }
+    _filterKey = key;
+    return _rows = matches;
+  }
+
   final _input = TextEditingController();
   late final _results = AnimationController(
     vsync: this,
@@ -366,14 +386,7 @@ class _BankPickerState extends State<_BankPicker>
     return ValueListenableBuilder(
       valueListenable: widget.registry,
       builder: (context, registry, _) {
-        final matches = directoryResults(_query, registry.names);
-        if (_rated) {
-          matches.removeWhere(
-            (name) =>
-                registry.creditRatingFor(name) == null &&
-                !p2pPersonFriendly(name),
-          );
-        }
+        final matches = _matchingRows(registry);
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: RefreshIndicator(
@@ -419,6 +432,7 @@ class _BankPickerState extends State<_BankPicker>
                         initialOpacity: .18,
                         style: theme.textTheme.bodyLarge,
                         builder: (style) => TextField(
+                          selectionControls: SmoothTyping.balls(context),
                           controller: _input,
                           style: style,
                           inputFormatters: [
@@ -466,11 +480,6 @@ class _BankPickerState extends State<_BankPicker>
                         style: theme.textTheme.bodySmall,
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                        'Лоялен к P2P — реже режет переводы людей. '
-                        'Не гарантия: зарплату на эту карту не клади.',
-                        style: theme.textTheme.bodySmall,
-                      ),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: PressScale(
@@ -628,18 +637,6 @@ class _BankPickerState extends State<_BankPicker>
                                                 ),
                                           ),
                                         ),
-                                        if (rating != null)
-                                          Padding(
-                                            padding: const EdgeInsets.only(
-                                              top: 5,
-                                            ),
-                                            child: _CreditRatingPill(rating),
-                                          ),
-                                        if (p2pPersonFriendly(matches[index]))
-                                          const Padding(
-                                            padding: EdgeInsets.only(top: 5),
-                                            child: _P2PLoyalPill(),
-                                          ),
                                         if (virtualCards.containsKey(
                                           matches[index],
                                         ))
@@ -673,6 +670,32 @@ class _BankPickerState extends State<_BankPicker>
                                             child: Text(
                                               telegramWallets[matches[index]]!,
                                               style: theme.textTheme.labelSmall,
+                                            ),
+                                          ),
+                                        if (rating != null ||
+                                            p2pPersonFriendly(matches[index]))
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 5,
+                                            ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  if (rating != null)
+                                                    _CreditRatingPill(rating),
+                                                  if (rating != null &&
+                                                      p2pPersonFriendly(
+                                                        matches[index],
+                                                      ))
+                                                    const SizedBox(width: 6),
+                                                  if (p2pPersonFriendly(
+                                                    matches[index],
+                                                  ))
+                                                    const _P2PLoyalPill(),
+                                                ],
+                                              ),
                                             ),
                                           ),
                                       ],
@@ -1012,14 +1035,20 @@ String shortBankName(String name) {
   return compact.isEmpty ? clean : compact;
 }
 
+Iterable<String> _uniqueBanks(List<String> banks) {
+  final seen = <String>{};
+  return banks.where((name) => seen.add(_normalize(name)));
+}
+
 List<String> directoryResults(String query, List<String> banks) {
   final q = _normalize(query);
-  final entries = [
-    ...banks,
-    ...walletOperators.keys,
-    ...virtualCards.keys,
-    ...telegramWallets.keys,
-  ].where((name) {
+  final entries =
+      [
+        ..._uniqueBanks(banks),
+        ...walletOperators.keys,
+        ...virtualCards.keys,
+        ...telegramWallets.keys,
+      ].where((name) {
         if (q.isEmpty || _normalize(name).contains(q)) return true;
         final issuer = virtualCards[name];
         if (issuer != null) {
@@ -1039,8 +1068,7 @@ List<String> directoryResults(String query, List<String> banks) {
         return 'кошелек эдс'.contains(q) ||
             (walletOperators[name] == 'ЮМани' &&
                 'юмани юmoney yoomoney яндекс.деньги'.contains(q));
-      })
-      .toList();
+      }).toList();
   final keys = {
     for (final name in entries) name: _normalize(shortBankName(name)),
   };

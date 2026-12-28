@@ -697,7 +697,8 @@ class _WalletScreenState extends State<WalletScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !(ModalRoute.isCurrentOf(context) ?? true)) {
       _garlandController.stop();
     } else if (!_garlandController.isAnimating) {
       _garlandController.repeat();
@@ -848,6 +849,7 @@ class _WalletScreenState extends State<WalletScreen>
                     controller: controller,
                     initialOpacity: .16,
                     builder: (style) => TextFormField(
+                      selectionControls: SmoothTyping.balls(context),
                       style: style,
                       magnifierConfiguration:
                           TextMagnifierConfiguration.disabled,
@@ -956,6 +958,7 @@ class _WalletScreenState extends State<WalletScreen>
                     controller: destinationController,
                     initialOpacity: .16,
                     builder: (style) => TextFormField(
+                      selectionControls: SmoothTyping.balls(context),
                       style: style,
                       magnifierConfiguration:
                           TextMagnifierConfiguration.disabled,
@@ -983,6 +986,7 @@ class _WalletScreenState extends State<WalletScreen>
                     controller: amountController,
                     initialOpacity: .16,
                     builder: (style) => TextFormField(
+                      selectionControls: SmoothTyping.balls(context),
                       style: style,
                       magnifierConfiguration:
                           TextMagnifierConfiguration.disabled,
@@ -1090,7 +1094,7 @@ class _WalletScreenState extends State<WalletScreen>
           constraints: const BoxConstraints(minHeight: 82),
           decoration: BoxDecoration(
             color: theme.colorScheme.surfaceContainerHigh.withValues(
-              alpha: .58,
+              alpha: .39,
             ),
             border: Border.all(
               color: theme.colorScheme.onSurface.withValues(alpha: .075),
@@ -1528,6 +1532,38 @@ class _WalletScreenState extends State<WalletScreen>
                           ),
                         ),
                       ),
+                    TweenAnimationBuilder<double>(
+                      duration: Duration(
+                        milliseconds: MediaQuery.disableAnimationsOf(context)
+                            ? 0
+                            : 820,
+                      ),
+                      curve: Curves.easeInOutCubic,
+                      tween: Tween(end: _showHint ? 1 : 0),
+                      builder: (_, value, child) => value == 0
+                          ? const SizedBox.shrink()
+                          : ClipRect(
+                              child: Align(
+                                heightFactor: value,
+                                child: Opacity(opacity: value, child: child),
+                              ),
+                            ),
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            'Переводы от людей держи на отдельной карте, так у банка возникнет меньше вопросов. За раз до 15 000 ₽. Меньше отправителей. Делай перерывы. В один платёж.',
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              height: 1.35,
+                              color: theme.colorScheme.onSurfaceVariant
+                                  .withValues(alpha: .65),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
                     TiltLabel(
@@ -1591,48 +1627,6 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     ],
-                    TweenAnimationBuilder<double>(
-                      duration: Duration(
-                        milliseconds: MediaQuery.disableAnimationsOf(context)
-                            ? 0
-                            : 820,
-                      ),
-                      curve: Curves.easeInOutCubic,
-                      tween: Tween(end: _showHint ? 1 : 0),
-                      builder: (_, value, child) => value == 0
-                          ? const SizedBox.shrink()
-                          : ClipRect(
-                              child: Align(
-                                heightFactor: value,
-                                child: Opacity(opacity: value, child: child),
-                              ),
-                            ),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Column(
-                          children: [
-                            Text(
-                              'Переводы от людей держи на отдельной карте, так у банка возникнет меньше вопросов.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                height: 1.35,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'За раз до 15 000 ₽. Меньше отправителей. Делай перерывы. В один платёж.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                height: 1.3,
-                                fontWeight: FontWeight.w600,
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ],
@@ -1696,7 +1690,8 @@ class _WalletSnowState extends State<_WalletSnow>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (MediaQuery.disableAnimationsOf(context) ||
+        !(ModalRoute.isCurrentOf(context) ?? true)) {
       _cycle.stop();
     } else if (!_cycle.isAnimating) {
       _cycle.repeat();

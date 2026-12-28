@@ -247,6 +247,10 @@ class _PressTickerProvider implements TickerProvider {
 class _PressScaleState extends State<PressScale> {
   static const TickerProvider _vsync = _PressTickerProvider();
   late final AnimationController _ctrl;
+  // Retain subscriptions when a parent list or theme rebuilds the button.
+  late final Listenable _pressFrames = Listenable.merge([
+    _ctrl, _tintAnim, _swipeAnim, _tiltNotifier, _tiltFade,
+  ]);
   late final CurvedAnimation _pressAnim;
 
   /// Отдельный канал ПОДЛОЖКИ отдачи: фон под пальцем живёт своей, более
@@ -833,13 +837,7 @@ class _PressScaleState extends State<PressScale> {
     // важен: внешним должен остаться масштаб нажатия, иначе матрица наклона
     // перекрывает его и кнопка «не сжимается» для тестов и для глаз.
     final pressed = AnimatedBuilder(
-      animation: Listenable.merge([
-        _ctrl,
-        _tintAnim,
-        _swipeAnim,
-        _tiltNotifier,
-        _tiltFade,
-      ]),
+      animation: _pressFrames,
       builder: (context, child) {
         final v = _pressAnim.value * _swipeAnim.value;
         final s = 1.0 + (widget.pressedScale - 1.0) * v;

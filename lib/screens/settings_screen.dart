@@ -647,6 +647,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               cursorColor: cs.primary,
               duration: const Duration(milliseconds: 260),
               builder: (style) => TextField(
+                selectionControls: SmoothTyping.balls(context),
                 controller: _searchCtrl,
                 focusNode: _searchFocus,
                 autofocus: true,

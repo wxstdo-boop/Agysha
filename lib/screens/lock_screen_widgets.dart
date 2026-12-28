@@ -136,18 +136,18 @@ class _PinShapePainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = color.withValues(alpha: 0.22 * fill)
+          ..color = color.withValues(alpha: 0.14 * fill)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
       );
       // Основная заливка + тонкий верхний блик для объёма.
-      canvas.drawPath(path, Paint()..color = color.withValues(alpha: fill));
+      canvas.drawPath(path, Paint()..color = color.withValues(alpha: .74 * fill));
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(c - r * 0.25, c - r * 0.35),
           width: r * 0.9,
           height: r * 0.45,
         ),
-        Paint()..color = Colors.white.withValues(alpha: 0.19 * fill),
+        Paint()..color = Colors.white.withValues(alpha: 0.13 * fill),
       );
       canvas.restore();
     }
@@ -329,40 +329,21 @@ class _KIDCapsuleButton extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 28,
-                  height: 28,
+                DecoratedBox(
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      center: const Alignment(-0.35, -0.45),
-                      radius: 0.95,
-                      colors: [
-                        Colors.white.withValues(alpha: isDark ? 0.28 : 0.9),
-                        (isDark ? cs.onSurface : cs.primary).withValues(
-                          alpha: isDark ? 0.16 : 0.22,
-                        ),
-                      ],
+                    borderRadius: BorderRadius.circular(9),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft, end: Alignment.bottomRight,
+                      colors: [cs.primary.withValues(alpha: .32), cs.tertiary.withValues(alpha: .09)],
                     ),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: isDark ? 0.35 : 0.8),
-                      width: 1.1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (isDark ? Colors.black : cs.primary).withValues(
-                          alpha: isDark ? 0.45 : 0.28,
-                        ),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
+                    border: Border.all(color: cs.primary.withValues(alpha: .28)),
                   ),
-                  child: Center(
-                    child: BrandEmblem(
-                      size: 20,
-                      color: isDark ? cs.onSurface : cs.primary,
-                    ),
+                  child: SizedBox.square(
+                    dimension: 27,
+                    child: Stack(alignment: Alignment.center, children: [
+                      Icon(Icons.shield_rounded, size: 22, color: textPrimary.withValues(alpha: .89)),
+                      Icon(Icons.key_rounded, size: 13, color: cs.surface),
+                    ]),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -432,18 +413,18 @@ class _ExitCapsuleButtonState extends State<_ExitCapsuleButton> {
             pressedScale: 0.94,
             enableTilt: true,
             maxTiltAngle: 0.18,
-            duration: const Duration(milliseconds: 150),
-            releaseDuration: const Duration(milliseconds: 260),
+            duration: const Duration(milliseconds: 300),
+            releaseDuration: const Duration(milliseconds: 510),
             child: ClipRRect(
               borderRadius: const BorderRadius.horizontal(
                 right: Radius.circular(22),
               ),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
+                duration: Duration(milliseconds: _pressed ? 360 : 590),
+                curve: Curves.easeInOutSine,
+                padding: EdgeInsets.symmetric(
+                  horizontal: _pressed ? 12.6 : 14,
+                  vertical: _pressed ? 6.6 : 8,
                 ),
                 decoration: BoxDecoration(
                   gradient: widget.glassGrad,
@@ -452,11 +433,12 @@ class _ExitCapsuleButtonState extends State<_ExitCapsuleButton> {
                   ),
                   border: Border.all(
                     color: _pressed
-                        ? widget.cs.primary.withValues(alpha: 0.45)
+                        ? widget.cs.primary.withValues(alpha: 0.68)
                         : (widget.isDark
                               ? Colors.white.withValues(alpha: 0.12)
                               : Colors.white.withValues(alpha: 0.85)),
-                    width: 1,
+                    width: _pressed ? 2.4 : 1,
+                    strokeAlign: BorderSide.strokeAlignInside,
                   ),
                 ),
                 child: Row(

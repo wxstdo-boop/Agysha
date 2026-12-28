@@ -16,7 +16,6 @@ import '../utils/jank_probe.dart';
 import '../utils/motion_prefs.dart';
 import '../utils/design_tokens.dart';
 import '../utils/page_transitions.dart';
-import '../widgets/brand_emblem.dart';
 import '../widgets/press_scale.dart';
 
 part 'lock_screen_widgets.dart';
