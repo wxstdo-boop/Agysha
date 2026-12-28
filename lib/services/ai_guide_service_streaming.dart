@@ -190,7 +190,7 @@ Future<({String text, String model})> _askStreamingOpenAiStyle({
       return (text: text, model: used ?? model);
     }
     return await _readOpenAiSpeechStream(
-      response.stream,
+      label == 'Agnes' ? response.stream.timeout(const Duration(seconds: 4)) : response.stream,
       model: model,
       onDelta: stream.add,
     );

@@ -3,6 +3,8 @@ package com.wetcorp.agysha
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.FileChannel
+import kotlin.math.abs
+import kotlin.math.tanh
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.roundToInt
@@ -77,9 +79,14 @@ internal object AdaVoiceTone {
                 low[channel] += lowBlend * (sample - low[channel])
                 smooth[channel] += smoothBlend * (sample - smooth[channel])
                 val warm = sample + low[channel] * 0.05
-                val presence = warm + (warm - smooth[channel]) * 0.11
-                val mixed = presence * 0.97 + smooth[channel] * 0.03
-                block.putShort(i, mixed.roundToInt().coerceIn(-32768, 32767).toShort())
+                // Ease sibilants and lift quiet speech by 4 dB. A continuous
+                // knee preserves headroom on loud vowels without hard clipping.
+                val mixed = (warm * 0.75 + smooth[channel] * 0.25) * 1.585
+                val level = abs(mixed)
+                val limited = if (level <= 20500.0) mixed else Math.copySign(
+                    20500.0 + 10000.0 * tanh((level - 20500.0) / 10000.0), mixed,
+                )
+                block.putShort(i, limited.roundToInt().toShort())
             }
             var written = 0
             while (block.hasRemaining()) {

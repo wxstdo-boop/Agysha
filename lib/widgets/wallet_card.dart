@@ -469,10 +469,13 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                               setState(() => _labels.remove(entry.key)),
                           builder: (_, t, child) => Opacity(
                             opacity:
+                                Curves.easeOutSine.transform(
+                                  (t * 5).clamp(0, 1),
+                                ) *
                                 (1 -
-                                Curves.easeInOut.transform(
-                                  ((t - .61) / .39).clamp(0, 1),
-                                )),
+                                    Curves.easeInOut.transform(
+                                      ((t - .61) / .39).clamp(0, 1),
+                                    )),
                             child: Transform.translate(
                               offset: Offset(
                                 0,
@@ -494,10 +497,13 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                           ),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: colors.inverseSurface.withValues(
-                                alpha: .78,
+                              color: colors.surfaceContainerHigh.withValues(
+                                alpha: .79,
                               ),
-                              borderRadius: BorderRadius.circular(18),
+                              border: Border.all(
+                                color: colors.primary.withValues(alpha: .25),
+                              ),
+                              borderRadius: BorderRadius.circular(99),
                               boxShadow: const [
                                 BoxShadow(
                                   color: Color(0x35000000),
@@ -514,7 +520,10 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                                   textAlign: TextAlign.center,
                                   style: Theme.of(context).textTheme.labelLarge
                                       ?.copyWith(
-                                        color: colors.onInverseSurface,
+                                        color: colors.onSurface.withValues(
+                                          alpha: .86,
+                                        ),
+                                        fontWeight: FontWeight.w700,
                                       ),
                                 ),
                               ),

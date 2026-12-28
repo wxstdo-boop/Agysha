@@ -1468,6 +1468,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                             duration: _tokenFadeDuration,
                             curve: Curves.easeOutCubic,
                             child: TextField(
+                              selectionControls: SmoothTyping.balls(context),
                               key: const ValueKey('forge_token_field'),
                               controller: _tokenController,
                               focusNode: _tokenFocus,

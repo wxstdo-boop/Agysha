@@ -858,7 +858,8 @@ extension _ProfileCards on _ProfileScreenState {
               onPressed: _saveName,
               style: _roundButtonStyle(),
               child: TiltLabel(
-                child: Text(Translations.t('save', context, 'Сохранить')),
+                stable: true,
+                child: Text(Translations.t('save', context, 'Сохранить'), style: const TextStyle(fontWeight: FontWeight.w700)),
               ),
             ),
           ),
@@ -984,6 +985,7 @@ extension _ProfileCards on _ProfileScreenState {
                     style: _roundButtonStyle(),
                     icon: const Icon(Icons.library_music_outlined),
                     label: TiltLabel(
+                      stable: true,
                       child: Text(
                         _service.canAddTrack
                             ? Translations.t(
@@ -996,6 +998,7 @@ extension _ProfileCards on _ProfileScreenState {
                                 context,
                                 'Уже 499 треков',
                               ),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),

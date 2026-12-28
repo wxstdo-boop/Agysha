@@ -353,6 +353,7 @@ class _DeveloperModePasswordDialogState
                                 ghosts: true,
                                 cursorColor: accent,
                                 builder: (typingStyle) => TextField(
+                                  selectionControls: SmoothTyping.balls(context),
                                   style: typingStyle,
                                   controller: _controller,
                                   focusNode: _focusNode,

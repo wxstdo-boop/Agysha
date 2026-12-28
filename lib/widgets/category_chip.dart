@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 /// Плашка чуть теплее листа, без глухой заливки. Подпись всегда чернилами
 /// темы: от яркости плашки она не зависит и не пропадает на белом.
@@ -60,8 +61,18 @@ class CategoryChip extends StatefulWidget {
 }
 
 class _CategoryChipState extends State<CategoryChip> {
+  (String, TextStyle, TextDirection, TextScaler)? _metrics;
+  double _width = 0;
+
   /// Ширина подписи, посчитанная тем же движком, что и рисует текст.
   double _measure(BuildContext context, String text, TextStyle style) {
+    final metrics = (
+      text,
+      style,
+      Directionality.of(context),
+      MediaQuery.textScalerOf(context),
+    );
+    if (_metrics == metrics) return _width;
     final painter = TextPainter(
       text: TextSpan(text: text, style: style),
       maxLines: 1,
@@ -70,7 +81,8 @@ class _CategoryChipState extends State<CategoryChip> {
     )..layout();
     final w = painter.width;
     painter.dispose();
-    return w;
+    _metrics = metrics;
+    return _width = w;
   }
 
   @override
@@ -91,7 +103,7 @@ class _CategoryChipState extends State<CategoryChip> {
       // вместе с ней уезжали все соседи по ряду. Переключение читалось как
       // «дёрнулось». Выбор и так виден по заливке и цвету подписи.
       fontWeight: FontWeight.w700,
-      color: ink,
+      color: ink.withValues(alpha: ink.a * .89),
     );
 
     // Запас только на субпиксель. Лишние 18 px раньше оставались справа
@@ -166,11 +178,14 @@ class _CategoryChipState extends State<CategoryChip> {
                             style: style,
                             child: Align(
                               alignment: Alignment.center,
-                              child: Text(
-                                widget.label,
-                                maxLines: 1,
-                                softWrap: false,
-                                overflow: TextOverflow.visible,
+                              child: TiltLabel(
+                                stable: true,
+                                child: Text(
+                                  widget.label,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  overflow: TextOverflow.visible,
+                                ),
                               ),
                             ),
                           ),

@@ -20,7 +20,7 @@ class BeautifulSelectionControls extends TextSelectionControls {
     // наполовину уходит под заливку пузыря и под фон чата.
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 180),
+      duration: const Duration(milliseconds: 290),
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
         opacity: t,
