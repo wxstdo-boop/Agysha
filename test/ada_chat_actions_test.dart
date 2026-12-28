@@ -131,7 +131,11 @@ void main() {
       findsOneWidget,
     );
     final typing = find.byKey(const ValueKey('ada_regenerating'));
-    for (var i = 0; i < 100 && typing.evaluate().isNotEmpty; i++) {
+    // Чтение и запись истории идут в реальном времени. Виртуальные кадры
+    // не ускоряют диск на загруженном раннере с параллельными тестами.
+    final wait = Stopwatch()..start();
+    while (typing.evaluate().isNotEmpty &&
+        wait.elapsed < const Duration(seconds: 12)) {
       await frames(1);
     }
     expect(find.byKey(const ValueKey('ada_regenerating')), findsNothing);
