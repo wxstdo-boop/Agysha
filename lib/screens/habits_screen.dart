@@ -556,6 +556,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
     WidgetsBinding.instance.removeObserver(this);
     _dragProxyY.dispose();
+    _dragKind.dispose();
     super.dispose();
   }
 
@@ -1137,6 +1138,7 @@ class _HabitsScreenState extends State<HabitsScreen>
         _habitDragProxyAnimation = null;
         _habitDragZone = zone;
         _habitDragOrder = list.map((habit) => habit.id).toList();
+        _dragKind.value = list.first.type;
       },
       // Медленнее штатного автоскролла (по умолчанию 50): при подтаскивании
       // карточки к кромке список едет спокойно, а не «улетает» рывком.
@@ -1158,6 +1160,7 @@ class _HabitsScreenState extends State<HabitsScreen>
             _habitDragOrder = null;
             _habitDragZone = null;
             _dragProxyY.value = null;
+            _dragKind.value = null;
           },
           child: buildDragProxy(
             child,
@@ -1207,8 +1210,39 @@ class _HabitsScreenState extends State<HabitsScreen>
       },
       itemBuilder: (context, i) => KeyedSubtree(
         key: ValueKey('habit_${list[i].id}'),
-        child: _buildHabitCard(context, theme, list, i),
+        child: _coveredHabit(context, theme, list, i),
       ),
+    );
+  }
+
+  /// Пока тянут полезную, вредные закрываются своим цветом, и наоборот.
+  /// Отпускание снимает завесу той же кривой.
+  Widget _coveredHabit(
+    BuildContext context,
+    ThemeData theme,
+    List<Habit> list,
+    int index,
+  ) {
+    final habit = list[index];
+    return ValueListenableBuilder<String?>(
+      valueListenable: _dragKind,
+      builder: (context, kind, child) {
+        final cover =
+            kind != null && (kind == 'good') != (habit.type == 'good');
+        final tint = habit.type == 'good'
+            ? SectionTints.active(theme)
+            : SectionTints.harmful(theme);
+        return AnimatedContainer(
+          duration: const Duration(milliseconds: 360),
+          curve: Curves.easeInOutCubic,
+          foregroundDecoration: BoxDecoration(
+            color: tint.withValues(alpha: cover ? 0.38 : 0),
+            borderRadius: const BorderRadius.all(Radius.circular(22)),
+          ),
+          child: child,
+        );
+      },
+      child: _buildHabitCard(context, theme, list, index),
     );
   }
 
@@ -1290,6 +1324,9 @@ class _HabitsScreenState extends State<HabitsScreen>
   /// Глобальная Y-позиция drag-прокси (null — драга нет): заголовки секций
   /// мягко «расступаются», пока карточка проходит сквозь них.
   final ValueNotifier<double?> _dragProxyY = ValueNotifier<double?>(null);
+
+  /// 'good' или 'bad', пока карточка в руке. Чужая секция по этому закрывается.
+  final ValueNotifier<String?> _dragKind = ValueNotifier<String?>(null);
 
   DateTime? _lastHabitTap;
 

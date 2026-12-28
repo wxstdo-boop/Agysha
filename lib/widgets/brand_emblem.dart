@@ -45,6 +45,17 @@ class _EmblemPainter extends CustomPainter {
       ..cubicTo(x(0.155), y(0.43), x(0.345), y(0.33), x(0.355), y(0.205))
       ..close();
 
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(x(0.50), y(0.90)),
+        width: x(0.62),
+        height: y(0.08),
+      ),
+      Paint()
+        ..isAntiAlias = true
+        ..color = Colors.black.withValues(alpha: 0.22)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.04),
+    );
     canvas.drawPath(
       body,
       Paint()
@@ -92,7 +103,13 @@ class _EmblemPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeWidth = (s * 0.075).clamp(1.0, 2.6)
-        ..color = Colors.white.withValues(alpha: 0.42),
+        ..color = Colors.white.withValues(alpha: 0.55),
+    );
+    canvas.drawOval(
+      Rect.fromLTWH(x(0.30), y(0.50), x(0.18), y(0.22)),
+      Paint()
+        ..isAntiAlias = true
+        ..color = Colors.white.withValues(alpha: 0.22),
     );
   }
 

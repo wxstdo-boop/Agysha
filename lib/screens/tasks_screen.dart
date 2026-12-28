@@ -745,14 +745,21 @@ class _TasksScreenState extends State<TasksScreen>
                                         borderRadius: BorderRadius.circular(
                                           999,
                                         ),
-                                        color: colors.primary.withValues(
-                                          alpha: amount,
+                                        color: Color.lerp(
+                                          colors.surfaceContainerHighest
+                                              .withValues(alpha: 0.92),
+                                          colors.primary,
+                                          amount,
                                         ),
                                         border: Border.all(
-                                          color: colors.primary.withValues(
-                                            alpha: amount,
-                                          ),
-                                          width: 2,
+                                          color: Color.lerp(
+                                            colors.onSurface.withValues(
+                                              alpha: 0.28,
+                                            ),
+                                            colors.primary,
+                                            amount,
+                                          )!,
+                                          width: 1.4,
                                         ),
                                       ),
                                       child: Text(
@@ -763,7 +770,7 @@ class _TasksScreenState extends State<TasksScreen>
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           color: Color.lerp(
-                                            colors.onSurfaceVariant,
+                                            colors.onSurface,
                                             colors.onPrimary,
                                             amount,
                                           ),
