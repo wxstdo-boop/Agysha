@@ -50,7 +50,7 @@ InputDecoration walletDecoration(
     label: animatedLabel,
     counterText: '',
     filled: true,
-    fillColor: colors.surfaceContainerLowest,
+    fillColor: colors.surfaceContainerLowest.withValues(alpha: .63),
     prefixIcon: Icon(icon, size: 20),
     border: shape,
     enabledBorder: shape,
@@ -487,7 +487,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         ?now,
       ],
     ),
-    child: Text(text, key: ValueKey(text), style: style),
+    child: TiltLabel(
+      stable: true,
+      key: ValueKey(text),
+      child: Text(text, style: style),
+    ),
   );
 
   Widget _button(
@@ -528,16 +532,20 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             gradient: LinearGradient(
               colors: secondary
                   ? [
-                      colors.secondaryContainer,
+                      colors.secondaryContainer.withValues(alpha: .68),
                       Color.lerp(
                         colors.secondaryContainer,
                         colors.surface,
                         .18,
-                      )!,
+                      )!.withValues(alpha: .52),
                     ]
                   : [
-                      colors.primary,
-                      Color.lerp(colors.primary, colors.tertiary, .22)!,
+                      colors.primary.withValues(alpha: .93),
+                      Color.lerp(
+                        colors.primary,
+                        colors.tertiary,
+                        .22,
+                      )!.withValues(alpha: .89),
                     ],
             ),
             borderRadius: BorderRadius.circular(18),
@@ -688,7 +696,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   Widget _panel(List<Widget> children) => Card.filled(
     margin: EdgeInsets.zero,
-    color: Theme.of(context).colorScheme.surfaceContainerLowest,
+    color: Theme.of(
+      context,
+    ).colorScheme.surfaceContainerLowest.withValues(alpha: .55),
     child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -1042,7 +1052,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                         softTilt: true,
                         minTapProgress: .55,
                         child: Material(
-                          color: Theme.of(context).colorScheme.primaryContainer,
+                          color: Theme.of(
+                            context,
+                          ).colorScheme.primaryContainer.withValues(alpha: .72),
                           borderRadius: BorderRadius.circular(18),
                           child: InkWell(
                             onTap: _allowSwitch ? _switchCurrency : null,

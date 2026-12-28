@@ -200,7 +200,16 @@ class RenderTiltSurface extends RenderTransform {
 /// Buttons and key labels share their full press matrix. The elastic panel
 /// and perspective artwork can still compensate for extra distortion.
 class TiltLabel extends SingleChildRenderObjectWidget {
-  const TiltLabel({super.key, this.keepSize = true, required super.child});
+  const TiltLabel({
+    super.key,
+    this.keepSize = true,
+    this.stable = false,
+    required super.child,
+  });
+
+  /// Also stabilize short labels that move outside a press (page slides, flips).
+  /// Keep live input and per-frame counters on the native paragraph path.
+  final bool stable;
 
   final bool keepSize;
   // Only short, static paragraph leaves of a shared press need an image.
@@ -209,6 +218,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   @override
   RenderProxyBox createRenderObject(BuildContext context) =>
       _RenderTiltLabel(keepSize)
+        ..stable = stable
         ..pixelRatio = _paragraph
             ? MediaQuery.maybeDevicePixelRatioOf(context) ??
                   View.of(context).devicePixelRatio
@@ -217,6 +227,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   @override
   void updateRenderObject(BuildContext context, RenderProxyBox renderObject) {
     (renderObject as _RenderTiltLabel)
+      ..stable = stable
       ..keepSize = keepSize
       ..pixelRatio = _paragraph
           ? MediaQuery.maybeDevicePixelRatioOf(context) ??
@@ -229,6 +240,14 @@ class _RenderTiltLabel extends RenderProxyBox {
   static const _ratios = [2.0, 1.5, 1.25];
 
   _RenderTiltLabel(this._keepSize);
+
+  bool _stable = false;
+  set stable(bool value) {
+    if (_stable == value) return;
+    _stable = value;
+    _dropInk();
+    markNeedsPaint();
+  }
 
   ui.Image? _ink;
   Object? _inkKey;
@@ -647,8 +666,8 @@ class _RenderTiltLabel extends RenderProxyBox {
     final surface = child;
     if (surface == null) return;
     if (_pixelRatio != null &&
-        _faces.isNotEmpty &&
-        _faces.every((face) => face.sharedPress) &&
+        (_stable ||
+            (_faces.isNotEmpty && _faces.every((face) => face.sharedPress))) &&
         surface is RenderParagraph &&
         !needsCompositing &&
         _paintParagraph(context.canvas, offset, surface)) {

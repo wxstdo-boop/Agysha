@@ -4,6 +4,7 @@ import '../l10n/translations.dart';
 import '../services/haptics.dart';
 import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 /// Полностью скруглённый выбор даты вместо стандартного Material-пикера.
 ///
@@ -88,7 +89,8 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
     final leading = (firstWeekday - firstDay) % 7;
     final total = ((leading + daysInMonth + 6) ~/ 7) * 7;
     final today = DateTime.now();
-    final reduceMotion = MotionPrefs.shouldReduceMotion ||
+    final reduceMotion =
+        MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
     final monthDuration = reduceMotion
         ? Duration.zero
@@ -128,8 +130,9 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                 ),
                 _DueDateAction(
                   child: IconButton(
-                    tooltip: MaterialLocalizations.of(context)
-                        .closeButtonTooltip,
+                    tooltip: MaterialLocalizations.of(
+                      context,
+                    ).closeButtonTooltip,
                     style: IconButton.styleFrom(
                       splashFactory: NoSplash.splashFactory,
                     ),
@@ -213,10 +216,9 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                   // month. Previous scenes are isolated from new repaints.
                   child: LayoutBuilder(
                     builder: (context, constraints) {
-                      final extent =
-                          (constraints.maxWidth / 7)
-                              .clamp(0.0, _cellSize)
-                              .toDouble();
+                      final extent = (constraints.maxWidth / 7)
+                          .clamp(0.0, _cellSize)
+                          .toDouble();
                       return Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -256,7 +258,9 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                       splashFactory: NoSplash.splashFactory,
                     ),
                     onPressed: () => Navigator.pop(context),
-                    child: Text(Translations.cancelOf(context)),
+                    child: TiltLabel(
+                      child: Text(Translations.cancelOf(context)),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -274,9 +278,11 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                       ),
                     ),
                     onPressed: () => Navigator.pop(context, _selected),
-                    child: Text(
-                      Translations.t('done', context, 'Готово'),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    child: TiltLabel(
+                      child: Text(
+                        Translations.t('done', context, 'Готово'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
                   ),
                 ),
@@ -334,7 +340,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                 color: selected ? cs.onPrimary : cs.onSurface,
               ),
-              child: Text('$day'),
+              child: TiltLabel(child: Text('$day')),
             ),
           ),
         ),

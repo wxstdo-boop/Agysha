@@ -1,21 +1,30 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
-import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
-import '../services/profile_service.dart';
-import 'gift_card_3d.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/prefs.dart';
+import '../services/profile_service.dart';
 import '../utils/design_tokens.dart';
+import 'gift_card_3d.dart';
 import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 class WalletFlipCard extends StatefulWidget {
-  const WalletFlipCard({super.key, required this.front});
+  const WalletFlipCard({
+    super.key,
+    required this.front,
+    this.garland,
+    this.motion,
+  });
+  final Animation<double>? garland;
+  final Stream<dynamic>? motion;
   final Widget front;
 
   @override
@@ -32,9 +41,23 @@ class _WalletFlipCardState extends State<WalletFlipCard>
   @override
   bool get wantKeepAlive => true;
 
+  double _direction = 1;
+  bool _back = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _flip.addListener(() {
+      final back = _flip.value >= .5;
+      if (_back != back) setState(() => _back = back);
+    });
+  }
+
+  bool _left = false;
   void _turn() {
     if (_flip.isAnimating) return;
-    final back = _flip.status == AnimationStatus.forward || _flip.isCompleted;
+    final back = _flip.isCompleted;
+    setState(() => _direction = _left != back ? -1 : 1);
     if (MediaQuery.disableAnimationsOf(context)) {
       _flip.value = back ? 0 : 1;
     } else if (back) {
@@ -54,23 +77,38 @@ class _WalletFlipCardState extends State<WalletFlipCard>
   Widget build(BuildContext context) {
     super.build(context);
     final colors = Theme.of(context).colorScheme;
+    final back = _back;
     return _GravityTilt(
+      motion: widget.motion,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTapDown: (event) =>
+            _left = event.localPosition.dx < context.size!.width / 2,
         onTap: _turn,
-        child: AnimatedBuilder(
-          animation: _flip,
-          child: RepaintBoundary(child: widget.front),
-          builder: (_, front) {
-            final t = Curves.easeInOutSine.transform(_flip.value);
-            final back = t >= .5;
-            final angle = math.pi * (back ? t - 1 : t);
-            return Transform(
-              alignment: Alignment.center,
-              transformHitTests: false,
-              transform: Matrix4.identity()
-                ..setEntry(3, 2, .00095)
-                ..rotateY(angle),
+        child: Stack(
+          fit: StackFit.passthrough,
+          children: [
+            AnimatedBuilder(
+              animation: _flip,
+              builder: (_, face) {
+                final angle =
+                    math.pi *
+                    (Curves.easeInOutSine.transform(_flip.value) -
+                        (back ? 1 : 0)) *
+                    _direction;
+                return Transform(
+                  key: const ValueKey('wallet_flip'),
+                  alignment: Alignment.center,
+                  transformHitTests: false,
+                  transform: Matrix4.identity()
+                    ..setEntry(3, 2, .00095)
+                    ..rotateY(angle),
+                  child: IgnorePointer(
+                    ignoring: _flip.isAnimating,
+                    child: face,
+                  ),
+                );
+              },
               child: PressScale(
                 key: const ValueKey('wallet_metal_card'),
                 artworkPerspective: true,
@@ -92,22 +130,21 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                     ),
                     duration: const Duration(milliseconds: 1280),
                     curve: Curves.easeOutSine,
-                    builder: (_, light, _) => CustomPaint(
-                      painter: _CardLight(
-                        strength,
-                        light + Offset(math.sin(t * math.pi) * .52, 0),
-                      ),
-                    ),
+                    builder: (_, light, _) =>
+                        CustomPaint(painter: _CardLight(strength, light)),
                   ),
                 ),
                 child: Stack(
                   fit: StackFit.passthrough,
                   children: [
                     IgnorePointer(
-                      ignoring: back || _flip.isAnimating,
+                      ignoring: back,
                       child: ExcludeSemantics(
                         excluding: back,
-                        child: Opacity(opacity: back ? 0 : 1, child: front),
+                        child: Opacity(
+                          opacity: back ? 0 : 1,
+                          child: RepaintBoundary(child: widget.front),
+                        ),
                       ),
                     ),
                     if (back)
@@ -145,28 +182,31 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                               Center(
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    'AGYЛЁК🦊',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .headlineMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w900,
-                                          fontStyle: FontStyle.italic,
-                                          letterSpacing: 1.5,
-                                          color: colors.onPrimaryContainer
-                                              .withValues(alpha: .48),
-                                          shadows: const [
-                                            Shadow(
-                                              color: Color(0x74ffffff),
-                                              offset: Offset(0, 1),
-                                            ),
-                                            Shadow(
-                                              color: Color(0x35001028),
-                                              offset: Offset(0, -1),
-                                            ),
-                                          ],
-                                        ),
+                                  child: TiltLabel(
+                                    stable: true,
+                                    child: Text(
+                                      'AGYЛЁК🦊',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .headlineMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w900,
+                                            fontStyle: FontStyle.italic,
+                                            letterSpacing: 1.5,
+                                            color: colors.onPrimaryContainer
+                                                .withValues(alpha: .48),
+                                            shadows: const [
+                                              Shadow(
+                                                color: Color(0x74ffffff),
+                                                offset: Offset(0, 1),
+                                              ),
+                                              Shadow(
+                                                color: Color(0x35001028),
+                                                offset: Offset(0, -1),
+                                              ),
+                                            ],
+                                          ),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -187,12 +227,107 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                   ],
                 ),
               ),
-            );
-          },
+            ),
+            if (widget.garland != null)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      key: const ValueKey('wallet_lights'),
+                      painter: _WalletLights(
+                        widget.garland!,
+                        _flip,
+                        _direction,
+                        colors,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );
   }
+}
+
+class _WalletLights extends CustomPainter {
+  _WalletLights(this.clock, this.flip, this.direction, this.colors)
+    : super(repaint: Listenable.merge([clock, flip]));
+  final Animation<double> clock, flip;
+  final double direction;
+  final ColorScheme colors;
+  Size? _size;
+  final _points = <Offset>[];
+  static const _count = 32;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.shortestSide <= 8) return;
+    final center = size.center(Offset.zero);
+    if (_size != size) {
+      _size = size;
+      final path = Path()
+        ..addRRect(
+          RRect.fromRectAndRadius(
+            (Offset.zero & size).deflate(4),
+            const Radius.circular(Radii.lg),
+          ),
+        );
+      final metric = path.computeMetrics().first;
+      _points.clear();
+      for (var i = 0; i < _count; i++) {
+        _points.add(
+          metric.getTangentForOffset(metric.length * i / _count)!.position -
+              center,
+        );
+      }
+    }
+    final turn = Curves.easeInOutSine.transform(flip.value);
+    final angle = turn * math.pi * direction;
+    final dx = math.cos(angle);
+    final depth = math.sin(angle);
+    final wave = clock.value * 2 * math.pi;
+    final paint = Paint();
+    final tone = Color.lerp(colors.primary, colors.tertiary, .5)!;
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    for (final (i, p) in _points.indexed) {
+      final z = 1 / (1 - .00095 * depth * p.dx);
+      // A slight helical offset keeps the two strings distinct edge-on.
+      final dot = Offset(p.dx * dx + depth * p.dy * .046, p.dy) * z;
+      final light = .5 + .5 * math.sin(wave - 4 * math.pi * i / _count);
+      final radius = (1.35 + .76 * light) * z;
+      final tint = Color.lerp(
+        tone,
+        i.isEven ? colors.primary : colors.tertiary,
+        light,
+      )!;
+      canvas.drawCircle(
+        dot,
+        radius * 2.7,
+        paint..color = tint.withValues(alpha: .035 + .038 * light),
+      );
+      canvas.drawCircle(
+        dot,
+        radius * 1.65,
+        paint..color = tint.withValues(alpha: .09 + .06 * light),
+      );
+      canvas.drawCircle(
+        dot,
+        radius,
+        paint..color = tint.withValues(alpha: .36 + .25 * light),
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_WalletLights old) =>
+      old.clock != clock ||
+      old.flip != flip ||
+      old.direction != direction ||
+      old.colors != colors;
 }
 
 /// Manual, local tally only. It never submits or approves a payment.
@@ -297,40 +432,32 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                     borderRadius: BorderRadius.circular(9),
                     child: Container(
                       width: width,
-                      height: 11,
+                      height: 9,
                       color: colors.onPrimaryContainer.withValues(alpha: .12),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
                           AnimatedFractionallySizedBox(
-                            duration: Duration(
-                              milliseconds: reduced ? 0 : 1120,
-                            ),
+                            duration: Duration(milliseconds: reduced ? 0 : 940),
                             curve: Curves.easeInOutSine,
                             alignment: Alignment.centerLeft,
                             widthFactor: _count / 3,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(9),
-                                gradient: LinearGradient(
-                                  colors: [
-                                    colors.primary,
-                                    colors.tertiary,
-                                    colors.primary,
-                                  ],
-                                ),
+                                color: colors.primary.withValues(alpha: .82),
                               ),
                             ),
                           ),
                           for (final step in [1, 2])
                             Positioned(
-                              left: width * step / 3 - 1,
-                              width: 2,
+                              left: width * step / 3 - .6,
+                              width: 1.2,
                               top: 0,
                               bottom: 0,
                               child: ColoredBox(
                                 color: colors.primaryContainer.withValues(
-                                  alpha: .83,
+                                  alpha: .55,
                                 ),
                               ),
                             ),
@@ -393,11 +520,16 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                             ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 5),
-                              child: Text(
-                                '${entry.key} сделка',
-                                textAlign: TextAlign.center,
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(color: colors.onInverseSurface),
+                              child: TiltLabel(
+                                stable: true,
+                                child: Text(
+                                  '${entry.key} сделка',
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: colors.onInverseSurface,
+                                      ),
+                                ),
                               ),
                             ),
                           ),
@@ -481,42 +613,55 @@ class _CardGifts extends StatelessWidget {
             .toList();
         return ExcludeSemantics(
           child: RepaintBoundary(
-            child: Opacity(
-              opacity: .37,
-              child: Stack(
-                children: [
-                  for (final (i, gift) in gifts.indexed)
-                    Align(
-                      key: ValueKey('wallet_artifact_${gift.id}'),
-                      alignment: Alignment(
-                        (i.isEven ? 1 : -1) *
-                            (2 *
-                                    (i ~/ 2 + 1) /
-                                    ((gifts.length + (i.isEven ? 1 : 0)) ~/ 2 +
-                                        1) -
-                                1),
-                        i.isEven ? -.78 : .78,
-                      ),
-                      child: Transform.rotate(
-                        angle: i.isEven ? -.14 : .14,
-                        child: ArtifactEmblem(
-                          giftId: gift.id,
-                          icon: gift.icon,
-                          color: gift.rarity.color,
-                          activeColorOverride: gift.rarity.color,
-                          isFavorite: false,
-                          size: 32,
+            child: Stack(
+              children: [
+                for (final (i, gift) in gifts.indexed)
+                  Align(
+                    key: ValueKey('wallet_artifact_${gift.id}'),
+                    alignment: _spots[i].$1,
+                    child: Transform.rotate(
+                      angle: _spots[i].$2,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xfffaf9f4),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: .19),
+                              offset: const Offset(1, 2),
+                              blurRadius: 3,
+                            ),
+                          ],
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2.2),
+                          child: ArtifactEmblem(
+                            giftId: gift.id,
+                            icon: gift.icon,
+                            color: gift.rarity.color,
+                            activeColorOverride: gift.rarity.color,
+                            isFavorite: false,
+                            size: _spots[i].$3,
+                          ),
                         ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         );
       },
     );
   }
+
+  static const _spots = [
+    (Alignment(-.81, -.77), -.30, 40.0),
+    (Alignment(.65, .87), .24, 39.0),
+    (Alignment(.90, -.59), .39, 34.0),
+    (Alignment(-.54, .75), -.17, 33.0),
+    (Alignment(.16, -.90), -.09, 36.0),
+  ];
 }
 
 class _SatinGrain extends CustomPainter {
@@ -524,7 +669,11 @@ class _SatinGrain extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rand = math.Random(654);
-    final ink = Paint()..strokeWidth = .55;
+    final ink = Paint()
+      ..strokeWidth = .55
+      ..style = PaintingStyle.stroke;
+    final highlights = Path();
+    final shadows = Path();
     canvas.clipRRect(
       RRect.fromRectAndRadius(
         Offset.zero & size,
@@ -536,13 +685,12 @@ class _SatinGrain extends CustomPainter {
         rand.nextDouble() * size.width,
         rand.nextDouble() * size.height,
       );
-      ink.color = i.isEven ? const Color(0x10ffffff) : const Color(0x0d152238);
-      canvas.drawLine(
-        start,
-        start + Offset(1 + rand.nextDouble() * 7, -.35),
-        ink,
-      );
+      (i.isEven ? highlights : shadows)
+        ..moveTo(start.dx, start.dy)
+        ..relativeLineTo(1 + rand.nextDouble() * 7, -.35);
     }
+    canvas.drawPath(highlights, ink..color = const Color(0x10ffffff));
+    canvas.drawPath(shadows, ink..color = const Color(0x0d152238));
   }
 
   @override
@@ -550,23 +698,27 @@ class _SatinGrain extends CustomPainter {
 }
 
 class _GravityTilt extends StatefulWidget {
-  const _GravityTilt({required this.child});
+  const _GravityTilt({required this.child, required this.motion});
   final Widget child;
+  final Stream<dynamic>? motion;
   @override
   State<_GravityTilt> createState() => _GravityTiltState();
 }
 
 class _GravityTiltState extends State<_GravityTilt>
-    with WidgetsBindingObserver {
-  static const channel = EventChannel('agysha/wallet_gravity');
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  static const _channel = EventChannel('agysha/wallet_gravity');
   StreamSubscription<dynamic>? _stream;
-  Offset? _rest;
-  Offset _tilt = Offset.zero;
+  final _pose = ValueNotifier(Offset.zero);
+  Offset _goal = Offset.zero;
+  late final Ticker _frames;
+  Duration _last = Duration.zero;
   bool _enabled = false;
 
   @override
   void initState() {
     super.initState();
+    _frames = createTicker(_step);
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -574,29 +726,25 @@ class _GravityTiltState extends State<_GravityTilt>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _enabled =
-        !kIsWeb &&
-        Platform.isAndroid &&
+        (widget.motion != null || (!kIsWeb && Platform.isAndroid)) &&
         !MediaQuery.disableAnimationsOf(context) &&
         TickerMode.valuesOf(context).enabled &&
         (ModalRoute.isCurrentOf(context) ?? true);
-    _sync(WidgetsBinding.instance.lifecycleState);
+    _sync(WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed);
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    _sync(state);
-    if (mounted) setState(() {});
-  }
+  void didChangeAppLifecycleState(AppLifecycleState state) => _sync(state);
 
   void _sync(AppLifecycleState? state) {
     if (!_enabled || state != AppLifecycleState.resumed) {
       unawaited(_stream?.cancel());
       _stream = null;
-      _rest = null;
-      _tilt = Offset.zero;
+      _frames.stop();
+      _pose.value = _goal = Offset.zero;
       return;
     }
-    _stream ??= channel.receiveBroadcastStream().listen(
+    _stream ??= (widget.motion ?? _channel.receiveBroadcastStream()).listen(
       _sample,
       onError: (Object _) {},
     );
@@ -605,44 +753,56 @@ class _GravityTiltState extends State<_GravityTilt>
   void _sample(dynamic data) {
     if (!mounted ||
         data is! List ||
-        data.length != 3 ||
+        data.length != 2 ||
         !data.every((v) => v is num && v.isFinite)) {
       return;
     }
-    final x = (data[0] as num).toDouble();
-    final y = (data[1] as num).toDouble();
-    final z = (data[2] as num).toDouble();
-    final g = math.sqrt(x * x + y * y + z * z);
-    if (g < 7 || g > 13) return;
-    final pose = Offset(x / g, math.atan2(z, math.sqrt(x * x + y * y)));
-    final change = pose - (_rest ??= pose);
-    final target = Offset(
-      (change.dx * .34).clamp(-.16, .16),
-      (change.dy * .26).clamp(-.13, .13),
+    final next = Offset(
+      ((data[0] as num) * .56).clamp(-.26, .26).toDouble(),
+      ((data[1] as num) * .46).clamp(-.21, .21).toDouble(),
     );
-    if ((target - _tilt).distance < .003) return;
-    setState(() => _tilt = target);
+    if ((next - _goal).distanceSquared < .000012) return;
+    _goal = next;
+    if (!_frames.isActive) {
+      _last = Duration.zero;
+      _frames.start();
+    }
+  }
+
+  // One continuous low-pass filter. A new sensor packet never restarts easing.
+  void _step(Duration time) {
+    final dt = (time - _last).inMicroseconds.clamp(0, 50000);
+    _last = time;
+    final delta = _goal - _pose.value;
+    if (delta.distanceSquared < .000001) {
+      _frames.stop();
+      _pose.value = _goal;
+    } else {
+      _pose.value += delta * (1 - math.exp(-dt / 98000));
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_stream?.cancel());
+    _frames.dispose();
+    _pose.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<Offset>(
-    tween: Tween(begin: Offset.zero, end: _tilt),
-    duration: _enabled ? const Duration(milliseconds: 260) : Duration.zero,
-    curve: Curves.easeOutCubic,
+  Widget build(BuildContext context) => ValueListenableBuilder<Offset>(
+    valueListenable: _pose,
     child: RepaintBoundary(child: widget.child),
-    builder: (_, pose, child) => Transform(
+    builder: (_, p, child) => Transform(
+      key: const ValueKey('wallet_motion'),
       alignment: Alignment.center,
       transform: Matrix4.identity()
-        ..setEntry(3, 2, .00085)
-        ..rotateX(pose.dy)
-        ..rotateY(-pose.dx),
+        ..setEntry(3, 2, .001)
+        ..translateByDouble(-p.dx * 17, p.dy * 13, 0, 1)
+        ..rotateX(p.dy)
+        ..rotateY(-p.dx),
       child: child,
     ),
   );

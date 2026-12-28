@@ -28,12 +28,30 @@ class _TrackRow extends StatefulWidget {
   State<_TrackRow> createState() => _TrackRowState();
 }
 
-class _TrackRowState extends State<_TrackRow>
-    with SingleTickerProviderStateMixin {
+class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
   late final AnimationController _grow = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 320),
   );
+
+  late final _play = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+    value: widget.playing ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(_TrackRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.playing == oldWidget.playing) return;
+    final target = widget.playing ? 1.0 : 0.0;
+    if (MotionPrefs.shouldReduceMotion ||
+        MediaQuery.maybeDisableAnimationsOf(context) == true) {
+      _play.value = target;
+    } else {
+      _play.animateTo(target, curve: Curves.easeInOutCubic);
+    }
+  }
 
   @override
   void initState() {
@@ -47,6 +65,7 @@ class _TrackRowState extends State<_TrackRow>
 
   @override
   void dispose() {
+    _play.dispose();
     _grow.dispose();
     super.dispose();
   }
@@ -78,9 +97,12 @@ class _TrackRowState extends State<_TrackRow>
       child: Row(
         children: [
           PressScale(
-            pressedScale: .85,
+            pressedScale: .89,
+            curve: Curves.easeInOutSine,
+            releaseCurve: Curves.easeInOutSine,
+            duration: const Duration(milliseconds: 310),
             softTilt: true,
-            releaseDuration: const Duration(milliseconds: 490),
+            releaseDuration: const Duration(milliseconds: 560),
             scrollAxis: Axis.vertical,
             keySurface: Center(
               child: SizedBox.square(
@@ -92,18 +114,18 @@ class _TrackRowState extends State<_TrackRow>
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        Color.lerp(cs.surface, cs.primary, .27)!,
-                        cs.surface,
-                        Color.lerp(cs.surface, cs.tertiary, .22)!,
+                        cs.primary.withValues(alpha: .155),
+                        cs.surface.withValues(alpha: .29),
+                        cs.tertiary.withValues(alpha: .125),
                       ],
                     ),
                     border: Border.all(
-                      color: cs.primary.withValues(alpha: .19),
+                      color: cs.primary.withValues(alpha: .16),
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: cs.primary.withValues(alpha: .14),
-                        blurRadius: 9,
+                        color: cs.primary.withValues(alpha: .075),
+                        blurRadius: 5,
                         offset: const Offset(0, 3),
                       ),
                     ],
@@ -132,25 +154,11 @@ class _TrackRowState extends State<_TrackRow>
               // время лежат в одном Stack — при частых тапах на экране
               // оказывались две кнопки play/pause одновременно. У
               // AnimatedIcon кадр всегда ровно один.
-              icon: TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: playing ? 1.0 : 0.0),
-                duration: reduce
-                    ? Duration.zero
-                    : const Duration(milliseconds: 860),
-                curve: Curves.easeInOutCubic,
-                builder: (context, value, _) {
-                  // Без вспышки обводки: значок только морфится, очень тихо.
-                  final bump = reduce ? 0.0 : math.sin(math.pi * value);
-                  return Transform.scale(
-                    scale: 1.0 - 0.025 * bump,
-                    child: AnimatedIcon(
-                      icon: AnimatedIcons.play_pause,
-                      progress: AlwaysStoppedAnimation<double>(value),
-                      color: cs.primary,
-                      size: 25,
-                    ),
-                  );
-                },
+              icon: AnimatedIcon(
+                icon: AnimatedIcons.play_pause,
+                progress: _play,
+                color: cs.primary.withValues(alpha: .91),
+                size: 25,
               ),
             ),
           ),
