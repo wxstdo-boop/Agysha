@@ -20,14 +20,20 @@ const _blockSize = _columns * _rowsPerBlock;
 const _pickerImage = ExactAssetImage('assets/picker.webp');
 
 /// The dense catalogue is read by scanning, not paging across a timeline.
-/// Keep the same glide as the rest of the app: a hard fling cap and a dead
-/// release made the grid stutter between flicks.
+/// Retain direct drag motion and the native edge spring, but never stack the
+/// momentum of successive flicks. Cap the release (not the finger speed).
 class _PickerScrollPhysics extends SteadyScrollPhysics {
   const _PickerScrollPhysics({super.parent});
 
   @override
   _PickerScrollPhysics applyTo(ScrollPhysics? ancestor) =>
       _PickerScrollPhysics(parent: buildParent(ancestor));
+
+  @override
+  double get maxFlingVelocity => 1140;
+
+  @override
+  double carriedMomentum(double existingVelocity) => 0;
 }
 
 /// Keep the ten small display lists alive without laying out a sliver on
