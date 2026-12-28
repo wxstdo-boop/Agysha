@@ -475,7 +475,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                         value: done.toDouble(),
                         format: (v) => '${v.round()} / $total',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.primary,
+                          color: theme.colorScheme.cardAccentInk,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -515,7 +515,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                     format: (v) =>
                         '${v.round()}% ${Translations.t('completed', context)}',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: theme.colorScheme.cardDetailInk,
                     ),
                   ),
                 ],
@@ -711,7 +711,7 @@ class _MonthChart extends StatelessWidget {
                           child: _StatNumber(
                             '$totalHabit + $totalTask',
                               style: theme.textTheme.titleSmall?.copyWith(
-                              color: theme.colorScheme.primary,
+                              color: theme.colorScheme.cardAccentInk,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -776,7 +776,7 @@ class _MonthChart extends StatelessWidget {
                         child: _StatNumber(
                           '$activeDays ${Translations.t('monthChartDays', context)}',
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.primary,
+                            color: theme.colorScheme.cardAccentInk,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -837,7 +837,7 @@ class _MonthChart extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+              color: theme.colorScheme.cardDetailInk,
             ),
           ),
         ),
@@ -880,7 +880,7 @@ class _DaysBarChart extends StatelessWidget {
           taskColor: taskColor,
           axisColor: cs.onSurfaceVariant.withValues(alpha: 0.30),
           gridColor: cs.onSurfaceVariant.withValues(alpha: 0.14),
-          labelColor: cs.onSurfaceVariant,
+          labelColor: cs.cardDetailInk,
           todayColor: cs.primary,
         ),
         size: Size.infinite,

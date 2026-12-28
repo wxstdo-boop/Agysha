@@ -650,7 +650,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                                   child: Text(
                                     '${Translations.t('ofPrefix', context, 'из')} ',
                                     style: theme.textTheme.bodySmall?.copyWith(
-                                      color: cs.onSurfaceVariant,
+                                      color: cs.cardDetailInk,
                                     ),
                                   ),
                                 ),
@@ -667,7 +667,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                                         sample: '99999',
                                         style: theme.textTheme.bodySmall
                                             ?.copyWith(
-                                              color: cs.onSurfaceVariant,
+                                              color: cs.cardDetailInk,
                                             ),
                                       ),
                                 ),
@@ -689,7 +689,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                                   'Суточная норма',
                                 ),
                                 style: theme.textTheme.titleSmall?.copyWith(
-                                  color: cs.primary,
+                                  color: cs.cardAccentInk,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -698,7 +698,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                               child: Text(
                                 Translations.tapToChangeOf(context),
                                 style: theme.textTheme.bodySmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
+                                  color: cs.cardDetailInk,
                                 ),
                               ),
                             ),
@@ -754,7 +754,7 @@ class _NutritionScreenState extends State<NutritionScreen>
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: theme.colorScheme.cardDetailInk,
               ),
             ),
           ),
@@ -778,7 +778,7 @@ class _NutritionScreenState extends State<NutritionScreen>
             Text(
               unit,
               style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: theme.colorScheme.cardDetailInk,
               ),
             ),
           ],
@@ -856,7 +856,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: cs.onSurfaceVariant,
+                  color: cs.cardDetailInk,
                 ),
               ),
             ),
@@ -876,7 +876,7 @@ class _NutritionScreenState extends State<NutritionScreen>
             Text(
               Translations.t('unitGram', context, ' г'),
               style: theme.textTheme.bodySmall?.copyWith(
-                color: cs.onSurfaceVariant,
+                color: cs.cardDetailInk,
               ),
             ),
           ],
@@ -1006,7 +1006,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                 Text(
                   unit,
                   style: theme.textTheme.bodyMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
+                    color: cs.cardDetailInk,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -2182,7 +2182,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                             child: Text(
                               tipTitle,
                               style: theme.textTheme.titleSmall?.copyWith(
-                                color: theme.colorScheme.primary,
+                                color: theme.colorScheme.cardAccentInk,
                                 fontWeight: FontWeight.w700,
                               ),
                               maxLines: 1,
@@ -2198,7 +2198,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                         child: Text(
                           tipBody,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
+                            color: theme.colorScheme.cardDetailInk,
                             height: 1.3,
                           ),
                           maxLines: 4,

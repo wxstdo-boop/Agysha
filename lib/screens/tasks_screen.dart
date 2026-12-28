@@ -744,20 +744,19 @@ class _TasksScreenState extends State<TasksScreen>
                                         horizontal: 14,
                                         vertical: 5,
                                       ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(
-                                          999,
-                                        ),
+                                      decoration: ShapeDecoration(
                                         color: plate,
-                                        border: Border.all(
-                                          color: Color.lerp(
-                                            ink.withValues(alpha: 0.20),
-                                            colors.primary.withValues(
-                                              alpha: 0.55,
-                                            ),
-                                            amount,
-                                          )!,
-                                          width: 1,
+                                        shape: StadiumBorder(
+                                          side: BorderSide(
+                                            color: Color.lerp(
+                                              ink.withValues(alpha: 0.20),
+                                              colors.primary.withValues(
+                                                alpha: 0.55,
+                                              ),
+                                              amount,
+                                            )!,
+                                            width: 1.4,
+                                          ),
                                         ),
                                       ),
                                       child: Padding(
@@ -771,7 +770,7 @@ class _TasksScreenState extends State<TasksScreen>
                                           overflow: TextOverflow.visible,
                                           textAlign: TextAlign.center,
                                           style: TextStyle(
-                                            color: ink,
+                                            color: ink.withValues(alpha: .82),
                                             fontSize: 15,
                                             height: 1.25,
                                             fontWeight: FontWeight.w600,
@@ -973,11 +972,8 @@ class _TasksScreenState extends State<TasksScreen>
       sliver: SliverReorderableList(
         key: ValueKey('task_reorder_${_filter}_$shelf'),
         itemCount: list.length,
-        findChildIndexCallback: (key) => dragChildIndex(
-          key,
-          indices,
-          'item_task_',
-        ),
+        findChildIndexCallback: (key) =>
+            dragChildIndex(key, indices, 'item_task_'),
         onReorderStart: (_) {
           _taskDragEpoch++;
           _taskDragProxyChild = null;
@@ -1034,16 +1030,18 @@ class _TasksScreenState extends State<TasksScreen>
           // while the drag overlay is still alive.
           final live = _service.tasks;
           if (live.length != all.length ||
-              Iterable<int>.generate(all.length)
-                  .any((i) => live[i].id != all[i].id)) {
+              Iterable<int>.generate(
+                all.length,
+              ).any((i) => live[i].id != all[i].id)) {
             return;
           }
           final started = _taskDragOrder;
           if (started != null &&
               (_taskDragShelf != shelf ||
                   started.length != list.length ||
-                  Iterable<int>.generate(list.length)
-                      .any((i) => list[i].id != started[i]))) {
+                  Iterable<int>.generate(
+                    list.length,
+                  ).any((i) => list[i].id != started[i]))) {
             return;
           }
           // Локальный индекс (в полке) → глобальный (в полном списке),
@@ -1412,11 +1410,14 @@ class _TasksScreenState extends State<TasksScreen>
                                             ),
                                           ),
                                       child: task.done
-                                          ? const Icon(
+                                          ? Icon(
                                               Icons.check,
-                                              key: ValueKey('task_done_check'),
+                                              key: const ValueKey(
+                                                'task_done_check',
+                                              ),
                                               size: 21,
-                                              color: Colors.white,
+                                              color:
+                                                  theme.colorScheme.onPrimary,
                                             )
                                           : Icon(
                                               task.icon,

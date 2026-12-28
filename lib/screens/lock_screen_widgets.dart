@@ -139,18 +139,51 @@ class _PinShapePainter extends CustomPainter {
           ..color = color.withValues(alpha: .065 * fill)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
       );
-      // Основная заливка + тонкий верхний блик для объёма.
+      final bounds = path.getBounds();
+      // Translucent tinted core, specular rim and a curved reflection.
       canvas.drawPath(
         path,
-        Paint()..color = color.withValues(alpha: .46 * fill),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color.lerp(
+                color,
+                Colors.white,
+                .55,
+              )!.withValues(alpha: .56 * fill),
+              color.withValues(alpha: .25 * fill),
+              color.withValues(alpha: .12 * fill),
+              color.withValues(alpha: .47 * fill),
+            ],
+            stops: const [0, .39, .58, 1],
+          ).createShader(bounds),
       );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.round
+          ..strokeWidth = 1.25
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.white.withValues(alpha: .76 * fill),
+              color.withValues(alpha: .28 * fill),
+              color.withValues(alpha: .83 * fill),
+            ],
+          ).createShader(bounds),
+      );
+      canvas.clipPath(path, doAntiAlias: true);
       canvas.drawOval(
         Rect.fromCenter(
-          center: Offset(c - r * 0.25, c - r * 0.35),
-          width: r * 0.9,
-          height: r * 0.45,
+          center: Offset(c - r * .25, c - r * .69),
+          width: r * 1.94,
+          height: r * 1.15,
         ),
-        Paint()..color = Colors.white.withValues(alpha: .085 * fill),
+        Paint()..color = Colors.white.withValues(alpha: .16 * fill),
       );
       canvas.restore();
     }

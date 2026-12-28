@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../services/haptics.dart';
 
@@ -369,7 +370,7 @@ ThemeData applyItshnikTheme(
     ),
     listTileTheme: base.listTileTheme.copyWith(
       iconColor: scheme.primary,
-      textColor: scheme.onSurface,
+      textColor: scheme.glassText,
       titleTextStyle: pixel(null, size: 17, weight: FontWeight.w600),
       subtitleTextStyle: pixel(
         null,
@@ -394,7 +395,7 @@ ThemeData applyItshnikTheme(
         null,
         size: 14,
         weight: FontWeight.w600,
-      ).copyWith(color: scheme.onSurface),
+      ).copyWith(color: scheme.glassText),
     ),
     scrollbarTheme: base.scrollbarTheme.copyWith(
       thumbColor: WidgetStatePropertyAll(

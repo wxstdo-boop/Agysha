@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import '../utils/design_tokens.dart' show GlassTextColors;
 
 import '../services/haptics.dart';
 
@@ -328,7 +329,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
         size: 15,
         weight: FontWeight.w500,
         height: 1.4,
-      ).copyWith(color: scheme.onSurface),
+      ).copyWith(color: scheme.glassText),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,
@@ -410,7 +411,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
         size: 14,
         weight: FontWeight.w600,
         spacing: 0.5,
-      ).copyWith(color: scheme.onSurface),
+      ).copyWith(color: scheme.glassText),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(3),
         side: BorderSide(color: scheme.secondary.withValues(alpha: 0.45)),
@@ -424,7 +425,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
     ),
     listTileTheme: base.listTileTheme.copyWith(
       iconColor: scheme.primary,
-      textColor: scheme.onSurface,
+      textColor: scheme.glassText,
       titleTextStyle: sans(null, size: 16.5, weight: FontWeight.w600),
       subtitleTextStyle: sans(
         null,
@@ -451,7 +452,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
         size: 13,
         weight: FontWeight.w600,
         spacing: 0.5,
-      ).copyWith(color: scheme.onSurface),
+      ).copyWith(color: scheme.glassText),
     ),
     scrollbarTheme: base.scrollbarTheme.copyWith(
       thumbColor: WidgetStatePropertyAll(scheme.primary.withValues(alpha: 0.7)),

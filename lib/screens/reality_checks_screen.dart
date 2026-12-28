@@ -429,6 +429,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     ThemeData theme,
     List<RealityCheck> checks,
   ) {
+    final goalReached = _service.notificationsDoneForToday;
     return [
       SliverPadding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -496,7 +497,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                 height: 1.35,
                               ),
                               textScaler: MediaQuery.textScalerOf(context),
-                              struck: check.isDoneToday,
+                              struck: check.isDoneToday && goalReached,
                               // Полупрозрачный приглушённый текст: раньше
                               // цвет был непрозрачным, и «выполненная» фраза
                               // оставалась такой же яркой.
@@ -548,11 +549,11 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                         ),
                                       ),
                                   child: check.isDoneToday
-                                      ? const Icon(
+                                      ? Icon(
                                           Icons.check,
-                                          key: ValueKey('rc_done_check'),
+                                          key: const ValueKey('rc_done_check'),
                                           size: 19,
-                                          color: Colors.white,
+                                          color: theme.colorScheme.onPrimary,
                                         )
                                       : Icon(
                                           check.icon,

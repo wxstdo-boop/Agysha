@@ -124,7 +124,10 @@ void main() {
 
   test('search is insensitive to case and surrounding whitespace', () {
     expect(searchLicensedBanks(''), hasLength(301));
-    expect(directoryResults('ТестБанк', ['АО «ТестБанк»','АО "ТестБанк"']), hasLength(1));
+    expect(
+      directoryResults('ТестБанк', ['АО «ТестБанк»', 'АО "ТестБанк"']),
+      hasLength(1),
+    );
     expect(searchLicensedBanks('  алтайкапиталбанк  '), [
       'ООО КБ "Алтайкапиталбанк"',
     ]);
@@ -134,8 +137,18 @@ void main() {
   test('wallet aliases, clean bank labels and alphabetical ordering', () {
     final money = directoryResults('YooMoney', licensedBankNames).single;
     expect(shortBankName(money), 'ЮМани');
+    for (final name in [
+      money,
+      'Карта ЮMoney для онлайн-шопинга',
+      'Виртуальная карта ЮМани',
+    ]) {
+      expect(p2pPersonFriendly(name), isFalse);
+    }
     expect(directoryResults('юмани', licensedBankNames), contains(money));
-    expect(directoryResults('виртуальная', licensedBankNames), hasLength(virtualCards.length));
+    expect(
+      directoryResults('виртуальная', licensedBankNames),
+      hasLength(virtualCards.length),
+    );
     final banks = directoryResults('', licensedBankNames);
     final total =
         licensedBankNames.length +
@@ -187,16 +200,13 @@ void main() {
         telegramWallets.length;
     await tester.pump(const Duration(milliseconds: 180));
     final partial = find.textContaining(RegExp(r'^Всего: [0-9]{2}$'));
-    final anchor = tester.getTopLeft(partial);
+    final anchor = tester.getTopLeft(partial.first);
     await tester.pumpAndSettle();
     final button = find.text('Всего: $total');
     expect(tester.getTopLeft(button), anchor);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    expect(
-      find.text('Кредитные рейтинги АКРА • выборочно'),
-      findsOneWidget,
-    );
+    expect(find.text('Кредитные рейтинги АКРА • выборочно'), findsOneWidget);
     expect(find.byType(TextButton), findsNothing);
     expect(find.textContaining('Мои оценки P2P'), findsNothing);
     expect(find.text('Нет данных АКРА'), findsNothing);
