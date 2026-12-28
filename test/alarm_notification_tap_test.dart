@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,13 +33,14 @@ void main() {
     JsonFile.useEncryptionKeyForTesting(List<int>.filled(32, 7));
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await initPrefs();
-    // path_provider: документы приложения пишем в /tmp (реальная ФС —
-    // вызывающий тест оборачивает работу в tester.runAsync).
+    final dir = await Directory.systemTemp.createTemp('agysha_alarm_tap_');
+    addTearDown(() => dir.delete(recursive: true));
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),
-          (call) async =>
-              call.method == 'getApplicationDocumentsDirectory' ? '/tmp' : null,
+          (call) async => call.method == 'getApplicationDocumentsDirectory'
+              ? dir.path
+              : null,
         );
     // Нативный планировщик отвечает «ок».
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
