@@ -206,48 +206,6 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
             // «Сбросить всё» — сразу под экспортом: чистка записей без
             // пути назад, поэтому только через подтверждение.
             _resetAllPlate(context, theme),
-            const SizedBox(height: 12),
-            Text(
-              Translations.t('license', context),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Имя в самом низу — тоже кнопка (скрытый вход в dev-режим),
-            // поэтому у неё та же отдача, что у остальных: вдавливание,
-            // мягкий наклон под палец и едва заметное пятно под текстом.
-            PressScale(
-              pressedScale: 0.9,
-              maxTiltAngle: 0.12,
-              pressTint: theme.colorScheme.onSurfaceVariant,
-              // Скругление ОБЯЗАТЕЛЬНО и равно скруглению InkWell: без него
-              // пятно нажатия рисуется прямоугольником и торчит из-под
-              // текста квадратом.
-              pressTintRadius: BorderRadius.circular(8),
-              pressTintStrength: 0.08,
-              child: InkWell(
-                onTap: _showDevModeDialog,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 4,
-                    horizontal: 6,
-                  ),
-                  child: TiltLabel(
-                    child: Text(
-                      'Agysha',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
       ),

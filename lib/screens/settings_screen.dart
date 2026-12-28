@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import '../widgets/ada_free_providers_card.dart';
@@ -208,6 +209,15 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// первого кадра, видно сразу и не анимируется повторно.
   bool _entranceDone = false;
 
+  /// Один такт каскада входа на весь экран: все плитки первого кадра берут
+  /// фазу из него, поэтому появление идёт ровным шагом, без отдельных
+  /// таймеров и контроллеров на карточку.
+  static const Duration _entranceSpan = Duration(milliseconds: 760);
+  late final AnimationController _entrance = AnimationController(
+    vsync: this,
+    duration: _entranceSpan,
+  );
+
   // Поиск по настройкам: строка плавно раскрывается в AppBar, а список
   // карточек фильтруется по ключевым словам с мягкой сменой результатов.
   final TextEditingController _searchCtrl = TextEditingController();
@@ -254,7 +264,11 @@ class _SettingsScreenState extends State<SettingsScreen>
     // Первый кадр уже содержит плитки, видимые при открытии, — их каскад
     // стартует как раньше. Всё, что список построит позже (прокрутка), должно
     // быть на экране сразу, поэтому флаг взводим после отрисовки кадра.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _entranceDone = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _entranceDone = true;
+      _entrance.forward();
+    });
     // Слушаем изменения статуса уведомлений
     notificationService.addListener(_onNotificationChanged);
     // Право полноэкранных уведомлений выдаётся В СИСТЕМНЫХ настройках, и
@@ -313,6 +327,7 @@ class _SettingsScreenState extends State<SettingsScreen>
     SettingsService.saveAiKey(_aiKey);
     SettingsService.saveAgnesKey(_aiKey);
     _perfController.dispose();
+    _entrance.dispose();
     _keyPulse.dispose();
     _searchCtrl.dispose();
     _searchFocus.dispose();
@@ -818,8 +833,9 @@ class _SettingsScreenState extends State<SettingsScreen>
       ..._settingsAdaSection(context, appState, theme),
       ..._settingsDiagnosticsSection(context, appState, theme),
       // Подпись тестеров — последним элементом: под всеми карточками,
-      // полупрозрачной строкой на красноватой полосе.
-      const CreditsFooter(),
+      // полупрозрачной строкой на красноватой полосе, а под ней лицензия
+      // MIT и кнопка «• Agysha» (скрытый вход в dev-режим).
+      CreditsFooter(onAgyshaTap: _showDevModeDialog),
     ];
     final query = _normalizeSearch(_appliedQuery);
     final searching = _searchOpen && query.isNotEmpty;
@@ -943,42 +959,42 @@ class _SettingsScreenState extends State<SettingsScreen>
                 child: AnimatedSwitcher(
                   // Та же мягкая кривая и темп, что у нижней таблетки
                   // разделов: поле поиска выезжает слева направо плавно.
-            duration: const Duration(milliseconds: 480),
-            reverseDuration: const Duration(milliseconds: 420),
-            switchInCurve: Curves.easeInOutSine,
-            switchOutCurve: Curves.easeInOutSine,
-            transitionBuilder: (child, animation) {
-              final curved = CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeInOutSine,
-              );
-              if (child.key == const ValueKey('settingsSearchField')) {
-                return SizeTransition(
-                  sizeFactor: curved,
-                  axis: Axis.horizontal,
-                  alignment: Alignment.centerLeft,
-                  child: FadeTransition(opacity: curved, child: child),
-                );
-              }
+                  duration: const Duration(milliseconds: 480),
+                  reverseDuration: const Duration(milliseconds: 420),
+                  switchInCurve: Curves.easeInOutSine,
+                  switchOutCurve: Curves.easeInOutSine,
+                  transitionBuilder: (child, animation) {
+                    final curved = CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeInOutSine,
+                    );
+                    if (child.key == const ValueKey('settingsSearchField')) {
+                      return SizeTransition(
+                        sizeFactor: curved,
+                        axis: Axis.horizontal,
+                        alignment: Alignment.centerLeft,
+                        child: FadeTransition(opacity: curved, child: child),
+                      );
+                    }
                     // Заголовок «Настройки» стоит на месте: только мягко
                     // тает, без сдвига влево/вниз при открытии и закрытии.
-              return FadeTransition(opacity: animation, child: child);
-            },
-            layoutBuilder: (current, previous) => Stack(
+                    return FadeTransition(opacity: animation, child: child);
+                  },
+                  layoutBuilder: (current, previous) => Stack(
                     alignment: Alignment.center,
-              children: [...previous, ?current],
-            ),
-            child: _searchOpen
-                ? _buildSearchField(context, theme)
+                    children: [...previous, ?current],
+                  ),
+                  child: _searchOpen
+                      ? _buildSearchField(context, theme)
                       : Center(
                           child: Text(
-                    key: const ValueKey('settingsTitle'),
-                    Translations.settingsOf(context),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-          ),
+                            key: const ValueKey('settingsTitle'),
+                            Translations.settingsOf(context),
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                 ),
               );
             },
@@ -1007,74 +1023,76 @@ class _SettingsScreenState extends State<SettingsScreen>
           // Список остаётся на месте: при поиске текст настроек не уезжает
           // влево и не сползает к центру — меняется только содержимое.
           child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 340),
-              switchInCurve: Curves.easeInOutCubic,
-              switchOutCurve: Curves.easeInOutCubic,
-              layoutBuilder: (current, previous) => Stack(
-                alignment: Alignment.topCenter,
-                children: [...previous, ?current],
+            duration: const Duration(milliseconds: 340),
+            switchInCurve: Curves.easeInOutCubic,
+            switchOutCurve: Curves.easeInOutCubic,
+            layoutBuilder: (current, previous) => Stack(
+              alignment: Alignment.topCenter,
+              children: [...previous, ?current],
+            ),
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.016),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
               ),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.016),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
-              child: settingsItems.isEmpty && searching
-                  ? _buildNoSearchResults(context, theme)
-                  : ListView.builder(
-                      // Ключ меняется только между обычным списком и
-                      // результатами; смена запроса не пересоздаёт весь список.
-                      key: ValueKey(
-                        searching ? 'settingsSearchResults' : 'settingsAll',
-                      ),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      // Каскадное появление карточек: каждая мягко всплывает
-                      // (fade + подъём) через index * 40мс, а не вся страница
-                      // разом. Ленивый билдер + лёгкие Transform/Opacity — не
-                      // грузит слабые устройства.
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      itemCount: settingsItems.length,
-                      itemBuilder: (context, index) {
-                        // Обёртка-_SettingsSearchable хранит ключевые слова,
-                        // а в дерево отдаём саму карточку без лишнего слоя.
-                        var item = settingsItems[index];
-                        if (item is _SettingsSearchable) item = item.child;
-                        final card = _pressableCard(item);
-                        if (searching) {
-                          // Результаты проявляются мягко и чуть поднимаются
-                          // после паузы ввода; новый запрос — новое появление.
-                          return _SearchResultReveal(
-                            key: ValueKey('searchReveal-$query-$index'),
-                            child: card,
-                          );
-                        }
-                        // Каскадный вход — только для плиток первого кадра.
-                        // Дальше список строит плитки по мере прокрутки, и они
-                        // появляются сразу: без ожидания index * 40 мс и без
-                        // повторного входа при возврате наверх.
-                        final cascade = !_entranceDone;
-                        return StaggerIn(
-                          index: index,
-                          animate: cascade,
-                          step: const Duration(milliseconds: 40),
-                          duration: const Duration(milliseconds: 430),
-                          // Чуть позже старта: каскад идёт уже на видимом
-                          // экране, а не «за шторкой» перехода.
-                          extraDelay: const Duration(milliseconds: 60),
+            ),
+            child: settingsItems.isEmpty && searching
+                ? _buildNoSearchResults(context, theme)
+                : ListView.builder(
+                    // Ключ меняется только между обычным списком и
+                    // результатами; смена запроса не пересоздаёт весь список.
+                    key: ValueKey(
+                      searching ? 'settingsSearchResults' : 'settingsAll',
+                    ),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    // Каскадное появление карточек: каждая мягко всплывает
+                    // (fade + подъём) через index * 40мс, а не вся страница
+                    // разом. Ленивый билдер + лёгкие Transform/Opacity — не
+                    // грузит слабые устройства.
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    itemCount: settingsItems.length,
+                    itemBuilder: (context, index) {
+                      // Обёртка-_SettingsSearchable хранит ключевые слова,
+                      // а в дерево отдаём саму карточку без лишнего слоя.
+                      var item = settingsItems[index];
+                      if (item is _SettingsSearchable) item = item.child;
+                      final card = _pressableCard(item);
+                      if (searching) {
+                        // Результаты проявляются мягко и чуть поднимаются
+                        // после паузы ввода; новый запрос — новое появление.
+                        return _SearchResultReveal(
+                          key: ValueKey('searchReveal-$query-$index'),
                           child: card,
                         );
-                      },
-                    ),
-            ),
+                      }
+                      // Каскадный вход — только для плиток первого кадра.
+                      // Дальше список строит плитки по мере прокрутки, и они
+                      // появляются сразу: без ожидания index * 40 мс и без
+                      // повторного входа при возврате наверх.
+                      final cascade = !_entranceDone;
+                      return StaggerIn(
+                        index: index,
+                        animate: cascade,
+                        clock: _entrance,
+                        clockDuration: _entranceSpan,
+                        step: const Duration(milliseconds: 34),
+                        duration: const Duration(milliseconds: 430),
+                        // Чуть позже старта: каскад идёт уже на видимом
+                        // экране, а не «за шторкой» перехода.
+                        extraDelay: const Duration(milliseconds: 50),
+                        child: card,
+                      );
+                    },
+                  ),
+          ),
         ),
       ),
     );

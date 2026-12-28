@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +21,13 @@ import 'package:agysha/theme/app_theme.dart';
 /// * барабан тем крутится отзывчиво — один шаг 46 px даёт одну камору;
 /// * переход между экранами — горизонтальный слайд без вертикального
 ///   сжатия (иначе жест «назад» дёргался).
+Finder _themeTiles() => find.byWidgetPredicate(
+  (w) =>
+      w is Positioned &&
+      w.key is ValueKey<String> &&
+      (w.key! as ValueKey<String>).value.startsWith('theme_tile_'),
+);
+
 void main() {
   late Directory tmpDir;
 
@@ -165,7 +171,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  testWidgets('барабан: вертикальный свайп по колесу листает настройки, '
+  testWidgets('лента тем: вертикальный свайп по ней листает настройки, '
       'а не меняет тему', (tester) async {
     await openSettings(tester);
     final revolver = find.byKey(const ValueKey('theme_revolver'));
@@ -173,31 +179,26 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     final rect = tester.getRect(revolver);
 
-    // Список настроек — ближайший Scrollable над колесом; первый Scrollable
-    // в дереве принадлежит другому экрану и стоит на месте.
     final scrollable = find
         .ancestor(of: revolver, matching: find.byType(Scrollable))
         .first;
 
-    Offset chamberCenter(Element e) =>
-        (e.renderObject! as RenderBox).localToGlobal(Offset.zero) +
-        (e.renderObject! as RenderBox).size.center(Offset.zero);
-
-    /// Центры камор ОТНОСИТЕЛЬНО колеса: страница под ними уезжает.
-    List<Offset> ring() {
+    List<Offset> tiles() {
       final origin = tester.getRect(revolver).topLeft;
-      return find
-          .descendant(of: revolver, matching: find.byType(Icon))
+      return _themeTiles()
           .evaluate()
-          .where((e) => ((e.widget as Icon).size ?? 24) <= 20)
-          .map((e) => chamberCenter(e) - origin)
+          .where((e) => e.renderObject is RenderBox)
+          .map((e) {
+            final box = e.renderObject! as RenderBox;
+            return box.localToGlobal(box.size.center(Offset.zero)) - origin;
+          })
           .toList();
     }
 
     final before = tester.state<ScrollableState>(scrollable).position.pixels;
-    final ringBefore = ring();
+    final tilesBefore = tiles();
+    expect(tilesBefore.length, greaterThanOrEqualTo(3));
 
-    // Палец начинает ровно на колесе и ведёт строго вверх — это прокрутка.
     await tester.dragFrom(rect.center, const Offset(0, -140));
     await tester.pump(const Duration(milliseconds: 600));
 
@@ -205,22 +206,20 @@ void main() {
     expect(
       after,
       greaterThan(before + 1),
-      reason: 'свайп по колесу должен листать настройки',
+      reason: 'свайп по ленте должен листать настройки',
     );
-    final ringAfter = ring();
-    expect(ringAfter.length, ringBefore.length);
-    for (var k = 0; k < ringBefore.length; k++) {
+    final tilesAfter = tiles();
+    expect(tilesAfter.length, tilesBefore.length);
+    for (var k = 0; k < tilesBefore.length; k++) {
       expect(
-        (ringAfter[k] - ringBefore[k]).distance,
+        (tilesAfter[k] - tilesBefore[k]).distance,
         lessThan(0.5),
-        reason: 'колесо не должно проворачиваться от вертикального свайпа',
+        reason: 'лента не должна проворачиваться от вертикального свайпа',
       );
     }
-    // Досеиваем появление новых карточек: их анимация держит таймер.
     await tester.pump(const Duration(seconds: 1));
   });
-
-  testWidgets('барабан тем: сдвиг на один шаг (58 px) переключает камору', (
+  testWidgets('лента тем: сдвиг на один шаг (68 px) переключает тему', (
     tester,
   ) async {
     await openSettings(tester);
@@ -229,17 +228,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     final before = AgyshaApp.of(tester.element(revolver)).themeKey;
 
-    // 58 px — ровно одна камора. Шаг 46 px пролистывал полколеса за одно
-    // движение; 78 px, наоборот, казались «мёртвыми».
-    await tester.drag(revolver, const Offset(-58, 0));
+    await tester.drag(revolver, const Offset(-68, 0));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 900));
 
     expect(AgyshaApp.of(tester.element(revolver)).themeKey, isNot(before));
     await tester.pump(const Duration(seconds: 1));
   });
-
-  testWidgets('барабан идёт за пальцем по кругу, а не «туда-сюда»', (
+  testWidgets('лента тем: ход вперёд и назад возвращает ту же тему', (
     tester,
   ) async {
     await openSettings(tester);
@@ -249,32 +245,12 @@ void main() {
     final appState = AgyshaApp.of(tester.element(revolver));
     final before = appState.themeKey;
 
-    final rect = tester.getRect(revolver);
-    final center = rect.center;
-    final radius = rect.width * 0.36;
-
-    // Палец обводит дугу ВОКРУГ центра: раньше поворот считался по
-    // горизонтальному смещению, и на верхней половине круга барабан уезжал
-    // в обратную сторону. Одна камора = 2π / n, то есть 36° при десяти
-    // темах — но дугу задаём по факту: ровно один шаг колеса.
-    Future<void> arc(
-      WidgetTester tester,
-      double startDeg,
-      double sweepDeg,
-    ) async {
-      final gesture = await tester.startGesture(
-        center +
-            Offset(
-              radius * math.cos(startDeg * math.pi / 180),
-              radius * math.sin(startDeg * math.pi / 180),
-            ),
-      );
-      const steps = 12;
-      for (var i = 1; i <= steps; i++) {
-        final a = (startDeg + sweepDeg * i / steps) * math.pi / 180;
-        await gesture.moveTo(
-          center + Offset(radius * math.cos(a), radius * math.sin(a)),
-        );
+    Future<void> swipe(double dx) async {
+      final box = tester.getRect(revolver);
+      final gesture = await tester.startGesture(box.center);
+      const steps = 6;
+      for (var i = 0; i < steps; i++) {
+        await gesture.moveBy(Offset(dx / steps, 0));
         await tester.pump(const Duration(milliseconds: 16));
       }
       await gesture.up();
@@ -282,141 +258,67 @@ void main() {
       await tester.pump(const Duration(milliseconds: 900));
     }
 
-    // По часовой стрелке от верхней точки — ровно одна камора вперёд.
-    await arc(tester, -90, 36);
-    final afterForward = appState.themeKey;
-    expect(afterForward, isNot(before));
-
-    // Тем же движением назад — возврат туда же, без «перескока» через тему.
-    await arc(tester, -90, -36);
-    expect(appState.themeKey, before);
+    await swipe(-30);
+    expect(
+      appState.themeKey,
+      isNot(before),
+      reason: 'свайп влево — тема вперёд',
+    );
+    await swipe(30);
+    expect(appState.themeKey, before, reason: 'свайп вправо — тема назад');
     await tester.pump(const Duration(seconds: 1));
   });
-
-  testWidgets('барабан: кольцо не схлопывается за оборот и не листает экран', (
-    tester,
-  ) async {
+  testWidgets('лента тем: полный оборот возвращает ту же тему и не листает '
+      'экран', (tester) async {
     await openSettings(tester);
     final revolver = find.byKey(const ValueKey('theme_revolver'));
     await tester.ensureVisible(revolver);
     await tester.pump(const Duration(milliseconds: 200));
+    final appState = AgyshaApp.of(tester.element(revolver));
+    final themeBefore = appState.themeKey;
     final rect = tester.getRect(revolver);
-
-    // Каморы — кружки с маленькими значками (крупные — хаб и указатель).
-    Offset chamberCenterOf(Element e) => e.renderObject is RenderBox
-        ? (e.renderObject! as RenderBox).localToGlobal(Offset.zero) +
-              (e.renderObject! as RenderBox).size.center(Offset.zero)
-        : Offset.zero;
-
-    List<Offset> dots() => find
-        .descendant(of: revolver, matching: find.byType(Icon))
-        .evaluate()
-        .where((e) => ((e.widget as Icon).size ?? 24) <= 20)
-        .map(chamberCenterOf)
-        .toList();
-
-    // Центр и радиус берём по самим каморам: у карточки ещё есть подпись
-    // и подсказка снизу, и её центр — не центр круга.
-    final start = dots();
-    final center = start.reduce((a, b) => a + b) / start.length.toDouble();
-    final radius =
-        start.map((o) => (o - center).distance).reduce((a, b) => a + b) /
-        start.length;
-
-    final scrollPos = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
+    final scrollable = find
+        .ancestor(of: revolver, matching: find.byType(Scrollable))
+        .first;
+    final scrollBefore = tester
+        .state<ScrollableState>(scrollable)
         .position
         .pixels;
 
-    // Два полных оборота по каморам: раньше позиция уходила за границу
-    // колеса, и все каморы съезжались в один сектор — это и читалось как
-    // «дёргает и тупо останавливается».
-    for (var lap = 0; lap < 12; lap++) {
-      final gesture = await tester.startGesture(
-        center +
-            Offset(
-              radius * math.cos(-math.pi / 2),
-              radius * math.sin(-math.pi / 2),
-            ),
-      );
-      const steps = 6;
-      for (var i = 1; i <= steps; i++) {
-        final a = (-90 + 36 * i / steps) * math.pi / 180;
-        await gesture.moveTo(
-          center + Offset(radius * math.cos(a), radius * math.sin(a)),
-        );
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await gesture.up();
-      // Первый кадр запускает доводку, второй доводит её до конца.
+    // Карточки ленты стоят в ряд разными местами, а не в одной точке.
+    final xs =
+        _themeTiles()
+            .evaluate()
+            .map((e) => (e.widget as Positioned).left ?? 0)
+            .toList()
+          ..sort();
+    expect(xs.length, greaterThanOrEqualTo(3));
+    expect(xs.toSet().length, xs.length);
+    expect(xs.last - xs.first, greaterThan(rect.width * 0.25));
+
+    // По одной карточке за свайп проходим весь круг: тема обязана вернуться.
+    var returned = false;
+    for (var i = 1; i <= 16; i++) {
+      await tester.drag(revolver, const Offset(-68, 0));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 1100));
-      // Каждый оборот заканчивается ровно на каморе: если позиция копит
-      // дробный сдвиг, барабан замирает между двумя и не подсвечивает ни одну.
-      final lapTop = center + Offset(0, -radius);
-      final lapNearest = dots()
-          .map((o) => (o - lapTop).distance)
-          .reduce((a, b) => a < b ? a : b);
-      expect(
-        lapNearest,
-        lessThan(radius * 0.12),
-        reason: 'оборот ${lap + 1}: камора должна встать под указатель',
-      );
-    }
-
-    final positions = dots();
-    expect(positions.length, greaterThanOrEqualTo(8));
-    final distinct = positions
-        .map((o) => '${o.dx.toStringAsFixed(1)}:${o.dy.toStringAsFixed(1)}')
-        .toSet();
-    expect(
-      distinct.length,
-      positions.length,
-      reason: 'каморы должны стоять по кругу, а не в одной точке',
-    );
-    // И стоять по всему кругу: при съехавшей позиции каморы сбиваются в
-    // узкий сектор.
-    var spread = 0.0;
-    for (final a in positions) {
-      for (final b in positions) {
-        final d = (a - b).distance;
-        if (d > spread) spread = d;
+      await tester.pump(const Duration(milliseconds: 900));
+      if (appState.themeKey == themeBefore) {
+        returned = true;
+        expect(i, greaterThan(1), reason: 'круг не может быть из одной темы');
+        break;
       }
     }
-    expect(
-      spread,
-      greaterThan(rect.width * 0.5),
-      reason: 'каморы должны быть разнесены по окружности барабана',
-    );
+    expect(returned, isTrue, reason: 'после полного круга тема не вернулась');
 
-    // Главное: под указателем (верх круга) стоит камора выбранной темы.
-    // Если позиция уехала за границу колеса, ни одна камора туда не встаёт
-    // и барабан «тупо останавливается» без подсветки.
-    final centroid =
-        positions.reduce((a, b) => a + b) / positions.length.toDouble();
-    final orbit =
-        positions.map((o) => (o - centroid).distance).reduce((a, b) => a + b) /
-        positions.length;
-    final top = centroid + Offset(0, -orbit);
-    final nearest = positions
-        .map((o) => (o - top).distance)
-        .reduce((a, b) => a < b ? a : b);
-    expect(
-      nearest,
-      lessThan(radius * 0.12),
-      reason: 'выбранная камора должна стоять под указателем барабана',
-    );
-
-    // Кручение барабана не должно прокручивать сам список настроек.
-    final after = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
+    final scrollAfter = tester
+        .state<ScrollableState>(scrollable)
         .position
         .pixels;
-    expect(after, moreOrLessEquals(scrollPos, epsilon: 1));
+    // Кручение самой ленты не должно прокручивать список настроек.
+    expect(scrollAfter, moreOrLessEquals(scrollBefore, epsilon: 1));
 
     await tester.pump(const Duration(seconds: 1));
   });
-
   testWidgets('кнопки «Визителла» и «Угостить кофе»: 56 px, текст по центру', (
     tester,
   ) async {
@@ -507,12 +409,9 @@ void main() {
     // какую сторону.
     List<double> drumLefts() {
       final lefts = <double>[];
-      for (final e
-          in find
-              .descendant(of: revolver, matching: find.byType(Positioned))
-              .evaluate()) {
+      for (final e in _themeTiles().evaluate()) {
         final p = e.widget as Positioned;
-        if (p.left != null && p.top != null) lefts.add(p.left!);
+        if (p.left != null) lefts.add(p.left!);
       }
       lefts.sort();
       return lefts;
@@ -673,60 +572,52 @@ void main() {
     return text.data ?? '';
   }
 
-  testWidgets('барабан: подпись идёт за пальцем, тема — только на остановке', (
-    tester,
-  ) async {
-    await openSettings(tester);
-    final revolver = find.byKey(const ValueKey('theme_revolver'));
-    await tester.ensureVisible(revolver);
-    await tester.pump(const Duration(milliseconds: 200));
+  testWidgets(
+    'лента тем: подпись идёт за пальцем, тема — только на остановке',
+    (tester) async {
+      await openSettings(tester);
+      final revolver = find.byKey(const ValueKey('theme_revolver'));
+      await tester.ensureVisible(revolver);
+      await tester.pump(const Duration(milliseconds: 200));
 
-    final appState = AgyshaApp.of(tester.element(revolver));
-    final themeBefore = appState.themeKey;
-    final labelBefore = hubLabel(tester, revolver);
+      final appState = AgyshaApp.of(tester.element(revolver));
+      final themeBefore = appState.themeKey;
+      final labelBefore = hubLabel(tester, revolver);
 
-    // Палец обводит дугу вокруг центра (барабан считает угол, а не
-    // горизонтальный сдвиг) ровно на одну камору и НЕ отпускает.
-    final rect = tester.getRect(revolver);
-    final center = rect.center;
-    final radius = rect.width * 0.36;
-    Offset point(double deg) =>
-        center +
-        Offset(
-          radius * math.cos(deg * math.pi / 180),
-          radius * math.sin(deg * math.pi / 180),
-        );
-    final gesture = await tester.startGesture(point(-90));
-    const steps = 12;
-    for (var i = 1; i <= steps; i++) {
-      await gesture.moveTo(point(-90 + 40 * i / steps));
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    // Даём подписи доиграть плавный кросс-фейд (460 мс) — палец всё ещё на
-    // колесе.
-    await tester.pump(const Duration(milliseconds: 520));
+      // Палец тянет ленту на 45 px (меньше шага) и НЕ отпускает.
+      final rect = tester.getRect(revolver);
+      final gesture = await tester.startGesture(rect.center);
+      const steps = 9;
+      for (var i = 1; i <= steps; i++) {
+        await gesture.moveBy(const Offset(-5, 0));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      // Даём подписи доиграть плавный кросс-фейд (460 мс) — палец всё ещё на
+      // ленте.
+      await tester.pump(const Duration(milliseconds: 520));
 
-    expect(
-      hubLabel(tester, revolver),
-      isNot(labelBefore),
-      reason: 'подпись в центре застыла, пока палец ещё крутит барабан',
-    );
-    expect(
-      appState.themeKey,
-      themeBefore,
-      reason: 'тема переключилась прямо под пальцем, а не после довода',
-    );
+      expect(
+        hubLabel(tester, revolver),
+        isNot(labelBefore),
+        reason: 'подпись в центре застыла, пока палец ещё ведёт ленту',
+      );
+      expect(
+        appState.themeKey,
+        themeBefore,
+        reason: 'тема переключилась прямо под пальцем, а не после довода',
+      );
 
-    await gesture.up();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 900));
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 900));
 
-    expect(
-      appState.themeKey,
-      isNot(themeBefore),
-      reason: 'после остановки барабана тема обязана примениться',
-    );
-    expect(tester.takeException(), isNull);
-    await tester.pump(const Duration(seconds: 1));
-  });
+      expect(
+        appState.themeKey,
+        isNot(themeBefore),
+        reason: 'после остановки ленты тема обязана примениться',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
 }

@@ -14,8 +14,8 @@ import 'package:agysha/widgets/credits_footer.dart';
 /// Подпись тестеров живёт в самом низу настроек: полупрозрачный текст на
 /// красноватой полосе, ниже всех карточек.
 void main() {
-  test('подпись тестеров — LARA POND • Kokos • Lemon Code', () {
-    expect(CreditsFooter.names, 'LARA POND • Kokos • Lemon Code');
+  test('подпись тестеров — Лара Понд, Kokos, Grok Premium', () {
+    expect(CreditsFooter.names, 'Лара Понд, Kokos, Grok Premium');
   });
 
   late Directory tmpDir;
@@ -71,7 +71,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
     }
     expect(names, findsOneWidget, reason: 'подпись тестеров не найдена внизу');
-    await tester.ensureVisible(names);
+    // Докручиваем до самого конца: под подписью ещё лицензия и кнопка.
+    for (var i = 0; i < 8; i++) {
+      await tester.drag(find.byType(ListView), const Offset(0, -260));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     await tester.pump(const Duration(milliseconds: 250));
   }
 
@@ -102,7 +106,10 @@ void main() {
     await scrollToFooter(tester);
 
     expect(find.text('ТЕСТЕРЫ'), findsOneWidget);
+    expect(find.text('👪'), findsOneWidget);
     expect(find.text(CreditsFooter.names), findsOneWidget);
+    expect(find.text('Лицензия: MIT'), findsOneWidget);
+    expect(find.text('• Agysha'), findsOneWidget);
 
     final footer = tester.getRect(find.byType(CreditsFooter));
     // Подпись — последний элемент списка: она ниже любой карточки и

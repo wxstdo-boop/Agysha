@@ -176,134 +176,145 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                   ),
                 ],
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    RepaintBoundary(
-                      child: CustomPaint(
-                        painter: _CardBackdropPainter(
-                          emblem: widget.emblem,
-                          accent: accent,
-                          accentAlt: widget.accentAlt,
-                          active: active,
-                        ),
-                      ),
-                    ),
-                    IgnorePointer(
-                      child: AnimatedBuilder(
-                        animation: _pulse,
-                        builder: (context, _) => CustomPaint(
-                          painter: _CardSheenPainter(
-                            progress: active ? _pulse.value : 0.18,
-                            accentAlt: widget.accentAlt,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        RepaintBoundary(
+                          child: CustomPaint(
+                            painter: _CardBackdropPainter(
+                              emblem: widget.emblem,
+                              accent: accent,
+                              accentAlt: widget.accentAlt,
+                              active: active,
+                            ),
                           ),
                         ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+                        IgnorePointer(
+                          child: AnimatedBuilder(
+                            animation: _pulse,
+                            builder: (context, _) => CustomPaint(
+                              painter: _CardSheenPainter(
+                                progress: active ? _pulse.value : 0.18,
+                                accentAlt: widget.accentAlt,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: _ExclusivePlaque(color: accent),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  TiltLabel(
+                                    child: Text(
+                                      widget.serial,
+                                      style: TextStyle(
+                                        fontSize: 7,
+                                        height: 1,
+                                        letterSpacing: 0.8,
+                                        fontWeight: FontWeight.w700,
+                                        color: accent.withValues(alpha: 0.55),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  _StateBadge(active: active, color: accent),
+                                ],
+                              ),
                               Expanded(
-                                child: Align(
+                                child: Center(
+                                  child: SizedBox(
+                                    width: 60,
+                                    height: 60,
+                                    child: AnimatedBuilder(
+                                      animation: _pulse,
+                                      builder: (context, _) => CustomPaint(
+                                        painter: _EmblemPainter(
+                                          kind: widget.emblem,
+                                          accent: accent,
+                                          accentAlt: widget.accentAlt,
+                                          active: active,
+                                          phase: _pulse.value,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(
+                                width: double.infinity,
+                                height: 17,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
                                   alignment: Alignment.centerLeft,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerLeft,
-                                    child: _ExclusivePlaque(color: accent),
+                                  child: TiltLabel(
+                                    child: Text(
+                                      widget.title,
+                                      maxLines: 1,
+                                      style: TextStyle(
+                                        fontFamily: widget.titleFont,
+                                        fontSize:
+                                            widget.emblem == _EmblemKind.itshnik
+                                            ? 17
+                                            : 15,
+                                        height: 1,
+                                        letterSpacing:
+                                            widget.emblem == _EmblemKind.itshnik
+                                            ? 2.0
+                                            : 0.9,
+                                        fontWeight: FontWeight.w700,
+                                        // Полупрозрачное стеклянное название: сквозь
+                                        // буквы мягко просвечивает фон карточки.
+                                        color: Color.alphaBlend(
+                                          accent.withValues(
+                                            alpha: active ? 0.18 : 0.10,
+                                          ),
+                                          Colors.white.withValues(
+                                            alpha: active ? 0.78 : 0.62,
+                                          ),
+                                        ),
+                                        shadows: [
+                                          Shadow(
+                                            color: accent.withValues(
+                                              alpha: active ? 0.75 : 0.35,
+                                            ),
+                                            blurRadius: active ? 10 : 5,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 4),
-                              TiltLabel(
-                                child: Text(
-                                  widget.serial,
-                                  style: TextStyle(
-                                    fontSize: 7,
-                                    height: 1,
-                                    letterSpacing: 0.8,
-                                    fontWeight: FontWeight.w700,
-                                    color: accent.withValues(alpha: 0.55),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 5),
-                              _StateBadge(active: active, color: accent),
                             ],
                           ),
-                          Expanded(
-                            child: Center(
-                              child: SizedBox(
-                                width: 60,
-                                height: 60,
-                                child: AnimatedBuilder(
-                                  animation: _pulse,
-                                  builder: (context, _) => CustomPaint(
-                                    painter: _EmblemPainter(
-                                      kind: widget.emblem,
-                                      accent: accent,
-                                      accentAlt: widget.accentAlt,
-                                      active: active,
-                                      phase: _pulse.value,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 17,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: TiltLabel(
-                                child: Text(
-                                  widget.title,
-                                  maxLines: 1,
-                                  style: TextStyle(
-                                    fontFamily: widget.titleFont,
-                                    fontSize: widget.emblem == _EmblemKind.itshnik
-                                        ? 17
-                                        : 15,
-                                    height: 1,
-                                    letterSpacing:
-                                        widget.emblem == _EmblemKind.itshnik
-                                        ? 2.0
-                                        : 0.9,
-                                    fontWeight: FontWeight.w700,
-                                    // Полупрозрачное стеклянное название: сквозь
-                                    // буквы мягко просвечивает фон карточки.
-                                    color: Color.alphaBlend(
-                                      accent.withValues(
-                                        alpha: active ? 0.18 : 0.10,
-                                      ),
-                                      Colors.white.withValues(
-                                        alpha: active ? 0.78 : 0.62,
-                                      ),
-                                    ),
-                                    shadows: [
-                                      Shadow(
-                                        color: accent.withValues(
-                                          alpha: active ? 0.75 : 0.35,
-                                        ),
-                                        blurRadius: active ? 10 : 5,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                    IgnorePointer(
+                  ),
+                  // Рамка лежит ПОВЕРХ скругления, а не внутри него: обводка
+                  // идёт по всему периметру одной линией и не срезается
+                  // углами карточки.
+                  IgnorePointer(
+                    child: RepaintBoundary(
                       child: AnimatedBuilder(
                         animation: _pulse,
                         builder: (context, _) => CustomPaint(
@@ -316,8 +327,8 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                         ),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1191,8 +1202,8 @@ class _EmblemPainter extends CustomPainter {
       old.phase != phase;
 }
 
-/// Металлическая рамка карточки: тонкая внешняя кромка, внутренняя
-/// цветная линия и уголки-кронштейны, как на гранях NFT-карты.
+/// Металлическая рамка карточки: одна непрерывная линия по всему
+/// периметру скругления, без стыков и «обрубленных» участков.
 class _CardFramePainter extends CustomPainter {
   _CardFramePainter({
     required this.accent,
@@ -1209,33 +1220,54 @@ class _CardFramePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    // Половина толщины + запас: штрих целиком внутри границ карточки,
+    // поэтому ни один угол его не срезает.
+    const stroke = 1.5;
+    const inset = stroke / 2 + 0.75;
     final frame = RRect.fromRectAndRadius(
-      rect.deflate(0.8),
-      const Radius.circular(19.2),
+      rect.deflate(inset),
+      const Radius.circular(20 - inset),
     );
-    // Одна-единственная обводка: раньше внешняя, внутренняя, верхняя и
-    // нижняя линии ложились друг на друга, из-за чего контур «заедал» и
-    // выглядел грязным. Теперь один мягкий перелив по всему периметру.
-    // Первый и последний цвет совпадают — шов при вращении не виден.
-    final glow = active ? 1.0 : 0.7;
+    // Перелив идёт по кругу: первый и последний цвет совпадают, поэтому
+    // шов при вращении не виден, а остановки подобраны плавными — ни один
+    // участок контура не проваливается в «дыру».
+    SweepGradient sweep(double k) => SweepGradient(
+      startAngle: phase * 2 * math.pi,
+      endAngle: phase * 2 * math.pi + 2 * math.pi,
+      colors: [
+        accentAlt.withValues(alpha: 0.82 * k),
+        accent.withValues(alpha: 0.96 * k),
+        Colors.white.withValues(alpha: 0.86 * k),
+        accent.withValues(alpha: 0.96 * k),
+        accentAlt.withValues(alpha: 0.82 * k),
+        accent.withValues(alpha: 0.96 * k),
+        Colors.white.withValues(alpha: 0.86 * k),
+        accent.withValues(alpha: 0.96 * k),
+        accentAlt.withValues(alpha: 0.82 * k),
+      ],
+      stops: const [0.0, 0.12, 0.25, 0.37, 0.5, 0.63, 0.75, 0.88, 1.0],
+    );
+    final shaderRect = frame.outerRect;
+
+    // Мягкое свечение под линией — тем же переливом, чтобы ореол был
+    // ровный по всей карточке.
+    if (active) {
+      canvas.drawRRect(
+        frame,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke + 3.2
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.6)
+          ..shader = sweep(0.42).createShader(shaderRect),
+      );
+    }
     canvas.drawRRect(
       frame,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.25
-        ..shader = SweepGradient(
-          startAngle: phase * 2 * math.pi,
-          endAngle: phase * 2 * math.pi + 2 * math.pi,
-          colors: [
-            Colors.white.withValues(alpha: 0.80 * glow),
-            accent.withValues(alpha: 0.88 * glow),
-            accentAlt.withValues(alpha: 0.70 * glow),
-            Colors.white.withValues(alpha: 0.16 * glow),
-            accentAlt.withValues(alpha: 0.70 * glow),
-            accent.withValues(alpha: 0.88 * glow),
-            Colors.white.withValues(alpha: 0.80 * glow),
-          ],
-        ).createShader(rect),
+        ..strokeWidth = stroke
+        ..strokeJoin = StrokeJoin.round
+        ..shader = sweep(1.0).createShader(shaderRect),
     );
   }
 

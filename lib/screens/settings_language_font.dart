@@ -88,10 +88,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
     AgyshaAppState appState,
     Offset origin,
   ) async {
-    const fonts = [
-      ('ordinary', Icons.font_download_outlined),
-      ('caveat', Icons.draw_outlined),
-    ];
+    const fonts = ['ordinary', 'caveat'];
     await _showAnchoredMiniCard(
       context: context,
       origin: origin,
@@ -103,7 +100,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final (f, icon) in fonts)
+            for (final f in fonts)
               _miniPickerRow(
                 context: ctx,
                 selected: f == appState.fontFamily,
@@ -112,7 +109,6 @@ extension _SettingsLanguageFont on _SettingsScreenState {
                   _refresh(() {});
                   setLocal(() {});
                 },
-                leading: _ThemedSettingIcon(icon),
                 label: Text(
                   fontLabel(f),
                   style: f == 'caveat'
@@ -322,10 +318,7 @@ extension _SettingsLanguageFont on _SettingsScreenState {
             ).value;
             return Opacity(
               opacity: t,
-              child: Transform.scale(
-                scale: 0.96 + 0.04 * t,
-                child: child,
-              ),
+              child: Transform.scale(scale: 0.96 + 0.04 * t, child: child),
             );
           },
         );
@@ -334,7 +327,8 @@ extension _SettingsLanguageFont on _SettingsScreenState {
   }
 }
 
-/// Глобус языка: меридиан и широта, не системная пиктограмма.
+/// Значок «язык системы»: тонкий глобус с меридианом и орбитой спутника —
+/// система сама выбирает язык, поэтому у глобуса есть спутник.
 class _LanguageMark extends StatelessWidget {
   const _LanguageMark({required this.size});
 
@@ -361,18 +355,49 @@ class _LanguageMarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.shortestSide * 0.42;
+    final s = size.shortestSide;
+    final c = Offset(size.width / 2, size.height * 0.52);
+    final r = s * 0.355;
+    final sw = (s * 0.085).clamp(1.3, 2.0).toDouble();
     final stroke = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
-      ..strokeWidth = (size.shortestSide * 0.08).clamp(1.1, 1.7);
+      ..strokeWidth = sw
+      ..strokeCap = StrokeCap.round;
+
+    // Шар: внешний круг и узкий меридиан.
     canvas.drawCircle(c, r, stroke);
     canvas.drawOval(
-      Rect.fromCenter(center: c, width: r * 0.72, height: r * 2),
+      Rect.fromCenter(center: c, width: r * 0.92, height: r * 2),
       stroke,
     );
-    canvas.drawLine(Offset(c.dx - r, c.dy), Offset(c.dx + r, c.dy), stroke);
+    // Две мягкие дуги широты вместо одной жёсткой прямой.
+    final lat = Path()
+      ..moveTo(c.dx - r * 0.93, c.dy - r * 0.36)
+      ..quadraticBezierTo(
+        c.dx,
+        c.dy - r * 0.06,
+        c.dx + r * 0.93,
+        c.dy - r * 0.36,
+      )
+      ..moveTo(c.dx - r * 0.93, c.dy + r * 0.36)
+      ..quadraticBezierTo(
+        c.dx,
+        c.dy + r * 0.06,
+        c.dx + r * 0.93,
+        c.dy + r * 0.36,
+      );
+    canvas.drawPath(
+      lat,
+      Paint()
+        ..color = ink.withValues(alpha: 0.72)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = sw * 0.85
+        ..strokeCap = StrokeCap.round,
+    );
+    // Спутник на орбите сверху справа: «язык берётся из системы».
+    final sat = Offset(c.dx + r * 1.02, c.dy - r * 1.06);
+    canvas.drawCircle(sat, sw * 0.95, Paint()..color = ink);
   }
 
   @override

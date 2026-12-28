@@ -1,13 +1,13 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
 /// Каскадное появление блока при открытии экрана.
 ///
-/// Каждый [StaggerIn] запускает одноразовую анимацию (fade + подъём снизу)
-/// с задержкой `index * step`. Блоки окна (будильник/задача) плавно
-/// «проявляются» друг за другом. Дёшево для GPU: одна анимация на блок,
-/// только Transform/Opacity — без saveLayer и blur.
+/// Каждый [StaggerIn] проявляет блок (fade + подъём снизу) с задержкой
+/// `index * step`. Дёшево для GPU: только Transform/Opacity, без saveLayer
+/// и blur.
 class StaggerIn extends StatefulWidget {
   /// Когда [suppressEntrance] = true, виджет стартует СРАЗУ в конечном
   /// состоянии (без fade+подъёма). Нужно для drag-proxy: ReorderableListView
@@ -35,6 +35,14 @@ class StaggerIn extends StatefulWidget {
   /// листания человек видит пустые места).
   final bool animate;
 
+  /// Общий контроллер каскада. Когда задан, плитка не заводит ни своего
+  /// контроллера, ни таймера: фаза входа считается от одного тика, поэтому
+  /// карточки проявляются ровным шагом, без рассыпающихся по кадрам стартов.
+  final Animation<double>? clock;
+
+  /// Полная длительность [clock] — по ней задержка [step] переводится в фазу.
+  final Duration clockDuration;
+
   final Widget child;
 
   const StaggerIn({
@@ -44,6 +52,8 @@ class StaggerIn extends StatefulWidget {
     this.duration = const Duration(milliseconds: 380),
     this.extraDelay = Duration.zero,
     this.animate = true,
+    this.clock,
+    this.clockDuration = const Duration(milliseconds: 760),
     required this.child,
   });
 
@@ -53,64 +63,100 @@ class StaggerIn extends StatefulWidget {
 
 class _StaggerInState extends State<StaggerIn>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
+  /// Свой контроллер — только когда общий такт [StaggerIn.clock] не задан.
+  AnimationController? _ctrl;
 
   /// Задержка входа. Именно `Timer`, а не `Future.delayed`: таймер можно
   /// отменить в `dispose`, и ушедший из списка элемент не держит своё
   /// состояние живым до конца задержки (до 600 мс).
   Timer? _delay;
 
+  bool get _static => StaggerIn.suppressEntrance || !widget.animate;
+
+  /// Линейный прогресс входа плитки при общем такте: 0 — ещё не началась,
+  /// 1 — карточка на месте.
+  double _clockProgress(double clockValue) {
+    final totalMs = widget.clockDuration.inMilliseconds;
+    if (totalMs <= 0) return 1;
+    final durationMs = math.max(1, widget.duration.inMilliseconds);
+    // Хвост каскада не может вылезти за общий контроллер.
+    final maxDelay = math.max(0, totalMs - durationMs).toDouble();
+    final delayMs = math.min(
+      widget.index * widget.step.inMilliseconds +
+          widget.extraDelay.inMilliseconds,
+      maxDelay,
+    );
+    final elapsedMs = clockValue * totalMs - delayMs;
+    return (elapsedMs / durationMs).clamp(0.0, 1.0);
+  }
+
+  /// Решено один раз при монтировании: плитка входит с анимацией или сразу
+  /// стоит на месте. Флаг из widget.animate читать в build нельзя: список
+  /// пересобирается на каждом кадре смены темы, `animate` у уже смонтированных
+  /// плиток становится false, и подмена дерева посреди каскада роняла и
+  /// пересоздавала содержимое карточек (карусель теряла жест и позицию).
+  late final bool _entranceActive = !_static;
+
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: widget.duration);
     // Внутри drag-proxy элемент монтируется заново — стартуем сразу
     // в финальном состоянии, чтобы входная анимация не «скакала»
     // во время перетаскивания.
-    if (StaggerIn.suppressEntrance || !widget.animate) {
-      _ctrl.value = 1.0;
-      return;
-    }
+    if (!_entranceActive || widget.clock != null) return;
+    final ctrl = AnimationController(vsync: this, duration: widget.duration);
+    _ctrl = ctrl;
     // Кап задержки: в длинных списках (30+ карточек) хвостовые элементы
     // не ждут index*step секунд, а появляются максимум через полсекунды.
     final raw = widget.index * widget.step.inMilliseconds;
     final capped = raw > 600 ? 600 : raw;
     final delay = capped + widget.extraDelay.inMilliseconds;
     _delay = Timer(Duration(milliseconds: delay), () {
-      if (mounted) _ctrl.forward();
+      if (mounted) ctrl.forward();
     });
   }
 
   @override
   void dispose() {
     _delay?.cancel();
-    _ctrl.dispose();
+    _ctrl?.dispose();
     super.dispose();
+  }
+
+  Widget _pose(double progress, Widget? child) {
+    final t = Curves.easeOutCubic.transform(progress);
+    // Масштаб не трогаем: карточки меряются тестами по реальному
+    // размеру, а «сжатый вход» искажал их на время каскада.
+    return Opacity(
+      opacity: Curves.easeOutQuart.transform(progress),
+      child: Transform.translate(
+        offset: Offset(0, 16 * (1 - t)),
+        // Граница перерисовки под прозрачностью: содержимое карточки
+        // растеризуется один раз и потом только композитится с новой альфой.
+        child: RepaintBoundary(child: child),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    // Форма дерева всегда одна и та же (AnimatedBuilder → Opacity → Transform
+    // → RepaintBoundary → child): если при пересборке родителя вернуть дочерний
+    // виджет напрямую вместо AnimatedBuilder, Flutter пересоздаст всё поддерево,
+    // и состояние карточки (карусель, нажатие) сбросится.
+    final clock = widget.clock;
+    final ctrl = _ctrl;
+    final animation = !_entranceActive
+        ? const AlwaysStoppedAnimation<double>(1)
+        : clock ?? ctrl ?? const AlwaysStoppedAnimation<double>(1);
     return AnimatedBuilder(
-      animation: _ctrl,
+      animation: animation,
       builder: (context, child) {
-        final t = Curves.easeOutCubic.transform(_ctrl.value);
-        // Масштаб не трогаем: карточки меряются тестами по реальному
-        // размеру, а «сжатый вход» искажал их на время каскада. Мягкость
-        // даёт удлинённая отдача и больший подъём.
-        return Opacity(
-          opacity: Curves.easeOutQuart.transform(_ctrl.value),
-          child: Transform.translate(
-            offset: Offset(0, 16 * (1 - t)),
-            // Граница перерисовки под прозрачностью: Opacity < 1 в любом
-            // случае делает saveLayer, но с границей содержимое карточки
-            // растеризуется ОДИН раз и потом только композитится с новой
-            // альфой. Без неё десять одновременно проявляющихся плиток (чипы
-            // Ады, карточки привычек и задач) перерисовываются целиком на
-            // каждом кадре каскада — это и читалось как «плашки тормозно
-            // появляются».
-            child: RepaintBoundary(child: child),
-          ),
-        );
+        if (!_entranceActive) return _pose(1, child);
+        final progress = clock != null
+            ? _clockProgress(clock.value)
+            : ctrl?.value ?? 1;
+        return _pose(progress, child);
       },
       child: widget.child,
     );

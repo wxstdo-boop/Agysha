@@ -1,14 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
+import 'press_scale.dart';
+import 'tilt_surface.dart';
 
 /// Подпись тестеров в самом низу настроек: полупрозрачный текст на
-/// красноватой полосе. Живёт последним элементом списка — не мешает
+/// красноватой полосе, под ним лицензия MIT и кнопка «• Agysha» (скрытый
+/// вход в dev-режим). Живёт последним элементом списка — не мешает
 /// карточкам, но и не теряется в пустоте под ними.
 class CreditsFooter extends StatelessWidget {
-  const CreditsFooter({super.key});
+  const CreditsFooter({super.key, this.onAgyshaTap});
 
-  static const String names = 'LARA POND • Kokos • Lemon Code';
+  static const String names = 'Лара Понд, Kokos, Grok Premium';
+
+  /// Нажатие на «• Agysha»: открывает тот же диалог dev-режима, что
+  /// раньше висел текстом в карточке данных.
+  final VoidCallback? onAgyshaTap;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +39,13 @@ class CreditsFooter extends StatelessWidget {
       fontStyle: FontStyle.italic,
       letterSpacing: 0.2,
       color: cs.onSurface.withValues(alpha: dark ? 0.46 : 0.42),
+    );
+    final licenseStyle = TextStyle(
+      fontSize: 8.5,
+      height: 1.0,
+      fontWeight: FontWeight.w600,
+      letterSpacing: 0.8,
+      color: cs.onSurfaceVariant.withValues(alpha: dark ? 0.34 : 0.32),
     );
     return Semantics(
       container: true,
@@ -57,12 +71,30 @@ class CreditsFooter extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 11),
-            Text(
-              label.toUpperCase(),
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: labelStyle,
+            // Эмодзи-семейка вплотную слева от подписи: идёт отдельным
+            // Text, а у букв компенсируем хвостовой letterSpacing, иначе
+            // между ними остаётся зазор.
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  '👪',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(fontSize: 9.0, height: 1.0),
+                ),
+                Transform.translate(
+                  offset: const Offset(-2.2, 0),
+                  child: Text(
+                    label.toUpperCase(),
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.ellipsis,
+                    style: labelStyle,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 6),
             Text(
@@ -71,6 +103,43 @@ class CreditsFooter extends StatelessWidget {
               softWrap: false,
               overflow: TextOverflow.ellipsis,
               style: namesStyle,
+            ),
+            const SizedBox(height: 10),
+            Text(
+              Translations.t('license', context),
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: licenseStyle,
+            ),
+            const SizedBox(height: 2),
+            // «• Agysha» — кнопка со скрытым входом в dev-режим: та же
+            // отдача, что у остальных (вдавливание, мягкий наклон и едва
+            // заметное пятно со скруглением, равным InkWell).
+            PressScale(
+              pressedScale: 0.9,
+              maxTiltAngle: 0.12,
+              pressTint: cs.onSurfaceVariant,
+              pressTintRadius: BorderRadius.circular(8),
+              pressTintStrength: 0.08,
+              child: InkWell(
+                onTap: onAgyshaTap,
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 6,
+                  ),
+                  child: TiltLabel(
+                    child: Text(
+                      '• Agysha',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

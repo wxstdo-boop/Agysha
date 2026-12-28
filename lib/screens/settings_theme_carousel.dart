@@ -1,15 +1,16 @@
 part of 'settings_screen.dart';
 
-/// Выбор темы «барабаном револьвера».
+/// Выбор темы объёмной каруселью (cover-flow).
 ///
-/// Темы — каморы барабана. Тянешь барабан вбок — он идёт строго за пальцем
-/// и щёлкает по каморам, а тема применяется ОДИН раз — когда барабан встал
-/// на камору. Живой предпросмотр во время движения убран: каждая смена
-/// палитры перестраивала всё приложение, из-за чего колесо дёргалось, а
-/// палитра успевала мигнуть промежуточным вариантом (например, «своя
-/// тёмная», потом светлая Cyberpunk, и только потом выбранная тема).
-/// Тап по каморе доводит барабан до неё, тап по центру применяет выбранное
-/// ещё раз.
+/// Темы — карточки объёмной ленты: выбранная стоит в центре лицом к
+/// человеку, соседние уходят в перспективу — уменьшаются и поворачиваются
+/// вокруг вертикальной оси. Палец тянет ленту строго за собой по горизонтали,
+/// пружина доводит до ближайшей карточки с учётом скорости жеста, а тема
+/// применяется ОДИН раз — когда лента встала. Живой предпросмотр во время
+/// движения убран: каждая смена палитры перестраивала всё приложение, из-за
+/// чего лента дёргалась, а палитра успевала мигнуть промежуточным вариантом.
+/// Тап по соседней карточке доводит ленту до неё, тап по центральной
+/// применяет выбранное ещё раз.
 extension _SettingsThemeCarousel on _SettingsScreenState {
   Widget _buildThemeCarousel(BuildContext context) {
     final appState = AgyshaApp.of(context);
@@ -68,7 +69,7 @@ extension _SettingsThemeCarousel on _SettingsScreenState {
   }
 }
 
-/// Барабан: круг с каморами-темами, указатель сверху, хаб с превью в центре.
+/// Карусель тем: объёмная лента карточек с пружинным доводом.
 class _ThemeRevolver extends StatefulWidget {
   const _ThemeRevolver({
     super.key,
@@ -87,11 +88,10 @@ class _ThemeRevolver extends StatefulWidget {
 
 class _ThemeRevolverState extends State<_ThemeRevolver>
     with SingleTickerProviderStateMixin {
-  /// Сколько пикселей тянуть, чтобы барабан провернулся на одну камору.
-  /// 46 px было слишком резво: одно движение через пол-экрана пролистывало
-  /// полколеса. 64 px — поворот всё ещё идёт за пальцем, но каждую камору
-  /// видно, и она успевает проявиться.
-  static const double _dragStep = 64;
+  /// Сколько пикселей тянуть, чтобы лента сдвинулась на одну карточку.
+  /// 68 px — шаг, при котором карточка успевает проехать через центр,
+  /// а лента не проскакивает через две за одно короткое движение.
+  static const double _dragStep = 68;
 
   /// Довод барабана — не таймлайн с кривой, а настоящая пружина на
   /// unbounded-контроллере: AnimationController.unbounded умеет
@@ -112,8 +112,8 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   double _velocity = 0;
   Duration _lastMoveStamp = Duration.zero;
 
-  /// Позиция барабана в каморах; целое значение — камора ровно под
-  /// указателем, дробное — барабан между каморами.
+  /// Позиция ленты в карточках; целое значение — карточка ровно в центре,
+  /// дробное — лента между карточками.
   double _pos = 0;
   bool _dragging = false;
   int _spinToken = 0;
@@ -131,29 +131,11 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   /// отклика во время кручения — тему она не трогает.
   int _hapticIndex = 0;
 
-  /// Сторона барабана в пикселях (приходит из LayoutBuilder): нужна, чтобы
-  /// считать положение пальца относительно центра круга.
-  double _side = 240;
-
-  /// Палец, который сейчас крутит барабан. Второй палец игнорируем, иначе
-  /// два касания выдают по очереди противоположные углы и барабан дёргается.
-  int? _pointerId;
+  /// Последняя точка пальца в локальных координатах ленты. Горизонтальный
+  /// драг разбирает арена жестов (см. build): вертикальный уходит списку,
+  /// поэтому придержка прокрутки через ScrollPosition больше не нужна и
+  /// лента не спорит со страницей.
   Offset _lastLocal = Offset.zero;
-
-  /// Ось жеста: null — палец только опустился, ещё не ясно, крутят колесо
-  /// или листают настройки. Пока ось не выбрана, барабан не двигается:
-  /// иначе вертикальная прокрутка страницы, начатая над колесом, проворачивала
-  /// его — «в середине барабан меняется при скролле».
-  bool? _horizontalGesture;
-
-  /// Пока палец крутит барабан, страница придержана: иначе её прокрутка
-  /// уводила колесо из-под пальца. Вертикальный жест придержку не ставит —
-  /// страница едет сама, с инерцией.
-  ScrollHoldController? _scrollHold;
-  bool _scrollHeld = false;
-  Offset _downLocal = Offset.zero;
-  double _lastAngle = 0;
-  double _lastRadius = 0;
 
   int get _n => widget.entries.length;
 
@@ -328,87 +310,32 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _springTo(goal.roundToDouble(), velocity: _velocity);
   }
 
-  void _onPointerDown(PointerDownEvent event) {
-    if (_pointerId != null) return;
-    // Палец взял колесо — недоигранный довод больше не наш.
+  void _onDragStart(DragStartDetails details) {
+    // Палец взял ленту — недоигранный довод больше не наш.
     _spinTarget = null;
     _commitOnSettle = false;
     _spin.stop();
-    _pointerId = event.pointer;
-    _lastLocal = event.localPosition;
-    _downLocal = event.localPosition;
-    _horizontalGesture = null;
-    final v = event.localPosition - Offset(_side / 2, _side / 2);
-    _lastRadius = v.distance;
-    _lastAngle = math.atan2(v.dy, v.dx);
+    _lastLocal = details.localPosition;
     _dragging = true;
     _dragStartPos = _pos;
     _velocity = 0;
-    _lastMoveStamp = event.timeStamp;
+    _lastMoveStamp = details.sourceTimeStamp ?? Duration.zero;
     _hapticIndex = _index;
-    _spin.stop();
     _spinToken++;
   }
 
-  /// Крутим барабан ПО КРУГУ, а не по горизонтали.
-  ///
-  /// Раньше поворот считался из горизонтального смещения пальца: пока палец
-  /// обводил круг, горизонтальная составляющая меняла знак на каждой
-  /// половине оборота, и барабан «сам» уезжал в обратную сторону. Теперь
-  /// берём угол пальца относительно центра: барабан идёт строго за пальцем,
-  /// в какую бы сторону его ни вели.
-  void _onPointerMove(PointerMoveEvent event) {
-    if (_pointerId != event.pointer) return;
-    final local = event.localPosition;
-    if (_horizontalGesture == null) {
-      final moved = local - _downLocal;
-      const slop = 9.0;
-      if (moved.distance < slop) return;
-      _horizontalGesture = moved.dx.abs() > moved.dy.abs();
-      // Ось зафиксирована. Точку отсчёта НЕ сдвигаем: движение, накопленное
-      // до порога, принадлежит этому же жесту — иначе каждый оборот терял
-      // первые градусы, и барабан замирал между каморами.
-      if (_horizontalGesture == false) {
-        // Вертикальный жест — это прокрутка страницы, колесо стоит.
-        _dragging = false;
-        return;
-      }
-      _dragging = true;
-      final scroll = Scrollable.maybeOf(context)?.position;
-      if (scroll != null && !_scrollHeld) {
-        _scrollHold = scroll.hold(() {});
-        _scrollHeld = true;
-      }
-    }
-    if (_horizontalGesture == false) return;
-    final v = local - Offset(_side / 2, _side / 2);
-    final radius = v.distance;
-    final stepAngle = 2 * math.pi / _n;
-    double delta;
-    // У самого центра угол скачет от любого дрожания — там считаем обычное
-    // смещение по горизонтали (жест «через центр» тоже должен работать).
-    if (radius > _side * 0.22 && _lastRadius > _side * 0.22) {
-      final angle = math.atan2(v.dy, v.dx);
-      var d = angle - _lastAngle;
-      while (d > math.pi) {
-        d -= 2 * math.pi;
-      }
-      while (d < -math.pi) {
-        d += 2 * math.pi;
-      }
-      // Больше ~40° за кадр — это не поворот пальцем, а скачок через центр.
-      delta = d.abs() < 0.7 ? d / stepAngle : 0;
-    } else {
-      delta = (local.dx - _lastLocal.dx) / _dragStep;
-    }
+  /// Тянем ленту по горизонтали: сдвиг пальца в пикселях переходит в
+  /// карточки строго 1:1, а скорость руки запоминается для пружинного довода.
+  void _onDragUpdate(DragUpdateDetails details) {
+    final local = details.localPosition;
+    final delta = (local.dx - _lastLocal.dx) / _dragStep;
     _lastLocal = local;
-    _lastRadius = radius;
-    _lastAngle = math.atan2(v.dy, v.dx);
-    // Скорость руки в каморах в секунду: из неё пружина берёт разгон на
+    // Скорость руки в карточках в секунду: из неё пружина берёт разгон на
     // доводе. Сглаживаем, иначе один дребезжащий кадр задаёт всему доводу
     // чужое направление. Старшие 35 % веса оставляем прошлому замеру.
-    final dt = (event.timeStamp - _lastMoveStamp).inMicroseconds / 1e6;
-    _lastMoveStamp = event.timeStamp;
+    final stamp = details.sourceTimeStamp ?? Duration.zero;
+    final dt = (stamp - _lastMoveStamp).inMicroseconds / 1e6;
+    _lastMoveStamp = stamp;
     if (dt > 0.004 && dt < 0.25) {
       final inst = -delta / dt;
       _velocity = (_velocity * 0.35 + inst * 0.65).clamp(-9.0, 9.0);
@@ -421,24 +348,14 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _tickHaptics();
   }
 
-  void _onPointerUp(PointerEvent event) {
-    if (_pointerId != event.pointer) return;
-    final wasHorizontal = _horizontalGesture == true;
-    if (_scrollHeld) {
-      _scrollHold?.cancel();
-      _scrollHold = null;
-      _scrollHeld = false;
-    }
-    _pointerId = null;
+  void _onDragEnd(DragEndDetails details) {
     _dragging = false;
-    _horizontalGesture = null;
-    // Прокрутку страницы не «доводим» колесом: отпустили вертикальный жест —
-    // барабан просто остаётся на ближайшей каморе.
-    if (wasHorizontal) {
-      _settleFromDrag();
-    } else {
-      _settleTo(_pos.roundToDouble());
-    }
+    _settleFromDrag();
+  }
+
+  void _onDragCancel() {
+    _dragging = false;
+    _settleTo(_pos.roundToDouble());
   }
 
   // Вертикальный жест по колесу листает настройки сам, силами страницы:
@@ -476,10 +393,6 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _settleTo(_pos.round() + delta.toDouble());
   }
 
-  void _tapHub() {
-    widget.onCommit(widget.entries[_index]);
-  }
-
   @override
   void dispose() {
     _spin.removeListener(_onSpinTick);
@@ -495,67 +408,51 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final side = constraints.maxWidth.clamp(180.0, 252.0).toDouble();
-        _side = side;
-        final hub = side * 0.44;
-        // Центрируем барабан явно: при широкой карточке (планшет,
-        // горизонтальная раскладка) колонка растягивалась, и круг уезжал
-        // от центра карточки.
+        final width = constraints.maxWidth.clamp(180.0, 320.0).toDouble();
+        final cardW = (width * 0.40).clamp(84.0, 132.0).toDouble();
+        final cardH = (cardW * 1.06).clamp(90.0, 140.0).toDouble();
+        // Соседние карточки видны по бокам от центральной целиком, а не
+        // выглядывают из-под неё.
+        final stepX = width * 0.30;
+        final wheelH = cardH + 24;
+        // Дальние карточки рисуем первыми, центральную — последней, чтобы
+        // она всегда была на переднем плане.
+        final order = <({int index, double off})>[
+          for (var i = 0; i < _n; i++) (index: i, off: _offsetOf(i)),
+        ]..sort((a, b) => b.off.abs().compareTo(a.off.abs()));
         return Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: <Widget>[
               SizedBox(
-                width: side,
-                height: side,
-                child: Listener(
+                width: width,
+                height: wheelH,
+                child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onPointerDown: _onPointerDown,
-                  onPointerMove: _onPointerMove,
-                  onPointerUp: _onPointerUp,
-                  onPointerCancel: _onPointerUp,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: <Widget>[
-                      _drumShell(cs, side),
-                      for (var i = 0; i < _n; i++)
-                        _chamber(cs, i, side, widget.entries[i]),
-                      _hub(cs, entry, hub),
-                      // Указатель — единственная неподвижная деталь: камора,
-                      // вставшая под него, и есть выбранная тема.
-                      Positioned(
-                        top: 0,
-                        child: AnimatedBuilder(
-                          animation: _spin,
-                          builder: (context, child) {
-                            // Указатель плавно «дышит» в такт проезжающим
-                            // каморам: чуть наклоняется и приседает на
-                            // середине шага и замирает ровно над каморой.
-                            // sin(π·pos) = 0 на целой позиции, поэтому в
-                            // покое стрелка стоит неподвижно.
-                            final phase = math.sin(math.pi * _pos);
-                            return Transform.translate(
-                              offset: Offset(0, 2.2 * phase.abs()),
-                              child: Transform.rotate(
-                                angle: 0.11 * phase,
-                                child: child,
-                              ),
-                            );
-                          },
-                          child: Icon(
-                            Icons.arrow_drop_down,
-                            size: 30,
-                            // Указатель — единственный цветной акцент
-                            // барабана: приглушённо-красный, чтобы сразу
-                            // читался как стрелка, но не спорил с каморами.
-                            color: const Color(
-                              0xFFFF3B30,
-                            ).withValues(alpha: 0.62),
-                          ),
-                        ),
-                      ),
-                    ],
+                  dragStartBehavior: DragStartBehavior.down,
+                  onHorizontalDragStart: _onDragStart,
+                  onHorizontalDragUpdate: _onDragUpdate,
+                  onHorizontalDragEnd: _onDragEnd,
+                  onHorizontalDragCancel: _onDragCancel,
+                  child: ClipRect(
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: <Widget>[
+                        for (final item in order)
+                          if (item.off.abs() < 1.75)
+                            _tile(
+                              cs,
+                              item.index,
+                              item.off,
+                              width: width,
+                              cardW: cardW,
+                              cardH: cardH,
+                              stepX: stepX,
+                              wheelH: wheelH,
+                            ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -613,236 +510,143 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     );
   }
 
-  /// Корпус барабана: ровный круг в тон темы и тонкое колесо внутри.
-  /// Диагональный градиент читался как случайное пятно света и на каждой
-  /// теме выглядел по-своему — теперь заливка однотонная, а объём дают
-  /// кольца и тень.
-  Widget _drumShell(ColorScheme cs, double side) {
-    return Container(
-      width: side,
-      height: side,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: cs.surfaceContainerLow,
-        border: Border.all(
-          color: cs.outlineVariant.withValues(alpha: 0.5),
-          width: 1.2,
-        ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: 0.16),
-            blurRadius: 18,
-            spreadRadius: -6,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Center(
-        child: Container(
-          width: side * 0.66,
-          height: side * 0.66,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: cs.outlineVariant.withValues(alpha: 0.30),
-              width: 1,
-            ),
-            color: cs.surfaceContainerHighest.withValues(alpha: 0.30),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _hub(ColorScheme cs, _ThemeEntry entry, double hub) {
-    final hubBody = Semantics(
-      button: true,
-      label: entry.label,
-      // Кнопка «применить тему» отзывалась только сменой палитры — сама
-      // она под пальцем не шевелилась. Теперь её так же вдавливает и
-      // наклоняет, как камору и карточки: отклик ровно там, куда нажали.
-      child: PressScale(
-        pressedScale: 0.93,
-        duration: const Duration(milliseconds: 120),
-        releaseDuration: const Duration(milliseconds: 220),
-        enableTilt: true,
-        maxTiltAngle: 0.16,
-        pressTint: cs.primary,
-        pressTintStrength: 0.10,
-        pressTintRadius: BorderRadius.circular(hub),
-        child: GestureDetector(
-          onTap: _tapHub,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-            width: hub,
-            height: hub,
-            // Хаб тоже монохромный: цвет даёт только сама тема приложения.
-            // Раньше центр горел градиентом проезжающей темы, и барабан
-            // выглядел пёстрой мозаикой, а не одним механизмом.
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: cs.surfaceContainerHighest,
-              border: Border.all(
-                color: cs.primary.withValues(alpha: 0.70),
-                width: 1.6,
-              ),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: cs.shadow.withValues(alpha: 0.14),
-                  blurRadius: 14,
-                  spreadRadius: -4,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Center(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 420),
-                switchInCurve: const Interval(
-                  0.25,
-                  1.0,
-                  curve: Curves.easeInOutCubic,
-                ),
-                switchOutCurve: const Interval(
-                  0.0,
-                  0.75,
-                  curve: Curves.easeInOutCubic,
-                ),
-                transitionBuilder: (child, anim) =>
-                    FadeTransition(opacity: anim, child: child),
-                // Ключ — на самом ребёнке AnimatedSwitcher: раньше он висел
-                // на Icon внутри билдера, и переключатель считал виджет тем
-                // же самым, подменяя значок одним кадром («перебор»).
-                child: Icon(
-                  entry.icon,
-                  key: ValueKey<String>(
-                    'hub_${entry.key}_${entry.icon.codePoint}',
-                  ),
-                  size: hub * 0.36,
-                  color: cs.primary,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    // Пасхалка MUTILATED: долгое нажатие по центру. Обёртка стоит здесь
-    // ВСЕГДА, а не только на MUTILATED: при вставке/удалении виджета над
-    // хабом Flutter не может сопоставить элементы, пересобирает поддерево с
-    // нуля — и значок в центре менялся одним кадром вместо плавного
-    // затухания. Именно это читалось как «с MUTILATED на светлую значки
-    // неплавно сменяются».
-    return _LongPressChip(
-      duration: const Duration(seconds: 10),
-      onLongPress: entry.specialMutilated
-          ? () {
-              if (!mounted) return;
-              showBeautifulSnackBar(
-                context,
-                message:
-                    'Вы элегантны? 🥀 — Are you elegant? — Êtes-vous élégant·e ?',
-                icon: Icons.diamond_outlined,
-                iconColor: const Color(0xFFFFD166),
-                duration: const Duration(seconds: 3),
-              );
-            }
-          : null,
-      child: hubBody,
-    );
-  }
-
-  /// Одна камора: кружок в цветах своей темы, стоит на окружности.
-  Widget _chamber(ColorScheme cs, int index, double side, _ThemeEntry entry) {
-    final step = 2 * math.pi / _n;
-    // Смещение берём по КОРОТКОЙ дуге и через остаток: барабан можно крутить
-    // сколько угодно в любую сторону, и кольцо не «схлопывается» в один
-    // сектор в тот момент, когда позиция переваливает за последнюю камору.
+  /// Смещение карточки от центра в шагах, по короткой стороне ленты:
+  /// 0 — ровно в центре, ±1 — соседи, кольцо ленты бесконечное.
+  double _offsetOf(int index) {
     var off = (index - _pos) % _n;
     if (off > _n / 2) off -= _n;
     if (off < -_n / 2) off += _n;
-    final delta = off * step;
-    final theta = -math.pi / 2 + delta;
-    final orbit = side / 2 - 24;
-    final center = side / 2;
-    final x = center + math.cos(theta) * orbit;
-    final y = center + math.sin(theta) * orbit;
+    return off;
+  }
 
-    // Ближняя к указателю камора — крупнее и ярче, дальняя уходит в глубину:
-    // так плоский круг читается как барабан.
-    final near = (math.cos(delta) + 1) / 2;
-    // Насколько камора «выбрана»: 1 ровно под указателем, 0 — уже на
-    // соседней позиции. Считается НЕПРЕРЫВНО от положения барабана, поэтому
-    // размер, заливка и обводка перетекают вместе с поворотом, а не
-    // щёлкают в кадр, когда округлился индекс: раньше значок под указателем
-    // «прыгал» и мигал посреди плавной прокрутки.
-    var sel = (1 - delta.abs() / (step * 0.6)).clamp(0.0, 1.0);
-    sel = sel * sel * (3 - 2 * sel); // smoothstep
-    final dot = 31.0 + 9.0 * sel;
-    // Камора — не мини-палитра, а метка темы: монотонный кружок в цветах
-    // приложения, где цветом выделена только выбранная.
-    final ink = Color.lerp(cs.onSurfaceVariant, cs.onPrimary, sel)!;
-    final fill = Color.lerp(cs.surfaceContainerHighest, cs.primary, sel)!;
-    final rim = Color.lerp(
-      cs.outlineVariant.withValues(alpha: 0.65),
+  /// Одна карточка объёмной ленты. Её положение, поворот, масштаб и
+  /// прозрачность считаются НЕПРЕРЫВНО от [_pos] — поэтому карточки
+  /// перетекают плавно, без щелчка в момент смены индекса.
+  Widget _tile(
+    ColorScheme cs,
+    int index,
+    double off, {
+    required double width,
+    required double cardW,
+    required double cardH,
+    required double stepX,
+    required double wheelH,
+  }) {
+    final entry = widget.entries[index];
+    final a = off.abs();
+    // 1 — карточка ровно в центре, 0 — ушла на соседнюю позицию.
+    final sel = (1 - a).clamp(0.0, 1.0);
+    final smooth = sel * sel * (3 - 2 * sel);
+    // Разворот вокруг вертикальной оси: соседи повёрнуты лицом к центру,
+    // а не просто уменьшены — это и даёт объём.
+    final turn = off.clamp(-1.0, 1.0);
+    final angle = turn * 0.62;
+    final scale = 1 - 0.22 * a.clamp(0.0, 1.3) / 1.3;
+    final opacity = (1 - (a - 0.70) / 0.75).clamp(0.0, 1.0).toDouble();
+    final left = (width - cardW) / 2 + off * stepX;
+    final top = (wheelH - cardH) / 2 + 8 * a.clamp(0.0, 1.0);
+    final radius = cardW * 0.26;
+    final ink = Color.lerp(cs.onSurfaceVariant, cs.primary, smooth)!;
+    final surfaceTop = Color.lerp(
+      cs.surfaceContainerHighest,
       cs.primary,
-      sel,
+      0.20 * smooth,
+    )!;
+    final surfaceBottom = Color.lerp(
+      cs.surfaceContainerHigh,
+      cs.primary,
+      0.04 * smooth,
+    )!;
+    final rim = Color.lerp(
+      cs.outlineVariant.withValues(alpha: 0.55),
+      cs.primary,
+      smooth,
     )!;
 
     return Positioned(
-      left: x - dot / 2,
-      top: y - dot / 2,
-      child: Transform.scale(
-        scale: 0.84 + 0.16 * near + 0.06 * sel,
-        child: Opacity(
-          opacity: 0.55 + 0.45 * near,
-          child: Semantics(
-            button: true,
-            selected: index == _index,
-            label: entry.label,
-            child: PressScale(
-              pressedScale: 0.88,
-              duration: const Duration(milliseconds: 120),
-              releaseDuration: const Duration(milliseconds: 240),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _tapChamber(index),
-                child: Container(
-                  width: dot,
-                  height: dot,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: fill,
-                    border: Border.all(color: rim, width: 1 + sel),
-                    boxShadow: sel > 0.02
-                        ? <BoxShadow>[
+      key: ValueKey<String>('theme_tile_${entry.key}'),
+      left: left,
+      top: top,
+      width: cardW,
+      height: cardH,
+      child: Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, 0.0014)
+          ..rotateY(angle),
+        child: Transform.scale(
+          scale: scale,
+          child: Opacity(
+            opacity: opacity,
+            child: IgnorePointer(
+              ignoring: a > 1.05,
+              child: Semantics(
+                button: true,
+                selected: index == _index,
+                label: entry.label,
+                child: _LongPressChip(
+                  duration: const Duration(seconds: 10),
+                  onLongPress: entry.specialMutilated
+                      ? () {
+                          if (!mounted) return;
+                          showBeautifulSnackBar(
+                            context,
+                            message:
+                                'Вы элегантны? 🥀 — Are you elegant? — Êtes-vous élégant·e ?',
+                            icon: Icons.diamond_outlined,
+                            iconColor: const Color(0xFFFFD166),
+                            duration: const Duration(seconds: 3),
+                          );
+                        }
+                      : null,
+                  child: PressScale(
+                    pressedScale: 0.95,
+                    duration: const Duration(milliseconds: 120),
+                    releaseDuration: const Duration(milliseconds: 260),
+                    enableTilt: true,
+                    maxTiltAngle: 0.10,
+                    pressTint: cs.primary,
+                    pressTintStrength: 0.08,
+                    pressTintRadius: BorderRadius.circular(radius),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _tapChamber(index),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(radius),
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: <Color>[surfaceTop, surfaceBottom],
+                          ),
+                          border: Border.all(color: rim, width: 1 + smooth),
+                          boxShadow: <BoxShadow>[
                             BoxShadow(
-                              color: cs.primary.withValues(alpha: 0.35 * sel),
-                              blurRadius: 12,
-                              spreadRadius: -2,
+                              color: cs.shadow.withValues(alpha: 0.18),
+                              blurRadius: 10 + 10 * smooth,
+                              spreadRadius: -6,
+                              offset: Offset(0, 4 + 4 * smooth),
                             ),
-                          ]
-                        : null,
-                  ),
-                  // Значок каморы меняется вместе с темой под ней — и это
-                  // ПЛАВНО: при повороте барабана индекс каморы перещёлкивается
-                  // в один кадр, а значок раньше подменялся мгновенно (читалось
-                  // как «перебор» иконок, особенно светлая → mutilated).
-                  child: AnimatedSwitcher(
-                    // Чистое затухание, без масштаба: на быстром вращении
-                    // «подрастающий» глиф читался как рывок, потому что его
-                    // край сдвигался относительно уже движущейся каморы.
-                    duration: const Duration(milliseconds: 340),
-                    switchInCurve: Curves.easeInOutCubic,
-                    switchOutCurve: Curves.easeInOutCubic,
-                    transitionBuilder: (child, anim) =>
-                        FadeTransition(opacity: anim, child: child),
-                    child: Icon(
-                      entry.icon,
-                      key: ValueKey<String>('chamber_${entry.key}'),
-                      size: dot * 0.42,
-                      color: ink,
+                            if (smooth > 0.02)
+                              BoxShadow(
+                                color: cs.primary.withValues(
+                                  alpha: 0.30 * smooth,
+                                ),
+                                blurRadius: 16,
+                                spreadRadius: -4,
+                              ),
+                          ],
+                        ),
+                        child: Center(
+                          child: Icon(
+                            entry.icon,
+                            size: cardW * 0.34,
+                            color: ink,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),

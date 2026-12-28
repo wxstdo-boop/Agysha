@@ -272,38 +272,30 @@ extension _SettingsSectionTop on _SettingsScreenState {
                           color: theme.colorScheme.outlineVariant,
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          _ThemedSettingIcon(
+                      // Только текст: у выбора шрифта ни иконок, ни стрелки —
+                      // образец самого шрифта и есть его значок.
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TiltLabel(
+                          child: Text(
                             appState.fontFamily == 'caveat'
-                                ? Icons.draw_outlined
-                                : Icons.font_download_outlined,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: TiltLabel(
-                                child: Text(
-                                  appState.fontFamily == 'caveat'
-                                      ? 'Caveat'
-                                      : Translations.t(
-                                          'fontOrdinary',
-                                          context,
-                                          'Обычный',
-                                        ),
-                                  style: theme.textTheme.bodyLarge?.copyWith(
-                                    color: theme.colorScheme.glassText,
+                                ? 'Caveat'
+                                : Translations.t(
+                                    'fontOrdinary',
+                                    context,
+                                    'Обычный',
                                   ),
-                                ),
-                              ),
+                            style: theme.textTheme.bodyLarge?.copyWith(
+                              color: theme.colorScheme.glassText,
+                              fontFamily: appState.fontFamily == 'caveat'
+                                  ? 'Caveat'
+                                  : null,
+                              fontSize: appState.fontFamily == 'caveat'
+                                  ? 22
+                                  : null,
                             ),
                           ),
-                          Icon(
-                            Icons.expand_more,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -401,7 +393,10 @@ extension _SettingsSectionTop on _SettingsScreenState {
                               alignment: AlignmentDirectional.centerStart,
                               child: TiltLabel(
                                 child: Text(
-                                  _languageLabel(context, appState.languageCode),
+                                  _languageLabel(
+                                    context,
+                                    appState.languageCode,
+                                  ),
                                   style: theme.textTheme.bodyLarge,
                                 ),
                               ),
