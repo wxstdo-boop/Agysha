@@ -136,9 +136,9 @@ class AdaAvatar extends StatelessWidget {
     final accent = monochrome || !themedBackground ? cs.onSurface : cs.primary;
 
     final portrait = AdaPortraitGlyph(
-      size: size * 0.83,
+      size: size * 0.78,
       variantIndex: index,
-      color: Color.lerp(cs.onSurface, accent, dimensional ? 0.17 : 0.26)!,
+      color: Color.lerp(cs.onSurface, Colors.white, dark ? 0.22 : 0.55)!,
       relief: showGlow,
     );
     return Container(
@@ -148,62 +148,109 @@ class AdaAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: RadialGradient(
-          center: const Alignment(-0.45, -0.55),
-          radius: 1.15,
+          center: const Alignment(-0.42, -0.62),
+          radius: 1.05,
           colors: <Color>[
-            if (dimensional)
-              Color.lerp(near, Colors.white, dark ? 0.14 : 0.58)!
-            else
-              Color.lerp(near, accent, dark ? 0.13 : 0.07)!,
-            near,
-            dimensional ? Color.lerp(far, cs.shadow, dark ? .15 : .07)! : far,
+            Color.lerp(near, Colors.white, dark ? 0.34 : 0.78)!,
+            Color.lerp(near, accent, dark ? 0.16 : 0.08)!,
+            Color.lerp(far, const Color(0xFF14081C), dark ? 0.55 : 0.16)!,
           ],
-          stops: const [0, 0.46, 1],
+          stops: const [0, 0.48, 1],
         ),
         boxShadow: [
           BoxShadow(
-            color: cs.shadow.withValues(alpha: dark ? .5 : .2),
-            blurRadius: size * .28,
-            offset: Offset(0, size * .1),
+            color: const Color(0xFF120814).withValues(
+              alpha: dark ? (dimensional ? 0.7 : 0.62) : 0.28,
+            ),
+            blurRadius: size * 0.34,
+            offset: Offset(0, size * 0.12),
           ),
           BoxShadow(
-            color: Colors.white.withValues(alpha: dark ? .08 : .35),
-            blurRadius: size * .12,
-            offset: Offset(-size * .04, -size * .06),
+            color: Colors.white.withValues(alpha: dark ? 0.16 : 0.55),
+            blurRadius: size * 0.08,
+            offset: Offset(-size * 0.04, -size * 0.07),
           ),
         ],
         border: showRing
             ? Border.all(
-                color: cs.onSurface.withValues(alpha: dark ? 0.18 : 0.13),
-                width: size < 24 ? 0.7 : 1,
+                color: Colors.white.withValues(alpha: dark ? 0.28 : 0.7),
+                width: size < 24 ? 0.8 : 1.3,
               )
             : null,
       ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: dark ? .16 : .55),
-                width: size >= 48 ? 1.1 : .7,
-              ),
-              gradient: RadialGradient(
-                center: const Alignment(-.58, -.72),
-                radius: .9,
-                colors: [
-                  Colors.white.withValues(alpha: dark ? .2 : .62),
-                  Colors.white.withValues(alpha: 0),
-                ],
+      child: ClipOval(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(-0.55, -0.72),
+                  radius: 0.85,
+                  colors: [
+                    Colors.white.withValues(alpha: dark ? 0.28 : 0.72),
+                    Colors.white.withValues(alpha: 0),
+                  ],
+                ),
               ),
             ),
-          ),
-          Center(child: portrait),
-        ],
+            Center(child: portrait),
+            IgnorePointer(
+              child: CustomPaint(
+                painter: _AdaGlassRim(dark: dark),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
+}
+
+/// Блик стекла по верхней кромке и тёмная дуга снизу. Без них кружок
+/// читался плоской заливкой, даже когда портрет внутри уже был объёмным.
+class _AdaGlassRim extends CustomPainter {
+  const _AdaGlassRim({required this.dark});
+
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide;
+    if (side <= 0) return;
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = side / 2;
+    final rim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = (side * 0.045).clamp(0.8, 2.2)
+      ..shader = SweepGradient(
+        colors: [
+          Colors.white.withValues(alpha: dark ? 0.05 : 0.15),
+          Colors.white.withValues(alpha: dark ? 0.55 : 0.9),
+          Colors.white.withValues(alpha: dark ? 0.08 : 0.2),
+          const Color(0xFF1A1024).withValues(alpha: dark ? 0.55 : 0.22),
+          Colors.white.withValues(alpha: dark ? 0.05 : 0.15),
+        ],
+        stops: const [0, 0.18, 0.42, 0.72, 1],
+      ).createShader(Rect.fromCircle(center: c, radius: r));
+    canvas.drawCircle(c, r - rim.strokeWidth, rim);
+    final gleam = Path()
+      ..addOval(
+        Rect.fromCenter(
+          center: c + Offset(-r * 0.28, -r * 0.34),
+          width: r * 0.72,
+          height: r * 0.38,
+        ),
+      );
+    canvas.drawPath(
+      gleam,
+      Paint()..color = Colors.white.withValues(alpha: dark ? 0.16 : 0.42),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AdaGlassRim oldDelegate) =>
+      oldDelegate.dark != dark;
 }
 
 /// Рисуем портрет путями, а не шрифтом. У маленького пузыря поверх других

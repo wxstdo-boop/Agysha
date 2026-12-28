@@ -4212,6 +4212,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 _focusAnim.value,
                               );
                               final field = Container(
+                                clipBehavior: Clip.antiAlias,
                                 decoration: BoxDecoration(
                                   color: cs.surfaceContainerHigh.withValues(
                                     alpha: theme.brightness == Brightness.dark

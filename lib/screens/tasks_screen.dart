@@ -718,8 +718,8 @@ class _TasksScreenState extends State<TasksScreen>
                           key: const ValueKey('cat_carousel'),
                           items: chips,
                           selected: _selectedCategory,
-                          height: 34,
-                          viewportFraction: 0.50,
+                          height: 42,
+                          viewportFraction: 0.82,
                           onChanged: _setFilter,
                           itemBuilder: (context, c, selected) {
                             final label = c == ''
@@ -728,53 +728,56 @@ class _TasksScreenState extends State<TasksScreen>
                             return Center(
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
+                                  horizontal: 4,
                                 ),
                                 child: TweenAnimationBuilder<double>(
                                   tween: Tween(end: selected ? 1 : 0),
-                                  duration: const Duration(milliseconds: 250),
+                                  duration: const Duration(milliseconds: 220),
                                   curve: Curves.easeInOutSine,
                                   builder: (context, amount, _) {
                                     final colors = theme.colorScheme;
+                                    final plate = Color.lerp(
+                                      colors.surfaceContainerHighest,
+                                      colors.primary,
+                                      amount,
+                                    )!;
+                                    final ink = Color.lerp(
+                                      colors.onSurface,
+                                      colors.onPrimary,
+                                      amount,
+                                    )!;
                                     return Container(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 16,
-                                        vertical: 6,
+                                        horizontal: 14,
+                                        vertical: 5,
                                       ),
                                       decoration: BoxDecoration(
                                         borderRadius: BorderRadius.circular(
                                           999,
                                         ),
-                                        color: Color.lerp(
-                                          colors.surfaceContainerHighest
-                                              .withValues(alpha: 0.92),
-                                          colors.primary,
-                                          amount,
-                                        ),
+                                        color: plate,
                                         border: Border.all(
                                           color: Color.lerp(
                                             colors.onSurface.withValues(
-                                              alpha: 0.28,
+                                              alpha: 0.45,
                                             ),
                                             colors.primary,
                                             amount,
                                           )!,
-                                          width: 1.4,
+                                          width: 1.2,
                                         ),
                                       ),
                                       child: Text(
                                         label,
                                         maxLines: 1,
                                         softWrap: false,
-                                        overflow: TextOverflow.ellipsis,
+                                        overflow: TextOverflow.visible,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
-                                          color: Color.lerp(
-                                            colors.onSurface,
-                                            colors.onPrimary,
-                                            amount,
-                                          ),
-                                          fontWeight: FontWeight.w600,
+                                          color: ink,
+                                          fontSize: 14,
+                                          height: 1.15,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     );

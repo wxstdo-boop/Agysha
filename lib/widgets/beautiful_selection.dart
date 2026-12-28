@@ -16,30 +16,44 @@ class BeautifulSelectionControls extends TextSelectionControls {
     VoidCallback? onTap,
   ]) {
     final cs = Theme.of(context).colorScheme;
+    // Шарик висит ПОД концом строки, а не в её середине: иначе круг
+    // наполовину уходит под заливку пузыря и под фон чата.
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 220),
+      duration: const Duration(milliseconds: 180),
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
         opacity: t,
-        child: Transform.scale(scale: 0.72 + 0.28 * t, child: child),
+        child: Transform.scale(
+          scale: 0.84 + 0.16 * t,
+          alignment: Alignment.topCenter,
+          child: child,
+        ),
       ),
       child: GestureDetector(
         onTap: onTap,
-        child: Container(
-          width: 16,
-          height: 16,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: cs.primary,
-            border: Border.all(color: Colors.white, width: 1.6),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black26,
-                blurRadius: 3,
-                offset: Offset(0, 1),
+        behavior: HitTestBehavior.opaque,
+        child: SizedBox(
+          width: 22,
+          height: 28,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: Container(
+              width: 18,
+              height: 18,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: cs.surface,
+                border: Border.all(color: cs.primary, width: 2.4),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -80,11 +94,12 @@ class BeautifulSelectionControls extends TextSelectionControls {
   }
 
   @override
-  Size getHandleSize(double textLineHeight) => const Size(16, 16);
+  Size getHandleSize(double textLineHeight) => const Size(22, 28);
 
   @override
   Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) {
-    return const Offset(8, 8);
+    // Верх шарика совпадает с концом строки, сам круг уходит вниз.
+    return const Offset(11, 1);
   }
 }
 

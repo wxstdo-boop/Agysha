@@ -279,32 +279,13 @@ class AdaTurns {
       await lease;
       if (epoch != _epoch) return null;
       if (!replay && replace == null) {
-        final line = await AiGuideService.bumpAdaStreak().timeout(
+        // Счётчик серии остаётся, но в ленту больше не пишем про стрик:
+        // фраза в начале разговора только мешала.
+        await AiGuideService.bumpAdaStreak().timeout(
           const Duration(seconds: 2),
           onTimeout: () => null,
         );
         if (epoch != _epoch) return null;
-        if (line != null) {
-          final notice = AiMessage(
-            isUser: false,
-            text: line,
-            notice: true,
-            ts: question.ts! + 1,
-          );
-          if (recorded) {
-            await JsonFile.mutate(AiChatStore.key, (raw) {
-              final rows = AiChatStore.parse(raw);
-              final i = rows.indexWhere(
-                (r) =>
-                    AiChatStore.identity(r) == AiChatStore.identity(question),
-              );
-              if (i < 0 || epoch != _epoch) return null;
-              rows.insert(i + 1, notice);
-              return jsonEncode(rows);
-            });
-          }
-          onNotice?.call(notice);
-        }
       }
       final screen = screenAware && !replay && replace == null
           ? await ScreenReaderService.snapshot().timeout(

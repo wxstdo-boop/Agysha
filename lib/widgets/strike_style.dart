@@ -7,16 +7,23 @@ class StrikeStyle {
   const StrikeStyle._();
 
   // With the full strike removed, dim the text without making it illegible.
-  static const double textAlpha = 0.46;
-  static const Color _line = Color(0xFF6D28D9);
-  static const double lineAlpha = 0.4;
+  static const double textAlpha = 0.5;
+  static const double lineAlpha = 0.42;
+
+  /// Чернила, не акцент. Фиолетовая черта красилась в цвет темы и читалась
+  /// как чужая подсветка. На тёмной карточке чистый чёрный пропадает, поэтому
+  /// там те же чернила, только светлые.
+  static Color _ink(ThemeData theme) => theme.brightness == Brightness.dark
+      ? const Color(0xFFE6E6E6)
+      : const Color(0xFF141414);
 
   /// Цвет текста отмеченной записи.
   static Color textColor(ThemeData theme) =>
-      theme.colorScheme.glassCardTitle.withValues(alpha: textAlpha);
+      _ink(theme).withValues(alpha: textAlpha);
 
   /// Цвет чернильной черты на выполненной записи.
-  static Color lineColor(ThemeData theme) => _line.withValues(alpha: lineAlpha);
+  static Color lineColor(ThemeData theme) =>
+      _ink(theme).withValues(alpha: lineAlpha);
 
   /// Готовый стиль строки. Экран передаёт кегль и, при желании, высоту
   /// строки — всё остальное (цвет, насыщенность) общее.

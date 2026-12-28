@@ -556,7 +556,6 @@ class _HabitsScreenState extends State<HabitsScreen>
     );
     WidgetsBinding.instance.removeObserver(this);
     _dragProxyY.dispose();
-    _dragKind.dispose();
     super.dispose();
   }
 
@@ -967,6 +966,7 @@ class _HabitsScreenState extends State<HabitsScreen>
           theme,
           'habitsSectionBad',
           SectionTints.harmful(theme),
+          headerKey: _badHeaderKey,
         ),
         ..._zoneSlivers(context, theme, badHabits, sorted),
       ] else
@@ -1088,8 +1088,14 @@ class _HabitsScreenState extends State<HabitsScreen>
     BuildContext context,
     ThemeData theme,
     String keyName,
-    Color tint,
-  ) => SliverToBoxAdapter(child: _sectionHeader(context, theme, keyName, tint));
+    Color tint, {
+    Key? headerKey,
+  }) => SliverToBoxAdapter(
+    child: KeyedSubtree(
+      key: headerKey,
+      child: _sectionHeader(context, theme, keyName, tint),
+    ),
+  );
 
   /// Зоны одной секции: закреплённые и незакреплённые — ФИЗИЧЕСКИ РАЗНЫЕ
   /// списки. Незакреплённую из нижней зоны в верхнюю перетащить нельзя
@@ -1138,7 +1144,6 @@ class _HabitsScreenState extends State<HabitsScreen>
         _habitDragProxyAnimation = null;
         _habitDragZone = zone;
         _habitDragOrder = list.map((habit) => habit.id).toList();
-        _dragKind.value = list.first.type;
       },
       // Медленнее штатного автоскролла (по умолчанию 50): при подтаскивании
       // карточки к кромке список едет спокойно, а не «улетает» рывком.
@@ -1160,7 +1165,6 @@ class _HabitsScreenState extends State<HabitsScreen>
             _habitDragOrder = null;
             _habitDragZone = null;
             _dragProxyY.value = null;
-            _dragKind.value = null;
           },
           child: buildDragProxy(
             child,
@@ -1170,6 +1174,7 @@ class _HabitsScreenState extends State<HabitsScreen>
               if (mounted && epoch == _habitDragEpoch) _dragProxyY.value = y;
             },
             softLift: true,
+            clampY: _habitDragClamp,
           ),
         );
       },
@@ -1210,39 +1215,8 @@ class _HabitsScreenState extends State<HabitsScreen>
       },
       itemBuilder: (context, i) => KeyedSubtree(
         key: ValueKey('habit_${list[i].id}'),
-        child: _coveredHabit(context, theme, list, i),
+        child: _buildHabitCard(context, theme, list, i),
       ),
-    );
-  }
-
-  /// Пока тянут полезную, вредные закрываются своим цветом, и наоборот.
-  /// Отпускание снимает завесу той же кривой.
-  Widget _coveredHabit(
-    BuildContext context,
-    ThemeData theme,
-    List<Habit> list,
-    int index,
-  ) {
-    final habit = list[index];
-    return ValueListenableBuilder<String?>(
-      valueListenable: _dragKind,
-      builder: (context, kind, child) {
-        final cover =
-            kind != null && (kind == 'good') != (habit.type == 'good');
-        final tint = habit.type == 'good'
-            ? SectionTints.active(theme)
-            : SectionTints.harmful(theme);
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 360),
-          curve: Curves.easeInOutCubic,
-          foregroundDecoration: BoxDecoration(
-            color: tint.withValues(alpha: cover ? 0.38 : 0),
-            borderRadius: const BorderRadius.all(Radius.circular(22)),
-          ),
-          child: child,
-        );
-      },
-      child: _buildHabitCard(context, theme, list, index),
     );
   }
 
@@ -1325,8 +1299,21 @@ class _HabitsScreenState extends State<HabitsScreen>
   /// мягко «расступаются», пока карточка проходит сквозь них.
   final ValueNotifier<double?> _dragProxyY = ValueNotifier<double?>(null);
 
-  /// 'good' или 'bad', пока карточка в руке. Чужая секция по этому закрывается.
-  final ValueNotifier<String?> _dragKind = ValueNotifier<String?>(null);
+  /// Заголовок «Вредные». По нему карточка останавливается и не едет
+  /// в чужую секцию, даже если палец уже там.
+  final GlobalKey _badHeaderKey = GlobalKey();
+
+  Rect? _habitDragClamp() {
+    final zone = _habitDragZone;
+    if (zone == null) return null;
+    final box = _badHeaderKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    final top = box.localToGlobal(Offset.zero).dy;
+    if (zone.startsWith('good:')) {
+      return Rect.fromLTRB(0, double.negativeInfinity, 0, top - 6);
+    }
+    return Rect.fromLTRB(0, top + box.size.height + 6, 0, double.infinity);
+  }
 
   DateTime? _lastHabitTap;
 

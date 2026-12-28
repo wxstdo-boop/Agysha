@@ -36,6 +36,9 @@ Widget buildDragProxy(
   // драга, включая отмену). Экран использует это, чтобы заголовки секций
   // мягко «расступались», когда карточка проходит сквозь них.
   ValueChanged<double?>? onPosition,
+  // Глобальная полоса, за которую карточка не выезжает. Нужна секциям
+  // привычек: палец может уйти в чужой список, сама карточка — нет.
+  Rect? Function()? clampY,
 }) {
   // Перетаскиваемый элемент монтируется в оверлее ЗАНОВО (новые State),
   // поэтому каскадная входная анимация (StaggerIn) проигрывалась бы ещё
@@ -126,8 +129,12 @@ Widget buildDragProxy(
       ),
     ),
   );
-  if (onPosition == null) return proxy;
-  return _ProxyPositionReporter(onPosition: onPosition, child: proxy);
+  if (onPosition == null && clampY == null) return proxy;
+  return _ProxyPositionReporter(
+    onPosition: onPosition ?? (_) {},
+    clampY: clampY,
+    child: proxy,
+  );
 }
 
 /// Отслеживает глобальную позицию drag-прокси: репортит верхнюю
@@ -135,12 +142,17 @@ Widget buildDragProxy(
 /// в null при снятии прокси — драг кончился (drop ИЛИ отмена).
 class _ProxyPositionReporter extends SingleChildRenderObjectWidget {
   final ValueChanged<double?> onPosition;
+  final Rect? Function()? clampY;
 
-  const _ProxyPositionReporter({required this.onPosition, required super.child});
+  const _ProxyPositionReporter({
+    required this.onPosition,
+    this.clampY,
+    required super.child,
+  });
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderProxyPositionReporter(onPosition);
+      _RenderProxyPositionReporter(onPosition, clampY);
 
   @override
   void updateRenderObject(
@@ -148,14 +160,16 @@ class _ProxyPositionReporter extends SingleChildRenderObjectWidget {
     _RenderProxyPositionReporter renderObject,
   ) {
     renderObject.onPosition = onPosition;
+    renderObject.clampY = clampY;
   }
 }
 
 class _RenderProxyPositionReporter extends RenderProxyBox {
   ValueChanged<double?> onPosition;
+  Rect? Function()? clampY;
   double? _lastY;
 
-  _RenderProxyPositionReporter(this.onPosition);
+  _RenderProxyPositionReporter(this.onPosition, this.clampY);
 
   /// Порог сообщения о сдвиге, px. Заголовки «расступаются» по Y прокси, и
   /// дёргать их на каждый пиксель незачем: слушатели (ValueListenableBuilder
@@ -166,8 +180,18 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    super.paint(context, offset);
-    final y = localToGlobal(Offset.zero).dy;
+    var dy = 0.0;
+    final bounds = clampY?.call();
+    if (bounds != null && attached && size.height > 0) {
+      final top = localToGlobal(Offset.zero).dy;
+      final bottom = top + size.height;
+      if (bounds.top.isFinite && top < bounds.top) dy = bounds.top - top;
+      if (bounds.bottom.isFinite && bottom + dy > bounds.bottom) {
+        dy += bounds.bottom - (bottom + dy);
+      }
+    }
+    super.paint(context, offset + Offset(0, dy));
+    final y = localToGlobal(Offset.zero).dy + dy;
     if (!y.isFinite) return;
     if (_lastY != null && (y - _lastY!).abs() < _step) return;
     _lastY = y;

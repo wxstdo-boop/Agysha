@@ -73,13 +73,13 @@ class _CategoryChipState extends State<CategoryChip> {
       // вместе с ней уезжали все соседи по ряду. Переключение читалось как
       // «дёрнулось». Выбор и так виден по заливке и цвету подписи.
       fontWeight: FontWeight.w600,
-      color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+      color: selected ? cs.onPrimary : cs.onSurface,
     );
 
-    // Ширина, к которой едет пилюля. +1 — запас на округление шрифтового
-    // движка, чтобы последняя буква не обрезалась на пиксель.
+    // Ширина, к которой едет пилюля. Запас на округление, чтобы длинная
+    // подпись «Без категории» не обрезалась на последней букве.
     final target =
-        _measure(context, widget.label, style) + CategoryChip.hPad * 2 + 1;
+        _measure(context, widget.label, style) + CategoryChip.hPad * 2 + 8;
 
     return Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -97,10 +97,14 @@ class _CategoryChipState extends State<CategoryChip> {
               curve: Curves.easeInOutCubic,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                color: selected ? cs.primary : Colors.transparent,
+                color: selected
+                    ? cs.primary
+                    : cs.surfaceContainerHigh,
                 border: Border.all(
                   width: CategoryChip.borderWidth,
-                  color: selected ? cs.primary : Colors.transparent,
+                  color: selected
+                      ? cs.primary
+                      : cs.onSurface.withValues(alpha: 0.42),
                 ),
               ),
               child: ClipRRect(

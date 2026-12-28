@@ -529,7 +529,10 @@ class _SmoothTypingState extends State<SmoothTyping>
         effective.color ??
         theme.colorScheme.onSurface;
 
-    final Widget field = KeyedSubtree(
+    final selectionInk =
+        theme.textSelectionTheme.selectionColor ??
+        theme.colorScheme.primary.withValues(alpha: 0.34);
+    final Widget bare = KeyedSubtree(
       key: _fieldKey,
       child: widget.builder(
         widget.enabled
@@ -537,6 +540,16 @@ class _SmoothTypingState extends State<SmoothTyping>
             : effective,
       ),
     );
+    final Widget field = widget.enabled
+        ? Theme(
+            data: theme.copyWith(
+              textSelectionTheme: theme.textSelectionTheme.copyWith(
+                selectionColor: const Color(0x00000000),
+              ),
+            ),
+            child: bare,
+          )
+        : bare;
 
     // Кэш призраков живёт столько же, сколько стиль поля.
     _syncGhostCache(
@@ -611,6 +624,9 @@ class _SmoothTypingState extends State<SmoothTyping>
                                 );
                               }
                             : null,
+                        selectionInk: widget.enabled
+                            ? selectionInk
+                            : const Color(0x00000000),
                         fieldKey: _fieldKey,
                         overlayKey: _overlayKey,
                         glyphs: _glyphs,
@@ -783,6 +799,7 @@ class _CaretMotion {
 class _SmoothTypingPainter extends CustomPainter {
   _SmoothTypingPainter({
     required this.drawCursor,
+    required this.selectionInk,
     required this.fieldKey,
     required this.overlayKey,
     required this.glyphs,
@@ -800,6 +817,7 @@ class _SmoothTypingPainter extends CustomPainter {
   });
 
   final void Function(Canvas, RenderEditable, Offset)? drawCursor;
+  final Color selectionInk;
   final GlobalKey fieldKey;
   final GlobalKey overlayKey;
   final List<_Glyph> glyphs;
@@ -850,6 +868,7 @@ class _SmoothTypingPainter extends CustomPainter {
       editable.localToGlobal(Offset.zero),
     );
 
+    _paintRoundedSelection(canvas, editable, origin);
     drawCursor?.call(canvas, editable, origin);
     if (glyphs.isEmpty && ghosts.isEmpty) return;
 
@@ -1162,6 +1181,33 @@ class _SmoothTypingPainter extends CustomPainter {
   TextStyle _glyphStyle(String glyph) {
     final GlyphStyling? s = styler;
     return s == null ? style : s.styleForGlyph(style, glyph);
+  }
+
+  /// Капсула вместо прямоугольника темы. Прямоугольник рисовался под
+  /// слоем букв и обрезался скруглением поля, поэтому концы «улетали» за фон.
+  void _paintRoundedSelection(
+    Canvas canvas,
+    RenderEditable editable,
+    Offset origin,
+  ) {
+    final selection = editable.selection;
+    if (selection == null || !selection.isValid || selection.isCollapsed) {
+      return;
+    }
+    final boxes = editable.getBoxesForSelection(selection);
+    if (boxes.isEmpty) return;
+    final paint = Paint()..color = selectionInk;
+    canvas.save();
+    canvas.clipRect(origin & editable.size);
+    for (final box in boxes) {
+      final rect = box.toRect().shift(origin).deflate(0.4);
+      if (rect.width <= 0 || rect.height <= 0) continue;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, Radius.circular(rect.height / 2)),
+        paint,
+      );
+    }
+    canvas.restore();
   }
 
   @override

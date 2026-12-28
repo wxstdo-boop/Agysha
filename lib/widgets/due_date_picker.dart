@@ -94,7 +94,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
         MediaQuery.disableAnimationsOf(context);
     final monthDuration = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 320);
+        : const Duration(milliseconds: 140);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -205,7 +205,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     curve: Curves.easeInOutCubic,
                   );
                   return FadeTransition(
-                    opacity: Tween<double>(begin: 0.42, end: 1).animate(curved),
+                    opacity: Tween<double>(begin: 0.78, end: 1).animate(curved),
                     child: child,
                   );
                 },
@@ -308,7 +308,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
     final isToday = _sameDay(date, today);
     final duration = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 260);
+        : const Duration(milliseconds: 160);
     return Padding(
       padding: const EdgeInsets.all(3),
       child: GestureDetector(
@@ -379,7 +379,7 @@ class _MonthHeadingState extends State<_MonthHeading>
     _displayed = widget.label;
     _opacity = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 100),
       value: 1,
     )..addStatusListener(_onStatus);
     _fade = CurveTween(curve: Curves.easeInOutSine).animate(_opacity);
