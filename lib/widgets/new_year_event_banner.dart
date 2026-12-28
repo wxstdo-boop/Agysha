@@ -1326,9 +1326,9 @@ class _HatProgressState extends State<_HatProgress> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final empty = cs.outlineVariant.withValues(
-      alpha: widget.isDark ? 0.42 : 0.55,
-    );
+    final empty = widget.isDark
+        ? const Color(0xFF606579)
+        : cs.outlineVariant.withValues(alpha: 0.55);
     _ensurePainters(empty);
     final shown = widget.shown;
     final total = widget.total;
@@ -1956,7 +1956,7 @@ class _DigitSlot extends StatelessWidget {
   /// Габарит одной табличной цифры. Считается один раз на стиль: `TextPainter`
   /// на каждый разряд в каждом кадре волны стоил заметной работы, а стиль за
   /// анимацию не меняется.
-  static final Map<TextStyle, Size> _sizes = {};
+  static final Map<(TextStyle, TextScaler, Locale?), Size> _sizes = {};
 
   final int position;
   final int lo;
@@ -1974,16 +1974,25 @@ class _DigitSlot extends StatelessWidget {
     this.padLeading = false,
   });
 
-  Size _measure() {
-    final cached = _sizes[style];
+  Size _measure(BuildContext context) {
+    // Match the inherited line height, font and system scaling used by Text.
+    final font = DefaultTextStyle.of(context).style.merge(style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final key = (font, scaler, locale);
+    final cached = _sizes[key];
     if (cached != null) return cached;
     final tp = TextPainter(
-      text: TextSpan(text: '0', style: style),
+      text: TextSpan(text: '0', style: font),
       textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      locale: locale,
       maxLines: 1,
     )..layout();
-    final size = Size(tp.width, tp.height);
-    _sizes[style] = size;
+    final size = Size(tp.width.ceilToDouble(), tp.height.ceilToDouble());
+    tp.dispose();
+    if (_sizes.length >= 32) _sizes.clear();
+    _sizes[key] = size;
     return size;
   }
 
@@ -1994,7 +2003,7 @@ class _DigitSlot extends StatelessWidget {
     final d1 = ((lo + 1) ~/ pow) % 10;
     // Разряд не меняется — слот статичен, никакого ложного перехода.
     final f = d0 == d1 ? 0.0 : fraction;
-    final size = _measure();
+    final size = _measure(context);
     // Второй кривой здесь НЕТ. Доля `f` уже прошла через кривую волны
     // (`_hatsCurve`): прежний `easeOutCubic` поверх неё менял цифру в первые
     // 40 % хода и потом замирал — именно это читалось как «меняется не

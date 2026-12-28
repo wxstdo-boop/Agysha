@@ -822,6 +822,7 @@ class _EngravedName extends StatelessWidget {
       fontWeight: FontWeight.w900,
       fontStyle: FontStyle.italic,
       letterSpacing: 1.6,
+      fontFamilyFallback: const ['Noto Color Emoji'],
       color: Colors.white,
     );
     return TiltLabel(
@@ -853,13 +854,13 @@ class _EngravedName extends StatelessWidget {
             ),
           ),
           ShaderMask(
-            blendMode: BlendMode.srcIn,
+            blendMode: BlendMode.modulate,
             shaderCallback: (rect) => LinearGradient(
               begin: const Alignment(-.35, -1),
               end: const Alignment(.35, 1),
               colors: Theme.of(context).brightness == Brightness.dark
                   ? const [
-                      Color(0xee101723),
+                      Color(0xee273343),
                       Color(0xbb96a2b3),
                       Color(0xddedf2fa),
                       Color(0xff737e8c),
