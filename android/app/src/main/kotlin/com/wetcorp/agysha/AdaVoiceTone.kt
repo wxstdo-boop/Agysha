@@ -9,7 +9,7 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
-/** Gentle warmth and presence for the installed Russian voice; no resynthesis or pitch shift. */
+/** Warm, smooth call tone matched to the reference take: chest near 170 Hz, air eased above 3 kHz. No pitch shift and no baked clip. */
 internal object AdaVoiceTone {
     fun soften(input: FileChannel, output: FileChannel, cancelled: () -> Boolean) {
         val size = input.size()
@@ -65,16 +65,16 @@ internal object AdaVoiceTone {
         val block = ByteBuffer.allocate(8192).order(ByteOrder.LITTLE_ENDIAN)
         val low = DoubleArray(channels)
         val smooth = DoubleArray(channels)
-        // Difference of low passes targets the enclosed 250–750 Hz band.
+        // Body of the reference sits between the fundamental and about 1 kHz.
         val upper = DoubleArray(channels)
         val lower = DoubleArray(channels)
-        val upperBlend = 1 - exp(-2 * PI * 750 / rate)
-        val lowerBlend = 1 - exp(-2 * PI * 250 / rate)
+        val upperBlend = 1 - exp(-2 * PI * 980 / rate)
+        val lowerBlend = 1 - exp(-2 * PI * 180 / rate)
         val hiss = DoubleArray(channels)
         val attack = 1 - exp(-1.0 / (0.004 * rate))
         val release = 1 - exp(-1.0 / (0.065 * rate))
-        val lowBlend = 1 - exp(-2 * PI * 160 / rate)
-        val smoothBlend = 1 - exp(-2 * PI * 5600 / rate)
+        val lowBlend = 1 - exp(-2 * PI * 140 / rate)
+        val smoothBlend = 1 - exp(-2 * PI * 3200 / rate)
         var offset = 0L
         while (offset < length && !cancelled()) {
             val count = minOf(block.capacity().toLong(), length - offset).toInt()
@@ -82,20 +82,20 @@ internal object AdaVoiceTone {
             for (i in 0 until count step 2) {
                 val channel = (i / 2) % channels
                 val sample = block.getShort(i).toDouble()
-                // Чище и выше, без нарочной хрипотцы: чуть низа и ясное
-                // присутствие, чтобы женский тембр не звучал сорванным.
+                // Тёплый грудной тембр образца: низ оставляем, середину не вырезаем,
+                // верх выше ~3 кГц сглаживаем. Высоту не двигаем.
                 low[channel] += lowBlend * (sample - low[channel])
                 smooth[channel] += smoothBlend * (sample - smooth[channel])
                 upper[channel] += upperBlend * (sample - upper[channel])
                 lower[channel] += lowerBlend * (sample - lower[channel])
-                val warm = sample + low[channel] * 0.05 - 0.39 * (upper[channel] - lower[channel])
+                val warm = sample + low[channel] * 0.20 + 0.14 * (upper[channel] - lower[channel])
                 // Ease sibilants and lift quiet speech by 4 dB. A continuous
                 // knee preserves headroom on loud vowels without hard clipping.
                 val edge = abs(sample - smooth[channel])
                 val blend = if (edge > hiss[channel]) attack else release
                 hiss[channel] += blend * (edge - hiss[channel])
-                // Ease only harsh consonants. Keep quieter vowels articulate.
-                val soft = 0.08 + 0.54 * (hiss[channel] / 2100.0).coerceIn(0.0, 1.0)
+                // Постоянная доля сглаживания держит «мягкий» верх, шипящие гасятся сильнее.
+                val soft = 0.24 + 0.48 * (hiss[channel] / 2100.0).coerceIn(0.0, 1.0)
                 val mixed = (warm + soft * (smooth[channel] - warm)) * 1.585
                 val level = abs(mixed)
                 val limited = if (level <= 20500.0) mixed else Math.copySign(

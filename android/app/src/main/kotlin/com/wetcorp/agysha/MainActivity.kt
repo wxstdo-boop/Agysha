@@ -40,7 +40,6 @@ import androidx.core.view.WindowInsetsCompat
 import com.ryanheise.audioservice.AudioService
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.ryanheise.audioservice.AudioServicePlugin
-import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
@@ -143,10 +142,6 @@ class MainActivity : AudioServiceActivity() {
      */
     private companion object {
         private var activityCreatedOnce = false
-        const val CALL_GLOSS_ASSET = "assets/sounds/ada_call_gloss.mp3"
-        const val CALL_GLOSS =
-            "Привет, это я, глосс для нашей родненькой Агуши. " +
-                "И расставила ударения правильно, я постаралась."
 
         // Женские имена голосов российских движков (RHVoice, Google -ruf и др.).
         val FEMININE_VOICE_NAMES = setOf(
@@ -1330,9 +1325,6 @@ class MainActivity : AudioServiceActivity() {
 
     private fun speakTts(text: String, language: String, rate: Float): Boolean {
         if (text.isBlank()) return false
-        // The recorded greeting keeps the stresses of the take. Synthesis
-        // would move them, so this line never goes through a voice engine.
-        if (isCallGloss(text) && speakCallGloss()) return true
         if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
         pendingTtsText = null
         activeTtsId = null
@@ -1374,46 +1366,6 @@ class MainActivity : AudioServiceActivity() {
             if (accepted) return true
         }
         return speakSystemTts(text, language)
-    }
-
-    private fun glossKey(text: String): String =
-        text.lowercase(Locale.ROOT)
-            .replace('ё', 'е')
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-            .trim()
-
-    private fun isCallGloss(text: String): Boolean =
-        glossKey(text) == glossKey(CALL_GLOSS)
-
-    private fun speakCallGloss(): Boolean {
-        if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
-        pendingTtsText = null
-        pendingTtsFallback = null
-        runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
-        adaPlayback.clear()
-        val id = "ada_${++nextTtsId}"
-        activeTtsId = id
-        val descriptor = try {
-            val key = FlutterInjector.instance().flutterLoader()
-                .getLookupKeyForAsset(CALL_GLOSS_ASSET)
-            assets.openFd(key)
-        } catch (t: Throwable) {
-            Log.w("AgyshaTts", "call gloss unavailable", t)
-            if (activeTtsId == id) activeTtsId = null
-            return false
-        }
-        val started = adaPlayback.playAsset(
-            descriptor,
-            onStarted = {
-                if (activeTtsId == id) ttsChannel?.invokeMethod("onTtsStarted", null)
-            },
-            onComplete = { success ->
-                if (activeTtsId != id) return@playAsset
-                completeTts(id, if (success) "onTtsDone" else "onTtsError", null)
-            },
-        )
-        if (!started && activeTtsId == id) activeTtsId = null
-        return started
     }
 
     private fun speakSystemTts(text: String, language: String): Boolean {

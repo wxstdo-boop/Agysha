@@ -1,14 +1,13 @@
 /// Ground only unambiguous claims about the current call. A model sees a
 /// transcript, but the person speaks and hears audio in the app.
 abstract final class AdaCallChannel {
-  /// Recorded call greeting. Spoken from the bundled take, not synthesized,
-  /// so the stresses stay where they were placed.
-  static const gloss =
-      'Привет, это я, глосс для нашей родненькой Агуши. '
-      'И расставила ударения правильно, я постаралась.';
-
   static const _openings = {
-    'ru': [gloss],
+    'ru': [
+      'Привет! Рада тебя слышать.',
+      'Привет! Как твой день?',
+      'Ну что, поболтаем?',
+      'Привет! Рассказывай, что у тебя на уме.',
+    ],
     'en': [
       'Hey, I’m here. What’s on your mind?',
       'Hi! I’m listening. What’s new?',
@@ -25,14 +24,6 @@ abstract final class AdaCallChannel {
     final variants = _openings[language] ?? _openings['ru']!;
     return variants[index % variants.length];
   }
-
-  static String _glossKey(String text) => text
-      .toLowerCase()
-      .replaceAll('ё', 'е')
-      .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
-      .trim();
-
-  static bool isGloss(String text) => _glossKey(text) == _glossKey(gloss);
 
   static final _quoted = RegExp(
     r'«[^»]*(?:»|$)|“[^”]*(?:”|$)|"[^"\n]*(?:"|$)|`+[^`]*`+',

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 
 import '../l10n/translations.dart';
-import '../services/ada_call_channel.dart';
 import '../services/haptics.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
@@ -485,7 +484,6 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                               ],
                               const SizedBox(height: 8),
                               _status(context, s),
-                              _glossCaption(context, s),
                               _interruptSlot(
                                 context,
                                 visible:
@@ -785,50 +783,6 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
           ),
         );
       },
-    );
-  }
-
-  Widget _glossCaption(BuildContext context, AdaCallUiState s) {
-    final show =
-        AdaCallChannel.isGloss(s.lastAnswer) &&
-        (s.status == AdaCallStatus.speaking ||
-            s.status == AdaCallStatus.thinking);
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final lines = AdaCallChannel.gloss
-        .split('. ')
-        .where((line) => line.trim().isNotEmpty)
-        .map((line) => line.endsWith('.') ? line : '$line.')
-        .toList();
-    return AnimatedSize(
-      duration: _transitionDuration,
-      curve: Curves.easeOutCubic,
-      alignment: Alignment.topCenter,
-      child: show
-          ? Padding(
-              padding: const EdgeInsets.only(top: 16, left: 8, right: 8),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 340),
-                child: Column(
-                  children: [
-                    for (final line in lines)
-                      Text(
-                        line,
-                        key: ValueKey('ada_call_gloss_$line'),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontFamily: 'Caveat',
-                          fontWeight: FontWeight.w600,
-                          fontSize: 28,
-                          height: 1.05,
-                          color: cs.glassText,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            )
-          : const SizedBox(width: double.infinity),
     );
   }
 

@@ -1,5 +1,4 @@
 import 'package:agysha/l10n/locale_provider.dart';
-import 'package:agysha/services/ada_call_channel.dart';
 import 'package:agysha/services/ada_voice_service.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ada_call_overlay.dart';
@@ -90,7 +89,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 1799));
           expect(spoken(), isEmpty);
           await tester.pump(const Duration(milliseconds: 1));
-          expect(spoken(), [AdaCallChannel.gloss]);
+          expect(spoken(), ['Привет! Рада тебя слышать.']);
           await ttsDone();
           await tester.pump(const Duration(seconds: 45));
           expect(spoken(), hasLength(1), reason: 'do not nag an idle caller');
@@ -101,7 +100,10 @@ void main() {
           await speech('ready');
           await speech('continuousReady');
           await tester.pump(const Duration(milliseconds: 1800));
-          expect(spoken(), [AdaCallChannel.gloss, AdaCallChannel.gloss]);
+          expect(spoken(), [
+            'Привет! Рада тебя слышать.',
+            'Привет! Как твой день?',
+          ]);
           await ttsDone();
         case 'userFirst':
           await tester.pump(const Duration(milliseconds: 1000));

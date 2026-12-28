@@ -26,7 +26,7 @@ fun main(args: Array<String>) {
     check(response(11600) < 0.001)
     check(response(9500) < 0.15)
     check(response(210) in 0.88..1.80)
-    check(response(3100) in 0.70..1.12)
+    check(response(3100) in 0.60..1.12)
     check(response(1000) in 0.88..1.20)
     check(response(5900) in 0.35..0.98)
     check(response(7000) in 0.40..1.08)
@@ -47,7 +47,7 @@ fun main(args: Array<String>) {
         }
         return sqrt(x * x + y * y) * 8 / rate
     }
-    check(component(220) in 7600.0..11200.0)
+    check(component(220) in 7600.0..12500.0)
     check(component(3200) in 850.0..5200.0)
     val burst = ShortArray(rate / 2) {
         val hz = if (it in rate / 8 until rate / 4) 5900 else 210

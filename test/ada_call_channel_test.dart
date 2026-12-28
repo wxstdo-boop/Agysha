@@ -18,7 +18,7 @@ void main() {
   });
 
   test('call greetings rotate in each supported language', () {
-    for (final (language, count) in [('ru', 1), ('en', 3), ('fr', 3)]) {
+    for (final (language, count) in [('ru', 4), ('en', 3), ('fr', 3)]) {
       final phrases = List.generate(
         count + 1,
         (index) => AdaCallChannel.opening(language, index),
@@ -26,16 +26,7 @@ void main() {
       expect(phrases.take(count).toSet(), hasLength(count));
       expect(phrases.last, phrases.first);
     }
-    expect(AdaCallChannel.opening('ru', 0), AdaCallChannel.gloss);
-    expect(AdaCallChannel.opening('other', 0), AdaCallChannel.gloss);
-    expect(
-      AdaCallChannel.isGloss(
-        'привет, это я, глосс для нашей родненькой агуши! '
-        'и расставила ударения правильно, я постаралась',
-      ),
-      isTrue,
-    );
-    expect(AdaCallChannel.isGloss('Привет! Как твой день?'), isFalse);
+    expect(AdaCallChannel.opening('other', 2), AdaCallChannel.opening('ru', 2));
   });
 
   test('локально меняет только обращение к собеседнице', () {

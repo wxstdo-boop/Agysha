@@ -15,13 +15,13 @@ internal object AdaNeuralTone {
     fun warmFeminine(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
         if (pcm.isEmpty() || sampleRate !in 8_000..96_000) return
         val filters = arrayOf(
-            Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
-            Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 1.4, sampleRate),
-            // Reduce box resonance without suppressing the vocal fundamental.
-            Biquad(FilterType.PEAKING, 460.0, 1.05, -2.2, sampleRate),
-            Biquad(FilterType.PEAKING, 3100.0, 0.9, -0.4, sampleRate),
-            Biquad(FilterType.PEAKING, 4250.0, 2.2, -1.05, sampleRate),
-            Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, 0.05, sampleRate),
+            Biquad(FilterType.HIGH_PASS, 65.0, 0.707, 0.0, sampleRate),
+            // Chest of the reference take, near a 166 Hz fundamental.
+            Biquad(FilterType.LOW_SHELF, 170.0, 0.72, 3.4, sampleRate),
+            Biquad(FilterType.PEAKING, 380.0, 0.85, 1.8, sampleRate),
+            Biquad(FilterType.PEAKING, 1900.0, 0.9, -1.8, sampleRate),
+            Biquad(FilterType.PEAKING, 3200.0, 1.0, -1.2, sampleRate),
+            Biquad(FilterType.HIGH_SHELF, 5400.0, 0.707, -1.4, sampleRate),
         )
         // Use the energy rejected by the notch as the detector. Blend only
         // during high-frequency bursts, retaining the body of quiet vowels.
