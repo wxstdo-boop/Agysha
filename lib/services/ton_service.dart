@@ -220,6 +220,17 @@ class TonCenter {
     return (items: result, next: count == 30 ? offset + count : null);
   }
 
+  // For display only. Transfer preparation always uses the account state and seqno.
+  Future<BigInt> displayTonBalance(String address) async {
+    final value = (await account(address)).balance;
+    if (value != BigInt.zero) return value;
+    final check = await _request('getAddressBalance', {'address': address});
+    if (BigInt.tryParse(check.toString()) != BigInt.zero) {
+      throw const WalletError('tonNetwork');
+    }
+    return value;
+  }
+
   Future<Account> account(String address) async {
     final data = await _request('getWalletInformation', {'address': address});
     final deploy = data['account_state'] == 'uninitialized';

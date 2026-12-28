@@ -155,8 +155,16 @@ void main() {
     'В TON учитываются все девять цифр и не подменяется ошибочный ответ',
     () async {
       var balance = '2000000001';
+      var secondary = '0';
       final api = TonCenter(
         MockClient((request) async {
+          if (request.url.path == '/api/v2/getAddressBalance') {
+            expect(request.url.queryParameters['address'], _address);
+            return http.Response(
+              jsonEncode({'ok': true, 'result': secondary}),
+              200,
+            );
+          }
           expect(request.url.path, '/api/v2/getWalletInformation');
           return http.Response(
             jsonEncode({
@@ -174,6 +182,10 @@ void main() {
       );
       addTearDown(api.close);
       expect(formatTon((await api.account(_address)).balance), '2.000000001');
+      balance = '0';
+      expect(await api.displayTonBalance(_address), BigInt.zero);
+      secondary = '1';
+      await expectLater(api.displayTonBalance(_address), _error);
       balance = '-1';
       await expectLater(api.account(_address), _error);
     },

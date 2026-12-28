@@ -304,9 +304,10 @@ class _WalletScreenState extends State<WalletScreen>
   Widget _recent(ThemeData theme) {
     final items = _activity;
     final count = (items?.length ?? 0) + (_pending ? 1 : 0);
+    final pending = _pending;
     Widget row(int index) {
-      if (_pending && index == 0) {
-        return _WalletPress(
+      if (pending && index == 0) {
+        return GestureDetector(
           onTap: () => _crypto(TonAction.settings),
           child: const ListTile(
             leading: Icon(Icons.schedule_rounded),
@@ -315,7 +316,7 @@ class _WalletScreenState extends State<WalletScreen>
           ),
         );
       }
-      final item = items![index - (_pending ? 1 : 0)];
+      final item = items![index - (pending ? 1 : 0)];
       return Card(
         margin: const EdgeInsets.only(bottom: 8),
         child: Padding(
@@ -382,30 +383,62 @@ class _WalletScreenState extends State<WalletScreen>
       );
     }
 
+    final message = _historyFailed
+        ? 'Не удалось обновить историю. Потяните вниз для повтора.'
+        : items == null && _owner != null
+        ? 'Загружаем операции…'
+        : items != null && items.isEmpty && !pending && _nextHistory == null
+        ? 'Переводов TON и USDT пока нет'
+        : null;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 540);
     return AnimatedSize(
-      duration: const Duration(milliseconds: 480),
+      duration: duration,
       curve: Curves.easeInOutSine,
       alignment: Alignment.topCenter,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_historyFailed)
-            const Text(
-              'Не удалось обновить историю. Потяните вниз для повтора.',
-            )
-          else if (items == null && _owner != null)
-            const Text('Загружаем операции…')
-          else if (items != null &&
-              items.isEmpty &&
-              !_pending &&
-              _nextHistory == null)
-            const Text('Переводов TON и USDT пока нет'),
+          AnimatedSwitcher(
+            duration: duration,
+            switchInCurve: Curves.easeInOutSine,
+            switchOutCurve: Curves.easeInOutSine,
+            transitionBuilder: (child, fade) => SizeTransition(
+              sizeFactor: fade,
+              alignment: Alignment.topCenter,
+              child: FadeTransition(opacity: fade, child: child),
+            ),
+            child: message == null
+                ? null
+                : Text(message, key: ValueKey(message)),
+          ),
           if (count > 0)
-            WalletHistoryPager(
+            TweenAnimationBuilder<double>(
               key: ValueKey(_owner),
-              count: count,
-              row: row,
-              more: _nextHistory == null ? null : _olderActivity,
+              tween: Tween(begin: 0, end: 1),
+              duration: duration,
+              curve: Curves.easeInOutSine,
+              builder: (_, t, child) => Opacity(
+                opacity: t,
+                child: Transform.translate(
+                  offset: Offset(0, 12 * (1 - t)),
+                  child: child,
+                ),
+              ),
+              child: WalletHistoryPager(
+                count: count,
+                row: (index) => PressScale(
+                  pressedScale: .97,
+                  curve: Curves.easeInOutSine,
+                  releaseCurve: Curves.easeInOutSine,
+                  duration: const Duration(milliseconds: 470),
+                  releaseDuration: const Duration(milliseconds: 670),
+                  scrollAxis: Axis.vertical,
+                  child: row(index),
+                ),
+                more: _nextHistory == null ? null : _olderActivity,
+              ),
             ),
           if (_nextHistory != null)
             Center(
@@ -1175,167 +1208,154 @@ class _WalletScreenState extends State<WalletScreen>
               ),
               const SizedBox(height: Spacing.md),
             ],
-            WalletFlipCard(
-              front: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  AnimatedBuilder(
-                    animation: _garlandController,
-                    builder: (context, child) => CustomPaint(
-                      painter: _WalletGarlandPainter(
-                        progress: _garlandController.value,
-                        colors: [
-                          theme.colorScheme.primary,
-                          theme.colorScheme.tertiary,
-                          theme.colorScheme.secondary,
-                        ],
-                      ),
-                      child: child,
+            AnimatedBuilder(
+              animation: _garlandController,
+              builder: (context, child) => CustomPaint(
+                foregroundPainter: _WalletGarlandPainter(
+                  progress: _garlandController.value,
+                  colors: [
+                    theme.colorScheme.primary,
+                    theme.colorScheme.tertiary,
+                    theme.colorScheme.secondary,
+                  ],
+                ),
+                child: child,
+              ),
+              child: WalletFlipCard(
+                front: RepaintBoundary(
+                  child: Container(
+                    margin: const EdgeInsets.all(8),
+                    padding: const EdgeInsets.fromLTRB(
+                      Spacing.lg,
+                      Spacing.lg,
+                      Spacing.lg,
+                      Spacing.md,
                     ),
-                    child: RepaintBoundary(
-                      child: Container(
-                        margin: const EdgeInsets.all(8),
-                        padding: const EdgeInsets.fromLTRB(
-                          Spacing.lg,
-                          Spacing.lg,
-                          Spacing.lg,
-                          Spacing.md,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Color.lerp(
-                                theme.colorScheme.primaryContainer,
-                                const Color(0xffadb7c9),
-                                .22,
-                              )!,
-                              theme.colorScheme.primaryContainer,
-                              Color.lerp(
-                                theme.colorScheme.secondaryContainer,
-                                Colors.white,
-                                .105,
-                              )!,
-                              theme.colorScheme.secondaryContainer,
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                          ),
-                          borderRadius: BorderRadius.circular(Radii.lg),
-                          boxShadow: [
-                            BoxShadow(
-                              color: theme.colorScheme.primary.withValues(
-                                alpha: 0.16,
-                              ),
-                              blurRadius: 24,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (_android) _balanceCard(theme),
-                            if (!_android || _api.configured) ...[
-                              if (_android) const Divider(height: 24),
-                              Text(
-                                _android ? 'Счёт СБП' : 'Баланс кошелька',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: theme.colorScheme.onPrimaryContainer,
-                                ),
-                              ),
-                              const SizedBox(height: Spacing.xs),
-                              TweenAnimationBuilder<double>(
-                                tween: Tween<double>(
-                                  begin: 0,
-                                  end: balanceCents?.toDouble() ?? 0,
-                                ),
-                                duration: const Duration(milliseconds: 650),
-                                curve: Curves.easeOutCubic,
-                                builder: (context, animatedCents, _) => Text(
-                                  balanceCents == null
-                                      ? '—'
-                                      : _formatRub(animatedCents.round()),
-                                  style: theme.textTheme.headlineMedium
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: -0.8,
-                                        color: theme
-                                            .colorScheme
-                                            .onPrimaryContainer,
-                                      ),
-                                ),
-                              ),
-                              const SizedBox(height: Spacing.sm),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(
-                                        Radii.pill,
-                                      ),
-                                      child: TweenAnimationBuilder<double>(
-                                        tween: Tween<double>(
-                                          begin: 0,
-                                          end:
-                                              (balanceCents ?? 0) /
-                                              _maxBalanceCents,
-                                        ),
-                                        duration: const Duration(
-                                          milliseconds: 680,
-                                        ),
-                                        curve: Curves.easeOutCubic,
-                                        builder: (context, value, _) =>
-                                            LinearProgressIndicator(
-                                              value: value.clamp(0.0, 1.0),
-                                              minHeight: 6,
-                                              backgroundColor: theme
-                                                  .colorScheme
-                                                  .onPrimaryContainer
-                                                  .withValues(alpha: 0.12),
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: Spacing.sm),
-                                  AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 320),
-                                    child: Text(
-                                      '$compactBalance/${_formatCompactLimit(_maxBalanceCents)}',
-                                      key: ValueKey((
-                                        balanceCents,
-                                        _maxBalanceCents,
-                                      )),
-                                      style: theme.textTheme.labelMedium
-                                          ?.copyWith(
-                                            color: theme
-                                                .colorScheme
-                                                .onPrimaryContainer,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: Spacing.xs),
-                              Text(
-                                _api.configured
-                                    ? (_serverLoading && balanceCents == null
-                                          ? 'Синхронизация с сервером…'
-                                          : (_serverError ??
-                                                'Лимит вывода ${_formatRub(_maxPayoutCents)}'))
-                                    : 'СБП не подключён · рублёвые операции недоступны',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onPrimaryContainer
-                                      .withValues(alpha: 0.72),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Color.lerp(
+                            theme.colorScheme.primaryContainer,
+                            const Color(0xffadb7c9),
+                            .22,
+                          )!,
+                          theme.colorScheme.primaryContainer,
+                          Color.lerp(
+                            theme.colorScheme.secondaryContainer,
+                            Colors.white,
+                            .105,
+                          )!,
+                          theme.colorScheme.secondaryContainer,
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
+                      borderRadius: BorderRadius.circular(Radii.lg),
+                      boxShadow: [
+                        BoxShadow(
+                          color: theme.colorScheme.primary.withValues(
+                            alpha: 0.16,
+                          ),
+                          blurRadius: 24,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (_android) _balanceCard(theme),
+                        if (!_android || _api.configured) ...[
+                          if (_android) const Divider(height: 24),
+                          Text(
+                            _android ? 'Счёт СБП' : 'Баланс кошелька',
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                          const SizedBox(height: Spacing.xs),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween<double>(
+                              begin: 0,
+                              end: balanceCents?.toDouble() ?? 0,
+                            ),
+                            duration: const Duration(milliseconds: 650),
+                            curve: Curves.easeOutCubic,
+                            builder: (context, animatedCents, _) => Text(
+                              balanceCents == null
+                                  ? '—'
+                                  : _formatRub(animatedCents.round()),
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: -0.8,
+                                color: theme.colorScheme.onPrimaryContainer,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: Spacing.sm),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    Radii.pill,
+                                  ),
+                                  child: TweenAnimationBuilder<double>(
+                                    tween: Tween<double>(
+                                      begin: 0,
+                                      end:
+                                          (balanceCents ?? 0) /
+                                          _maxBalanceCents,
+                                    ),
+                                    duration: const Duration(milliseconds: 680),
+                                    curve: Curves.easeOutCubic,
+                                    builder: (context, value, _) =>
+                                        LinearProgressIndicator(
+                                          value: value.clamp(0.0, 1.0),
+                                          minHeight: 6,
+                                          backgroundColor: theme
+                                              .colorScheme
+                                              .onPrimaryContainer
+                                              .withValues(alpha: 0.12),
+                                        ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: Spacing.sm),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 320),
+                                child: Text(
+                                  '$compactBalance/${_formatCompactLimit(_maxBalanceCents)}',
+                                  key: ValueKey((
+                                    balanceCents,
+                                    _maxBalanceCents,
+                                  )),
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: theme.colorScheme.onPrimaryContainer,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: Spacing.xs),
+                          Text(
+                            _api.configured
+                                ? (_serverLoading && balanceCents == null
+                                      ? 'Синхронизация с сервером…'
+                                      : (_serverError ??
+                                            'Лимит вывода ${_formatRub(_maxPayoutCents)}'))
+                                : 'СБП не подключён · рублёвые операции недоступны',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer
+                                  .withValues(alpha: 0.72),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
             const SizedBox(height: Spacing.md),

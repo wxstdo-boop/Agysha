@@ -193,6 +193,8 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private val walletGravity by lazy { WalletGravity(this) }
+
     /**
      * Флаг «поверх ключгейрда» живёт ровно один показ чата. Ушли в фон или
      * погасили экран — возвращаем обычное поведение, иначе приложение так и
@@ -201,10 +203,12 @@ class MainActivity : AudioServiceActivity() {
      */
     override fun onStart() {
         super.onStart()
+        walletGravity.visible(true)
         adaCallActivityVisible = true
     }
 
     override fun onStop() {
+        walletGravity.visible(false)
         adaCallActivityVisible = false
         super.onStop()
         if (!adaOverLock) return
@@ -512,6 +516,8 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        io.flutter.plugin.common.EventChannel(flutterEngine.dartExecutor.binaryMessenger, "agysha/wallet_gravity")
+            .setStreamHandler(walletGravity)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agysha/ton_privacy")
             .setMethodCallHandler { call, result ->
                 if (call.method == "authenticate") {
