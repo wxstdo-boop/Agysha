@@ -1698,5 +1698,3 @@ class _LeaderboardRowsState extends State<_LeaderboardRows> {
     );
   }
 }
-
-import '../widgets/smooth_typing.dart';

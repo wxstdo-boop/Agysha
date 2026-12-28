@@ -120,12 +120,12 @@ class RoundSelectionControls extends MaterialTextSelectionControls {
   Widget buildHandle(
     BuildContext context,
     TextSelectionHandleType type,
-    double textLineHeight, [
+    double textHeight, [
     VoidCallback? onTap,
   ]) => BeautifulSelectionControls().buildHandle(
     context,
     type,
-    textLineHeight,
+    textHeight,
     onTap,
   );
 }

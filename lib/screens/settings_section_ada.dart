@@ -325,4 +325,3 @@ extension _SettingsSectionAda on _SettingsScreenState {
     );
   }
 }
-import '../widgets/smooth_typing.dart';

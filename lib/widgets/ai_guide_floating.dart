@@ -1064,4 +1064,3 @@ class _MiniBubble extends StatelessWidget {
     return AdaChatReveal(visible: true, onEnd: onRevealed, child: bubble);
   }
 }
-import 'smooth_typing.dart';

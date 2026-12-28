@@ -1041,4 +1041,3 @@ class _FriendScoreSheetState extends State<_FriendScoreSheet> {
     );
   }
 }
-import '../widgets/smooth_typing.dart';
