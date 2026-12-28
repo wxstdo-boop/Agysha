@@ -43,6 +43,7 @@ import com.ryanheise.audioservice.AudioServicePlugin
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import kotlin.concurrent.thread
 import flutter.overlay.window.flutter_overlay_window.FlutterOverlayWindowPlugin
 import flutter.overlay.window.flutter_overlay_window.OverlayService
 import java.security.MessageDigest
@@ -103,6 +104,7 @@ class MainActivity : AudioServiceActivity() {
     private var ttsSoftVoiceId: String? = null
     private var nextTtsId = 0L
     private var activeTtsId: String? = null
+    @Volatile private var freeVoiceToken = 0
     // Direct system speak has no MediaPlayer route to inspect. Protect the
     // microphone from queue time, not only after its asynchronous onStart.
     @Volatile private var directTtsMayBeAudible = false
@@ -1241,6 +1243,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun resetTtsPlayback() {
+        freeVoiceToken++
         if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
         pendingTtsText = null
         activeTtsId = null
@@ -1325,21 +1328,54 @@ class MainActivity : AudioServiceActivity() {
 
     private fun speakTts(text: String, language: String, rate: Float): Boolean {
         if (text.isBlank()) return false
+        resetTtsPlayback()
+        adaPlayback.clear()
+        ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
+        val token = freeVoiceToken
+        thread(name = "ada-free-voice") {
+            val file = runCatching { AdaFreeVoice.download(cacheDir, text, language) }.getOrNull()
+            runOnUiThread {
+                if (token != freeVoiceToken || isDestroyed || isFinishing) {
+                    file?.delete()
+                    return@runOnUiThread
+                }
+                val id = "ada_${++nextTtsId}"
+                activeTtsId = id
+                val started = file != null && adaPlayback.playFile(
+                    file,
+                    onStarted = {
+                        if (activeTtsId == id) ttsChannel?.invokeMethod("onTtsStarted", null)
+                    },
+                    onComplete = { success ->
+                        if (activeTtsId != id) return@playFile
+                        if (success) completeTts(id, "onTtsDone", null)
+                        else speakWithEngines(text, language)
+                    },
+                )
+                if (!started) {
+                    file?.delete()
+                    activeTtsId = null
+                    speakWithEngines(text, language)
+                }
+            }
+        }
+        return true
+    }
+
+    private fun speakWithEngines(text: String, language: String) {
         if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
         pendingTtsText = null
         activeTtsId = null
         pendingTtsFallback = null
         runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
-        ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
-        // Сначала настоящий женский голос телефона. Встроенный TinyVoca
-        // остаётся запасом: его тембр человек слышит как роботизированную хрипоту.
+        // Запас, если бесплатный женский голос из сети не ответил.
         if (isRussianTts(language) && ttsReady) {
             applyTtsLanguage(language)
-            if (doTtsSpeak(text)) return true
+            if (doTtsSpeak(text)) return
             if (selectNetworkFeminine(language) &&
                 doTtsSpeak(text, allowNetwork = true)
             ) {
-                return true
+                return
             }
         }
         if (isRussianTts(language) && adaVoiceA.supported) {
@@ -1363,9 +1399,9 @@ class MainActivity : AudioServiceActivity() {
                     }
                 },
             )
-            if (accepted) return true
+            if (accepted) return
         }
-        return speakSystemTts(text, language)
+        if (!speakSystemTts(text, language)) ttsChannel?.invokeMethod("onTtsError", null)
     }
 
     private fun speakSystemTts(text: String, language: String): Boolean {

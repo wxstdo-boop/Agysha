@@ -32,6 +32,7 @@ internal class AdaCallPlayback(
     private var envelope = 0
     @Volatile private var waveGeneration = 0L
     private var shaper: CallShaper? = null
+    private var spokenFile: File? = null
     private val interruptCallbacks = mutableListOf<() -> Unit>()
 
     /** The engine needs seekable storage, but no readable WAV survives a crash. */
@@ -91,6 +92,21 @@ internal class AdaCallPlayback(
                 else onComplete(false)
             }
         }
+        return true
+    }
+
+    /** Play a finished mp3 on the same call route. The file is removed in [clear]. */
+    fun playFile(file: File, onStarted: () -> Unit, onComplete: (Boolean) -> Unit): Boolean {
+        val fd = try {
+            ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        } catch (_: Exception) {
+            return false
+        }
+        closeWave()
+        discardSpokenFile()
+        spokenFile = file
+        wave = fd
+        startPlayback(fd, onStarted, onComplete)
         return true
     }
 
@@ -219,9 +235,16 @@ internal class AdaCallPlayback(
         if (wasPlaying) acousticTailUntil = SystemClock.elapsedRealtime() + ACOUSTIC_TAIL_MS
         if (released && current != null) playing = false
         closeWave()
+        discardSpokenFile()
         val callbacks = interruptCallbacks.toList()
         interruptCallbacks.clear()
         callbacks.forEach { it() }
+    }
+
+    private fun discardSpokenFile() {
+        val file = spokenFile
+        spokenFile = null
+        if (file != null) runCatching { file.delete() }
     }
 
     private fun fadeTo(current: MediaPlayer, target: Float, milliseconds: Long, done: () -> Unit) {
