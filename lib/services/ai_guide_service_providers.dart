@@ -541,7 +541,7 @@ String flatPollinationsPromptForTest(
 /// без правки кода.
 List<String> _pollinationsModels() => AiModelCatalog.load(
   'Pollinations',
-  fallback: const ['openai', 'openai-fast'],
+  fallback: const ['openai-fast', 'gpt-oss', 'openai'],
   fetch: AiModelCatalog.pollinations,
 );
 

@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 import '../utils/glyph_styling.dart';
 import '../utils/italic_controller.dart';
 import '../utils/motion_prefs.dart';
+import 'beautiful_selection.dart';
 
 /// Плавное появление и исчезновение КАЖДОЙ буквы в любом поле ввода.
 ///
@@ -669,21 +670,32 @@ class _CaretHandles extends MaterialTextSelectionControls
   final Listenable frames;
   final double Function() now;
   @override
+  Size getHandleSize(double textLineHeight) => const Size(22, 28);
+
+  @override
+  Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) =>
+      const Offset(11, 4);
+
+  @override
   Widget buildHandle(
     BuildContext context,
     TextSelectionHandleType type,
     double textHeight, [
     VoidCallback? onTap,
   ]) {
-    final handle = super.buildHandle(context, type, textHeight, onTap);
-    if (type != TextSelectionHandleType.collapsed) return handle;
-    // Flutter сохраняет системное управление выделением и жестами.
+    final ball = BeautifulSelectionControls().buildHandle(
+      context,
+      type,
+      textHeight,
+      onTap,
+    );
+    if (type != TextSelectionHandleType.collapsed) return ball;
     return SizedBox.fromSize(
       size: getHandleSize(textHeight),
       child: Flow(
         clipBehavior: Clip.none,
         delegate: _HandleFlow(motion, now, frames),
-        children: [handle],
+        children: [ball],
       ),
     );
   }

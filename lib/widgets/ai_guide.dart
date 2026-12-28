@@ -4307,6 +4307,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                                           // кареткой и выделением.
                                           readOnly: true,
                                           showCursor: true,
+                                          selectionControls:
+                                              SmoothTyping.handles(context) ??
+                                              BeautifulSelectionControls(),
                                           onTap: _expandKeyboard,
                                           textInputAction: TextInputAction.send,
                                           onSubmitted: (_) => _send(),

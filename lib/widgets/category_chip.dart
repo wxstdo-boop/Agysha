@@ -1,24 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'press_scale.dart';
-import 'tilt_surface.dart';
 
-/// Плашка категории. Белая плашка темы сливается с белым листом, и подпись
-/// пропадает — поэтому спокойное состояние всегда чуть темнее фона.
+/// Плашка чуть теплее листа, без глухой заливки. Подпись всегда чернилами
+/// темы: от яркости плашки она не зависит и не пропадает на белом.
 Color categoryPlate(ColorScheme cs, double amount) {
-  final idle = cs.brightness == Brightness.dark
-      ? Color.alphaBlend(
-          const Color(0xFFFFFFFF).withValues(alpha: 0.16),
-          cs.surfaceContainerHigh,
-        )
-      : const Color(0xFFE3DCEB);
-  return Color.lerp(idle, cs.primary, amount.clamp(0.0, 1.0))!;
+  final idle = Color.alphaBlend(
+    cs.onSurface.withValues(
+      alpha: cs.brightness == Brightness.dark ? 0.10 : 0.05,
+    ),
+    cs.surface,
+  );
+  final warm = Color.alphaBlend(cs.primary.withValues(alpha: 0.18), idle);
+  return Color.lerp(idle, warm, amount.clamp(0.0, 1.0))!;
 }
 
-/// Чернила по яркости плашки, а не `onSurface`: на белом он тоже бывал светлым.
-Color categoryInk(Color plate) => plate.computeLuminance() > 0.58
-    ? const Color(0xFF1B1424)
-    : const Color(0xFFF8F5FC);
+Color categoryInk(ColorScheme cs) => cs.brightness == Brightness.dark
+    ? const Color(0xFFF6F2FA)
+    : const Color(0xFF1A1422);
 
 /// Чип категории с ПЛАВНОЙ шириной.
 ///
@@ -81,7 +80,7 @@ class _CategoryChipState extends State<CategoryChip> {
     final selected = widget.selected;
 
     final plate = categoryPlate(cs, selected ? 1 : 0);
-    final ink = categoryInk(plate);
+    final ink = categoryInk(cs);
     final base = theme.textTheme.bodyMedium ?? const TextStyle();
     final style = base.copyWith(
       fontSize: base.fontSize ?? 14,
@@ -120,8 +119,8 @@ class _CategoryChipState extends State<CategoryChip> {
                 border: Border.all(
                   width: CategoryChip.borderWidth,
                   color: selected
-                      ? cs.primary
-                      : ink.withValues(alpha: 0.55),
+                      ? cs.primary.withValues(alpha: 0.72)
+                      : ink.withValues(alpha: 0.22),
                 ),
               ),
               child: ClipRRect(
@@ -165,12 +164,13 @@ class _CategoryChipState extends State<CategoryChip> {
                             duration: CategoryChip.widthDuration,
                             curve: Curves.easeInOutCubic,
                             style: style,
-                            child: TiltLabel(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
                               child: Text(
                                 widget.label,
                                 maxLines: 1,
                                 softWrap: false,
-                                overflow: TextOverflow.clip,
+                                overflow: TextOverflow.visible,
                               ),
                             ),
                           ),

@@ -1528,6 +1528,24 @@ class _WalletScreenState extends State<WalletScreen>
                           ),
                         ),
                       ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: Spacing.md),
+                      child: Text(
+                        'Переводы от людей держи на отдельной карте. '
+                        'Зарплату туда не клади: так основной счёт реже '
+                        'попадает под вопросы банка.\n'
+                        'В TON-кошелёк монета приходит двумя спокойными путями. '
+                        'Редкий перевод с этой карты человеку на P2P-площадке, '
+                        'затем вывод к себе. Либо сначала на идентифицированный '
+                        'ЮMoney, и уже оттуда. Прямые сделки людей ЦБ описывает '
+                        'как допустимые до 1 июля 2027. Это не обещание, что '
+                        'конкретный перевод пройдёт.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          height: 1.38,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                     BankDirectorySection(controller: _banks),
                     const SizedBox(height: Spacing.lg),
                     TiltLabel(

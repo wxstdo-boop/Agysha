@@ -99,36 +99,20 @@ class BeautifulSelectionControls extends TextSelectionControls {
   Offset getHandleAnchor(TextSelectionHandleType type, double textLineHeight) {
     // Центр шарика — точка захвата. Иначе при ведении круг уезжает
     // от пальца и ныряет под заливку пузыря.
-    return const Offset(11, 14);
+    return const Offset(11, 4);
   }
 }
 
-/// Лента сообщений в своём оверлее. Шарики выделения Flutter кладёт в
-/// ближайший [Overlay] и рисует их после пузырей, а не под их фоном.
-class SelectionAbove extends StatefulWidget {
+/// Лента остаётся в своём месте. Отдельный вложенный [Overlay] сдвигал
+/// шарики вверх на высоту шапки: координаты были глобальные, а ноль оверлея
+/// уже ниже аватара, и ручки уезжали за Аду.
+class SelectionAbove extends StatelessWidget {
   const SelectionAbove({super.key, required this.child});
 
   final Widget child;
 
   @override
-  State<SelectionAbove> createState() => _SelectionAboveState();
-}
-
-class _SelectionAboveState extends State<SelectionAbove> {
-  late final OverlayEntry _entry = OverlayEntry(
-    builder: (_) => widget.child,
-  );
-
-  @override
-  void didUpdateWidget(covariant SelectionAbove oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _entry.markNeedsBuild();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Overlay(clipBehavior: Clip.none, initialEntries: [_entry]);
-  }
+  Widget build(BuildContext context) => child;
 }
 
 /// Тулбар выделения в чате: Копировать / Выделить всё.

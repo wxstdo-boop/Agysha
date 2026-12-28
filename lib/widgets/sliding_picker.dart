@@ -61,7 +61,7 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
     // Карусель категорий — собраннее: короткий доворот без «хвоста».
     // 320 вместо 230: в конце перелёта больше не остаётся медленного
     // «доползания» последних пикселей — именно оно читалось как тормоз.
-    stiffness: 320,
+    stiffness: 460,
     dampingRatio: 1.0,
   );
   // Палец сейчас ведёт карусель (dragDetails != null): в этом случае
@@ -393,12 +393,22 @@ class _PickerCellState<T> extends State<_PickerCell<T>> {
           // Соседи поджимаются и гаснут МЯГЧЕ (было 0.12/0.35): при прежних
           // значениях кромка соседней карточки читалась отдельной
           // «скукоженной» плашкой, а не продолжением полосы.
-          final scale = 1.0 - 0.08 * delta;
-          final opacity = 1.0 - 0.26 * delta;
-          return Opacity(
-            opacity: opacity,
-            child: Transform.scale(scale: scale, child: child),
-          );
+          final scale = 1.0 - 0.06 * delta;
+          final opacity = 1.0 - 0.18 * delta;
+          // Прозрачность 1 всё равно заводит слой и срезает выносные
+          // буквы по рамке строки. Центр рисуем живым текстом.
+          final shown = child;
+          if (shown == null) return const SizedBox.shrink();
+          final scaled = (scale - 1).abs() < 0.001
+              ? shown
+              : Transform.scale(
+                  scale: scale,
+                  filterQuality: FilterQuality.medium,
+                  alignment: Alignment.center,
+                  child: shown,
+                );
+          if (opacity > 0.999) return scaled;
+          return Opacity(opacity: opacity, child: scaled);
         },
       ),
     );

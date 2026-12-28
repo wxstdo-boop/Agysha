@@ -16,10 +16,10 @@ internal object AdaNeuralTone {
         if (pcm.isEmpty() || sampleRate !in 8_000..96_000) return
         val filters = arrayOf(
             Biquad(FilterType.HIGH_PASS, 70.0, 0.707, 0.0, sampleRate),
-            Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 0.6, sampleRate),
-            Biquad(FilterType.PEAKING, 3100.0, 0.9, -1.8, sampleRate),
-            Biquad(FilterType.PEAKING, 4250.0, 5.5, -1.6, sampleRate),
-            Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, -1.6, sampleRate),
+            Biquad(FilterType.LOW_SHELF, 210.0, 0.707, 0.35, sampleRate),
+            Biquad(FilterType.PEAKING, 3100.0, 0.9, -0.9, sampleRate),
+            Biquad(FilterType.PEAKING, 4250.0, 5.5, -0.8, sampleRate),
+            Biquad(FilterType.HIGH_SHELF, 5700.0, 0.707, -0.5, sampleRate),
         )
         // Use the energy rejected by the notch as the detector. Blend only
         // during high-frequency bursts, retaining the body of quiet vowels.

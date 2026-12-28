@@ -975,10 +975,7 @@ class InlineKeyboardHandle extends StatelessWidget {
         smoothPressOverlay: true,
         surfaceStretch: 0.34,
         repeatGuard: Duration.zero,
-        child: Container(
-          height: 38,
-          margin: const EdgeInsets.fromLTRB(8, 2, 8, 6),
-          alignment: Alignment.center,
+        keySurface: DecoratedBox(
           decoration: BoxDecoration(
             color: Color.alphaBlend(
               theme.colorScheme.onSurface.withValues(alpha: 0.05),
@@ -989,6 +986,11 @@ class InlineKeyboardHandle extends StatelessWidget {
               color: theme.colorScheme.onSurface.withValues(alpha: 0.10),
             ),
           ),
+        ),
+        child: Container(
+          height: 38,
+          margin: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+          alignment: Alignment.center,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [

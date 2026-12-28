@@ -178,7 +178,7 @@ void main() {
       expect(AiModelCatalog.parsePollinations(body), ['openai-fast']);
     });
 
-    test('рабочий алиас openai идёт первым, остальные — запасные', () {
+    test('быстрый анонимный алиас идёт первым, openai — в конце', () {
       final body = jsonEncode([
         {
           'name': 'openai-fast',
@@ -192,10 +192,10 @@ void main() {
         },
       ]);
       expect(AiModelCatalog.parsePollinations(body), [
-        'openai',
         'openai-fast',
         'gpt-oss',
         'ovh-reasoning',
+        'openai',
       ]);
     });
   });

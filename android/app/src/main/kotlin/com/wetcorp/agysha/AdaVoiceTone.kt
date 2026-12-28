@@ -72,14 +72,13 @@ internal object AdaVoiceTone {
             for (i in 0 until count step 2) {
                 val channel = (i / 2) % channels
                 val sample = block.getShort(i).toDouble()
-                // Деликатная «сладкая» хрипотца: добавляем чуть тёплого низа
-                // и совсем немного мягкого присутствия, не раздувая верх и
-                // не внося металлического эксайтера.
+                // Чище и выше, без нарочной хрипотцы: чуть низа и ясное
+                // присутствие, чтобы женский тембр не звучал сорванным.
                 low[channel] += lowBlend * (sample - low[channel])
                 smooth[channel] += smoothBlend * (sample - smooth[channel])
-                val warm = sample + low[channel] * 0.12
-                val presence = warm + (warm - smooth[channel]) * 0.06
-                val mixed = presence * 0.94 + smooth[channel] * 0.06
+                val warm = sample + low[channel] * 0.05
+                val presence = warm + (warm - smooth[channel]) * 0.11
+                val mixed = presence * 0.97 + smooth[channel] * 0.03
                 block.putShort(i, mixed.roundToInt().coerceIn(-32768, 32767).toShort())
             }
             var written = 0

@@ -142,7 +142,7 @@ class AdaAvatar extends StatelessWidget {
         cs.onSurface,
         Colors.white,
         dark ? 0.22 : 0.55,
-      )!.withValues(alpha: dark ? 0.78 : 0.72),
+      )!.withValues(alpha: dark ? 0.62 : 0.55),
       relief: showGlow,
     );
     Color glass(Color color, double alpha) => color.withValues(alpha: alpha);
@@ -158,15 +158,15 @@ class AdaAvatar extends StatelessWidget {
           colors: <Color>[
             glass(
               Color.lerp(near, Colors.white, dark ? 0.34 : 0.78)!,
-              dark ? 0.42 : 0.50,
+              dark ? 0.28 : 0.32,
             ),
             glass(
               Color.lerp(near, accent, dark ? 0.16 : 0.08)!,
-              dark ? 0.34 : 0.40,
+              dark ? 0.22 : 0.24,
             ),
             glass(
               Color.lerp(far, const Color(0xFF14081C), dark ? 0.55 : 0.16)!,
-              dark ? 0.28 : 0.34,
+              dark ? 0.16 : 0.18,
             ),
           ],
           stops: const [0, 0.48, 1],

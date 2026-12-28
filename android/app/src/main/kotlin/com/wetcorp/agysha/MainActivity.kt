@@ -1267,8 +1267,8 @@ class MainActivity : AudioServiceActivity() {
                     ttsFailed = false
                     try {
                         tts?.setAudioAttributes(AdaCallAudioRoute.speechAttributes())
-                        tts?.setPitch(1.06f)
-                        tts?.setSpeechRate(0.94f)
+                        tts?.setPitch(1.16f)
+                        tts?.setSpeechRate(0.88f)
                     } catch (_: Throwable) {}
                     tts?.setOnUtteranceProgressListener(
                         object : UtteranceProgressListener() {
@@ -1521,9 +1521,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun applyAdaProsody(engine: TextToSpeech, rate: Float, selected: Boolean) {
-        // Подъём тона 1.06 делает женский тембр мягче и слаще, без «писка».
-        // Темп чуть спокойнее, чтобы убрать сухую торопливость.
-        engine.setPitch(if (selected) 1.06f else 1.0f)
+        // Выше и мягче: 1.16 поднимает женский тембр, темп спокойный.
+        engine.setPitch(if (selected) 1.16f else 1.0f)
         engine.setSpeechRate(
             if (selected) (rate * 0.97f).coerceIn(0.90f, 1.04f) else rate,
         )

@@ -312,8 +312,9 @@ class AiModelCatalog {
       if (name is! String || name.isEmpty) continue;
       if (tier is String && tier.toLowerCase() != 'anonymous') continue;
       anonymous.add(name);
-      // Алиасы того же тарифа: основной алиас у провайдера иногда сломан
-      // (`openai-fast` → 400), а соседний (`openai`) отвечает.
+      // Алиасы того же тарифа. 28.12.2026: `openai` на анонимном IP
+      // сразу 402 и сжигает лимит, а `openai-fast` отвечает. Поэтому
+      // быстрый алиас пробуем первым, `openai` оставляем в конце.
       final aliases = raw['aliases'];
       if (aliases is List) {
         for (final alias in aliases) {
@@ -322,8 +323,10 @@ class AiModelCatalog {
       }
     }
     if (anonymous.isEmpty) return null;
-    // Рабочий алиас `openai` пробуем первым: остальные — запасные.
-    if (anonymous.remove('openai')) anonymous.insert(0, 'openai');
+    // `openai-fast` отвечает без ключа. Голый `openai` на том же IP
+    // чаще всего 402, поэтому он не должен съедать первую попытку.
+    if (anonymous.remove('openai-fast')) anonymous.insert(0, 'openai-fast');
+    if (anonymous.remove('openai')) anonymous.add('openai');
     return anonymous.take(6).toList();
   }
 

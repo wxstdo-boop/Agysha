@@ -24,8 +24,8 @@ class _SectionLanding extends Simulation {
     final first = math.sqrt(math.min(distance, 1.0));
     final extra = (distance - 1).clamp(0.0, 3.0);
     duration = dock
-        ? .29 + .29 * first + .115 * extra
-        : .19 + .27 * first + .06 * extra;
+        ? .24 + .20 * first + .08 * extra
+        : .14 + .16 * first + .045 * extra;
     if (start == end) {
       duration = 0;
       slope = 0;
@@ -35,7 +35,7 @@ class _SectionLanding extends Simulation {
     // Shorten fast flings before limiting their initial speed. Allow a
     // short reversal when the user changes destination mid-flight.
     if (speed > 0) {
-      duration = math.min(duration, math.max(dock ? .26 : .14, 3 / speed));
+      duration = math.min(duration, math.max(dock ? .22 : .11, 2.2 / speed));
     }
     slope = (speed * duration).clamp(-1.0, 3.0);
   }

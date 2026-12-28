@@ -306,7 +306,7 @@ class AdaTurns {
                     screenAware: screen != null,
                     replay: replay || replace != null,
                   ))
-              .timeout(const Duration(seconds: 145));
+              .timeout(const Duration(seconds: 30));
       if (epoch != _epoch) return null;
       final text = AiMessage.cleanReply(raw).trim();
       if (text.isEmpty) throw StateError('Empty answer');

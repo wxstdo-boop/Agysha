@@ -94,7 +94,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
         MediaQuery.disableAnimationsOf(context);
     final monthDuration = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 240);
+        : const Duration(milliseconds: 220);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -158,7 +158,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                     reduceMotion: reduceMotion,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
-                      height: 1.5,
+                      height: 1.25,
                     ),
                   ),
                 ),
@@ -196,19 +196,11 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
               height: 6 * _cellSize,
               child: AnimatedSwitcher(
                 duration: monthDuration,
-                switchInCurve: Curves.easeInOutSine,
-                switchOutCurve: Curves.easeInOutSine,
+                switchInCurve: Curves.linear,
+                switchOutCurve: Curves.linear,
                 layoutBuilder: _latestMonthLayout,
-                transitionBuilder: (child, anim) {
-                  final curved = CurvedAnimation(
-                    parent: anim,
-                    curve: Curves.easeInOutCubic,
-                  );
-                  return FadeTransition(
-                    opacity: Tween<double>(begin: 0.55, end: 1).animate(curved),
-                    child: child,
-                  );
-                },
+                transitionBuilder: (child, anim) =>
+                    FadeTransition(opacity: anim, child: child),
                 child: RepaintBoundary(
                   key: ValueKey('calendar-${month.year}-${month.month}'),
                   // The month has at most 42 cells; use a fixed, non-scrolling
@@ -340,7 +332,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                 color: selected ? cs.onPrimary : cs.onSurface,
               ),
-              child: TiltLabel(child: Text('$day')),
+              child: Text('$day'),
             ),
           ),
         ),
@@ -379,11 +371,15 @@ class _MonthHeadingState extends State<_MonthHeading>
     _displayed = widget.label;
     _opacity = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 200),
+      duration: const Duration(milliseconds: 180),
       value: 1,
     )..addStatusListener(_onStatus);
-    _fade = Tween<double>(begin: 0.62, end: 1).animate(
-      CurvedAnimation(parent: _opacity, curve: Curves.easeInOutCubic),
+    _fade = Tween<double>(begin: 0.35, end: 1).animate(
+      CurvedAnimation(
+        parent: _opacity,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      ),
     );
   }
 
@@ -423,19 +419,24 @@ class _MonthHeadingState extends State<_MonthHeading>
     label: widget.label,
     excludeSemantics: true,
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
       child: FadeTransition(
         key: const ValueKey('due-date-heading-fade'),
         opacity: _fade,
-        child: SizedBox(
-          width: double.infinity,
-          child: Text(
-            _displayed,
-            key: const ValueKey('due-date-month-heading'),
-            maxLines: 1,
-            overflow: TextOverflow.visible,
-            textAlign: TextAlign.center,
-            style: widget.style,
+        child: Padding(
+          // Слой прозрачности режет чернила, которые шрифт рисует
+          // выше строки. Запас внутри слоя держит верх года целым.
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(
+              _displayed,
+              key: const ValueKey('due-date-month-heading'),
+              maxLines: 1,
+              overflow: TextOverflow.visible,
+              textAlign: TextAlign.center,
+              style: widget.style,
+            ),
           ),
         ),
       ),
@@ -487,8 +488,8 @@ class _DueDateAction extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: radius,
-                  color: Colors.black.withValues(
-                    alpha: 0.18 * progress.clamp(0.0, 1.0),
+                  color: Theme.of(context).colorScheme.onPrimary.withValues(
+                    alpha: 0.16 * progress.clamp(0.0, 1.0),
                   ),
                 ),
               ),

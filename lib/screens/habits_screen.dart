@@ -1147,7 +1147,7 @@ class _HabitsScreenState extends State<HabitsScreen>
       },
       // Медленнее штатного автоскролла (по умолчанию 50): при подтаскивании
       // карточки к кромке список едет спокойно, а не «улетает» рывком.
-      autoScrollerVelocityScalar: 18,
+      autoScrollerVelocityScalar: 28,
       proxyDecorator: (child, index, animation) {
         if (identical(child, _habitDragProxyChild) &&
             identical(animation, _habitDragProxyAnimation)) {
@@ -1285,12 +1285,7 @@ class _HabitsScreenState extends State<HabitsScreen>
             opacity = 1.0 - 0.82 * proximity;
           }
         }
-        return AnimatedOpacity(
-          opacity: opacity,
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          child: child,
-        );
+        return Opacity(opacity: opacity, child: child);
       },
     );
   }

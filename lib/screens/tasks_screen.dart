@@ -719,7 +719,7 @@ class _TasksScreenState extends State<TasksScreen>
                           key: const ValueKey('cat_carousel'),
                           items: chips,
                           selected: _selectedCategory,
-                          height: 42,
+                          height: 50,
                           viewportFraction: 0.82,
                           onChanged: _setFilter,
                           itemBuilder: (context, c, selected) {
@@ -738,7 +738,7 @@ class _TasksScreenState extends State<TasksScreen>
                                   builder: (context, amount, _) {
                                     final colors = theme.colorScheme;
                                     final plate = categoryPlate(colors, amount);
-                                    final ink = categoryInk(plate);
+                                    final ink = categoryInk(colors);
                                     return Container(
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 14,
@@ -751,24 +751,31 @@ class _TasksScreenState extends State<TasksScreen>
                                         color: plate,
                                         border: Border.all(
                                           color: Color.lerp(
-                                            ink.withValues(alpha: 0.55),
-                                            colors.primary,
+                                            ink.withValues(alpha: 0.20),
+                                            colors.primary.withValues(
+                                              alpha: 0.55,
+                                            ),
                                             amount,
                                           )!,
-                                          width: 1.2,
+                                          width: 1,
                                         ),
                                       ),
-                                      child: Text(
-                                        label,
-                                        maxLines: 1,
-                                        softWrap: false,
-                                        overflow: TextOverflow.visible,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: ink,
-                                          fontSize: 14,
-                                          height: 1.15,
-                                          fontWeight: FontWeight.w700,
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 4,
+                                        ),
+                                        child: Text(
+                                          label,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          overflow: TextOverflow.visible,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: ink,
+                                            fontSize: 15,
+                                            height: 1.25,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     );

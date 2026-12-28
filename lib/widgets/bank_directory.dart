@@ -407,6 +407,12 @@ class _BankPickerState extends State<_BankPicker>
                         'Кредитные рейтинги АКРА • выборочно',
                         style: theme.textTheme.bodySmall,
                       ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Лоялен к P2P — реже режет переводы людей. '
+                        'Не гарантия: зарплату на эту карту не клади.',
+                        style: theme.textTheme.bodySmall,
+                      ),
                       Align(
                         alignment: Alignment.centerLeft,
                         child: PressScale(
@@ -570,6 +576,11 @@ class _BankPickerState extends State<_BankPicker>
                                               top: 5,
                                             ),
                                             child: _CreditRatingPill(rating),
+                                          ),
+                                        if (p2pPersonFriendly(matches[index]))
+                                          const Padding(
+                                            padding: EdgeInsets.only(top: 5),
+                                            child: _P2PLoyalPill(),
                                           ),
                                         if (virtualCards.containsKey(
                                           matches[index],
@@ -953,4 +964,63 @@ List<String> directoryResults(String query, List<String> banks) {
     return label != 0 ? label : a.compareTo(b);
   });
   return entries;
+}
+
+/// Переводы между людьми, не гарантия банка. Отметка только у тех,
+/// кого в отзывах и на площадках называют реже остальных.
+bool p2pPersonFriendly(String name) {
+  final n = _normalize(name).replaceAll(RegExp(r'[^a-zа-я0-9]'), '');
+  const marks = <String>[
+    'тбанк',
+    'тинькофф',
+    'райффайзен',
+    'мтсбанк',
+    'озонбанк',
+    'ozonкарта',
+    'юмани',
+    'юmoney',
+    'yoomoney',
+    'мтсденьги',
+    'виртуальнаяblack',
+  ];
+  for (final mark in marks) {
+    if (n.contains(mark)) return true;
+  }
+  return false;
+}
+
+/// Таблетка как у рейтинга АКРА: тихая, только у отмеченных.
+class _P2PLoyalPill extends StatelessWidget {
+  const _P2PLoyalPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'Лоялен к переводам между людьми',
+      child: ExcludeSemantics(
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: theme.colorScheme.primary.withValues(alpha: .08),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(
+                color: theme.colorScheme.primary.withValues(alpha: .25),
+              ),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            child: Text(
+              'Лоялен к P2P',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
