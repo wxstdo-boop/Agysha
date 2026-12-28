@@ -96,6 +96,9 @@ class BootReceiver : BroadcastReceiver() {
                     }
 
                     if (days.isEmpty()) {
+                        // A one-shot may have been set for tomorrow before the reboot.
+                        val fire = o.optLong("fireTimestamp", 0L)
+                        if (fire > 0) next.timeInMillis = fire
                         // Одноразовый будильник: если его время уже прошло —
                         // он либо уже сработал, либо «просрочен». Не воскрешаем.
                         if (!next.after(now)) {

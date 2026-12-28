@@ -218,7 +218,7 @@ class _UndoBatch {
       message: actions.length == 1 ? message : '$message (${actions.length})',
       icon: Icons.delete_outline_rounded,
       iconColor: Colors.orange,
-      duration: const Duration(seconds: 6),
+      duration: const Duration(seconds: 10),
       groupKey: group,
       actionLabel: label,
       onAction: restore,

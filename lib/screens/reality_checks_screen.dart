@@ -229,6 +229,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
       actionLabel: Translations.t('undo', context, 'Undo'),
       onAction: () async {
         if (_service.checks.any((item) => item.id == check.id)) return;
+        SwipeToDelete.restore(ValueKey('dismiss_${check.id}'));
         await _service.add(check, index: index);
         if (mounted) _scheduleReminders();
       },
@@ -537,12 +538,12 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                 // с лёгким «попом» (fade + scale), как в
                                 // привычках и задачах.
                                 child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 280),
-                                  switchInCurve: Curves.easeOutBack,
-                                  switchOutCurve: Curves.easeInCubic,
+                                  duration: const Duration(milliseconds: 420),
+                                  switchInCurve: Curves.easeInOutSine,
+                                  switchOutCurve: Curves.easeInOutSine,
                                   transitionBuilder: (child, animation) =>
                                       ScaleTransition(
-                                        scale: animation,
+                                        scale: animation.drive(Tween(begin: .86, end: 1.0)),
                                         child: FadeTransition(
                                           opacity: animation,
                                           child: child,
@@ -1036,14 +1037,6 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                       color: theme.colorScheme.onSurface,
                     ),
                     textAlign: TextAlign.center,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const ExcludeSemantics(
-                  child: Icon(
-                    Icons.favorite,
-                    size: 13,
-                    color: Color(0xFFEF5350),
                   ),
                 ),
               ],

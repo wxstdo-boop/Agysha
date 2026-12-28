@@ -41,6 +41,28 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('undo restores the row through an intermediate height', (
+    tester,
+  ) async {
+    const key = ValueKey('restored');
+    SwipeToDelete.restore(key);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SwipeToDelete(
+            dismissKey: key,
+            child: SizedBox(height: 100, width: 200),
+          ),
+        ),
+      ),
+    );
+    double height() => tester.getSize(find.byType(SwipeToDelete)).height;
+    await tester.pump(const Duration(milliseconds: 245));
+    expect(height(), inExclusiveRange(0, 100));
+    await tester.pumpAndSettle();
+    expect(height(), 100);
+  });
+
   double dx(WidgetTester tester, Offset start) =>
       (tester.getTopLeft(find.text('card')) - start).dx;
 

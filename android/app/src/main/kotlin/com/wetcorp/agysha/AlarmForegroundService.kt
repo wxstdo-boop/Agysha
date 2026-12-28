@@ -17,7 +17,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
@@ -125,6 +124,7 @@ class AlarmForegroundService : Service() {
         // играть рядом с новым: два звонка накладывались — «будильник
         // двоит». Гасим прошлый звук/вибрацию ПЕРЕД стартом нового.
         resetAudio()
+        ringing = true
 
         acquireWakeLock()
         // Передача удержания CPU завершена: сервис надёжно держит свой WakeLock,
@@ -463,33 +463,13 @@ class AlarmForegroundService : Service() {
     @Suppress("DEPRECATION")
     private fun startVibrationLoop() {
         vibrating = true
-        handler.postDelayed(object : Runnable {
+        handler.post(object : Runnable {
             override fun run() {
                 if (!vibrating) return
-                try {
-                    val pattern = longArrayOf(0, 700, 300, 700, 300, 700)
-                    val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager)
-                            .defaultVibrator
-                    } else {
-                        getSystemService(VIBRATOR_SERVICE) as Vibrator
-                    }
-                    // См. AlarmReceiver.doVibrate: без USAGE_ALARM HyperOS
-                    // режет вибрацию как «UNKNOWN = OFF».
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        vib.vibrate(
-                            VibrationEffect.createWaveform(pattern, -1),
-                            android.os.VibrationAttributes.Builder()
-                                .setUsage(android.os.VibrationAttributes.USAGE_ALARM)
-                                .build(),
-                        )
-                    } else {
-                        vib.vibrate(VibrationEffect.createWaveform(pattern, -1))
-                    }
-                } catch (_: Exception) {}
+                AlarmPulse.play(applicationContext)
                 handler.postDelayed(this, VIBRATE_CYCLE_MS)
             }
-        }, VIBRATE_CYCLE_MS)
+        })
     }
 
     // ── Удержание CPU ──────────────────────────────────────
@@ -503,6 +483,7 @@ class AlarmForegroundService : Service() {
     }
 
     private fun stopEverything() {
+        ringing = false
         handler.removeCallbacksAndMessages(null)
         vibrating = false
         fadeOutAndStop(player)
@@ -540,6 +521,8 @@ class AlarmForegroundService : Service() {
     }
 
     companion object {
+        @Volatile var ringing = false
+            private set
         // v2: прежний канал был IMPORTANCE_MIN («Звонок будильника») — на нём
         // Android не показывает кнопки. Важность канала не меняется после
         // создания, поэтому это НОВЫЙ канал, а не правка старого.

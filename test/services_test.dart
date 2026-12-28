@@ -938,6 +938,19 @@ void main() {
       await AlarmService().load();
     }
 
+    test('once-only fallback expires without a native broadcast', () async {
+      await seed([alarmJson(id: 'fallback', repeatDays: const [])]);
+      final service = AlarmService();
+      final alarm = service.getById('fallback')!;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await globalPrefs.setInt(alarm.fallbackExpiryKey, now + 60000);
+      expect(await service.disarmFiredOneShots(), 0);
+      await globalPrefs.setInt(alarm.fallbackExpiryKey, now - 1000);
+      expect(await service.disarmFiredOneShots(), 1);
+      expect(service.getById('fallback')!.enabled, isFalse);
+      expect(globalPrefs.containsKey(alarm.fallbackExpiryKey), isFalse);
+    });
+
     test(
       'прозвеневший одноразовый гасится, повторяющийся не трогаем',
       () async {

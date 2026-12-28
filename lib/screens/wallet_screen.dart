@@ -244,6 +244,17 @@ class _WalletScreenState extends State<WalletScreen>
     return '${two(time.day)}.${two(time.month)}.${time.year} · ${two(time.hour)}:${two(time.minute)}';
   }
 
+  Widget _transferMark(IconData icon, Color ink) => Container(
+    width: 34,
+    height: 34,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(12),
+      color: ink.withValues(alpha: .095),
+      border: Border.all(color: ink.withValues(alpha: .16)),
+    ),
+    child: Icon(icon, size: 20, color: ink.withValues(alpha: .73)),
+  );
+
   Widget _recent(ThemeData theme) {
     final items = _activity;
     final count = (items?.length ?? 0) + (_pending ? 1 : 0);
@@ -266,14 +277,19 @@ class _WalletScreenState extends State<WalletScreen>
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              Icon(
+              _transferMark(
                 !item.success
-                    ? Icons.error_outline_rounded
+                    ? Icons.report_gmailerrorred_rounded
                     : !item.finalised
-                    ? Icons.schedule_rounded
-                    : item.incoming
-                    ? Icons.south_west_rounded
-                    : Icons.north_east_rounded,
+                    ? Icons.hourglass_top_rounded
+                    : item.asset == 'USDT'
+                    ? (item.incoming ? Icons.savings_outlined : Icons.send_rounded)
+                    : (item.incoming ? Icons.south_west_rounded : Icons.north_east_rounded),
+                !item.success
+                    ? theme.colorScheme.error
+                    : !item.finalised
+                    ? theme.colorScheme.onSurfaceVariant
+                    : item.incoming ? theme.colorScheme.primary : theme.colorScheme.tertiary,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1488,12 +1504,14 @@ class _WalletScreenState extends State<WalletScreen>
                                       bottom: Spacing.sm,
                                     ),
                                     child: ListTile(
-                                      leading: CircleAvatar(
-                                        child: Icon(
-                                          incoming
-                                              ? Icons.south_west_rounded
-                                              : Icons.north_east_rounded,
-                                        ),
+                                      leading: _transferMark(
+                                        switch (type) {
+                                          'topup' => Icons.add_card_rounded,
+                                          'bot_topup' => Icons.smart_toy_outlined,
+                                          'payout' => Icons.outbox_rounded,
+                                          _ => incoming ? Icons.south_west_rounded : Icons.north_east_rounded,
+                                        },
+                                        incoming ? theme.colorScheme.primary : theme.colorScheme.tertiary,
                                       ),
                                       title: TiltLabel(
                                         stable: true,

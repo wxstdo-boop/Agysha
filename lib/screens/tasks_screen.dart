@@ -426,6 +426,7 @@ class _TasksScreenState extends State<TasksScreen>
       actionLabel: Translations.t('undo', context, 'Undo'),
       onAction: () async {
         if (_service.tasks.any((item) => item.id == task.id)) return;
+        SwipeToDelete.restore(ValueKey('dismiss_${task.id}'));
         await _service.add(task, index: index);
       },
     );
@@ -1397,13 +1398,13 @@ class _TasksScreenState extends State<TasksScreen>
                                     // лёгким «попом» (fade + scale), как в привычках.
                                     child: AnimatedSwitcher(
                                       duration: const Duration(
-                                        milliseconds: 280,
+                                        milliseconds: 420,
                                       ),
-                                      switchInCurve: Curves.easeOutBack,
-                                      switchOutCurve: Curves.easeInCubic,
+                                      switchInCurve: Curves.easeInOutSine,
+                                      switchOutCurve: Curves.easeInOutSine,
                                       transitionBuilder: (child, animation) =>
                                           ScaleTransition(
-                                            scale: animation,
+                                            scale: animation.drive(Tween(begin: .86, end: 1.0)),
                                             child: FadeTransition(
                                               opacity: animation,
                                               child: child,

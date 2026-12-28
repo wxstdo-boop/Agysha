@@ -66,6 +66,43 @@ class Alarm {
     );
   }
 
+  String get fallbackExpiryKey => 'alarm_once_expiry_$id';
+
+  List<int> get weekdays =>
+      repeatDays.where((d) => d >= 1 && d <= 7).toSet().toList()..sort();
+
+  /// Use local calendar days so a change of UTC offset never shifts the hour.
+  DateTime nextRing(DateTime now, {int? weekday}) {
+    final days = weekday == null ? weekdays : [weekday];
+    if (days.isEmpty && time.hour == now.hour && time.minute == now.minute) {
+      return now.add(const Duration(seconds: 5));
+    }
+    for (var delta = 0; delta <= 7; delta++) {
+      final at = DateTime(
+        now.year,
+        now.month,
+        now.day + delta,
+        time.hour,
+        time.minute,
+      );
+      if (at.isAfter(now) && (days.isEmpty || days.contains(at.weekday))) {
+        return at;
+      }
+    }
+    throw StateError('Invalid weekday');
+  }
+
+  /// A weekly notification repeats on just one weekday. Reserve a stable
+  /// negative ID per day, separate from the positive native alarm ID.
+  Map<int, DateTime> fallbackTimes(DateTime now) {
+    final days = weekdays;
+    if (days.isEmpty || days.length == 7) return {id.hashCode: nextRing(now)};
+    return {
+      for (final day in days)
+        -1 - 'alarm:$id:$day'.hashCode: nextRing(now, weekday: day),
+    };
+  }
+
   String get timeLabel => formatHmValues(time.hour, time.minute);
 
   Map<String, dynamic> toJson() => {
@@ -86,7 +123,13 @@ class Alarm {
   factory Alarm.fromJson(Map<String, dynamic> json) => Alarm(
     id: json['id'] as String,
     time: TimeOfDay(hour: json['hour'] as int, minute: json['minute'] as int),
-    repeatDays: (json['repeatDays'] as List).cast<int>(),
+    repeatDays:
+        ((json['repeatDays'] as List?) ?? const [])
+            .whereType<int>()
+            .where((d) => d >= 1 && d <= 7)
+            .toSet()
+            .toList()
+          ..sort(),
     label: json['label'] as String? ?? '',
     enabled: json['enabled'] is bool
         ? (json['enabled'] as bool)

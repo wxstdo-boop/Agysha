@@ -100,12 +100,14 @@ Widget buildDragProxy(
         child: Stack(
           children: [
             Positioned.fill(
+              bottom: softLift ? 8 : 0,
               child: IgnorePointer(
                 child: Opacity(opacity: t, child: shadow),
               ),
             ),
             child!,
             Positioned.fill(
+              bottom: softLift ? 8 : 0,
               child: IgnorePointer(
                 child: Container(
                   decoration: BoxDecoration(
@@ -180,25 +182,20 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
   /// лесенка, слишком частый пересобирал полки на каждом кадре.
   static const double _step = 8.0;
 
-  // The finger can keep moving after the leading edge meets the header.
-  // Spring only the vertical strain, never the row width or list layout.
-  double _target = 0, _strain = 0, _velocity = 0;
-  int? _springFrame;
+  // Monotone low-pass response: no momentum, overshoot or bounce.
+  double _target = 0, _strain = 0;
+  int? _strainFrame;
   Duration? _lastTick;
 
   void _tick(Duration now) {
-    _springFrame = null;
+    _strainFrame = null;
     if (!attached) return;
     final elapsed = (now - (_lastTick ?? now)).inMicroseconds;
     _lastTick = now;
-    final dt = elapsed.clamp(0, 32000) / 4000000;
-    for (var i = 0; i < 4; i++) {
-      _velocity += (305 * (_target - _strain) - 26 * _velocity) * dt;
-      _strain += _velocity * dt;
-    }
-    if ((_target - _strain).abs() < .001 && _velocity.abs() < .015) {
+    final dt = elapsed.clamp(0, 48000) / 1000000;
+    _strain += (_target - _strain) * (1 - math.exp(-dt / .125));
+    if ((_target - _strain).abs() < .001) {
       _strain = _target;
-      _velocity = 0;
       _lastTick = null;
     }
     markNeedsPaint();
@@ -217,18 +214,18 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
         over = bounds.bottom - top - size.height;
       }
     }
-    final give = over.sign * 6 * (1 - math.exp(-over.abs() / 6));
+    final give = over * 6 / (6 + over.abs());
     final dy = over - give;
     _target = over.sign * (1 - math.exp(-over.abs() / 58));
-    if (_strain != _target || _velocity != 0) {
+    if (_strain != _target) {
       _lastTick ??= SchedulerBinding.instance.currentFrameTimeStamp;
-      _springFrame ??= SchedulerBinding.instance.scheduleFrameCallback(_tick);
+      _strainFrame ??= SchedulerBinding.instance.scheduleFrameCallback(_tick);
     }
     final origin = offset + Offset(0, dy);
     if (_strain == 0 || size.height == 0) {
       super.paint(context, origin);
     } else {
-      final stretch = math.min(14.0, size.height * .115) * _strain.abs();
+      final stretch = math.min(10.0, size.height * .09) * _strain.abs();
       final matrix = Matrix4.identity()
         ..translateByDouble(0, _strain < 0 ? -stretch : 0, 0, 1)
         ..scaleByDouble(1, 1 + stretch / size.height, 1, 1);
@@ -249,9 +246,9 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
 
   @override
   void detach() {
-    if (_springFrame case final id?) {
+    if (_strainFrame case final id?) {
       SchedulerBinding.instance.cancelFrameCallbackWithId(id);
-      _springFrame = null;
+      _strainFrame = null;
     }
     _lastTick = null;
     // Detach runs during layout/finalization; listeners may rebuild other

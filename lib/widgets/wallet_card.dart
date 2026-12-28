@@ -386,16 +386,14 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
     _tapLock = Timer(const Duration(milliseconds: 420), () {});
     setState(() {
       _labels.clear();
-      // Resetting the counter must not cancel the previous celebration.
       if (_count == 3) {
         _count = 0;
-      } else {
-        _labels[++_count] = position;
-        if (_count == 3 &&
-            !MotionPrefs.shouldReduceMotion &&
+        if (!MotionPrefs.shouldReduceMotion &&
             !MediaQuery.disableAnimationsOf(context)) {
           _burst = position;
         }
+      } else {
+        _labels[++_count] = position;
       }
     });
     unawaited(globalPrefs.setInt(_key, _day * 10 + _count));
@@ -534,7 +532,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                       child: IgnorePointer(
                         child: ExcludeSemantics(
                           child: TweenAnimationBuilder<double>(
-                            key: const ValueKey('third_deal_celebration'),
+                            key: const ValueKey('deal_reset_celebration'),
                             tween: Tween(begin: 0, end: 1),
                             duration: const Duration(milliseconds: 1600),
                             onEnd: () => setState(() => _burst = null),

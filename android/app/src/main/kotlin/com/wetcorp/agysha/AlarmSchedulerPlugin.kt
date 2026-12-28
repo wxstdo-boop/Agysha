@@ -219,7 +219,7 @@ class AlarmSchedulerPlugin private constructor(private val context: Context) :
                     "exactPerm=true title=${title.take(28)}",
             )
             saveManifestEntry(
-                id, title, body, hour, minute, repeatDays,
+                id, title, body, hour, minute, repeatDays, fireTimestamp,
                 soundName, vibrate, payload, customSoundPath,
             )
             result.success(true)
@@ -240,7 +240,7 @@ class AlarmSchedulerPlugin private constructor(private val context: Context) :
                     alarmManager.set(AlarmManager.RTC_WAKEUP, fireTimestamp, pendingIntent)
                 }
                 saveManifestEntry(
-                    id, title, body, hour, minute, repeatDays,
+                    id, title, body, hour, minute, repeatDays, fireTimestamp,
                     soundName, vibrate, payload, customSoundPath,
                 )
                 result.success(true)
@@ -261,7 +261,7 @@ class AlarmSchedulerPlugin private constructor(private val context: Context) :
                         alarmManager.set(AlarmManager.RTC_WAKEUP, fireTimestamp, pendingIntent)
                     }
                     saveManifestEntry(
-                        id, title, body, hour, minute, repeatDays,
+                        id, title, body, hour, minute, repeatDays, fireTimestamp,
                         soundName, vibrate, payload, customSoundPath,
                     )
                     result.success(true)
@@ -338,7 +338,7 @@ class AlarmSchedulerPlugin private constructor(private val context: Context) :
 
     private fun saveManifestEntry(
         code: Int, title: String, body: String,
-        hour: Int, minute: Int, repeatDays: String,
+        hour: Int, minute: Int, repeatDays: String, fireTimestamp: Long,
         soundName: String, vibrate: Boolean,
         payload: String, customSoundPath: String?,
     ) {
@@ -356,6 +356,7 @@ class AlarmSchedulerPlugin private constructor(private val context: Context) :
             e.put("code", code)
             e.put("title", title)
             e.put("body", body)
+            e.put("fireTimestamp", fireTimestamp)
             e.put("hour", hour)
             e.put("minute", minute)
             e.put("repeatDays", repeatDays)

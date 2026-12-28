@@ -930,7 +930,6 @@ class UpdateService {
 
   static void _reportProgress(double value) {
     downloadProgress.value = value;
-    NotificationService().advanceDownloadProgress(value);
   }
 
   /// Прогресс общего скачивания 0..1 — живёт в сервисе, а не в экране.

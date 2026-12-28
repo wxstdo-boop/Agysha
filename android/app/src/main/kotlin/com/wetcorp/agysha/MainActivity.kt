@@ -740,6 +740,11 @@ class MainActivity : AudioServiceActivity() {
                 // Долгая вибрация конца таймера: короткий «щелчок» 26 мс
                 // человек в кармане не замечает. Две волны по ~450 мс с
                 // паузой — тот же ритм, что у будильника.
+                if (kind == "alarmPreview") {
+                    AlarmPulse.play(applicationContext, preview = true)
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (kind == "alert") {
                     try {
                         val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -2203,10 +2208,6 @@ class MainActivity : AudioServiceActivity() {
                 "consumeInstallResult" -> {
                     result.success(null)
                 }
-                "advanceShadeProgress" -> result.success(runCatching {
-                    val percent = call.argument<String>("percent")?.toLongOrNull() ?: return@runCatching false
-                    ShadeUpdate(applicationContext).progress(percent.coerceIn(0L, 99L), 100L)
-                }.getOrDefault(false))
                 "showShadeProgress" -> result.success(runCatching {
                     ShadeUpdate(applicationContext).progress()
                 }.getOrDefault(false))

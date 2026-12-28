@@ -688,41 +688,11 @@ class NotificationService extends ChangeNotifier {
 
   int _progressRevision = 0;
   bool _progressActive = false;
-  bool _nativeProgress = false;
-  final _progressClock = Stopwatch();
-  int _shownPercent = 0;
-
-  // Android may throttle faster shade updates. Never invent bytes or report
-  // completion before the verified APK is handed to the installer.
-  void advanceDownloadProgress(double value) {
-    if (!_progressActive ||
-        !_nativeProgress ||
-        !_enabled ||
-        !value.isFinite ||
-        _progressClock.elapsedMilliseconds < 260) {
-      return;
-    }
-    final percent = (value * 100).floor().clamp(0, 99);
-    if (percent <= _shownPercent ||
-        !SettingsService.readUpdateNotificationsEnabled()) {
-      return;
-    }
-    _shownPercent = percent;
-    _progressClock.reset();
-    unawaited(
-      _nativeUpdateRow('advanceShadeProgress', {'percent': '$percent'}),
-    );
-  }
 
   Future<void> showUpdateDownloadProgress() async {
     final revision = ++_progressRevision;
     if (!_supported) return;
     _progressActive = true;
-    _nativeProgress = false;
-    _shownPercent = 0;
-    _progressClock
-      ..reset()
-      ..start();
     // Показ мог прийти раньше инициализации (приложение только подняли из
     // шторки): без этого строка прогресса молча пропадала бы.
     if (!_initialized) {
@@ -740,7 +710,6 @@ class NotificationService extends ChangeNotifier {
     try {
       final native = await _nativeUpdateRow('showShadeProgress');
       if (revision != _progressRevision) return;
-      _nativeProgress = native;
       if (native) return;
       await _plugin.show(
         id: updateProgressNotificationId,
@@ -780,8 +749,6 @@ class NotificationService extends ChangeNotifier {
   /// загрузка сорвалась или приложение поднялось заново).
   Future<void> hideUpdateDownloadProgress() async {
     _progressActive = false;
-    _nativeProgress = false;
-    _progressClock.stop();
     _progressRevision++;
     if (!_supported) return;
     try {
@@ -1068,7 +1035,20 @@ class NotificationService extends ChangeNotifier {
     }
   }
 
+  Future<void> _clearAlarmNotifications(String id) async {
+    await _plugin.cancel(id: id.hashCode);
+    for (final item in await _plugin.pendingNotificationRequests()) {
+      if (item.id < 0 && item.payload == 'alarm:$id') {
+        await _plugin.cancel(id: item.id);
+      }
+    }
+  }
+
   Future<bool> scheduleAlarm(Alarm alarm) async {
+    if (!alarm.enabled) {
+      await cancelAlarm(alarm.id);
+      return true;
+    }
     if (!_initialized) {
       try {
         await init();
@@ -1112,38 +1092,8 @@ class NotificationService extends ChangeNotifier {
       );
     } catch (_) {}
     final now = DateTime.now();
-    var scheduled = DateTime(
-      now.year,
-      now.month,
-      now.day,
-      alarm.time.hour,
-      alarm.time.minute,
-    );
-    // Если одноразовый будильник выставлен на текущую минуту (например,
-    // пользователь проверяет будильник прямо сейчас), не переносим его
-    // на завтра: даём ему сработать через 5 секунд, иначе человек ждёт звонка,
-    // а будильник «тихо» улетел на завтрашний день.
-    if (alarm.repeatDays.isEmpty &&
-        alarm.time.hour == now.hour &&
-        alarm.time.minute == now.minute) {
-      if (scheduled.isBefore(now)) {
-        scheduled = now.add(const Duration(seconds: 5));
-      }
-    } else if (scheduled.isBefore(now)) {
-      scheduled = scheduled.add(const Duration(days: 1));
-    }
-    if (alarm.repeatDays.isNotEmpty) {
-      final dayOfWeek = scheduled.weekday;
-      if (!alarm.repeatDays.contains(dayOfWeek)) {
-        for (int i = 1; i <= 7; i++) {
-          final candidate = scheduled.add(Duration(days: i));
-          if (alarm.repeatDays.contains(candidate.weekday)) {
-            scheduled = candidate;
-            break;
-          }
-        }
-      }
-    }
+    final scheduled = alarm.nextRing(now);
+    final days = alarm.weekdays;
     final title = alarm.label.isNotEmpty ? alarm.label : 'Alarm';
     String body;
     final lang = globalPrefs.getString('setting_locale') ?? 'ru';
@@ -1179,7 +1129,7 @@ class NotificationService extends ChangeNotifier {
       // flutter_local_notifications и звенит ВМЕСТЕ с нативным — «будильник
       // сработал дважды». Нативные id и id плагина совпадают (id.hashCode).
       try {
-        await _plugin.cancel(id: alarm.id.hashCode);
+        await _clearAlarmNotifications(alarm.id);
       } catch (_) {}
       final ok = await AlarmScheduler.scheduleAlarmClock(
         id: alarm.id.hashCode,
@@ -1192,7 +1142,7 @@ class NotificationService extends ChangeNotifier {
         fireTime: scheduled,
         hour: alarm.time.hour,
         minute: alarm.time.minute,
-        repeatDays: alarm.repeatDays.join(','),
+        repeatDays: days.join(','),
         payload: 'alarm:${alarm.id}',
         // ВАЖНО: намерение пользователя (`_fullscreen`), а НЕ
         // `_fullScreenWanted` (намерение + право ОС).
@@ -1208,6 +1158,9 @@ class NotificationService extends ChangeNotifier {
         customSoundPath: customPath,
       );
       if (ok) {
+        if (globalPrefs.containsKey(alarm.fallbackExpiryKey)) {
+          await globalPrefs.remove(alarm.fallbackExpiryKey);
+        }
         await AlarmBlackBox.log(
           'DART ARM id=${alarm.id.hashCode} api=native fire=$scheduled',
         );
@@ -1222,7 +1175,6 @@ class NotificationService extends ChangeNotifier {
       );
     }
 
-    final tzScheduled = tz.TZDateTime.from(scheduled, tz.local);
     // Канал под КОНКРЕТНЫЙ звук. Общий канал «Alarms» со звуком использовать
     // нельзя: в Android звук канала фиксируется при создании и больше не
     // меняется — первый же будильник навсегда навязал бы свой звук всем
@@ -1238,7 +1190,7 @@ class NotificationService extends ChangeNotifier {
         : 'agysha_alarm_fb_$fbSound';
     final details = NotificationDetails(
       android: AndroidNotificationDetails(
-        fbChannel,
+        '${fbChannel}_v${alarm.vibrate ? 1 : 0}',
         'Alarms',
         channelDescription: 'Alarm notifications',
         importance: Importance.max,
@@ -1258,23 +1210,30 @@ class NotificationService extends ChangeNotifier {
       ),
     );
     try {
-      await _zonedScheduleWithFallback(
-        alarm.id.hashCode,
-        title,
-        body,
-        tzScheduled,
-        details,
-        payload: 'alarm:${alarm.id}',
-        // Одноразовый будильник (repeatDays пуст) НЕ должен повторяться
-        // ежедневно: `DateTimeComponents.time` превращал «поставить один
-        // раз» в «звонит каждый день». Повторяем только те, у кого дни
-        // заданы (все 7 — по времени, иначе по дню недели и времени).
-        matchDateTimeComponents: alarm.repeatDays.isEmpty
-            ? null
-            : (alarm.repeatDays.length == 7
+      await _clearAlarmNotifications(alarm.id);
+      for (final entry in alarm.fallbackTimes(now).entries) {
+        await _zonedScheduleWithFallback(
+          entry.key,
+          title,
+          body,
+          tz.TZDateTime.from(entry.value, tz.local),
+          details,
+          payload: 'alarm:${alarm.id}',
+          matchDateTimeComponents: days.isEmpty
+              ? null
+              : days.length == 7
                   ? DateTimeComponents.time
-                  : DateTimeComponents.dayOfWeekAndTime),
-      );
+                  : DateTimeComponents.dayOfWeekAndTime,
+        );
+      }
+      if (days.isEmpty) {
+        await globalPrefs.setInt(
+          alarm.fallbackExpiryKey,
+          scheduled.millisecondsSinceEpoch,
+        );
+      } else {
+        await globalPrefs.remove(alarm.fallbackExpiryKey);
+      }
       return true;
     } catch (e) {
       await AlarmBlackBox.log(
@@ -1305,7 +1264,10 @@ class NotificationService extends ChangeNotifier {
   Future<void> cancelAlarm(String alarmId) async {
     if (!_supported) return;
     await AlarmScheduler.cancelAlarmClock(alarmId.hashCode);
-    await _plugin.cancel(id: alarmId.hashCode);
+    if (globalPrefs.containsKey('alarm_once_expiry_$alarmId')) {
+      await globalPrefs.remove('alarm_once_expiry_$alarmId');
+    }
+    await _clearAlarmNotifications(alarmId);
     // Если будильник ЗВОНИТ прямо сейчас — гасим и сам звонок. Отмена
     // AlarmManager и уведомления звук не останавливает: его крутит
     // AlarmForegroundService, который иначе играл бы до 5-минутного

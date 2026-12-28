@@ -58,6 +58,18 @@ class _AlarmsScreenState extends State<AlarmsScreen>
   bool get wantKeepAlive => true;
   late final _service = widget.alarmService ?? AlarmService();
   final _timerSvc = TimerService();
+  final _minute = ValueNotifier<int>(0);
+  Timer? _minuteTimer;
+
+  void _syncMinute() {
+    _minuteTimer?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day, now.hour, now.minute + 1);
+    _minuteTimer = Timer(next.difference(now), () {
+      _minute.value++;
+      _syncMinute();
+    });
+  }
   // FAB-ряд прячется при прокрутке вниз и плавно возвращается у верха.
   final ValueNotifier<bool> _fabVisible = ValueNotifier<bool>(true);
   final ScrollController _pillCtrl = ScrollController();
@@ -88,13 +100,17 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     });
     SettingsService.loadExperimental();
     _timerSvc.onTimerDone = _onTimerDone;
+    _syncMinute();
     WidgetsBinding.instance.addObserver(this);
     _maybeWarnFullScreenRevoked();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _minuteTimer?.cancel();
     if (state == AppLifecycleState.resumed) {
+      _minute.value++;
+      _syncMinute();
       SettingsService.loadExperimental();
       // Возврат из системного экрана выдачи права: либо оно вернулось и
       // плашка больше не нужна, либо отзыв всё ещё висит.
@@ -109,6 +125,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
 
   @override
   void dispose() {
+    _minuteTimer?.cancel();
+    _minute.dispose();
     _timerSvc.onTimerDone = null;
     _fabVisible.dispose();
     sectionAddActions.remove(widget.pillIndex);
@@ -267,6 +285,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       actionLabel: Translations.t('undo', context, 'Undo'),
       onAction: () async {
         if (_service.alarms.any((item) => item.id == alarm.id)) return;
+        SwipeToDelete.restore(ValueKey('dismiss_${alarm.id}'));
         await _service.add(alarm, index: index);
         if (alarm.enabled) {
           notificationService.requestPermissionsSoft();
@@ -360,6 +379,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
         WakeTaskScreen(
           taskType: alarm.taskType,
           isTest: true,
+          vibrate: alarm.vibrate,
           soundName: alarm.soundName,
           customSoundPath: alarm.customSoundPath,
         ),
@@ -472,36 +492,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     DateTime? earliest;
     for (final alarm in alarms) {
       if (!alarm.enabled) continue;
-      final hour = alarm.time.hour;
-      final minute = alarm.time.minute;
-
-      if (alarm.repeatDays.isEmpty) {
-        var target = DateTime(now.year, now.month, now.day, hour, minute);
-        if (!target.isAfter(now)) {
-          target = target.add(const Duration(days: 1));
-        }
-        if (earliest == null || target.isBefore(earliest)) {
-          earliest = target;
-        }
-      } else {
-        for (int i = 0; i <= 7; i++) {
-          final candidate = now.add(Duration(days: i));
-          if (alarm.repeatDays.contains(candidate.weekday)) {
-            final target = DateTime(
-              candidate.year,
-              candidate.month,
-              candidate.day,
-              hour,
-              minute,
-            );
-            if (target.isAfter(now)) {
-              if (earliest == null || target.isBefore(earliest)) {
-                earliest = target;
-              }
-            }
-          }
-        }
-      }
+      final target = alarm.nextRing(now);
+      if (earliest == null || target.isBefore(earliest)) earliest = target;
     }
     return earliest;
   }
@@ -524,15 +516,16 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       );
     } else {
       final diff = next.difference(now);
-      final hours = diff.inHours;
-      final minutes = diff.inMinutes % 60;
+      final total = (diff.inMilliseconds / Duration.millisecondsPerMinute).ceil();
+      final hours = total ~/ 60;
+      final minutes = total % 60;
       final timeStr = formatHm(next);
 
       final String when;
       if (next.day == now.day) {
         when = Translations.t('todayAt', context, 'Сегодня в');
       } else {
-        final tomorrow = now.add(const Duration(days: 1));
+        final tomorrow = DateTime(now.year, now.month, now.day + 1);
         if (next.day == tomorrow.day) {
           when = Translations.t('tomorrowAt', context, 'Завтра в');
         } else {
@@ -639,22 +632,22 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                   const SizedBox(width: 8),
                   Flexible(
                     child: AnimatedSize(
-                      duration: const Duration(milliseconds: 260),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.centerLeft,
-                      clipBehavior: Clip.hardEdge,
+                      duration: const Duration(milliseconds: 540),
+                      curve: Curves.easeInOutSine,
+                      alignment: Alignment.center,
+                      clipBehavior: Clip.none,
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 260),
+                        duration: const Duration(milliseconds: 540),
                         switchInCurve: Curves.easeInOutSine,
                         switchOutCurve: Curves.easeInOutSine,
                         layoutBuilder: (currentChild, previousChildren) =>
                             Stack(
-                              alignment: Alignment.centerLeft,
+                              alignment: Alignment.center,
                               children: [
                                 ...previousChildren.map(
                                   (p) => Positioned.fill(
                                     child: Align(
-                                      alignment: Alignment.centerLeft,
+                                      alignment: Alignment.center,
                                       child: p,
                                     ),
                                   ),
@@ -666,8 +659,10 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                             FadeTransition(opacity: animation, child: child),
                         child: TiltLabel(
                           key: ValueKey(text),
+                          stable: true,
                           child: Text(
                             text,
+                            textAlign: TextAlign.center,
                             maxLines: 1,
                             softWrap: false,
                             overflow: TextOverflow.ellipsis,
@@ -710,7 +705,10 @@ class _AlarmsScreenState extends State<AlarmsScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: kSectionTopInset, width: double.infinity),
-          _buildNextAlarmPill(context, theme, alarms),
+          ListenableBuilder(
+            listenable: _minute,
+            builder: (context, _) => _buildNextAlarmPill(context, theme, alarms),
+          ),
           ListenableBuilder(
             listenable: _timerSvc,
             builder: (context, _) {
@@ -1423,10 +1421,18 @@ class _AlarmTimeHighlight extends StatelessWidget {
     // «подсвечивалось» на мгновение. Теперь переключение не меняет цвет —
     // подсветка при тапе ушла.
     return TiltLabel(
-      child: Text(
+      stable: true,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 490),
+        switchInCurve: Curves.easeInOutSine,
+        switchOutCurve: Curves.easeInOutSine,
+        child: Text(
         label,
+        key: ValueKey(label),
         style: theme.textTheme.headlineSmall?.copyWith(
           color: theme.colorScheme.glassText,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
         ),
       ),
     );

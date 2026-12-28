@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
+import '../utils/motion_prefs.dart';
 
 /// Свайп-удаление влево: карточка едет 1:1 за пальцем, а красная плашка
 /// ПРОЯВЛЯЕТСЯ по ходу жеста.
@@ -46,6 +47,15 @@ class SwipeToDeleteScope extends InheritedWidget {
 }
 
 class SwipeToDelete extends StatefulWidget {
+  // A ticket is consumed only by the reinserted row, never by ordinary
+  // scrolling, list rebuilds or the drag overlay.
+  static final _restores = <Key, DateTime>{};
+  static void restore(Key key) {
+    final now = DateTime.now();
+    _restores.removeWhere((_, expiry) => !expiry.isAfter(now));
+    _restores[key] = now.add(const Duration(seconds: 2));
+  }
+
   /// Ключ самого свайпаемого блока (раньше уходил в [Dismissible]).
   final Key dismissKey;
   final Widget child;
@@ -97,6 +107,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
     with TickerProviderStateMixin {
   /// Прогресс свайпа 0..1 = и позиция карточки, и альфа плашки.
   late final AnimationController _move;
+  AnimationController? _returning;
   late final AnimationController _resize;
 
   /// Ширина блока из последней раскладки — в ней же считаем прогресс и позицию.
@@ -142,6 +153,11 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   @override
   void initState() {
     super.initState();
+    final expiry = SwipeToDelete._restores.remove(widget.dismissKey);
+    if (expiry != null && expiry.isAfter(DateTime.now()) && !MotionPrefs.shouldReduceMotion) {
+      _returning = AnimationController(vsync: this, duration: const Duration(milliseconds: 490))
+        ..forward();
+    }
     _move =
         AnimationController(
             vsync: this,
@@ -157,6 +173,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
 
   @override
   void dispose() {
+    _returning?.dispose();
     _move.dispose();
     _resize.dispose();
     super.dispose();
@@ -389,7 +406,20 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
           // Без своего схлопывания место освобождает внешний [AnimatedSize]:
           // строку убираем из раскладки сразу, как только её отдали наружу.
           if (_notified) return const SizedBox.shrink();
-          return content;
+          final returning = _returning;
+          if (returning == null || MediaQuery.disableAnimationsOf(context)) return content;
+          final progress = returning.drive(CurveTween(curve: Curves.easeInOutSine));
+          return SizeTransition(
+            sizeFactor: progress,
+            alignment: Alignment.topCenter,
+            child: FadeTransition(
+              opacity: progress,
+              child: SlideTransition(
+                position: progress.drive(Tween(begin: const Offset(-.09, 0), end: Offset.zero)),
+                child: content,
+              ),
+            ),
+          );
         }
         // Высота 1 -> 0, как у [Dismissible], но без среза: слот ужимается,
         // а карточка целиком уходит фейдом и лёгким уменьшением. Размер
