@@ -110,18 +110,12 @@ void main() {
     await tester.scrollUntilVisible(footer, 200, scrollable: walletScroll);
     expect(footer, findsOneWidget);
     expect(find.textContaining('интеграция планируется'), findsNothing);
-    expect(
-      find.text(
-        'Переводы от людей держи на отдельной карте, так у банка возникнет меньше вопросов.',
-      ),
-      findsOneWidget,
+    final hint = find.text(
+      'Переводы от людей держи на отдельной карте, так у банка возникнет меньше вопросов. '
+      'За раз до 15 000 ₽. Меньше отправителей. Делай перерывы. В один платёж.',
     );
-    expect(
-      find.text(
-        'За раз до 15 000 ₽. Меньше отправителей. Делай перерывы. В один платёж.',
-      ),
-      findsOneWidget,
-    );
+    expect(hint, findsOneWidget);
+    expect(tester.getTopLeft(hint).dy, lessThan(tester.getTopLeft(footer).dy));
     expect(find.textContaining('Это не обещание'), findsNothing);
     expect(find.textContaining('(<15 000'), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
@@ -131,6 +125,7 @@ void main() {
         walletOperators.length +
         virtualCards.length +
         telegramWallets.length;
+    await tester.pump(const Duration(milliseconds: 800));
     final banks = find.text('Всего: $total');
     await tester.scrollUntilVisible(banks, -200, scrollable: walletScroll);
     expect(banks, findsOneWidget);
@@ -141,6 +136,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 450));
     expect(find.text('Поиск по названию'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 800));
     expect(find.text('Найдено: $total'), findsOneWidget);
     expect(find.byIcon(Icons.close_rounded), findsNothing);
     await tester.tapAt(const Offset(4, 4));
