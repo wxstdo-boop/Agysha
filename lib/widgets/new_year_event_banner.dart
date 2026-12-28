@@ -612,20 +612,13 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
     // набор — в одном красном роду, тема лишь подкрашивает его на 10 %.
     final accent = Color.lerp(BrandColors.red, cs.primary, 0.10)!;
 
-    // Подложка карточки — мягкий вертикальный градиент с фирменным отливом
-    // сверху: окно читается «снежным стеклом», а не плоской плашкой. Градиент
-    // статичен, поэтому ни одного лишнего слоя в кадрах анимации входа.
+    final detail = isDark ? const Color(0xFFFFA1AE) : accent;
     final glass = isDark
-        ? LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color.alphaBlend(
-                BrandColors.red.withValues(alpha: 0.14),
-                cs.surfaceContainerHigh,
-              ),
-              cs.surfaceContainerLow,
-            ],
+        ? const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF322536), Color(0xFF191D2C), Color(0xFF111827)],
+            stops: [0, .51, 1],
           )
         : LinearGradient(
             begin: Alignment.topCenter,
@@ -646,12 +639,8 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
         decoration: BoxDecoration(
           gradient: glass,
           borderRadius: BorderRadius.circular(26),
-          // Кант карточки — полупрозрачный БРЕНДОВЫЙ АЛЫЙ, а не сиреневый
-          // `primary`: на дефолтной палитре окно читалось чужеродным синим
-          // ободком посреди кровавой семьи.
           border: Border.all(
             color: BrandColors.red.withValues(alpha: isDark ? 0.42 : 0.34),
-            width: 1.1,
           ),
           boxShadow: [
             BoxShadow(
@@ -686,10 +675,10 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                       shape: BoxShape.circle,
                       gradient: RadialGradient(
                         colors: [
-                          BrandColors.red.withValues(
-                            alpha: isDark ? 0.20 : 0.10,
+                          detail.withValues(
+                            alpha: isDark ? 0.09 : 0.10,
                           ),
-                          BrandColors.red.withValues(alpha: 0.0),
+                          detail.withValues(alpha: 0.0),
                         ],
                         stops: const [0.1, 1.0],
                       ),
@@ -700,7 +689,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
               Positioned.fill(
                 child: IgnorePointer(
                   child: CustomPaint(
-                    painter: _NyPlatePainter(dark: isDark, accent: accent),
+                    painter: _NyPlatePainter(dark: isDark, accent: detail),
                   ),
                 ),
               ),
@@ -722,7 +711,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          _EventIcon(isFinalDay: complete, glow: accent),
+                          _EventIcon(isFinalDay: complete, glow: detail),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -786,7 +775,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                                                   _kTotalHats.toDouble(),
                                                 ),
                                           total: _kTotalHats,
-                                          accent: accent,
+                                          accent: detail,
                                           isDark: isDark,
                                         ),
                                       ),
@@ -830,7 +819,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                         builder: (context, _) => _HatProgress(
                           shown: _hatsShown,
                           total: _kTotalHats,
-                          accent: accent,
+                          accent: detail,
                           isDark: isDark,
                         ),
                       ),
@@ -844,13 +833,13 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: BrandColors.red.withValues(
-                            alpha: isDark ? 0.13 : 0.06,
+                          color: detail.withValues(
+                            alpha: isDark ? 0.075 : 0.06,
                           ),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: BrandColors.red.withValues(
-                              alpha: isDark ? 0.26 : 0.18,
+                            color: detail.withValues(
+                              alpha: isDark ? 0.15 : 0.18,
                             ),
                           ),
                         ),
@@ -880,7 +869,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                                 height: 16,
                                 child: CustomPaint(
                                   painter: _prize
-                                      ? _NyTickPainter(color: accent)
+                                      ? _NyTickPainter(color: detail)
                                       : const _GiftPainter(
                                           base: _kHatRed,
                                           ribbon: _kHatFur,
@@ -1569,10 +1558,10 @@ class _NyMarkButtonState extends State<_NyMarkButton> {
     // АЛОЙ в любой палитре, но не выпадает из характера светлой/тёмной темы.
     final brand = Color.lerp(BrandColors.red, cs.primary, 0.08)!;
     final base = widget.marked
-        ? Color.lerp(cs.surfaceContainerHigh, cs.primary, dark ? 0.20 : 0.16)!
+        ? (dark ? const Color(0xFF483447) : Color.lerp(cs.surfaceContainerHigh, cs.primary, 0.16)!)
         : brand;
     final deep = widget.marked
-        ? Color.lerp(cs.surfaceContainerHigh, cs.primary, dark ? 0.06 : 0.05)!
+        ? (dark ? const Color(0xFF2B283B) : Color.lerp(cs.surfaceContainerHigh, cs.primary, 0.05)!)
         : Color.lerp(BrandColors.red, const Color(0xFF5E0812), 0.55)!;
     final fg = widget.marked ? cs.onSurface : Colors.white;
     return GestureDetector(
@@ -1591,7 +1580,7 @@ class _NyMarkButtonState extends State<_NyMarkButton> {
             end: Alignment.bottomRight,
             // Три стопа: зеркальный блик у верхней кромки, тело, глубина
             // внизу — та же стеклянность, что у таблетки разделов.
-            colors: [Color.lerp(base, Colors.white, 0.30)!, base, deep],
+            colors: [Color.lerp(base, Colors.white, dark ? 0.10 : 0.30)!, base, deep],
             stops: const [0.0, 0.46, 1.0],
           ),
           borderRadius: BorderRadius.circular(14),

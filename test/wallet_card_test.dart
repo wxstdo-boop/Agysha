@@ -37,6 +37,17 @@ void main() {
     expect(intermediate, greaterThan(.03));
     await tester.pumpAndSettle();
     expect(pose('wallet_motion').entry(0, 2).abs(), greaterThan(intermediate));
+    final tilt = pose('wallet_motion').entry(0, 2);
+    final context = tester.element(find.byType(WalletFlipCard));
+    unawaited(
+      showDialog<void>(context: context, builder: (_) => const AlertDialog()),
+    );
+    await tester.pumpAndSettle();
+    motion.add([0, 0]);
+    await tester.pumpAndSettle();
+    Navigator.of(context).pop();
+    await tester.pumpAndSettle();
+    expect(pose('wallet_motion').entry(0, 2), tilt);
     motion.add([0, 0]);
     await tester.pumpAndSettle();
     final center = tester.getCenter(find.byType(WalletFlipCard));

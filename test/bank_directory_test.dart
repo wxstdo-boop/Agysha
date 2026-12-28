@@ -101,7 +101,13 @@ void main() {
     expect(licensedBankNames.every((name) => name.trim().isNotEmpty), isTrue);
     expect(bankDirectoryAsOf, '26.12.2026, 00:00 МСК');
     expect(Uri.parse(bankDirectorySource).host, 'www.cbr.ru');
-    expect(bankCreditRatings, hasLength(6));
+    expect(bankCreditRatings.length, greaterThanOrEqualTo(16));
+    expect(
+      bankCreditRatings.values.map((r) => r.identity).toSet(),
+      hasLength(bankCreditRatings.length),
+    );
+    expect(bankCreditRatings['АО "Райффайзенбанк"']?.value, 'AAA(RU)');
+    expect(bankCreditRatings['АО «ТелеПорт Банк»']?.value, 'BB-(RU)');
     expect(licensedBankNames, containsAll(bankCreditRatings.keys));
     for (final entry in bankCreditRatings.entries) {
       expect(BankRegistry.bundled.creditRatingFor(entry.key), entry.value);
@@ -187,7 +193,7 @@ void main() {
     final moving = tester.getTopLeft(caption).dx;
     await tester.pumpAndSettle();
     expect(moving, inExclusiveRange(start, tester.getTopLeft(caption).dx));
-    expect(find.text('Найдено: 6'), findsOneWidget);
+    expect(find.text('Найдено: ${bankCreditRatings.length}'), findsOneWidget);
     await tester.tap(find.byType(FilterChip));
     await tester.pumpAndSettle();
     expect(tester.getTopLeft(caption).dx, closeTo(start, .1));

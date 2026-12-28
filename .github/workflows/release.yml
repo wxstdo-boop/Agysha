@@ -5,13 +5,13 @@ name: release
 # содержат собственных шагов сборки. Так публикуемый APK гарантированно
 # собран тем же SDK, тем же lockfile и после тех же проверок, что и CI.
 #
-# Что проверяем перед сборкой (обязательно, в этом порядке):
+# Что проверяем перед сборкой (перед подписью):
 #   1. `flutter pub get --enforce-lockfile` — релиз собирается ровно с теми
 #      зависимостями, что зафиксированы в репозитории. Без флага pub может
 #      молча подтянуть другие версии, и установленный APK будет не тем, что
 #      проверял CI.
 #   2. `flutter analyze` — замечаний быть не должно.
-#   3. `flutter test` — тесты должны зелёными.
+#   3. `flutter test` — три параллельные группы, все должны пройти.
 #
 # Flutter зафиксирован на той же версии, что и в ci.yml: расхождение SDK
 # между проверкой и публикацией означает, что релиз собран не тем кодом,
@@ -91,7 +91,47 @@ permissions:
   contents: write
 
 jobs:
+  checks:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with:
+          # Тот же SDK, что в ci.yml. Плавающий `channel: stable` означал бы,
+          # что релиз может собраться на непротестированной версии Flutter.
+          flutter-version: '3.50.1'
+          cache: true
+
+      - name: Применить версию
+        run: |
+          set -euo pipefail
+          sed -i "s|^version: .*|version: ${{ inputs.version_name }}+${{ inputs.version_code }}|" pubspec.yaml
+          # kAppVersion обязан совпадать с versionName: регрессионный тест
+          # app_version_test.dart сверяет константу с pubspec.yaml и роняет
+          # сборку при расхождении. Сборка по тегу тоже должна обновлять её,
+          # иначе релиз не соберётся.
+          if [ -f lib/services/app_version.dart ]; then
+            sed -i -E "s|^const String kAppVersion = '[^']*';|const String kAppVersion = '${{ inputs.version_name }}';|" lib/services/app_version.dart
+            grep -n "kAppVersion" lib/services/app_version.dart
+          fi
+          grep '^version:' pubspec.yaml
+
+      - name: Зависимости
+        run: flutter pub get --enforce-lockfile
+
+      - if: matrix.shard == 0
+        run: flutter analyze --no-pub
+      - run: bash tool/test_shard.sh ${{ matrix.shard }} ${{ strategy.job-total }}
+
   build-and-release:
+    needs: checks
     # Одна сборка на тег. ship.yml (push в main) и release-on-tag.yml (push
     # тега) способны стартовать на одном и том же HEAD в одну секунду — в
     # логах видно release-on-tag 14:11:26 и ship 14:11:25 оба in_progress.
@@ -145,13 +185,6 @@ jobs:
 
       - name: Зависимости
         run: flutter pub get --enforce-lockfile
-
-      - name: Анализ
-        # Строгий: info и warning тоже валят сборку (см. ci.yml).
-        run: flutter analyze --no-pub
-
-      - name: Тесты
-        run: flutter test --no-pub --concurrency=3
 
       - name: Распаковать keystore
         env:
@@ -214,7 +247,7 @@ jobs:
           for attempt in 1 2 3; do
             echo "::group::Сборка APK, попытка ${attempt}/3"
             rm -rf build/app/outputs/flutter-apk
-            if flutter build apk --release --split-per-abi --dart-define="AGYSHA_WALLET_API_URL=$AGYSHA_WALLET_API_URL"; then
+            if flutter build apk --no-pub --release --split-per-abi --dart-define="AGYSHA_WALLET_API_URL=$AGYSHA_WALLET_API_URL"; then
               echo "::endgroup::"
               break
             fi
