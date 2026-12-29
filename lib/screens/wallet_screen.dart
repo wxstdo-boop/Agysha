@@ -1277,15 +1277,6 @@ class _WalletScreenState extends State<WalletScreen>
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(Radii.lg),
-                    boxShadow: [
-                      BoxShadow(
-                        color: theme.colorScheme.primary.withValues(
-                          alpha: 0.16,
-                        ),
-                        blurRadius: 24,
-                        spreadRadius: 2,
-                      ),
-                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

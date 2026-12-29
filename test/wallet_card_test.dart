@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:agysha/screens/wallet_screen.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/profile_service.dart';
@@ -9,6 +10,52 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('На ребре обе стороны освобождают чёрный фон', (tester) async {
+    final canvas = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: RepaintBoundary(
+            key: canvas,
+            child: const ColoredBox(
+              color: Colors.black,
+              child: WalletFlipCard(
+                front: SizedBox(
+                  width: 320,
+                  height: 190,
+                  child: ColoredBox(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<int> brightness(int x) async {
+      final boundary =
+          canvas.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      return (await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final data = (await image.toByteData())!;
+          return data.getUint8(4 * (95 * image.width + x));
+        } finally {
+          image.dispose();
+        }
+      }))!;
+    }
+
+    expect(await brightness(80), greaterThan(245));
+    await tester.tap(find.byType(WalletFlipCard));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 645));
+    expect(await brightness(80), 0);
+    expect(await brightness(240), 0);
+    expect(await brightness(160), greaterThan(0));
+    await tester.pumpAndSettle();
+    expect(await brightness(80), greaterThan(0));
+  });
+
   testWidgets(
     'Цель на обороте запоминает сторону и две строки только для этого кошелька',
     (tester) async {
@@ -91,6 +138,13 @@ void main() {
       await tester.tapAt(center + Offset(90.0 * side, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
+      expect(pose('wallet_flip').entry(2, 0), 0);
+      for (final key in ['wallet_flip', 'wallet_motion']) {
+        expect(
+          tester.widget<Transform>(find.byKey(ValueKey(key))).filterQuality,
+          isNull,
+        );
+      }
       expect(pose('wallet_flip').entry(0, 2) * side, greaterThan(.1));
       await tester.pump(const Duration(milliseconds: 345));
       expect(find.byKey(const ValueKey('wallet_lights')), findsOneWidget);
@@ -233,7 +287,12 @@ void main() {
     for (var i = 0; i < 5; i++) {
       expect(find.byKey(ValueKey('wallet_artifact_g$i')), findsOneWidget);
     }
-    expect(find.byType(SnapshotWidget), findsWidgets);
+    final printed = find.byKey(const ValueKey('wallet_printed_back'));
+    expect(printed, findsOneWidget);
+    expect(
+      find.descendant(of: printed, matching: find.byType(SnapshotWidget)),
+      findsNothing,
+    );
     await profile.toggleGiftFavorite('g2');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('wallet_artifact_g2')), findsNothing);

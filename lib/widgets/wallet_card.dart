@@ -170,7 +170,10 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     final turns = Curves.easeInOutSine.transform(_flip.value);
     return Matrix4.identity()
       ..setEntry(3, 2, .00095)
-      ..rotateY(math.pi * (turns - (turns >= .5 ? 1 : 0)) * _direction);
+      ..rotateY(math.pi * (turns - (_back ? 1 : 0)) * _direction)
+      // Project onto the same plane as the rim before applying the outer
+      // phone/press tilt. Otherwise the face moves again in the parent's Z.
+      ..setEntry(2, 0, 0);
   }
 
   @override
@@ -206,12 +209,8 @@ class _WalletFlipCardState extends State<WalletFlipCard>
             ),
             child: Padding(
               padding: const EdgeInsets.all(8),
-              child: TweenAnimationBuilder<Offset>(
-                tween: Tween<Offset>(begin: Offset.zero, end: point * strength),
-                duration: const Duration(milliseconds: 1280),
-                curve: Curves.easeOutSine,
-                builder: (_, light, _) =>
-                    CustomPaint(painter: _CardLight(strength, light)),
+              child: CustomPaint(
+                painter: _CardLight(strength, point * strength),
               ),
             ),
           ),
@@ -228,7 +227,6 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                 builder: (_, face) {
                   return Transform(
                     key: const ValueKey('wallet_flip'),
-                    filterQuality: FilterQuality.medium,
                     alignment: Alignment.center,
                     transformHitTests: false,
                     transform: _facePose(),
@@ -253,7 +251,8 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                     ),
                     if (back)
                       Positioned.fill(
-                        child: _PrintedBack(
+                        child: RepaintBoundary(
+                          key: const ValueKey('wallet_printed_back'),
                           child: Container(
                             margin: const EdgeInsets.all(8),
                             alignment: Alignment.center,
@@ -1092,7 +1091,6 @@ class _GravityTiltState extends State<_GravityTilt>
     child: RepaintBoundary(child: widget.child),
     builder: (_, p, child) => Transform(
       key: const ValueKey('wallet_motion'),
-      filterQuality: FilterQuality.medium,
       alignment: Alignment.center,
       transform: Matrix4.identity()
         ..setEntry(3, 2, .001)
@@ -1100,59 +1098,6 @@ class _GravityTiltState extends State<_GravityTilt>
         ..rotateY(-p.dx),
       child: child,
     ),
-  );
-}
-
-// Keep the grain, stickers and engraving in the same sampling space.
-// Only the decorative reverse is captured, never the wallet balance.
-class _PrintedBack extends StatefulWidget {
-  const _PrintedBack({required this.child});
-  final Widget child;
-  @override
-  State<_PrintedBack> createState() => _PrintedBackState();
-}
-
-class _PrintedBackState extends State<_PrintedBack> {
-  final controller = SnapshotController(allowSnapshotting: true);
-  final profile = ProfileService();
-  late String ids;
-  String get current =>
-      jsonEncode(profile.favoriteGifts.map((g) => g.id).toList());
-  @override
-  void initState() {
-    super.initState();
-    ids = current;
-    profile.addListener(_changed);
-  }
-
-  void _changed() {
-    final next = current;
-    if (next == ids) return;
-    ids = next;
-    controller.clear();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    Theme.of(context);
-    MediaQuery.textScalerOf(context);
-    MediaQuery.devicePixelRatioOf(context);
-    controller.clear();
-  }
-
-  @override
-  void dispose() {
-    profile.removeListener(_changed);
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SnapshotWidget(
-    controller: controller,
-    autoresize: true,
-    child: widget.child,
   );
 }
 
