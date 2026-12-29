@@ -279,10 +279,14 @@ void main() {
   testWidgets('Плашка будильника сохраняет пиксели текста при удержании', (
     tester,
   ) async {
+    final hour = DateTime.now().hour == 7 ? 8 : 7;
     await tester.runAsync(() async {
       await AlarmService().load();
       await AlarmService().add(
-        Alarm(id: 'test_alarm', time: const TimeOfDay(hour: 7, minute: 5)),
+        Alarm(
+          id: 'test_alarm',
+          time: TimeOfDay(hour: hour, minute: 5),
+        ),
       );
       await TimerService().load();
     });
@@ -294,7 +298,7 @@ void main() {
       find.descendant(of: hero, matching: find.byType(FittedBox)),
       findsNothing,
     );
-    expect(tester.widget<Text>(label).data, contains('07:05'));
+    expect(tester.widget<Text>(label).data, contains('0$hour:05'));
     final repaint = find.ancestor(
       of: label,
       matching: find.byType(RepaintBoundary),

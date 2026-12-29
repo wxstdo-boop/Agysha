@@ -756,7 +756,10 @@ class _BankPickerState extends State<_BankPicker>
                                             ),
                                           ),
                                         if (rating != null ||
-                                            p2pPersonFriendly(matches[index]))
+                                            _query.trim().isEmpty &&
+                                                p2pPersonFriendly(
+                                                  matches[index],
+                                                ))
                                           Padding(
                                             padding: const EdgeInsets.only(
                                               top: 5,
@@ -769,13 +772,15 @@ class _BankPickerState extends State<_BankPicker>
                                                   if (rating != null)
                                                     _CreditRatingPill(rating),
                                                   if (rating != null &&
+                                                      _query.trim().isEmpty &&
                                                       p2pPersonFriendly(
                                                         matches[index],
                                                       ))
                                                     const SizedBox(width: 6),
-                                                  if (p2pPersonFriendly(
-                                                    matches[index],
-                                                  ))
+                                                  if (_query.trim().isEmpty &&
+                                                      p2pPersonFriendly(
+                                                        matches[index],
+                                                      ))
                                                     const _P2PLoyalPill(),
                                                 ],
                                               ),
@@ -790,17 +795,18 @@ class _BankPickerState extends State<_BankPicker>
                           },
                         ),
                 ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 16),
-                    child: Text(
-                      '«Реже блокируют» — по отзывам, не гарантия. '
-                      'Лояльных к P2P банков нет: Т-Банк, Сбер, ВТБ, Альфа '
-                      'и Озон проверяют переводы по 115-ФЗ и 161-ФЗ.',
-                      style: theme.textTheme.bodySmall,
+                if (_query.trim().isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 4, bottom: 16),
+                      child: Text(
+                        '«Реже блокируют» — по отзывам, не гарантия. '
+                        'Лояльных к P2P банков нет: Т-Банк, Сбер, ВТБ, Альфа '
+                        'и Озон проверяют переводы по 115-ФЗ и 161-ФЗ.',
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),

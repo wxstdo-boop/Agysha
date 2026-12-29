@@ -21,7 +21,7 @@ class ExclusiveThemesRow extends StatelessWidget {
     super.key,
     required this.activeKey,
     required this.onSelect,
-    this.height = 128,
+    this.height = 112,
   });
 
   /// Ключ включённой эксклюзивной темы либо null. Для объединённой
@@ -34,41 +34,44 @@ class ExclusiveThemesRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final residentActive =
         activeKey == ResidentPalette.key || activeKey == CyberPalette.key;
-    return SizedBox(
-      height: height,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _ExclusiveThemeCard(
-              key: const ValueKey('exclusive_tile_itshnik'),
-              title: 'IT-ШНИК',
-              active: activeKey == ItshnikPalette.key,
-              accent: ItshnikPalette.phosphor,
-              accentAlt: ItshnikPalette.pink,
-              base: const [Color(0xFF06110F), Color(0xFF0A201C)],
-              titleFont: 'ItsPixel',
-              emblem: _EmblemKind.itshnik,
-              serial: '№ 01',
-              onTap: () => onSelect(ItshnikPalette.key),
-            ),
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 276),
+        child: SizedBox(
+          height: height,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _ExclusiveThemeCard(
+                  key: const ValueKey('exclusive_tile_itshnik'),
+                  title: 'Терминал',
+                  active: activeKey == ItshnikPalette.key,
+                  accent: ItshnikPalette.phosphor,
+                  accentAlt: ItshnikPalette.pink,
+                  base: const [Color(0xFF06110F), Color(0xFF0A201C)],
+                  emblem: _EmblemKind.itshnik,
+                  serial: '№ 01',
+                  onTap: () => onSelect(ItshnikPalette.key),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _ExclusiveThemeCard(
+                  key: const ValueKey('exclusive_tile_resident'),
+                  title: 'Неон',
+                  active: residentActive,
+                  accent: ResidentPalette.blood,
+                  accentAlt: CyberPalette.acid,
+                  base: const [Color(0xFF10070B), Color(0xFF1B0A1C)],
+                  emblem: _EmblemKind.cyberResident,
+                  serial: '№ 02',
+                  onTap: () => onSelect(ResidentPalette.key),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _ExclusiveThemeCard(
-              key: const ValueKey('exclusive_tile_resident'),
-              title: 'RECYBERPSYCHOS',
-              active: residentActive,
-              accent: ResidentPalette.blood,
-              accentAlt: CyberPalette.acid,
-              base: const [Color(0xFF10070B), Color(0xFF1B0A1C)],
-              titleFont: 'CyberDisplay',
-              emblem: _EmblemKind.cyberResident,
-              serial: '№ 02',
-              onTap: () => onSelect(ResidentPalette.key),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -84,7 +87,6 @@ class _ExclusiveThemeCard extends StatefulWidget {
     required this.accent,
     required this.accentAlt,
     required this.base,
-    required this.titleFont,
     required this.emblem,
     required this.serial,
     required this.onTap,
@@ -95,7 +97,6 @@ class _ExclusiveThemeCard extends StatefulWidget {
   final Color accent;
   final Color accentAlt;
   final List<Color> base;
-  final String titleFont;
   final _EmblemKind emblem;
   final String serial;
   final VoidCallback onTap;
@@ -263,6 +264,7 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                   ),
                                   const SizedBox(width: 4),
                                   TiltLabel(
+                                    stable: true,
                                     child: Text(
                                       widget.serial,
                                       style: TextStyle(
@@ -281,8 +283,8 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                               Expanded(
                                 child: Center(
                                   child: SizedBox(
-                                    width: 60,
-                                    height: 60,
+                                    width: 51,
+                                    height: 51,
                                     child: AnimatedBuilder(
                                       animation: _ambience,
                                       builder: (context, _) => CustomPaint(
@@ -304,22 +306,16 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                 height: 17,
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
+                                  alignment: Alignment.center,
                                   child: TiltLabel(
+                                    stable: true,
                                     child: Text(
                                       widget.title,
                                       maxLines: 1,
                                       style: TextStyle(
-                                        fontFamily: widget.titleFont,
-                                        fontSize:
-                                            widget.emblem == _EmblemKind.itshnik
-                                            ? 17
-                                            : 15,
-                                        height: 1,
-                                        letterSpacing:
-                                            widget.emblem == _EmblemKind.itshnik
-                                            ? 2.0
-                                            : 0.9,
+                                        fontSize: 14,
+                                        height: 1.15,
+                                        letterSpacing: .55,
                                         fontWeight: FontWeight.w700,
                                         // Полупрозрачное стеклянное название: сквозь
                                         // буквы мягко просвечивает фон карточки.
@@ -403,6 +399,7 @@ class _ExclusivePlaque extends StatelessWidget {
         ],
       ),
       child: TiltLabel(
+        stable: true,
         child: Text(
           'EXCLUSIVE',
           maxLines: 1,
@@ -511,16 +508,17 @@ class _CardBackdropPainter extends CustomPainter {
     canvas.drawRect(
       rect,
       Paint()
-        ..shader = RadialGradient(
-          colors: [
-            glow.withValues(alpha: 0.26 + 0.20 * i),
-            accent.withValues(alpha: 0.10 + 0.10 * i),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.48, 1.0],
-        ).createShader(
-          Rect.fromCircle(center: center, radius: size.width * 0.86),
-        ),
+        ..shader =
+            RadialGradient(
+              colors: [
+                glow.withValues(alpha: 0.26 + 0.20 * i),
+                accent.withValues(alpha: 0.10 + 0.10 * i),
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.48, 1.0],
+            ).createShader(
+              Rect.fromCircle(center: center, radius: size.width * 0.86),
+            ),
     );
 
     // Нижний угол — тот же accent, только темнее: ровный градиент вместо
@@ -1252,7 +1250,8 @@ class _EmblemPainter extends CustomPainter {
     );
 
     // Глитч-полосы: цифровой сбой срывает правую половину маски.
-    final glitch = Paint()..color = acid.withValues(alpha: 0.4 + 0.15 * intensity);
+    final glitch = Paint()
+      ..color = acid.withValues(alpha: 0.4 + 0.15 * intensity);
     final glitchRed = Paint()
       ..color = red.withValues(alpha: 0.45 + 0.15 * intensity);
     canvas.save();

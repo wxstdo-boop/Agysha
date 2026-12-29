@@ -916,6 +916,18 @@ class _AiChatBodyState extends State<_AiChatBody>
   bool _callMuted = false;
   int _callSession = 0;
   int _callListenAttempt = 0;
+  bool _callToneReady = false;
+  Timer? _toneCheck;
+  Future<void> _checkTone() async {
+    _toneCheck?.cancel();
+    final ready = await AdaVoiceService.instance.callToneReady();
+    if (!mounted) return;
+    if (_callToneReady != ready) setState(() => _callToneReady = ready);
+    if (!ready && _callAppVisible) {
+      _toneCheck = Timer(const Duration(seconds: 2), _checkTone);
+    }
+  }
+
   bool _callAwaitingTts = false;
   final _callQueuedSpeech = <String>[];
   AdaLiveReply? _callLiveReply;
@@ -1099,6 +1111,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   @override
   void initState() {
     super.initState();
+    unawaited(_checkTone());
     final lastModel = AiGuideService.lastUsedModel;
     if (lastModel.isNotEmpty) {
       _modelLabel = lastModel;
@@ -1250,6 +1263,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _callAppVisible = false;
+      _toneCheck?.cancel();
       _callOpeningPending = false;
       _cancelCallInitiative();
       _callAppDetached = state == AppLifecycleState.detached;
@@ -1263,6 +1277,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     } else if (state == AppLifecycleState.resumed) {
       _callAppDetached = false;
       _callAppVisible = true;
+      unawaited(_checkTone());
       _syncCallAvailability();
       _armCallInitiative();
       _refreshScreenPerm();
@@ -1479,6 +1494,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     AiGuideService.adaReportTick.removeListener(_onAdaReportTick);
     AiGuideService.modelLabelTick.removeListener(_onModelLabelTick);
     _chatRouteAnimation?.removeStatusListener(_onChatRouteStatus);
+    _toneCheck?.cancel();
     _syncTimer?.cancel();
     _voiceSub?.cancel();
     AdaVoiceService.instance.level.removeListener(_onCallInitiativeMicLevel);
@@ -2595,7 +2611,8 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   void _startCall() {
-    if (_callActive ||
+    if (!_callToneReady ||
+        _callActive ||
         !_callAppVisible ||
         !_callRouteVisible ||
         aiLockScreenVisible.value) {
@@ -3841,224 +3858,229 @@ class _AiChatBodyState extends State<_AiChatBody>
                       curve: Curves.easeOut,
                       child: SelectionAbove(
                         child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          // Тап по пустому месту над клавиатурой сворачивает её:
-                          // так же, как ручка на панели. Жесты пузырей (копия,
-                          // закрепление) остаются у них.
-                          GestureDetector(
-                            behavior: HitTestBehavior.translucent,
-                            onTap: _collapseKeyboard,
-                            child: ListView.builder(
-                              controller: _scrollCtrl,
-                              // reverse:true — индекс 0 это НИЗ чата: открытие сразу
-                              // показывает последние сообщения, никаких прыжков.
-                              reverse: true,
-                              // В низком окне оставляем место для самих сообщений:
-                              // последнее сообщение не ложится вровень с полем.
-                              // Паддинг не зависит от клавиатуры — лента не
-                              // пересчитывается при её анимации.
-                              padding: EdgeInsets.only(
-                                left: 14,
-                                right: 14,
-                                top: 12,
-                                bottom: MediaQuery.sizeOf(context).height < 700
-                                    ? 8
-                                    : 116,
-                              ),
-                              itemCount:
-                                  _messages.length +
-                                  _retiredSlots +
-                                  (_busy ? 1 : 0),
-                              // Ключ пузыря — метка времени, а не индекс. В
-                              // reverse-ленте новая реплика вставляется в 0 и
-                              // сдвигает все индексы: без этого колбэка лента
-                              // пересоздавала пузыри и мигала при отправке,
-                              // появлении ответа и повторе.
-                              findChildIndexCallback: (key) {
-                                if (key is! ValueKey<String>) return null;
-                                if (key.value == 'typing_slot') {
-                                  return _busy ? 0 : null;
-                                }
-                                final m = RegExp(
-                                  r'^msg_(\d+)_(true|false)$',
-                                ).firstMatch(key.value);
-                                if (m == null) return null;
-                                final ts = int.tryParse(m.group(1)!);
-                                if (ts == null) return null;
-                                final isUser = m.group(2) == 'true';
-                                final mi = _messages.indexWhere(
-                                  (msg) => msg.ts == ts && msg.isUser == isUser,
-                                );
-                                if (mi < 0) return null;
-                                return _retiredSlots +
-                                    _messages.length -
-                                    1 -
-                                    mi +
-                                    (_busy ? 1 : 0);
-                              },
-                              // Элементы уже обёрнуты в RepaintBoundary ниже;
-                              // не добавляем вторую границу для каждого пузыря.
-                              addRepaintBoundaries: false,
-                              itemBuilder: (context, i) {
-                                if (_busy && i == 0) {
-                                  final reduced =
-                                      MotionPrefs.shouldReduceMotion ||
-                                      MediaQuery.disableAnimationsOf(context);
-                                  final indicator = _TypingIndicator(
-                                    animation: reduced
-                                        ? const AlwaysStoppedAnimation(0.0)
-                                        : _dotsCtrl,
-                                  );
-                                  if (reduced) {
-                                    return KeyedSubtree(
-                                      key: const ValueKey('typing_slot'),
-                                      child: _typingFade
-                                          ? const SizedBox.shrink()
-                                          : indicator,
-                                    );
+                          fit: StackFit.expand,
+                          children: [
+                            // Тап по пустому месту над клавиатурой сворачивает её:
+                            // так же, как ручка на панели. Жесты пузырей (копия,
+                            // закрепление) остаются у них.
+                            GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              onTap: _collapseKeyboard,
+                              child: ListView.builder(
+                                controller: _scrollCtrl,
+                                // reverse:true — индекс 0 это НИЗ чата: открытие сразу
+                                // показывает последние сообщения, никаких прыжков.
+                                reverse: true,
+                                // В низком окне оставляем место для самих сообщений:
+                                // последнее сообщение не ложится вровень с полем.
+                                // Паддинг не зависит от клавиатуры — лента не
+                                // пересчитывается при её анимации.
+                                padding: EdgeInsets.only(
+                                  left: 14,
+                                  right: 14,
+                                  top: 12,
+                                  bottom:
+                                      MediaQuery.sizeOf(context).height < 700
+                                      ? 8
+                                      : 116,
+                                ),
+                                itemCount:
+                                    _messages.length +
+                                    _retiredSlots +
+                                    (_busy ? 1 : 0),
+                                // Ключ пузыря — метка времени, а не индекс. В
+                                // reverse-ленте новая реплика вставляется в 0 и
+                                // сдвигает все индексы: без этого колбэка лента
+                                // пересоздавала пузыри и мигала при отправке,
+                                // появлении ответа и повторе.
+                                findChildIndexCallback: (key) {
+                                  if (key is! ValueKey<String>) return null;
+                                  if (key.value == 'typing_slot') {
+                                    return _busy ? 0 : null;
                                   }
-                                  return AdaChatReveal(
-                                    key: const ValueKey('typing_slot'),
-                                    visible: !_typingFade,
-                                    child: indicator,
+                                  final m = RegExp(
+                                    r'^msg_(\d+)_(true|false)$',
+                                  ).firstMatch(key.value);
+                                  if (m == null) return null;
+                                  final ts = int.tryParse(m.group(1)!);
+                                  if (ts == null) return null;
+                                  final isUser = m.group(2) == 'true';
+                                  final mi = _messages.indexWhere(
+                                    (msg) =>
+                                        msg.ts == ts && msg.isUser == isUser,
                                   );
-                                }
-                                // Индекс в исходном массиве (0 = последнее сообщение).
-                                final row = i - (_busy ? 1 : 0) - _retiredSlots;
-                                if (row < 0) return const SizedBox.shrink();
-                                final mi = _messages.length - 1 - row;
-                                final m = _messages[mi];
-                                // Сосед ВЫШЕ в ленте (следующий по истории).
-                                final above = mi + 1 < _messages.length
-                                    ? _messages[mi + 1]
-                                    : null;
-                                // Анимация входа — ТОЛЬКО у сообщений, добавленных
-                                // ПОСЛЕ открытия чата (последние 3 из них). Сообщения
-                                // истории при открытии НЕ анимируются: лист уже выезжает,
-                                // и пузыри не «прыгают» поверх. Также не анимируются
-                                // старые пузыри при скролле большого чата.
-                                final msgTs = m.ts;
-                                final animate =
-                                    msgTs != null && _freshTs.contains(msgTs);
-                                // Моё сообщение «прочитано», когда сразу за ним в
-                                // истории идёт ответ Ады (она обработала сообщение).
-                                // Время прочтения — метка ответа Ады.
-                                final reply = m.isUser
-                                    ? AdaTurns.replyIndex(_messages, mi)
-                                    : -1;
-                                final read = reply >= 0;
-                                final readAt = read
-                                    ? _messages[reply].ts
-                                    : null;
-                                final canRegenerate = !m.isUser &&
-                                    mi == latestReply;
-                                final bubbleKey = ValueKey(
-                                  'msg_${m.ts}_${m.isUser}',
-                                );
-                                if (m.isCallSummary) {
-                                  if (animate &&
-                                      !MotionPrefs.shouldReduceMotion &&
-                                      !MediaQuery.disableAnimationsOf(
-                                        context,
-                                      )) {
+                                  if (mi < 0) return null;
+                                  return _retiredSlots +
+                                      _messages.length -
+                                      1 -
+                                      mi +
+                                      (_busy ? 1 : 0);
+                                },
+                                // Элементы уже обёрнуты в RepaintBoundary ниже;
+                                // не добавляем вторую границу для каждого пузыря.
+                                addRepaintBoundaries: false,
+                                itemBuilder: (context, i) {
+                                  if (_busy && i == 0) {
+                                    final reduced =
+                                        MotionPrefs.shouldReduceMotion ||
+                                        MediaQuery.disableAnimationsOf(context);
+                                    final indicator = _TypingIndicator(
+                                      animation: reduced
+                                          ? const AlwaysStoppedAnimation(0.0)
+                                          : _dotsCtrl,
+                                    );
+                                    if (reduced) {
+                                      return KeyedSubtree(
+                                        key: const ValueKey('typing_slot'),
+                                        child: _typingFade
+                                            ? const SizedBox.shrink()
+                                            : indicator,
+                                      );
+                                    }
                                     return AdaChatReveal(
-                                      key: bubbleKey,
-                                      visible: true,
-                                      onEnd: () => _freshTs.remove(msgTs),
-                                      child: _AdaCallRecord(message: m),
+                                      key: const ValueKey('typing_slot'),
+                                      visible: !_typingFade,
+                                      child: indicator,
                                     );
                                   }
-                                  return _AdaCallRecord(
-                                    key: bubbleKey,
-                                    message: m,
+                                  // Индекс в исходном массиве (0 = последнее сообщение).
+                                  final row =
+                                      i - (_busy ? 1 : 0) - _retiredSlots;
+                                  if (row < 0) return const SizedBox.shrink();
+                                  final mi = _messages.length - 1 - row;
+                                  final m = _messages[mi];
+                                  // Сосед ВЫШЕ в ленте (следующий по истории).
+                                  final above = mi + 1 < _messages.length
+                                      ? _messages[mi + 1]
+                                      : null;
+                                  // Анимация входа — ТОЛЬКО у сообщений, добавленных
+                                  // ПОСЛЕ открытия чата (последние 3 из них). Сообщения
+                                  // истории при открытии НЕ анимируются: лист уже выезжает,
+                                  // и пузыри не «прыгают» поверх. Также не анимируются
+                                  // старые пузыри при скролле большого чата.
+                                  final msgTs = m.ts;
+                                  final animate =
+                                      msgTs != null && _freshTs.contains(msgTs);
+                                  // Моё сообщение «прочитано», когда сразу за ним в
+                                  // истории идёт ответ Ады (она обработала сообщение).
+                                  // Время прочтения — метка ответа Ады.
+                                  final reply = m.isUser
+                                      ? AdaTurns.replyIndex(_messages, mi)
+                                      : -1;
+                                  final read = reply >= 0;
+                                  final readAt = read
+                                      ? _messages[reply].ts
+                                      : null;
+                                  final canRegenerate =
+                                      !m.isUser && mi == latestReply;
+                                  final bubbleKey = ValueKey(
+                                    'msg_${m.ts}_${m.isUser}',
                                   );
-                                }
-                                final deleting =
-                                    _deleting.isNotEmpty &&
-                                    _deleting.contains(AiChatStore.identity(m));
-                                final visibility = deleting
-                                    ? _deleteVisibility
-                                    : const AlwaysStoppedAnimation<double>(1);
-                                return RepaintBoundary(
-                                  key: bubbleKey,
-                                  child: SizeTransition(
-                                    alignment: Alignment.bottomCenter,
-                                    sizeFactor: visibility,
-                                    child: FadeTransition(
-                                      opacity: deleting
-                                          ? visibility.drive(
-                                              CurveTween(
-                                                curve: Curves.easeInCubic,
-                                              ),
-                                            )
-                                          : visibility,
-                                      child: _MessageBubble(
-                                        composing:
-                                            !m.isUser &&
-                                                _regenerating != null &&
-                                                _regenerating == m.ts
-                                            ? _dotsCtrl
-                                            : null,
-                                        onRegenerate: canRegenerate
-                                            ? () => _regenerate(m)
-                                            : null,
-                                        message: m,
-                                        firstInGroup:
-                                            above == null ||
-                                            above.isUser != m.isUser,
-                                        animate: animate,
-                                        onRevealed: () =>
-                                            _freshTs.remove(msgTs),
-                                        read: read,
-                                        readAt: readAt,
-                                        liked: _liked.contains(_msgKey(m)),
-                                        pinned: _isPinned(m),
-                                        onToggleLike: () => _toggleLike(m),
-                                        onCopy: () => _copyMessage(m),
-                                        // Зажать аватарку Ады — закрепить/открепить (до 10).
-                                        onLongPress: m.isUser
-                                            ? null
-                                            : () => _togglePin(m),
-                                        onTogglePin: m.isUser
-                                            ? null
-                                            : () => _togglePin(m),
+                                  if (m.isCallSummary) {
+                                    if (animate &&
+                                        !MotionPrefs.shouldReduceMotion &&
+                                        !MediaQuery.disableAnimationsOf(
+                                          context,
+                                        )) {
+                                      return AdaChatReveal(
+                                        key: bubbleKey,
+                                        visible: true,
+                                        onEnd: () => _freshTs.remove(msgTs),
+                                        child: _AdaCallRecord(message: m),
+                                      );
+                                    }
+                                    return _AdaCallRecord(
+                                      key: bubbleKey,
+                                      message: m,
+                                    );
+                                  }
+                                  final deleting =
+                                      _deleting.isNotEmpty &&
+                                      _deleting.contains(
+                                        AiChatStore.identity(m),
+                                      );
+                                  final visibility = deleting
+                                      ? _deleteVisibility
+                                      : const AlwaysStoppedAnimation<double>(1);
+                                  return RepaintBoundary(
+                                    key: bubbleKey,
+                                    child: SizeTransition(
+                                      alignment: Alignment.bottomCenter,
+                                      sizeFactor: visibility,
+                                      child: FadeTransition(
+                                        opacity: deleting
+                                            ? visibility.drive(
+                                                CurveTween(
+                                                  curve: Curves.easeInCubic,
+                                                ),
+                                              )
+                                            : visibility,
+                                        child: _MessageBubble(
+                                          composing:
+                                              !m.isUser &&
+                                                  _regenerating != null &&
+                                                  _regenerating == m.ts
+                                              ? _dotsCtrl
+                                              : null,
+                                          onRegenerate: canRegenerate
+                                              ? () => _regenerate(m)
+                                              : null,
+                                          message: m,
+                                          firstInGroup:
+                                              above == null ||
+                                              above.isUser != m.isUser,
+                                          animate: animate,
+                                          onRevealed: () =>
+                                              _freshTs.remove(msgTs),
+                                          read: read,
+                                          readAt: readAt,
+                                          liked: _liked.contains(_msgKey(m)),
+                                          pinned: _isPinned(m),
+                                          onToggleLike: () => _toggleLike(m),
+                                          onCopy: () => _copyMessage(m),
+                                          // Зажать аватарку Ады — закрепить/открепить (до 10).
+                                          onLongPress: m.isUser
+                                              ? null
+                                              : () => _togglePin(m),
+                                          onTogglePin: m.isUser
+                                              ? null
+                                              : () => _togglePin(m),
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                          // Подсказка пустого чата: плавно появляется, когда
-                          // сообщений нет, и гаснет при первом сообщении.
-                          AnimatedOpacity(
-                            opacity:
-                                _historyLoaded && _messages.isEmpty && !_busy
-                                ? 1.0
-                                : 0.0,
-                            duration: const Duration(milliseconds: 320),
-                            curve: Curves.easeOutCubic,
-                            child: IgnorePointer(
-                              ignoring:
-                                  !(_historyLoaded &&
-                                      _messages.isEmpty &&
-                                      !_busy),
-                              // TickerMode: пока подсказка скрыта, её «дыхание»
-                              // (GentleFloat) не крутится. Раньше невидимый
-                              // виджет всё равно будил движок каждый кадр, и в
-                              // чате с сотней сообщений это отнимало кадровое
-                              // время у прокрутки и анимаций под Impeller.
-                              child: TickerMode(
-                                enabled:
-                                    _historyLoaded &&
-                                    _messages.isEmpty &&
-                                    !_busy,
-                                child: const _EmptyChatPlaceholder(),
+                                  );
+                                },
                               ),
                             ),
-                          ),
-                        ],
+                            // Подсказка пустого чата: плавно появляется, когда
+                            // сообщений нет, и гаснет при первом сообщении.
+                            AnimatedOpacity(
+                              opacity:
+                                  _historyLoaded && _messages.isEmpty && !_busy
+                                  ? 1.0
+                                  : 0.0,
+                              duration: const Duration(milliseconds: 320),
+                              curve: Curves.easeOutCubic,
+                              child: IgnorePointer(
+                                ignoring:
+                                    !(_historyLoaded &&
+                                        _messages.isEmpty &&
+                                        !_busy),
+                                // TickerMode: пока подсказка скрыта, её «дыхание»
+                                // (GentleFloat) не крутится. Раньше невидимый
+                                // виджет всё равно будил движок каждый кадр, и в
+                                // чате с сотней сообщений это отнимало кадровое
+                                // время у прокрутки и анимаций под Impeller.
+                                child: TickerMode(
+                                  enabled:
+                                      _historyLoaded &&
+                                      _messages.isEmpty &&
+                                      !_busy,
+                                  child: const _EmptyChatPlaceholder(),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -4079,9 +4101,7 @@ class _AiChatBodyState extends State<_AiChatBody>
               // Значки веб-поиска и контекста экрана — первые элементы
               // списка, листаются вместе с таблетками (не приклеены
               // столбом слева).
-              leading: [
-                _buildWebSearchToggle(context, theme),
-              ],
+              leading: [_buildWebSearchToggle(context, theme)],
               onTap: (template) {
                 _inputCtrl.text = template;
                 _inputCtrl.selection = TextSelection.collapsed(
@@ -4303,7 +4323,9 @@ class _AiChatBodyState extends State<_AiChatBody>
                                           // кареткой и выделением.
                                           readOnly: true,
                                           showCursor: true,
-                                          selectionControls: SmoothTyping.balls(context),
+                                          selectionControls: SmoothTyping.balls(
+                                            context,
+                                          ),
                                           onTap: _expandKeyboard,
                                           textInputAction: TextInputAction.send,
                                           onSubmitted: (_) => _send(),
@@ -4388,7 +4410,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                         valueListenable: _callUi,
                         builder: (_, ui, _) => AdaCallButton(
                           active: ui.active,
-                          enabled: !_busy && !_preparingSend,
+                          enabled: _callToneReady && !_busy && !_preparingSend,
+                          waitingForVoice: !_callToneReady,
                           onTap: _startCall,
                         ),
                       ),

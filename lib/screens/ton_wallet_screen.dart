@@ -46,7 +46,7 @@ InputDecoration walletDecoration(
   final colors = Theme.of(context).colorScheme;
   final shape = OutlineInputBorder(
     borderRadius: BorderRadius.circular(20),
-    borderSide: BorderSide(color: colors.outlineVariant),
+    borderSide: BorderSide(color: colors.outlineVariant, width: 1.55),
   );
   return InputDecoration(
     labelText: animatedLabel == null ? title : null,
@@ -58,7 +58,7 @@ InputDecoration walletDecoration(
     border: shape,
     enabledBorder: shape,
     focusedBorder: shape.copyWith(
-      borderSide: BorderSide(color: colors.primary, width: 1.6),
+      borderSide: BorderSide(color: colors.primary, width: 2.1),
     ),
     contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
     errorMaxLines: 4,
@@ -108,6 +108,35 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   String? _balanceOwner;
   _Step _step = _Step.start;
   String? _phrase;
+  Timer? _captureTimer;
+  bool _captureOpen = false;
+
+  void _lockCapture() {
+    _captureTimer?.cancel();
+    if (!_captureOpen) return;
+    _captureOpen = false;
+    unawaited(_privacy.invokeMethod<void>('captureBackup', false));
+  }
+
+  Future<void> _allowCapture() async {
+    if (_step != _Step.backup || _inactive || _phrase == null) return;
+    if (_captureOpen) {
+      _lockCapture();
+      return;
+    }
+    _captureOpen = true;
+    try {
+      await _privacy.invokeMethod<void>('captureBackup', true);
+    } catch (_) {
+      _captureOpen = false;
+      rethrow;
+    }
+    if (!_captureOpen || !mounted) return;
+    _captureTimer = Timer(const Duration(seconds: 15), () {
+      if (mounted) setState(_lockCapture);
+    });
+  }
+
   bool _busy = false;
   bool _refreshing = false;
   Timer? _spinStop;
@@ -183,6 +212,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
 
   @override
   void dispose() {
+    _lockCapture();
     _spinStop?.cancel();
     _spin.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -201,6 +231,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final inactive = state != AppLifecycleState.resumed;
+    if (inactive) _lockCapture();
     if (_inactive != inactive) {
       _inactive = inactive;
       if (_step == _Step.backup) setState(() {});
@@ -259,6 +290,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   }
 
   void _go(_Step step) {
+    _lockCapture();
     FocusScope.of(context).unfocus();
     _password.clear();
     _repeat.clear();
@@ -515,6 +547,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       'Copy' => Icons.copy_rounded,
       'Refresh' => Icons.refresh_rounded,
       'History' => Icons.history_rounded,
+      'Capture' => Icons.screenshot_rounded,
       'Restore' => Icons.restore_rounded,
       'Switch' => Icons.swap_horiz_rounded,
       'Review' => Icons.receipt_long_rounded,
@@ -605,8 +638,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                                       color: colors.readableInk(
                                         ink.withValues(alpha: .81),
                                         secondary
-                                            ? colors.secondaryContainer.withValues(alpha: .43)
-                                            : colors.primary.withValues(alpha: .67),
+                                            ? colors.secondaryContainer
+                                                  .withValues(alpha: .43)
+                                            : colors.primary.withValues(
+                                                alpha: .67,
+                                              ),
                                       ),
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -774,6 +810,13 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               ),
             ]),
           ),
+          Text(_t('CaptureRisk')),
+          _button(
+            'Capture',
+            () => _run(_allowCapture),
+            secondary: true,
+            label: _t(_captureOpen ? 'CaptureStop' : 'Capture'),
+          ),
           _button('Saved', () => _go(_Step.home)),
         ];
       case _Step.restore:
@@ -792,7 +835,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             _fadeText(
               _balance == null
                   ? _t(_busy ? 'Checking' : 'Unavailable')
-                  : '${formatTon(_balance!, decimals: _usdt ? 6 : 9)} $_symbol',
+                  : '${formatTon(_balance!, decimals: _usdt ? 6 : 9)} ${_usdt ? 'USDT' : 'GRAM'}',
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: theme.colorScheme.onSurface,
@@ -929,7 +972,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                         builder: (_, value, child) {
                           final center = -2.3 + 4.6 * value;
                           return Transform.translate(
-                            offset: Offset((_usdt ? 1 : -1) * 7 * (1 - value), 0),
+                            offset: Offset(
+                              (_usdt ? 1 : -1) * 7 * (1 - value),
+                              0,
+                            ),
                             child: ShaderMask(
                               blendMode: BlendMode.dstIn,
                               shaderCallback: (rect) => LinearGradient(
@@ -996,7 +1042,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         final transfer = quote.order.transfer;
         return [
           _panel([
-            Text(_t('Recipient')),
+            Text("${_t('Recipient')} • TON", style: theme.textTheme.labelLarge),
             Text(transfer.recipient.address, textDirection: TextDirection.ltr),
             Text(transfer.label, style: theme.textTheme.headlineSmall),
             if (transfer.memo.isNotEmpty) ...[
@@ -1144,12 +1190,16 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           child: TweenAnimationBuilder<double>(
             key: ValueKey(_step),
             duration: Duration(
-              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 480,
+              milliseconds: MediaQuery.disableAnimationsOf(context)
+                  ? 0
+                  : _step == _Step.confirm
+                  ? 620
+                  : 480,
             ),
             curve: Curves.easeInOutSine,
             tween: Tween(begin: 0, end: 1),
             builder: (_, value, child) => Opacity(
-              opacity: .18 + .82 * value,
+              opacity: value,
               child: Transform.translate(
                 offset: Offset(0, 13 * (1 - value)),
                 child: child,

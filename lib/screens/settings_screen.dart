@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
 import '../widgets/ada_free_providers_card.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip, SmoothTooltip;
-import 'package:flutter/scheduler.dart' show Ticker;
+import 'package:flutter/scheduler.dart' show Ticker, TickerCanceled;
 import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import '../main.dart';
@@ -172,7 +172,6 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _aiGuide = false;
   bool _toneSupported = false;
   bool _toneBusy = false;
-  bool _toneInstalled = false;
   String _aiKey = '';
   final TextEditingController _aiKeyController = ItalicController();
   bool _aiKeyVisible = false;
@@ -242,8 +241,26 @@ class _SettingsScreenState extends State<SettingsScreen>
   // проявляется/гаснет, а не дёргается мгновенно.
   late final AnimationController _keyPulse = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 240),
+    value: 1,
+    duration: const Duration(milliseconds: 220),
+    reverseDuration: const Duration(milliseconds: 155),
   );
+
+  Future<void> _toggleKeyVisibility() async {
+    if (_keyPulse.isAnimating) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      setState(() => _aiKeyVisible = !_aiKeyVisible);
+      return;
+    }
+    try {
+      await _keyPulse.reverse().orCancel;
+      if (!mounted) return;
+      setState(() => _aiKeyVisible = !_aiKeyVisible);
+      await _keyPulse.forward().orCancel;
+    } on TickerCanceled {
+      // Settings closed during the transition.
+    }
+  }
 
   @override
   void initState() {
@@ -351,7 +368,6 @@ class _SettingsScreenState extends State<SettingsScreen>
     _aiKeyController.text = _aiKey;
     final voice = AdaVoiceService.instance;
     _toneSupported = await voice.voicePackStatus() == AdaLocalVoicePack.installed;
-    _toneInstalled = _toneSupported && await voice.hasLocalTone;
   }
 
   /// Ключ пишется в оба хранилища (Poolside и Agnes) с короткой паузой:
@@ -842,7 +858,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       ..._settingsDiagnosticsSection(context, appState, theme),
       // Подпись тестеров — последним элементом: под всеми карточками,
       // полупрозрачной строкой на красноватой полосе, а под ней лицензия
-      // MIT и кнопка «• Agysha» (скрытый вход в dev-режим).
+      // MIT и кнопка «| Agysha» (скрытый вход в dev-режим).
       CreditsFooter(onAgyshaTap: _showDevModeDialog),
     ];
     final query = _normalizeSearch(_appliedQuery);

@@ -15,6 +15,7 @@ import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 import 'gift_card_3d.dart';
 import 'press_scale.dart';
+import 'rename_item_dialog.dart';
 import 'tilt_surface.dart';
 
 class WalletFlipCard extends StatefulWidget {
@@ -23,10 +24,12 @@ class WalletFlipCard extends StatefulWidget {
     required this.front,
     this.garland,
     this.motion,
+    this.owner,
   });
   final Animation<double>? garland;
   final Stream<dynamic>? motion;
   final Widget front;
+  final String? owner;
 
   @override
   State<WalletFlipCard> createState() => _WalletFlipCardState();
@@ -44,10 +47,84 @@ class _WalletFlipCardState extends State<WalletFlipCard>
 
   double _direction = 1;
   bool _back = false;
+  String _goal = 'AGYЛЁК🦊';
+  bool _editing = false;
+  String get _id => sha256.convert(utf8.encode(widget.owner!)).toString();
+
+  void _restoreFace() {
+    if (widget.owner == null) return;
+    _goal = globalPrefs.getString('wallet_goal_$_id') ?? 'AGYЛЁК🦊';
+    _back = globalPrefs.getBool('wallet_back_$_id') ?? false;
+    _flip.value = _back ? 1 : 0;
+  }
+
+  @override
+  void didUpdateWidget(covariant WalletFlipCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.owner != widget.owner) _restoreFace();
+  }
+
+  Future<void> _editGoal() async {
+    if (_editing || _flip.isAnimating) return;
+    _editing = true;
+    final id = _id;
+    try {
+      final next = await showRenameItemDialog(
+        context,
+        value: _goal,
+        title: 'Цель накопления',
+        label: 'Название цели',
+        maxLength: 20,
+        showCounter: false,
+        waitForExit: true,
+      );
+      if (!mounted ||
+          widget.owner == null ||
+          _id != id ||
+          next == null ||
+          next.isEmpty ||
+          next.characters.length > 20) {
+        return;
+      }
+      setState(() => _goal = next);
+      await globalPrefs.setString('wallet_goal_$id', next);
+    } finally {
+      _editing = false;
+    }
+  }
+
+  Widget _engraving() {
+    final text = _goal.characters;
+    final name = text.length <= 10
+        ? _goal
+        : '${text.take(10)}\n${text.skip(10)}';
+    return Center(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.owner == null ? null : _editGoal,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Opacity(
+              opacity: .87,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 620),
+                switchInCurve: Curves.easeInOutSine,
+                switchOutCurve: Curves.easeInOutSine,
+                child: _EngravedName(name, key: ValueKey(name)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
     super.initState();
+    _restoreFace();
     _flip.addListener(() {
       final back = _flip.value >= .5;
       if (_back != back) setState(() => _back = back);
@@ -58,6 +135,9 @@ class _WalletFlipCardState extends State<WalletFlipCard>
   void _turn() {
     if (_flip.isAnimating) return;
     final back = _flip.isCompleted;
+    if (widget.owner != null) {
+      unawaited(globalPrefs.setBool('wallet_back_$_id', !back));
+    }
     setState(() => _direction = _left != back ? -1 : 1);
     if (MediaQuery.disableAnimationsOf(context)) {
       _flip.value = back ? 0 : 1;
@@ -187,20 +267,12 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                                   opacity: .80,
                                   child: _CardGifts(),
                                 ),
-                                Center(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: const Opacity(
-                                      opacity: .87,
-                                      child: _EngravedName(),
-                                    ),
-                                  ),
-                                ),
                               ],
                             ),
                           ),
                         ),
                       ),
+                    if (back) Positioned.fill(child: _engraving()),
                     if (!back)
                       const Positioned.fill(
                         child: IgnorePointer(
@@ -335,7 +407,8 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
   Timer? _midnight;
   Timer? _tapLock;
   final _labels = <int, Offset>{};
-  Offset? _burst;
+  final _bursts = <int, ({int step, Offset origin})>{};
+  int _serial = 0;
 
   int _date(DateTime now) => now.year * 10000 + now.month * 100 + now.day;
 
@@ -359,7 +432,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
     final stored = globalPrefs.getInt(_key) ?? 0;
     _count = stored ~/ 10 == _day ? (stored % 10).clamp(0, 3).toInt() : 0;
     _labels.clear();
-    _burst = null;
+    _bursts.clear();
     _tapLock?.cancel();
     _midnight?.cancel();
     final next = DateTime(now.year, now.month, now.day + 1);
@@ -386,26 +459,29 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
     _tapLock = Timer(const Duration(milliseconds: 420), () {});
     setState(() {
       _labels.clear();
-      if (_count == 3) {
-        _count = 0;
-        if (!MotionPrefs.shouldReduceMotion &&
-            !MediaQuery.disableAnimationsOf(context)) {
-          _burst = position;
-        }
-      } else {
-        _labels[++_count] = position;
+      _count = (_count + 1) % 4;
+      if (_count != 0) _labels[_count] = position;
+      if (!MotionPrefs.shouldReduceMotion &&
+          !MediaQuery.disableAnimationsOf(context)) {
+        _bursts[++_serial] = (step: _count, origin: position);
       }
     });
     unawaited(globalPrefs.setInt(_key, _day * 10 + _count));
   }
 
-  Widget _spark(int i, double phase, Offset origin, double width) {
-    const symbols = ['🎉', '✨', '🥳', '🎊', '⭐'];
+  Widget _spark(int step, int i, double phase, Offset origin, double width) {
+    const sets = [
+      ['🎆', '🪩', '🥂', '🎇', '🏆'],
+      ['🌟', '🎈', '✨', '🫧'],
+      ['🎁', '💫', '🪅', '🎀'],
+      ['🎊', '🥳', '🎉', '👑', '🔥'],
+    ];
+    final symbols = sets[step];
     final t = ((phase - .022 * (i % 4)) / .93).clamp(0.0, 1.0);
     final drift = Curves.easeOutCubic.transform(t);
     final x =
         origin.dx +
-        (12 + (width - 24) * ((i * 7) % 10) / 9 - origin.dx) * drift;
+        (12 + (width - 24) * ((i * 7 + step * 3) % 10) / 9 - origin.dx) * drift;
     final y = origin.dy - (265 + 36.0 * (i % 4)) * t + 246 * t * t;
     return Positioned(
       left: x - 11,
@@ -467,11 +543,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                             child: DecoratedBox(
                               decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(16),
-                                color: Color.lerp(
-                                  colors.primary,
-                                  Colors.white,
-                                  .44,
-                                )!.withValues(alpha: .92),
+                                color: const Color(0xdc09090c),
                               ),
                             ),
                           ),
@@ -499,7 +571,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                                                 .labelMedium
                                                 ?.copyWith(
                                                   color: const Color(
-                                                    0xb8000000,
+                                                    0xcaffffff,
                                                   ),
                                                   fontWeight: FontWeight.w700,
                                                 ),
@@ -527,20 +599,39 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  if (_burst case final origin?)
+                  for (final burst in _bursts.entries)
                     Positioned.fill(
+                      key: ValueKey((_day, burst.key, 'spark')),
                       child: IgnorePointer(
                         child: ExcludeSemantics(
                           child: TweenAnimationBuilder<double>(
-                            key: const ValueKey('deal_reset_celebration'),
+                            key: ValueKey(
+                              burst.value.step == 0
+                                  ? 'deal_reset_celebration'
+                                  : 'deal_celebration_${burst.value.step}',
+                            ),
                             tween: Tween(begin: 0, end: 1),
                             duration: const Duration(milliseconds: 1600),
-                            onEnd: () => setState(() => _burst = null),
+                            onEnd: () =>
+                                setState(() => _bursts.remove(burst.key)),
                             builder: (_, t, _) => Stack(
                               clipBehavior: Clip.none,
                               children: [
-                                for (int i = 0; i < 10; i++)
-                                  _spark(i, t, origin, width),
+                                for (
+                                  int i = 0;
+                                  i <
+                                      (burst.value.step == 0
+                                          ? 10
+                                          : 4 + burst.value.step);
+                                  i++
+                                )
+                                  _spark(
+                                    burst.value.step,
+                                    i,
+                                    t,
+                                    burst.value.origin,
+                                    width,
+                                  ),
                               ],
                             ),
                           ),
@@ -592,11 +683,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                           ),
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              color: Color.lerp(
-                                colors.primary,
-                                Colors.white,
-                                .62,
-                              )!.withValues(alpha: .90),
+                              color: const Color(0xdc09090c),
                               border: Border.all(
                                 color: colors.primary.withValues(alpha: .25),
                               ),
@@ -617,7 +704,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                                   textAlign: TextAlign.center,
                                   style: Theme.of(context).textTheme.labelLarge
                                       ?.copyWith(
-                                        color: const Color(0xb8000000),
+                                        color: const Color(0xcaffffff),
                                         fontWeight: FontWeight.w700,
                                       ),
                                 ),
@@ -887,9 +974,12 @@ class _GravityTiltState extends State<_GravityTilt>
         !data.every((v) => v is num && v.isFinite)) {
       return;
     }
+    // Fast response near neutral, continuous roll-off at strong angles.
+    double tilt(num value, double limit, double gain) =>
+        limit * math.atan(value * gain) * 2 / math.pi;
     final next = Offset(
-      ((data[0] as num) * .56).clamp(-.26, .26).toDouble(),
-      ((data[1] as num) * .74).clamp(-.32, .32).toDouble(),
+      tilt(data[0] as num, .39, 5.7),
+      tilt(data[1] as num, .48, 6.3),
     );
     if ((next - _goal).distanceSquared < .000012 &&
         (_frames.isActive || (next - _pose.value).distanceSquared < .000012)) {
@@ -911,7 +1001,7 @@ class _GravityTiltState extends State<_GravityTilt>
       _frames.stop();
       _pose.value = _goal;
     } else {
-      _pose.value += delta * (1 - math.exp(-dt / 98000));
+      _pose.value += delta * (1 - math.exp(-dt / 78000));
     }
   }
 
@@ -995,10 +1085,10 @@ class _PrintedBackState extends State<_PrintedBack> {
 }
 
 class _EngravedName extends StatelessWidget {
-  const _EngravedName();
+  const _EngravedName(this.name, {super.key});
+  final String name;
   @override
   Widget build(BuildContext context) {
-    const name = 'AGYЛЁК🦊';
     final face = Theme.of(context).textTheme.headlineMedium!.copyWith(
       fontWeight: FontWeight.w900,
       fontStyle: FontStyle.italic,
@@ -1011,6 +1101,7 @@ class _EngravedName extends StatelessWidget {
         // Inset edges are separate from the foil so the shader cannot tint them.
         ExcludeSemantics(
           child: RichText(
+            textAlign: TextAlign.center,
             textScaler: MediaQuery.textScalerOf(context),
             text: TextSpan(
               text: name,
@@ -1054,7 +1145,7 @@ class _EngravedName extends StatelessWidget {
                   ],
             stops: const [0, .38, .51, .64, 1],
           ).createShader(rect),
-          child: Text(name, style: face),
+          child: Text(name, textAlign: TextAlign.center, style: face),
         ),
       ],
     );

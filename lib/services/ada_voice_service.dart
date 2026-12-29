@@ -164,6 +164,20 @@ class AdaVoiceService {
     }
   }
 
+  Future<bool> downloadKrai() => _changeVoicePack('downloadKrai');
+
+  // Older hosts and the system-only flavor have no downloadable voice.
+  Future<bool> callToneReady() async {
+    if (!supported) return true;
+    try {
+      return await _ttsChannel.invokeMethod<bool>('callToneReady') ?? true;
+    } on MissingPluginException {
+      return true;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<bool> get hasLocalTone => _changeVoicePack('hasLocalTone');
 
   Future<bool> setLocalTone(String? path) async {

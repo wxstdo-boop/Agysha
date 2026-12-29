@@ -40,6 +40,21 @@ void main() {
     AdaVoiceService.instance.debugResetLevel();
   });
 
+  test('Запуск загрузки ещё не открывает звонок', () async {
+    var installed = false;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(tts, (call) async {
+          if (call.method == 'downloadKrai') return true;
+          if (call.method == 'callToneReady') return installed;
+          return null;
+        });
+    final voice = AdaVoiceService.instance;
+    expect(await voice.callToneReady(), isFalse);
+    expect(await voice.downloadKrai(), isTrue);
+    expect(await voice.callToneReady(), isFalse);
+    installed = true;
+    expect(await voice.callToneReady(), isTrue);
+  });
   test('Русский ответ при другой локали и длинная речь', () async {
     await AdaVoiceService.instance.speak('Привет!', languageCode: 'fr');
     expect(

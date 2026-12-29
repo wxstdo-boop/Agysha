@@ -9,6 +9,38 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'Цель на обороте запоминает сторону и две строки только для этого кошелька',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await initPrefs();
+      Widget screen(String owner) => MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: WalletFlipCard(
+              owner: owner,
+              front: const SizedBox(width: 320, height: 190),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(screen('one'));
+      await tester.tap(find.byType(WalletFlipCard));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('AGYЛЁК🦊'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(find.byType(TextField)).maxLength, 20);
+      await tester.enterText(find.byType(TextField), '12345678901234567890');
+      await tester.tap(find.byType(TextButton).last);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(screen('one'));
+      expect(find.text('1234567890\n1234567890'), findsOneWidget);
+      await tester.pumpWidget(screen('two'));
+      expect(find.text('1234567890\n1234567890'), findsNothing);
+    },
+  );
+
   testWidgets('Наклон, обе стороны переворота и гирлянда на ребре', (
     tester,
   ) async {
@@ -146,7 +178,11 @@ void main() {
       await tester.pump(const Duration(milliseconds: 340));
       expect(find.text('$i сделка'), findsNWidgets(2));
       expect(fill(), i / 3);
-      expect(find.byKey(const ValueKey('deal_reset_celebration')),findsNothing);
+      expect(find.byKey(ValueKey('deal_celebration_$i')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('deal_reset_celebration')),
+        findsNothing,
+      );
     }
     final burst = find.byKey(const ValueKey('deal_reset_celebration'));
     await tester.tap(strip);

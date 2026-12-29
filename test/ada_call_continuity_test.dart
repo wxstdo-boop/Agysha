@@ -174,6 +174,13 @@ void main() {
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
       final messenger = tester.binding.defaultBinaryMessenger;
+      const tts = MethodChannel('com.wetcorp.agysha/tts');
+      messenger.setMockMethodCallHandler(
+        tts,
+        (call) async => call.method == 'callToneReady' ? true : null,
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(tts, null));
+
       const speech = MethodChannel('com.wetcorp.agysha/speech');
       final calls = <String>[];
       final callRoutes = <bool>[];

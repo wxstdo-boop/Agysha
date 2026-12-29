@@ -135,9 +135,6 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
             ),
             child: IconButton(
               onPressed: widget.onToggle,
-              tooltip: playing
-                  ? Translations.t('musicPause', context, 'Пауза')
-                  : Translations.t('musicPlay', context, 'Играть'),
               style: IconButton.styleFrom(
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
@@ -156,6 +153,9 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
               // AnimatedIcon кадр всегда ровно один.
               icon: AnimatedIcon(
                 icon: AnimatedIcons.play_pause,
+                semanticLabel: playing
+                    ? Translations.t('musicPause', context, 'Пауза')
+                    : Translations.t('musicPlay', context, 'Играть'),
                 progress: _play,
                 color: cs.primary.withValues(alpha: .91),
                 size: 25,
@@ -325,7 +325,7 @@ class _TrackAction extends StatelessWidget {
       height: 48,
       child: IconButton(
         onPressed: onTap,
-        tooltip: tooltip,
+
         iconSize: 21,
         style: IconButton.styleFrom(
           shape: const CircleBorder(),
@@ -334,7 +334,7 @@ class _TrackAction extends StatelessWidget {
           highlightColor: Colors.transparent,
           hoverColor: Colors.transparent,
         ),
-        icon: icon,
+        icon: Semantics(label: tooltip, child: icon),
       ),
     ),
   );

@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart'
 import '../l10n/translations.dart';
 import 'ton_wallet_screen.dart';
 import '../services/ton_service.dart';
+import '../services/background_update_check.dart' show scheduleWalletReceipts;
+import '../services/wallet_receipts.dart';
 import '../services/ton_wallet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -181,6 +183,26 @@ class _WalletScreenState extends State<WalletScreen>
     }
   }
 
+  String? _watching;
+  Future<void> _receipts(String address, List<WalletActivity> rows) async {
+    try {
+      if (_watching != address) {
+        await _vault.watchReceipts(address);
+        await scheduleWalletReceipts();
+        if (!mounted || _owner != address) return;
+        _watching = address;
+      }
+    } catch (_) {
+      /* The foreground check also works without WorkManager. */
+    }
+    if (!mounted || _owner != address) return;
+    try {
+      await syncReceipts(address, rows);
+    } catch (_) {
+      /* Retry on the next sync. */
+    }
+  }
+
   Future<void> _loadActivity(String address, int revision) async {
     try {
       final page = await _apiTon.activityPage(address);
@@ -202,6 +224,7 @@ class _WalletScreenState extends State<WalletScreen>
         _olderFailed = false;
         _historyFailed = false;
       });
+      unawaited(_receipts(address, page.items));
     } catch (_) {
       if (mounted && revision == _revisionTon) {
         setState(() => _historyFailed = true);
@@ -283,13 +306,19 @@ class _WalletScreenState extends State<WalletScreen>
                     : !item.finalised
                     ? Icons.hourglass_top_rounded
                     : item.asset == 'USDT'
-                    ? (item.incoming ? Icons.savings_outlined : Icons.send_rounded)
-                    : (item.incoming ? Icons.south_west_rounded : Icons.north_east_rounded),
+                    ? (item.incoming
+                          ? Icons.savings_outlined
+                          : Icons.send_rounded)
+                    : (item.incoming
+                          ? Icons.south_west_rounded
+                          : Icons.north_east_rounded),
                 !item.success
                     ? theme.colorScheme.error
                     : !item.finalised
                     ? theme.colorScheme.onSurfaceVariant
-                    : item.incoming ? theme.colorScheme.primary : theme.colorScheme.tertiary,
+                    : item.incoming
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.tertiary,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1204,6 +1233,7 @@ class _WalletScreenState extends State<WalletScreen>
               const SizedBox(height: Spacing.md),
             ],
             WalletFlipCard(
+              owner: _owner,
               garland: _garlandController,
               front: RepaintBoundary(
                 child: Container(
@@ -1380,7 +1410,12 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     _WalletPress(
-                      onTap: _checkSbp,
+                      onTap: _sbpConfigured
+                          ? _checkSbp
+                          : () => _toast(
+                              context,
+                              'Сканирование QR пока недоступно',
+                            ),
                       slow: true,
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 76),
@@ -1408,7 +1443,7 @@ class _WalletScreenState extends State<WalletScreen>
                                     child: Text(
                                       _sbpConfigured
                                           ? 'Пополнить через СБП'
-                                          : 'Подключить СБП',
+                                          : 'Сканировать QR для оплаты',
                                       style: theme.textTheme.titleSmall
                                           ?.copyWith(
                                             color: theme
@@ -1422,9 +1457,7 @@ class _WalletScreenState extends State<WalletScreen>
                                     child: Text(
                                       _sbpConfigured
                                           ? 'Оплата в приложении банка'
-                                          : _api.configured
-                                          ? 'Проверить доступность'
-                                          : 'Банк пока не подключён',
+                                          : 'Скоро',
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(
                                             color: theme
@@ -1507,11 +1540,17 @@ class _WalletScreenState extends State<WalletScreen>
                                       leading: _transferMark(
                                         switch (type) {
                                           'topup' => Icons.add_card_rounded,
-                                          'bot_topup' => Icons.smart_toy_outlined,
+                                          'bot_topup' =>
+                                            Icons.smart_toy_outlined,
                                           'payout' => Icons.outbox_rounded,
-                                          _ => incoming ? Icons.south_west_rounded : Icons.north_east_rounded,
+                                          _ =>
+                                            incoming
+                                                ? Icons.south_west_rounded
+                                                : Icons.north_east_rounded,
                                         },
-                                        incoming ? theme.colorScheme.primary : theme.colorScheme.tertiary,
+                                        incoming
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.tertiary,
                                       ),
                                       title: TiltLabel(
                                         stable: true,
@@ -1596,51 +1635,70 @@ class _WalletScreenState extends State<WalletScreen>
                     ),
                     if (_android) ...[
                       const SizedBox(height: 2),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: DefaultTextStyle.merge(
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            height: 1.15,
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const TiltLabel(
-                                stable: true,
-                                child: Text(
-                                  'Максимальное количество кошельков — ',
+                      TweenAnimationBuilder<double>(
+                        duration: Duration(
+                          milliseconds: MediaQuery.disableAnimationsOf(context)
+                              ? 0
+                              : 820,
+                        ),
+                        curve: Curves.easeInOutCubic,
+                        tween: Tween(end: _showHint ? 1 : 0),
+                        builder: (_, value, child) => value == 0
+                            ? const SizedBox.shrink()
+                            : ClipRect(
+                                child: Align(
+                                  heightFactor: value,
+                                  child: Opacity(opacity: value, child: child),
                                 ),
                               ),
-                              AnimatedSize(
-                                duration: const Duration(milliseconds: 280),
-                                curve: Curves.easeOutCubic,
-                                child: AnimatedSwitcher(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: DefaultTextStyle.merge(
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              height: 1.15,
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const TiltLabel(
+                                  stable: true,
+                                  child: Text(
+                                    'Максимальное количество кошельков — ',
+                                  ),
+                                ),
+                                AnimatedSize(
                                   duration: const Duration(milliseconds: 280),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeOutCubic,
-                                  layoutBuilder: (current, previous) =>
-                                      current ?? const SizedBox.shrink(),
-                                  child: TiltLabel(
-                                    stable: true,
-                                    key: ValueKey(_reserved),
-                                    child: Text(
-                                      _reserved?.toString() ?? '—',
-                                      style: const TextStyle(
-                                        fontFeatures: [
-                                          FontFeature.tabularFigures(),
-                                        ],
+                                  curve: Curves.easeOutCubic,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 280),
+                                    switchInCurve: Curves.easeOutCubic,
+                                    switchOutCurve: Curves.easeOutCubic,
+                                    layoutBuilder: (current, previous) =>
+                                        current ?? const SizedBox.shrink(),
+                                    child: TiltLabel(
+                                      stable: true,
+                                      key: ValueKey(_reserved),
+                                      child: Text(
+                                        _reserved?.toString() ?? '—',
+                                        style: const TextStyle(
+                                          fontFeatures: [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
-                              const TiltLabel(
-                                stable: true,
-                                child: Text('/1000🚧'),
-                              ),
-                            ],
+                                const TiltLabel(
+                                  stable: true,
+                                  child: Text('/1000🚧'),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),

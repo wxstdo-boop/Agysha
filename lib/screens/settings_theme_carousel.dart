@@ -183,7 +183,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     final token = ++_spinToken;
     _spin.stop();
     // Мёртвая зона: цель уже под указателем — не гоняем пружину впустую.
-    if ((target - _pos).abs() < 0.015 && velocity.abs() < 0.05) {
+    if ((target - _pos).abs() < 0.002 && velocity.abs() < 0.05) {
       _spinTarget = null;
       _commitOnSettle = false;
       setState(() {
@@ -564,7 +564,11 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     // Соседи остаются плотными; в прозрачность уходят только карточки,
     // уже уезжающие за край ленты. Именно это убирает просвечивание.
     final opacity = (1 - (a - 1.05) / 0.65).clamp(0.0, 1.0).toDouble();
-    final left = (width - cardW) / 2 + off * stepX;
+    // Move the two facing edges apart only while their depth order
+    // changes. Keep the resting overlap and wheel pitch unchanged.
+    final phase = math.sin(math.pi * a);
+    final separation = off.sign * cardW * .20 * phase * phase;
+    final left = (width - cardW) / 2 + off * stepX + separation;
     final top = (wheelH - cardH) / 2 + 8 * a.clamp(0.0, 1.0);
     final radius = cardW * 0.26;
     final surfaceTop = Color.lerp(
@@ -633,12 +637,16 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       behavior: HitTestBehavior.opaque,
                       onTap: () => _tapChamber(index),
                       child: Container(
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(radius),
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: <Color>[surfaceTop, surfaceBottom],
+                            colors: <Color>[
+                              surfaceTop.withValues(alpha: 1),
+                              surfaceBottom.withValues(alpha: 1),
+                            ],
                           ),
                           border: Border.all(color: rim, width: 1 + smooth),
                           boxShadow: <BoxShadow>[
@@ -663,6 +671,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                             themeKey: entry.key,
                             size: cardW * 0.52,
                             selected: smooth > 0.35,
+                            selection: smooth,
                           ),
                         ),
                       ),

@@ -9,6 +9,7 @@ import 'notification_service.dart';
 import 'prefs.dart';
 import 'settings_service.dart';
 import 'update_service.dart';
+import 'wallet_receipts.dart';
 
 /// Фоновая проверка релизов через WorkManager.
 ///
@@ -52,6 +53,16 @@ const String kNotifiedVersionKey = 'update_notification_version';
 @pragma('vm:entry-point')
 void backgroundUpdateDispatcher() {
   Workmanager().executeTask((task, inputData) async {
+    if (task == 'agysha.wallet.receipts') {
+      try {
+        DartPluginRegistrant.ensureInitialized();
+        await initPrefs();
+        await backgroundReceipts();
+      } catch (_) {
+        return false;
+      }
+      return true;
+    }
     if (!kSelfUpdateEnabled || task != kBackgroundUpdateTask) return true;
     try {
       DartPluginRegistrant.ensureInitialized();
@@ -158,6 +169,19 @@ Future<UpdateInfo?> findBackgroundUpdate({
 }
 
 Future<void>? _dispatcherReady;
+Future<void> scheduleWalletReceipts() async {
+  if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
+  await initializeBackgroundUpdates();
+  const task = 'agysha.wallet.receipts';
+  await Workmanager().registerPeriodicTask(
+    task,
+    task,
+    frequency: const Duration(minutes: 15),
+    initialDelay: const Duration(minutes: 15),
+    constraints: Constraints(networkType: NetworkType.connected),
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
+  );
+}
 
 Future<void> initializeBackgroundUpdates() async {
   if (kIsWeb) return;

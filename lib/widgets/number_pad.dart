@@ -254,11 +254,11 @@ class _PadKey extends StatelessWidget {
       button: true,
       label: label,
       child: PressScale(
-        pressedScale: .92,
+        pressedScale: .83,
         softTilt: true,
         maxTiltAngle: .23,
         repeatGuard: Duration.zero,
-        minTapProgress: .4,
+        minTapProgress: .68,
         trackOverlappingPointers: true,
         smoothPressOverlay: true,
         duration: const Duration(milliseconds: 190),
@@ -297,7 +297,7 @@ class _PadKey extends StatelessWidget {
                           cs.primary.withValues(alpha: 0.6),
                           t,
                         )!,
-                        width: 1 + 0.3 * t,
+                        width: 1.65 + 0.48 * t,
                       ),
                     ),
                     child: SizedBox(

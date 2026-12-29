@@ -21,6 +21,12 @@ const _channel = MethodChannel('agysha/ton_privacy');
 class _Vault extends WalletVault {
   bool local = false;
   @override
+  Future<String> recovery(String pin) async {
+    expect(pin, '1234');
+    return List.generate(24, (i) => 'word$i').join(' ');
+  }
+
+  @override
   Future<bool> isDevice() async => local;
   final key = TonPrivateKey.fromBytes(List.filled(32, 7));
   String? saved;
@@ -49,10 +55,11 @@ class _Api extends TonCenter {
   Future<({BigInt balance, TonAddress? contract})> usdt(String owner) async =>
       (balance: BigInt.from(3500000), contract: null);
   int submitted = 0;
+  int nano = 2000000000;
   int seqno = 1;
   @override
   Future<Account> account(String address) async =>
-      (balance: BigInt.from(2000000000), seqno: seqno, deploy: false);
+      (balance: BigInt.from(nano), seqno: seqno, deploy: false);
   @override
   Future<BigInt> estimate(TonOrder order) async => BigInt.from(5000000);
   @override
@@ -97,7 +104,81 @@ void main() {
     expect(find.text('Запись 0').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('Снимок фразы только по запросу и только на 15 секунд', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await globalPrefs.setString('app_pin', 'verifier');
+    final events = <bool>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
+      call,
+    ) async {
+      if (call.method == 'captureBackup') events.add(call.arguments as bool);
+      return null;
+    });
+    final api = _Api();
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: MaterialApp(
+          home: Scaffold(
+            body: TonWalletScreen(
+              service: TonService(_Vault()..local = true, api),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String id) async {
+      final action = find.byKey(ValueKey('wallet_action_$id'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('ShowWords');
+    await tester.enterText(find.byKey(const ValueKey('AppPin')), '1234');
+    await tap('Reveal');
+    expect(events, isEmpty);
+    await tap('Capture');
+    expect(events, [true]);
+    await tester.pump(const Duration(seconds: 16));
+    expect(events, [true, false]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   const recipient = 'UQCXhTIYi7zucgALWCxYRAHjwJbLDyZVUZVOa-FzD7UA5P5O';
+  test(
+    'Недостаток TON для USDT останавливает расчёт до подписи и отправки',
+    () async {
+      final api = _Api()..nano = 1000;
+      addTearDown(api.close);
+      final vault = _Vault();
+      final wallet = await vault.load();
+      final transfer = Transfer.parse(
+        recipient,
+        '1',
+        '',
+        wallet.address,
+        usdt: true,
+      );
+      await expectLater(
+        TonService(vault, api).prepare(wallet, transfer),
+        throwsA(
+          isA<WalletError>().having(
+            (e) => e.message,
+            'message',
+            'tonGasMissing',
+          ),
+        ),
+      );
+      expect(vault.signatures, 0);
+      expect(api.submitted, 0);
+      expect(vault.saved, isNull);
+    },
+  );
   testWidgets(
     'Настройки ограничивают фразу и оба новых пароля без обрезки вставки',
     (tester) async {
@@ -284,7 +365,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('2 TON'), findsOneWidget);
+      expect(find.text('2 GRAM'), findsOneWidget);
       final refresh = find.text('Обновить баланс и статус');
       await tester.ensureVisible(refresh);
       final action = find.byKey(const ValueKey('wallet_action_Refresh'));
@@ -312,7 +393,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 800));
       await tester.pumpAndSettle();
       expect(refresh, findsOneWidget);
-      expect(find.text('2 TON'), findsOneWidget);
+      expect(find.text('2 GRAM'), findsOneWidget);
       expect(find.text('Получить TON'), findsNothing);
       expect(find.text('Отправить TON'), findsNothing);
       await tester.pumpWidget(const SizedBox());
@@ -374,11 +455,15 @@ void main() {
       expect(vault.signatures, 0);
       final submit = find.text('Подписать и отправить TON');
       await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(api.submitted, 0);
       await tester.enterText(find.byKey(const ValueKey('Pass')), 'test');
       await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(api.submitted, 1);

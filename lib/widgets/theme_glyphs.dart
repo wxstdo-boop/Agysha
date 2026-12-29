@@ -10,11 +10,13 @@ class ThemeGlyph extends StatelessWidget {
     required this.themeKey,
     required this.size,
     this.selected = false,
+    this.selection,
   });
 
   final String themeKey;
   final double size;
   final bool selected;
+  final double? selection;
 
   @override
   Widget build(BuildContext context) {
@@ -22,8 +24,9 @@ class ThemeGlyph extends StatelessWidget {
     final (primary, secondary) = _paletteFor(themeKey, onDark);
     // Значок — полупрозрачная «стеклянная» эмблема: не спорит с карточкой
     // и выглядит легче, особенно у соседних тем.
+    final amount = selection ?? (selected ? 1.0 : 0.0);
     return Opacity(
-      opacity: selected ? 0.84 : 0.68,
+      opacity: .68 + .16 * amount,
       child: CustomPaint(
         size: Size.square(size),
         painter: _ThemeGlyphPainter(
@@ -31,7 +34,7 @@ class ThemeGlyph extends StatelessWidget {
           primary: primary,
           secondary: secondary,
           onDark: onDark,
-          selected: selected,
+          selected: amount,
         ),
       ),
     );
@@ -84,7 +87,7 @@ class _ThemeGlyphPainter extends CustomPainter {
   final Color primary;
   final Color secondary;
   final bool onDark;
-  final bool selected;
+  final double selected;
 
   Paint _fill(Color color) => Paint()
     ..color = color
@@ -142,7 +145,7 @@ class _ThemeGlyphPainter extends CustomPainter {
       Paint()
         ..shader = RadialGradient(
           colors: [
-            primary.withValues(alpha: selected ? 0.28 : 0.17),
+            primary.withValues(alpha: .17 + .11 * selected),
             Colors.transparent,
           ],
         ).createShader(Rect.fromCircle(center: center, radius: 47)),
@@ -167,7 +170,7 @@ class _ThemeGlyphPainter extends CustomPainter {
     canvas.drawCircle(
       center,
       38,
-      _line(primary.withValues(alpha: selected ? 0.46 : 0.25), 1.8),
+      _line(primary.withValues(alpha: .25 + .21 * selected), 1.8),
     );
     // Стеклянный блик сверху слева — общий, но лёгкий штрих, который
     // делает эмблему объёмнее и не мешает собственному силуэту темы.

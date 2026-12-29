@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/ada_call_overlay.dart';
 import 'package:agysha/widgets/ai_guide.dart';
@@ -11,6 +12,14 @@ void main() {
   ) async {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const tts = MethodChannel('com.wetcorp.agysha/tts');
+    messenger.setMockMethodCallHandler(
+      tts,
+      (call) async => call.method == 'callToneReady' ? true : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(tts, null));
+
     tester.view.physicalSize = const Size(1290, 2796);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
