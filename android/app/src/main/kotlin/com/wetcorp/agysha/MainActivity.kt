@@ -88,6 +88,9 @@ class MainActivity : AudioServiceActivity() {
     private val adaContinuousRecovery = AdaContinuousRecovery()
     private var speechLanguage = "ru-RU"
     private var speechLastLevelAt = 0L
+    private var speechHeard = false
+    private var speechEndpointArmed = false
+    private var speechEndpoint: Runnable? = null
     private val speechMain = Handler(Looper.getMainLooper())
     private val adaRouteExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var pendingSpeechStartRun: Runnable? = null
@@ -1194,11 +1197,30 @@ class MainActivity : AudioServiceActivity() {
             }
 
             override fun onBeginningOfSpeech() {
+                speechHeard = true
+                disarmSpeechEndpoint()
                 sendSpeech("speaking")
             }
 
             override fun onRmsChanged(rmsdB: Float) {
                 val now = SystemClock.elapsedRealtime()
+                if (rmsdB >= 2f) {
+                    speechHeard = true
+                    disarmSpeechEndpoint()
+                } else if (speechHeard && !speechEndpointArmed) {
+                    // The engine heard the caller and then went quiet, but some
+                    // firmwares never emit onResults until stopListening().
+                    speechEndpointArmed = true
+                    val run = Runnable {
+                        speechEndpoint = null
+                        speechEndpointArmed = false
+                        if (!speechHeard) return@Runnable
+                        speechHeard = false
+                        runCatching { speechRecognizer?.stopListening() }
+                    }
+                    speechEndpoint = run
+                    speechMain.postDelayed(run, 900)
+                }
                 if (now - speechLastLevelAt < 80) return
                 speechLastLevelAt = now
                 val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
@@ -1212,10 +1234,12 @@ class MainActivity : AudioServiceActivity() {
             }
 
             override fun onError(error: Int) {
+                clearSpeechEndpoint()
                 sendSpeech("error", code = error)
             }
 
             override fun onResults(results: Bundle?) {
+                clearSpeechEndpoint()
                 val text = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
@@ -1260,8 +1284,20 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
+    private fun disarmSpeechEndpoint() {
+        speechEndpointArmed = false
+        speechEndpoint?.let { speechMain.removeCallbacks(it) }
+        speechEndpoint = null
+    }
+
+    private fun clearSpeechEndpoint() {
+        speechHeard = false
+        disarmSpeechEndpoint()
+    }
+
     private fun destroySpeech() {
         cancelPendingSpeechStart()
+        clearSpeechEndpoint()
         stopContinuousSpeech()
         try {
             speechRecognizer?.destroy()

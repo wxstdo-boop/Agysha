@@ -59,6 +59,16 @@ internal class AdaContinuousRecognizer(
     private var preparedText = ""
     private var lastSegmentAt = 0L
     private var lastSegment = ""
+    private var heardVoice = false
+    private var endpointArmed = false
+    private var awaitingEndpoint = false
+    private var endpointAttempt = 0
+    private val endpointAfterVoice = Runnable { endpointUtterance() }
+    private val endpointGaveUp = Runnable {
+        if (!awaitingEndpoint) return@Runnable
+        awaitingEndpoint = false
+        fail(endpointAttempt, mayRecover = false)
+    }
 
     fun start(language: String): Boolean {
         if (starting || capture != null) {
@@ -142,6 +152,9 @@ internal class AdaContinuousRecognizer(
         ready = false
         segmented = false
         endBarge()
+        disarmEndpoint()
+        heardVoice = false
+        awaitingEndpoint = false
         playback = false
         spokenText = ""
         preparedText = ""
@@ -163,7 +176,24 @@ internal class AdaContinuousRecognizer(
                 mayCapture = ::canAdmitFrame,
                 level = { value ->
                     main.post {
-                        if (serial == attempt && ready && !playback) send("level", "", value)
+                        if (serial != attempt || !ready || playback) return@post
+                        send("level", "", value)
+                        // On-device sessions often never emit a final while the
+                        // pipe stays open. After the caller goes quiet, ask for
+                        // the result. A segmented engine already endpoints itself.
+                        if (segmented || barging) {
+                            heardVoice = false
+                            disarmEndpoint()
+                            return@post
+                        }
+                        if (value >= 0.08f) {
+                            heardVoice = true
+                            disarmEndpoint()
+                        } else if (heardVoice && !endpointArmed) {
+                            endpointArmed = true
+                            endpointAttempt = attempt
+                            main.postDelayed(endpointAfterVoice, 900)
+                        }
                     }
                 },
                 failed = { main.post { fail(attempt, mayRecover = true) } },
@@ -197,6 +227,8 @@ internal class AdaContinuousRecognizer(
 
         override fun onSegmentResults(results: Bundle) {
             if (serial != attempt) return
+            awaitingEndpoint = false
+            disarmEndpoint()
             markReady()
             if (!segmented) {
                 segmented = true
@@ -207,12 +239,15 @@ internal class AdaContinuousRecognizer(
 
         override fun onPartialResults(results: Bundle?) {
             if (serial != attempt) return
+            awaitingEndpoint = false
             markReady()
             acceptResults(results, final = false)
         }
 
         override fun onResults(results: Bundle?) {
             if (serial != attempt) return
+            awaitingEndpoint = false
+            disarmEndpoint()
             if (segmented) {
                 // Some providers terminate after having confirmed segmentation.
                 // Keep that terminal overlap under the same evidence/echo gate.
@@ -259,6 +294,34 @@ internal class AdaContinuousRecognizer(
         // actual overlap/segmentation safe.
         send("continuousCaptureReady", "", -1f)
         send("ready", "", -1f)
+    }
+
+    private fun disarmEndpoint() {
+        endpointArmed = false
+        main.removeCallbacks(endpointAfterVoice)
+        main.removeCallbacks(endpointGaveUp)
+    }
+
+    /** Ask a non-segmented session for the utterance it has been holding. */
+    private fun endpointUtterance() {
+        endpointArmed = false
+        if (serial != endpointAttempt || !ready || playback || barging || segmented || !heardVoice) {
+            return
+        }
+        heardVoice = false
+        awaitingEndpoint = true
+        val engine = recognizer
+        if (engine == null) {
+            awaitingEndpoint = false
+            fail(endpointAttempt, mayRecover = false)
+            return
+        }
+        if (runCatching { engine.stopListening() }.isFailure) {
+            awaitingEndpoint = false
+            fail(endpointAttempt, mayRecover = false)
+            return
+        }
+        main.postDelayed(endpointGaveUp, 1_600)
     }
 
     private fun fail(attempt: Int, mayRecover: Boolean = false) {
