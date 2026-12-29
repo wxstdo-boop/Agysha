@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:agysha/services/ton_v5_capabilities.dart';
 import 'package:agysha/services/ton_v5_test_order.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +21,9 @@ void main() {
     expect(slice.loadUint32(), 1100);
     expect(slice.loadUint32(), 0);
     final signature = key.sign(order.unsigned.hash());
-    expect(order.verifiedBody(signature), isA<Cell>());
+    final body = order.verifiedBody(signature);
+    // Independent @ton/ton fixture from a deterministic test-only key.
+    expect(base64Encode(body.hash()), 'HtFIYKUxY3h7l9J9/uBQ0Pp7rrEQzt9BGlg+WL5gV/Q=');
     expect(() => order.verifiedBody(other.sign(order.unsigned.hash())), throwsFormatException);
     expect(() => V5TestOrder(
       wallet: deriveV5Account(publicKey: key.toPublicKey().toBytes(), chain: TonChainId.mainnet),
