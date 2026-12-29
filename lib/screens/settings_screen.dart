@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../services/haptics.dart';
+import '../services/ada_voice_service.dart';
 import '../services/key_sound.dart';
 import '../services/sounds.dart';
 import 'dart:convert';
@@ -169,6 +170,9 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _hasPin = false;
   bool _autoSave = false;
   bool _aiGuide = false;
+  bool _toneSupported = false;
+  bool _toneBusy = false;
+  bool _toneInstalled = false;
   String _aiKey = '';
   final TextEditingController _aiKeyController = ItalicController();
   bool _aiKeyVisible = false;
@@ -345,6 +349,9 @@ class _SettingsScreenState extends State<SettingsScreen>
     // после обновления единственное поле не оказалось пустым.
     if (_aiKey.isEmpty) _aiKey = await SettingsService.loadAgnesKey();
     _aiKeyController.text = _aiKey;
+    final voice = AdaVoiceService.instance;
+    _toneSupported = await voice.voicePackStatus() == AdaLocalVoicePack.installed;
+    _toneInstalled = _toneSupported && await voice.hasLocalTone;
   }
 
   /// Ключ пишется в оба хранилища (Poolside и Agnes) с короткой паузой:

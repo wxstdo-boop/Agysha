@@ -415,9 +415,8 @@ class _SplashScreenState extends State<SplashScreen>
                                     fontFamily: 'RobotoDash',
                                     fontSize: 9,
                                     fontWeight: FontWeight.w700,
-                                    color: isDark
-                                        ? Colors.grey[300]
-                                        : Colors.grey[500],
+                                    color: (isDark ? Colors.grey[300]! : Colors.grey[500]!)
+                                        .withValues(alpha: .74),
                                     letterSpacing: 3.2,
                                   ),
                                   shine: _shine,

@@ -10,7 +10,7 @@ void main() {
     'whole habit slows into the boundary without changing size or rebounding',
     (tester) async {
       final key = GlobalKey();
-      final y = ValueNotifier<double>(111);
+      final y = ValueNotifier<double>(100 + habitEdgeTravel);
       addTearDown(y.dispose);
       await tester.pumpWidget(
         MaterialApp(
@@ -89,7 +89,7 @@ void main() {
       expect(pulled.height, closeTo(rest.height, 1));
       expect(pulled.top, greaterThanOrEqualTo(100));
       expect(midway.top, inExclusiveRange(pulled.top, rest.top));
-      y.value = 111;
+      y.value = 100 + habitEdgeTravel;
       await tester.pumpAndSettle(const Duration(milliseconds: 16));
       expect(await bounds(), rest);
     },

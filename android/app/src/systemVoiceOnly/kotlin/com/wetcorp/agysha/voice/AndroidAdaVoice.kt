@@ -8,6 +8,8 @@ import java.io.Closeable
 
 /** F-Droid build: no precompiled neural runtime and no voice model downloads. */
 internal class AndroidAdaVoice(context: Context, playback: AdaCallPlayback) : Closeable {
+    val hasTone get() = false
+    fun setTone(path: String?, done: (Boolean) -> Unit): Boolean = false
     val supported get() = false
     val downloaded get() = false
 

@@ -2,6 +2,36 @@ part of 'settings_screen.dart';
 
 /// Ада: включение, ключ, слежение и утренний/вечерний разбор.
 extension _SettingsSectionAda on _SettingsScreenState {
+  Future<void> _chooseLocalTone({bool remove = false}) async {
+    if (_toneBusy) return;
+    _refresh(() => _toneBusy = true);
+    try {
+      String? path;
+      if (!remove) {
+        systemUiActive = true;
+        try {
+          final picked = await FilePicker.pickFile(type: FileType.any);
+          if (picked == null || !mounted) return;
+          path = picked.path;
+          if (path == null || !picked.name.toLowerCase().endsWith('.agyvoice')) {
+            throw const FormatException();
+          }
+        } finally {
+          systemUiActive = false;
+        }
+      }
+      final ok = await AdaVoiceService.instance.setLocalTone(path);
+      if (!ok) throw const FormatException();
+      if (mounted) _refresh(() => _toneInstalled = !remove);
+    } catch (_) {
+      if (mounted) {
+        showBeautifulSnackBar(context, message: Translations.t('toneFailed', context));
+      }
+    } finally {
+      if (mounted) _refresh(() => _toneBusy = false);
+    }
+  }
+
   /// Раздел списка настроек. Живёт отдельно, чтобы build оставался читаемым.
   List<Widget> _settingsAdaSection(
     BuildContext context,
@@ -15,6 +45,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
         'ада',
         'ии',
         'голос',
+        'тембр',
         'озвучка',
         'нейросеть',
         'провайдер',
@@ -225,6 +256,32 @@ extension _SettingsSectionAda on _SettingsScreenState {
                             // Карточка (а не строка текста) про бесплатный
                             // режим: владелец просил вернуть именно её.
                             const AdaFreeProvidersCard(),
+                            if (_toneSupported) PressScale(
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                leading: const _ThemedSettingIcon(Icons.graphic_eq_rounded),
+                                title: _SettingsTiltText(Translations.t('toneLocal', context)),
+                                subtitle: _SettingsTiltText(
+                                  Translations.t(_toneInstalled ? 'toneReady' : 'toneFile', context),
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                                onTap: _toneBusy ? null : () => _chooseLocalTone(),
+                                trailing: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 320),
+                                  child: _toneBusy
+                                      ? const SizedBox.square(dimension: 20,
+                                          child: CircularProgressIndicator(strokeWidth: 2))
+                                      : _toneInstalled
+                                          ? IconButton(
+                                              tooltip: Translations.t('toneReset', context),
+                                              onPressed: () => _chooseLocalTone(remove: true),
+                                              icon: const Icon(Icons.restore_rounded),
+                                            )
+                                          : const Icon(Icons.file_open_outlined),
+                                ),
+                              ),
+                            ),
                             const Divider(height: 20),
                             // Ада-трекинг: утренний отчёт + вечерний разбор.
                             PressScale(

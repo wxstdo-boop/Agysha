@@ -33,6 +33,19 @@ void main() {
       await directory.delete(recursive: true);
     });
   });
+  test('Повтор доступен только последнему ответу, подарок не ответ', () {
+    final rows = <AiMessage>[
+      const AiMessage(isUser: true, text: 'А', ts: 1),
+      const AiMessage(isUser: false, text: 'Б', ts: 2, replyTo: 1),
+      const AiMessage(isUser: false, text: '🎁 Подарок', ts: 3),
+    ];
+    expect(AdaTurns.latestReply(rows), 1);
+    rows.add(const AiMessage(isUser: true, text: 'В', ts: 4));
+    expect(AdaTurns.latestReply(rows), -1);
+    rows.add(const AiMessage(isUser: false, text: 'Г', ts: 5, replyTo: 4));
+    expect(AdaTurns.latestReply(rows), 4);
+  });
+
   test(
     'Удаляется связанная пара, уведомления и предыдущий ответ остаются',
     () async {

@@ -1236,10 +1236,8 @@ class _HabitsScreenState extends State<HabitsScreen>
     Color tint,
   ) {
     final row = Padding(
-      // Заголовок секции стоит в общей сетке 16 (горизонтальный отступ даёт
-      // внешний SliverPadding списка), 12 снизу — тот же зазор до карточки,
-      // что и между карточками в задачах и будильниках.
-      padding: const EdgeInsets.fromLTRB(0, 4, 0, 12),
+      // Reserve the full upward travel below the harmful habits heading.
+      padding: EdgeInsets.fromLTRB(0, 4, 0, keyName == 'habitsSectionBad' ? habitEdgeTravel + 1 : 12),
       child: Row(
         children: [
           // Точка-маркер в тон секции: заголовок читается как «начало списка»
@@ -1321,11 +1319,11 @@ class _HabitsScreenState extends State<HabitsScreen>
     if (box == null || !box.attached || !box.hasSize) return null;
     final top = box.localToGlobal(Offset.zero).dy;
     if (zone.startsWith('good:')) {
-      return Rect.fromLTRB(0, double.negativeInfinity, 0, top + 11);
+      return Rect.fromLTRB(0, double.negativeInfinity, 0, top + habitEdgeTravel);
     }
-    // The last 12 dp of the header are empty. Start slowing at the
+    // Start slowing at the
     // exact resting edge, leaving the title unobstructed even at full pull.
-    return Rect.fromLTRB(0, top + box.size.height - 11, 0, double.infinity);
+    return Rect.fromLTRB(0, top + box.size.height - habitEdgeTravel, 0, double.infinity);
   }
 
   DateTime? _lastHabitTap;
@@ -1437,7 +1435,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                     // самом кружке, без внешнего зазора.
                                     child: AnimatedContainer(
                                       duration: const Duration(
-                                        milliseconds: 260,
+                                        milliseconds: 365,
                                       ),
                                       curve: Curves.easeInOutSine,
                                       width: 32,
@@ -1460,14 +1458,14 @@ class _HabitsScreenState extends State<HabitsScreen>
                                       // «попом» (fade + scale), а не резкий щелчок.
                                       child: AnimatedSwitcher(
                                         duration: const Duration(
-                                          milliseconds: 260,
+                                          milliseconds: 365,
                                         ),
                                         switchInCurve: Curves.easeInOutSine,
                                         switchOutCurve: Curves.easeInOutSine,
                                         transitionBuilder: (child, animation) =>
                                             ScaleTransition(
                                               scale: animation.drive(
-                                                Tween(begin: .94, end: 1.0),
+                                                Tween(begin: .975, end: 1.0),
                                               ),
                                               child: FadeTransition(
                                                 opacity: animation,

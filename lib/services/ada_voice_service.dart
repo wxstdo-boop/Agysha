@@ -62,24 +62,20 @@ String prepareAdaSpokenText(String text) {
 /// Bound non-streaming answers too: the local synthesizer accepts at most
 /// six sentences. Preserve short replies and avoid splitting decimal numbers.
 Iterable<String> adaSpeechChunks(String text) sync* {
-  final sentences = text.split(RegExp(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z])'));
-  if (sentences.length <= 5 && text.length <= 180) {
-    yield text;
-    return;
-  }
-  var pending = '';
-  var count = 0;
-  for (final sentence in sentences) {
-    if (pending.isNotEmpty &&
-        (count >= 4 || pending.length + sentence.length > 180)) {
-      yield pending;
-      pending = '';
-      count = 0;
+  // Bound the first render and interruption latency on mobile CPUs. Prefer
+  // clause boundaries; never split a word, including a decimal or URL.
+  for (final sentence in text.split(RegExp(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z])'))) {
+    var rest = sentence.trim();
+    while (rest.length > 65) {
+      var at = rest.lastIndexOf(RegExp(r'(?<=[,;:])\s'), 60);
+      if (at < 22) at = rest.lastIndexOf(' ', 56);
+      if (at < 1) at = rest.indexOf(' ', 57);
+      if (at < 1) break;
+      yield rest.substring(0, at);
+      rest = rest.substring(at).trimLeft();
     }
-    pending = pending.isEmpty ? sentence : '$pending $sentence';
-    count++;
+    if (rest.isNotEmpty) yield rest;
   }
-  if (pending.isNotEmpty) yield pending;
 }
 
 /// События системного распознавания речи и озвучки.
@@ -160,6 +156,20 @@ class AdaVoiceService {
       };
     } catch (_) {
       return AdaLocalVoicePack.unavailable;
+    }
+  }
+
+  Future<bool> get hasLocalTone => _changeVoicePack('hasLocalTone');
+
+  Future<bool> setLocalTone(String? path) async {
+    if (!supported) return false;
+    try {
+      return await _ttsChannel.invokeMethod<bool>('localTone', {
+            'path': path,
+          }) ??
+          false;
+    } catch (_) {
+      return false;
     }
   }
 

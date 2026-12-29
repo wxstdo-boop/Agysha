@@ -1381,7 +1381,7 @@ class _TasksScreenState extends State<TasksScreen>
                                   highlightColor: Colors.transparent,
                                   borderRadius: BorderRadius.circular(16),
                                   child: AnimatedContainer(
-                                    duration: const Duration(milliseconds: 260),
+                                    duration: const Duration(milliseconds: 365),
                                     curve: Curves.easeInOutSine,
                                     width: 32,
                                     height: 32,
@@ -1401,13 +1401,13 @@ class _TasksScreenState extends State<TasksScreen>
                                     // лёгким «попом» (fade + scale), как в привычках.
                                     child: AnimatedSwitcher(
                                       duration: const Duration(
-                                        milliseconds: 260,
+                                        milliseconds: 365,
                                       ),
                                       switchInCurve: Curves.easeInOutSine,
                                       switchOutCurve: Curves.easeInOutSine,
                                       transitionBuilder: (child, animation) =>
                                           ScaleTransition(
-                                            scale: animation.drive(Tween(begin: .94, end: 1.0)),
+                                            scale: animation.drive(Tween(begin: .975, end: 1.0)),
                                             child: FadeTransition(
                                               opacity: animation,
                                               child: child,
