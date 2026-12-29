@@ -87,7 +87,7 @@ void main() {
       expect(find.textContaining('Новый год'), findsNothing);
     });
 
-    testWidgets('объединённая карточка называется Неон', (
+    testWidgets('объединённая карточка называется LUCY', (
       tester,
     ) async {
       String? picked;
@@ -102,7 +102,8 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('Неон'), findsOneWidget);
+      expect(find.text('IT-ШНИК'), findsOneWidget);
+      expect(find.text('LUCY'), findsOneWidget);
       // Карточки компактнее прежних 150 px.
       expect(
         tester
@@ -123,10 +124,10 @@ void main() {
         expect(scale.maxTiltAngle, greaterThanOrEqualTo(0.42));
       }
       // Название темы полупрозрачное, сквозь него виден фон карточки.
-      final title = tester.widget<Text>(find.text('Неон'));
+      final title = tester.widget<Text>(find.text('LUCY'));
       expect(title.style!.color!.a, lessThan(0.9));
       final card = find.byKey(const ValueKey('exclusive_tile_resident'));
-      final label = find.text('Неон');
+      final label = find.text('LUCY');
       double inkWidth() =>
           (tester.getTopRight(label) - tester.getTopLeft(label)).distance;
       final restWidth = inkWidth();

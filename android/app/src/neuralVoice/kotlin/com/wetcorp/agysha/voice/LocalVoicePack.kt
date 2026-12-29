@@ -12,10 +12,18 @@ internal class LocalVoicePack(private val root: File) {
     private val pending = File(root, "pending")
     val installed get() = current.isDirectory || backup.isDirectory
 
-    fun open(): AdaToneTransfer? {
+    fun open(krai: (() -> ByteArray)? = null): AdaToneTransfer? {
         if (!current.isDirectory && backup.isDirectory) check(backup.renameTo(current))
         if (!current.isDirectory) return null
-        return AdaToneTransfer(File(current, "voice.onnx"), File(current, "profile").readBytes())
+        // Keep custom profiles intact. Existing v1 installs already have the
+        // same pinned converter, only the factory speaker needs updating.
+        val profile = File(current, "profile").readBytes()
+        val fingerprint = MessageDigest.getInstance("SHA-256").digest(profile)
+            .joinToString("") { "%02x".format(it) }
+        val speaker = if (krai != null && fingerprint ==
+            "4964451309c180e352a1349c06137c06f16c38da4a0c9e4ed102d116c2a6aea8"
+        ) krai() else profile
+        return AdaToneTransfer(File(current, "voice.onnx"), speaker)
     }
 
     fun replace(source: File?) {

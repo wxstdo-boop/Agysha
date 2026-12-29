@@ -5,7 +5,6 @@ import '../main.dart' show preDecodedLogo;
 import '../utils/design_tokens.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/press_scale.dart';
-import '../widgets/aloe_credit.dart';
 
 class SplashScreen extends StatefulWidget {
   final VoidCallback? onDone;
@@ -420,10 +419,15 @@ class _SplashScreenState extends State<SplashScreen>
                                         .withValues(alpha: .74),
                                     letterSpacing: 3.2,
                                   ),
-                                  shine: _shine,
+                                  shine: _shine.drive(CurveTween(curve: const Interval(0,.54))),
                                 ),
                                 const SizedBox(height: 2),
-                                const AloeCredit(),
+                                _ShineText('ex-AloeShat🏍️',
+                                  style: TextStyle(fontFamily:'RobotoDash',fontSize:10,fontWeight:FontWeight.w700,
+                                    color:(isDark ? Colors.grey[300]! : Colors.grey[500]!).withValues(alpha:.74),
+                                    letterSpacing:1.3),
+                                  shine:_shine.drive(CurveTween(curve:const Interval(.46,1))),
+                                ),
                               ],
                             ),
                           ),

@@ -78,7 +78,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   /// Предел скорости, которую палец может передать пружине. Резкий флик
   /// всё равно доводит барабан до соседней каморы, но не швыряет его
   /// через несколько карточек.
-  static const double _maxSpringVelocity = 0.55;
+  static const double _maxSpringVelocity = 0.28;
 
   /// Сколько пикселей палец прошёл за текущий жест: нужно для мягкого
   /// сопротивления, чтобы лента не разгонялась через несколько карточек.
@@ -326,17 +326,24 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _dragPx += dx;
     // Скорость руки в карточках в секунду: из неё пружина берёт разгон на
     // доводе. Сглаживаем, иначе один дребезжащий кадр задаёт всему доводу
-    // чужое направление. Старшие 35 % веса оставляем прошлому замеру.
+    // чужое направление. Сохраняем большую часть прошлого замера.
     final stamp = details.sourceTimeStamp ?? Duration.zero;
     final dt = (stamp - _lastMoveStamp).inMicroseconds / 1e6;
     _lastMoveStamp = stamp;
     if (dt > 0.004 && dt < 0.25) {
       final inst = -(dx / _dragStep) / dt;
-      _velocity = (_velocity * 0.35 + inst * 0.65).clamp(-3.5, 3.5);
+      _velocity = (_velocity * 0.62 + inst.clamp(-3.0, 3.0) * 0.38).clamp(
+        -2.2,
+        2.2,
+      );
     }
     if (dx == 0) return;
     final raw = -_dragPx / _dragStep;
-    final offset = _rubberBand(raw);
+    final desired = _rubberBand(raw);
+    // Bound coalesced pointer packets without carrying momentum into release.
+    final delta = desired - (_pos - _dragStartPos);
+    final cap = dt > 0 && dt < .1 ? (.45 + dt * 4).clamp(.45, .8) : .72;
+    final offset = _pos - _dragStartPos + delta.clamp(-cap, cap);
     setState(() {
       _pos = _dragStartPos + offset;
       _syncHub();
@@ -347,11 +354,11 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   /// Затухающая отдача после одной каморы: продолжение жеста двигает
   /// карточку всё меньше, но не обрывает её резко.
   double _rubberBand(double x) {
-    const limit = 1.0;
+    const limit = .86;
     final abs = x.abs();
     if (abs <= limit) return x;
     final over = abs - limit;
-    return x.sign * (limit + 0.34 * over / (1 + over * 0.65));
+    return x.sign * (limit + .19 * (1 - math.exp(-over / .19)));
   }
 
   void _onDragEnd(DragEndDetails details) {
@@ -378,7 +385,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     final moved = _pos - _dragStartPos;
     // Короткий, но резкий флик: палец почти не сдвинул колесо, зато толкнул
     // его — доводим на камору в сторону толчка, как в настоящем барабане.
-    if (moved.abs() < 0.35 && _velocity.abs() > 1.1) {
+    if (moved.abs() >= .08 &&
+        moved.abs() < 0.35 &&
+        _velocity.abs() > 1.1 &&
+        _velocity.sign == moved.sign) {
       _settleTo(_dragStartPos.roundToDouble() + _velocity.sign);
       return;
     }
@@ -413,7 +423,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final entry = widget.entries[_hubIndex];
+    final entry = widget.entries[_norm(_hubIndex)];
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -471,17 +481,9 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
               SizedBox(
                 height: 24,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 620),
-                  switchInCurve: const Interval(
-                    0.25,
-                    1.0,
-                    curve: Curves.easeInOutCubic,
-                  ),
-                  switchOutCurve: const Interval(
-                    0.0,
-                    0.75,
-                    curve: Curves.easeInOutCubic,
-                  ),
+                  duration: const Duration(milliseconds: 380),
+                  switchInCurve: Curves.easeOutSine,
+                  switchOutCurve: Curves.easeInSine,
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
                     child: SlideTransition(
@@ -492,8 +494,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       child: child,
                     ),
                   ),
-                  child: TiltLabel(
-                    stable: true,
+                  child: RepaintBoundary(
                     key: ValueKey('theme_heading_${entry.key}_${entry.label}'),
                     child: Text(
                       entry.label,
@@ -504,6 +505,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
+                        color: cs.onSurface.withValues(alpha:.88),
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.2,
                       ),

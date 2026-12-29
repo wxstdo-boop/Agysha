@@ -17,7 +17,6 @@ import '../utils/motion_prefs.dart';
 import '../utils/design_tokens.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/press_scale.dart';
-import '../widgets/aloe_credit.dart';
 
 part 'lock_screen_widgets.dart';
 
@@ -532,10 +531,7 @@ class _LockScreenState extends State<LockScreen>
                               const Spacer(flex: 2),
                               ..._buildNumpad(theme),
                               const Spacer(),
-                              const Padding(
-                                padding: EdgeInsets.only(bottom: 4),
-                                child: AloeCredit(),
-                              ),
+
                             ],
                           );
                           const minHeight = 684.0;

@@ -45,7 +45,7 @@ class ExclusiveThemesRow extends StatelessWidget {
               Expanded(
                 child: _ExclusiveThemeCard(
                   key: const ValueKey('exclusive_tile_itshnik'),
-                  title: 'Терминал',
+                  title: 'IT-ШНИК',
                   active: activeKey == ItshnikPalette.key,
                   accent: ItshnikPalette.phosphor,
                   accentAlt: ItshnikPalette.pink,
@@ -59,7 +59,7 @@ class ExclusiveThemesRow extends StatelessWidget {
               Expanded(
                 child: _ExclusiveThemeCard(
                   key: const ValueKey('exclusive_tile_resident'),
-                  title: 'Неон',
+                  title: 'LUCY',
                   active: residentActive,
                   accent: ResidentPalette.blood,
                   accentAlt: CyberPalette.acid,
@@ -800,8 +800,8 @@ class _EmblemPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.1
         ..shader = SweepGradient(
-          startAngle: math.pi * 0.55 + phase * 2 * math.pi,
-          endAngle: math.pi * 2.25 + phase * 2 * math.pi,
+          transform: GradientRotation(math.pi * (.55 + phase * 2)),
+          endAngle: math.pi * 1.7,
           // Первый и последний цвет совпадают: при повороте градиента на
           // полный оборот шов не вспыхивает, перелив идёт без рывка.
           colors: [
@@ -1237,8 +1237,7 @@ class _EmblemPainter extends CustomPainter {
         ..strokeWidth = r * 0.045
         ..strokeJoin = StrokeJoin.round
         ..shader = SweepGradient(
-          startAngle: phase * 2 * math.pi,
-          endAngle: phase * 2 * math.pi + 2 * math.pi,
+          transform: GradientRotation(phase * 2 * math.pi),
           colors: [
             Colors.white.withValues(alpha: 0.85),
             red.withValues(alpha: 0.75),
@@ -1326,8 +1325,7 @@ class _CardFramePainter extends CustomPainter {
     final bright = Color.lerp(accent, Colors.white, 0.76)!;
     final sheen = Color.lerp(accent, Colors.white, 0.90)!;
     SweepGradient sweep(double a) => SweepGradient(
-      startAngle: turn,
-      endAngle: turn + 2 * math.pi,
+      transform: GradientRotation(turn),
       colors: [
         deep.withValues(alpha: (0.78 + 0.14 * i) * a),
         accent.withValues(alpha: (0.88 + 0.10 * i) * a),

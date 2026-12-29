@@ -833,7 +833,20 @@ class _WalletScreenState extends State<WalletScreen>
   }
 
   void _toast(BuildContext target, String text) {
-    showBeautifulSnackBar(target, message: text);
+    final icon = switch (text) {
+      String s when s.contains('QR') => Icons.qr_code_scanner_rounded,
+      String s when s.contains('реестр') => Icons.account_balance_rounded,
+      String s when s.contains('Платёж создан') => Icons.receipt_long_rounded,
+      String s when s.contains('Заявка') => Icons.outgoing_mail,
+      String s when s.contains('не подтвердил') => Icons.gpp_bad_rounded,
+      String s when s.contains('приложение банка') =>
+        Icons.open_in_new_off_rounded,
+      String s when s.contains('вывод') || s.contains('Вывод') =>
+        Icons.money_off_rounded,
+      String s when s.contains('СБП') => Icons.link_off_rounded,
+      _ => Icons.account_balance_wallet_outlined,
+    };
+    showBeautifulSnackBar(target, message: text, icon: icon);
   }
 
   Future<void> _topUp() async {
@@ -1670,28 +1683,30 @@ class _WalletScreenState extends State<WalletScreen>
                                     'Максимальное количество кошельков — ',
                                   ),
                                 ),
-                                AnimatedSize(
-                                  duration: const Duration(milliseconds: 280),
-                                  curve: Curves.easeOutCubic,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 280),
-                                    switchInCurve: Curves.easeOutCubic,
-                                    switchOutCurve: Curves.easeOutCubic,
-                                    layoutBuilder: (current, previous) =>
-                                        current ?? const SizedBox.shrink(),
-                                    child: TiltLabel(
-                                      stable: true,
-                                      key: ValueKey(_reserved),
-                                      child: Text(
-                                        _reserved?.toString() ?? '—',
-                                        style: const TextStyle(
-                                          fontFeatures: [
-                                            FontFeature.tabularFigures(),
-                                          ],
+                                Stack(
+                                  alignment: Alignment.center,
+                                  children: [
+                                    const ExcludeSemantics(
+                                      child: Opacity(
+                                        opacity: 0,
+                                        child: Text('0000'),
+                                      ),
+                                    ),
+                                    AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 580,
+                                      ),
+                                      switchInCurve: Curves.easeInOutSine,
+                                      switchOutCurve: Curves.easeInOutSine,
+                                      child: TiltLabel(
+                                        stable: true,
+                                        key: ValueKey(_reserved),
+                                        child: Text(
+                                          _reserved?.toString() ?? '—',
                                         ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ),
                                 const TiltLabel(
                                   stable: true,

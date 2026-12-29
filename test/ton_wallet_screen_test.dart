@@ -144,8 +144,24 @@ void main() {
     expect(events, isEmpty);
     await tap('Capture');
     expect(events, [true]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(events, [true]);
+    expect(find.text('Запретить снимки'), findsOneWidget);
     await tester.pump(const Duration(seconds: 16));
     expect(events, [true, false]);
+    await tester.pumpAndSettle();
+    await tap('Capture');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pumpAndSettle();
+    expect(events, [true, false, true, false]);
+    // Paused applications do not draw a new frame until resumed.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('1. word0'), findsNothing);
+    expect(find.byKey(const ValueKey('AppPin')),findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

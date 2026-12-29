@@ -219,9 +219,6 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                         milliseconds: 390,
                                       ),
                                       child: IconButton(
-                                        tooltip: _aiKeyVisible
-                                            ? 'Скрыть ключ'
-                                            : 'Показать ключ',
                                         onPressed: _toggleKeyVisibility,
                                         icon: AnimatedSwitcher(
                                           duration: const Duration(
@@ -233,6 +230,7 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                             _aiKeyVisible
                                                 ? Icons.visibility_off_outlined
                                                 : Icons.visibility_outlined,
+                                            semanticLabel: _aiKeyVisible?'Скрыть ключ':'Показать ключ',
                                             key: ValueKey(
                                               'ai_key_eye_$_aiKeyVisible',
                                             ),
@@ -274,29 +272,6 @@ extension _SettingsSectionAda on _SettingsScreenState {
                             // Карточка (а не строка текста) про бесплатный
                             // режим: владелец просил вернуть именно её.
                             const AdaFreeProvidersCard(),
-                            if (_toneSupported)
-                              PressScale(
-                                child: ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  leading: const _ThemedSettingIcon(
-                                    Icons.graphic_eq_rounded,
-                                  ),
-                                  title: _SettingsTiltText(
-                                    Translations.t('toneLocal', context),
-                                  ),
-                                  onTap: () async {
-                                    final ok = await AdaVoiceService.instance.downloadKrai();
-                                    if (!ok && context.mounted) {
-                                      showBeautifulSnackBar(context, message: Translations.t('toneFailed', context));
-                                    }
-                                  },
-                                  onLongPress: () => _chooseLocalTone(),
-                                  trailing: const Icon(Icons.downloading_rounded),
-                                ),
-                              ),
                             const Divider(height: 20),
                             // Ада-трекинг: утренний отчёт + вечерний разбор.
                             PressScale(
@@ -375,6 +350,29 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                 onTap: _addAdaQuickTile,
                               ),
                             ),
+                            if (_toneSupported)
+                              PressScale(
+                                child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  leading: const _ThemedSettingIcon(
+                                    Icons.graphic_eq_rounded,
+                                  ),
+                                  title: _SettingsTiltText(
+                                    Translations.t('toneLocal', context),
+                                  ),
+                                  onTap: () async {
+                                    final ok = await AdaVoiceService.instance.downloadKrai();
+                                    if (!ok && context.mounted) {
+                                      showBeautifulSnackBar(context, message: Translations.t('toneFailed', context));
+                                    }
+                                  },
+                                  onLongPress: () => _chooseLocalTone(),
+                                  trailing: const Icon(Icons.downloading_rounded),
+                                ),
+                              ),
                           ],
                         ),
                       )

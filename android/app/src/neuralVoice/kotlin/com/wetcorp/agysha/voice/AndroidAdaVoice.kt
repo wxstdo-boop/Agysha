@@ -201,7 +201,11 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
         }
         val phones = frontend ?: TinyVocaRussian.open(pack.dictionary, pack.accent).also { frontend = it }
         val synth = engine ?: TinyVocaVoice.open(pack.weights).also { engine = it }
-        if (tone == null && local.installed) tone = runCatching { local.open() }.getOrNull()
+        if (tone == null && local.installed) tone = runCatching {
+            synchronized(LocalVoicePack::class.java) {
+                local.open { app.assets.open("voice_a/krai-v2.profile").use { it.readBytes() } }
+            }
+        }.getOrNull()
         return phones to synth
     }
 
