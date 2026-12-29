@@ -97,8 +97,8 @@ internal class XeniaSpeech(
                 out.add(raw)
                 continue
             }
-            var stressPos = stressIds.mapNotNull { id -> vowels.getOrNull(id) }
-            val yoPos = intArrayOf(argmax(yoLogits[i])).mapNotNull { id ->
+            var stressPos = stressIds.asList().mapNotNull { id -> vowels.getOrNull(id) }
+            val yoPos = listOf(argmax(yoLogits[i])).mapNotNull { id ->
                 if (id > 0) yes.getOrNull(id - 1) else null
             }
             for (at in yoPos) {
@@ -250,7 +250,7 @@ internal class XeniaSpeech(
                 val bits = value.split('.', limit = 2)
                 val whole = bits[0].toLongOrNull() ?: return token
                 if (whole !in 0..999_999_999) return token
-                val frac = bits.getOrElse(1) { "" }.filter { it.isDigit() }.joinToString(" ") { DIGITS[it - '0'] }
+                val frac = bits.getOrElse(1) { "" }.asSequence().filter { it in '0'..'9' }.joinToString(" ") { DIGITS[it - '0'] }
                 val words = spell(whole)
                 return if (frac.isEmpty()) words else "$words целых $frac"
             }

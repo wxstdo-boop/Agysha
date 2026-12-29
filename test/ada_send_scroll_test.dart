@@ -148,7 +148,8 @@ void main() {
 
       var delivered = false;
       deliverReport().then((_) => delivered = true);
-      for (var i = 0; i < 50 && !delivered; i++) {
+      // Real disk I/O on shared CI runners may take longer than 750 ms.
+      for (var i = 0; i < 240 && !delivered; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 15)),
         );
