@@ -49,11 +49,16 @@ class SwipeToDeleteScope extends InheritedWidget {
 class SwipeToDelete extends StatefulWidget {
   // A ticket is consumed only by the reinserted row, never by ordinary
   // scrolling, list rebuilds or the drag overlay.
-  static final _restores = <Key, DateTime>{};
-  static void restore(Key key) {
+  static final _entries = <Key, ({DateTime expiry, bool fromSwipe})>{};
+  static void restore(Key key) => reveal(key, fromSwipe: true);
+
+  static void reveal(Key key, {bool fromSwipe = false}) {
     final now = DateTime.now();
-    _restores.removeWhere((_, expiry) => !expiry.isAfter(now));
-    _restores[key] = now.add(const Duration(seconds: 2));
+    _entries.removeWhere((_, entry) => !entry.expiry.isAfter(now));
+    _entries[key] = (
+      expiry: now.add(const Duration(seconds: 2)),
+      fromSwipe: fromSwipe,
+    );
   }
 
   /// Ключ самого свайпаемого блока (раньше уходил в [Dismissible]).
@@ -108,6 +113,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   /// Прогресс свайпа 0..1 = и позиция карточки, и альфа плашки.
   late final AnimationController _move;
   AnimationController? _returning;
+  bool _fromSwipe = false;
   late final AnimationController _resize;
 
   /// Ширина блока из последней раскладки — в ней же считаем прогресс и позицию.
@@ -153,9 +159,13 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
   @override
   void initState() {
     super.initState();
-    final expiry = SwipeToDelete._restores.remove(widget.dismissKey);
-    if (expiry != null && expiry.isAfter(DateTime.now()) && !MotionPrefs.shouldReduceMotion) {
-      _returning = AnimationController(vsync: this, duration: const Duration(milliseconds: 490))
+    final entry = SwipeToDelete._entries.remove(widget.dismissKey);
+    if (entry != null && entry.expiry.isAfter(DateTime.now()) && !MotionPrefs.shouldReduceMotion) {
+      _fromSwipe = entry.fromSwipe;
+      _returning = AnimationController(
+        vsync: this,
+        duration: Duration(milliseconds: _fromSwipe ? 490 : 340),
+      )
         ..forward();
     }
     _move =
@@ -415,7 +425,7 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
             child: FadeTransition(
               opacity: progress,
               child: SlideTransition(
-                position: progress.drive(Tween(begin: const Offset(-.09, 0), end: Offset.zero)),
+                position: progress.drive(Tween(begin: _fromSwipe ? const Offset(-.09, 0) : const Offset(0, .04), end: Offset.zero)),
                 child: content,
               ),
             ),

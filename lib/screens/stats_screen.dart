@@ -261,8 +261,8 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                             child: Text(
                               Translations.t('dailyMotivation', context),
                               style: theme.textTheme.titleSmall?.copyWith(
-                                color: theme.colorScheme.onSurface,
-                                fontWeight: FontWeight.w800,
+                                color: theme.colorScheme.glassCardTitle,
+                                fontWeight: FontWeight.w900,
                                 letterSpacing: 0.2,
                               ),
                             ),
@@ -295,7 +295,7 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
                           // иконка «format_quote» и курсив самого текста.
                           motivationQuote.trim(),
                           style: theme.textTheme.bodyLarge?.copyWith(
-                            color: theme.colorScheme.onSurface,
+                            color: theme.colorScheme.glassText,
                             fontStyle: FontStyle.italic,
                             height: 1.4,
                           ),
@@ -346,7 +346,10 @@ class _RealityCheckStatsScreenState extends State<RealityCheckStatsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(Translations.t('statistics', context)),
+        title: Text(
+          Translations.t('statistics', context),
+          style: theme.colorScheme.sectionHeading,
+        ),
         centerTitle: true,
         leading: const BackButtonTooltip(),
       ),

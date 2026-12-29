@@ -360,7 +360,10 @@ class _HabitsScreenState extends State<HabitsScreen>
     final result = await Navigator.of(
       context,
     ).push<Habit>(slideUpRoute(const AddHabitScreen()));
-    if (result != null) await _persist(() => _service.add(result));
+    if (result != null) {
+      SwipeToDelete.reveal(ValueKey('dismiss_${result.id}'));
+      await _persist(() => _service.add(result));
+    }
   }
 
   /// Запись с показом ошибки: раньше результат сохранения нигде не ждался,
@@ -971,8 +974,11 @@ class _HabitsScreenState extends State<HabitsScreen>
           headerKey: _badHeaderKey,
         ),
         ..._zoneSlivers(context, theme, badHabits, sorted),
-      ] else
+      ] else ...[
+        if (badHabits.isNotEmpty)
+          SliverToBoxAdapter(child: SizedBox(key: _badHeaderKey, height: 0)),
         ..._zoneSlivers(context, theme, sorted, sorted),
+      ],
       SliverToBoxAdapter(child: SizedBox(height: sectionBottomInset(context))),
     ];
 
@@ -1045,12 +1051,11 @@ class _HabitsScreenState extends State<HabitsScreen>
     final content = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          Icons.auto_awesome_rounded,
-          size: 15,
-          color: isDark
-              ? const Color(0xFFFF9AA0).withValues(alpha: 0.92)
-              : const Color(0xFFFFE1E3),
+        CustomPaint(
+          size: const Size.square(19),
+          painter: _ClearDayMark(
+            isDark ? const Color(0xECFFACB2) : const Color(0xFFFFE1E3),
+          ),
         ),
         const SizedBox(width: 7),
         Text(
@@ -1316,11 +1321,11 @@ class _HabitsScreenState extends State<HabitsScreen>
     if (box == null || !box.attached || !box.hasSize) return null;
     final top = box.localToGlobal(Offset.zero).dy;
     if (zone.startsWith('good:')) {
-      return Rect.fromLTRB(0, double.negativeInfinity, 0, top - 6);
+      return Rect.fromLTRB(0, double.negativeInfinity, 0, top + 11);
     }
-    // The header already includes 12 dp of bottom padding. Start the
-    // resistance 5 dp into that gap, leaving room for the 6 dp soft limit.
-    return Rect.fromLTRB(0, top + box.size.height - 5, 0, double.infinity);
+    // The last 12 dp of the header are empty. Start slowing at the
+    // exact resting edge, leaving the title unobstructed even at full pull.
+    return Rect.fromLTRB(0, top + box.size.height - 11, 0, double.infinity);
   }
 
   DateTime? _lastHabitTap;
@@ -1332,11 +1337,9 @@ class _HabitsScreenState extends State<HabitsScreen>
       return;
     }
     _lastHabitTap = now;
-    await _service.toggle(habit.id);
-    // Мягкий звук отметки — парный к тактильной отдаче плеска кнопки.
     Sounds.success();
-    if (!mounted) return;
-    setState(() {});
+    // HabitService notifies the list synchronously, before persisting.
+    await _persist(() => _service.toggle(habit.id));
   }
 
   /// Карточка привычки в зоне списка. [index] — позиция в ЭТОЙ зоне
@@ -1397,136 +1400,160 @@ class _HabitsScreenState extends State<HabitsScreen>
             radius: BorderRadius.circular(20),
             strength: 0.06,
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Фиксированная ширина слота: при смене пин↔драг-хэндл текст
                 // не сдвигается, а сам значок меняется кросс-фейдом + scale.
                 SizedBox(
                   width: 36,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      // Галка СВЕРХУ драг-хэндла (одна колонка 36 dp): текст
-                      // получает всю оставшуюся ширину и умещается целиком.
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.zero,
-                            // (scale 0.9) — «чуть выделяется», без мигания.
-                            // Защита от двойного срабатывания — в _tapHabitOnce.
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              key: ValueKey('habit_toggle_${habit.id}'),
-                              onTap: () => _tapHabitOnce(habit),
-                              // Чистая тематическая обводка большого значка
-                              // (без IconRing — он сдвигал layout). Кольцо на
-                              // самом кружке, без внешнего зазора.
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 260),
-                                width: 32,
-                                height: 32,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: habit.doneToday
-                                      ? theme.colorScheme.primary
-                                      : Colors.transparent,
-                                  // Красивая обводка: выбранная — primary (яркая),
-                                  // не выбранная — тематический outline (мягкий).
-                                  border: Border.all(
-                                    color: habit.doneToday
-                                        ? theme.colorScheme.primary
-                                        : theme.colorScheme.outline,
-                                    width: 2,
-                                  ),
-                                ),
-                                // Плавная смена значка: привычка → галка с лёгким
-                                // «попом» (fade + scale), а не резкий щелчок.
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 420),
-                                  switchInCurve: Curves.easeInOutSine,
-                                  switchOutCurve: Curves.easeInOutSine,
-                                  transitionBuilder: (child, animation) =>
-                                      ScaleTransition(
-                                        scale: animation.drive(Tween(begin: .86, end: 1.0)),
-                                        child: FadeTransition(
-                                          opacity: animation,
-                                          child: child,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // Галка СВЕРХУ драг-хэндла (одна колонка 36 dp): текст
+                        // получает всю оставшуюся ширину и умещается целиком.
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Padding(
+                              padding: EdgeInsets.zero,
+                              // Защита от двойного срабатывания — в _tapHabitOnce.
+                              child: Builder(
+                                builder: (insideCard) => Listener(
+                                  onPointerDown: (event) =>
+                                      PressScale.claimContact(
+                                        insideCard,
+                                        event.pointer,
+                                      ),
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    key: ValueKey('habit_toggle_${habit.id}'),
+                                    onTap: () => _tapHabitOnce(habit),
+                                    // Чистая тематическая обводка большого значка
+                                    // (без IconRing — он сдвигал layout). Кольцо на
+                                    // самом кружке, без внешнего зазора.
+                                    child: AnimatedContainer(
+                                      duration: const Duration(
+                                        milliseconds: 260,
+                                      ),
+                                      curve: Curves.easeInOutSine,
+                                      width: 32,
+                                      height: 32,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: habit.doneToday
+                                            ? theme.colorScheme.primary
+                                            : Colors.transparent,
+                                        // Красивая обводка: выбранная — primary (яркая),
+                                        // не выбранная — тематический outline (мягкий).
+                                        border: Border.all(
+                                          color: habit.doneToday
+                                              ? theme.colorScheme.primary
+                                              : theme.colorScheme.outline,
+                                          width: 2,
                                         ),
                                       ),
-                                  child: habit.doneToday
-                                      ? Icon(
-                                          Icons.check,
-                                          key: const ValueKey(
-                                            'habit_done_check',
-                                          ),
-                                          size: 21,
-                                          color: theme.colorScheme.onPrimary,
-                                        )
-                                      : Icon(
-                                          habit.icon,
-                                          key: const ValueKey('habit_icon'),
-                                          size: 21,
-                                          color: theme
-                                              .colorScheme
-                                              .onSurfaceVariant,
+                                      // Плавная смена значка: привычка → галка с лёгким
+                                      // «попом» (fade + scale), а не резкий щелчок.
+                                      child: AnimatedSwitcher(
+                                        duration: const Duration(
+                                          milliseconds: 260,
                                         ),
+                                        switchInCurve: Curves.easeInOutSine,
+                                        switchOutCurve: Curves.easeInOutSine,
+                                        transitionBuilder: (child, animation) =>
+                                            ScaleTransition(
+                                              scale: animation.drive(
+                                                Tween(begin: .94, end: 1.0),
+                                              ),
+                                              child: FadeTransition(
+                                                opacity: animation,
+                                                child: child,
+                                              ),
+                                            ),
+                                        child: habit.doneToday
+                                            ? Icon(
+                                                Icons.check,
+                                                key: const ValueKey(
+                                                  'habit_done_check',
+                                                ),
+                                                size: 21,
+                                                color:
+                                                    theme.colorScheme.onPrimary,
+                                              )
+                                            : Icon(
+                                                habit.icon,
+                                                key: const ValueKey(
+                                                  'habit_icon',
+                                                ),
+                                                size: 21,
+                                                color: theme
+                                                    .colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      // Драг-хэндл / пин — снизу.
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 280),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        transitionBuilder: (child, animation) => FadeTransition(
-                          opacity: animation,
-                          child: ScaleTransition(
-                            scale: animation,
-                            child: child,
-                          ),
+                          ],
                         ),
-                        child: habit.pinned
-                            ? const Padding(
-                                key: ValueKey('pin'),
-                                padding: EdgeInsets.symmetric(horizontal: 5),
-                                child: Icon(
-                                  Icons.push_pin,
-                                  size: 22,
-                                  color: Colors.grey,
-                                ),
-                              )
-                            : _HabitDragHandle(
-                                index: dragIndex,
-                                updateWithoutNativeEdgeScroll: _updateHabitDrag,
-                                sectionBounds: _habitDragClamp,
-                                child: PressScale(
-                                  pressedScale: 0.92,
-                                  enableTilt: true,
-                                  maxTiltAngle: 0.12,
-                                  duration: const Duration(milliseconds: 220),
-                                  releaseDuration: const Duration(
-                                    milliseconds: 380,
-                                  ),
-                                  child: const Padding(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 5,
-                                    ),
-                                    child: Icon(
-                                      Icons.drag_indicator,
-                                      size: 22,
-                                      color: Colors.grey,
-                                    ),
-                                  ),
+                        const SizedBox(height: 6),
+                        // Драг-хэндл / пин — снизу.
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 280),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: animation,
+                                  child: child,
                                 ),
                               ),
-                      ),
-                    ],
+                          child: habit.pinned
+                              ? const Padding(
+                                  key: ValueKey('pin'),
+                                  padding: EdgeInsets.symmetric(horizontal: 5),
+                                  child: Icon(
+                                    Icons.push_pin,
+                                    size: 22,
+                                    color: Colors.grey,
+                                  ),
+                                )
+                              : _HabitDragHandle(
+                                  index: dragIndex,
+                                  updateWithoutNativeEdgeScroll:
+                                      _updateHabitDrag,
+                                  sectionBounds: _habitDragClamp,
+                                  child: PressScale(
+                                    pressedScale: 0.92,
+                                    enableTilt: true,
+                                    maxTiltAngle: 0.12,
+                                    duration: const Duration(milliseconds: 220),
+                                    releaseDuration: const Duration(
+                                      milliseconds: 380,
+                                    ),
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                      ),
+                                      child: Icon(
+                                        Icons.drag_indicator,
+                                        size: 22,
+                                        color: Colors.grey,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 Expanded(
@@ -1655,9 +1682,9 @@ class _HabitsScreenState extends State<HabitsScreen>
                           // победы над ней сегодня. Переключается AnimatedSwitcher
                           // для плавности.
                           AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 280),
-                            switchInCurve: Curves.easeOut,
-                            switchOutCurve: Curves.easeIn,
+                            duration: const Duration(milliseconds: 350),
+                            switchInCurve: Curves.easeInOutSine,
+                            switchOutCurve: Curves.easeInOutSine,
                             transitionBuilder: (child, animation) =>
                                 FadeTransition(
                                   opacity: animation,
@@ -2435,4 +2462,33 @@ class _BirdFlockPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BirdFlockPainter oldDelegate) =>
       oldDelegate.t != t || oldDelegate.color != color;
+}
+
+// A droplet with a leaf-shaped cutout, drawn at the badge's display size.
+class _ClearDayMark extends CustomPainter {
+  const _ClearDayMark(this.ink);
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    final path = Path()
+      ..fillType = PathFillType.evenOdd
+      ..moveTo(12, 1)
+      ..cubicTo(10, 4, 3.5, 10, 3.5, 14)
+      ..cubicTo(3.5, 25, 20.5, 25, 20.5, 14)
+      ..cubicTo(20.5, 10, 14, 4, 12, 1)
+      ..close()
+      ..moveTo(8, 18)
+      ..quadraticBezierTo(6.5, 11, 16.8, 9.5)
+      ..quadraticBezierTo(17.5, 18, 10, 18.8)
+      ..lineTo(14, 13)
+      ..close();
+    canvas.drawPath(path, Paint()..color = ink);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ClearDayMark old) => old.ink != ink;
 }

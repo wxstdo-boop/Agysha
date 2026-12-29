@@ -422,7 +422,7 @@ class _SplashScreenState extends State<SplashScreen>
                                   ),
                                   shine: _shine,
                                 ),
-                                const SizedBox(height: 6),
+                                const SizedBox(height: 2),
                                 Text(
                                   'ex-AloeShat🏍️',
                                   style: TextStyle(

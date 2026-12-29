@@ -246,6 +246,7 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       context,
     ).push<Alarm>(slideUpRoute(const AddAlarmScreen()));
     if (result != null) {
+      SwipeToDelete.reveal(ValueKey('dismiss_${result.id}'));
       await _service.add(result);
       if (result.enabled) {
         // Сначала мягкая проверка notifications. Если scheduleAlarm вернёт
@@ -1423,16 +1424,20 @@ class _AlarmTimeHighlight extends StatelessWidget {
     return TiltLabel(
       stable: true,
       child: AnimatedSwitcher(
+        layoutBuilder: (current, previous) => Stack(
+          alignment: AlignmentDirectional.centerStart,
+          children: [...previous, ?current],
+        ),
         duration: const Duration(milliseconds: 490),
         switchInCurve: Curves.easeInOutSine,
         switchOutCurve: Curves.easeInOutSine,
         child: Text(
-        label,
-        key: ValueKey(label),
-        style: theme.textTheme.headlineSmall?.copyWith(
-          color: theme.colorScheme.glassText,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+          label,
+          key: ValueKey(label),
+          style: theme.textTheme.headlineSmall?.copyWith(
+            color: theme.colorScheme.glassText,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ),
     );

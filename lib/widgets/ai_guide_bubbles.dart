@@ -420,58 +420,52 @@ class _MessageBubble extends StatelessWidget {
     final reduced =
         MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
-    // A retry keeps the original row's height until the answer arrives.
-    // The indicator and text take turns in one slot, never sliding through
-    // one another in the reversed list.
-    final duration = reduced ? Duration.zero : adaChatTurnDuration;
+    // Give outgoing and incoming replies complementary slots. The old one
+    // retreats toward the seam and the new one unfolds from it. Clip the
+    // translated content, including any shadow and pressed action surface.
     final bubble = isUser
         ? content
-        : Stack(
-            alignment: Alignment.bottomLeft,
-            children: [
-              AnimatedSize(
-                alignment: Alignment.bottomLeft,
-                duration: duration,
-                curve: Curves.easeInOutSine,
-                child: AnimatedOpacity(
-                  opacity: composing == null ? 1 : 0,
-                  duration: duration,
-                  curve: composing == null
-                      ? const Interval(.45, 1, curve: Curves.easeInOutSine)
-                      : const Interval(0, .51, curve: Curves.easeInOutSine),
-                  child: IgnorePointer(
-                    ignoring: composing != null,
-                    child: content,
-                  ),
-                ),
-              ),
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: Align(
-                    alignment: Alignment.bottomLeft,
-                    child: AnimatedSwitcher(
-                      duration: duration,
-                      switchInCurve: const Interval(
-                        .55,
-                        1,
-                        curve: Curves.easeInOutSine,
-                      ),
-                      switchOutCurve: const Interval(
-                        .55,
-                        1,
-                        curve: Curves.easeInOutSine,
-                      ),
-                      child: composing == null
-                          ? const SizedBox.shrink()
-                          : _TypingIndicator(
-                              key: const ValueKey('ada_regenerating'),
-                              animation: composing!,
-                            ),
+        : AnimatedSwitcher(
+            duration: reduced ? Duration.zero : adaChatTurnDuration,
+            switchInCurve: Curves.easeInOutSine,
+            switchOutCurve: Curves.easeInOutSine,
+            layoutBuilder: (current, previous) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final scene in [...previous, ?current])
+                  ExcludeSemantics(
+                    key: scene.key,
+                    excluding: scene != current,
+                    child: IgnorePointer(
+                      ignoring: scene != current,
+                      child: scene,
                     ),
                   ),
+              ],
+            ),
+            transitionBuilder: (child, progress) => SizeTransition(
+              alignment: Alignment.bottomLeft,
+              sizeFactor: progress,
+              child: FadeTransition(
+                opacity: progress.drive(CurveTween(
+                  curve: const Interval(.22, 1, curve: Curves.easeInOutSine),
+                )),
+                child: SlideTransition(
+                  position: progress.drive(Tween(
+                    begin: const Offset(0, .055),
+                    end: Offset.zero,
+                  )),
+                  child: RepaintBoundary(child: child),
                 ),
               ),
-            ],
+            ),
+            child: composing == null
+                ? content
+                : _TypingIndicator(
+                    key: const ValueKey('ada_regenerating'),
+                    animation: composing!,
+                  ),
           );
     if (reduced) return bubble;
     // Готовый ответ растёт тем же движением, что сворачивает индикатор.

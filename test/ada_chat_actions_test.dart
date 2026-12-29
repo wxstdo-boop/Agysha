@@ -131,6 +131,12 @@ void main() {
       findsOneWidget,
     );
     final typing = find.byKey(const ValueKey('ada_regenerating'));
+    Rect slot(Finder child) => tester.getRect(
+      find.ancestor(of: child, matching: find.byType(SizeTransition)).first,
+    );
+    final old = slot(find.byKey(const ValueKey('ada_body_3')));
+    expect(old.height, greaterThan(0));
+    expect(old.bottom, lessThanOrEqualTo(slot(typing).top + .01));
     // Чтение и запись истории идут в реальном времени. Виртуальные кадры
     // не ускоряют диск на загруженном раннере с параллельными тестами.
     final wait = Stopwatch()..start();

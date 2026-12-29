@@ -139,6 +139,11 @@ void main() {
     );
     final slotRect = tester.getRect(switchSlot);
     final track = tester.getRect(alarmSwitch);
+    final time = tester.getRect(
+      find.descendant(of: card, matching: find.text('07:00')),
+    );
+    expect(time.left - track.right, inInclusiveRange(0, 12));
+    expect(track.center.dy, inInclusiveRange(time.top, time.bottom));
     expect(track.width, closeTo(48.6, 0.1));
     expect(track.left - slotRect.left, greaterThan(3));
     expect(slotRect.right - track.right, greaterThan(3));
