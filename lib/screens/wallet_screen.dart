@@ -22,6 +22,7 @@ import '../utils/snackbar.dart';
 import '../widgets/bank_directory.dart';
 import '../widgets/wallet_help.dart';
 import '../widgets/wallet_card.dart';
+import '../widgets/wallet_version_switch.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
@@ -1190,6 +1191,13 @@ class _WalletScreenState extends State<WalletScreen>
 
         leading: const BackButtonTooltip(),
         centerTitle: true,
+        // Draft UI: V4 remains the only transactional account until the V5
+        // storage, signing and recovery paths pass separate testnet checks.
+        title: WalletVersionSwitch(
+          version: 4,
+          enabled: _android && !_dialog && !_pending,
+          onChanged: (_) => _toast(context, 'V5 пока не подключён'),
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: _refreshAll,

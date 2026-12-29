@@ -1,0 +1,13 @@
+# Wallet V4R2 / V5R1 transition
+
+The graphical selector replaces the *center of the WalletScreen AppBar*, not the wallet's name or balance. The mainnet screen must continue showing V4 until the V5 repository, restore and transaction paths are verified. The selector is controlled by its parent; it cannot change the active wallet itself.
+
+## Integration requirements
+
+- Both accounts are on TON Mainnet. Separate address, balances, history, pending transactions and receipt subscriptions. Keep legacy V4 secure storage keys unchanged; scope new records, state and UI preferences to the version/address. Preserve recovery access to both and never delete or migrate keys during a UI switch. Preserve selection on restart, discard stale balance/quote responses when switching, and block switches while signing or verifying an uncertain broadcast.
+- V5 wallet creation and recovery must be verified against official SDK and independent reference addresses on a disposable testnet wallet. No mainnet transfers should be part of CI. Recovery words stay offline, never in APIs, logs, screenshots or fixture files. Lock signing to account identity, chain and version, and revalidate the destination and fee at confirmation.
+- Only enable V5 after receive, restore, normal send, and pending-status handling all pass. For migration, show an explicit source and destination, balances, fees and planned assets. No automatic movement of funds on update, recovery, or switching; require a separate confirmation per operation.
+- Gasless is a separate capability: check supported commission jettons using the provider's current configuration. Show the real price/total before signing. Verify all returned actions, official token master, destination and relayer address against the user-approved quote. No extra actions, installs or key exports. If the relayer is unavailable, clearly offer standard TON fees instead of silently resubmitting. Preserve retry/unknown state by account and verify the actual transaction outcome before marking completed.
+- Use the existing WalletScreen card and settings/receive/send sheets, not a second inconsistent layout. Maintain monochrome, stable digits with TiltLabel and reduce-motion behavior.
+
+References: https://docs.ton.org/contracts/standard/wallets/interact ; https://docs.ton.org/contracts/standard/wallets/gasless ; https://docs.tonapi.io/tonapi/rest-api/gasless .
