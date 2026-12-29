@@ -97,22 +97,23 @@ internal class XeniaSpeech(
                 out.add(raw)
                 continue
             }
-            var stressPos = stressIds.asList().mapNotNull { id -> vowels.getOrNull(id) }
-            val yoPos = listOf(argmax(yoLogits[i])).mapNotNull { id ->
-                if (id > 0) yes.getOrNull(id - 1) else null
+            val stressPos = ArrayList<Int>(stressIds.size)
+            for (id in stressIds) {
+                if (id >= 0 && id < vowels.size) stressPos.add(vowels[id])
             }
-            for (at in yoPos) {
-                if (at in stressPos && yoOk && lower[at] == 'е') {
-                    val letter = if (raw[at].isLowerCase()) "ё" else "Ё"
-                    raw = raw.replaceRange(at, at + 1, letter)
-                }
+            val yoClass = argmax(yoLogits[i])
+            val yoAt = if (yoClass > 0 && yoClass - 1 < yes.size) yes[yoClass - 1] else -1
+            if (yoAt >= 0 && yoAt in stressPos && yoOk && lower[yoAt] == 'е') {
+                val letter = if (raw[yoAt].isLowerCase()) "ё" else "Ё"
+                raw = raw.replaceRange(yoAt, yoAt + 1, letter)
             }
+            var placed = stressPos
             if (vowels.size == 1) {
-                stressPos = listOf(vowels[0])
+                placed = arrayListOf(vowels[0])
                 stressOk = true
             }
             if (!haveStress && stressOk) {
-                for ((shift, at) in stressPos.withIndex()) raw = insertAt(raw, at + shift, "+")
+                for (index in placed.indices) raw = insertAt(raw, placed[index] + index, "+")
             }
             out.add(raw)
         }
@@ -250,7 +251,11 @@ internal class XeniaSpeech(
                 val bits = value.split('.', limit = 2)
                 val whole = bits[0].toLongOrNull() ?: return token
                 if (whole !in 0..999_999_999) return token
-                val frac = bits.getOrElse(1) { "" }.asSequence().filter { it in '0'..'9' }.joinToString(" ") { DIGITS[it - '0'] }
+                val digits = ArrayList<String>()
+                for (ch in bits.getOrElse(1) { "" }) {
+                    if (ch.isDigit()) digits.add(DIGITS[ch - '0'])
+                }
+                val frac = digits.joinToString(" ")
                 val words = spell(whole)
                 return if (frac.isEmpty()) words else "$words целых $frac"
             }
