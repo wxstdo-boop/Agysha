@@ -582,12 +582,12 @@ class _BankPickerState extends State<_BankPicker>
                               phase,
                             )!;
                             return PressScale(
-                              pressedScale: .95,
+                              pressedScale: .90,
                               pressedOpacity: 1,
                               surfaceOnly: true,
                               surfaceStretch: .02,
-                              minTapProgress: .32,
-                              maxTiltAngle: .13,
+                              minTapProgress: .58,
+                              maxTiltAngle: .16,
                               curve: Curves.easeInOutSine,
                               releaseCurve: Curves.easeInOutSine,
                               duration: const Duration(milliseconds: 430),

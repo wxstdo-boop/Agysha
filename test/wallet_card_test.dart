@@ -63,12 +63,32 @@ void main() {
     expect(await brightness(80), greaterThan(245));
     await tester.tap(find.byType(WalletFlipCard));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 645));
+    await tester.pump(const Duration(milliseconds: 175));
+    final print = find.ancestor(
+      of: find.text('AGYЛЁК🦊'),
+      matching: find.descendant(
+        of: find.byType(WalletFlipCard),
+        matching: find.byType(SnapshotWidget),
+      ),
+    );
+    final ink = tester.element(print);
+    final hiddenPrint = find.ancestor(
+      of: print,
+      matching: find.byWidgetPredicate(
+        (w) =>
+            w is ClipRect &&
+            w.clipper?.getClip(const Size(320, 190)) == Rect.zero,
+      ),
+    );
+    expect(hiddenPrint, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 470));
     expect(await brightness(80), 0);
     expect(await brightness(240), 0);
     expect(await brightness(160), greaterThan(0));
     await tester.pumpAndSettle();
     expect(await brightness(80), greaterThan(0));
+    expect(tester.element(print), same(ink));
+    expect(hiddenPrint, findsNothing);
   });
 
   testWidgets(
@@ -103,6 +123,13 @@ void main() {
       expect(find.text('1234567890123\n456789012345'), findsOneWidget);
       await tester.pumpWidget(screen('two'));
       expect(find.text('1234567890123\n456789012345'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 350));
+      final pose = tester.widget<Transform>(
+        find.byKey(const ValueKey('wallet_flip')),
+      );
+      expect(pose.transform.entry(0, 0), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(find.text('AGYЛЁК🦊'), findsNothing);
     },
   );
 
@@ -182,6 +209,27 @@ void main() {
       ),
     );
     await tester.pumpWidget(page('Загружаем операции…'));
+    const loading = 'Загружаем операции…';
+    const unavailable = 'История временно недоступна';
+    await tester.pumpWidget(page(loading));
+    for (final (old, next) in [
+      (loading, unavailable),
+      (unavailable, loading),
+    ]) {
+      await tester.pumpWidget(page(next));
+      await tester.pump(const Duration(milliseconds: 160));
+      final fade = find
+          .ancestor(of: find.text(old), matching: find.byType(FadeTransition))
+          .first;
+      expect(
+        tester.widget<FadeTransition>(fade).opacity.value,
+        inExclusiveRange(0, 1),
+      );
+      expect(tester.getSize(find.byType(WalletHistoryTransition)).height, 40);
+      await tester.pumpAndSettle();
+      expect(find.text(old), findsNothing);
+      expect(find.text(next), findsOneWidget);
+    }
     await tester.pumpWidget(page('Переводов TON и USDT пока нет'));
     await tester.pump(const Duration(milliseconds: 125));
     expect(find.text('Загружаем операции…'), findsOneWidget);

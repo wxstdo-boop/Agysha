@@ -219,6 +219,7 @@ class _WalletScreenState extends State<WalletScreen>
           _historyEpoch++;
         }
         _pending = pending;
+        if (_activity == null) _historyFailed = false;
         _owner = address;
         _device = device;
       });
@@ -590,6 +591,12 @@ class _WalletScreenState extends State<WalletScreen>
     child: IgnorePointer(ignoring: _switchingWallet, child: child),
   );
 
+  // Only the account-specific fields disappear. Recreate their internal
+  // counters at zero opacity so a previous balance can never fade back in.
+  Widget _accountField(String field, Widget child) => _accountContent(
+    KeyedSubtree(key: ValueKey((field, _owner)), child: child),
+  );
+
   Widget _balanceCard(ThemeData theme) {
     // Transport failures retry in the background. Keep local storage and
     // account warnings visible without adding controls to the card.
@@ -614,10 +621,10 @@ class _WalletScreenState extends State<WalletScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _smoothValue(
+                  _accountField('name', _smoothValue(
                     _title ?? 'Баланс кошелька',
                     theme.textTheme.titleSmall,
-                  ),
+                  )),
                   TiltLabel(
                     stable: true,
                     child: Text('USDT / ₽', style: theme.textTheme.labelSmall),
@@ -665,10 +672,10 @@ class _WalletScreenState extends State<WalletScreen>
             ),
           ],
         ),
-        _smoothValue(
+        _accountField('usdt', _smoothValue(
           amount == null ? '— USDT' : "${formatTon(amount, decimals: 6)} USDT",
           theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-        ),
+        )),
         DefaultTextStyle.merge(
           style: theme.textTheme.titleMedium?.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
@@ -679,13 +686,15 @@ class _WalletScreenState extends State<WalletScreen>
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                AnimatedSize(
+                _accountContent(AnimatedSize(
                   duration: MediaQuery.disableAnimationsOf(context)
                       ? Duration.zero
                       : const Duration(milliseconds: 760),
                   curve: Curves.easeInOutSine,
                   alignment: Alignment.centerLeft,
-                  child: AnimatedSwitcher(
+                  child: KeyedSubtree(
+                    key: ValueKey(_owner),
+                    child: AnimatedSwitcher(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
                         : const Duration(milliseconds: 660),
@@ -732,14 +741,14 @@ class _WalletScreenState extends State<WalletScreen>
                             ),
                           ),
                   ),
-                ),
+                ))),
                 const TiltLabel(stable: true, child: Text(' / 50 000 ₽')),
               ],
             ),
           ),
         ),
         if (_owner != null)
-          DailyDeals(owner: _owner!)
+          _accountField('deals', DailyDeals(owner: _owner!))
         else
           const SizedBox(height: 48),
 
@@ -750,7 +759,7 @@ class _WalletScreenState extends State<WalletScreen>
             duration: const Duration(milliseconds: 380),
             child: TiltLabel(
               stable: true,
-              key: ValueKey((warning, _owner, _device)),
+              key: ValueKey((warning, _owner == null, _device)),
               child: Text(
                 Translations.t(
                   warning ??
@@ -1355,7 +1364,10 @@ class _WalletScreenState extends State<WalletScreen>
               ),
               const SizedBox(height: Spacing.md),
             ],
-            _accountContent(WalletFlipCard(
+            IgnorePointer(
+              ignoring: _switchingWallet,
+              child: WalletFlipCard(
+              accountFade: _accountFade,
               owner: _owner,
               garland: _garlandController,
               front: RepaintBoundary(
@@ -1391,7 +1403,7 @@ class _WalletScreenState extends State<WalletScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (_android) KeyedSubtree(key: ValueKey(_owner), child: _balanceCard(theme)),
+                      if (_android) _balanceCard(theme),
                       if (!_android || _api.configured) ...[
                         if (_android) const Divider(height: 24),
                         Text(
@@ -2044,21 +2056,22 @@ class WalletHistoryTransition extends StatelessWidget {
       alignment: Alignment.topCenter,
       curve: Curves.easeInOutSine,
       child: AnimatedSwitcher(
-        duration: reduced ? Duration.zero : const Duration(milliseconds: 620),
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 720),
         reverseDuration: reduced
             ? Duration.zero
-            : const Duration(milliseconds: 270),
-        switchInCurve: const Interval(.40, 1, curve: Curves.easeInOutSine),
+            : const Duration(milliseconds: 360),
+        switchInCurve: const Interval(.34, 1, curve: Curves.easeInOutSine),
         switchOutCurve: Curves.easeInOutSine,
         layoutBuilder: (current, old) => Stack(
           alignment: Alignment.topLeft,
           children: [
-            if (old.isNotEmpty)
+            for (final outgoing in old)
               Positioned(
+                key: outgoing.key,
                 left: 0,
                 right: 0,
                 top: 0,
-                child: IgnorePointer(child: ExcludeSemantics(child: old.last)),
+                child: IgnorePointer(child: ExcludeSemantics(child: outgoing)),
               ),
             ?current,
           ],
