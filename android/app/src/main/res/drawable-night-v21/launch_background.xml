@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- API 21+ ночь: не отдавать светлый drawable-v21, иначе старт и уход
+     мигают чужим цветом. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/window_background" />
+</layer-list>

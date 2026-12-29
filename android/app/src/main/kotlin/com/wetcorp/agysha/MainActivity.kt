@@ -283,9 +283,20 @@ class MainActivity : AudioServiceActivity() {
         // underlay is only needed when the real soft keyboard opens.
         var darkKeyboardUnderlay = false
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
-            if (!darkKeyboardUnderlay && insets.isVisible(WindowInsetsCompat.Type.ime())) {
+            val keyboard = insets.isVisible(WindowInsetsCompat.Type.ime())
+            if (keyboard && !darkKeyboardUnderlay) {
                 darkKeyboardUnderlay = true
                 window.setBackgroundDrawableResource(R.color.window_background)
+            } else if (!keyboard && darkKeyboardUnderlay) {
+                // Клавиатура закрылась или активность уходит: светлое окно
+                // возвращаем, иначе при выходе остаётся тёмная подложка.
+                darkKeyboardUnderlay = false
+                val night = (resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+                if (!night) {
+                    window.setBackgroundDrawableResource(R.color.brand_background)
+                }
             }
             ViewCompat.onApplyWindowInsets(view, insets)
         }

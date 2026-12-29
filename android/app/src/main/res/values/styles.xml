@@ -8,7 +8,7 @@
         <!-- Непрозрачное окно: иначе MIUI снимает «двойной» снапшот окна
              в недавных приложениях (системный фон + контент). -->
         <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowDisablePreview">false</item>
         <!-- Edge-to-edge: прозрачный/полупрозрачный статус-бар, чтобы контент
              (со своим скруглением углов) рисовался под ним, а не под чёрной
              работает на MIUI/HyperOS (обычный edge-to-edge они игнорируют). -->
@@ -30,7 +30,7 @@
              software keyboard actually opens. -->
         <item name="android:windowBackground">@color/brand_background</item>
         <item name="android:windowIsTranslucent">false</item>
-        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowDisablePreview">false</item>
         <!-- Edge-to-edge: прозрачный статус-бар, чтобы контент со скруглёнными
              углами рисовался под ним (верхние углы экрана закруглены). -->
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
