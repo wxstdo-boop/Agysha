@@ -960,6 +960,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   final List<AiMessage> _callReplies = [];
   double _callSpeechRate = 0.92;
   Timer? _callRestartTimer;
+  Timer? _callHeardCommit;
   Timer? _callTtsGuard;
   Timer? _callLimitTimer;
   Timer? _callResumeLabelTimer;
@@ -2372,6 +2373,8 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callListenAttempt++;
     _callRestartTimer?.cancel();
     _callRestartTimer = null;
+    _callHeardCommit?.cancel();
+    _callHeardCommit = null;
     _callResumeLabelTimer?.cancel();
     _callResumeLabelTimer = null;
     _callTtsGuard?.cancel();
@@ -2722,6 +2725,8 @@ class _AiChatBodyState extends State<_AiChatBody>
     _callResumeLabelTimer = null;
     _callRestartTimer?.cancel();
     _callRestartTimer = null;
+    _callHeardCommit?.cancel();
+    _callHeardCommit = null;
     _callTtsGuard?.cancel();
     _callTtsGuard = null;
     unawaited(AdaVoiceService.instance.cancel());
@@ -2949,6 +2954,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callErrorStreak = 0;
         if (_callUi.value.partial == event.text &&
             _callUi.value.status == AdaCallStatus.listening) {
+          _armCallHeardCommit();
           return;
         }
         _callUi.value = _callUi.value.copyWith(
@@ -2957,12 +2963,14 @@ class _AiChatBodyState extends State<_AiChatBody>
           error: '',
           resumingMic: false,
         );
+        _armCallHeardCommit();
       case AdaSpeechEventType.finalResult:
         _callErrorStreak = 0;
         _callVoiceBargeArmed = false;
         _onCallFinal(event.text);
       case AdaSpeechEventType.end:
         AdaVoiceService.instance.level.value = 0;
+        _armCallEndWatch();
       case AdaSpeechEventType.error:
         _onSpeechError(event.code);
       case AdaSpeechEventType.ttsStarted:
@@ -3005,7 +3013,47 @@ class _AiChatBodyState extends State<_AiChatBody>
     return true;
   }
 
+  void _armCallHeardCommit() {
+    _callHeardCommit?.cancel();
+    if (!_callActive || _callMuted) return;
+    final session = _callSession;
+    _callHeardCommit = Timer(const Duration(milliseconds: 1200), () {
+      _callHeardCommit = null;
+      _commitHeardCall(session);
+    });
+  }
+
+  void _armCallEndWatch() {
+    _callHeardCommit?.cancel();
+    if (!_callActive || _callMuted) return;
+    final session = _callSession;
+    final wait = _callUi.value.partial.trim().isEmpty
+        ? const Duration(milliseconds: 1500)
+        : const Duration(milliseconds: 450);
+    _callHeardCommit = Timer(wait, () {
+      _callHeardCommit = null;
+      if (!_commitHeardCall(session) && !_callNativeCapture) {
+        _restartListeningSoon();
+      }
+    });
+  }
+
+  bool _commitHeardCall(int session) {
+    if (!mounted || session != _callSession || !_callActive || _callMuted) {
+      return true;
+    }
+    if (!_callAcceptsRecognizerEvents || !_acceptsSpeech(_callUi.value.status)) {
+      return true;
+    }
+    final text = _callUi.value.partial.trim();
+    if (text.isEmpty) return false;
+    _onCallFinal(text);
+    return true;
+  }
+
   void _onCallFinal(String raw) {
+    _callHeardCommit?.cancel();
+    _callHeardCommit = null;
     if (!_callActive || _callMuted) return;
     final text = formatAdaCallTranscript(raw, _callLanguage);
     if (text.isEmpty) {
@@ -3026,6 +3074,13 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _onSpeechError(int code) {
     if (!_callActive || _callMuted) return;
+    final heard = _callUi.value.partial.trim();
+    // Часть прошивок отдаёт текст кусками и закрывает сессию без onResults.
+    // Без этого звонок навсегда остаётся на «Слушаю» и не отвечает.
+    if (heard.isNotEmpty && (code == 6 || code == 7 || code == 8)) {
+      _onCallFinal(heard);
+      return;
+    }
     // Several OEM recognizers close an otherwise healthy session on silence.
     // Wait a beat before reopening (some engines beep at every start), and
     // reserve the failure streak for real speech errors / busy clients.

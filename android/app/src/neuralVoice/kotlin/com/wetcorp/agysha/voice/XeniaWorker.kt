@@ -30,7 +30,7 @@ internal class XeniaWorker(ctx: Context, params: WorkerParameters) : Worker(ctx,
         val pending = File(root, "pending")
         val zip = File(applicationContext.cacheDir, "xenia-v5.zip")
         if (XeniaPack.complete(current)) return Result.success()
-        status("Скачиваю голос Ксении…", true)
+        status("Скачиваю голос Край…", true)
         try {
             if (current.exists() && !XeniaPack.complete(current)) current.deleteRecursively()
             check(pending.deleteRecursively() || !pending.exists())
@@ -113,7 +113,6 @@ internal class XeniaWorker(ctx: Context, params: WorkerParameters) : Worker(ctx,
                 dest.outputStream().buffered().use { output ->
                     val buffer = ByteArray(65536)
                     var total = 0L
-                    var noted = 0L
                     while (!isStopped) {
                         val n = input.read(buffer)
                         if (n < 0) break
@@ -121,10 +120,6 @@ internal class XeniaWorker(ctx: Context, params: WorkerParameters) : Worker(ctx,
                         check(total <= size)
                         digest.update(buffer, 0, n)
                         output.write(buffer, 0, n)
-                        if (size == ZIP_SIZE && total - noted >= 8L * 1024 * 1024) {
-                            noted = total
-                            status("Скачиваю голос Ксении… ${total * 100 / size}%", true)
-                        }
                     }
                     check(!isStopped && total == size)
                 }
