@@ -415,7 +415,7 @@ class _SplashScreenState extends State<SplashScreen>
                                   shine: _shine.drive(CurveTween(curve: const Interval(0,.655))),
                                 ),
                                 const SizedBox(height: 2),
-                                _ShineText('ex-AloeShat🏍️',
+                                _ShineText('& Chloe Shat🏍️',
                                   style: TextStyle(fontFamily:'RobotoDash',fontSize:10,fontWeight:FontWeight.w700,
                                     color:(isDark ? Colors.grey[300]! : Colors.grey[500]!).withValues(alpha:.74),
                                     letterSpacing:1.3),

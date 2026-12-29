@@ -171,6 +171,56 @@ void main() {
     expect(motion.hasListener, isFalse);
   });
 
+  testWidgets('Загрузка плавно сменяется пустой историей', (tester) async {
+    Widget page(String message) => MaterialApp(
+      home: Center(
+        child: WalletHistoryTransition(
+          message: message,
+          populated: false,
+          child: SizedBox(width: 350, height: 40, child: Text(message)),
+        ),
+      ),
+    );
+    await tester.pumpWidget(page('Загружаем операции…'));
+    await tester.pumpWidget(page('Переводов TON и USDT пока нет'));
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(find.text('Загружаем операции…'), findsOneWidget);
+    expect(tester.getSize(find.byType(WalletHistoryTransition)).height, 40);
+    await tester.pumpAndSettle();
+    expect(find.text('Загружаем операции…'), findsNothing);
+    expect(find.text('Переводов TON и USDT пока нет'), findsOneWidget);
+  });
+
+  testWidgets('Смена адреса во время переворота сохраняет угол карты', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+    Widget card(String address) => MaterialApp(
+      home: Center(
+        child: WalletFlipCard(
+          owner: address,
+          front: const SizedBox(width: 320, height: 180),
+        ),
+      ),
+    );
+    double pose() => tester
+        .widget<Transform>(find.byKey(const ValueKey('wallet_flip')))
+        .transform
+        .entry(0, 0);
+    await tester.pumpWidget(card('a'));
+    await tester.tap(find.byType(WalletFlipCard));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 460));
+    final angle = pose();
+    expect(angle, inExclusiveRange(0, 1));
+    await tester.pumpWidget(card('b'));
+    expect(pose(), closeTo(angle, .001));
+    await tester.pumpAndSettle();
+    expect(pose(), closeTo(1, .001));
+    expect(find.text('AGYЛЁК🦊'), findsNothing);
+  });
+
   testWidgets('Высота истории меняется непрерывно до конца появления', (
     tester,
   ) async {

@@ -78,7 +78,8 @@ class MusicService extends ChangeNotifier {
     _player.currentIndexStream.listen((index) {
       // Deleting an earlier item renumbers the playing source. Never
       // resolve a fresh index against a stale copy of the playlist.
-      if (_editingQueue || index == null || index != _player.currentIndex) {
+      if (_selectingGen == _playGen || _editingQueue ||
+          index == null || index != _player.currentIndex) {
         return;
       }
       final sources = _player.audioSources;
@@ -168,6 +169,8 @@ class MusicService extends ChangeNotifier {
   /// Поколение запуска: пауза/стоп во время загрузки источника отменяют
   /// запоздавший `play()`, иначе трек зазвучал бы уже после нажатия «пауза».
   int _playGen = 0;
+  // A fresh player queue can briefly report index zero before initialIndex.
+  int? _selectingGen;
 
   String? _path;
 
@@ -505,7 +508,8 @@ class MusicService extends ChangeNotifier {
       _pendingQueueRefresh = true;
     } finally {
       _editingQueue = false;
-      if (_playlist.isNotEmpty && generation == _playGen) {
+      if (_playlist.isNotEmpty && generation == _playGen &&
+          _selectingGen != generation) {
         final index = _player.currentIndex;
         // The native index update can arrive *after* removeAudioSourceAt.
         // An unchanged number may already map to the next song.
@@ -537,7 +541,9 @@ class MusicService extends ChangeNotifier {
     _reloading = true;
     try {
       final position = _player.position;
-      await _ensureSource(current);
+      final generation = _playGen;
+      await _ensureSource(current, generation);
+      if (generation != _playGen) return;
       if (position > Duration.zero) await _player.seek(position);
       if (_playing) unawaited(_player.play());
     } catch (_) {
@@ -570,6 +576,7 @@ class MusicService extends ChangeNotifier {
     // отзывается мгновенно, а не через полсекунды.
     _playing = true;
     _starting = true;
+    _selectingGen = gen;
     _path = path;
     notifyListeners();
     // Без разрешения на уведомления (Android 13+) система молча не
@@ -587,7 +594,11 @@ class MusicService extends ChangeNotifier {
       );
     }
     try {
-      await _ensureSource(path);
+      try {
+        await _ensureSource(path, gen);
+      } finally {
+        if (_selectingGen == gen) _selectingGen = null;
+      }
       if (gen != _playGen || !_playing) return false;
       // Режим очереди применяем ПЕРЕД стартом: если он менялся, пока
       // источник ещё не был загружен, `_applyLoopMode` тогда молчал, и
@@ -794,11 +805,12 @@ class MusicService extends ChangeNotifier {
   /// Загрузить в плеер очередь так, чтобы она начиналась с [current].
   /// Если очередь уже загружена и содержит трек — не перезагружаем источник,
   /// иначе система «дёргала» бы уведомление на каждый тап.
-  Future<void> _ensureSource(String current) async {
+  Future<void> _ensureSource(String current, int generation) async {
     final paths = _queue.contains(current) ? _queue : <String>[current];
     final sig = _signature(paths);
     if (sig == _sourceSig && _player.audioSource != null) {
       await _applyLoopMode();
+      if (generation != _playGen) return;
       final index = _playlist.indexOf(current);
       if (_player.currentIndex != index ||
           _player.processingState == ProcessingState.completed) {
@@ -818,14 +830,16 @@ class MusicService extends ChangeNotifier {
           ),
         ),
     ];
-    _playlist = List<String>.unmodifiable(paths);
-    _sourceSig = sig;
     await _applyLoopMode();
+    if (generation != _playGen) return;
+    _playlist = List<String>.unmodifiable(paths);
+    _sourceSig = '';
     await _player.setAudioSources(
       sources,
       initialIndex: paths.indexOf(current).clamp(0, paths.length - 1),
       initialPosition: Duration.zero,
     );
+    if (generation == _playGen) _sourceSig = sig;
   }
 
   static String _bareName(String path) {

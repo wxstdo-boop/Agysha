@@ -238,12 +238,16 @@ void main() {
     expect(find.textContaining('Мои оценки P2P'), findsNothing);
     expect(find.text('Нет данных АКРА'), findsNothing);
     final caption = find.text('Только с рейтингом');
+    double width() =>
+        tester.getTopRight(caption).dx - tester.getTopLeft(caption).dx;
+    final originalWidth = width();
     final start = tester.getTopLeft(caption).dx;
     await tester.tap(find.byType(FilterChip));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 75));
     expect(find.text('Найдено: $total'), findsOneWidget);
     final moving = tester.getTopLeft(caption).dx;
+    expect(width(), closeTo(originalWidth, .01));
     await tester.pumpAndSettle();
     expect(moving, inExclusiveRange(start, tester.getTopLeft(caption).dx));
     final ratedOrLoyal = directoryResults('', licensedBankNames)
