@@ -84,7 +84,9 @@ class GaslessUsdtReview {
         outMessage: TonHelper.internal(destination: verifiedUsdtWallet, amount: value, bounce: true, body: cell),
       );
       if (cell.toHex() == approvedPrincipal.toHex()) {
-        if (principal || value != approvedPrincipalNanoTon) {
+        // A relayer may optimize attached TON below the requested budget.
+        // Never allow a zero value or any increase, and keep the exact USDT body.
+        if (principal || value <= BigInt.zero || value > approvedPrincipalNanoTon) {
           throw const FormatException('Unexpected principal transfer');
         }
         principal = true;

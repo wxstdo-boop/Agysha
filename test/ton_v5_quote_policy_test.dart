@@ -18,8 +18,8 @@ void main() {
   Cell feeBody(TonAddress to) => beginCell().storeUint(0x0f8a7ea5, 32)
     .storeUint(2, 64).storeCoins(BigInt.from(10000)).storeAddress(to)
     .storeAddress(owner).storeBit(0).storeCoins(BigInt.zero).storeBit(0).endCell();
-  Map<String, Object> estimate({TonAddress? to, int count = 2, int deadline = 1100}) {
-    final msg = <String, Object>{'address': jetton.toRawAddress(), 'amount': '50000000', 'payload': principal.toHex()};
+  Map<String, Object> estimate({TonAddress? to, int count = 2, int deadline = 1100, String principalNanoTon = '50000000'}) {
+    final msg = <String, Object>{'address': jetton.toRawAddress(), 'amount': principalNanoTon, 'payload': principal.toHex()};
     final fee = <String, Object>{'address': jetton.toRawAddress(), 'amount': '50000000', 'payload': feeBody(to ?? relay).toHex()};
     return {'from': owner.toRawAddress(), 'relay_address': relay.toRawAddress(), 'protocol_name': 'gasless', 'valid_until': deadline, 'commission': '10000', 'messages': [msg, fee, if(count > 2) fee]};
   }
@@ -30,6 +30,10 @@ void main() {
   );
   test('Checks a plain two-message quote without signing or transmitting', () {
     expect(check(estimate()).fee, BigInt.from(10000));
+    // Real relayers may attach less TON without changing the token payload.
+    expect(check(estimate(principalNanoTon: '25000001')).fee, BigInt.from(10000));
+    expect(() => check(estimate(principalNanoTon: '0')), throwsFormatException);
+    expect(() => check(estimate(principalNanoTon: '50000001')), throwsFormatException);
   });
   test('Rejects an extra transfer, changed relay destination, or stale quote', () {
     expect(() => check(estimate(count: 3)), throwsFormatException);
