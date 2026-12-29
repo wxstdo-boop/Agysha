@@ -18,6 +18,14 @@ import 'press_scale.dart';
 import 'rename_item_dialog.dart';
 import 'tilt_surface.dart';
 
+// Keep some angular velocity at the edge, but give its narrow silhouette
+// more frames. Every layer uses the same continuous angle.
+double _cardTurn(double t) {
+  final phase = t * math.pi;
+  return t -
+      (.13 * math.sin(2 * phase) + .34 * math.sin(4 * phase)) / (2 * math.pi);
+}
+
 class WalletFlipCard extends StatefulWidget {
   const WalletFlipCard({
     super.key,
@@ -47,6 +55,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
 
   double _direction = 1;
   bool _back = false;
+  bool _preparedBack = false;
   String _goal = 'AGYЛЁК🦊';
   bool _editing = false;
   String get _id => sha256.convert(utf8.encode(widget.owner!)).toString();
@@ -55,6 +64,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     if (widget.owner == null) return;
     _goal = globalPrefs.getString('wallet_goal_$_id') ?? 'AGYЛЁК🦊';
     _back = globalPrefs.getBool('wallet_back_$_id') ?? false;
+    _preparedBack = _back;
     _flip.value = _back ? 1 : 0;
   }
 
@@ -150,7 +160,10 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     if (widget.owner != null) {
       unawaited(globalPrefs.setBool('wallet_back_$_id', !back));
     }
-    setState(() => _direction = _left != back ? -1 : 1);
+    setState(() {
+      _direction = _left != back ? -1 : 1;
+      _preparedBack = true;
+    });
     if (MediaQuery.disableAnimationsOf(context)) {
       _flip.value = back ? 0 : 1;
     } else if (back) {
@@ -167,7 +180,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
   }
 
   Matrix4 _facePose() {
-    final turns = Curves.easeInOutSine.transform(_flip.value);
+    final turns = _cardTurn(_flip.value);
     return Matrix4.identity()
       ..setEntry(3, 2, .00095)
       ..rotateY(math.pi * (turns - (_back ? 1 : 0)) * _direction)
@@ -249,63 +262,63 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                         ),
                       ),
                     ),
-                    if (back)
+                    if (_preparedBack)
                       Positioned.fill(
-                        child: RepaintBoundary(
-                          key: const ValueKey('wallet_printed_back'),
-                          child: Container(
-                            margin: const EdgeInsets.all(8),
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(Radii.lg),
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  colors.secondaryContainer,
-                                  Color.lerp(
-                                    colors.primaryContainer,
-                                    const Color(0xff8793a7),
-                                    .34,
-                                  )!,
-                                  colors.primaryContainer,
-                                  Color.lerp(
-                                    colors.secondaryContainer,
-                                    Colors.black,
-                                    .14,
-                                  )!,
-                                ],
-                                stops: const [0, .35, .63, 1],
-                              ),
-                            ),
-                            child: Stack(
+                        child: Offstage(
+                          offstage: !back,
+                          child: RepaintBoundary(
+                            key: const ValueKey('wallet_printed_back'),
+                            child: Container(
+                              margin: const EdgeInsets.all(8),
                               alignment: Alignment.center,
-                              fit: StackFit.expand,
-                              children: [
-                                const Positioned.fill(
-                                  child: CustomPaint(painter: _SatinGrain()),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(Radii.lg),
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    colors.secondaryContainer,
+                                    Color.lerp(
+                                      colors.primaryContainer,
+                                      const Color(0xff8793a7),
+                                      .34,
+                                    )!,
+                                    colors.primaryContainer,
+                                    Color.lerp(
+                                      colors.secondaryContainer,
+                                      Colors.black,
+                                      .14,
+                                    )!,
+                                  ],
+                                  stops: const [0, .35, .63, 1],
                                 ),
-                                const Opacity(
-                                  opacity: .80,
-                                  child: _CardGifts(),
-                                ),
-                              ],
+                              ),
+                              child: Stack(
+                                alignment: Alignment.center,
+                                fit: StackFit.expand,
+                                children: [
+                                  const Opacity(
+                                    opacity: .80,
+                                    child: _CardGifts(),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
                     if (back) Positioned.fill(child: _engraving()),
-                    if (!back)
-                      const Positioned.fill(
-                        child: IgnorePointer(
-                          child: Padding(
-                            padding: EdgeInsets.all(8),
-                            child: RepaintBoundary(
-                              child: CustomPaint(painter: _SatinGrain()),
-                            ),
+                    const Positioned.fill(
+                      key: ValueKey('wallet_grain'),
+                      child: IgnorePointer(
+                        child: Padding(
+                          padding: EdgeInsets.all(8),
+                          child: RepaintBoundary(
+                            child: CustomPaint(painter: _SatinGrain()),
                           ),
                         ),
                       ),
+                    ),
                   ],
                 ),
               ),
@@ -339,17 +352,17 @@ class _CardEdge extends CustomPainter {
   final double direction;
   @override
   void paint(Canvas canvas, Size size) {
-    final angle = math.pi * Curves.easeInOutSine.transform(flip.value);
+    final angle = math.pi * _cardTurn(flip.value);
     final sin = math.sin(angle);
     if (sin < .001) return;
-    final side = angle < math.pi / 2 ? 1.0 : -1.0;
-    final dx = math.cos(angle).abs() * (size.width / 2 - 8);
-    final extent = 6.4 * sin;
+    final dx = math.cos(angle) * (size.width / 2 - 8);
+    final exposure = sin * sin * (3 - 2 * sin);
+    final extent = 6.4 * exposure;
     final perspective = 1 - .00095 * sin * (size.width / 2 - 8);
-    final x = size.width / 2 + direction * side * dx / perspective;
+    final x = size.width / 2 + direction * dx / perspective;
     // The straight part ends at the card's rounded shoulders.
     final height =
-        (size.height - 16 - 2 * Radii.lg * (1 - sin * .64)) / perspective;
+        (size.height - 16 - 2 * Radii.lg * (1 - exposure * .80)) / perspective;
     if (extent < .05 || height <= 0) return;
     canvas.save();
     canvas.translate(x - extent / 2, size.height / 2);
@@ -358,7 +371,10 @@ class _CardEdge extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         rect,
-        Radius.elliptical(.5, math.min(height / 2, Radii.lg * .8)),
+        Radius.elliptical(
+          .5,
+          math.min(height / 2, 3.2 + Radii.lg * .60 * (1 - exposure)),
+        ),
       ),
       _metal,
     );
@@ -391,6 +407,16 @@ class _WalletLights extends CustomPainter {
   Size? _size;
   final _points = <Offset>[];
   static const _count = 32;
+  static const _ice = [
+    Color(0xff84eaff),
+    Color(0xffb3bcff),
+    Color(0xffffb3ca),
+    Color(0xffffe2a1),
+    Color(0xff8ef5dd),
+    Color(0xffd5efff),
+    Color(0xffd6b7ff),
+    Color(0xff93ceff),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -414,25 +440,28 @@ class _WalletLights extends CustomPainter {
         );
       }
     }
-    final turn = Curves.easeInOutSine.transform(flip.value);
+    final turn = _cardTurn(flip.value);
     final angle = turn * math.pi * direction;
     final dx = math.cos(angle);
     final depth = math.sin(angle);
     final wave = clock.value * 2 * math.pi;
     final paint = Paint();
-    final tone = Color.lerp(colors.primary, colors.tertiary, .5)!;
+    final night = colors.brightness == Brightness.dark;
     canvas.save();
     canvas.translate(center.dx, center.dy);
     for (final (i, p) in _points.indexed) {
       final z = 1 / (1 - .00095 * depth * p.dx);
       final dot =
           Offset(p.dx * dx + depth * (p.dx.isNegative ? -3 : 3), p.dy) * z;
-      final light = .5 + .5 * math.sin(wave - 4 * math.pi * i / _count);
-      final radius = (1.35 + .76 * light) * z;
+      final light =
+          .5 +
+          .32 * math.sin(wave - 4 * math.pi * i / _count) +
+          .18 * math.cos(wave * 2 + i * .79);
+      final radius = (1.45 + .72 * light) * z;
       final tint = Color.lerp(
-        tone,
-        i.isEven ? colors.primary : colors.tertiary,
-        light,
+        _ice[i % _ice.length],
+        night ? Colors.white : const Color(0xff375286),
+        night ? .24 * light : .27 - .14 * light,
       )!;
       canvas.drawCircle(
         dot,
@@ -447,7 +476,7 @@ class _WalletLights extends CustomPainter {
       canvas.drawCircle(
         dot,
         radius,
-        paint..color = tint.withValues(alpha: .36 + .25 * light),
+        paint..color = tint.withValues(alpha: .51 + .29 * light),
       );
     }
     canvas.restore();

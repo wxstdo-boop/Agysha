@@ -7,6 +7,7 @@ import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/bank_directory.dart';
 import 'package:agysha/screens/ton_wallet_screen.dart';
 import 'package:agysha/screens/wallet_screen.dart';
+import 'package:agysha/widgets/wallet_version_switch.dart';
 import 'package:agysha/services/ton_service.dart';
 import 'package:agysha/services/ton_wallet.dart';
 import 'package:flutter/services.dart';
@@ -75,6 +76,25 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
   });
+  testWidgets('Шестая операция не расширяет пять строк истории', (tester) async {
+    Future<Size> layout(int count) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Center(child: WalletHistoryPager(
+          count: count,
+          row: (index) => Text('Запись $index'),
+        )),
+      ));
+      await tester.pump();
+      return tester.getSize(find.byType(WalletHistoryPager));
+    }
+
+    final before = await layout(5);
+    final row = tester.getSize(find.text('Запись 0'));
+    expect(await layout(6), before);
+    expect(tester.getSize(find.text('Запись 0')), row);
+    expect(find.text('1 / 2'), findsNothing);
+  });
+
   testWidgets('Пять операций сменяются свайпом и возвращаются назад', (
     tester,
   ) async {
@@ -339,6 +359,7 @@ void main() {
         }
         return null;
       });
+      await globalPrefs.setInt('wallet_selected_ton_version', 5);
       await tester.pumpWidget(
         const LocaleProvider(
           locale: Locale('ru'),
@@ -346,6 +367,9 @@ void main() {
         ),
       );
       await tester.pump(const Duration(milliseconds: 700));
+      expect(tester.widget<WalletVersionSwitch>(
+        find.byType(WalletVersionSwitch),
+      ).version, 5);
       await tester.tap(find.byIcon(Icons.settings_rounded));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));

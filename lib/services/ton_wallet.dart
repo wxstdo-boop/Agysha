@@ -623,8 +623,9 @@ class WalletVault {
 
   Future<List<int>> sign(String password, List<int> digest) async {
     if (await isDevice()) {
-      await _confirmDevice();
-      final phrase = await _deviceWords();
+      // The confirmation sheet supplies the app PIN. Reuse the same binding,
+      // attempt budget and no-PIN checks as the backup screen.
+      final phrase = await recovery(password);
       return compute(_deviceSignature, (phrase: phrase, digest: digest));
     }
     final record = await _store.read(key: _key);

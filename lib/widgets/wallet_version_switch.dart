@@ -24,7 +24,8 @@ class WalletVersionSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final reduce = MotionPrefs.shouldReduceMotion ||
+    final reduce =
+        MotionPrefs.shouldReduceMotion ||
         MediaQuery.disableAnimationsOf(context);
     final duration = reduce ? Duration.zero : const Duration(milliseconds: 520);
     return Semantics(
@@ -35,7 +36,12 @@ class WalletVersionSwitch extends StatelessWidget {
       onTap: enabled ? () => onChanged(version == 4 ? 5 : 4) : null,
       child: ExcludeSemantics(
         child: PressScale(
-          pressedScale: .9,
+          pressedScale: .88,
+          enableTilt: true,
+          softTilt: true,
+          maxTiltAngle: .18,
+          curve: Curves.easeInOutSine,
+          releaseCurve: Curves.easeInOutSine,
           duration: const Duration(milliseconds: 240),
           releaseDuration: const Duration(milliseconds: 420),
           enabled: enabled,
@@ -66,7 +72,7 @@ class WalletVersionSwitch extends StatelessWidget {
                           ),
                         ),
                         Align(
-                          alignment: const Alignment(0, -.50),
+                          alignment: const Alignment(0, -.64),
                           child: _number(4, version == 4, colors, duration),
                         ),
                         Align(
@@ -94,7 +100,7 @@ class WalletVersionSwitch extends StatelessWidget {
         fontWeight: FontWeight.w800,
         height: 1,
       ),
-      child: TiltLabel(child: Text('$n')),
+      child: TiltLabel(stable: true, child: Text('$n')),
     );
   }
 }
@@ -125,7 +131,11 @@ class _YinYangPainter extends CustomPainter {
       ..moveTo(0, -r)
       ..arcToPoint(Offset(0, r), radius: Radius.circular(r))
       ..arcToPoint(Offset.zero, radius: Radius.circular(r / 2))
-      ..arcToPoint(Offset(0, -r), radius: Radius.circular(r / 2), clockwise: false)
+      ..arcToPoint(
+        Offset(0, -r),
+        radius: Radius.circular(r / 2),
+        clockwise: false,
+      )
       ..close();
     canvas.drawPath(shape, paint..color = light);
     // The top and bottom dot's contrast follows each half. Labels are
@@ -133,13 +143,20 @@ class _YinYangPainter extends CustomPainter {
     canvas.drawCircle(Offset(0, -r / 2), r * .27, paint..color = light);
     canvas.drawCircle(Offset(0, r / 2), r * .27, paint..color = dark);
     canvas.restore();
-    canvas.drawCircle(center, r, paint
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = outline);
+    canvas.drawCircle(
+      center,
+      r,
+      paint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = outline,
+    );
   }
 
   @override
   bool shouldRepaint(covariant _YinYangPainter old) =>
-      old.phase != phase || old.light != light || old.dark != dark || old.outline != outline;
+      old.phase != phase ||
+      old.light != light ||
+      old.dark != dark ||
+      old.outline != outline;
 }

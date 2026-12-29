@@ -1,6 +1,6 @@
 # Wallet V4R2 / V5R1 transition
 
-The graphical selector replaces the *center of the WalletScreen AppBar*, not the wallet's name or balance. The mainnet screen starts on V4. Users may explicitly select V5; physical Android and live Gasless verification are still pending. The selector is controlled by its parent; it cannot change the active wallet itself.
+The graphical selector replaces the *center of the WalletScreen AppBar*, not the wallet's name or balance. The first visit starts on V4. After a successful switch the app remembers the selected version across restarts. Physical Android and live Gasless verification are still pending. The selector is controlled by its parent; it cannot change the active wallet itself.
 
 ## Integration requirements
 
@@ -16,8 +16,13 @@ Implementation checkpoint: `ton_dart` 3.0.0 already exports `WalletV5R1`. The ne
 
 ### Gasless runtime preview
 
-The V5 USDT send screen can request an exact principal/fee/relay quote and explicitly confirm it. The TonAPI estimate and submission use hexadecimal BOCs. Only the reviewed two-message plain fee schema is accepted; unsupported payloads fail closed, without TON fallback or POST retries. Submission uncertainty keeps the selected account's pending transfer locked; fee-only activity cannot establish principal success. V5 is selectable in ordinary builds while V4 remains the default. Gasless is explicitly opt-in and labelled experimental on mainnet (real funds); actual provider compatibility and independent end-to-end testing are still pending. Do not claim production validation. User-approved device testing is distinct from automated test coverage.
+The V5 USDT send screen requests a gasless quote automatically. The user must confirm the recipient, amount, fee, and relay before signing. The TonAPI estimate and submission use hexadecimal BOCs. Only the reviewed two-message plain fee schema is accepted; unsupported payloads fail closed, without TON fallback or POST retries. Submission uncertainty keeps the selected account's pending transfer locked; fee-only activity cannot establish principal success. The provider path is experimental on mainnet (real funds). Independent end-to-end testing is still pending. Do not claim production validation. User-approved device testing is distinct from automated test coverage.
 
 Independent local sandbox verification (2026-12-29): using @ton/ton and @ton/sandbox with disposable deterministic test keys and in-memory balances, the reference V5 contract accepted external seqno-zero deployment with a finite expiration and delivered the recipient payment; it also accepted a relayer-like signed internal request. Replay and expired requests did not produce recipient payments or advance seqno. The Dart order test includes the independently computed signed body hash for the finite-expiry initial message. These are execution/reference checks, not a live TonAPI gasless transfer or an install/restore test on a physical Android device.
 
 Independent read-only TonAPI observations (2026-12-29): mainnet and testnet capability endpoints returned the same relay and fee-token list. The official USDT master returned HTTP 200 on mainnet but HTTP 404 on testnet. Three historical successful mainnet traces of the configured relayer showed V5 internal authentication, mode 3 actions, unchanged jetton transfer payload semantics, 25,000,001 nanoTON principal attachments and 5,000,000 nanoTON fee attachments with empty inline fee payloads and no custom fee payload. Accordingly principal attached TON may be optimized downward but remains positive and bounded by the original approved amount; the exact USDT body and fee constraints remain mandatory. These observations are not an end-to-end transfer of the application or evidence that the testnet has USDT.
+
+
+## Local authorization
+
+After the explicit confirmation, an on-device wallet uses the app PIN and its existing binding and attempt limit. When no PIN, previous binding or failed-attempt record exists, confirmation alone allows signing. Anyone with access to the unlocked app can then send funds or reveal the phrase. Imported wallets still require their decryption password. Android authentication remains available only for rebinding an existing PIN.
