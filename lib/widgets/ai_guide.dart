@@ -923,8 +923,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     final ready = await AdaVoiceService.instance.callToneReady();
     if (!mounted) return;
     if (_callToneReady != ready) setState(() => _callToneReady = ready);
-    if (!ready && _callAppVisible)
+    if (!ready && _callAppVisible) {
       _toneCheck = Timer(const Duration(seconds: 2), _checkTone);
+    }
   }
 
   bool _callAwaitingTts = false;
