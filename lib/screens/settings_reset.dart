@@ -98,6 +98,11 @@ extension _SettingsReset on _SettingsScreenState {
       await CompletionLogService().resetAll();
       await NewYearEventService().resetAll();
       await AiChatStore.clear();
+      final voice = AdaVoiceService.instance;
+      if (await voice.hasLocalTone && !await voice.setLocalTone(null)) {
+        throw StateError('Local voice reset failed');
+      }
+      _toneInstalled = false;
       await rescheduleAllNotifications();
     } catch (_) {
       if (!mounted) return;

@@ -515,7 +515,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                 behavior: HitTestBehavior.opaque,
                                 onTap: () => _doCheck(check),
                                 child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 260),
+                                  duration: const Duration(milliseconds: 365),
                                   curve: Curves.easeInOutSine,
                                   // Компактные 28 px; в покое
                                   // ПРОЗРАЧНЫЙ (без цветной заливки-«плашки»),
@@ -541,12 +541,12 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                                   // с лёгким «попом» (fade + scale), как в
                                   // привычках и задачах.
                                   child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 260),
+                                    duration: const Duration(milliseconds: 365),
                                     switchInCurve: Curves.easeInOutSine,
                                     switchOutCurve: Curves.easeInOutSine,
                                     transitionBuilder: (child, animation) =>
                                         ScaleTransition(
-                                          scale: animation.drive(Tween(begin: .94, end: 1.0)),
+                                          scale: animation.drive(Tween(begin: .975, end: 1.0)),
                                           child: FadeTransition(
                                             opacity: animation,
                                             child: child,

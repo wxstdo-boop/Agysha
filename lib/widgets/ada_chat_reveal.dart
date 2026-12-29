@@ -22,7 +22,7 @@ class AdaChatReveal extends StatelessWidget {
     tween: Tween<double>(begin: enter ? 0.0 : 1.0, end: visible ? 1.0 : 0.0),
     duration: adaChatTurnDuration,
     onEnd: onEnd,
-    curve: Curves.easeInOutCubic,
+    curve: Curves.easeInOutSine,
     child: RepaintBoundary(child: child),
     builder: (context, progress, child) => ClipRect(
       child: Align(

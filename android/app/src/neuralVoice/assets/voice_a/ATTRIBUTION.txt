@@ -9,3 +9,9 @@ by Evgeniy Chetvertkov (Creative Commons Attribution 4.0).
 ONNX Runtime 1.23.2 © Microsoft and contributors, MIT.
 https://github.com/microsoft/onnxruntime/tree/v1.23.2
 The Russian frontend code is adapted to Kotlin for Agysha.
+
+Optional offline tone transfer uses OpenVoice (MIT, see LICENSE-OpenVoice).
+https://github.com/myshell-ai/OpenVoice
+ONNX conversion by seasonstudio, revision abb763f5399bed4a70b79f65915259f285b1956b
+https://huggingface.co/seasonstudio/openvoice_tone_clone_onnx
+The local pack uses per-channel int8 weights and a fixed TinyVoca source profile.

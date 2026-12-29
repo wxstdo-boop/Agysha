@@ -30,6 +30,24 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
     private var engine: TinyVocaVoice? = null
     private var packReady = false // worker-only
 
+    private val local = LocalVoicePack(File(context.applicationContext.noBackupFilesDir, "ada-tone"))
+    @Volatile private var tone: AdaToneTransfer? = null
+    val hasTone get() = local.installed
+
+    fun setTone(path: String?, done: (Boolean) -> Unit): Boolean {
+        if (closed.get() || !updating.compareAndSet(false, true)) return false
+        executor.execute {
+            val ok = runCatching {
+                tone?.close()
+                tone = null
+                local.replace(path?.let { File(it) })
+            }.isSuccess
+            updating.set(false)
+            handler.post { done(ok && !closed.get()) }
+        }
+        return true
+    }
+
     val supported get() = true
 
     // The model and stress frontend ship inside the neuralVoice APK assets;
@@ -127,10 +145,15 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                             closeModels()
                         }
                     }
-                    val audio = checkNotNull(pcm)
-                    AdaNeuralTone.warmFeminine(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
-                    AdaNeuralTone.raisePlaybackLevel(audio, TinyVocaVoice.SAMPLE_RATE, ::stillCurrent)
-                    TinyVocaVoice.writeWave(out, audio, TinyVocaVoice.SAMPLE_RATE)
+                    val original = checkNotNull(pcm)
+                    val converted = runCatching { tone?.convert(original, ::stillCurrent) }.getOrNull()
+                    check(stillCurrent())
+                    val audio = converted ?: original
+                    val hz = if (converted == null) TinyVocaVoice.SAMPLE_RATE else AdaToneTransfer.RATE
+                    if (converted == null) AdaNeuralTone.warmFeminine(audio, hz, ::stillCurrent)
+                    AdaNeuralTone.raisePlaybackLevel(audio, hz, ::stillCurrent)
+                    check(stillCurrent())
+                    TinyVocaVoice.writeWave(out, audio, hz)
                     AdaVoiceOutcome.DONE
                 }
             }.getOrDefault(AdaVoiceOutcome.UNAVAILABLE)
@@ -174,18 +197,24 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
         }
         val phones = frontend ?: TinyVocaRussian.open(pack.dictionary, pack.accent).also { frontend = it }
         val synth = engine ?: TinyVocaVoice.open(pack.weights).also { engine = it }
+        if (tone == null && local.installed) tone = runCatching { local.open() }.getOrNull()
         return phones to synth
     }
 
     private fun closeModels() {
         runCatching { engine?.close() }
         runCatching { frontend?.close() }
+        runCatching { tone?.close() }
+        tone = null
         engine = null
         frontend = null
     }
 
     /** At interruption invalidate unplayed output; playback owns the audible fade. */
-    fun cancelPending() { generation.incrementAndGet() }
+    fun cancelPending() {
+        generation.incrementAndGet()
+        runCatching { tone?.cancel() }
+    }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return

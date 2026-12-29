@@ -14,6 +14,8 @@ import 'package:flutter/rendering.dart';
 import 'smooth_hover.dart';
 import 'stagger_in.dart';
 
+const habitEdgeTravel = 20.0;
+
 /// Красивый drag-proxy для ReorderableListView.
 ///
 /// Главное правило: прокси рисует карточку РОВНО в тех же габаритах, что и
@@ -184,7 +186,7 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
 
   // Keep the whole card rigid. At the edge, ease only its translation.
   // No velocity is carried through a reversal or into the drop.
-  static const _travel = 11.0;
+  static const _travel = habitEdgeTravel;
   double _target = 0, _offset = 0;
   int? _frame;
   Duration? _stamp;
@@ -194,7 +196,7 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     if (!attached) return;
     final dt = (now - (_stamp ?? now)).inMicroseconds.clamp(0, 64000);
     _stamp = now;
-    _offset += (_target - _offset) * (1 - math.exp(-dt / 78000));
+    _offset += (_target - _offset) * (1 - math.exp(-dt / 106000));
     if ((_target - _offset).abs() < .02) _offset = _target;
     markNeedsPaint();
   }
@@ -206,7 +208,7 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
       return 0;
     }
     _target = pull * _travel / (_travel + pull.abs());
-    if (_target.sign != _offset.sign) _offset = _target * .35;
+    if (_target.sign != _offset.sign) _offset = _target * .22;
     if (_target.abs() < _offset.abs()) _offset = _target;
     if (_target != _offset && _frame == null) {
       _stamp = SchedulerBinding.instance.currentFrameTimeStamp;

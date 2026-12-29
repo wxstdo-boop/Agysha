@@ -2176,7 +2176,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     final at = _messages.indexOf(previous);
-    if (at < 0) return;
+    if (at < 0 || at != AdaTurns.latestReply(_messages)) return;
     final index = AdaTurns.questionIndex(_messages, at);
     if (index < 0) return;
     final gen = adaChatGeneration;
@@ -3185,7 +3185,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callAwaitingTts &&
         !_callInterrupting;
     _callTtsGuard?.cancel();
-    final ms = (text.length * 90 + 6000).clamp(8000, 180000).toInt();
+    final ms = (text.length * 130 + 14500).clamp(16000, 180000).toInt();
     _callTtsGuard = Timer(Duration(milliseconds: ms), () async {
       if (!belongs()) return;
       await AdaVoiceService.instance.stopSpeaking().timeout(
@@ -3603,6 +3603,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final latestReply = AdaTurns.latestReply(_messages);
     // Тело чата НЕ читает viewInsets: клавиатуру обслуживает лёгкая
     // оболочка _AiChatSheet. Здесь — только содержимое, которое
     // пересобирается по собственным setState, а не при каждом кадре
@@ -3950,13 +3951,8 @@ class _AiChatBodyState extends State<_AiChatBody>
                                 final readAt = read
                                     ? _messages[reply].ts
                                     : null;
-                                final sourceIndex = m.isUser
-                                    ? -1
-                                    : AdaTurns.questionIndex(_messages, mi);
-                                final canRegenerate =
-                                    m.ts != null &&
-                                    sourceIndex >= 0 &&
-                                    _messages[sourceIndex].ts != null;
+                                final canRegenerate = !m.isUser &&
+                                    mi == latestReply;
                                 final bubbleKey = ValueKey(
                                   'msg_${m.ts}_${m.isUser}',
                                 );

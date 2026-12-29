@@ -53,6 +53,19 @@ class AdaTurns {
     return -1;
   }
 
+  // Notifications and prizes are not conversational turns. A newer
+  // question immediately retires the previous retry, even while pending.
+  static int latestReply(List<AiMessage> rows) {
+    for (var i = rows.length - 1; i >= 0; i--) {
+      final row = rows[i];
+      if (row.isUser || row.isCallSummary) return -1;
+      if (row.notice || _reward.hasMatch(row.text)) continue;
+      final q = questionIndex(rows, i);
+      return q >= 0 && row.ts != null && rows[q].ts != null ? i : -1;
+    }
+    return -1;
+  }
+
   static int questionIndex(List<AiMessage> rows, int answer) {
     if (rows[answer].isUser ||
         rows[answer].isCallSummary ||

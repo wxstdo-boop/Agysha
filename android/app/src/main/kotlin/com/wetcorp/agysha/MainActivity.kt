@@ -43,7 +43,6 @@ import com.ryanheise.audioservice.AudioServicePlugin
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
-import kotlin.concurrent.thread
 import flutter.overlay.window.flutter_overlay_window.FlutterOverlayWindowPlugin
 import flutter.overlay.window.flutter_overlay_window.OverlayService
 import java.security.MessageDigest
@@ -104,7 +103,6 @@ class MainActivity : AudioServiceActivity() {
     private var ttsSoftVoiceId: String? = null
     private var nextTtsId = 0L
     private var activeTtsId: String? = null
-    @Volatile private var freeVoiceToken = 0
     // Direct system speak has no MediaPlayer route to inspect. Protect the
     // microphone from queue time, not only after its asynchronous onStart.
     @Volatile private var directTtsMayBeAudible = false
@@ -701,6 +699,11 @@ class MainActivity : AudioServiceActivity() {
                         call.argument<Number>("rate")?.toFloat() ?: 0.98f,
                     ),
                 )
+                "localTone" -> {
+                    val path = call.argument<String>("path")
+                    if (!adaVoiceA.setTone(path) { result.success(it) }) result.success(false)
+                }
+                "hasLocalTone" -> result.success(adaVoiceA.hasTone)
                 "voiceAPackStatus" -> result.success(
                     if (!adaVoiceA.supported) "unsupported"
                     else if (adaVoiceA.downloaded) "installed"
@@ -1243,7 +1246,6 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun resetTtsPlayback() {
-        freeVoiceToken++
         if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
         pendingTtsText = null
         activeTtsId = null
@@ -1331,53 +1333,6 @@ class MainActivity : AudioServiceActivity() {
         resetTtsPlayback()
         adaPlayback.clear()
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
-        val token = freeVoiceToken
-        thread(name = "ada-free-voice") {
-            val file = runCatching { AdaFreeVoice.download(cacheDir, text, language) }.getOrNull()
-            runOnUiThread {
-                if (token != freeVoiceToken || isDestroyed || isFinishing) {
-                    file?.delete()
-                    return@runOnUiThread
-                }
-                val id = "ada_${++nextTtsId}"
-                activeTtsId = id
-                val started = file != null && adaPlayback.playFile(
-                    file,
-                    onStarted = {
-                        if (activeTtsId == id) ttsChannel?.invokeMethod("onTtsStarted", null)
-                    },
-                    onComplete = { success ->
-                        if (activeTtsId != id) return@playFile
-                        if (success) completeTts(id, "onTtsDone", null)
-                        else speakWithEngines(text, language)
-                    },
-                )
-                if (!started) {
-                    file?.delete()
-                    activeTtsId = null
-                    speakWithEngines(text, language)
-                }
-            }
-        }
-        return true
-    }
-
-    private fun speakWithEngines(text: String, language: String) {
-        if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
-        pendingTtsText = null
-        activeTtsId = null
-        pendingTtsFallback = null
-        runCatching { tts?.stop() }.onSuccess { if (it != TextToSpeech.ERROR) finishDirectTts() }
-        // Запас, если бесплатный женский голос из сети не ответил.
-        if (isRussianTts(language) && ttsReady) {
-            applyTtsLanguage(language)
-            if (doTtsSpeak(text)) return
-            if (selectNetworkFeminine(language) &&
-                doTtsSpeak(text, allowNetwork = true)
-            ) {
-                return
-            }
-        }
         if (isRussianTts(language) && adaVoiceA.supported) {
             var audible = false
             val accepted = adaVoiceA.speak(
@@ -1399,9 +1354,9 @@ class MainActivity : AudioServiceActivity() {
                     }
                 },
             )
-            if (accepted) return
+            if (accepted) return true
         }
-        if (!speakSystemTts(text, language)) ttsChannel?.invokeMethod("onTtsError", null)
+        return speakSystemTts(text, language)
     }
 
     private fun speakSystemTts(text: String, language: String): Boolean {
@@ -1468,7 +1423,6 @@ class MainActivity : AudioServiceActivity() {
     private fun doTtsSpeak(
         text: String,
         useEnvelope: Boolean = true,
-        allowNetwork: Boolean = false,
     ): Boolean {
         val engine = tts ?: return false
         val voice = try { engine.voice } catch (_: Exception) { null } ?: return false
@@ -1476,7 +1430,7 @@ class MainActivity : AudioServiceActivity() {
         // engines silently restore the default speaker after setVoice().
         if (!isFeminineVoice(voice)) return false
         if (voice.locale.language != pendingTtsLanguage.lowercase(Locale.ROOT).take(2) ||
-            (!allowNetwork && voice.isNetworkConnectionRequired) ||
+            voice.isNetworkConnectionRequired ||
             TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in voice.features.orEmpty()
         ) return false
         val id = "ada_${++nextTtsId}"
@@ -1501,7 +1455,6 @@ class MainActivity : AudioServiceActivity() {
                 return doTtsSpeak(
                     text,
                     useEnvelope = false,
-                    allowNetwork = allowNetwork,
                 )
             }
             noteAdaAudible()
@@ -1587,29 +1540,6 @@ class MainActivity : AudioServiceActivity() {
         engine.setSpeechRate(
             if (selected) (rate * 0.94f).coerceIn(0.88f, 1.0f) else rate,
         )
-    }
-
-    private fun selectNetworkFeminine(language: String): Boolean {
-        val engine = tts ?: return false
-        val locale = ttsLocale(language)
-        val chosen = runCatching {
-            (engine.voices.orEmpty())
-                .filter { voice ->
-                    voice.isNetworkConnectionRequired &&
-                        isFeminineVoice(voice) &&
-                        voice.locale.language == locale.language &&
-                        TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in
-                        voice.features.orEmpty()
-                }
-                .sortedWith(
-                    compareByDescending<android.speech.tts.Voice> { it.quality }
-                        .thenBy { it.latency }
-                        .thenBy { it.name },
-                )
-                .firstOrNull()
-        }.getOrNull() ?: return false
-        return engine.setVoice(chosen) == TextToSpeech.SUCCESS &&
-            engine.voice?.name == chosen.name
     }
 
     private fun applyTtsLanguage(language: String) {

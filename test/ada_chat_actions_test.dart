@@ -48,7 +48,7 @@ void main() {
       await JsonFile.writeReplacing(
         AiChatStore.key,
         jsonEncode([
-          {'isUser': false, 'text': 'Начало', 'ts': 1, 'notice': true},
+          {'isUser': false, 'text': '🎁 Начало', 'ts': 1, 'notice': true},
           {'isUser': true, 'text': 'Ты видишь мой экран?', 'ts': 2},
           {'isUser': false, 'text': 'Старый ответ', 'ts': 3, 'replyTo': 2},
         ]),
@@ -95,6 +95,15 @@ void main() {
     final clear = find.byIcon(Icons.delete_sweep_outlined);
     expect(regen, findsOneWidget);
     expect(find.byIcon(Icons.delete_outline_rounded), findsNothing);
+    final gift = find.byKey(const ValueKey('ada_body_1'));
+    expect(gift, findsOneWidget);
+    expect(
+      find.descendant(of: gift, matching: find.byType(SelectionArea)),
+      findsNothing,
+    );
+    await tester.longPress(gift);
+    await frames(5);
+    expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
     for (final id in [2, 3]) {
       final body = find.byKey(ValueKey('ada_body_$id'));
       Matrix4 matrix(String key) => tester
@@ -151,7 +160,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 90));
     expect(AiGuideService.chatClearedAt(), 0);
     await tester.tap(clear);
-    final first = find.text('Начало', findRichText: true);
+    final first = find.text('🎁 Начало', findRichText: true);
     for (
       var i = 0;
       i < 100 && (first.evaluate().isEmpty || regen.evaluate().isNotEmpty);
@@ -160,7 +169,7 @@ void main() {
       await frames(1);
     }
     expect(AiGuideService.chatClearedAt(), 0);
-    expect(find.text('Начало', findRichText: true), findsOneWidget);
+    expect(find.text('🎁 Начало', findRichText: true), findsOneWidget);
     expect(find.text('Ты видишь мой экран?', findRichText: true), findsNothing);
     Future<List<String>> disk() async {
       // Keep pumping while encrypted reads wait for any queued writes.
@@ -174,7 +183,7 @@ void main() {
       return result!;
     }
 
-    expect(await disk(), ['Начало']);
+    expect(await disk(), ['🎁 Начало']);
     await tester.tap(clear);
     await frames(18);
     expect(AiGuideService.chatClearedAt(), greaterThan(0));

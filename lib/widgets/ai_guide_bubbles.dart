@@ -59,6 +59,7 @@ class _SelectionInk extends CustomPainter {
         node.visitChildren(locate);
       }
     }
+
     final root = paragraph.currentContext?.findRenderObject();
     if (root == null) return;
     locate(root);
@@ -317,46 +318,60 @@ class _MessageBubble extends StatelessWidget {
                           ),
                         ],
                         Flexible(
-                          child: SelectionArea(
-                            selectionControls: _BubbleHandles(),
-                            magnifierConfiguration:
-                                TextMagnifierConfiguration.disabled,
-                            contextMenuBuilder: (context, region) =>
-                                SmoothSelectionMenu(
-                                  anchors: region.contextMenuAnchors,
-                                  buttonItems: region.contextMenuButtonItems
-                                      .where(
-                                        (item) =>
-                                            item.type ==
-                                            ContextMenuButtonType.copy,
-                                      )
-                                      .toList(),
-                                ),
-                            // A selectable paragraph can be sampled at rest. The
-                            // editable layer in SelectableText bypassed TiltLabel.
-                            child: TiltLabel(
-                              child: _MessageSelection(
-                                child: Text.rich(
-                                  parseMarkdownSpans(
-                                    message.displayText,
-                                    TextStyle(
-                                      color: _isReward
-                                          ? const Color(0xFF7A4B00)
-                                          : (isUser
+                          child: _isReward
+                              ? SelectionContainer.disabled(
+                                  child: TiltLabel(
+                                    child: Text.rich(
+                                      parseMarkdownSpans(
+                                        message.displayText,
+                                        const TextStyle(
+                                          color: Color(0xFF7A4B00),
+                                          fontSize: 19.5,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              : SelectionArea(
+                                  selectionControls: _BubbleHandles(),
+                                  magnifierConfiguration:
+                                      TextMagnifierConfiguration.disabled,
+                                  contextMenuBuilder: (context, region) =>
+                                      SmoothSelectionMenu(
+                                        anchors: region.contextMenuAnchors,
+                                        buttonItems: region
+                                            .contextMenuButtonItems
+                                            .where(
+                                              (item) =>
+                                                  item.type ==
+                                                  ContextMenuButtonType.copy,
+                                            )
+                                            .toList(),
+                                      ),
+                                  // A selectable paragraph can be sampled at rest. The
+                                  // editable layer in SelectableText bypassed TiltLabel.
+                                  child: TiltLabel(
+                                    child: _MessageSelection(
+                                      child: Text.rich(
+                                        parseMarkdownSpans(
+                                          message.displayText,
+                                          TextStyle(
+                                            color: isUser
                                                 ? cs.onPrimaryContainer
-                                                : cs.onSurface),
-                                      // ВСЕ сообщения (и ответы, и мои) крупные;
-                                      // markdown-разметка при этом не растёт — bold/
-                                      // italic имеют тот же fontSize, что обычный
-                                      // текст (см. parseMarkdownSpans).
-                                      fontSize: 19.5,
-                                      height: 1.35,
+                                                : cs.onSurface,
+                                            // ВСЕ сообщения (и ответы, и мои) крупные;
+                                            // markdown-разметка при этом не растёт — bold/
+                                            // italic имеют тот же fontSize, что обычный
+                                            // текст (см. parseMarkdownSpans).
+                                            fontSize: 19.5,
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                            ),
-                          ),
                         ),
                       ],
                     ),
@@ -394,7 +409,7 @@ class _MessageBubble extends StatelessWidget {
                       liked: liked,
                       pinned: pinned,
                       onToggleLike: onToggleLike,
-                      onCopy: onCopy,
+                      onCopy: _isReward ? null : onCopy,
                       onTogglePin: onTogglePin,
                       onRegenerate: onRegenerate,
                     ),
@@ -448,14 +463,15 @@ class _MessageBubble extends StatelessWidget {
               alignment: Alignment.bottomLeft,
               sizeFactor: progress,
               child: FadeTransition(
-                opacity: progress.drive(CurveTween(
-                  curve: const Interval(.22, 1, curve: Curves.easeInOutSine),
-                )),
+                opacity: progress.drive(
+                  CurveTween(
+                    curve: const Interval(.49, 1, curve: Curves.easeOutSine),
+                  ),
+                ),
                 child: SlideTransition(
-                  position: progress.drive(Tween(
-                    begin: const Offset(0, .055),
-                    end: Offset.zero,
-                  )),
+                  position: progress.drive(
+                    Tween(begin: const Offset(0, .018), end: Offset.zero),
+                  ),
                   child: RepaintBoundary(child: child),
                 ),
               ),
@@ -523,13 +539,14 @@ class _BubbleActions extends StatelessWidget {
               tooltip: Translations.t('like', context, 'Like'),
             ),
           ),
-          _ActionIcon(
-            icon: Icons.copy_outlined,
-            size: 13,
-            color: muted,
-            onTap: onCopy,
-            tooltip: Translations.t('copy', context, 'Copy'),
-          ),
+          if (onCopy != null)
+            _ActionIcon(
+              icon: Icons.copy_outlined,
+              size: 13,
+              color: muted,
+              onTap: onCopy,
+              tooltip: Translations.t('copy', context, 'Copy'),
+            ),
           // Булавка меняет вид: пустая ↔ залитая (когда закреплена).
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 240),
@@ -550,15 +567,37 @@ class _BubbleActions extends StatelessWidget {
                   : Translations.t('pinMsg', context, 'Pin'),
             ),
           ),
-          if (onRegenerate != null)
-            _ActionIcon(
-              key: const ValueKey('ada_regenerate'),
-              icon: Icons.refresh_rounded,
-              size: 15,
-              color: muted,
-              tooltip: Translations.t('regenerateReply', context),
-              onTap: onRegenerate,
+          IgnorePointer(
+            ignoring: onRegenerate == null,
+            child: AnimatedSwitcher(
+              duration:
+                  MotionPrefs.shouldReduceMotion ||
+                      MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 355),
+              switchInCurve: Curves.easeInOutSine,
+              switchOutCurve: Curves.easeInOutSine,
+              layoutBuilder: (current, previous) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [...previous, ?current],
+              ),
+              transitionBuilder: (child, animation) => SizeTransition(
+                axis: Axis.horizontal,
+                sizeFactor: animation,
+                child: FadeTransition(opacity: animation, child: child),
+              ),
+              child: onRegenerate == null
+                  ? null
+                  : _ActionIcon(
+                      key: const ValueKey('ada_regenerate'),
+                      icon: Icons.refresh_rounded,
+                      size: 15,
+                      color: muted,
+                      tooltip: Translations.t('regenerateReply', context),
+                      onTap: onRegenerate,
+                    ),
             ),
+          ),
         ],
       ),
     );
