@@ -11,10 +11,15 @@ void main() {
   final rawUsdt = TonAddress(usdtMaster).toRawAddress().toLowerCase();
   final relay = '0:${List.filled(64, 'a').join()}';
   test('V5 public descriptor is deterministic and distinct from V4/testnet', () {
-    final public = List<int>.generate(32, (i) => i + 1);
+    final key = TonPrivateKey.fromBytes(List<int>.filled(32, 7));
+    addTearDown(key.dispose);
+    final public = key.toPublicKey().toBytes();
     final main = deriveV5Account(publicKey: public, chain: TonChainId.mainnet);
     final again = deriveV5Account(publicKey: public, chain: TonChainId.mainnet);
     final test = deriveV5Account(publicKey: public, chain: TonChainId.testnet);
+    // Independent public-key vectors computed with @ton/ton WalletContractV5R1.
+    expect(main.address.toRawAddress(), '0:949bc8af02b9eb02b449c4e11d594f4befd433c8c6b665967b60a9f9dbfff3d0');
+    expect(test.address.toRawAddress(), '0:f4353ed65c960a639e4abc7f605cd8cebae5e841cbdc2fad2c3d0806eabf4c75');
     expect(main.address.toRawAddress(), again.address.toRawAddress());
     expect(main.address.toRawAddress(), isNot(test.address.toRawAddress()));
     expect(main.address.toRawAddress(), isNot(WalletV4.create(publicKey: public).address.toRawAddress()));
