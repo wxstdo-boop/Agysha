@@ -22,6 +22,7 @@ import '../utils/snackbar.dart';
 import '../widgets/bank_directory.dart';
 import '../widgets/wallet_help.dart';
 import '../widgets/wallet_card.dart';
+import '../widgets/wallet_version_switch.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
@@ -40,7 +41,48 @@ class _WalletScreenState extends State<WalletScreen>
   bool _showHint = true;
   final _banks = BankDirectoryController();
   final _apiTon = TonCenter();
-  final _vault = WalletVault();
+  final _vaultV4 = WalletVault();
+  final _vaultV5 = WalletVault(version: 5);
+  int _walletVersion = 4;
+  bool _switchingWallet = false;
+  // V4 stays the initial wallet. V5 can be selected explicitly in ordinary
+  // builds; the Gasless option remains opt-in and labelled as a preview.
+  static const _enableV5Preview = bool.fromEnvironment('AGYSHA_V5_PREVIEW', defaultValue: true);
+  WalletVault get _vault => _walletVersion == 5 ? _vaultV5 : _vaultV4;
+
+  Future<void> _switchWalletVersion(int version) async {
+    if (_dialog || _pending || _switchingWallet || version == _walletVersion) return;
+    if (!_enableV5Preview) {
+      _toast(context, 'V5 пока не подключён');
+      return;
+    }
+    setState(() => _switchingWallet = true);
+    try {
+      if (await _vault.hasAnyPending()) throw const WalletError('tonPending');
+      if (!mounted) return;
+      ++_revisionTon;
+      _retryBalance?.cancel();
+      setState(() {
+        _walletVersion = version;
+        _owner = null;
+        _title = null;
+        _usdt = null;
+        _rate = null;
+        _balanceError = null;
+        _activity = null;
+        _historyFailed = false;
+        _nextHistory = null;
+        _loadingOlder = false;
+        _olderFailed = false;
+        _historyEpoch++;
+      });
+      await _syncTon();
+    } catch (e) {
+      if (mounted) _toast(context, Translations.t(e is WalletError ? e.message : 'tonStorage', context));
+    } finally {
+      if (mounted) setState(() => _switchingWallet = false);
+    }
+  }
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   List<WalletActivity>? _activity;
@@ -106,14 +148,15 @@ class _WalletScreenState extends State<WalletScreen>
     if (!_android) return;
     _retryBalance?.cancel();
     final revision = ++_revisionTon;
+    final vault = _vault;
     var readingNetwork = false;
     try {
-      final wallet = await _vault.openOrCreate();
-      final device = await _vault.isDevice();
-      final pending = await _vault.pending() != null;
+      final wallet = await vault.openOrCreate();
+      final device = await vault.isDevice();
+      final pending = await vault.pending() != null;
       if (!mounted || revision != _revisionTon) return;
-      final address = wallet.address.address;
-      final title = address == _owner ? _title : await _vault.name(address);
+      final address = vault.addressFor(wallet).address;
+      final title = address == _owner ? _title : await vault.name(address);
       if (!mounted || revision != _revisionTon) return;
       unawaited(_updateQuota());
       setState(() {
@@ -430,7 +473,7 @@ class _WalletScreenState extends State<WalletScreen>
   }
 
   Future<void> _crypto(TonAction action) async {
-    if (_dialog) return;
+    if (_dialog || _switchingWallet) return;
     _dialog = true;
     if (action == TonAction.settings) setState(() => _turns += .5);
     try {
@@ -1190,6 +1233,11 @@ class _WalletScreenState extends State<WalletScreen>
 
         leading: const BackButtonTooltip(),
         centerTitle: true,
+        title: WalletVersionSwitch(
+          version: _walletVersion,
+          enabled: _android && !_dialog && !_pending && !_switchingWallet,
+          onChanged: _switchWalletVersion,
+        ),
       ),
       body: RefreshIndicator(
         onRefresh: _refreshAll,

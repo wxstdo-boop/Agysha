@@ -3,6 +3,8 @@ import 'package:http/http.dart' as http;
 import 'package:ton_dart/ton_dart.dart';
 
 import 'ton_wallet.dart';
+import 'ton_v5_capabilities.dart';
+import 'ton_v5_quote_policy.dart';
 
 typedef Account = ({BigInt balance, int seqno, bool deploy});
 typedef Quote = ({TonOrder order, BigInt fee});
@@ -245,7 +247,30 @@ class TonCenter {
     return value;
   }
 
-  Future<Account> account(String address) async {
+  Future<BigInt> displayTonBalanceV5(String address) async {
+    final value = (await accountV5(address)).balance;
+    if (value != BigInt.zero) return value;
+    final check = await _request('getAddressBalance', {'address': address});
+    if (BigInt.tryParse(check.toString()) != BigInt.zero) throw const WalletError('tonNetwork');
+    return value;
+  }
+
+  Future<TonGaslessCapabilities> gaslessConfig() => TonGaslessCapabilities.fetch(client: _client, chain: TonChainId.mainnet);
+  static String _hex(List<int> bytes) => bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  Future<Object?> estimateGasless({required TonAddress owner, required List<int> publicKey, required Cell message}) => _request('gasless/estimate/${TonAddress(usdtMaster).toRawAddress()}', {
+    'wallet_address': owner.toRawAddress(), 'wallet_public_key': _hex(publicKey),
+    'messages': [{'boc': message.toHex()}], 'throw_error_if_not_enough_jettons': true,
+  }, post: true, crossCheck: true);
+  Future<void> broadcastGasless({required String bocHex, required List<int> publicKey}) async {
+    final result = await _request('gasless/send', {'boc': bocHex, 'wallet_public_key': _hex(publicKey)}, post: true, crossCheck: true);
+    if (result is! Map || result['protocol_name'] != 'gasless') throw const WalletError('tonUnknown');
+  }
+
+  Future<Account> account(String address) => _account(address, 'wallet v4 r2');
+
+  Future<Account> accountV5(String address) => _account(address, 'wallet v5 r1');
+
+  Future<Account> _account(String address, String walletType) async {
     final data = await _request('getWalletInformation', {'address': address});
     final deploy = data['account_state'] == 'uninitialized';
     final balance = BigInt.tryParse(data['balance'].toString());
@@ -254,7 +279,7 @@ class TonCenter {
     }
     if (!deploy &&
         (data['account_state'] != 'active' ||
-            data['wallet_type'] != 'wallet v4 r2')) {
+            data['wallet_type'] != walletType)) {
       throw const WalletError('tonState');
     }
     return (
@@ -311,7 +336,7 @@ class TonCenter {
   Future<BigInt> estimate(TonOrder order) async {
     final init = order.init;
     final result = await _request('estimateFee', {
-      'address': order.wallet.address.address,
+      'address': order.address.address,
       'body': order.body(List.filled(64, 0)).toBase64(),
       if (init != null) ...{
         'init_code': init.code!.toBase64(),
@@ -353,21 +378,23 @@ class TonService {
   TonService(this.vault, this.api);
   final WalletVault vault;
   final TonCenter api;
-  bool _sending = false;
+  static bool _sending = false;
   int get _now => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
   void _checkBalance(Account account, BigInt cost) {
     if (account.balance < cost) throw const WalletError('tonBalance');
   }
 
-  Future<Quote> prepare(WalletV4 wallet, Transfer transfer) async {
-    final state = await api.account(wallet.address.address);
+  Future<Quote> prepare(WalletV4 wallet, Transfer transfer, {bool gasless = false}) async {
+    if (gasless) return _prepareGasless(wallet, transfer);
+    final address = vault.addressFor(wallet).address;
+    final state = await (vault.version == 5 ? api.accountV5(address) : api.account(address));
     if (transfer.usdt && state.balance < transfer.attached) {
       throw const WalletError('tonGasMissing');
     }
     _checkBalance(state, transfer.attached);
     final jetton = transfer.usdt
-        ? await api.checkUsdt(wallet.address.address, transfer.amount)
+        ? await api.checkUsdt(address, transfer.amount)
         : null;
     final order = TonOrder(
       wallet,
@@ -376,10 +403,49 @@ class TonService {
       _now + 180,
       deploy: state.deploy,
       jetton: jetton,
+      version: vault.version,
     );
     final fee = await api.estimate(order);
     _checkBalance(state, transfer.attached + fee);
     return (order: order, fee: fee);
+  }
+
+  Future<Quote> _prepareGasless(WalletV4 wallet, Transfer transfer) async {
+    if (vault.version != 5 || !transfer.usdt || await vault.hasAnyPending()) {
+      throw const WalletError('tonGaslessQuote');
+    }
+    try {
+      final owner = vault.addressFor(wallet);
+      final state = await api.accountV5(owner.address);
+      final config = await api.gaslessConfig();
+      if (!config.supportsUsdt || config.relayAddress == owner.toRawAddress().toLowerCase() ||
+          config.relayAddress == transfer.recipient.toRawAddress().toLowerCase()) {
+        throw const WalletError('tonGaslessQuote');
+      }
+      final jetton = await api.checkUsdt(owner.address, transfer.amount);
+      final principal = transfer.messageBody(TonAddress(config.relayAddress));
+      final estimate = await api.estimateGasless(owner: owner,
+        publicKey: wallet.state!.publicKey.toBytes(),
+        message: TonHelper.internal(destination: jetton, amount: transfer.attached,
+          bounce: true, body: principal).serialize());
+      final now = _now;
+      final cap = BigInt.from(1000000);
+      final review = GaslessUsdtReview.validate(
+        estimate: estimate, config: config, owner: owner, verifiedUsdtWallet: jetton,
+        approvedPrincipal: principal, approvedPrincipalNanoTon: transfer.attached,
+        maximumFeeUsdt: transfer.amount < cap ? transfer.amount : cap,
+        maximumFeeMessageNanoTon: jettonGas, now: now,
+      );
+      final verified = await api.checkUsdt(owner.address, transfer.amount + review.fee);
+      if (verified.toRawAddress() != jetton.toRawAddress()) throw const WalletError('tonJetton');
+      final expires = review.validUntil < now + 180 ? review.validUntil : now + 180;
+      return (order: TonOrder(wallet, transfer, state.seqno, expires, deploy: state.deploy,
+        jetton: jetton, version: 5, gasless: review), fee: review.fee);
+    } on WalletError {
+      rethrow;
+    } catch (_) {
+      throw const WalletError('tonGaslessQuote');
+    }
   }
 
   Future<void> send(Quote quote, String password) async {
@@ -388,36 +454,57 @@ class TonService {
     try {
       if (await vault.pending() != null) throw const WalletError('tonPending');
       final order = quote.order;
-      final signature = await vault.sign(password, order.payload.hash());
-      final message = order.signed(signature);
+      if (order.version != vault.version || await vault.hasOtherPending()) {
+        throw const WalletError('tonPending');
+      }
+      final review = order.gasless;
+      if (review != null) {
+        if (quote.fee != review.fee) throw const WalletError('tonGaslessQuote');
+        final selected = await vault.load();
+        if (selected == null || vault.addressFor(selected).toRawAddress() != order.address.toRawAddress()) {
+          throw const WalletError('tonStale');
+        }
+        final config = await api.gaslessConfig();
+        if (!config.supportsUsdt || config.relayAddress != review.relay) {
+          throw const WalletError('tonGaslessQuote');
+        }
+      }
       if (order.transfer.usdt) {
         final verified = await api.checkUsdt(
-          order.wallet.address.address,
-          order.transfer.amount,
+          order.address.address,
+          order.transfer.amount + (review?.fee ?? BigInt.zero),
         );
         if (verified.toRawAddress() != order.jetton!.toRawAddress()) {
           throw const WalletError('tonJetton');
         }
       }
-      final current = await api.account(order.wallet.address.address);
+      final current = await (order.version == 5 ? api.accountV5(order.address.address) : api.account(order.address.address));
       if (current.seqno != order.seqno ||
           current.deploy != order.deploy ||
           order.expires <= _now + 15) {
         throw const WalletError('tonStale');
       }
-      _checkBalance(current, order.transfer.attached + quote.fee);
-      final boc = message.serialize().toBase64();
+      if (review == null) _checkBalance(current, order.transfer.attached + quote.fee);
+      final signature = await vault.sign(password, order.payload.hash());
+      final message = order.signed(signature);
+      if (order.expires <= _now + 15 || await vault.hasAnyPending()) throw const WalletError('tonStale');
       // Сохраняем до запроса. Обрыв связи не означает отказ сети.
       await vault.savePending(
         jsonEncode({
           'expires': order.expires,
+          'owner': order.address.toRawAddress(),
+          if (review != null) 'gasless': true,
           'body': base64Encode(message.body.hash()),
           'label': order.transfer.label,
           'to': order.transfer.recipient.address,
         }),
       );
       try {
-        await api.broadcast(boc);
+        if (review == null) {
+          await api.broadcast(message.serialize().toBase64());
+        } else {
+          await api.broadcastGasless(bocHex: message.serialize().toHex(), publicKey: order.wallet.state!.publicKey.toBytes());
+        }
       } catch (_) {
         throw const WalletError('tonUnknown');
       }
@@ -432,7 +519,8 @@ class TonService {
     final pending = jsonDecode(saved);
     final label = pending['label'] ?? "${pending['amount']} TON";
     final details = "$label → ${pending['to']}";
-    if (await api.hasOutgoing(address, pending['body'])) {
+    if (pending['owner'] != null && pending['owner'] != TonAddress(address).toRawAddress()) throw const WalletError('tonPending');
+    if (pending['gasless'] != true && await api.hasOutgoing(address, pending['body'])) {
       await vault.savePending(null);
       return (key: 'tonRecorded', details: details);
     }

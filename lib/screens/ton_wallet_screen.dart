@@ -153,6 +153,8 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       widget.usdt ??
       (widget.action == TonAction.settings &&
           (globalPrefs.getBool(_assetPreference) ?? true));
+  bool _gasless = false;
+  bool get _canGasless => _usdt && _service.vault.version == 5;
   String get _symbol => _usdt ? 'USDT' : 'TON';
   String? _error;
   WalletV4? _wallet;
@@ -161,7 +163,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   bool _pending = false;
   String? _status;
   String? _details;
-  String get _address => _wallet!.address.address;
+  String get _address => _service.vault.addressFor(_wallet!).address;
   String get _receiveUri =>
       'ton://transfer/$_address${_usdt ? '?jetton=$usdtMaster' : ''}';
   String _t(String key) => Translations.t('ton$key', context);
@@ -359,7 +361,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       try {
         balance = asset
             ? (await _service.api.usdt(_address)).balance
-            : await _service.api.displayTonBalance(_address);
+            : await (_service.vault.version == 5 ? _service.api.displayTonBalanceV5(_address) : _service.api.displayTonBalance(_address));
       } on WalletError {
         _balances.remove(asset);
         if (_usdt == asset) _balance = null;
@@ -393,10 +395,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _to.text,
       _amount.text,
       _memo.text,
-      _wallet!.address,
+      _service.vault.addressFor(_wallet!),
       usdt: _usdt,
     );
-    _quote = await _service.prepare(_wallet!, transfer);
+    _quote = await _service.prepare(_wallet!, transfer, gasless: _canGasless && _gasless);
     if (mounted) _go(_Step.confirm);
   }
 
@@ -742,6 +744,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _amount.clear();
     setState(() {
       _usdt = !_usdt;
+      _gasless = false;
       _balance = _balances[_usdt];
       _error = _tooLong.isEmpty ? null : 'tonTooLong';
     });
@@ -850,7 +853,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         ];
       case _Step.restore:
         return [
-          Text(_t('RestoreHint')),
+          Text(_t(_service.vault.version == 5 ? 'RestoreHintV5' : 'RestoreHint')),
           _field('Phrase', _words, secret: true),
           Text(_t('PasswordHint')),
           _field('Pass', _password, secret: true),
@@ -860,7 +863,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       case _Step.home:
         return [
           _panel([
-            Text(_t('Funds')),
+            Text(_service.vault.version == 5 ? _t('Funds').replaceAll('V4R2', 'V5R1') : _t('Funds')),
             _fadeText(
               _balance == null
                   ? _t(_busy ? 'Checking' : 'Unavailable')
@@ -1055,10 +1058,16 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               _usdtNote(
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
-                  child: Text(_t('Gas')),
+                  child: Text(_t(_canGasless && _gasless ? 'GaslessHint' : 'Gas')),
                 ),
               ),
             ],
+          ),
+          if (_canGasless) SwitchListTile.adaptive(
+            title: Text(_t('GaslessOption')),
+            value: _gasless,
+            onChanged: _busy ? null : (value) => setState(() => _gasless = value),
+            contentPadding: EdgeInsets.zero,
           ),
           _field('Recipient', _to),
           _field('Value', _amount, decimal: true),
@@ -1078,15 +1087,23 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               Text(_t('Comment')),
               Text(transfer.memo),
             ],
+            if (quote.order.gasless != null) ...[
+              Text(_t('GaslessHint')),
+              Text(_t('GaslessRelay')),
+              Text(quote.order.gasless!.relay, textDirection: TextDirection.ltr),
+              Text('${_t('NetworkFee')}: ${formatTon(quote.fee, decimals: 6)} USDT'),
+              Text('${_t('Total')}: ${formatTon(quote.fee + transfer.amount, decimals: 6)} USDT'),
+            ] else ...[
             if (_usdt) Text(_t('Gas')),
             Text('${_t('NetworkFee')} ≈ ${formatTon(quote.fee)} TON'),
             Text(
               '${_t('Total')} ≈ ${_usdt ? '${transfer.label} + ' : ''}${formatTon(quote.fee + transfer.attached)} TON',
             ),
+            ],
           ]),
           Text(_t('Warning')),
           if (!_device) _field('Pass', _password, secret: true),
-          _button('Confirm', () => _run(_send)),
+          _button('Confirm', () => _run(_send), label: quote.order.gasless == null ? null : _t('GaslessConfirm')),
           _button('Change', _back, secondary: true),
         ];
     }

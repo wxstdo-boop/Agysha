@@ -41,6 +41,8 @@ class _Vault extends WalletVault {
   @override
   Future<String?> pending() async => saved;
   @override
+  Future<bool> hasOtherPending() async => false;
+  @override
   Future<void> savePending(String? value) async => saved = value;
   @override
   Future<List<int>> sign(String password, List<int> digest) async {
