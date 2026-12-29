@@ -29,8 +29,13 @@ internal class AdaCallAudioRoute(private val audio: AudioManager) {
     fun begin(): Boolean {
         if (active) return true
         return try {
-            // Don't compete with telephony or another active communication app.
-            if (audio.mode != AudioManager.MODE_NORMAL) return false
+            // A real phone call or ringtone owns the mode. Anything else,
+            // including a stuck communication mode from this app, must not
+            // leave SpeechRecognizer deaf.
+            val mode = audio.mode
+            if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE) {
+                return false
+            }
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             active = true
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

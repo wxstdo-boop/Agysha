@@ -84,6 +84,7 @@ class MainActivity : AudioServiceActivity() {
     private var priorAdaVolumeStream: Int? = null
     private var adaCallActivityVisible = false
     private var speechRecognizer: SpeechRecognizer? = null
+    private var speechGeneration = 0
     private var adaContinuousSpeech: AdaContinuousRecognizer? = null
     private val adaContinuousRecovery = AdaContinuousRecovery()
     private var speechLanguage = "ru-RU"
@@ -1119,11 +1120,12 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun startSpeechInternal(): Boolean {
-        // Непрерывный on-device распознаватель держит микрофон сам, шлёт
-        // «ready» и больше ничего. Звонок так и висит на «Слушаю». Слушает
-        // обычный SpeechRecognizer, и только пока аудиорежим нормальный.
+        // Each phrase gets a new recognizer. Reusing one that already said
+        // "ready" and then went silent makes every later start a no-op, so
+        // the call stays on «Слушаю».
         stopContinuousSpeech()
-        if (adaCallAudioRoute.isInitialized()) adaCallAudioRoute.value?.setCapturing(true)
+        releaseSpeechRecognizer()
+        forceListenMode()
         if (adaCallActivityVisible) {
             AdaCallForegroundService.begin(
                 applicationContext,
@@ -1155,14 +1157,15 @@ class MainActivity : AudioServiceActivity() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, speechLanguage)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, speechLanguage)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
-                    1200L,
+                    700L,
                 )
                 putExtra(
                     RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-                    1200L,
+                    700L,
                 )
             }
             recognizer.startListening(intent)
@@ -1176,41 +1179,39 @@ class MainActivity : AudioServiceActivity() {
 
     private fun ensureSpeechRecognizer(): SpeechRecognizer {
         speechRecognizer?.let { return it }
-        val google = googleRecognitionService()
-        val recognizer = if (google != null) {
-            SpeechRecognizer.createSpeechRecognizer(this, google)
-        } else {
-            SpeechRecognizer.createSpeechRecognizer(this)
-        }
+        val generation = speechGeneration
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        fun live() = generation == speechGeneration && speechRecognizer === recognizer
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
+                if (!live()) return
                 sendSpeech("ready")
             }
 
             override fun onBeginningOfSpeech() {
+                if (!live()) return
                 speechHeard = true
                 disarmSpeechEndpoint()
                 sendSpeech("speaking")
             }
 
             override fun onRmsChanged(rmsdB: Float) {
+                if (!live()) return
                 val now = SystemClock.elapsedRealtime()
-                if (rmsdB >= 2f) {
+                if (rmsdB >= 0f) {
                     speechHeard = true
                     disarmSpeechEndpoint()
                 } else if (speechHeard && !speechEndpointArmed) {
-                    // The engine heard the caller and then went quiet, but some
-                    // firmwares never emit onResults until stopListening().
                     speechEndpointArmed = true
                     val run = Runnable {
                         speechEndpoint = null
                         speechEndpointArmed = false
-                        if (!speechHeard) return@Runnable
+                        if (!live() || !speechHeard) return@Runnable
                         speechHeard = false
-                        runCatching { speechRecognizer?.stopListening() }
+                        runCatching { recognizer.stopListening() }
                     }
                     speechEndpoint = run
-                    speechMain.postDelayed(run, 900)
+                    speechMain.postDelayed(run, 700)
                 }
                 if (now - speechLastLevelAt < 80) return
                 speechLastLevelAt = now
@@ -1221,15 +1222,22 @@ class MainActivity : AudioServiceActivity() {
             override fun onBufferReceived(buffer: ByteArray?) {}
 
             override fun onEndOfSpeech() {
+                if (!live()) return
                 sendSpeech("end")
+                speechMain.postDelayed({
+                    if (!live()) return@postDelayed
+                    runCatching { recognizer.stopListening() }
+                }, 200)
             }
 
             override fun onError(error: Int) {
+                if (!live()) return
                 clearSpeechEndpoint()
                 sendSpeech("error", code = error)
             }
 
             override fun onResults(results: Bundle?) {
+                if (!live()) return
                 clearSpeechEndpoint()
                 val text = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -1239,11 +1247,15 @@ class MainActivity : AudioServiceActivity() {
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
+                if (!live()) return
                 val text = partialResults
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                     .orEmpty()
-                if (text.isNotEmpty()) sendSpeech("partial", text = text)
+                if (text.isNotEmpty()) {
+                    speechHeard = true
+                    sendSpeech("partial", text = text)
+                }
             }
 
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -1252,23 +1264,23 @@ class MainActivity : AudioServiceActivity() {
         return recognizer
     }
 
-    private fun googleRecognitionService(): android.content.ComponentName? {
-        return try {
-            val intent = Intent(android.speech.RecognitionService.SERVICE_INTERFACE)
-            val services = packageManager.queryIntentServices(intent, 0)
-            val preferred = listOf(
-                "com.google.android.googlequicksearchbox",
-                "com.google.android.as",
-            )
-            for (pkg in preferred) {
-                val found = services.firstOrNull { it.serviceInfo?.packageName == pkg } ?: continue
-                val info = found.serviceInfo ?: continue
-                return android.content.ComponentName(info.packageName, info.name)
+    private fun forceListenMode() {
+        if (adaCallAudioRoute.isInitialized()) adaCallAudioRoute.value?.setCapturing(true)
+        val audio = getSystemService(AudioManager::class.java) ?: return
+        runCatching {
+            if (audio.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                audio.mode = AudioManager.MODE_NORMAL
             }
-            null
-        } catch (_: Throwable) {
-            null
         }
+    }
+
+    private fun releaseSpeechRecognizer() {
+        speechGeneration++
+        clearSpeechEndpoint()
+        val old = speechRecognizer
+        speechRecognizer = null
+        runCatching { old?.cancel() }
+        runCatching { old?.destroy() }
     }
 
     private fun sendSpeech(
@@ -1309,10 +1321,7 @@ class MainActivity : AudioServiceActivity() {
         cancelPendingSpeechStart()
         clearSpeechEndpoint()
         stopContinuousSpeech()
-        try {
-            speechRecognizer?.destroy()
-        } catch (_: Throwable) {}
-        speechRecognizer = null
+        releaseSpeechRecognizer()
     }
 
     override fun onRequestPermissionsResult(
