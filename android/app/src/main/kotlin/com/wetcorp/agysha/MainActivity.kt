@@ -95,6 +95,8 @@ class MainActivity : AudioServiceActivity() {
     private var pendingSpeechDenied: (() -> Unit)? = null
 
     private var tts: TextToSpeech? = null
+    // Package of the engine currently bound, null for the phone default.
+    private var ttsEnginePackage: String? = null
     private var ttsReady = false
     private var ttsFailed = false
     private var pendingTtsText: String? = null
@@ -146,8 +148,10 @@ class MainActivity : AudioServiceActivity() {
         // Женские имена голосов российских движков (RHVoice, Google -ruf и др.).
         val FEMININE_VOICE_NAMES = setOf(
             "anna", "alena", "alyona", "elena", "elen", "irina", "katya", "ksenia",
+            "kseniya", "xenia", "baya",
             "daria", "julia", "yulia", "masha", "maria", "milena", "natasha",
             "анна", "ирина", "алёна", "елена", "милена", "оксана", "наталья",
+            "ксения", "бая",
             "mariya", "oksana", "victoria", "arina", "evgeniya",
             "olga", "svetlana", "tatiana", "tatyana", "vera", "lena", "nina",
         )
@@ -1302,10 +1306,41 @@ class MainActivity : AudioServiceActivity() {
     private fun isRussianTts(language: String): Boolean =
         language.lowercase(Locale.ROOT).replace('_', '-').substringBefore('-') == "ru"
 
+    private fun sileroGirlRank(voice: android.speech.tts.Voice): Int {
+        val name = voice.name.lowercase(Locale.ROOT)
+        return when {
+            "xenia" in name -> 3
+            "kseniya" in name || "ksenia" in name -> 2
+            "baya" in name -> 1
+            else -> 0
+        }
+    }
+
+    // RuVoice ships Silero v5 offline. Bind it directly so the phone default
+    // engine can stay unchanged.
+    private fun sileroEnginePackage(): String? = try {
+        val intent = Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        packageManager.queryIntentServices(intent, 0)
+            .firstOrNull { it.serviceInfo?.packageName == "ru.kost.ruvoice" }
+            ?.serviceInfo
+            ?.packageName
+    } catch (_: Throwable) {
+        null
+    }
+
     private fun ensureTts(language: String) {
         pendingTtsLanguage = language
+        val want = if (isRussianTts(language)) sileroEnginePackage() else null
+        if (tts != null && ttsEnginePackage != want && want != null) {
+            runCatching { tts?.shutdown() }
+            tts = null
+            ttsReady = false
+            ttsFailed = false
+            ttsEnginePackage = null
+        }
         if (tts != null) return
-        tts = TextToSpeech(this) { status ->
+        ttsEnginePackage = want
+        val listener = TextToSpeech.OnInitListener { status ->
             Handler(Looper.getMainLooper()).post {
                 if (tts == null || isDestroyed) return@post
                 if (status == TextToSpeech.SUCCESS) {
@@ -1362,6 +1397,7 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
         }
+        tts = if (want != null) TextToSpeech(this, listener, want) else TextToSpeech(this, listener)
     }
 
     private fun speakTts(text: String, language: String, rate: Float): Boolean {
@@ -1369,6 +1405,11 @@ class MainActivity : AudioServiceActivity() {
         resetTtsPlayback()
         adaPlayback.clear()
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
+        // Silero Ксения (xenia) via RuVoice is the local high-quality girl.
+        // Tiny Voca stays the fallback when that engine is absent or fails.
+        if (isRussianTts(language) && sileroEnginePackage() != null &&
+            speakSystemTts(text, language)
+        ) return true
         if (isRussianTts(language) && adaVoiceA.supported) {
             var audible = false
             val accepted = adaVoiceA.speak(
@@ -1544,6 +1585,7 @@ class MainActivity : AudioServiceActivity() {
             .filter { isInstalledLocalVoice(it, locale) }
             .distinctBy { it.name }
             .sortedWith(compareByDescending<android.speech.tts.Voice> { isFeminineVoice(it) }
+                .thenByDescending { sileroGirlRank(it) }
                 .thenByDescending { it.locale.country == "RU" }
                 .thenByDescending { it.quality }
                 .thenBy { it.latency }
