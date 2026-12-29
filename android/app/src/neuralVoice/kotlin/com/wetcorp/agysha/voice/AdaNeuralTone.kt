@@ -95,18 +95,19 @@ internal object AdaNeuralTone {
     // Converted audio has already passed through a second vocoder. Keep
     // the breath band and avoid the dry-voice gate and aggressive makeup.
     fun finishConverted(pcm: ShortArray, sampleRate: Int, active: () -> Boolean) {
-        val chest = Biquad(FilterType.LOW_SHELF, 285.0, 0.72, 2.3, sampleRate)
-        val middle = Biquad(FilterType.PEAKING, 1750.0, 0.93, -1.65, sampleRate)
-        val edge = Biquad(FilterType.PEAKING, 4650.0, 1.22, -1.45, sampleRate)
+        val rumble = Biquad(FilterType.HIGH_PASS, 74.0, .707, 0.0, sampleRate)
+        val chest = Biquad(FilterType.LOW_SHELF, 300.0, 0.70, 2.65, sampleRate)
+        val middle = Biquad(FilterType.PEAKING, 1520.0, 0.85, -2.1, sampleRate)
+        val edge = Biquad(FilterType.PEAKING, 4170.0, 1.16, -1.05, sampleRate)
         val filtered = FloatArray(pcm.size)
         var peak = 1.0
         for (i in pcm.indices) {
             if (i % 4096 == 0) check(active())
-            val sample = edge.process(middle.process(chest.process(pcm[i].toDouble())))
+            val sample = edge.process(middle.process(chest.process(rumble.process(pcm[i].toDouble()))))
             peak = maxOf(peak, abs(sample))
             filtered[i] = sample.toFloat()
         }
-        val gain = minOf(1.55, 29900.0 / peak)
+        val gain = minOf(1.23, 25400.0 / peak)
         for (i in pcm.indices) pcm[i] = (filtered[i] * gain).roundToInt().toShort()
         check(active())
     }

@@ -10,6 +10,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  test('Ошибка обновления не добавляет строку к истории', () {
+    String? message(int? received, {bool pending = false}) =>
+        WalletHistoryTransition.status(
+          hasOwner: true,
+          received: received,
+          failed: true,
+          pending: pending,
+          more: false,
+        );
+    expect(message(5), isNull);
+    expect(message(null, pending: true), isNull);
+    expect(message(null), 'История временно недоступна');
+    expect(message(0), 'Переводов TON и USDT пока нет');
+  });
+
   testWidgets('На ребре обе стороны освобождают чёрный фон', (tester) async {
     final canvas = GlobalKey();
     await tester.pumpWidget(

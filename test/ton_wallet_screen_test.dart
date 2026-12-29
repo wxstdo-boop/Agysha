@@ -22,7 +22,7 @@ class _Vault extends WalletVault {
   bool local = false;
   @override
   Future<String> recovery(String pin) async {
-    expect(pin, '1234');
+    expect(pin, globalPrefs.containsKey('app_pin') ? '1234' : '');
     return List.generate(24, (i) => 'word$i').join(' ');
   }
 
@@ -104,6 +104,31 @@ void main() {
     await tester.drag(pages, const Offset(610, 0));
     await tester.pumpAndSettle();
     expect(find.text('Запись 0').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('Без PIN слова открываются по запросу и закрываются по таймеру', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (_) async => null);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final api = _Api();
+    addTearDown(api.close);
+    await tester.pumpWidget(LocaleProvider(
+      locale: const Locale('ru'),
+      child: MaterialApp(home: Scaffold(body: TonWalletScreen(
+        service: TonService(_Vault()..local = true, api),
+      ))),
+    ));
+    await tester.pumpAndSettle();
+    final action = find.byKey(const ValueKey('wallet_action_ShowWords'));
+    expect(find.text('24. word23'), findsNothing);
+    await tester.ensureVisible(action);
+    await tester.tap(action);
+    await tester.pumpAndSettle();
+    expect(find.text('24. word23'), findsOneWidget);
+    expect(find.byKey(const ValueKey('AppPin')), findsNothing);
+    await tester.pump(const Duration(seconds: 61));
+    await tester.pumpAndSettle();
+    expect(find.text('24. word23'), findsNothing);
+    expect(action, findsOneWidget);
   });
 
   testWidgets('Снимок фразы только по запросу и только на 15 секунд', (

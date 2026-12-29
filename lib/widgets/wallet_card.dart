@@ -194,7 +194,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
           pressedScale: .956,
           maxTiltAngle: .155,
           duration: const Duration(milliseconds: 390),
-          releaseDuration: const Duration(milliseconds: 830),
+          releaseDuration: const Duration(milliseconds: 1120),
           curve: Curves.easeInOutSine,
           releaseCurve: Curves.easeInOutSine,
           scrollAxis: Axis.vertical,
@@ -209,9 +209,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
             ),
             child: Padding(
               padding: const EdgeInsets.all(8),
-              child: CustomPaint(
-                painter: _CardLight(strength, point * strength),
-              ),
+              child: CustomPaint(painter: _CardLight(strength, point)),
             ),
           ),
           child: Stack(
@@ -219,7 +217,9 @@ class _WalletFlipCardState extends State<WalletFlipCard>
             children: [
               Positioned.fill(
                 child: IgnorePointer(
-                  child: CustomPaint(painter: _CardEdge(_flip, _direction)),
+                  child: RepaintBoundary(
+                    child: CustomPaint(painter: _CardEdge(_flip, _direction)),
+                  ),
                 ),
               ),
               AnimatedBuilder(
@@ -350,29 +350,32 @@ class _CardEdge extends CustomPainter {
     // The straight part ends at the card's rounded shoulders.
     final height =
         (size.height - 16 - 2 * Radii.lg * (1 - sin * .64)) / perspective;
-    final rect = Rect.fromCenter(
-      center: Offset(x, size.height / 2),
-      width: extent,
-      height: height,
-    );
-    final paint = Paint()
-      ..shader = const LinearGradient(
-        colors: [
-          Color(0xff525969),
-          Color(0xffdbdee5),
-          Color(0xffa4acb9),
-          Color(0xff626975),
-        ],
-        stops: [0, .23, .57, 1],
-      ).createShader(rect);
+    if (extent < .05 || height <= 0) return;
+    canvas.save();
+    canvas.translate(x - extent / 2, size.height / 2);
+    canvas.scale(extent, 1);
+    final rect = Rect.fromLTWH(0, -height / 2, 1, height);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         rect,
-        Radius.elliptical(extent / 2, math.min(height / 2, Radii.lg * .8)),
+        Radius.elliptical(.5, math.min(height / 2, Radii.lg * .8)),
       ),
-      paint,
+      _metal,
     );
+    canvas.restore();
   }
+
+  // The gradient is constant in local unit space across every flip frame.
+  static final _metal = Paint()
+    ..shader = const LinearGradient(
+      colors: [
+        Color(0xff525969),
+        Color(0xffdbdee5),
+        Color(0xffa4acb9),
+        Color(0xff626975),
+      ],
+      stops: [0, .23, .57, 1],
+    ).createShader(const Rect.fromLTWH(0, 0, 1, 1));
 
   @override
   bool shouldRepaint(_CardEdge old) =>
@@ -1101,9 +1104,33 @@ class _GravityTiltState extends State<_GravityTilt>
   );
 }
 
-class _EngravedName extends StatelessWidget {
+// Rasterize just the metal lettering, never the wallet or its contents.
+// All bevels and foil share one sampling grid at every angle.
+class _EngravedName extends StatefulWidget {
   const _EngravedName(this.name);
   final String name;
+
+  @override
+  State<_EngravedName> createState() => _EngravedNameState();
+}
+
+class _EngravedNameState extends State<_EngravedName> {
+  final _ink = SnapshotController(allowSnapshotting: true);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    MediaQuery.devicePixelRatioOf(context);
+    MediaQuery.textScalerOf(context);
+    _ink.clear();
+  }
+
+  @override
+  void dispose() {
+    _ink.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final face = Theme.of(context).textTheme.headlineMedium!.copyWith(
@@ -1113,61 +1140,66 @@ class _EngravedName extends StatelessWidget {
       fontFamilyFallback: const ['Noto Color Emoji'],
       color: Colors.white,
     );
-    return Stack(
-      children: [
-        // Inset edges are separate from the foil so the shader cannot tint them.
-        ExcludeSemantics(
-          child: RichText(
-            textAlign: TextAlign.center,
-            textScaler: MediaQuery.textScalerOf(context),
-            text: TextSpan(
-              text: name,
-              style: face.copyWith(
-                color: Colors.transparent,
-                shadows: const [
-                  Shadow(
-                    color: Color(0xaa070e19),
-                    offset: Offset(0, -1),
-                    blurRadius: 1,
+    final name = widget.name;
+    return SnapshotWidget(
+      controller: _ink,
+      autoresize: true,
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Stack(
+          children: [
+            ExcludeSemantics(
+              child: RichText(
+                textAlign: TextAlign.center,
+                textScaler: MediaQuery.textScalerOf(context),
+                text: TextSpan(
+                  text: name,
+                  style: face.copyWith(
+                    color: Colors.transparent,
+                    shadows: const [
+                      Shadow(
+                        color: Color(0x70041121),
+                        offset: Offset(.6, 2.8),
+                        blurRadius: 2.5,
+                      ),
+                      Shadow(color: Color(0xb22a3443), offset: Offset(.4, 1.8)),
+                      Shadow(color: Color(0xd94e5b6d), offset: Offset(.2, 1.0)),
+                      Shadow(
+                        color: Color(0xdcffffff),
+                        offset: Offset(-.4, -.85),
+                      ),
+                    ],
                   ),
-                  Shadow(
-                    color: Color(0xaaffffff),
-                    offset: Offset(0, 1),
-                    blurRadius: 1,
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
+            ShaderMask(
+              blendMode: BlendMode.modulate,
+              shaderCallback: (rect) => LinearGradient(
+                begin: const Alignment(-.35, -1),
+                end: const Alignment(.35, 1),
+                colors: Theme.of(context).brightness == Brightness.dark
+                    ? const [
+                        Color(0xee273343),
+                        Color(0xbb96a2b3),
+                        Color(0xddedf2fa),
+                        Color(0xff737e8c),
+                        Color(0xcfd9e0ea),
+                      ]
+                    : const [
+                        Color(0xdd344156),
+                        Color(0xcc798391),
+                        Color(0xdd26354c),
+                        Color(0xaa546271),
+                        Color(0xdd8c99a9),
+                      ],
+                stops: const [0, .38, .51, .64, 1],
+              ).createShader(rect),
+              child: Text(name, textAlign: TextAlign.center, style: face),
+            ),
+          ],
         ),
-        ShaderMask(
-          blendMode: BlendMode.modulate,
-          shaderCallback: (rect) => LinearGradient(
-            begin: const Alignment(-.35, -1),
-            end: const Alignment(.35, 1),
-            colors: Theme.of(context).brightness == Brightness.dark
-                ? const [
-                    Color(0xee273343),
-                    Color(0xbb96a2b3),
-                    Color(0xddedf2fa),
-                    Color(0xff737e8c),
-                    Color(0xcfd9e0ea),
-                  ]
-                : const [
-                    Color(0xdd344156),
-                    Color(0xcc798391),
-                    Color(0xdd26354c),
-                    Color(0xaa546271),
-                    Color(0xdd8c99a9),
-                  ],
-            stops: const [0, .38, .51, .64, 1],
-          ).createShader(rect),
-          child: TiltLabel(
-            stable: true,
-            child: Text(name, textAlign: TextAlign.center, style: face),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

@@ -249,7 +249,11 @@ class _PressScaleState extends State<PressScale> {
   late final AnimationController _ctrl;
   // Retain subscriptions when a parent list or theme rebuilds the button.
   late final Listenable _pressFrames = Listenable.merge([
-    _ctrl, _tintAnim, _swipeAnim, _tiltNotifier, _tiltFade,
+    _ctrl,
+    _tintAnim,
+    _swipeAnim,
+    _tiltNotifier,
+    _tiltFade,
   ]);
   late final CurvedAnimation _pressAnim;
 
@@ -388,7 +392,10 @@ class _PressScaleState extends State<PressScale> {
         AnimationController(
           vsync: _vsync,
           duration: Duration(milliseconds: widget.softTilt ? 215 : 175),
-          reverseDuration: Duration(milliseconds: widget.softTilt ? 440 : 350),
+          reverseDuration:
+              widget.artworkPerspective && widget.reflection != null
+              ? (widget.releaseDuration ?? widget.duration)
+              : Duration(milliseconds: widget.softTilt ? 440 : 350),
         )..addStatusListener((status) {
           if (status != AnimationStatus.dismissed) return;
           // Наклон уже невидим (сила 0) — можно обнулить углы без рывка.
@@ -941,7 +948,14 @@ class _PressScaleState extends State<PressScale> {
             children: [
               content,
               Positioned.fill(
-                child: IgnorePointer(child: reflection(tintV, currentTilt)),
+                child: IgnorePointer(
+                  child: reflection(
+                    tintV,
+                    widget.artworkPerspective
+                        ? currentTilt * tiltFade
+                        : currentTilt,
+                  ),
+                ),
               ),
             ],
           );

@@ -417,6 +417,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       await initPrefs();
       await expectLater(vault.recovery('2468'), _error);
+      expect((await vault.recovery('')).split(' '), hasLength(24));
       await PinService.setPin('2468');
       await expectLater(vault.recovery('1111'), _error);
       expect((await vault.recovery('2468')).split(' '), hasLength(24));
@@ -426,6 +427,8 @@ void main() {
       expect((await vault.recovery('2468')).split(' '), hasLength(24));
       allow = false;
       expect((await vault.recovery('2468')).split(' '), hasLength(24));
+      await PinService.removePin();
+      await expectLater(vault.recovery(''), _error);
       await PinService.setPin('1357');
       await expectLater(vault.recovery('1357'), _error);
       expect(prompts, 1);

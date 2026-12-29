@@ -542,7 +542,19 @@ class WalletVault {
     _verifying = true;
     try {
       if (!await isDevice()) throw const WalletError('tonMissing');
-      if (!await PinService.hasPin()) throw const WalletError('tonPinSetup');
+      if (!await PinService.hasPin()) {
+        // Removing a PIN or clearing preferences must never bypass a binding.
+        if (pin.isNotEmpty || await _store.containsKey(key: _pinBinding) ||
+            await _store.containsKey(key: _attempts)) {
+          throw const WalletError('tonPinSetup');
+        }
+        final phrase = await _deviceWords();
+        if (await _store.containsKey(key: _pinBinding) ||
+            !await isDevice() || await PinService.hasPin()) {
+          throw const WalletError('tonPinSetup');
+        }
+        return phrase;
+      }
       final state =
           jsonDecode(await _store.read(key: _attempts) ?? '[0,0]') as List;
       final now = DateTime.now().millisecondsSinceEpoch;

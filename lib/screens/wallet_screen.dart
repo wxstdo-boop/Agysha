@@ -269,7 +269,7 @@ class _WalletScreenState extends State<WalletScreen>
       });
       unawaited(_receipts(address, page.items));
     } catch (_) {
-      if (mounted && revision == _revisionTon) {
+      if (mounted && revision == _revisionTon && _activity == null) {
         setState(() => _historyFailed = true);
       }
     }
@@ -423,13 +423,13 @@ class _WalletScreenState extends State<WalletScreen>
       );
     }
 
-    final message = _historyFailed
-        ? 'Не удалось обновить историю. Потяните вниз для повтора.'
-        : items == null && _owner != null
-        ? 'Загружаем операции…'
-        : items != null && items.isEmpty && !pending && _nextHistory == null
-        ? 'Переводов TON и USDT пока нет'
-        : null;
+    final message = WalletHistoryTransition.status(
+      hasOwner: _owner != null,
+      received: items?.length,
+      failed: _historyFailed,
+      pending: pending,
+      more: _nextHistory != null,
+    );
     return WalletHistoryTransition(
       key: ValueKey(_owner),
       populated: count > 0,
@@ -527,6 +527,9 @@ class _WalletScreenState extends State<WalletScreen>
   );
 
   Widget _balanceCard(ThemeData theme) {
+    // Transport failures retry in the background. Keep local storage and
+    // account warnings visible without adding controls to the card.
+    final warning = _owner == null ? _balanceError : null;
     final amount = _usdt;
     final rate = _rate;
     final cents = amount == null
@@ -683,10 +686,10 @@ class _WalletScreenState extends State<WalletScreen>
             duration: const Duration(milliseconds: 380),
             child: TiltLabel(
               stable: true,
-              key: ValueKey((_balanceError, _owner, _device)),
+              key: ValueKey((warning, _owner, _device)),
               child: Text(
                 Translations.t(
-                  _balanceError ??
+                  warning ??
                       (_owner == null
                           ? 'tonPreparing'
                           : _device
@@ -695,7 +698,7 @@ class _WalletScreenState extends State<WalletScreen>
                   context,
                 ),
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: _balanceError == null && _device
+                  color: warning == null && _device
                       ? theme.colorScheme.onPrimaryContainer.withValues(
                           alpha: .68,
                         )
@@ -705,15 +708,6 @@ class _WalletScreenState extends State<WalletScreen>
             ),
           ),
         ),
-        if (_balanceError != null)
-          PressScale(
-            child: TextButton(
-              onPressed: _syncTon,
-              child: TiltLabel(
-                child: Text(Translations.t('tonRetry', context)),
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -1973,6 +1967,18 @@ class WalletHistoryTransition extends StatelessWidget {
     required this.populated,
     required this.child,
   });
+  static String? status({
+    required bool hasOwner,
+    required int? received,
+    required bool failed,
+    required bool pending,
+    required bool more,
+  }) {
+    if (!hasOwner || pending || more || (received ?? 0) > 0) return null;
+    if (received == 0) return 'Переводов TON и USDT пока нет';
+    return failed ? 'История временно недоступна' : 'Загружаем операции…';
+  }
+
   final bool populated;
   final Widget child;
 
