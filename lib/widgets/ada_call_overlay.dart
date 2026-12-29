@@ -80,6 +80,7 @@ class AdaCallUiState {
 /// алый кант и собственный глиф «трубка + волны». Не повторяет градиент
 /// отправки, но живёт с ней в одной семье.
 class AdaCallButton extends StatelessWidget {
+  final bool waitingForVoice;
   final bool active;
   final bool enabled;
   final VoidCallback onTap;
@@ -88,6 +89,7 @@ class AdaCallButton extends StatelessWidget {
     super.key,
     this.active = false,
     this.enabled = true,
+    this.waitingForVoice = false,
     required this.onTap,
   });
 
@@ -102,7 +104,9 @@ class AdaCallButton extends StatelessWidget {
         ? Duration.zero
         : const Duration(milliseconds: 400);
     final title = Translations.t('adaCall', context, 'Позвонить Аде');
-    final waiting = Translations.t('adaCallWait', context);
+    final waiting = waitingForVoice
+        ? Translations.t('toneLocal', context)
+        : Translations.t('adaCallWait', context);
     return Semantics(
       button: true,
       enabled: enabled,

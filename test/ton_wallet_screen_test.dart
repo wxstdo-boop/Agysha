@@ -21,6 +21,12 @@ const _channel = MethodChannel('agysha/ton_privacy');
 class _Vault extends WalletVault {
   bool local = false;
   @override
+  Future<String> recovery(String pin) async {
+    expect(pin, '1234');
+    return List.generate(24, (i) => 'word$i').join(' ');
+  }
+
+  @override
   Future<bool> isDevice() async => local;
   final key = TonPrivateKey.fromBytes(List.filled(32, 7));
   String? saved;
@@ -95,6 +101,51 @@ void main() {
     await tester.drag(pages, const Offset(610, 0));
     await tester.pumpAndSettle();
     expect(find.text('Запись 0').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('Снимок фразы только по запросу и только на 15 секунд', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await globalPrefs.setString('app_pin', 'verifier');
+    final events = <bool>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (
+      call,
+    ) async {
+      if (call.method == 'captureBackup') events.add(call.arguments as bool);
+      return null;
+    });
+    final api = _Api();
+    addTearDown(api.close);
+    await tester.pumpWidget(
+      LocaleProvider(
+        locale: const Locale('ru'),
+        child: MaterialApp(
+          home: Scaffold(
+            body: TonWalletScreen(
+              service: TonService(_Vault()..local = true, api),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String id) async {
+      final action = find.byKey(ValueKey('wallet_action_$id'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+    }
+
+    await tap('ShowWords');
+    await tester.enterText(find.byKey(const ValueKey('AppPin')), '1234');
+    await tap('Reveal');
+    expect(events, isEmpty);
+    await tap('Capture');
+    expect(events, [true]);
+    await tester.pump(const Duration(seconds: 16));
+    expect(events, [true, false]);
+    await tester.pumpWidget(const SizedBox());
   });
 
   const recipient = 'UQCXhTIYi7zucgALWCxYRAHjwJbLDyZVUZVOa-FzD7UA5P5O';
@@ -284,7 +335,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('2 TON'), findsOneWidget);
+      expect(find.text('2 GRAM'), findsOneWidget);
       final refresh = find.text('Обновить баланс и статус');
       await tester.ensureVisible(refresh);
       final action = find.byKey(const ValueKey('wallet_action_Refresh'));
@@ -312,7 +363,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 800));
       await tester.pumpAndSettle();
       expect(refresh, findsOneWidget);
-      expect(find.text('2 TON'), findsOneWidget);
+      expect(find.text('2 GRAM'), findsOneWidget);
       expect(find.text('Получить TON'), findsNothing);
       expect(find.text('Отправить TON'), findsNothing);
       await tester.pumpWidget(const SizedBox());

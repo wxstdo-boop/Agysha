@@ -2,18 +2,19 @@ part of 'settings_screen.dart';
 
 /// Ада: включение, ключ, слежение и утренний/вечерний разбор.
 extension _SettingsSectionAda on _SettingsScreenState {
-  Future<void> _chooseLocalTone({bool remove = false}) async {
+  Future<void> _chooseLocalTone() async {
     if (_toneBusy) return;
     _refresh(() => _toneBusy = true);
     try {
       String? path;
-      if (!remove) {
+      {
         systemUiActive = true;
         try {
           final picked = await FilePicker.pickFile(type: FileType.any);
           if (picked == null || !mounted) return;
           path = picked.path;
-          if (path == null || !picked.name.toLowerCase().endsWith('.agyvoice')) {
+          if (path == null ||
+              !picked.name.toLowerCase().endsWith('.agyvoice')) {
             throw const FormatException();
           }
         } finally {
@@ -22,10 +23,12 @@ extension _SettingsSectionAda on _SettingsScreenState {
       }
       final ok = await AdaVoiceService.instance.setLocalTone(path);
       if (!ok) throw const FormatException();
-      if (mounted) _refresh(() => _toneInstalled = !remove);
     } catch (_) {
       if (mounted) {
-        showBeautifulSnackBar(context, message: Translations.t('toneFailed', context));
+        showBeautifulSnackBar(
+          context,
+          message: Translations.t('toneFailed', context),
+        );
       }
     } finally {
       if (mounted) _refresh(() => _toneBusy = false);
@@ -72,12 +75,15 @@ extension _SettingsSectionAda on _SettingsScreenState {
                   // канарейки в уголке разработчика, только другой персонаж.
                   const AdaIcon(size: 34),
                   const SizedBox(width: 10),
-                  TiltLabel(stable: true, child: Text(
-                    Translations.t('aiGuide', context, 'AI guide'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t('aiGuide', context, 'AI guide'),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  )),
+                  ),
                 ],
               ),
               const SizedBox(height: 4),
@@ -138,49 +144,50 @@ extension _SettingsSectionAda on _SettingsScreenState {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const SizedBox(height: 10),
-                            TiltLabel(stable: true, child: Text(
-                              Translations.t(
-                                'aiGuideKeysTitle',
-                                context,
-                                'Provider key',
+                            TiltLabel(
+                              stable: true,
+                              child: Text(
+                                Translations.t(
+                                  'aiGuideKeysTitle',
+                                  context,
+                                  'Provider key',
+                                ),
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            )),
+                            ),
                             const SizedBox(height: 6),
-                            TiltLabel(stable: true, child: Text(
-                              Translations.t(
-                                'aiGuideKey',
-                                context,
-                                'Your own key is needed for paid models',
+                            TiltLabel(
+                              stable: true,
+                              child: Text(
+                                Translations.t(
+                                  'aiGuideKey',
+                                  context,
+                                  'Your own key is needed for paid models',
+                                ),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
                               ),
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                              ),
-                            )),
+                            ),
                             const SizedBox(height: 4),
-                            // Поле обёрнуто в FadeTransition: при переключении
-                            // глазка текст плавно «переливается» (пульсация),
-                            // не теряя фокус и не пересоздавая поле.
-                            FadeTransition(
-                              opacity: Tween<double>(begin: 0.35, end: 1.0)
-                                  .animate(
-                                    CurvedAnimation(
-                                      parent: _keyPulse,
-                                      curve: Curves.easeOutCubic,
-                                    ),
-                                  ),
-                              child: SmoothTyping(
-                                controller: _aiKeyController,
-                                // Ключ, скрытый «звёздочками», рисует само поле:
-                                // по точкам анимация бессмысленна.
-                                enabled: _aiKeyVisible,
-                                builder: (style) => TextField(
+                            AnimatedBuilder(
+                              animation: _keyPulse,
+                              builder: (_, _) {
+                                final ink = theme.colorScheme.glassText;
+                                final alpha = Curves.easeInOutSine.transform(
+                                  _keyPulse.value,
+                                );
+                                return TextField(
                                   selectionControls: SmoothTyping.balls(
                                     context,
                                   ),
-                                  style: style,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    color: ink.withValues(alpha: ink.a * alpha),
+                                  ),
+                                  cursorColor: theme.colorScheme.primary
+                                      .withValues(alpha: alpha),
                                   cursorOpacityAnimates: true,
                                   magnifierConfiguration:
                                       TextMagnifierConfiguration.disabled,
@@ -201,47 +208,58 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                       context,
                                       'Paste your Poolside or Agnes key',
                                     ),
-                                    suffixIcon: AnimatedSwitcher(
+                                    suffixIcon: PressScale(
+                                      pressedScale: .76,
+                                      softTilt: true,
+                                      minTapProgress: .7,
                                       duration: const Duration(
-                                        milliseconds: 220,
+                                        milliseconds: 175,
                                       ),
-                                      switchInCurve: Curves.easeOutCubic,
-                                      switchOutCurve: Curves.easeInCubic,
-                                      transitionBuilder: (child, animation) =>
-                                          FadeTransition(
-                                            opacity: animation,
-                                            child: ScaleTransition(
-                                              scale: animation,
-                                              child: child,
-                                            ),
-                                          ),
+                                      releaseDuration: const Duration(
+                                        milliseconds: 390,
+                                      ),
                                       child: IconButton(
-                                        key: ValueKey(
-                                          'ai_key_eye_$_aiKeyVisible',
+                                        tooltip: _aiKeyVisible
+                                            ? 'Скрыть ключ'
+                                            : 'Показать ключ',
+                                        onPressed: _toggleKeyVisibility,
+                                        icon: AnimatedSwitcher(
+                                          duration: const Duration(
+                                            milliseconds: 340,
+                                          ),
+                                          switchInCurve: Curves.easeInOutSine,
+                                          switchOutCurve: Curves.easeInOutSine,
+                                          child: Icon(
+                                            _aiKeyVisible
+                                                ? Icons.visibility_off_outlined
+                                                : Icons.visibility_outlined,
+                                            key: ValueKey(
+                                              'ai_key_eye_$_aiKeyVisible',
+                                            ),
+                                            size: 20,
+                                          ),
                                         ),
-                                        icon: Icon(
-                                          _aiKeyVisible
-                                              ? Icons.visibility_off_outlined
-                                              : Icons.visibility_outlined,
-                                          size: 20,
-                                        ),
-                                        onPressed: () {
-                                          _refresh(
-                                            () =>
-                                                _aiKeyVisible = !_aiKeyVisible,
-                                          );
-                                          // Мягкий «перелив» текста ключа.
-                                          _keyPulse.forward(from: 0);
-                                        },
                                       ),
                                     ),
-                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
                                     enabledBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(18),
-                                      borderSide: BorderSide(color:theme.colorScheme.outline.withValues(alpha:.58),width:1.5)),
+                                      borderSide: BorderSide(
+                                        color: theme.colorScheme.outline
+                                            .withValues(alpha: .58),
+                                        width: 1.5,
+                                      ),
+                                    ),
                                     focusedBorder: OutlineInputBorder(
                                       borderRadius: BorderRadius.circular(18),
-                                      borderSide: BorderSide(color:theme.colorScheme.primary.withValues(alpha:.8),width:1.9)),
+                                      borderSide: BorderSide(
+                                        color: theme.colorScheme.primary
+                                            .withValues(alpha: .8),
+                                        width: 1.5,
+                                      ),
+                                    ),
                                   ),
                                   onChanged: (v) {
                                     _aiKey = v;
@@ -249,39 +267,36 @@ extension _SettingsSectionAda on _SettingsScreenState {
                                   },
                                   onSubmitted: (v) =>
                                       SettingsService.saveAiKey(v),
-                                ),
-                              ),
+                                );
+                              },
                             ),
                             const SizedBox(height: 10),
                             // Карточка (а не строка текста) про бесплатный
                             // режим: владелец просил вернуть именно её.
                             const AdaFreeProvidersCard(),
-                            if (_toneSupported) PressScale(
-                              child: ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                leading: const _ThemedSettingIcon(Icons.graphic_eq_rounded),
-                                title: _SettingsTiltText(Translations.t('toneLocal', context)),
-                                subtitle: _SettingsTiltText(
-                                  Translations.t(_toneInstalled ? 'toneReady' : 'toneFile', context),
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                                onTap: _toneBusy ? null : () => _chooseLocalTone(),
-                                trailing: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 320),
-                                  child: _toneBusy
-                                      ? const SizedBox.square(dimension: 20,
-                                          child: CircularProgressIndicator(strokeWidth: 2))
-                                      : _toneInstalled
-                                          ? IconButton(
-                                              tooltip: Translations.t('toneReset', context),
-                                              onPressed: () => _chooseLocalTone(remove: true),
-                                              icon: const Icon(Icons.restore_rounded),
-                                            )
-                                          : const Icon(Icons.file_open_outlined),
+                            if (_toneSupported)
+                              PressScale(
+                                child: ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  leading: const _ThemedSettingIcon(
+                                    Icons.graphic_eq_rounded,
+                                  ),
+                                  title: _SettingsTiltText(
+                                    Translations.t('toneLocal', context),
+                                  ),
+                                  onTap: () async {
+                                    final ok = await AdaVoiceService.instance.downloadKrai();
+                                    if (!ok && context.mounted) {
+                                      showBeautifulSnackBar(context, message: Translations.t('toneFailed', context));
+                                    }
+                                  },
+                                  onLongPress: () => _chooseLocalTone(),
+                                  trailing: const Icon(Icons.downloading_rounded),
                                 ),
                               ),
-                            ),
                             const Divider(height: 20),
                             // Ада-трекинг: утренний отчёт + вечерний разбор.
                             PressScale(

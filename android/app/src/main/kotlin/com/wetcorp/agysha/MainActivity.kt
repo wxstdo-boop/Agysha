@@ -207,6 +207,16 @@ class MainActivity : AudioServiceActivity() {
         adaCallActivityVisible = true
     }
 
+    private var walletProtected = false
+    private val lockBackup = Runnable {
+        if (walletProtected) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onPause() {
+        lockBackup.run()
+        super.onPause()
+    }
+
     override fun onStop() {
         walletGravity.visible(false)
         adaCallActivityVisible = false
@@ -539,13 +549,37 @@ class MainActivity : AudioServiceActivity() {
                     }
                     return@setMethodCallHandler
                 }
+                if (call.method == "captureBackup" && call.arguments is Boolean) {
+                    val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                    if (!walletProtected) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    speechMain.removeCallbacks(lockBackup)
+                    if (call.arguments == true && window.decorView.hasWindowFocus()) {
+                        speechMain.postDelayed(lockBackup, 15000L)
+                        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
+                        window.clearFlags(flag)
+                    } else {
+                        window.addFlags(flag)
+                        if (call.arguments == true) {
+                            result.error("inactive", "Wallet not in foreground", null)
+                            return@setMethodCallHandler
+                        }
+                    }
+                    result.success(null)
+                    return@setMethodCallHandler
+                }
                 if (call.method != "protect" || call.arguments !is Boolean) {
                     result.notImplemented()
                     return@setMethodCallHandler
                 }
                 val active = call.arguments == true
                 val flag = android.view.WindowManager.LayoutParams.FLAG_SECURE
+                walletProtected = active
+                speechMain.removeCallbacks(lockBackup)
                 ScreenReaderService.protectWallet(active)
+                if (!active && Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(true)
                 if (active) window.addFlags(flag) else window.clearFlags(flag)
                 result.success(null)
             }
@@ -704,6 +738,8 @@ class MainActivity : AudioServiceActivity() {
                     if (!adaVoiceA.setTone(path) { result.success(it) }) result.success(false)
                 }
                 "hasLocalTone" -> result.success(adaVoiceA.hasTone)
+                "downloadKrai" -> result.success(adaVoiceA.downloadTone())
+                "callToneReady" -> result.success(!adaVoiceA.supported || adaVoiceA.hasTone)
                 "voiceAPackStatus" -> result.success(
                     if (!adaVoiceA.supported) "unsupported"
                     else if (adaVoiceA.downloaded) "installed"

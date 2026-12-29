@@ -335,7 +335,8 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
   Timer? _midnight;
   Timer? _tapLock;
   final _labels = <int, Offset>{};
-  Offset? _burst;
+  final _bursts = <int, ({int step, Offset origin})>{};
+  int _serial = 0;
 
   int _date(DateTime now) => now.year * 10000 + now.month * 100 + now.day;
 
@@ -359,7 +360,7 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
     final stored = globalPrefs.getInt(_key) ?? 0;
     _count = stored ~/ 10 == _day ? (stored % 10).clamp(0, 3).toInt() : 0;
     _labels.clear();
-    _burst = null;
+    _bursts.clear();
     _tapLock?.cancel();
     _midnight?.cancel();
     final next = DateTime(now.year, now.month, now.day + 1);
@@ -386,26 +387,29 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
     _tapLock = Timer(const Duration(milliseconds: 420), () {});
     setState(() {
       _labels.clear();
-      if (_count == 3) {
-        _count = 0;
-        if (!MotionPrefs.shouldReduceMotion &&
-            !MediaQuery.disableAnimationsOf(context)) {
-          _burst = position;
-        }
-      } else {
-        _labels[++_count] = position;
+      _count = (_count + 1) % 4;
+      if (_count != 0) _labels[_count] = position;
+      if (!MotionPrefs.shouldReduceMotion &&
+          !MediaQuery.disableAnimationsOf(context)) {
+        _bursts[++_serial] = (step: _count, origin: position);
       }
     });
     unawaited(globalPrefs.setInt(_key, _day * 10 + _count));
   }
 
-  Widget _spark(int i, double phase, Offset origin, double width) {
-    const symbols = ['🎉', '✨', '🥳', '🎊', '⭐'];
+  Widget _spark(int step, int i, double phase, Offset origin, double width) {
+    const sets = [
+      ['🎆', '🪩', '🥂', '🎇', '🏆'],
+      ['🌟', '🎈', '✨', '🫧'],
+      ['🎁', '💫', '🪅', '🎀'],
+      ['🎊', '🥳', '🎉', '👑', '🔥'],
+    ];
+    final symbols = sets[step];
     final t = ((phase - .022 * (i % 4)) / .93).clamp(0.0, 1.0);
     final drift = Curves.easeOutCubic.transform(t);
     final x =
         origin.dx +
-        (12 + (width - 24) * ((i * 7) % 10) / 9 - origin.dx) * drift;
+        (12 + (width - 24) * ((i * 7 + step * 3) % 10) / 9 - origin.dx) * drift;
     final y = origin.dy - (265 + 36.0 * (i % 4)) * t + 246 * t * t;
     return Positioned(
       left: x - 11,
@@ -527,20 +531,39 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  if (_burst case final origin?)
+                  for (final burst in _bursts.entries)
                     Positioned.fill(
+                      key: ValueKey((_day, burst.key, 'spark')),
                       child: IgnorePointer(
                         child: ExcludeSemantics(
                           child: TweenAnimationBuilder<double>(
-                            key: const ValueKey('deal_reset_celebration'),
+                            key: ValueKey(
+                              burst.value.step == 0
+                                  ? 'deal_reset_celebration'
+                                  : 'deal_celebration_${burst.value.step}',
+                            ),
                             tween: Tween(begin: 0, end: 1),
                             duration: const Duration(milliseconds: 1600),
-                            onEnd: () => setState(() => _burst = null),
+                            onEnd: () =>
+                                setState(() => _bursts.remove(burst.key)),
                             builder: (_, t, _) => Stack(
                               clipBehavior: Clip.none,
                               children: [
-                                for (int i = 0; i < 10; i++)
-                                  _spark(i, t, origin, width),
+                                for (
+                                  int i = 0;
+                                  i <
+                                      (burst.value.step == 0
+                                          ? 10
+                                          : 4 + burst.value.step);
+                                  i++
+                                )
+                                  _spark(
+                                    burst.value.step,
+                                    i,
+                                    t,
+                                    burst.value.origin,
+                                    width,
+                                  ),
                               ],
                             ),
                           ),
@@ -887,9 +910,12 @@ class _GravityTiltState extends State<_GravityTilt>
         !data.every((v) => v is num && v.isFinite)) {
       return;
     }
+    // Fast response near neutral, continuous roll-off at strong angles.
+    double tilt(num value, double limit, double gain) =>
+        limit * math.atan(value * gain) * 2 / math.pi;
     final next = Offset(
-      ((data[0] as num) * .56).clamp(-.26, .26).toDouble(),
-      ((data[1] as num) * .74).clamp(-.32, .32).toDouble(),
+      tilt(data[0] as num, .39, 5.7),
+      tilt(data[1] as num, .48, 6.3),
     );
     if ((next - _goal).distanceSquared < .000012 &&
         (_frames.isActive || (next - _pose.value).distanceSquared < .000012)) {
@@ -911,7 +937,7 @@ class _GravityTiltState extends State<_GravityTilt>
       _frames.stop();
       _pose.value = _goal;
     } else {
-      _pose.value += delta * (1 - math.exp(-dt / 98000));
+      _pose.value += delta * (1 - math.exp(-dt / 78000));
     }
   }
 

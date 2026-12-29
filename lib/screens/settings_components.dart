@@ -145,8 +145,8 @@ class _RealityCheckToggleCard extends StatelessWidget {
 
         if (compact) {
           final tile = AnimatedContainer(
-            duration: const Duration(milliseconds: 420),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 460),
+            curve: Curves.easeInOutSine,
             decoration: BoxDecoration(
               color: bgColor,
               borderRadius: BorderRadius.circular(22.4),
@@ -155,7 +155,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
             child: PressScale(
               pressedScale: 0.955,
-              curve: Curves.easeOutCubic,
+              curve: Curves.easeInOutSine,
               duration: const Duration(milliseconds: 140),
               releaseDuration: const Duration(milliseconds: 260),
               child: GestureDetector(
@@ -167,8 +167,8 @@ class _RealityCheckToggleCard extends StatelessWidget {
                     Row(
                       children: [
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeOutCubic,
+                          duration: const Duration(milliseconds: 460),
+                          curve: Curves.easeInOutSine,
                           width: 32,
                           height: 32,
                           decoration: BoxDecoration(
@@ -180,16 +180,23 @@ class _RealityCheckToggleCard extends StatelessWidget {
                                           ? theme.colorScheme.primary
                                           : theme.colorScheme.outlineVariant)
                                       .withValues(alpha: on ? 0.55 : 0.35),
-                              width: 1.1,
+                              width: 1.4,
                             ),
                           ),
                           alignment: Alignment.center,
-                          child: Icon(
-                            Icons.psychology_rounded,
-                            size: 18,
-                            color: on
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant,
+                          child: TweenAnimationBuilder<Color?>(
+                            duration: const Duration(milliseconds: 460),
+                            curve: Curves.easeInOutSine,
+                            tween: ColorTween(
+                              end: on
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                            builder: (_, color, _) => Icon(
+                              Icons.psychology_rounded,
+                              size: 18,
+                              color: color,
+                            ),
                           ),
                         ),
                         const Spacer(),
@@ -203,14 +210,15 @@ class _RealityCheckToggleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 9),
                     AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeOutCubic,
+                      duration: const Duration(milliseconds: 460),
+                      curve: Curves.easeInOutSine,
                       style: theme.textTheme.bodyMedium!.copyWith(
                         fontWeight: FontWeight.w700,
                         height: 1.15,
                         color: fgColor,
                       ),
-                      child: TiltLabel(stable: true,
+                      child: TiltLabel(
+                        stable: true,
                         child: Text(
                           title,
                           maxLines: 2,
@@ -228,8 +236,8 @@ class _RealityCheckToggleCard extends StatelessWidget {
           // перетекает синхронно с фоном, поэтому обводка не пропадает.
           final card = TweenAnimationBuilder<double>(
             tween: Tween<double>(begin: 0, end: on ? 1 : 0),
-            duration: const Duration(milliseconds: 420),
-            curve: Curves.easeOutCubic,
+            duration: const Duration(milliseconds: 460),
+            curve: Curves.easeInOutSine,
             builder: (context, t, child) {
               final cs = theme.colorScheme;
               final accent = Color.lerp(
@@ -456,7 +464,8 @@ class _SupportPillState extends State<_SupportPill> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TiltLabel(stable: true,
+                    TiltLabel(
+                      stable: true,
                       child: Text(
                         widget.label,
                         maxLines: 1,
@@ -474,7 +483,8 @@ class _SupportPillState extends State<_SupportPill> {
                       const SizedBox(height: 2),
                       // Две строки: на длинных русских подписях одна строка
                       // обрезалась многоточием посреди слова.
-                      TiltLabel(stable: true,
+                      TiltLabel(
+                        stable: true,
                         child: Text(
                           widget.subtitle!,
                           maxLines: 2,
@@ -608,28 +618,31 @@ class _CtaButtonState extends State<_CtaButton> {
               // Длинные подписи («Угостить автора», «Offrir un café»)
               // ужимаются многоточием, а не распирают кнопку и не
               // съезжают вверх, как было с FittedBox.
-              child: TiltLabel(stable: true, child: Text(
-                widget.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  // Подпись чуть просвечивает: плотный белый «кричал», а
-                  // полупрозрачный читается как часть стеклянной кнопки.
-                  color: Color(0x99FFFFFF),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 18.4,
-                  height: 1.1,
-                  letterSpacing: 0.4,
-                  shadows: <Shadow>[
-                    Shadow(
-                      color: Color(0x66000000),
-                      blurRadius: 6,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
+              child: TiltLabel(
+                stable: true,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    // Подпись чуть просвечивает: плотный белый «кричал», а
+                    // полупрозрачный читается как часть стеклянной кнопки.
+                    color: Color(0x99FFFFFF),
+                    fontWeight: FontWeight.w900,
+                    fontSize: 18.4,
+                    height: 1.1,
+                    letterSpacing: 0.4,
+                    shadows: <Shadow>[
+                      Shadow(
+                        color: Color(0x66000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
                 ),
-              )),
+              ),
             ),
           ],
         ),
@@ -683,7 +696,13 @@ class _ThemeEntry {
 
 /// Keep settings descriptions and titles readable while their tile tilts.
 class _SettingsTiltText extends StatelessWidget {
-  const _SettingsTiltText(this.data, {super.key, this.style, this.maxLines, this.overflow});
+  const _SettingsTiltText(
+    this.data, {
+    super.key,
+    this.style,
+    this.maxLines,
+    this.overflow,
+  });
 
   final String data;
   final int? maxLines;
@@ -691,6 +710,8 @@ class _SettingsTiltText extends StatelessWidget {
   final TextStyle? style;
 
   @override
-  Widget build(BuildContext context) =>
-      TiltLabel(stable: true, child: Text(data, style: style, maxLines:maxLines, overflow:overflow));
+  Widget build(BuildContext context) => TiltLabel(
+    stable: true,
+    child: Text(data, style: style, maxLines: maxLines, overflow: overflow),
+  );
 }

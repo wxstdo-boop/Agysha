@@ -14,12 +14,14 @@ extension _SettingsReset on _SettingsScreenState {
     final error = theme.colorScheme.error;
     return PressScale(
       pressedScale: 0.985,
+      curve: Curves.easeInOutSine,
+      releaseCurve: Curves.easeInOutSine,
       enableTilt: true,
       // Широкая строка: боковой наклон уводил бы её края за края карточки.
       tiltDepthOnly: true,
       maxTiltAngle: 0.08,
-      duration: const Duration(milliseconds: 150),
-      releaseDuration: const Duration(milliseconds: 260),
+      duration: const Duration(milliseconds: 390),
+      releaseDuration: const Duration(milliseconds: 610),
       pressOverlay: pressTintOverlay(radius, color: error, strength: 0.10),
       child: Container(
         decoration: BoxDecoration(
@@ -102,7 +104,6 @@ extension _SettingsReset on _SettingsScreenState {
       if (await voice.hasLocalTone && !await voice.setLocalTone(null)) {
         throw StateError('Local voice reset failed');
       }
-      _toneInstalled = false;
       await rescheduleAllNotifications();
     } catch (_) {
       if (!mounted) return;

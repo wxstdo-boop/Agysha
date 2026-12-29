@@ -7,8 +7,8 @@ extension _SettingsSectionTop on _SettingsScreenState {
     final cs = theme.colorScheme;
     final fg = on ? cs.onPrimaryContainer : cs.glassText;
     final tile = AnimatedContainer(
-      duration: const Duration(milliseconds: 320),
-      curve: Curves.easeOutCubic,
+      duration: const Duration(milliseconds: 460),
+      curve: Curves.easeInOutSine,
       decoration: BoxDecoration(
         color: on ? cs.primaryContainer : cs.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(20),
@@ -32,7 +32,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
       // Внутреннее сжатие такое же, как у соседней плашки проверок реальности.
       child: PressScale(
         pressedScale: 0.955,
-        curve: Curves.easeOutCubic,
+        curve: Curves.easeInOutSine,
         duration: const Duration(milliseconds: 140),
         releaseDuration: const Duration(milliseconds: 260),
         child: GestureDetector(
@@ -50,7 +50,8 @@ extension _SettingsSectionTop on _SettingsScreenState {
                   SmoothTooltip(
                     message: 'Плавность',
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 320),
+                      duration: const Duration(milliseconds: 460),
+                      curve: Curves.easeInOutSine,
                       width: 32,
                       height: 32,
                       decoration: BoxDecoration(
@@ -61,14 +62,20 @@ extension _SettingsSectionTop on _SettingsScreenState {
                         border: Border.all(
                           color: (on ? cs.primary : cs.outlineVariant)
                               .withValues(alpha: on ? 0.55 : 0.45),
-                          width: 1.1,
+                          width: 1.4,
                         ),
                       ),
                       alignment: Alignment.center,
-                      child: Icon(
-                        Icons.speed_rounded,
-                        size: 18,
-                        color: on ? cs.primary : cs.onSurfaceVariant,
+                      child: TweenAnimationBuilder<Color?>(
+                        duration: const Duration(milliseconds: 460),
+                        curve: Curves.easeInOutSine,
+                        tween: ColorTween(
+                          end: on
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                        builder: (_, color, _) =>
+                            Icon(Icons.speed_rounded, size: 18, color: color),
                       ),
                     ),
                   ),
@@ -83,14 +90,15 @@ extension _SettingsSectionTop on _SettingsScreenState {
               ),
               const SizedBox(height: 9),
               AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 320),
-                curve: Curves.easeOutCubic,
+                duration: const Duration(milliseconds: 460),
+                curve: Curves.easeInOutSine,
                 style: theme.textTheme.bodyMedium!.copyWith(
                   fontWeight: FontWeight.w700,
                   height: 1.15,
                   color: fg,
                 ),
-                child: TiltLabel(stable: true,
+                child: TiltLabel(
+                  stable: true,
                   child: Text(
                     Translations.t('reduceMotion', context),
                     maxLines: 2,
@@ -173,12 +181,15 @@ extension _SettingsSectionTop on _SettingsScreenState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TiltLabel(stable: true, child: Text(
-                Translations.themeOf(context),
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
+              TiltLabel(
+                stable: true,
+                child: Text(
+                  Translations.themeOf(context),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
-              )),
+              ),
               const SizedBox(height: 12),
               // «IT-шник» — отдельная кнопка под барабаном, а не его камора:
               // пока тема включена, барабан не показываем вовсе, чтобы он не
@@ -242,12 +253,15 @@ extension _SettingsSectionTop on _SettingsScreenState {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              TiltLabel(stable: true, child: Text(
-                Translations.languageOf(context),
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
+              TiltLabel(
+                stable: true,
+                child: Text(
+                  Translations.languageOf(context),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
                 ),
-              )),
+              ),
               const SizedBox(height: 12),
               // Своё «выпадающее» меню вместо DropdownButton: появляется
               // мелким квадратом и плавно растёт в полный рост (scale +
@@ -294,7 +308,8 @@ extension _SettingsSectionTop on _SettingsScreenState {
                           Expanded(
                             child: Align(
                               alignment: AlignmentDirectional.centerStart,
-                              child: TiltLabel(stable: true,
+                              child: TiltLabel(
+                                stable: true,
                                 child: Text(
                                   _languageLabel(
                                     context,

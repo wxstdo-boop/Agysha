@@ -32,6 +32,8 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
 
     private val local = LocalVoicePack(File(context.applicationContext.noBackupFilesDir, "ada-tone"))
     @Volatile private var tone: AdaToneTransfer? = null
+    private val app = context.applicationContext
+    fun downloadTone() = KraiWorker.enqueue(app)
     val hasTone get() = local.installed
 
     fun setTone(path: String?, done: (Boolean) -> Unit): Boolean {
@@ -40,7 +42,9 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
             val ok = runCatching {
                 tone?.close()
                 tone = null
-                local.replace(path?.let { File(it) })
+                synchronized(LocalVoicePack::class.java) {
+                    local.replace(path?.let { File(it) })
+                }
             }.isSuccess
             updating.set(false)
             handler.post { done(ok && !closed.get()) }

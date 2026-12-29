@@ -5,7 +5,7 @@ import 'press_scale.dart';
 import 'tilt_surface.dart';
 
 /// Подпись тестеров в самом низу настроек: полупрозрачный текст, под ним
-/// в одну строку лицензия MIT и кнопка «• Agysha» (скрытый вход в
+/// в одну строку лицензия MIT и кнопка «| Agysha» (скрытый вход в
 /// dev-режим), снизу короткая красноватая полоса. Живёт последним
 /// элементом списка — не мешает карточкам и не теряется в пустоте.
 class CreditsFooter extends StatelessWidget {
@@ -13,7 +13,7 @@ class CreditsFooter extends StatelessWidget {
 
   static const String names = 'Лара Понд, Kokos, Grok Premium';
 
-  /// Нажатие на «• Agysha»: открывает тот же диалог dev-режима, что
+  /// Нажатие на «| Agysha»: открывает тот же диалог dev-режима, что
   /// раньше висел текстом в карточке данных.
   final VoidCallback? onAgyshaTap;
 
@@ -40,8 +40,6 @@ class CreditsFooter extends StatelessWidget {
       letterSpacing: 0.2,
       color: cs.onSurface.withValues(alpha: dark ? 0.46 : 0.42),
     );
-    // Как и раньше: обе подписи — спокойный полупрозрачный цвет, без
-    // красного акцента. Лицензия не блеклая — того же тона, что Agysha.
     final muted = cs.onSurfaceVariant.withValues(alpha: dark ? 0.50 : 0.54);
     final licenseStyle = TextStyle(
       fontSize: 8.5,
@@ -63,7 +61,7 @@ class CreditsFooter extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Лицензия и «• Agysha» — в одну строку над красной полосой,
+            // Лицензия и «| Agysha» — в одну строку над красной полосой,
             // вплотную друг к другу и по центру.
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -73,9 +71,13 @@ class CreditsFooter extends StatelessWidget {
                   Translations.t('license', context),
                   maxLines: 1,
                   softWrap: false,
-                  style: licenseStyle,
+                  style: licenseStyle.copyWith(
+                    color: cs.onSurfaceVariant.withValues(
+                      alpha: dark ? .63 : .65,
+                    ),
+                  ),
                 ),
-                // «• Agysha» — кнопка со скрытым входом в dev-режим: та же
+                // «| Agysha» — кнопка со скрытым входом в dev-режим: та же
                 // отдача, что у остальных (вдавливание, мягкий наклон и едва
                 // заметное пятно со скруглением, равным InkWell).
                 PressScale(
@@ -90,7 +92,7 @@ class CreditsFooter extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: TiltLabel(
-                        child: Text('• Agysha', style: licenseStyle),
+                        child: Text(' | Agysha', style: licenseStyle),
                       ),
                     ),
                   ),

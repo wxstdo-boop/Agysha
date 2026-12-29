@@ -146,6 +146,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 340));
       expect(find.text('$i сделка'), findsNWidgets(2));
       expect(fill(), i / 3);
+      expect(find.byKey(ValueKey('deal_celebration_$i')), findsOneWidget);
       expect(find.byKey(const ValueKey('deal_reset_celebration')),findsNothing);
     }
     final burst = find.byKey(const ValueKey('deal_reset_celebration'));

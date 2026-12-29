@@ -12,7 +12,7 @@ import 'package:agysha/services/prefs.dart';
 import 'package:agysha/widgets/credits_footer.dart';
 
 /// Подпись тестеров живёт в самом низу настроек: полупрозрачный текст,
-/// под ним лицензия и «• Agysha» одной строкой, снизу красноватая полоса.
+/// под ним лицензия и «| Agysha» одной строкой, снизу красноватая полоса.
 void main() {
   test('подпись тестеров — Лара Понд, Kokos, Grok Premium', () {
     expect(CreditsFooter.names, 'Лара Понд, Kokos, Grok Premium');
@@ -109,7 +109,7 @@ void main() {
     expect(find.text('👪'), findsOneWidget);
     expect(find.text(CreditsFooter.names), findsOneWidget);
     expect(find.text('Лицензия MIT'), findsOneWidget);
-    expect(find.text('• Agysha'), findsOneWidget);
+    expect(find.text(' | Agysha'), findsOneWidget);
 
     final footer = tester.getRect(find.byType(CreditsFooter));
     // Подпись — последний элемент списка: она ниже любой карточки и
@@ -143,7 +143,7 @@ void main() {
     final bar = tester.getRect(find.byWidget(bars.single));
     final footer = tester.getRect(find.byType(CreditsFooter));
     final license = tester.getRect(find.text('Лицензия MIT'));
-    final agysha = tester.getRect(find.text('• Agysha'));
+    final agysha = tester.getRect(find.text(' | Agysha'));
     final names = tester.getRect(find.text(CreditsFooter.names));
     final label = tester.getRect(find.text('ТЕСТЕРЫ'));
     expect(bar.top, greaterThan(license.bottom));
@@ -165,11 +165,11 @@ void main() {
     await scrollToFooter(tester);
 
     final license = tester.getRect(find.text('Лицензия MIT'));
-    final agysha = tester.getRect(find.text('• Agysha'));
+    final agysha = tester.getRect(find.text(' | Agysha'));
     expect(
       (license.center.dy - agysha.center.dy).abs(),
       lessThan(4),
-      reason: 'лицензия и «• Agysha» должны стоять в одну строку',
+      reason: 'лицензия и «| Agysha» должны стоять в одну строку',
     );
     expect(license.right, lessThanOrEqualTo(agysha.left));
     expect(
@@ -178,11 +178,11 @@ void main() {
       reason: 'лицензия и Agysha должны стоять вплотную',
     );
     final licenseText = tester.widget<Text>(find.text('Лицензия MIT'));
-    final agyshaText = tester.widget<Text>(find.text('• Agysha'));
+    final agyshaText = tester.widget<Text>(find.text(' | Agysha'));
     expect(
-      licenseText.style!.color,
-      agyshaText.style!.color,
-      reason: 'лицензия и Agysha должны быть одного спокойного тона',
+      licenseText.style!.color!.a,
+      greaterThan(agyshaText.style!.color!.a),
+      reason: 'лицензия чуть светлее названия',
     );
     expect(
       licenseText.style!.color!.a,
