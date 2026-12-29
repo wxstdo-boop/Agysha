@@ -1982,6 +1982,7 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
     final count = widget.count;
     final height = 40 + MediaQuery.textScalerOf(context).scale(40);
     Widget page(int index) => Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (int i = index * 5; i < math.min(index * 5 + 5, count); i++)
