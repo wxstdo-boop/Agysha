@@ -64,7 +64,12 @@ String prepareAdaSpokenText(String text) {
 Iterable<String> adaSpeechChunks(String text) sync* {
   // Bound the first render and interruption latency on mobile CPUs. Prefer
   // clause boundaries; never split a word, including a decimal or URL.
-  for (final sentence in text.split(RegExp(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z])'))) {
+  final sentences = text.split(RegExp(r'(?<=[.!?…])\s+(?=[А-ЯЁA-Z])'));
+  if (sentences.length <= 5 && text.length <= 95) {
+    yield text;
+    return;
+  }
+  for (final sentence in sentences) {
     var rest = sentence.trim();
     while (rest.length > 65) {
       var at = rest.lastIndexOf(RegExp(r'(?<=[,;:])\s'), 60);
