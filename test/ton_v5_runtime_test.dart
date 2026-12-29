@@ -31,6 +31,27 @@ class _OfflineApi extends TonCenter {
   Future<void> broadcast(String boc) async { broadcasted = boc; }
 }
 
+class _FirstTransferApi extends TonCenter {
+  String? packet;
+  bool offline = false;
+  @override
+  Future<Account> account(String address) async =>
+      (balance: BigInt.from(1000000957), seqno: 0, deploy: true);
+  @override
+  Future<BigInt> estimate(TonOrder order) async => BigInt.from(5000000);
+  @override
+  Future<void> broadcast(String boc) async {
+    expect(packet, isNull);
+    packet = boc;
+  }
+  @override
+  Future<bool> hasOutgoing(String address, String bodyHash) async {
+    if (offline) throw const WalletError('tonNetwork');
+    final message = Message.deserialize(Cell.fromBase64(packet!).beginParse());
+    return bodyHash == base64Encode(message.body.hash());
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -72,5 +93,42 @@ void main() {
     final pending = jsonDecode((await v5.pending())!);
     expect(pending['to'], transfer.recipient.address);
     await expectLater(old.switchAccount(), throwsA(isA<WalletError>()));
+  });
+
+  test('First V4 transfer to the matching V5 account, offline and recovered receipt', () async {
+    final old = WalletVault();
+    final v5 = WalletVault(version: 5);
+    await old.create(words, password);
+    final wallet = (await old.load())!;
+    final target = v5.addressFor(wallet);
+    final api = _FirstTransferApi();
+    addTearDown(api.close);
+    final service = TonService(old, api);
+    final transfer = Transfer.parse(target.address, '0.1', 'V4 to V5', wallet.address);
+    final quote = await service.prepare(wallet, transfer);
+    await service.send(quote, password);
+    final msg = Message.deserialize(Cell.fromBase64(api.packet!).beginParse());
+    expect(msg.init, isNotNull);
+    expect((msg.info as CommonMessageInfoExternalIn).dest.toRawAddress(), wallet.address.toRawAddress());
+    final slice = msg.body.beginParse();
+    slice.loadBuffer(64);
+    expect(slice.loadUint32(), wallet.state!.subwallet);
+    expect(slice.loadUint32(), quote.order.expires);
+    expect(slice.loadUint32(), 0);
+    expect(slice.loadUint(8), 0);
+    slice.loadUint(8);
+    final inner = MessageRelaxed.deserialize(slice.loadRef().beginParse());
+    final info = inner.info as CommonMessageInfoRelaxedInternal;
+    expect(info.dest.toRawAddress(), target.toRawAddress());
+    expect(info.bounce, isFalse);
+    expect(info.value.coins, BigInt.from(100000000));
+    expect(await v5.hasOtherPending(), isTrue);
+    api.offline = true;
+    expect((await service.checkPending(wallet.address.address))?.key, 'tonUnknown');
+    expect(await old.pending(), isNotNull);
+    expect(await service.canDismiss(), isFalse);
+    api.offline = false;
+    expect((await service.checkPending(wallet.address.address))?.key, 'tonRecorded');
+    expect(await old.pending(), isNull);
   });
 }

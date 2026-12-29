@@ -63,7 +63,7 @@ class _WalletScreenState extends State<WalletScreen>
   DateTime? _refreshed;
 
   Future<void> _switchWalletVersion(int version) async {
-    if (_dialog || _pending || _switchingWallet || version == _walletVersion) return;
+    if (_dialog || _switchingWallet || version == _walletVersion) return;
     if (!_enableV5Preview) {
       _toast(context, 'V5 пока не подключён');
       return;
@@ -76,14 +76,16 @@ class _WalletScreenState extends State<WalletScreen>
     );
     try {
       final target = version == 5 ? _vaultV5 : _vaultV4;
-      if (await target.hasAnyPending()) throw const WalletError('tonPending');
+      // Browsing another version is safe. Signing and changing the key
+      // still check both journals under the existing service lock.
+      final targetPending = await target.pending() != null;
       final wallet = await target.openOrCreate();
       final address = target.addressFor(wallet).address;
       final device = await target.isDevice();
       final title = await target.name(address);
-      if (!mounted || _dialog || _pending) return;
+      if (!mounted || _dialog) return;
       await hidden;
-      if (!mounted || _pending || _dialog) return;
+      if (!mounted || _dialog) return;
       final old = _owner;
       if (old != null) {
         _views[old] = (amount: _usdt, rate: _rate, rows: _activity,
@@ -94,6 +96,7 @@ class _WalletScreenState extends State<WalletScreen>
       _retryBalance?.cancel();
       setState(() {
         _walletVersion = version;
+        _pending = targetPending;
         _owner = address;
         _device = device;
         _title = title;
@@ -378,7 +381,7 @@ class _WalletScreenState extends State<WalletScreen>
     Widget row(int index) {
       if (pending && index == 0) {
         return GestureDetector(
-          onTap: () => _crypto(TonAction.settings),
+          onTap: () => _crypto(TonAction.send),
           child: const ListTile(
             leading: Icon(Icons.schedule_rounded),
             title: TiltLabel(child: Text('Проверить отправку')),
@@ -541,7 +544,7 @@ class _WalletScreenState extends State<WalletScreen>
         protected: true,
       );
     } finally {
-      _dialog = false;
+      if (mounted) setState(() => _dialog = false);
     }
     if (mounted) await _syncTon();
   }
@@ -1306,7 +1309,7 @@ class _WalletScreenState extends State<WalletScreen>
         centerTitle: true,
         title: WalletVersionSwitch(
           version: _switchTarget ?? _walletVersion,
-          enabled: _android && !_dialog && !_pending && !_switchingWallet,
+          enabled: _android && !_dialog && !_switchingWallet,
           onChanged: _switchWalletVersion,
         ),
       ),
