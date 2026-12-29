@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' show Random;
 import 'package:http/http.dart' as http;
 import 'pin_service.dart';
+import 'ton_v5_quote_policy.dart';
 
 import 'package:blockchain_utils/blockchain_utils.dart' as bu;
 import 'package:cryptography/cryptography.dart';
@@ -114,9 +115,14 @@ class TonOrder {
     required this.deploy,
     this.jetton,
     this.version = 4,
+    this.gasless,
   }) {
     if (version != 4 && version != 5) throw const WalletError('tonState');
     if (transfer.usdt != (jetton != null)) throw const WalletError('tonJetton');
+    final review = gasless;
+    if (review != null && (version != 5 || !transfer.usdt || review.owner.toRawAddress() != address.toRawAddress() || review.jetton.toRawAddress() != jetton!.toRawAddress() || review.validUntil < expires)) {
+      throw const WalletError('tonGaslessQuote');
+    }
   }
   final TonAddress? jetton;
   final WalletV4 wallet;
@@ -125,6 +131,7 @@ class TonOrder {
   final int expires;
   final bool deploy;
   final int version;
+  final GaslessUsdtReview? gasless;
   late final WalletV5R1? v5 = version == 5 ? walletV5For(wallet) : null;
   TonAddress get address => v5?.address ?? wallet.address;
 
@@ -135,11 +142,11 @@ class TonOrder {
   late final Cell payload = version == 5 ? _v5Payload() : _v4Payload();
 
   Cell _v5Payload() => beginCell()
-      .storeUint32(WalletV5AuthType.external.tag)
+      .storeUint32((gasless == null ? WalletV5AuthType.external : WalletV5AuthType.internal).tag)
       .store(v5!.state!.context)
       .storeUint32(expires)
       .storeUint32(seqno)
-      .store(OutActionsV5(actions: [OutActionSendMsg(
+      .store(OutActionsV5(actions: gasless?.actions ?? [OutActionSendMsg(
         mode: SendModeConst.payGasSeparately | SendModeConst.ignoreErrors,
         outMessage: TonHelper.internal(
           destination: jetton ?? transfer.recipient,

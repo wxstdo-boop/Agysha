@@ -13,3 +13,7 @@ The graphical selector replaces the *center of the WalletScreen AppBar*, not the
 References: https://docs.ton.org/contracts/standard/wallets/interact ; https://docs.ton.org/contracts/standard/wallets/gasless ; https://docs.tonapi.io/tonapi/rest-api/gasless .
 
 Implementation checkpoint: `ton_dart` 3.0.0 already exports `WalletV5R1`. The new read-only capability module derives the public V5 address for the requested chain and checks provider support by exact token master, without accepting secrets or authorizing messages. The SDK's `serializeV5` currently fills the expiry with all ones for `seqno == 0`; before enabling V5 signing, require and test a bounded initial-message lifetime. The relayer's config alone is not a trusted fee quote, and its testnet listing is not validation of a transfer.
+
+### Gasless runtime preview
+
+The V5 USDT send screen can request an exact principal/fee/relay quote and explicitly confirm it. The TonAPI estimate and submission use hexadecimal BOCs. Only the reviewed two-message plain fee schema is accepted; unsupported payloads fail closed, without TON fallback or POST retries. Submission uncertainty keeps the selected account's pending transfer locked; fee-only activity cannot establish principal success. V5 remains behind its preview gate. Actual provider compatibility and independent end-to-end testing are still required before release.

@@ -7,7 +7,10 @@ import 'ton_v5_capabilities.dart';
 /// approval, not from the untrusted estimate response. This does not sign,
 /// broadcast, or constitute permission to spend.
 class GaslessUsdtReview {
-  const GaslessUsdtReview._(this.fee, this.validUntil);
+  const GaslessUsdtReview._(this.fee, this.validUntil, this.owner, this.jetton, this.relay, this.actions);
+  final TonAddress owner, jetton;
+  final String relay;
+  final List<OutActionSendMsg> actions;
   final BigInt fee;
   final int validUntil;
 
@@ -65,6 +68,7 @@ class GaslessUsdtReview {
     if (messages is! List || messages.length != 2) {
       throw const FormatException('Unexpected gasless actions');
     }
+    final actions = <OutActionSendMsg>[];
     var principal = false;
     var payment = false;
     for (final message in messages) {
@@ -75,11 +79,16 @@ class GaslessUsdtReview {
       }
       final value = _units(message['amount']);
       final cell = _cell(message['payload']);
+      final action = OutActionSendMsg(
+        mode: SendModeConst.payGasSeparately | SendModeConst.ignoreErrors,
+        outMessage: TonHelper.internal(destination: verifiedUsdtWallet, amount: value, bounce: true, body: cell),
+      );
       if (cell.toHex() == approvedPrincipal.toHex()) {
         if (principal || value != approvedPrincipalNanoTon) {
           throw const FormatException('Unexpected principal transfer');
         }
         principal = true;
+        actions.add(action);
         continue;
       }
       if (payment || value <= BigInt.zero || value > maximumFeeMessageNanoTon) {
@@ -105,8 +114,9 @@ class GaslessUsdtReview {
         throw const FormatException('Unexpected extra reimbursement payload');
       }
       payment = true;
+      actions.add(action);
     }
     if (!principal || !payment) throw const FormatException('Incomplete gasless quote');
-    return GaslessUsdtReview._(fee, expiry);
+    return GaslessUsdtReview._(fee, expiry, owner, verifiedUsdtWallet, config.relayAddress, List.unmodifiable(actions));
   }
 }
