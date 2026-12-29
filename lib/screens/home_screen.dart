@@ -963,6 +963,7 @@ class _HomeScreenState extends State<HomeScreen>
                       context,
                     ).push(profileRoute(const RealityCheckStatsScreen())),
                   ),
+                  Stack(clipBehavior: Clip.none, children:[
                   buildAppBarButton(
                     icon: Icons.restaurant_outlined,
                     tooltip: Translations.t('nutrition', context, 'Питание'),
@@ -970,6 +971,8 @@ class _HomeScreenState extends State<HomeScreen>
                       context,
                     ).push(profileRoute(const NutritionScreen())),
                   ),
+                  const Positioned(right: 1,top: 2,child: IgnorePointer(child:Opacity(opacity:.58,child: Icon(Icons.ac_unit_rounded,size:14)))),
+                  ]),
                   buildAppBarButton(
                     icon: Icons.settings_outlined,
                     tooltip: Translations.t('settings', context, 'Настройки'),

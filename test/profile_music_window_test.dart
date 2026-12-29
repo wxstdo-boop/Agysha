@@ -142,17 +142,17 @@ void main() {
       await tester.pump(const Duration(milliseconds: 60));
     }
 
-    final repeatButtons = find.byTooltip('Повторять этот трек');
+    final repeatButtons = find.bySemanticsLabel('Повторять этот трек');
     final svc = ProfileService();
     final track = svc.tracks.first;
     final row = find.byKey(ValueKey('track_${track.id}'));
     final rename = find.descendant(
       of: row,
-      matching: find.byTooltip('Переименовать трек'),
+      matching: find.bySemanticsLabel('Переименовать трек'),
     );
     final remove = find.descendant(
       of: row,
-      matching: find.byTooltip('Удалить трек'),
+      matching: find.bySemanticsLabel('Удалить трек'),
     );
     final repeat = find.byKey(const ValueKey('profile_music_queue_mode'));
     expect(repeat, findsOneWidget);

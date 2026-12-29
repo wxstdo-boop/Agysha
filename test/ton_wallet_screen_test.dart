@@ -55,10 +55,11 @@ class _Api extends TonCenter {
   Future<({BigInt balance, TonAddress? contract})> usdt(String owner) async =>
       (balance: BigInt.from(3500000), contract: null);
   int submitted = 0;
+  int nano = 2000000000;
   int seqno = 1;
   @override
   Future<Account> account(String address) async =>
-      (balance: BigInt.from(2000000000), seqno: seqno, deploy: false);
+      (balance: BigInt.from(nano), seqno: seqno, deploy: false);
   @override
   Future<BigInt> estimate(TonOrder order) async => BigInt.from(5000000);
   @override
@@ -149,6 +150,35 @@ void main() {
   });
 
   const recipient = 'UQCXhTIYi7zucgALWCxYRAHjwJbLDyZVUZVOa-FzD7UA5P5O';
+  test(
+    'Недостаток TON для USDT останавливает расчёт до подписи и отправки',
+    () async {
+      final api = _Api()..nano = 1000;
+      addTearDown(api.close);
+      final vault = _Vault();
+      final wallet = await vault.load();
+      final transfer = Transfer.parse(
+        recipient,
+        '1',
+        '',
+        wallet.address,
+        usdt: true,
+      );
+      await expectLater(
+        TonService(vault, api).prepare(wallet, transfer),
+        throwsA(
+          isA<WalletError>().having(
+            (e) => e.message,
+            'message',
+            'tonGasMissing',
+          ),
+        ),
+      );
+      expect(vault.signatures, 0);
+      expect(api.submitted, 0);
+      expect(vault.saved, isNull);
+    },
+  );
   testWidgets(
     'Настройки ограничивают фразу и оба новых пароля без обрезки вставки',
     (tester) async {

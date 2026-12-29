@@ -46,7 +46,7 @@ void main() {
   ) async {
     final wallet = File('lib/screens/wallet_screen.dart').readAsStringSync();
     expect(wallet, contains('Баланс кошелька'));
-    expect(wallet, contains('Подключить СБП'));
+    expect(wallet, contains('Сканировать QR для оплаты'));
     expect(wallet, contains('Лимит вывода '));
     expect(wallet, contains('Серверная часть приложения'));
     expect(wallet, contains('Ключи не входят в APK.'));
@@ -68,7 +68,7 @@ void main() {
       'Пополнить',
       'Как снять 115 и 161?',
       'Вывести',
-      'Подключить СБП',
+      'Сканировать QR для оплаты',
     ]) {
       final text = find.text(label);
       await tester.ensureVisible(text);
@@ -81,7 +81,7 @@ void main() {
       );
       expect(press.enableTilt, isTrue);
       expect(press.pressedScale, .90);
-      final deep = label == 'Подключить СБП';
+      final deep = label == 'Сканировать QR для оплаты';
       expect(press.duration, Duration(milliseconds: deep ? 520 : 430));
       expect(press.releaseDuration, Duration(milliseconds: deep ? 760 : 680));
     }
@@ -145,18 +145,18 @@ void main() {
     await tester.pump(); // Dispose the outgoing MaterialPageRoute.
     expect(find.text('Поиск по названию'), findsNothing);
     await tester.scrollUntilVisible(
-      find.text('Подключить СБП'),
+      find.text('Сканировать QR для оплаты'),
       -200,
       scrollable: walletScroll,
     );
     await tester.pump();
-    await tester.ensureVisible(find.text('Подключить СБП'));
+    await tester.ensureVisible(find.text('Сканировать QR для оплаты'));
     await tester.pump();
-    await tester.tap(find.text('Подключить СБП'));
+    await tester.tap(find.text('Сканировать QR для оплаты'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 900));
     expect(find.text('О СБП'), findsNothing);
-    expect(find.textContaining('СБП пока недоступна'), findsOneWidget);
+    expect(find.textContaining('Сканирование QR пока недоступно'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });

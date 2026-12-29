@@ -350,6 +350,10 @@ class WalletVault {
     ),
   );
   static const _key = 'agysha_ton_v4r2_v1';
+  // Background checks only need the public address. They never read a seed.
+  Future<String?> receiptOwner() => _store.read(key: 'ton_receipt_owner');
+  Future<void> watchReceipts(String address) =>
+      _store.write(key: 'ton_receipt_owner', value: address);
   static const _pending = 'agysha_ton_pending_v1';
 
   static const _auto = 'agysha_ton_device_v1';
@@ -538,7 +542,9 @@ class WalletVault {
   }
 
   Future<void> create(String phrase, String password) async {
-    if (password.trim().length < 10) throw const WalletError('tonShort');
+    if (password.trim().characters.length < 4) {
+      throw const WalletError('tonShort');
+    }
     final record = await compute(_encrypt, (
       phrase: phrase,
       password: password,

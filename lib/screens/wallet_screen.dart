@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart'
 import '../l10n/translations.dart';
 import 'ton_wallet_screen.dart';
 import '../services/ton_service.dart';
+import '../services/background_update_check.dart' show scheduleWalletReceipts;
+import '../services/wallet_receipts.dart';
 import '../services/ton_wallet.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -181,6 +183,26 @@ class _WalletScreenState extends State<WalletScreen>
     }
   }
 
+  String? _watching;
+  Future<void> _receipts(String address, List<WalletActivity> rows) async {
+    try {
+      if (_watching != address) {
+        await _vault.watchReceipts(address);
+        await scheduleWalletReceipts();
+        if (!mounted || _owner != address) return;
+        _watching = address;
+      }
+    } catch (_) {
+      /* The foreground check also works without WorkManager. */
+    }
+    if (!mounted || _owner != address) return;
+    try {
+      await syncReceipts(address, rows);
+    } catch (_) {
+      /* Retry on the next sync. */
+    }
+  }
+
   Future<void> _loadActivity(String address, int revision) async {
     try {
       final page = await _apiTon.activityPage(address);
@@ -202,6 +224,7 @@ class _WalletScreenState extends State<WalletScreen>
         _olderFailed = false;
         _historyFailed = false;
       });
+      unawaited(_receipts(address, page.items));
     } catch (_) {
       if (mounted && revision == _revisionTon) {
         setState(() => _historyFailed = true);
@@ -1210,6 +1233,7 @@ class _WalletScreenState extends State<WalletScreen>
               const SizedBox(height: Spacing.md),
             ],
             WalletFlipCard(
+              owner: _owner,
               garland: _garlandController,
               front: RepaintBoundary(
                 child: Container(
@@ -1386,7 +1410,12 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     _WalletPress(
-                      onTap: _checkSbp,
+                      onTap: _sbpConfigured
+                          ? _checkSbp
+                          : () => _toast(
+                              context,
+                              'Сканирование QR пока недоступно',
+                            ),
                       slow: true,
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 76),
@@ -1414,7 +1443,7 @@ class _WalletScreenState extends State<WalletScreen>
                                     child: Text(
                                       _sbpConfigured
                                           ? 'Пополнить через СБП'
-                                          : 'Подключить СБП',
+                                          : 'Сканировать QR для оплаты',
                                       style: theme.textTheme.titleSmall
                                           ?.copyWith(
                                             color: theme
@@ -1428,9 +1457,7 @@ class _WalletScreenState extends State<WalletScreen>
                                     child: Text(
                                       _sbpConfigured
                                           ? 'Оплата в приложении банка'
-                                          : _api.configured
-                                          ? 'Проверить доступность'
-                                          : 'Банк пока не подключён',
+                                          : 'Скоро',
                                       style: theme.textTheme.bodySmall
                                           ?.copyWith(
                                             color: theme

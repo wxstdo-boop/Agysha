@@ -824,6 +824,33 @@ class NotificationService extends ChangeNotifier {
     }
   }
 
+  Future<void> showWalletReceipt(int id, String amount) async {
+    if (!_enabled ||
+        !_initialized ||
+        !_isAndroid ||
+        !await areNotificationsEnabled()) {
+      return;
+    }
+    await _plugin.show(
+      id: id,
+      title: 'Тебе пришли денежки🫶',
+      body: amount,
+      notificationDetails: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'agysha_wallet_credit',
+          'Пополнения кошелька',
+          importance: Importance.high,
+          priority: Priority.high,
+          visibility: NotificationVisibility.private,
+          onlyAlertOnce: true,
+          showWhen: true,
+          color: Color(0xffb44856),
+          icon: 'ic_notification',
+        ),
+      ),
+    );
+  }
+
   Future<void> showInstant(
     int id,
     String title,
@@ -1222,8 +1249,8 @@ class NotificationService extends ChangeNotifier {
           matchDateTimeComponents: days.isEmpty
               ? null
               : days.length == 7
-                  ? DateTimeComponents.time
-                  : DateTimeComponents.dayOfWeekAndTime,
+              ? DateTimeComponents.time
+              : DateTimeComponents.dayOfWeekAndTime,
         );
       }
       if (days.isEmpty) {

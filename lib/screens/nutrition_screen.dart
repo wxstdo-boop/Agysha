@@ -114,7 +114,7 @@ class _NutritionScreenState extends State<NutritionScreen>
   /// трогает вообще.
   late final AnimationController _enter = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 480),
+    duration: const Duration(milliseconds: 740),
   );
 
   @override
@@ -173,7 +173,8 @@ class _NutritionScreenState extends State<NutritionScreen>
         const total = 10;
         final start = (slot / total).clamp(0.0, 0.55);
         final t = ((_enter.value - start) / 0.45).clamp(0.0, 1.0);
-        final eased = Curves.easeOutCubic.transform(t);
+        final eased = (slot == 6 ? Curves.easeInOutSine : Curves.easeOutCubic)
+            .transform(t);
         return Opacity(
           opacity: eased,
           child: Transform.translate(
@@ -377,8 +378,8 @@ class _NutritionScreenState extends State<NutritionScreen>
             _reveal(
               6,
               AnimatedSwitcher(
-                duration: const Duration(milliseconds: 280),
-                switchInCurve: Curves.easeOut,
+                duration: const Duration(milliseconds: 540),
+                switchInCurve: Curves.easeInOutSine,
                 switchOutCurve: Curves.easeIn,
                 transitionBuilder: (child, animation) =>
                     FadeTransition(opacity: animation, child: child),
@@ -409,7 +410,9 @@ class _NutritionScreenState extends State<NutritionScreen>
                           ),
                           onPressed: _addMeal,
                           icon: const Icon(Icons.add_rounded, size: 20),
-                          label: TiltLabel(child: Text(Translations.t('add', context))),
+                          label: TiltLabel(
+                            child: Text(Translations.t('add', context)),
+                          ),
                         ),
                       )
                     : const SizedBox(
@@ -469,7 +472,10 @@ class _NutritionScreenState extends State<NutritionScreen>
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(Translations.t('nutrition', context), style: Theme.of(context).colorScheme.sectionHeading),
+            title: Text(
+              Translations.t('nutrition', context),
+              style: Theme.of(context).colorScheme.sectionHeading,
+            ),
             leading: const BackButtonTooltip(),
             centerTitle: true,
           ),
@@ -666,9 +672,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                                         value: shownNorm,
                                         sample: '99999',
                                         style: theme.textTheme.bodySmall
-                                            ?.copyWith(
-                                              color: cs.cardDetailInk,
-                                            ),
+                                            ?.copyWith(color: cs.cardDetailInk),
                                       ),
                                 ),
                               ],
@@ -959,6 +963,20 @@ class _NutritionScreenState extends State<NutritionScreen>
         onTap: _hidePad,
         decoration: InputDecoration(
           labelText: Translations.t('addMeal', context),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(
+              width: 1.65,
+              color: theme.colorScheme.outline.withValues(alpha: .6),
+            ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(
+              width: 2.15,
+              color: theme.colorScheme.primary,
+            ),
+          ),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
         ),
       ),
@@ -978,86 +996,94 @@ class _NutritionScreenState extends State<NutritionScreen>
   }) {
     final cs = theme.colorScheme;
     final active = _padOpen && _pad == field;
-    return SmoothTyping(
-      enabled: true,
-      controller: controller,
-      builder: (style) => TextField(
-        selectionControls: SmoothTyping.balls(context),
-        style: style,
-        cursorOpacityAnimates: true,
-        magnifierConfiguration: TextMagnifierConfiguration.disabled,
-        controller: controller,
-        readOnly: true,
-        showCursor: false,
-        contextMenuBuilder: minimalContextMenuBuilder,
-        onTap: () => _showPad(field),
-        decoration: InputDecoration(
-          labelText: label,
-          // Единица и иконка — в ОДНОМ слоте суффикса. Раньше единица жила в
-          // `suffixText`, а иконка в `suffixIcon`, и InputDecorator на части
-          // кадров перестраивал их порознь — «ккал»/«мл» то появлялись, то
-          // пропадали. Теперь это один Row с фиксированными ограничениями:
-          // слот всегда одной ширины, обе части видны всегда.
-          suffixIcon: Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  unit,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: cs.cardDetailInk,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Значок клавиатуры выделяется ПЛАВНО: кросс-фейд цвета
-                // плюс лёгкий «улёт» масштабом. Раньше цвет переключался
-                // мгновенно — щелчком, который выглядел как мигание.
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 320),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: ScaleTransition(
-                      scale: Tween<double>(
-                        begin: 1.14,
-                        end: 1.0,
-                      ).animate(animation),
-                      child: child,
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: active ? 1 : 0),
+      duration: const Duration(milliseconds: 370),
+      curve: Curves.easeInOutSine,
+      builder: (context, t, _) {
+        final outline = OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            width: 1.65 + .5 * t,
+            color: Color.lerp(cs.outline.withValues(alpha: .6), cs.primary, t)!,
+          ),
+        );
+        return SmoothTyping(
+          enabled: true,
+          controller: controller,
+          builder: (style) => TextField(
+            selectionControls: SmoothTyping.balls(context),
+            style: style,
+            cursorOpacityAnimates: true,
+            magnifierConfiguration: TextMagnifierConfiguration.disabled,
+            controller: controller,
+            readOnly: true,
+            showCursor: false,
+            contextMenuBuilder: minimalContextMenuBuilder,
+            onTap: () => _showPad(field),
+            decoration: InputDecoration(
+              labelText: label,
+              // Единица и иконка — в ОДНОМ слоте суффикса. Раньше единица жила в
+              // `suffixText`, а иконка в `suffixIcon`, и InputDecorator на части
+              // кадров перестраивал их порознь — «ккал»/«мл» то появлялись, то
+              // пропадали. Теперь это один Row с фиксированными ограничениями:
+              // слот всегда одной ширины, обе части видны всегда.
+              suffixIcon: Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      unit,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: cs.cardDetailInk,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  child: Icon(
-                    Icons.dialpad_rounded,
-                    key: ValueKey('dialpad_active_$active'),
-                    size: 22,
-                    color: active
-                        ? cs.primary
-                        : cs.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
+                    const SizedBox(width: 8),
+                    // Значок клавиатуры выделяется ПЛАВНО: кросс-фейд цвета
+                    // плюс лёгкий «улёт» масштабом. Раньше цвет переключался
+                    // мгновенно — щелчком, который выглядел как мигание.
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 320),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: ScaleTransition(
+                          scale: Tween<double>(
+                            begin: 1.14,
+                            end: 1.0,
+                          ).animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.dialpad_rounded,
+                        key: ValueKey('dialpad_active_$active'),
+                        size: 22,
+                        color: active
+                            ? cs.primary
+                            : cs.onSurfaceVariant.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+              suffixIconConstraints: const BoxConstraints(
+                minWidth: 0,
+                minHeight: 40,
+                maxWidth: 140,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              enabledBorder: outline,
+              focusedBorder: outline,
             ),
           ),
-          suffixIconConstraints: const BoxConstraints(
-            minWidth: 0,
-            minHeight: 40,
-            maxWidth: 140,
-          ),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(
-              color: active ? cs.primary : cs.outline.withValues(alpha: 0.6),
-            ),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(color: cs.primary, width: 1.6),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 

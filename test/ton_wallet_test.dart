@@ -5,6 +5,7 @@ import 'package:agysha/services/pin_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:agysha/services/ton_service.dart';
+import 'package:agysha/services/wallet_receipts.dart';
 import 'package:agysha/services/ton_wallet.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,6 +24,55 @@ final _error = throwsA(isA<WalletError>());
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  test('Входящие без повторов и прошлых операций, после финализации', () async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+    final notices = <String>[];
+    WalletActivity row(
+      String id, {
+      bool ok = true,
+      bool incoming = true,
+      bool finalised = true,
+    }) => (
+      id: id,
+      asset: 'USDT',
+      amount: '2.07',
+      timestamp: 5,
+      success: ok,
+      finalised: finalised,
+      incoming: incoming,
+    );
+    Future<void> notify(int id, String amount) async {
+      notices.add(amount);
+    }
+
+    await processReceipts('a', [
+      row('old'),
+      row('new', finalised: false),
+    ], notify);
+    expect(notices, isEmpty);
+    final items = [
+      row('new'),
+      row('new'),
+      row('old'),
+      row('failed', ok: false),
+      row('out', incoming: false),
+    ];
+    await processReceipts('a', items, notify);
+    await processReceipts('a', items, notify);
+    expect(notices, ['+2.07 USDT']);
+  });
+  test(
+    'Для нового импортированного ключа пароль от четырёх символов',
+    () async {
+      final vault = WalletVault();
+      await expectLater(vault.create(_words, '123'), _error);
+      await vault.create(_words, '1234');
+      expect((await vault.load())!.address.address, _address);
+      await expectLater(vault.sign('0000', List.filled(32, 0)), _error);
+      expect(await vault.sign('1234', List.filled(32, 0)), hasLength(64));
+    },
+  );
   test(
     'История распознаёт собственные TON и USDT, игнорирует поддельные и сторонние токены',
     () async {
@@ -43,6 +93,21 @@ void main() {
       };
       final api = TonCenter(
         MockClient((request) async {
+          if (request.url.path == '/api/v3/jetton/wallets') {
+            return http.Response(
+              jsonEncode({
+                'jetton_wallets': [
+                  {
+                    'owner': owner,
+                    'jetton': master,
+                    'address': peer,
+                    'balance': '1000001',
+                  },
+                ],
+              }),
+              200,
+            );
+          }
           expect(request.url.path, '/api/v3/actions');
           expect(request.url.queryParameters['account'], _address);
           return http.Response(
@@ -54,7 +119,15 @@ void main() {
                   'sender': peer,
                   'receiver': owner,
                 }),
+                row('jetton_transfer', 'wrong-wallet', {
+                  'asset': master,
+                  'amount': '1234567',
+                  'sender': peer,
+                  'receiver': owner,
+                  'receiver_jetton_wallet': owner,
+                }),
                 row('jetton_transfer', 'ok', {
+                  'receiver_jetton_wallet': peer,
                   'asset': master,
                   'amount': '1000001',
                   'sender': peer,

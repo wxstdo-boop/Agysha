@@ -46,7 +46,7 @@ InputDecoration walletDecoration(
   final colors = Theme.of(context).colorScheme;
   final shape = OutlineInputBorder(
     borderRadius: BorderRadius.circular(20),
-    borderSide: BorderSide(color: colors.outlineVariant),
+    borderSide: BorderSide(color: colors.outlineVariant, width: 1.55),
   );
   return InputDecoration(
     labelText: animatedLabel == null ? title : null,
@@ -58,7 +58,7 @@ InputDecoration walletDecoration(
     border: shape,
     enabledBorder: shape,
     focusedBorder: shape.copyWith(
-      borderSide: BorderSide(color: colors.primary, width: 1.6),
+      borderSide: BorderSide(color: colors.primary, width: 2.1),
     ),
     contentPadding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
     errorMaxLines: 4,
@@ -1042,6 +1042,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         final transfer = quote.order.transfer;
         return [
           _panel([
+            Text('TON • Mainnet', style: theme.textTheme.labelLarge),
             Text(_t('Recipient')),
             Text(transfer.recipient.address, textDirection: TextDirection.ltr),
             Text(transfer.label, style: theme.textTheme.headlineSmall),
@@ -1050,6 +1051,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               Text(transfer.memo),
             ],
             if (_usdt) Text(_t('Gas')),
+            const Divider(),
             Text('${_t('NetworkFee')} ≈ ${formatTon(quote.fee)} TON'),
             Text(
               '${_t('Total')} ≈ ${_usdt ? '${transfer.label} + ' : ''}${formatTon(quote.fee + transfer.attached)} TON',
@@ -1190,12 +1192,16 @@ class _TonWalletScreenState extends State<TonWalletScreen>
           child: TweenAnimationBuilder<double>(
             key: ValueKey(_step),
             duration: Duration(
-              milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 480,
+              milliseconds: MediaQuery.disableAnimationsOf(context)
+                  ? 0
+                  : _step == _Step.confirm
+                  ? 620
+                  : 480,
             ),
             curve: Curves.easeInOutSine,
             tween: Tween(begin: 0, end: 1),
             builder: (_, value, child) => Opacity(
-              opacity: .18 + .82 * value,
+              opacity: value,
               child: Transform.translate(
                 offset: Offset(0, 13 * (1 - value)),
                 child: child,

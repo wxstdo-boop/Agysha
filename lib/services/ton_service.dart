@@ -177,6 +177,7 @@ class TonCenter {
       'sort': 'desc',
     }, v3: true);
     final result = <WalletActivity>[];
+    Future<String?>? verifiedWallet;
     for (final row in data['actions'] as List) {
       final token = row['type'] == 'jetton_transfer';
       if (!token && row['type'] != 'ton_transfer') continue;
@@ -184,6 +185,19 @@ class TonCenter {
       if (details is! Map) continue;
       if (token && details['asset'].toString().toLowerCase() != master) {
         continue;
+      }
+      // Reject spoofed receiver wallets even when token metadata says USDT.
+      if (token && details['receiver'].toString().toLowerCase() == raw) {
+        final dest = details['receiver_jetton_wallet']
+            ?.toString()
+            .toLowerCase();
+        if (dest == null || !RegExp(r'^0:[a-f0-9]{64}$').hasMatch(dest)) {
+          continue;
+        }
+        final contract = await (verifiedWallet ??= usdt(
+          owner,
+        ).then((v) => v.contract?.toRawAddress().toLowerCase()));
+        if (dest != contract) continue;
       }
       final from = details[token ? 'sender' : 'source']
           .toString()
@@ -257,6 +271,7 @@ class TonCenter {
     }, v3: true);
     final rows = data['jetton_wallets'] as List;
     if (rows.isEmpty) return (balance: BigInt.zero, contract: null);
+    if (rows.length != 1) throw const WalletError('tonJetton');
     final row = rows.single;
     if (TonAddress(row['owner']).toRawAddress().toLowerCase() !=
             TonAddress(owner).toRawAddress().toLowerCase() ||
@@ -347,6 +362,9 @@ class TonService {
 
   Future<Quote> prepare(WalletV4 wallet, Transfer transfer) async {
     final state = await api.account(wallet.address.address);
+    if (transfer.usdt && state.balance < transfer.attached) {
+      throw const WalletError('tonGasMissing');
+    }
     _checkBalance(state, transfer.attached);
     final jetton = transfer.usdt
         ? await api.checkUsdt(wallet.address.address, transfer.amount)

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
-import '../widgets/smooth_tooltip.dart' show SmoothTooltip, BackButtonTooltip;
+import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
 import 'package:uuid/uuid.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:file_picker/file_picker.dart';
@@ -1366,9 +1366,9 @@ class _SoundActionChip extends StatelessWidget {
     final iconColor = dark
         ? const Color(0xFFFF9AA0).withValues(alpha: 0.96)
         : const Color(0xFFF5DBDD);
-    return SmoothTooltip(
-      message: tooltip,
-      preferredAbove: true,
+    return Semantics(
+      label: tooltip,
+      button: true,
       child: Listener(
         onPointerDown: (event) =>
             PressScale.claimContact(context, event.pointer),
