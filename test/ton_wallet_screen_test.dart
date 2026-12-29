@@ -455,11 +455,15 @@ void main() {
       expect(vault.signatures, 0);
       final submit = find.text('Подписать и отправить TON');
       await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(api.submitted, 0);
       await tester.enterText(find.byKey(const ValueKey('Pass')), 'test');
       await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      expect(submit.hitTestable(), findsOneWidget);
       await tester.tap(submit);
       await tester.pumpAndSettle();
       expect(api.submitted, 1);

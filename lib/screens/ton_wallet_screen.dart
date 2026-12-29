@@ -1042,8 +1042,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         final transfer = quote.order.transfer;
         return [
           _panel([
-            Text('TON • Mainnet', style: theme.textTheme.labelLarge),
-            Text(_t('Recipient')),
+            Text("${_t('Recipient')} • TON", style: theme.textTheme.labelLarge),
             Text(transfer.recipient.address, textDirection: TextDirection.ltr),
             Text(transfer.label, style: theme.textTheme.headlineSmall),
             if (transfer.memo.isNotEmpty) ...[
@@ -1051,7 +1050,6 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               Text(transfer.memo),
             ],
             if (_usdt) Text(_t('Gas')),
-            const Divider(),
             Text('${_t('NetworkFee')} ≈ ${formatTon(quote.fee)} TON'),
             Text(
               '${_t('Total')} ≈ ${_usdt ? '${transfer.label} + ' : ''}${formatTon(quote.fee + transfer.attached)} TON',
