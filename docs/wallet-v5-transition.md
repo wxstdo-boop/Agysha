@@ -11,3 +11,5 @@ The graphical selector replaces the *center of the WalletScreen AppBar*, not the
 - Use the existing WalletScreen card and settings/receive/send sheets, not a second inconsistent layout. Maintain monochrome, stable digits with TiltLabel and reduce-motion behavior.
 
 References: https://docs.ton.org/contracts/standard/wallets/interact ; https://docs.ton.org/contracts/standard/wallets/gasless ; https://docs.tonapi.io/tonapi/rest-api/gasless .
+
+Implementation checkpoint: `ton_dart` 3.0.0 already exports `WalletV5R1`. The new read-only capability module derives the public V5 address for the requested chain and checks provider support by exact token master, without accepting secrets or authorizing messages. The SDK's `serializeV5` currently fills the expiry with all ones for `seqno == 0`; before enabling V5 signing, require and test a bounded initial-message lifetime. The relayer's config alone is not a trusted fee quote, and its testnet listing is not validation of a transfer.
