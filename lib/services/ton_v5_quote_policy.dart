@@ -129,8 +129,9 @@ class GaslessUsdtReview {
       payment = true;
       actions.add(action);
     }
-    if (!principal || !payment)
+    if (!principal || !payment) {
       throw const FormatException('Incomplete gasless quote');
+    }
     return GaslessUsdtReview._(
       fee,
       expiry,
