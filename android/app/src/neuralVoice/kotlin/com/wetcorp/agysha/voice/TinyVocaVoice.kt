@@ -33,7 +33,7 @@ internal class TinyVocaVoice private constructor(
 
     /** Fixed voice index 0 is the author's female preset F, shared by all phrase styles. */
     @Synchronized
-    fun speak(utterance: Utterance, rate: Float = 0.98f): ShortArray {
+    fun speak(utterance: Utterance, rate: Float = 0.98f, expressive: Boolean = false): ShortArray {
         val n = utterance.tokens.size.toLong()
         OnnxTensor.createTensor(env, LongBuffer.wrap(utterance.tokens), longArrayOf(1, n)).use { tokens ->
             OnnxTensor.createTensor(env, LongBuffer.wrap(utterance.stress), longArrayOf(1, n)).use { stress ->
@@ -41,7 +41,7 @@ internal class TinyVocaVoice private constructor(
                     val style = utterance.prosody
                     scalar(style.speed * (rate.coerceIn(0.85f, 1.10f) / 0.98f)).use { speed ->
                         scalar(style.pitchShift).use { pitch ->
-                            scalar(style.pitchRange).use { range ->
+                            scalar(style.pitchRange * if (expressive) 1.17f else 1f).use { range ->
                                 session.run(
                                     mapOf("tokens" to tokens, "stress" to stress, "voice" to voice,
                                         "speed" to speed, "pitch_shift" to pitch, "pitch_range" to range)
@@ -66,12 +66,12 @@ internal class TinyVocaVoice private constructor(
         OnnxTensor.createTensor(env, FloatBuffer.wrap(floatArrayOf(value)), longArrayOf(1))
 
     @Synchronized
-    fun speakPlan(plan: List<Utterance>, rate: Float = 0.98f, active: () -> Boolean): ShortArray {
+    fun speakPlan(plan: List<Utterance>, rate: Float = 0.98f, expressive: Boolean = false, active: () -> Boolean): ShortArray {
         require(plan.size in 1..6)
         var total = 0
         val clips = plan.map {
             check(active())
-            speak(it, rate).also { clip ->
+            speak(it, if (expressive) rate * 0.958f else rate, expressive).also { clip ->
                 total += clip.size
                 require(total <= 1_200_000)
             }

@@ -17,6 +17,15 @@ import 'stagger_in.dart';
 const habitEdgeTravel = 224.0;
 const habitLowerTravel = 20.0;
 
+/// The SDK drives both the overlay position and the actual reorder with
+/// one controller. Lengthen only its return, keeping the initial lift quick.
+/// On SDKs exposing a read-only wrapper, retain the native duration.
+void softenDrop(Animation<double> animation) {
+  if (animation is AnimationController && animation.reverseDuration == null) {
+    animation.reverseDuration = const Duration(milliseconds: 630);
+  }
+}
+
 /// Красивый drag-proxy для ReorderableListView.
 ///
 /// Главное правило: прокси рисует карточку РОВНО в тех же габаритах, что и
@@ -44,6 +53,7 @@ Widget buildDragProxy(
   // привычек: палец может уйти в чужой список, сама карточка — нет.
   Rect? Function()? clampY,
 }) {
+  softenDrop(animation);
   // Перетаскиваемый элемент монтируется в оверлее ЗАНОВО (новые State),
   // поэтому каскадная входная анимация (StaggerIn) проигрывалась бы ещё
   // раз прямо во время драга. Подавляем вход на время монтирования прокси
@@ -140,6 +150,7 @@ Widget buildDragProxy(
   );
   if (onPosition == null && clampY == null) return proxy;
   return _ProxyPositionReporter(
+    animation: animation,
     onPosition: onPosition ?? (_) {},
     clampY: clampY,
     child: proxy,
@@ -153,7 +164,9 @@ class _ProxyPositionReporter extends SingleChildRenderObjectWidget {
   final ValueChanged<double?> onPosition;
   final Rect? Function()? clampY;
 
+  final Animation<double> animation;
   const _ProxyPositionReporter({
+    required this.animation,
     required this.onPosition,
     this.clampY,
     required super.child,
@@ -161,13 +174,14 @@ class _ProxyPositionReporter extends SingleChildRenderObjectWidget {
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderProxyPositionReporter(onPosition, clampY);
+      _RenderProxyPositionReporter(onPosition, clampY, animation);
 
   @override
   void updateRenderObject(
     BuildContext context,
     _RenderProxyPositionReporter renderObject,
   ) {
+    renderObject.animation = animation;
     renderObject.onPosition = onPosition;
     renderObject.clampY = clampY;
   }
@@ -178,7 +192,10 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
   Rect? Function()? clampY;
   double? _lastY;
 
-  _RenderProxyPositionReporter(this.onPosition, this.clampY);
+  Animation<double> animation;
+  double? _dragTop;
+  double _dragCorrection = 0;
+  _RenderProxyPositionReporter(this.onPosition, this.clampY, this.animation);
 
   /// Порог сообщения о сдвиге, px. Заголовки слушаются часто, но не
   /// на каждый пиксель: слишком редкий шаг читался как тормозная
@@ -232,7 +249,22 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
         pull = bounds.bottom - habitLowerTravel - top - size.height;
       }
     }
-    final dy = _brake(pull);
+    double dy;
+    if (animation.status == AnimationStatus.reverse && _dragTop != null) {
+      // Flutter interpolates from the finger's unbounded Y. Return from the
+      // last actually painted position instead, with zero speed at touchdown.
+      final t = animation.value;
+      final raw = Curves.easeOut.transform(t);
+      final smooth = Curves.easeInOutSine.transform(t);
+      final delta = _dragTop! - top;
+      dy =
+          _dragCorrection * smooth +
+          (1 - raw < .00001 ? delta : delta * (smooth - raw) / (1 - raw));
+    } else {
+      dy = _brake(pull);
+      _dragTop = top;
+      _dragCorrection = dy;
+    }
     super.paint(context, offset + Offset(0, dy));
     final y = top + dy;
     if (!y.isFinite) return;

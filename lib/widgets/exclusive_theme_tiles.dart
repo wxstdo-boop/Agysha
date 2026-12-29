@@ -125,12 +125,12 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
         // 60 fps: перелив рамки и блик идут по кругу, и на 30 fps шаг
         // градиента был заметен как подёргивание.
         vsync: MotionPrefs.capped(this, fps: 60),
-        duration: const Duration(seconds: 9),
+        duration: const Duration(seconds: 14),
       ),
     );
     _activation = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 620),
+      duration: const Duration(milliseconds: 810),
       value: widget.active ? 1 : 0,
     );
     _ambience = Listenable.merge(<Listenable>[_pulse, _activation]);
@@ -187,9 +187,11 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
             onTap: _handleTap,
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 420),
-              curve: Curves.easeOutCubic,
+              duration: const Duration(milliseconds: 760),
+              curve: Curves.easeInOutSine,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
                 gradient: LinearGradient(
@@ -268,11 +270,16 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                     child: Text(
                                       widget.serial,
                                       style: TextStyle(
-                                        fontSize: 7,
-                                        height: 1,
+                                        fontSize: 8,
+                                        height: 1.15,
+                                        shadows: _embossed,
                                         letterSpacing: 0.8,
                                         fontWeight: FontWeight.w700,
-                                        color: accent.withValues(alpha: 0.55),
+                                        color: Color.lerp(
+                                          accent,
+                                          Colors.white,
+                                          .36,
+                                        )!.withValues(alpha: .77),
                                       ),
                                     ),
                                   ),
@@ -313,7 +320,7 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                       widget.title,
                                       maxLines: 1,
                                       style: TextStyle(
-                                        fontSize: 14,
+                                        fontSize: 14.5,
                                         height: 1.15,
                                         letterSpacing: .55,
                                         fontWeight: FontWeight.w700,
@@ -328,9 +335,10 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                           ),
                                         ),
                                         shadows: [
+                                          ..._embossed,
                                           Shadow(
                                             color: accent.withValues(
-                                              alpha: active ? 0.75 : 0.35,
+                                              alpha: active ? 0.46 : 0.22,
                                             ),
                                             blurRadius: active ? 10 : 5,
                                           ),
@@ -376,6 +384,11 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
 }
 
 /// Плашка «EXCLUSIVE» в углу карточки.
+const _embossed = <Shadow>[
+  Shadow(color: Color(0x9a000000), offset: Offset(0, 1.05), blurRadius: 1),
+  Shadow(color: Color(0x47ffffff), offset: Offset(0, -.55), blurRadius: .8),
+];
+
 class _ExclusivePlaque extends StatelessWidget {
   const _ExclusivePlaque({required this.color});
 
@@ -404,8 +417,9 @@ class _ExclusivePlaque extends StatelessWidget {
           'EXCLUSIVE',
           maxLines: 1,
           style: TextStyle(
-            fontSize: 5.7,
-            height: 1.05,
+            fontSize: 6.8,
+            height: 1.24,
+            shadows: _embossed,
             letterSpacing: 0.75,
             fontWeight: FontWeight.w800,
             color: color.withValues(alpha: 0.98),
@@ -616,11 +630,13 @@ class _CardSheenPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final k = intensity.clamp(0.0, 1.0);
+    final k = intensity.clamp(0.0, 1.0) * .46;
     if (k <= 0.001) return;
     // Полоса проходит путь от «до левого края» до «за правым краем».
     final travel = size.width * 1.9;
-    final x = -size.width * 0.45 + travel * (progress % 1.0);
+    final x =
+        -size.width * .45 +
+        travel * (.5 - .5 * math.cos(2 * math.pi * progress));
     final bandWidth = size.width * 0.34;
     final rect = Offset.zero & size;
     canvas.save();
@@ -865,37 +881,44 @@ class _EmblemPainter extends CustomPainter {
     }
   }
 
-  /// Пиксельный терминал `>_` и дорожки платы для «IT-ШНИКА».
+  /// Терминал `>_` и дорожки платы для «IT-ШНИКА».
   void _paintItshnikGlyph(Canvas canvas, Offset c, double r) {
     final unit = r * 0.085;
-    final glow = Paint()
-      ..color = accent.withValues(alpha: 0.45 + 0.35 * intensity)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
-    final body = Paint()..color = Color.lerp(accent, Colors.white, 0.25)!;
-    final dark = Paint()..color = Color.lerp(accent, Colors.black, 0.45)!;
-
-    // Тень под глифом.
-    Rect block(double gx, double gy, double gw, double gh) =>
-        Rect.fromLTWH(c.dx + gx * unit, c.dy + gy * unit, gw * unit, gh * unit);
-    // `>` из ступенчатых блоков.
-    final chevron = <Rect>[
-      block(-3.6, -3.2, 1.1, 1.6),
-      block(-2.5, -1.6, 1.1, 1.6),
-      block(-1.4, 0.0, 1.1, 1.6),
-      block(-2.5, 1.6, 1.1, 1.6),
-      block(-3.6, 3.2, 1.1, 1.6),
-    ];
-    for (final rect in chevron) {
-      canvas.drawRect(rect.shift(const Offset(0.8, 0.8)), dark);
-      canvas.drawRect(rect.shift(const Offset(0, 0.6)), glow);
-      canvas.drawRect(rect, body);
-    }
-    // `_` справа внизу.
-    final cursor = block(0.6, 3.4, 4.2, 1.2);
-    canvas.drawRect(cursor.shift(const Offset(0.8, 0.8)), dark);
-    canvas.drawRect(cursor.shift(const Offset(0, 0.6)), glow);
-    canvas.drawRect(cursor, body);
-
+    final glyph = Path()
+      ..moveTo(c.dx - .40 * r, c.dy - .245 * r)
+      ..lineTo(c.dx - .11 * r, c.dy)
+      ..lineTo(c.dx - .4 * r, c.dy + .245 * r)
+      ..moveTo(c.dx + .04 * r, c.dy + .245 * r)
+      ..lineTo(c.dx + .40 * r, c.dy + .245 * r);
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = unit * 1.35
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(
+      glyph.shift(Offset(0, unit * .7)),
+      pen..color = const Color(0xbb00191b),
+    );
+    canvas.drawPath(
+      glyph,
+      pen
+        ..color = accent.withValues(alpha: .46)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.8),
+    );
+    canvas.drawPath(
+      glyph,
+      pen
+        ..maskFilter = null
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white,
+            Color.lerp(accent, Colors.white, .47)!,
+            accent,
+          ],
+        ).createShader(Rect.fromCircle(center: c, radius: r * .48)),
+    );
     // Дорожки платы и контактные площадки по углам.
     final trace = Paint()
       ..style = PaintingStyle.stroke
@@ -927,14 +950,14 @@ class _EmblemPainter extends CustomPainter {
   /// оптикой и платами, между ними — рваная трещина и глитч-полосы.
   void _paintCyberGlyph(Canvas canvas, Offset c, double r) {
     final red = accent;
-    final acid = accentAlt;
+    final acid = Color.lerp(accentAlt, Colors.white, .21)!;
 
     // Разорванное неоновое кольцо позади маски — «сбой реальности».
     final halo = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = r * 0.085
-      ..strokeCap = StrokeCap.butt
-      ..color = red.withValues(alpha: 0.6 + 0.25 * intensity);
+      ..strokeCap = StrokeCap.round
+      ..color = red.withValues(alpha: 0.48 + 0.22 * intensity);
     final haloRect = Rect.fromCircle(center: c, radius: r * 0.84);
     canvas.drawArc(haloRect, -0.28, 0.92, false, halo);
     canvas.drawArc(haloRect, 1.02, 1.12, false, halo);
@@ -1320,10 +1343,10 @@ class _CardFramePainter extends CustomPainter {
     // от тёмной к белёсой и обратно. Второй цвет палитры в обводку больше не
     // подмешивается, поэтому половина рамки не перекрашивается в чужой тон.
     // Первый и последний цвет совпадают — шва при вращении нет.
-    final deep = Color.lerp(accent, Colors.black, 0.42)!;
-    final soft = Color.lerp(accent, Colors.white, 0.32)!;
-    final bright = Color.lerp(accent, Colors.white, 0.76)!;
-    final sheen = Color.lerp(accent, Colors.white, 0.90)!;
+    final deep = Color.lerp(accent, Colors.black, 0.12)!;
+    final soft = Color.lerp(accent, Colors.white, 0.10)!;
+    final bright = Color.lerp(accent, Colors.white, 0.20)!;
+    final sheen = Color.lerp(accent, Colors.white, 0.27)!;
     SweepGradient sweep(double a) => SweepGradient(
       transform: GradientRotation(turn),
       colors: [
@@ -1348,7 +1371,7 @@ class _CardFramePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = stroke + 3.6
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.0)
-        ..shader = sweep(0.16 + 0.24 * i).createShader(shaderRect),
+        ..shader = sweep(0.065 + 0.08 * i).createShader(shaderRect),
     );
 
     // 2. Основная линия рамки.
@@ -1359,7 +1382,7 @@ class _CardFramePainter extends CustomPainter {
         ..strokeWidth = stroke
         ..strokeJoin = StrokeJoin.round
         ..strokeCap = StrokeCap.round
-        ..shader = sweep(1.0).createShader(shaderRect),
+        ..shader = sweep(.51 + .12 * i).createShader(shaderRect),
     );
 
     // 3. Внутренняя стеклянная фаска: тонкий светлый блик сверху, гаснущий
@@ -1377,8 +1400,8 @@ class _CardFramePainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.white.withValues(alpha: 0.38 + 0.18 * i),
-            soft.withValues(alpha: 0.16 + 0.14 * i),
+            Colors.white.withValues(alpha: 0.14 + 0.09 * i),
+            soft.withValues(alpha: 0.08 + 0.06 * i),
             Colors.transparent,
           ],
           stops: const [0.0, 0.42, 0.78],

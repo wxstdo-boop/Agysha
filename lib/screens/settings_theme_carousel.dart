@@ -83,6 +83,39 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   /// Сколько пикселей палец прошёл за текущий жест: нужно для мягкого
   /// сопротивления, чтобы лента не разгонялась через несколько карточек.
   double _dragPx = 0;
+  double _fingerGoal = 0;
+  int? _followFrame;
+  Duration? _lastFrame;
+  void _stopFollowing() {
+    final frame = _followFrame;
+    if (frame != null) WidgetsBinding.instance.cancelFrameCallbackWithId(frame);
+    _followFrame = null;
+    _lastFrame = null;
+  }
+
+  // Consume the latest pointer position once per frame. A coalesced
+  // 300 px event and thirty 10 px events have exactly the same speed cap.
+  void _follow(Duration time) {
+    _followFrame = null;
+    if (!mounted || !_dragging) return;
+    final seconds = _lastFrame == null
+        ? .016
+        : ((time - _lastFrame!).inMicroseconds / 1e6).clamp(.001, .032);
+    _lastFrame = time;
+    final delta = _fingerGoal - _pos;
+    final step = seconds * 5.8;
+    final next = delta.abs() < .002
+        ? _fingerGoal
+        : _pos + delta.clamp(-step, step);
+    setState(() {
+      _pos = next;
+      _syncHub();
+    });
+    _tickHaptics();
+    if (_pos != _fingerGoal) {
+      _followFrame = WidgetsBinding.instance.scheduleFrameCallback(_follow);
+    }
+  }
 
   /// Довод барабана — не таймлайн с кривой, а настоящая пружина на
   /// unbounded-контроллере: AnimationController.unbounded умеет
@@ -193,17 +226,15 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
       if (commit) _onSpringSettled();
       return;
     }
-    final startVelocity = velocity.clamp(
-      -_maxSpringVelocity,
-      _maxSpringVelocity,
-    );
+    final startVelocity = ((target - _pos) * velocity > 0 ? velocity : 0.0)
+        .clamp(-_maxSpringVelocity, _maxSpringVelocity);
     _spin
         .animateWith(
           SpringSimulation(
-            // Критическое демпфирование при stiffness 28 (2*sqrt(28)≈10.58):
+            // Критическое демпфирование при stiffness 32 (2*sqrt(32)≈11.31):
             // без перелёта и без «пружинного» отскока, но медленнее: карточка
             // доезжает примерно за 1.5 с.
-            const SpringDescription(mass: 1, stiffness: 28, damping: 10.6),
+            const SpringDescription(mass: 1, stiffness: 32, damping: 11.32),
             _pos,
             target,
             startVelocity,
@@ -308,7 +339,8 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _spin.stop();
     _lastLocal = details.localPosition;
     _dragging = true;
-    _dragStartPos = _pos;
+    _stopFollowing();
+    _fingerGoal = _dragStartPos = _pos;
     _dragPx = 0;
     _velocity = 0;
     _lastMoveStamp = details.sourceTimeStamp ?? Duration.zero;
@@ -339,16 +371,8 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     }
     if (dx == 0) return;
     final raw = -_dragPx / _dragStep;
-    final desired = _rubberBand(raw);
-    // Bound coalesced pointer packets without carrying momentum into release.
-    final delta = desired - (_pos - _dragStartPos);
-    final cap = dt > 0 && dt < .1 ? (.45 + dt * 4).clamp(.45, .8) : .72;
-    final offset = _pos - _dragStartPos + delta.clamp(-cap, cap);
-    setState(() {
-      _pos = _dragStartPos + offset;
-      _syncHub();
-    });
-    _tickHaptics();
+    _fingerGoal = _dragStartPos + _rubberBand(raw);
+    _followFrame ??= WidgetsBinding.instance.scheduleFrameCallback(_follow);
   }
 
   /// Затухающая отдача после одной каморы: продолжение жеста двигает
@@ -362,11 +386,13 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   }
 
   void _onDragEnd(DragEndDetails details) {
+    _stopFollowing();
     _dragging = false;
     _settleFromDrag();
   }
 
   void _onDragCancel() {
+    _stopFollowing();
     _dragging = false;
     _settleTo(_pos.roundToDouble());
   }
@@ -382,7 +408,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   /// противоположную сторону и уезжал на камору назад — это и был баг
   /// «останавливается и начинает крутиться в другую сторону».
   void _settleFromDrag() {
-    final moved = _pos - _dragStartPos;
+    final moved = _fingerGoal - _dragStartPos;
     // Короткий, но резкий флик: палец почти не сдвинул колесо, зато толкнул
     // его — доводим на камору в сторону толчка, как в настоящем барабане.
     if (moved.abs() >= .08 &&
@@ -414,6 +440,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
 
   @override
   void dispose() {
+    _stopFollowing();
     _spin.removeListener(_onSpinTick);
     _spin.dispose();
     super.dispose();
@@ -434,7 +461,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
         // карусели: это и даёт «барабан». Просвечивание убрано не зазором,
         // а плотной соседней карточкой и обычным Container без анимации
         // декораций (см. _tile).
-        final stepX = width * 0.30;
+        final stepX = cardW * .97;
         final wheelH = cardH + 24;
         // Дальние карточки рисуем первыми, центральную — последней, чтобы
         // она всегда была на переднем плане.
@@ -505,7 +532,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
-                        color: cs.onSurface.withValues(alpha:.88),
+                        color: cs.onSurface.withValues(alpha: .88),
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.2,
                       ),
@@ -566,11 +593,9 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     // Соседи остаются плотными; в прозрачность уходят только карточки,
     // уже уезжающие за край ленты. Именно это убирает просвечивание.
     final opacity = (1 - (a - 1.05) / 0.65).clamp(0.0, 1.0).toDouble();
-    // Move the two facing edges apart only while their depth order
-    // changes. Keep the resting overlap and wheel pitch unchanged.
-    final phase = math.sin(math.pi * a);
-    final separation = off.sign * cardW * .20 * phase * phase;
-    final left = (width - cardW) / 2 + off * stepX + separation;
+    // Constant pitch through the centre. Vary depth instead of varying
+    // horizontal speed to separate the two faces at their crossing.
+    final left = (width - cardW) / 2 + off * stepX;
     final top = (wheelH - cardH) / 2 + 8 * a.clamp(0.0, 1.0);
     final radius = cardW * 0.26;
     final surfaceTop = Color.lerp(

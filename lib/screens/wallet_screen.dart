@@ -1683,34 +1683,29 @@ class _WalletScreenState extends State<WalletScreen>
                                     'Максимальное количество кошельков — ',
                                   ),
                                 ),
-                                Stack(
-                                  alignment: Alignment.center,
-                                  children: [
-                                    const ExcludeSemantics(
-                                      child: Opacity(
-                                        opacity: 0,
-                                        child: Text('0000'),
-                                      ),
+                                AnimatedSize(
+                                  alignment: Alignment.centerLeft,
+                                  duration: const Duration(milliseconds: 480),
+                                  curve: Curves.easeInOutSine,
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 500),
+                                    switchInCurve: Curves.easeInOutSine,
+                                    switchOutCurve: Curves.easeInOutSine,
+                                    layoutBuilder: (now, old) => Stack(
+                                      alignment: Alignment.centerRight,
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        for (final retired in old)
+                                          Positioned(right: 0, child: retired),
+                                        ?now,
+                                      ],
                                     ),
-                                    AnimatedSwitcher(
-                                      duration: const Duration(
-                                        milliseconds: 580,
-                                      ),
-                                      switchInCurve: Curves.easeInOutSine,
-                                      switchOutCurve: Curves.easeInOutSine,
-                                      child: TiltLabel(
-                                        stable: true,
-                                        key: ValueKey(_reserved),
-                                        child: Text(
-                                          _reserved?.toString() ?? '—',
-                                        ),
-                                      ),
+                                    child: TiltLabel(
+                                      stable: true,
+                                      key: ValueKey(_reserved),
+                                      child: Text("${_reserved ?? '—'}/1000🚧"),
                                     ),
-                                  ],
-                                ),
-                                const TiltLabel(
-                                  stable: true,
-                                  child: Text('/1000🚧'),
+                                  ),
                                 ),
                               ],
                             ),
