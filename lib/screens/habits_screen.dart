@@ -1396,14 +1396,14 @@ class _HabitsScreenState extends State<HabitsScreen>
             radius: BorderRadius.circular(20),
             strength: 0.06,
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 // Фиксированная ширина слота: при смене пин↔драг-хэндл текст
                 // не сдвигается, а сам значок меняется кросс-фейдом + scale.
                 SizedBox(
                   width: 36,
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -1678,6 +1678,17 @@ class _HabitsScreenState extends State<HabitsScreen>
                           // победы над ней сегодня. Переключается AnimatedSwitcher
                           // для плавности.
                           AnimatedSwitcher(
+                            // Reserve the 10 dp streak plus its 6 + 2 dp padding.
+                            // The controls stay centred as the first dot fades in.
+                            layoutBuilder: (current, previous) => ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: habit.type == 'good' ? 18 : 0,
+                              ),
+                              child: AnimatedSwitcher.defaultLayoutBuilder(
+                                current,
+                                previous,
+                              ),
+                            ),
                             duration: const Duration(milliseconds: 350),
                             switchInCurve: Curves.easeInOutSine,
                             switchOutCurve: Curves.easeInOutSine,

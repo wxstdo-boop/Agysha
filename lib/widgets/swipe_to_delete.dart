@@ -12,7 +12,7 @@ import '../utils/motion_prefs.dart';
 /// скорость возврата постоянна (`ширина / movementDuration`), поэтому
 /// короткий свайп («чуть дёрнуть») возвращался за пару кадров — резкий щелчок
 /// вместо движения. Теперь длительность возврата пропорциональна пройденному
-/// пути: `240 мс + 320 мс * прогресс`, кривая [Curves.easeOutCubic]. Даже 5 %
+/// пути: `460 мс + 170 мс * прогресс`, кривая [Curves.easeInOutSine]. Даже 5 %
 /// пути заметно и мягко едут назад, а полный свайп не тормозит.
 ///
 /// Прогресс 0..1 — единственный источник правды: от него зависят и позиция
@@ -309,14 +309,11 @@ class _SwipeToDeleteState extends State<SwipeToDelete>
       _move.value = 0;
       return;
     }
-    // Возврат мягче и длиннее: прежние 180–440 мс на быстром реверсе
-    // читались как рывок. easeOutCubic, а НЕ easeOutQuint: у квинта
-    // производная в конце почти ноль — карточка возвращалась за первые
-    // ~20 % времени и потом «зависала», доползая последние проценты.
+    // Ease away from the release point and settle without a hard stop.
     _move.animateTo(
       0,
-      duration: _scaled(240 + 320 * p),
-      curve: Curves.easeOutCubic,
+      duration: _scaled(460 + 170 * p),
+      curve: Curves.easeInOutSine,
     );
   }
 

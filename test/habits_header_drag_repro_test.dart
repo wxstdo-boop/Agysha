@@ -358,6 +358,11 @@ void main() {
       of: first,
       matching: find.byIcon(Icons.drag_indicator),
     );
+    final toggle = find.byKey(const ValueKey('habit_toggle_g1'));
+    final controls = (tester.getTopLeft(toggle).dy +
+        tester.getBottomLeft(handle).dy) / 2;
+    // The card includes an 8 dp gap below the painted surface.
+    expect(controls, closeTo(tester.getCenter(first).dy - 4, .5));
     final start = tester.getCenter(handle);
     final cancelled = await tester.startGesture(start);
     await tester.pump(const Duration(milliseconds: 600));

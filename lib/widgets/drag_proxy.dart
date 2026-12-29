@@ -148,10 +148,10 @@ Widget buildDragProxy(
       ),
     ),
   );
-  if (onPosition == null && clampY == null) return proxy;
+  // Alarms also need the eased flight path, even without a section header.
   return _ProxyPositionReporter(
     animation: animation,
-    onPosition: onPosition ?? (_) {},
+    onPosition: onPosition,
     clampY: clampY,
     child: proxy,
   );
@@ -161,7 +161,7 @@ Widget buildDragProxy(
 /// Y-координату в callback на каждом кадре движения и сбрасывает её
 /// в null при снятии прокси — драг кончился (drop ИЛИ отмена).
 class _ProxyPositionReporter extends SingleChildRenderObjectWidget {
-  final ValueChanged<double?> onPosition;
+  final ValueChanged<double?>? onPosition;
   final Rect? Function()? clampY;
 
   final Animation<double> animation;
@@ -188,7 +188,7 @@ class _ProxyPositionReporter extends SingleChildRenderObjectWidget {
 }
 
 class _RenderProxyPositionReporter extends RenderProxyBox {
-  ValueChanged<double?> onPosition;
+  ValueChanged<double?>? onPosition;
   Rect? Function()? clampY;
   double? _lastY;
 
@@ -267,7 +267,8 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     }
     super.paint(context, offset + Offset(0, dy));
     final y = top + dy;
-    if (!y.isFinite) return;
+    final report = onPosition;
+    if (!y.isFinite || report == null) return;
     if (_lastY != null && (y - _lastY!).abs() < (clampY == null ? _step : 2)) {
       return;
     }
@@ -275,7 +276,7 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     // Уведомляем вне фазы paint (post-frame): слушатели делают setState,
     // а во время перерисовки это было бы нарушением.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (attached && _lastY == y) onPosition(y);
+      if (attached && _lastY == y) report(y);
     });
   }
 
@@ -291,6 +292,7 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     // the owner reject a callback from a previous drag.
     super.detach();
     final callback = onPosition;
+    if (callback == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!attached) callback(null);
     });
