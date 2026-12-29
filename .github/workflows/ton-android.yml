@@ -6,6 +6,8 @@ on:
     paths:
       - 'lib/services/ton_*.dart'
       - 'lib/screens/ton_wallet_screen.dart'
+      - 'android/app/src/main/AndroidManifest.xml'
+      - 'android/app/src/main/res/xml/data_extraction_rules.xml'
       - '.github/workflows/ton-android.yml'
 
 permissions:
