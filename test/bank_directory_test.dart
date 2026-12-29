@@ -247,7 +247,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 75));
     expect(find.text('Найдено: $total'), findsOneWidget);
     final moving = tester.getTopLeft(caption).dx;
-    expect(width(), closeTo(originalWidth, .01));
+    expect(width(), lessThan(originalWidth));
+    expect(tester.getSize(caption).width, closeTo(originalWidth, .01));
     final glass = find
         .ancestor(of: find.byType(FilterChip), matching: find.byType(Stack))
         .first;
@@ -256,8 +257,8 @@ void main() {
       matching: find.byKey(const ValueKey('key_glass')),
     );
     expect(
-      tester.widget<Transform>(surface).transform.entry(0, 0),
-      lessThan(1),
+      tester.widget<Transform>(surface).transform.entry(2, 1).abs(),
+      greaterThan(.001),
     );
     await tester.pumpAndSettle();
     expect(moving, inExclusiveRange(start, tester.getTopLeft(caption).dx));

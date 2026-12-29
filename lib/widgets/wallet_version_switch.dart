@@ -72,7 +72,7 @@ class WalletVersionSwitch extends StatelessWidget {
                           ),
                         ),
                         Align(
-                          alignment: const Alignment(0, -.64),
+                          alignment: const Alignment(0, -.57),
                           child: _number(4, version == 4, colors, duration),
                         ),
                         Align(
@@ -100,7 +100,10 @@ class WalletVersionSwitch extends StatelessWidget {
         fontWeight: FontWeight.w800,
         height: 1,
       ),
-      child: TiltLabel(stable: true, child: Text('$n')),
+      child: Transform.translate(
+        offset: n == 4 ? const Offset(-.2, 0) : Offset.zero,
+        child: TiltLabel(stable: true, child: Text('$n')),
+      ),
     );
   }
 }

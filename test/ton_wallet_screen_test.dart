@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:agysha/services/prefs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -57,7 +58,12 @@ class _Api extends TonCenter {
   @override
   Future<({BigInt balance, TonAddress? contract})> usdt(String owner) async =>
       (balance: BigInt.from(3500000), contract: null);
+  Completer<void>? delivery;
   int submitted = 0;
+  bool confirmed = false;
+  @override
+  Future<bool> hasOutgoing(String address, String bodyHash) async => confirmed;
+
   int nano = 2000000000;
   int seqno = 1;
   @override
@@ -68,6 +74,7 @@ class _Api extends TonCenter {
   @override
   Future<void> broadcast(String boc) async {
     submitted++;
+    await delivery?.future;
   }
 }
 
@@ -76,6 +83,33 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
   });
+  testWidgets('Истёкшая подпись при сбое сети остаётся до проверки истории', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_channel, (_) async => null);
+    final vault = _Vault();
+    vault.saved = jsonEncode({'expires': 1, 'body': 'pending', 'label': '1 TON', 'to': 'test'});
+    var checks = 0;
+    final api = TonCenter(MockClient((request) async {
+      expect(request.url.path, '/api/v2/getTransactions');
+      checks++;
+      return http.Response('', 403);
+    }));
+    addTearDown(api.close);
+    await tester.pumpWidget(LocaleProvider(
+      locale: const Locale('ru'),
+      child: MaterialApp(home: TonWalletScreen(
+        service: TonService(vault, api), action: TonAction.send,
+      )),
+    ));
+    await tester.pumpAndSettle();
+    expect(checks, 1);
+    expect(find.textContaining('Срок подписи истёк'), findsOneWidget);
+    expect(find.text('Я проверил историю, снять блокировку'), findsOneWidget);
+    expect(find.text('Настройки кошелька'), findsNothing);
+    expect(vault.saved, isNotNull);
+    expect(vault.signatures, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('Шестая операция не расширяет пять строк истории', (tester) async {
     Future<Size> layout(int count) async {
       await tester.pumpWidget(MaterialApp(
@@ -547,11 +581,28 @@ void main() {
       await tester.ensureVisible(submit);
       await tester.pumpAndSettle();
       expect(submit.hitTestable(), findsOneWidget);
+      api.delivery = Completer<void>();
       await tester.tap(submit);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      final field = tester.widget<TextField>(find.byKey(const ValueKey('Pass')));
+      expect(field.controller!.text, 'test');
+      expect(field.obscureText, isTrue);
+      expect(field.readOnly, isTrue);
+      api.delivery!.complete();
       await tester.pumpAndSettle();
       expect(api.submitted, 1);
       expect(vault.signatures, 1);
       expect(find.textContaining('Ожидает подтверждения'), findsOneWidget);
+      expect(find.text('Настройки кошелька'), findsNothing);
+      expect(find.text('Баланс недоступен'), findsNothing);
+      expect(find.text('Проверить статус'), findsOneWidget);
+      api.confirmed = true;
+      await tester.pump(const Duration(seconds: 9));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Сеть зафиксировала'), findsOneWidget);
+      expect(api.submitted, 1);
+      expect(vault.saved, isNull);
       expect(find.text('Отправить TON'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       expect(protected, [true, false, true, false, true, false]);

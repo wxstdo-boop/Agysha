@@ -364,12 +364,13 @@ class TonCenter {
 
   Future<bool> hasOutgoing(String address, String bodyHash) async {
     final transactions =
-        await _request('getTransactions', {'address': address, 'limit': 20})
-            as List;
+        await _request('getTransactions', {'address': address, 'limit': 20});
+    if (transactions is! List) throw const WalletError('tonNetwork');
     return transactions.any(
       (tx) =>
-          tx['in_msg']?['body_hash'] == bodyHash &&
-          (tx['out_msgs'] as List).isNotEmpty,
+          tx is Map && tx['in_msg'] is Map &&
+          tx['in_msg']['body_hash'] == bodyHash &&
+          tx['out_msgs'] is List && (tx['out_msgs'] as List).isNotEmpty,
     );
   }
 }
@@ -494,6 +495,10 @@ class TonService {
       final signature = await vault.sign(password, order.payload.hash());
       final message = order.signed(signature);
       if (order.expires <= _now + 15 || await vault.hasAnyPending()) throw const WalletError('tonStale');
+      // Finish local serialization first. A local error cannot have reached
+      // the network and must not leave the wallet waiting for a receipt.
+      final cell = message.serialize();
+      final packet = review == null ? cell.toBase64() : cell.toHex();
       // Сохраняем до запроса. Обрыв связи не означает отказ сети.
       await vault.savePending(
         jsonEncode({
@@ -507,9 +512,9 @@ class TonService {
       );
       try {
         if (review == null) {
-          await api.broadcast(message.serialize().toBase64());
+          await api.broadcast(packet);
         } else {
-          await api.broadcastGasless(bocHex: message.serialize().toHex(), publicKey: order.wallet.state!.publicKey.toBytes());
+          await api.broadcastGasless(bocHex: packet, publicKey: order.wallet.state!.publicKey.toBytes());
         }
       } catch (_) {
         throw const WalletError('tonUnknown');
@@ -526,14 +531,22 @@ class TonService {
     final label = pending['label'] ?? "${pending['amount']} TON";
     final details = "$label → ${pending['to']}";
     if (pending['owner'] != null && pending['owner'] != TonAddress(address).toRawAddress()) throw const WalletError('tonPending');
-    if (pending['gasless'] != true && await api.hasOutgoing(address, pending['body'])) {
-      await vault.savePending(null);
-      return (key: 'tonRecorded', details: details);
+    bool getExpired() => _now > pending['expires'] + 30;
+    if (pending['gasless'] != true) {
+      try {
+        if (await api.hasOutgoing(address, pending['body'])) {
+          // A slow check must never remove a newer journal entry.
+          if (await vault.pending() != saved) return null;
+          await vault.savePending(null);
+          return (key: 'tonRecorded', details: details);
+        }
+      } on WalletError {
+        // Expiry only allows manual reconciliation. It says nothing about
+        // delivery, and never authorizes an automatic second submission.
+        if (!getExpired()) return (key: 'tonUnknown', details: details);
+      }
     }
-    if (_now > pending['expires'] + 30) {
-      return (key: 'tonExpired', details: details);
-    }
-    return (key: 'tonWaiting', details: details);
+    return (key: getExpired() ? 'tonExpired' : 'tonWaiting', details: details);
   }
 
   Future<bool> canDismiss() async {

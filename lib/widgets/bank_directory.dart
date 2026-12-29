@@ -584,13 +584,13 @@ class _BankPickerState extends State<_BankPicker>
                             return PressScale(
                               pressedScale: .90,
                               pressedOpacity: 1,
-                              surfaceOnly: true,
+                              tiltSurfaceOnly: true,
                               surfaceStretch: .02,
-                              minTapProgress: .58,
-                              maxTiltAngle: .16,
+                              minTapProgress: .82,
+                              maxTiltAngle: .24,
                               curve: Curves.easeInOutSine,
                               releaseCurve: Curves.easeInOutSine,
-                              duration: const Duration(milliseconds: 430),
+                              duration: const Duration(milliseconds: 310),
                               releaseDuration: const Duration(
                                 milliseconds: 680,
                               ),

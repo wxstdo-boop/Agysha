@@ -150,16 +150,13 @@ class _WalletFlipCardState extends State<WalletFlipCard>
           padding: const EdgeInsets.all(12),
           child: FittedBox(
             fit: BoxFit.scaleDown,
-            child: Opacity(
-              opacity: .87,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 620),
-                switchInCurve: Curves.easeInOutSine,
-                switchOutCurve: Curves.easeInOutSine,
-                child: RepaintBoundary(
-                  key: ValueKey(name),
-                  child: _EngravedName(name),
-                ),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 620),
+              switchInCurve: Curves.easeInOutSine,
+              switchOutCurve: Curves.easeInOutSine,
+              child: RepaintBoundary(
+                key: ValueKey(name),
+                child: _EngravedName(name),
               ),
             ),
           ),
@@ -413,14 +410,15 @@ class _CardEdge extends CustomPainter {
     final sin = math.sin(angle);
     if (sin < .001) return;
     final dx = math.cos(angle) * (size.width / 2 - 8);
-    final exposure = sin * sin * (3 - 2 * sin);
+    // Taper over a longer arc, right down to subpixel thickness.
+    final exposure = sin * (1.5 - .5 * sin * sin);
     final extent = 6.4 * exposure;
     final perspective = 1 - .00095 * sin * (size.width / 2 - 8);
     final x = size.width / 2 + direction * dx / perspective;
     // The straight part ends at the card's rounded shoulders.
     final height =
         (size.height - 16 - 2 * Radii.lg * (1 - exposure * .80)) / perspective;
-    if (extent < .05 || height <= 0) return;
+    if (extent < .01 || height <= 0) return;
     canvas.save();
     canvas.translate(x - extent / 2, size.height / 2);
     canvas.scale(extent, 1);
@@ -1266,60 +1264,71 @@ class _EngravedName extends StatelessWidget {
       color: Colors.white,
     );
     return _CardInk(
-      child: Padding(
-        padding: const EdgeInsets.all(6),
-        child: Stack(
-          children: [
-            ExcludeSemantics(
-              child: RichText(
-                textAlign: TextAlign.center,
-                textScaler: MediaQuery.textScalerOf(context),
-                text: TextSpan(
-                  text: name,
-                  style: face.copyWith(
-                    color: Colors.transparent,
-                    shadows: const [
-                      Shadow(
-                        color: Color(0x70041121),
-                        offset: Offset(.6, 2.8),
-                        blurRadius: 2.5,
-                      ),
-                      Shadow(color: Color(0xb22a3443), offset: Offset(.4, 1.8)),
-                      Shadow(color: Color(0xd94e5b6d), offset: Offset(.2, 1.0)),
-                      Shadow(
-                        color: Color(0xdcffffff),
-                        offset: Offset(-.4, -.85),
-                      ),
-                    ],
+      // Bake the translucent bevel into the cached ink. Applying opacity
+      // outside the texture made the GPU blend another layer on every tilt.
+      child: Opacity(
+        opacity: .87,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Stack(
+            children: [
+              ExcludeSemantics(
+                child: RichText(
+                  textAlign: TextAlign.center,
+                  textScaler: MediaQuery.textScalerOf(context),
+                  text: TextSpan(
+                    text: name,
+                    style: face.copyWith(
+                      color: Colors.transparent,
+                      shadows: const [
+                        Shadow(
+                          color: Color(0x70041121),
+                          offset: Offset(.6, 2.8),
+                          blurRadius: 2.5,
+                        ),
+                        Shadow(
+                          color: Color(0xb22a3443),
+                          offset: Offset(.4, 1.8),
+                        ),
+                        Shadow(
+                          color: Color(0xd94e5b6d),
+                          offset: Offset(.2, 1.0),
+                        ),
+                        Shadow(
+                          color: Color(0xdcffffff),
+                          offset: Offset(-.4, -.85),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            ShaderMask(
-              blendMode: BlendMode.modulate,
-              shaderCallback: (rect) => LinearGradient(
-                begin: const Alignment(-.35, -1),
-                end: const Alignment(.35, 1),
-                colors: Theme.of(context).brightness == Brightness.dark
-                    ? const [
-                        Color(0xee273343),
-                        Color(0xbb96a2b3),
-                        Color(0xddedf2fa),
-                        Color(0xff737e8c),
-                        Color(0xcfd9e0ea),
-                      ]
-                    : const [
-                        Color(0xdd344156),
-                        Color(0xcc798391),
-                        Color(0xdd26354c),
-                        Color(0xaa546271),
-                        Color(0xdd8c99a9),
-                      ],
-                stops: const [0, .38, .51, .64, 1],
-              ).createShader(rect),
-              child: Text(name, textAlign: TextAlign.center, style: face),
-            ),
-          ],
+              ShaderMask(
+                blendMode: BlendMode.modulate,
+                shaderCallback: (rect) => LinearGradient(
+                  begin: const Alignment(-.35, -1),
+                  end: const Alignment(.35, 1),
+                  colors: Theme.of(context).brightness == Brightness.dark
+                      ? const [
+                          Color(0xee273343),
+                          Color(0xbb96a2b3),
+                          Color(0xddedf2fa),
+                          Color(0xff737e8c),
+                          Color(0xcfd9e0ea),
+                        ]
+                      : const [
+                          Color(0xdd344156),
+                          Color(0xcc798391),
+                          Color(0xdd26354c),
+                          Color(0xaa546271),
+                          Color(0xdd8c99a9),
+                        ],
+                  stops: const [0, .38, .51, .64, 1],
+                ).createShader(rect),
+                child: Text(name, textAlign: TextAlign.center, style: face),
+              ),
+            ],
+          ),
         ),
       ),
     );
