@@ -248,7 +248,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         (state == AppLifecycleState.hidden ||
             state == AppLifecycleState.paused ||
             state == AppLifecycleState.detached)) {
-      _go(_Step.pin);
+      _go(_afterBackup);
     }
     if (state == AppLifecycleState.paused) {
       _pin.clear();
@@ -308,7 +308,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _tooLong.clear();
     if (step == _Step.backup) {
       _hideWords = Timer(const Duration(minutes: 1), () {
-        if (mounted) _go(_Step.pin);
+        if (mounted) _go(_afterBackup);
       });
     } else {
       _phrase = null;
@@ -761,8 +761,11 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     }
   }
 
+  _Step _afterBackup = _Step.pin;
+
   Future<void> _reveal() async {
-    final code = _pin.text;
+    final origin = _step;
+    final code = origin == _Step.home ? '' : _pin.text;
     _pin.clear();
     FocusScope.of(context).unfocus();
     final phrase = await _service.vault.recovery(code);
@@ -770,13 +773,14 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
     if (!mounted ||
-        _step != _Step.pin ||
+        _step != origin ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       throw const WalletError('tonUnlock');
     }
+    _afterBackup = origin;
     _phrase = phrase;
     _go(_Step.backup);
   }
@@ -882,10 +886,13 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             _button(
               'ShowWords',
               () => _run(() async {
-                if (!await PinService.hasPin()) {
-                  throw const WalletError('tonPinSetup');
+                final protected = await PinService.hasPin();
+                if (!mounted || _step != _Step.home) return;
+                if (protected) {
+                  _go(_Step.pin);
+                } else {
+                  await _reveal();
                 }
-                if (mounted) _go(_Step.pin);
               }),
             ),
           ] else
