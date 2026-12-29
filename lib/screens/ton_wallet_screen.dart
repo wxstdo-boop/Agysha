@@ -161,7 +161,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   bool _pending = false;
   String? _status;
   String? _details;
-  String get _address => _wallet!.address.address;
+  String get _address => _service.vault.addressFor(_wallet!).address;
   String get _receiveUri =>
       'ton://transfer/$_address${_usdt ? '?jetton=$usdtMaster' : ''}';
   String _t(String key) => Translations.t('ton$key', context);
@@ -393,7 +393,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _to.text,
       _amount.text,
       _memo.text,
-      _wallet!.address,
+      _service.vault.addressFor(_wallet!),
       usdt: _usdt,
     );
     _quote = await _service.prepare(_wallet!, transfer);
@@ -850,7 +850,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
         ];
       case _Step.restore:
         return [
-          Text(_t('RestoreHint')),
+          Text(_t(_service.vault.version == 5 ? 'RestoreHintV5' : 'RestoreHint')),
           _field('Phrase', _words, secret: true),
           Text(_t('PasswordHint')),
           _field('Pass', _password, secret: true),
@@ -860,7 +860,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       case _Step.home:
         return [
           _panel([
-            Text(_t('Funds')),
+            Text(_service.vault.version == 5 ? _t('Funds').replaceAll('V4R2', 'V5R1') : _t('Funds')),
             _fadeText(
               _balance == null
                   ? _t(_busy ? 'Checking' : 'Unavailable')

@@ -245,7 +245,11 @@ class TonCenter {
     return value;
   }
 
-  Future<Account> account(String address) async {
+  Future<Account> account(String address) => _account(address, 'wallet v4 r2');
+
+  Future<Account> accountV5(String address) => _account(address, 'wallet v5 r1');
+
+  Future<Account> _account(String address, String walletType) async {
     final data = await _request('getWalletInformation', {'address': address});
     final deploy = data['account_state'] == 'uninitialized';
     final balance = BigInt.tryParse(data['balance'].toString());
@@ -254,7 +258,7 @@ class TonCenter {
     }
     if (!deploy &&
         (data['account_state'] != 'active' ||
-            data['wallet_type'] != 'wallet v4 r2')) {
+            data['wallet_type'] != walletType)) {
       throw const WalletError('tonState');
     }
     return (
@@ -311,7 +315,7 @@ class TonCenter {
   Future<BigInt> estimate(TonOrder order) async {
     final init = order.init;
     final result = await _request('estimateFee', {
-      'address': order.wallet.address.address,
+      'address': order.address.address,
       'body': order.body(List.filled(64, 0)).toBase64(),
       if (init != null) ...{
         'init_code': init.code!.toBase64(),
@@ -361,13 +365,14 @@ class TonService {
   }
 
   Future<Quote> prepare(WalletV4 wallet, Transfer transfer) async {
-    final state = await api.account(wallet.address.address);
+    final address = vault.addressFor(wallet).address;
+    final state = await (vault.version == 5 ? api.accountV5(address) : api.account(address));
     if (transfer.usdt && state.balance < transfer.attached) {
       throw const WalletError('tonGasMissing');
     }
     _checkBalance(state, transfer.attached);
     final jetton = transfer.usdt
-        ? await api.checkUsdt(wallet.address.address, transfer.amount)
+        ? await api.checkUsdt(address, transfer.amount)
         : null;
     final order = TonOrder(
       wallet,
@@ -376,6 +381,7 @@ class TonService {
       _now + 180,
       deploy: state.deploy,
       jetton: jetton,
+      version: vault.version,
     );
     final fee = await api.estimate(order);
     _checkBalance(state, transfer.attached + fee);
@@ -388,18 +394,21 @@ class TonService {
     try {
       if (await vault.pending() != null) throw const WalletError('tonPending');
       final order = quote.order;
+      if (order.version != vault.version || await vault.hasOtherPending()) {
+        throw const WalletError('tonPending');
+      }
       final signature = await vault.sign(password, order.payload.hash());
       final message = order.signed(signature);
       if (order.transfer.usdt) {
         final verified = await api.checkUsdt(
-          order.wallet.address.address,
+          order.address.address,
           order.transfer.amount,
         );
         if (verified.toRawAddress() != order.jetton!.toRawAddress()) {
           throw const WalletError('tonJetton');
         }
       }
-      final current = await api.account(order.wallet.address.address);
+      final current = await (order.version == 5 ? api.accountV5(order.address.address) : api.account(order.address.address));
       if (current.seqno != order.seqno ||
           current.deploy != order.deploy ||
           order.expires <= _now + 15) {

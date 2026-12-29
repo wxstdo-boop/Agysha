@@ -51,6 +51,7 @@ const Map<String, String> _en = {
   'tonPhrase': 'Words separated by spaces',
   'tonCheckFailed': 'Words do not match. Check your backup.',
   'tonRestoreHint': 'Enter 24 English TON words without an extra passphrase. Only V4R2 is opened. V5 has a different address.',
+  'tonRestoreHintV5': 'Enter 24 English TON words without an extra passphrase. V5R1 opens a separate address; the same words still recover V4R2.',
   'tonPasswordHint': 'Choose at least 4 characters. This device requires the password for every transfer.',
   'tonPass': 'Wallet password',
   'tonRepeat': 'Repeat password',

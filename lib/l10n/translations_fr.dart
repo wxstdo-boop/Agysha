@@ -51,6 +51,7 @@ const Map<String, String> _fr = {
   'tonPhrase': 'Mots séparés par des espaces',
   'tonCheckFailed': 'Les mots ne correspondent pas. Vérifiez votre sauvegarde.',
   'tonRestoreHint': 'Saisissez les 24 mots TON en anglais sans phrase supplémentaire. Seule l’adresse V4R2 sera restaurée. V5 utilise une autre adresse.',
+  'tonRestoreHintV5': 'Saisissez les 24 mots TON en anglais sans phrase supplémentaire. V5R1 ouvre une adresse distincte ; ces mots permettent toujours de restaurer V4R2.',
   'tonPasswordHint': 'Choisissez au moins 4 caractères. Cet appareil demandera le mot de passe à chaque transfert.',
   'tonPass': 'Mot de passe',
   'tonRepeat': 'Confirmer le mot de passe',

@@ -113,7 +113,9 @@ class TonOrder {
     this.expires, {
     required this.deploy,
     this.jetton,
+    this.version = 4,
   }) {
+    if (version != 4 && version != 5) throw const WalletError('tonState');
     if (transfer.usdt != (jetton != null)) throw const WalletError('tonJetton');
   }
   final TonAddress? jetton;
@@ -122,12 +124,33 @@ class TonOrder {
   final int seqno;
   final int expires;
   final bool deploy;
+  final int version;
+  late final WalletV5R1? v5 = version == 5 ? walletV5For(wallet) : null;
+  TonAddress get address => v5?.address ?? wallet.address;
 
-  StateInit? get init => deploy ? wallet.state!.initialState() : null;
+  StateInit? get init => deploy ? (v5?.state?.initialState() ?? wallet.state!.initialState()) : null;
 
   // Задаём срок даже для seqno 0. В SDK первая подпись бессрочная,
   // и при потере ответа её можно было бы предъявить намного позже.
-  late final Cell payload = beginCell()
+  late final Cell payload = version == 5 ? _v5Payload() : _v4Payload();
+
+  Cell _v5Payload() => beginCell()
+      .storeUint32(WalletV5AuthType.external.tag)
+      .store(v5!.state!.context)
+      .storeUint32(expires)
+      .storeUint32(seqno)
+      .store(OutActionsV5(actions: [OutActionSendMsg(
+        mode: SendModeConst.payGasSeparately | SendModeConst.ignoreErrors,
+        outMessage: TonHelper.internal(
+          destination: jetton ?? transfer.recipient,
+          amount: transfer.attached,
+          bounce: transfer.usdt || transfer.recipient.isBounceable,
+          body: transfer.messageBody(address),
+        ),
+      )]))
+      .endCell();
+
+  Cell _v4Payload() => beginCell()
       .storeUint(wallet.state!.subwallet, 32)
       .storeUint(expires, 32)
       .storeUint(seqno, 32)
@@ -143,10 +166,13 @@ class TonOrder {
       )
       .endCell();
 
-  Cell body(List<int> signature) => beginCell()
-      .storeBuffer(signature)
-      .storeSlice(payload.beginParse())
-      .endCell();
+  Cell body(List<int> signature) {
+    final builder = beginCell();
+    if (version == 4) builder.storeBuffer(signature);
+    builder.storeSlice(payload.beginParse());
+    if (version == 5) builder.storeBuffer(signature);
+    return builder.endCell();
+  }
 
   Message signed(List<int> signature) {
     if (!wallet.state!.publicKey.verify(payload.hash(), signature)) {
@@ -154,7 +180,7 @@ class TonOrder {
     }
     return Message(
       info: CommonMessageInfoExternalIn(
-        dest: wallet.address,
+        dest: address,
         importFee: BigInt.zero,
       ),
       init: init,
@@ -162,6 +188,17 @@ class TonOrder {
     );
   }
 }
+
+/// Same verified signing key, separate standard wallet contract and address.
+/// No creation of a new recovery secret and no movement of existing funds.
+WalletV5R1 walletV5For(WalletV4 wallet) => WalletV5R1.create(
+  publicKey: wallet.state!.publicKey.toBytes(),
+  context: V5R1ClientContext(
+    subwalletNumber: 0,
+    chainId: TonChainId.mainnet,
+    workchain: TonWorkChain.basechain,
+  ),
+);
 
 String _generatePhrase(void _) {
   final mnemonic = bu.TonMnemonicGenerator().fromWordsNumber(24);
@@ -330,7 +367,10 @@ class WalletQuota {
 }
 
 class WalletVault {
-  WalletVault({WalletQuota? quota}) : quota = quota ?? WalletQuota();
+  WalletVault({WalletQuota? quota, this.version = 4})
+      : assert(version == 4 || version == 5), quota = quota ?? WalletQuota();
+  final int version;
+  TonAddress addressFor(WalletV4 wallet) => version == 5 ? walletV5For(wallet).address : wallet.address;
   final WalletQuota quota;
   static const _reservation = 'agysha_wallet_reservation_v1';
   Future<String?> name(String address) =>
@@ -355,6 +395,11 @@ class WalletVault {
   Future<void> watchReceipts(String address) =>
       _store.write(key: 'ton_receipt_owner', value: address);
   static const _pending = 'agysha_ton_pending_v1';
+  static const _pendingV5 = 'agysha_ton_v5_pending_v1';
+  String get _pendingKey => version == 5 ? _pendingV5 : _pending;
+  Future<bool> hasOtherPending() async =>
+      await _store.read(key: version == 5 ? _pending : _pendingV5) != null;
+  Future<bool> hasAnyPending() async => await pending() != null || await hasOtherPending();
 
   static const _auto = 'agysha_ton_device_v1';
   static const _public = 'agysha_ton_device_public_v1';
@@ -369,7 +414,7 @@ class WalletVault {
       (await _store.read(key: _selected) != _key || !await hasImported());
 
   Future<void> switchAccount() async {
-    if (await pending() != null) throw const WalletError('tonPending');
+    if (await hasAnyPending()) throw const WalletError('tonPending');
     if (!await hasDevice() || !await hasImported()) {
       throw const WalletError('tonMissing');
     }
@@ -552,7 +597,7 @@ class WalletVault {
     if (await _store.containsKey(key: _key)) {
       throw const WalletError('tonExists');
     }
-    if (await pending() != null) throw const WalletError('tonPending');
+    if (await hasAnyPending()) throw const WalletError('tonPending');
     await _store.write(key: _key, value: record);
     if (await hasDevice()) await _store.write(key: _selected, value: _key);
   }
@@ -569,6 +614,6 @@ class WalletVault {
   }
 
   Future<void> savePending(String? value) =>
-      _store.write(key: _pending, value: value);
-  Future<String?> pending() => _store.read(key: _pending);
+      _store.write(key: _pendingKey, value: value);
+  Future<String?> pending() => _store.read(key: _pendingKey);
 }
