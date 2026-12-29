@@ -45,9 +45,9 @@ class _WalletScreenState extends State<WalletScreen>
   final _vaultV5 = WalletVault(version: 5);
   int _walletVersion = 4;
   bool _switchingWallet = false;
-  // Experimental path is opt-in in a development build only, pending
-  // independent testnet/device recovery and transaction verification.
-  static const _enableV5Preview = bool.fromEnvironment('AGYSHA_V5_PREVIEW');
+  // V4 stays the initial wallet. V5 can be selected explicitly in ordinary
+  // builds; the Gasless option remains opt-in and labelled as a preview.
+  static const _enableV5Preview = bool.fromEnvironment('AGYSHA_V5_PREVIEW', defaultValue: true);
   WalletVault get _vault => _walletVersion == 5 ? _vaultV5 : _vaultV4;
 
   Future<void> _switchWalletVersion(int version) async {

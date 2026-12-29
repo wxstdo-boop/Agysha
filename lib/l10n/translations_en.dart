@@ -30,7 +30,7 @@ const Map<String, String> _en = {
   'tonUnlock': 'Confirm with Android screen lock. Set a device PIN if needed.',
   'tonUsdtReceive': 'Only USDT on TON. The address is shared with TON. Check the asset and network at the sender.',
   'tonGaslessOption': 'Pay fees in USDT (V5 preview)',
-  'tonGaslessHint': 'The relayer pays TON gas. A separate USDT fee is charged and unused gas goes to the relayer.',
+  'tonGaslessHint': 'Mainnet beta: real funds; the provider flow has not yet been verified on a device. The relayer pays TON gas. A separate USDT fee is charged and unused gas goes to the relayer.',
   'tonGaslessConfirm': 'Sign and send USDT',
   'tonGaslessRelay': 'Relayer address',
   'tonGaslessQuote': 'Gasless quote could not be verified safely. No transfer was sent. Go back and check the details.',

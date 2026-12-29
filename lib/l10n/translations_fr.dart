@@ -30,7 +30,7 @@ const Map<String, String> _fr = {
   'tonUnlock': 'Confirmez avec le verrouillage Android. Configurez un code PIN si nécessaire.',
   'tonUsdtReceive': 'USDT sur TON uniquement. Même adresse que pour TON. Vérifiez le réseau et le jeton avant l’envoi.',
   'tonGaslessOption': 'Payer les frais en USDT (aperçu V5)',
-  'tonGaslessHint': 'Le relais paie le gaz en TON. Les frais distincts sont prélevés en USDT et le gaz restant revient au relais.',
+  'tonGaslessHint': 'Bêta sur le réseau principal : fonds réels, le parcours du prestataire reste à vérifier sur un appareil. Le relais paie le gaz en TON. Les frais distincts sont prélevés en USDT et le gaz restant revient au relais.',
   'tonGaslessConfirm': 'Signer et envoyer USDT',
   'tonGaslessRelay': 'Adresse du relais',
   'tonGaslessQuote': 'Impossible de vérifier le devis Gasless. Aucun transfert envoyé. Revenez en arrière et vérifiez les données.',

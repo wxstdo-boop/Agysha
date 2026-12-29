@@ -1,6 +1,6 @@
 # Wallet V4R2 / V5R1 transition
 
-The graphical selector replaces the *center of the WalletScreen AppBar*, not the wallet's name or balance. The mainnet screen must continue showing V4 until the V5 repository, restore and transaction paths are verified. The selector is controlled by its parent; it cannot change the active wallet itself.
+The graphical selector replaces the *center of the WalletScreen AppBar*, not the wallet's name or balance. The mainnet screen starts on V4. Users may explicitly select V5; physical Android and live Gasless verification are still pending. The selector is controlled by its parent; it cannot change the active wallet itself.
 
 ## Integration requirements
 
@@ -16,7 +16,7 @@ Implementation checkpoint: `ton_dart` 3.0.0 already exports `WalletV5R1`. The ne
 
 ### Gasless runtime preview
 
-The V5 USDT send screen can request an exact principal/fee/relay quote and explicitly confirm it. The TonAPI estimate and submission use hexadecimal BOCs. Only the reviewed two-message plain fee schema is accepted; unsupported payloads fail closed, without TON fallback or POST retries. Submission uncertainty keeps the selected account's pending transfer locked; fee-only activity cannot establish principal success. V5 remains behind its preview gate. Actual provider compatibility and independent end-to-end testing are still required before release.
+The V5 USDT send screen can request an exact principal/fee/relay quote and explicitly confirm it. The TonAPI estimate and submission use hexadecimal BOCs. Only the reviewed two-message plain fee schema is accepted; unsupported payloads fail closed, without TON fallback or POST retries. Submission uncertainty keeps the selected account's pending transfer locked; fee-only activity cannot establish principal success. V5 is selectable in ordinary builds while V4 remains the default. Gasless is explicitly opt-in and labelled experimental on mainnet (real funds); actual provider compatibility and independent end-to-end testing are still pending. Do not claim production validation. User-approved device testing is distinct from automated test coverage.
 
 Independent local sandbox verification (2026-12-29): using @ton/ton and @ton/sandbox with disposable deterministic test keys and in-memory balances, the reference V5 contract accepted external seqno-zero deployment with a finite expiration and delivered the recipient payment; it also accepted a relayer-like signed internal request. Replay and expired requests did not produce recipient payments or advance seqno. The Dart order test includes the independently computed signed body hash for the finite-expiry initial message. These are execution/reference checks, not a live TonAPI gasless transfer or an install/restore test on a physical Android device.
 
