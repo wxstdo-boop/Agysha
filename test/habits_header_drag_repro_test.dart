@@ -463,6 +463,7 @@ Future<void> dragFrom(
   }
   await tester.pump(const Duration(milliseconds: 200));
   await g.up();
+  await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pump(const Duration(milliseconds: 600));
 }

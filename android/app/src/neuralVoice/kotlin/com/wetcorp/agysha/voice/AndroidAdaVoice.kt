@@ -139,7 +139,7 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                                     return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
                                 }
                             }
-                            pcm = synth.speakPlan(sequence, rate, ::stillCurrent)
+                            pcm = synth.speakPlan(sequence, rate, tone != null, ::stillCurrent)
                             break
                         } catch (_: InvalidVoicePackException) {
                             closeModels()
@@ -154,8 +154,12 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                     check(stillCurrent())
                     val audio = converted ?: original
                     val hz = if (converted == null) TinyVocaVoice.SAMPLE_RATE else AdaToneTransfer.RATE
-                    if (converted == null) AdaNeuralTone.warmFeminine(audio, hz, ::stillCurrent)
-                    AdaNeuralTone.raisePlaybackLevel(audio, hz, ::stillCurrent)
+                    if (converted == null) {
+                        AdaNeuralTone.warmFeminine(audio, hz, ::stillCurrent)
+                        AdaNeuralTone.raisePlaybackLevel(audio, hz, ::stillCurrent)
+                    } else {
+                        AdaNeuralTone.finishConverted(audio, hz, ::stillCurrent)
+                    }
                     check(stillCurrent())
                     TinyVocaVoice.writeWave(out, audio, hz)
                     AdaVoiceOutcome.DONE

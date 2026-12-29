@@ -166,6 +166,13 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     super.dispose();
   }
 
+  Matrix4 _facePose() {
+    final turns = Curves.easeInOutSine.transform(_flip.value);
+    return Matrix4.identity()
+      ..setEntry(3, 2, .00095)
+      ..rotateY(math.pi * (turns - (turns >= .5 ? 1 : 0)) * _direction);
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -178,61 +185,59 @@ class _WalletFlipCardState extends State<WalletFlipCard>
         onTapDown: (event) =>
             _left = event.localPosition.dx < context.size!.width / 2,
         onTap: _turn,
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(painter: _CardEdge(_flip, _direction)),
+        child: PressScale(
+          key: const ValueKey('wallet_metal_card'),
+          artworkPerspective: true,
+          pressedScale: .956,
+          maxTiltAngle: .155,
+          duration: const Duration(milliseconds: 390),
+          releaseDuration: const Duration(milliseconds: 830),
+          curve: Curves.easeInOutSine,
+          releaseCurve: Curves.easeInOutSine,
+          scrollAxis: Axis.vertical,
+          deferToChildPress: true,
+          smoothPressOverlay: true,
+          reflection: (strength, point) => AnimatedBuilder(
+            animation: _flip,
+            builder: (_, surface) => Transform(
+              alignment: Alignment.center,
+              transform: _facePose(),
+              child: surface,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: TweenAnimationBuilder<Offset>(
+                tween: Tween<Offset>(begin: Offset.zero, end: point * strength),
+                duration: const Duration(milliseconds: 1280),
+                curve: Curves.easeOutSine,
+                builder: (_, light, _) =>
+                    CustomPaint(painter: _CardLight(strength, light)),
               ),
             ),
-            AnimatedBuilder(
-              animation: _flip,
-              builder: (_, face) {
-                final angle =
-                    math.pi *
-                    (Curves.easeInOutSine.transform(_flip.value) -
-                        (back ? 1 : 0)) *
-                    _direction;
-                return Transform(
-                  key: const ValueKey('wallet_flip'),
-                  filterQuality: FilterQuality.medium,
-                  alignment: Alignment.center,
-                  transformHitTests: false,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, .00095)
-                    ..rotateY(angle),
-                  child: IgnorePointer(
-                    ignoring: _flip.isAnimating,
-                    child: face,
-                  ),
-                );
-              },
-              child: PressScale(
-                key: const ValueKey('wallet_metal_card'),
-                artworkPerspective: true,
-                pressedScale: .956,
-                maxTiltAngle: .155,
-                duration: const Duration(milliseconds: 390),
-                releaseDuration: const Duration(milliseconds: 830),
-                curve: Curves.easeInOutSine,
-                releaseCurve: Curves.easeInOutSine,
-                scrollAxis: Axis.vertical,
-                deferToChildPress: true,
-                smoothPressOverlay: true,
-                reflection: (strength, point) => Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: TweenAnimationBuilder<Offset>(
-                    tween: Tween<Offset>(
-                      begin: Offset.zero,
-                      end: point * strength,
-                    ),
-                    duration: const Duration(milliseconds: 1280),
-                    curve: Curves.easeOutSine,
-                    builder: (_, light, _) =>
-                        CustomPaint(painter: _CardLight(strength, light)),
-                  ),
+          ),
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _CardEdge(_flip, _direction)),
                 ),
+              ),
+              AnimatedBuilder(
+                animation: _flip,
+                builder: (_, face) {
+                  return Transform(
+                    key: const ValueKey('wallet_flip'),
+                    filterQuality: FilterQuality.medium,
+                    alignment: Alignment.center,
+                    transformHitTests: false,
+                    transform: _facePose(),
+                    child: IgnorePointer(
+                      ignoring: _flip.isAnimating,
+                      child: face,
+                    ),
+                  );
+                },
                 child: Stack(
                   fit: StackFit.passthrough,
                   children: [
@@ -305,24 +310,24 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                   ],
                 ),
               ),
-            ),
-            if (widget.garland != null)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      key: const ValueKey('wallet_lights'),
-                      painter: _WalletLights(
-                        widget.garland!,
-                        _flip,
-                        _direction,
-                        colors,
+              if (widget.garland != null)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        key: const ValueKey('wallet_lights'),
+                        painter: _WalletLights(
+                          widget.garland!,
+                          _flip,
+                          _direction,
+                          colors,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -343,7 +348,9 @@ class _CardEdge extends CustomPainter {
     final extent = 6.4 * sin;
     final perspective = 1 - .00095 * sin * (size.width / 2 - 8);
     final x = size.width / 2 + direction * side * dx / perspective;
-    final height = (size.height - 16) / perspective;
+    // The straight part ends at the card's rounded shoulders.
+    final height =
+        (size.height - 16 - 2 * Radii.lg * (1 - sin * .64)) / perspective;
     final rect = Rect.fromCenter(
       center: Offset(x, size.height / 2),
       width: extent,
@@ -360,7 +367,10 @@ class _CardEdge extends CustomPainter {
         stops: [0, .23, .57, 1],
       ).createShader(rect);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(extent / 2)),
+      RRect.fromRectAndRadius(
+        rect,
+        Radius.elliptical(extent / 2, math.min(height / 2, Radii.lg * .8)),
+      ),
       paint,
     );
   }
@@ -413,8 +423,8 @@ class _WalletLights extends CustomPainter {
     canvas.translate(center.dx, center.dy);
     for (final (i, p) in _points.indexed) {
       final z = 1 / (1 - .00095 * depth * p.dx);
-      // A slight helical offset keeps the two strings distinct edge-on.
-      final dot = Offset(p.dx * dx + depth * p.dy * .046, p.dy) * z;
+      final dot =
+          Offset(p.dx * dx + depth * (p.dx.isNegative ? -3 : 3), p.dy) * z;
       final light = .5 + .5 * math.sin(wave - 4 * math.pi * i / _count);
       final radius = (1.35 + .76 * light) * z;
       final tint = Color.lerp(
@@ -1086,7 +1096,6 @@ class _GravityTiltState extends State<_GravityTilt>
       alignment: Alignment.center,
       transform: Matrix4.identity()
         ..setEntry(3, 2, .001)
-        ..translateByDouble(-p.dx * 17, p.dy * 13, 0, 1)
         ..rotateX(p.dy)
         ..rotateY(-p.dx),
       child: child,

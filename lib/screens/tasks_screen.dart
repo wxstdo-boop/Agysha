@@ -26,6 +26,7 @@ import '../widgets/tilt_surface.dart';
 import '../widgets/drag_proxy.dart'
     show
         DragProxyLifetime,
+        softenDrop,
         dragChildIndex,
         FingerReorderDragStartListener,
         FingerReorderScrollPhysics;
@@ -993,6 +994,7 @@ class _TasksScreenState extends State<TasksScreen>
           return null;
         },
         proxyDecorator: (child, index, animation) {
+          softenDrop(animation);
           if (identical(child, _taskDragProxyChild) &&
               identical(animation, _taskDragProxyAnimation)) {
             return _taskDragProxyWidget!;

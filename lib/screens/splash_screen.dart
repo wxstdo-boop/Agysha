@@ -110,15 +110,8 @@ class _SplashScreenState extends State<SplashScreen>
       animationBehavior: AnimationBehavior.preserve,
       vsync: this,
     );
-    // Блик — окно внутри общего хода (0.34..0.88 = 663→1716 мс). Логотип
-    // к этому моменту уже почти проявлен, а до закрытия сплэша остаётся
-    // запас, то есть полоса гарантированно проходит ЦЕЛИКОМ и начинается,
-    // и заканчивается плавно (яркость на обоих концах хода = 0, скорость
-    // тоже).
-    _shine = CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.34, 0.88),
-    );
+    // Width-proportional passes give both lines the same apparent speed.
+    _shine = CurvedAnimation(parent: _controller, curve: const Interval(.20,.92));
     // A soft ramp (not an ease-out jump): at the start it is nearly
     // invisible, and then it fades in without scaling the logo texture.
     _fadeAnimation = CurvedAnimation(
@@ -419,14 +412,14 @@ class _SplashScreenState extends State<SplashScreen>
                                         .withValues(alpha: .74),
                                     letterSpacing: 3.2,
                                   ),
-                                  shine: _shine.drive(CurveTween(curve: const Interval(0,.54))),
+                                  shine: _shine.drive(CurveTween(curve: const Interval(0,.655))),
                                 ),
                                 const SizedBox(height: 2),
                                 _ShineText('ex-AloeShat🏍️',
                                   style: TextStyle(fontFamily:'RobotoDash',fontSize:10,fontWeight:FontWeight.w700,
                                     color:(isDark ? Colors.grey[300]! : Colors.grey[500]!).withValues(alpha:.74),
                                     letterSpacing:1.3),
-                                  shine:_shine.drive(CurveTween(curve:const Interval(.46,1))),
+                                  shine:_shine.drive(CurveTween(curve:const Interval(.575,1))),
                                 ),
                               ],
                             ),
