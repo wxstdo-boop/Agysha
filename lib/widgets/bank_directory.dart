@@ -565,43 +565,55 @@ class _BankPickerState extends State<_BankPicker>
                       const SizedBox(height: 4),
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: PressScale(
-                          pressedScale: .90,
-                          pressedOpacity: 1,
-                          enableTilt: true,
-                          softTilt: true,
-                          minTapProgress: .32,
-                          maxTiltAngle: .16,
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween(end: _requestedRating ? 1.0 : 0.0),
                           curve: Curves.easeInOutSine,
-                          releaseCurve: Curves.easeInOutSine,
-                          duration: const Duration(milliseconds: 430),
-                          releaseDuration: const Duration(milliseconds: 680),
-                          scrollAxis: Axis.vertical,
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(end: _requestedRating ? 1.0 : 0.0),
-                            curve: Curves.easeInOutSine,
-                            duration: const Duration(milliseconds: 470),
-                            builder: (_, phase, _) {
-                              final colors = theme.colorScheme;
-                              final bg = Color.lerp(
-                                colors.surfaceContainer,
-                                colors.primaryContainer,
-                                phase,
-                              )!;
-                              final ink = Color.lerp(
-                                colors.onSurfaceVariant,
-                                colors.onPrimaryContainer,
-                                phase,
-                              )!;
-                              return FilterChip(
-                                color: WidgetStatePropertyAll(bg),
-                                side: BorderSide(
-                                  color: Color.lerp(
-                                    colors.outlineVariant,
-                                    colors.primary,
-                                    phase,
-                                  )!,
+                          duration: const Duration(milliseconds: 470),
+                          builder: (_, phase, _) {
+                            final colors = theme.colorScheme;
+                            final bg = Color.lerp(
+                              colors.surfaceContainer,
+                              colors.primaryContainer,
+                              phase,
+                            )!;
+                            final ink = Color.lerp(
+                              colors.onSurfaceVariant,
+                              colors.onPrimaryContainer,
+                              phase,
+                            )!;
+                            return PressScale(
+                              pressedScale: .95,
+                              pressedOpacity: 1,
+                              surfaceOnly: true,
+                              surfaceStretch: .02,
+                              minTapProgress: .32,
+                              maxTiltAngle: .13,
+                              curve: Curves.easeInOutSine,
+                              releaseCurve: Curves.easeInOutSine,
+                              duration: const Duration(milliseconds: 430),
+                              releaseDuration: const Duration(
+                                milliseconds: 680,
+                              ),
+                              scrollAxis: Axis.vertical,
+                              keySurface: Container(
+                                margin: const EdgeInsets.symmetric(vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: bg,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: Color.lerp(
+                                      colors.outlineVariant,
+                                      colors.primary,
+                                      phase,
+                                    )!,
+                                  ),
                                 ),
+                              ),
+                              child: FilterChip(
+                                color: const WidgetStatePropertyAll(
+                                  Colors.transparent,
+                                ),
+                                side: BorderSide.none,
                                 labelStyle: theme.textTheme.labelLarge
                                     ?.copyWith(
                                       color: ink,
@@ -611,26 +623,10 @@ class _BankPickerState extends State<_BankPicker>
                                 label: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    TweenAnimationBuilder<double>(
-                                      duration: const Duration(
-                                        milliseconds: 420,
-                                      ),
-                                      curve: Curves.easeInOutSine,
-                                      tween: Tween(
-                                        end: _requestedRating ? 1.0 : 0.0,
-                                      ),
-                                      builder: (_, t, child) => ClipRect(
-                                        child: Align(
-                                          alignment: Alignment.centerLeft,
-                                          widthFactor: t,
-                                          child: Opacity(
-                                            opacity: t,
-                                            child: child,
-                                          ),
-                                        ),
-                                      ),
-                                      child: SizedBox(
-                                        width: 24,
+                                    SizedBox(
+                                      width: 24,
+                                      child: Opacity(
+                                        opacity: phase,
                                         child: Icon(
                                           Icons.check_rounded,
                                           size: 18,
@@ -639,13 +635,18 @@ class _BankPickerState extends State<_BankPicker>
                                       ),
                                     ),
                                     Flexible(
-                                      child: TiltLabel(
-                                        stable: true,
-                                        child: Text(
-                                          _label(context, 'OnlyRatings'),
-                                          style: TextStyle(
-                                            color: ink,
-                                            fontWeight: FontWeight.w700,
+                                      child: Transform.translate(
+                                        offset: Offset(-12 * (1 - phase), 0),
+                                        child: RepaintBoundary(
+                                          child: TiltLabel(
+                                            stable: true,
+                                            child: Text(
+                                              _label(context, 'OnlyRatings'),
+                                              style: TextStyle(
+                                                color: ink,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -657,9 +658,9 @@ class _BankPickerState extends State<_BankPicker>
                                   setState(() => _requestedRating = value);
                                   unawaited(_filter(_input.text));
                                 },
-                              );
-                            },
-                          ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                       const SizedBox(height: 10),

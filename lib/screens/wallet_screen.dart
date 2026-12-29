@@ -49,7 +49,8 @@ class _WalletScreenState extends State<WalletScreen>
     'AGYSHA_V5_PREVIEW', defaultValue: true,
   );
   int _walletVersion = 4;
-  bool _switchingWallet = false;
+  int? _switchTarget;
+  bool get _switchingWallet => _switchTarget != null;
   late final _accountFade = AnimationController(vsync: this, value: 1);
   WalletVault get _vault => _walletVersion == 5 ? _vaultV5 : _vaultV4;
 
@@ -67,7 +68,12 @@ class _WalletScreenState extends State<WalletScreen>
       _toast(context, 'V5 пока не подключён');
       return;
     }
-    _switchingWallet = true;
+    setState(() => _switchTarget = version);
+    final hidden = _accountFade.animateTo(0,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 220),
+      curve: Curves.easeInOutSine,
+    );
     try {
       final target = version == 5 ? _vaultV5 : _vaultV4;
       if (await target.hasAnyPending()) throw const WalletError('tonPending');
@@ -76,12 +82,7 @@ class _WalletScreenState extends State<WalletScreen>
       final device = await target.isDevice();
       final title = await target.name(address);
       if (!mounted || _dialog || _pending) return;
-      if (!MediaQuery.disableAnimationsOf(context)) {
-        await _accountFade.animateTo(0,
-          duration: const Duration(milliseconds: 185),
-          curve: Curves.easeInOutSine,
-        ).orCancel;
-      }
+      await hidden;
       if (!mounted || _pending || _dialog) return;
       final old = _owner;
       if (old != null) {
@@ -120,8 +121,8 @@ class _WalletScreenState extends State<WalletScreen>
       if (mounted) _toast(context, Translations.t(e is WalletError ? e.message : 'tonStorage', context));
     } finally {
       if (mounted) {
-        if (!_accountFade.isAnimating && _accountFade.value < 1) _revealAccount();
-        setState(() => _switchingWallet = false);
+        if (_walletVersion != version) _revealAccount();
+        setState(() => _switchTarget = null);
       }
     }
   }
@@ -304,8 +305,9 @@ class _WalletScreenState extends State<WalletScreen>
         _activity = [
           ...page.items,
           if (keep) ...old.skip(overlap).where((row) => !ids.contains(row.id)),
-        ];
-        _nextHistory = keep && _nextHistory != null
+        ].take(WalletHistoryPager.limit).toList(growable: false);
+        _nextHistory = _activity!.length >= WalletHistoryPager.limit ? null
+            : keep && _nextHistory != null
             ? math.max(page.next!, _nextHistory!)
             : page.next;
         _historyEpoch++;
@@ -336,8 +338,9 @@ class _WalletScreenState extends State<WalletScreen>
       final rows = _activity ?? const <WalletActivity>[];
       final ids = rows.map((row) => row.id).toSet();
       setState(() {
-        _activity = [...rows, ...page.items.where((row) => ids.add(row.id))];
-        _nextHistory = page.next;
+        _activity = [...rows, ...page.items.where((row) => ids.add(row.id))]
+            .take(WalletHistoryPager.limit).toList(growable: false);
+        _nextHistory = _activity!.length >= WalletHistoryPager.limit ? null : page.next;
       });
     } catch (_) {
       if (mounted && epoch == _historyEpoch) {
@@ -477,6 +480,8 @@ class _WalletScreenState extends State<WalletScreen>
       more: _nextHistory != null,
     );
     return WalletHistoryTransition(
+      key: ValueKey(_owner),
+      message: message,
       populated: count > 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1291,8 +1296,8 @@ class _WalletScreenState extends State<WalletScreen>
         leading: const BackButtonTooltip(),
         centerTitle: true,
         title: WalletVersionSwitch(
-          version: _walletVersion,
-          enabled: _android && !_dialog && !_pending,
+          version: _switchTarget ?? _walletVersion,
+          enabled: _android && !_dialog && !_pending && !_switchingWallet,
           onChanged: _switchWalletVersion,
         ),
       ),
@@ -1350,7 +1355,7 @@ class _WalletScreenState extends State<WalletScreen>
               ),
               const SizedBox(height: Spacing.md),
             ],
-            WalletFlipCard(
+            _accountContent(WalletFlipCard(
               owner: _owner,
               garland: _garlandController,
               front: RepaintBoundary(
@@ -1386,7 +1391,7 @@ class _WalletScreenState extends State<WalletScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (_android) _accountContent(_balanceCard(theme)),
+                      if (_android) KeyedSubtree(key: ValueKey(_owner), child: _balanceCard(theme)),
                       if (!_android || _api.configured) ...[
                         if (_android) const Divider(height: 24),
                         Text(
@@ -1471,7 +1476,7 @@ class _WalletScreenState extends State<WalletScreen>
                   ),
                 ),
               ),
-            ),
+            )),
             const SizedBox(height: Spacing.md),
             Stack(
               children: [
@@ -1953,6 +1958,7 @@ class _Snowfall extends CustomPainter {
 
 /// The horizontal gesture does not compete with pull-to-refresh.
 class WalletHistoryPager extends StatefulWidget {
+  static const limit = 30;
   const WalletHistoryPager({
     super.key,
     required this.count,
@@ -1979,7 +1985,7 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
 
   @override
   Widget build(BuildContext context) {
-    final count = widget.count;
+    final count = math.min(widget.count, WalletHistoryPager.limit);
     final height = 40 + MediaQuery.textScalerOf(context).scale(40);
     Widget page(int index) => Column(
       mainAxisSize: MainAxisSize.min,
@@ -1997,7 +2003,7 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
         controller: _pages,
         itemCount: pageCount,
         onPageChanged: (index) {
-          if (index >= pageCount - 2 && index > 0) widget.more?.call();
+          if (count < WalletHistoryPager.limit && index >= pageCount - 2 && index > 0) widget.more?.call();
         },
         itemBuilder: (_, index) => page(index),
       ),
@@ -2011,6 +2017,7 @@ class WalletHistoryTransition extends StatelessWidget {
   const WalletHistoryTransition({
     super.key,
     required this.populated,
+    this.message,
     required this.child,
   });
   static String? status({
@@ -2025,6 +2032,7 @@ class WalletHistoryTransition extends StatelessWidget {
     return failed ? 'История временно недоступна' : 'Загружаем операции…';
   }
 
+  final String? message;
   final bool populated;
   final Widget child;
 
@@ -2040,7 +2048,7 @@ class WalletHistoryTransition extends StatelessWidget {
         reverseDuration: reduced
             ? Duration.zero
             : const Duration(milliseconds: 270),
-        switchInCurve: const Interval(.22, 1, curve: Curves.easeInOutSine),
+        switchInCurve: const Interval(.40, 1, curve: Curves.easeInOutSine),
         switchOutCurve: Curves.easeInOutSine,
         layoutBuilder: (current, old) => Stack(
           alignment: Alignment.topLeft,
@@ -2055,7 +2063,7 @@ class WalletHistoryTransition extends StatelessWidget {
             ?current,
           ],
         ),
-        child: KeyedSubtree(key: ValueKey(populated), child: child),
+        child: KeyedSubtree(key: ValueKey((populated, message)), child: child),
       ),
     );
   }

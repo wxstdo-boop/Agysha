@@ -95,6 +95,22 @@ void main() {
     expect(find.text('1 / 2'), findsNothing);
   });
 
+  testWidgets('История заканчивается на тридцатой операции', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: WalletHistoryPager(
+        count: 36,
+        row: (index) => Text('Запись ${index + 1}'),
+        more: () => fail('Лимит уже достигнут'),
+      )),
+    ));
+    final pages = tester.widget<PageView>(find.byType(PageView));
+    expect(pages.childrenDelegate.estimatedChildCount, 6);
+    pages.controller!.jumpToPage(5);
+    await tester.pumpAndSettle();
+    expect(find.text('Запись 30').hitTestable(), findsOneWidget);
+    expect(find.text('Запись 31'), findsNothing);
+  });
+
   testWidgets('Пять операций сменяются свайпом и возвращаются назад', (
     tester,
   ) async {

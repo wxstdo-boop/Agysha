@@ -7,7 +7,7 @@ import 'press_scale.dart';
 import 'tilt_surface.dart';
 
 /// Visual-only version selector. The parent owns the selected account and
-/// must only change [version] after that account has been opened successfully.
+/// can preview the destination while its data is still hidden.
 /// No keys, network operations, or balance mutations live in this widget.
 class WalletVersionSwitch extends StatelessWidget {
   const WalletVersionSwitch({

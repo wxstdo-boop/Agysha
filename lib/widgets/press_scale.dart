@@ -122,6 +122,9 @@ class PressScale extends StatefulWidget {
   /// A PIN-style key stretches its glass separately from the glyph.
   final Widget? keySurface;
 
+  /// Limit compression and tilt to the key surface, keeping long labels flat.
+  final bool surfaceOnly;
+
   /// Keep wide message backgrounds inside the chat while allowing the
   /// keyboard caps to use their full stretch.
   final double surfaceStretch;
@@ -209,6 +212,7 @@ class PressScale extends StatefulWidget {
     this.artworkPerspective = false,
     this.softTilt = false,
     this.keySurface,
+    this.surfaceOnly = false,
     this.surfaceStretch = .245,
     this.scrollAxis,
     this.pressDelay = Duration.zero,
@@ -870,11 +874,22 @@ class _PressScaleState extends State<PressScale> {
         }
 
         final surface = widget.keySurface;
+        final surfaceOnly = surface != null && widget.surfaceOnly;
         if (surface != null) {
           final glass = Matrix4.identity();
           if (v > 0 &&
               !MotionPrefs.shouldReduceMotion &&
               !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
+            if (surfaceOnly) {
+              final angle = widget.enableTilt
+                  ? widget.maxTiltAngle * _tiltFadeAnim.value
+                  : 0.0;
+              glass
+                ..setEntry(3, 2, _perspectiveEntry)
+                ..rotateX(-_tiltNotifier.value.dy * angle)
+                ..rotateY(_tiltNotifier.value.dx * angle)
+                ..scaleByDouble(s, s, 1, 1);
+            }
             applyPressStretch(
               glass,
               _tiltNotifier.value,
@@ -964,6 +979,7 @@ class _PressScaleState extends State<PressScale> {
         // а не декоративный цикл. Дорогой перспективный слой поднимается
         // только пока палец на элементе.
         final tiltActive =
+            !surfaceOnly &&
             widget.enableTilt &&
             !MotionPrefs.shouldReduceMotion &&
             !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) &&
@@ -1013,7 +1029,8 @@ class _PressScaleState extends State<PressScale> {
         // наклон снаружи перекрывал масштаб нажатия, и кнопка визуально
         // переставала сжиматься. Общая матрица решает оба движения разом:
         // сначала масштаб, затем перспектива и поворот.
-        final matrix = Matrix4.identity()..scaleByDouble(s, s, 1.0, 1.0);
+        final matrix = Matrix4.identity();
+        if (!surfaceOnly) matrix.scaleByDouble(s, s, 1.0, 1.0);
         if (tiltActive) {
           matrix.multiply(tiltMatrix);
         }

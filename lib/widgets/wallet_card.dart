@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
+import 'dart:typed_data' show Float32List;
+import 'dart:ui' show PointMode;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -18,12 +20,14 @@ import 'press_scale.dart';
 import 'rename_item_dialog.dart';
 import 'tilt_surface.dart';
 
-// Keep some angular velocity at the edge, but give its narrow silhouette
-// more frames. Every layer uses the same continuous angle.
+// Acceleration only at the ends. Both faces and the rim pass through the
+// narrowest part of the turn at the same constant angular speed.
 double _cardTurn(double t) {
-  final phase = t * math.pi;
-  return t -
-      (.13 * math.sin(2 * phase) + .34 * math.sin(4 * phase)) / (2 * math.pi);
+  const ramp = .16;
+  const speed = 1 / (1 - ramp);
+  if (t < ramp) return speed * t * t / (2 * ramp);
+  if (t > 1 - ramp) return 1 - speed * (1 - t) * (1 - t) / (2 * ramp);
+  return speed * (t - ramp / 2);
 }
 
 class WalletFlipCard extends StatefulWidget {
@@ -63,7 +67,20 @@ class _WalletFlipCardState extends State<WalletFlipCard>
   void _restoreFace() {
     if (widget.owner == null) return;
     _goal = globalPrefs.getString('wallet_goal_$_id') ?? 'AGYЛЁК🦊';
-    _back = globalPrefs.getBool('wallet_back_$_id') ?? false;
+    final target = globalPrefs.getBool('wallet_back_$_id') ?? false;
+    // The account changes behind a fade. Keep the current angle, including
+    // when the destination remembers the other side of the card.
+    if (_flip.isAnimating) {
+      if (target != _flip.isForwardOrCompleted) {
+        if (target) {
+          _flip.forward();
+        } else {
+          _flip.reverse();
+        }
+      }
+      return;
+    }
+    _back = target;
     _preparedBack = _back;
     _flip.value = _back ? 1 : 0;
   }
@@ -222,7 +239,14 @@ class _WalletFlipCardState extends State<WalletFlipCard>
             ),
             child: Padding(
               padding: const EdgeInsets.all(8),
-              child: CustomPaint(painter: _CardLight(strength, point)),
+              child: TweenAnimationBuilder<Offset>(
+                tween: Tween(end: point),
+                duration: const Duration(milliseconds: 185),
+                curve: Curves.easeOutCubic,
+                builder: (_, position, _) => RepaintBoundary(
+                  child: CustomPaint(painter: _CardLight(strength, position)),
+                ),
+              ),
             ),
           ),
           child: Stack(
@@ -307,7 +331,16 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                           ),
                         ),
                       ),
-                    if (back) Positioned.fill(child: _engraving()),
+                    if (_preparedBack)
+                      Positioned.fill(
+                        child: Offstage(
+                          offstage: !back,
+                          child: KeyedSubtree(
+                            key: ValueKey(widget.owner),
+                            child: _engraving(),
+                          ),
+                        ),
+                      ),
                     const Positioned.fill(
                       key: ValueKey('wallet_grain'),
                       child: IgnorePointer(
@@ -845,9 +878,9 @@ class _CardLight extends CustomPainter {
       end: Alignment(1.6 + axis, 1),
       colors: [
         Colors.transparent,
-        Colors.white.withValues(alpha: .024 + strength * .032),
+        Colors.white.withValues(alpha: .030 + strength * .044),
         Colors.transparent,
-        Colors.white.withValues(alpha: .025 + strength * .048),
+        Colors.white.withValues(alpha: .032 + strength * .061),
         Colors.transparent,
       ],
       stops: const [0, .24, .42, .62, .96],
@@ -971,31 +1004,45 @@ class _CardGifts extends StatelessWidget {
 
 class _SatinGrain extends CustomPainter {
   const _SatinGrain();
+
+  // Two batches of independent lines. No path tessellation at each new
+  // projection scale and no random generation in the paint loop.
+  static final _grain = List.generate(2, (layer) {
+    final rand = math.Random(654 + layer);
+    final points = Float32List(800 * 4);
+    for (var i = 0; i < points.length; i += 4) {
+      points[i] = rand.nextDouble();
+      points[i + 1] = rand.nextDouble();
+      points[i + 2] = points[i] + (1 + rand.nextDouble() * 7) / 340;
+      points[i + 3] = points[i + 1] - .35 / 190;
+    }
+    return points;
+  });
+
   @override
   void paint(Canvas canvas, Size size) {
-    final rand = math.Random(654);
-    final ink = Paint()
-      ..strokeWidth = .55
-      ..style = PaintingStyle.stroke;
-    final highlights = Path();
-    final shadows = Path();
+    if (size.isEmpty) return;
+    final ink = Paint()..style = PaintingStyle.stroke;
+    canvas.save();
     canvas.clipRRect(
       RRect.fromRectAndRadius(
         Offset.zero & size,
         const Radius.circular(Radii.lg),
       ),
     );
-    for (var i = 0; i < 1600; i++) {
-      final start = Offset(
-        rand.nextDouble() * size.width,
-        rand.nextDouble() * size.height,
-      );
-      (i.isEven ? highlights : shadows)
-        ..moveTo(start.dx, start.dy)
-        ..relativeLineTo(1 + rand.nextDouble() * 7, -.35);
-    }
-    canvas.drawPath(highlights, ink..color = const Color(0x10ffffff));
-    canvas.drawPath(shadows, ink..color = const Color(0x0d152238));
+    canvas.scale(size.width, size.height);
+    ink.strokeWidth = .55 / size.height;
+    canvas.drawRawPoints(
+      PointMode.lines,
+      _grain[0],
+      ink..color = const Color(0x10ffffff),
+    );
+    canvas.drawRawPoints(
+      PointMode.lines,
+      _grain[1],
+      ink..color = const Color(0x0d152238),
+    );
+    canvas.restore();
   }
 
   @override

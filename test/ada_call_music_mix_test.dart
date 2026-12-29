@@ -62,9 +62,15 @@ void main() {
     final other = File('${directory.path}/first.mp3')..writeAsBytesSync([1]);
     final last = File('${directory.path}/last.mp3')..writeAsBytesSync([1]);
     music.setQueue([other.path, sound.path, last.path]);
+    final selected = <String?>[];
+    void recordSelection() => selected.add(music.path);
+    music.addListener(recordSelection);
     // Cover-art discovery may do real file IO on a desktop test runner.
     expect(await tester.runAsync(() => music.play(sound.path)), isTrue);
     await tester.pump();
+    music.removeListener(recordSelection);
+    expect(selected, isNotEmpty);
+    expect(selected, everyElement(sound.path));
     player.playhead = const Duration(seconds: 19);
     expect(music.path, sound.path);
     expect(player.currentVolume, 1);
@@ -241,6 +247,11 @@ class _TrackPlayer implements AudioPlayer {
   }) async {
     loads++;
     this.audioSources = audioSources;
+    if (initialIndex == 1) {
+      currentIndex = 0;
+      _index.add(0);
+      await Future<void>.delayed(Duration.zero);
+    }
     currentIndex = initialIndex;
     playhead = initialPosition ?? Duration.zero;
     processingState = ProcessingState.ready;
