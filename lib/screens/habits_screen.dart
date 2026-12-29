@@ -1236,8 +1236,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     Color tint,
   ) {
     final row = Padding(
-      // Reserve the full upward travel below the harmful habits heading.
-      padding: EdgeInsets.fromLTRB(0, 4, 0, keyName == 'habitsSectionBad' ? habitEdgeTravel + 1 : 12),
+      padding: EdgeInsets.fromLTRB(0, 4, 0, keyName == 'habitsSectionBad' ? 21 : 12),
       child: Row(
         children: [
           // Точка-маркер в тон секции: заголовок читается как «начало списка»
@@ -1319,10 +1318,9 @@ class _HabitsScreenState extends State<HabitsScreen>
     if (box == null || !box.attached || !box.hasSize) return null;
     final top = box.localToGlobal(Offset.zero).dy;
     if (zone.startsWith('good:')) {
-      return Rect.fromLTRB(0, double.negativeInfinity, 0, top + habitEdgeTravel);
+      return Rect.fromLTRB(0, double.negativeInfinity, 0, top + habitLowerTravel);
     }
-    // Start slowing at the
-    // exact resting edge, leaving the title unobstructed even at full pull.
+    // The title fades under the overlay. Keep the list layout unchanged.
     return Rect.fromLTRB(0, top + box.size.height - habitEdgeTravel, 0, double.infinity);
   }
 

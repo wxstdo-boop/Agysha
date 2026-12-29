@@ -14,7 +14,8 @@ import 'package:flutter/rendering.dart';
 import 'smooth_hover.dart';
 import 'stagger_in.dart';
 
-const habitEdgeTravel = 20.0;
+const habitEdgeTravel = 224.0;
+const habitLowerTravel = 20.0;
 
 /// Красивый drag-proxy для ReorderableListView.
 ///
@@ -207,8 +208,9 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
       _stamp = null;
       return 0;
     }
-    _target = pull * _travel / (_travel + pull.abs());
-    if (_target.sign != _offset.sign) _offset = _target * .22;
+    final limit = pull > 0 ? _travel : habitLowerTravel;
+    _target = pull.sign * limit * (1 - math.exp(-pull.abs() / limit));
+    if (_target.sign != _offset.sign) _offset = _target * .075;
     if (_target.abs() < _offset.abs()) _offset = _target;
     if (_target != _offset && _frame == null) {
       _stamp = SchedulerBinding.instance.currentFrameTimeStamp;
@@ -226,8 +228,8 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     if (bounds != null && size.height > 0) {
       if (top < bounds.top + _travel) {
         pull = bounds.top + _travel - top;
-      } else if (top + size.height > bounds.bottom - _travel) {
-        pull = bounds.bottom - _travel - top - size.height;
+      } else if (top + size.height > bounds.bottom - habitLowerTravel) {
+        pull = bounds.bottom - habitLowerTravel - top - size.height;
       }
     }
     final dy = _brake(pull);

@@ -36,7 +36,7 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
 
   late final _play = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 700),
+    duration: const Duration(milliseconds: 365),
     value: widget.playing ? 1 : 0,
   );
 
@@ -49,7 +49,7 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
         MediaQuery.maybeDisableAnimationsOf(context) == true) {
       _play.value = target;
     } else {
-      _play.animateTo(target, curve: Curves.easeInOutCubic);
+      _play.animateTo(target, curve: Curves.easeOutCubic);
     }
   }
 
@@ -98,11 +98,12 @@ class _TrackRowState extends State<_TrackRow> with TickerProviderStateMixin {
         children: [
           PressScale(
             pressedScale: .89,
-            curve: Curves.easeInOutSine,
+            minTapProgress:.62,
+            curve: Curves.easeOutCubic,
             releaseCurve: Curves.easeInOutSine,
-            duration: const Duration(milliseconds: 310),
+            duration: const Duration(milliseconds: 240),
             softTilt: true,
-            releaseDuration: const Duration(milliseconds: 560),
+            releaseDuration: const Duration(milliseconds: 610),
             scrollAxis: Axis.vertical,
             keySurface: Center(
               child: SizedBox.square(

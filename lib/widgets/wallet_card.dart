@@ -74,7 +74,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
         value: _goal,
         title: 'Цель накопления',
         label: 'Название цели',
-        maxLength: 20,
+        maxLength: 25,
         showCounter: false,
         waitForExit: true,
       );
@@ -83,7 +83,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
           _id != id ||
           next == null ||
           next.isEmpty ||
-          next.characters.length > 20) {
+          next.characters.length > 25) {
         return;
       }
       setState(() => _goal = next);
@@ -95,9 +95,18 @@ class _WalletFlipCardState extends State<WalletFlipCard>
 
   Widget _engraving() {
     final text = _goal.characters;
-    final name = text.length <= 10
+    final middle = (text.length + 1) ~/ 2;
+    var split = middle;
+    for (var i = middle - 2; i <= middle + 2 && i < text.length; i++) {
+      if (i > 0 &&
+          text.elementAt(i) == ' ' &&
+          (split == middle || (i - middle).abs() < (split - middle).abs())) {
+        split = i;
+      }
+    }
+    final name = text.length <= 12
         ? _goal
-        : '${text.take(10)}\n${text.skip(10)}';
+        : '${text.take(split).toString().trimRight()}\n${text.skip(split).toString().trimLeft()}';
     return Center(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -112,7 +121,10 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                 duration: const Duration(milliseconds: 620),
                 switchInCurve: Curves.easeInOutSine,
                 switchOutCurve: Curves.easeInOutSine,
-                child: _EngravedName(name, key: ValueKey(name)),
+                child: RepaintBoundary(
+                  key: ValueKey(name),
+                  child: _EngravedName(name),
+                ),
               ),
             ),
           ),
@@ -169,6 +181,11 @@ class _WalletFlipCardState extends State<WalletFlipCard>
         child: Stack(
           fit: StackFit.passthrough,
           children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _CardEdge(_flip, _direction)),
+              ),
+            ),
             AnimatedBuilder(
               animation: _flip,
               builder: (_, face) {
@@ -179,6 +196,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                     _direction;
                 return Transform(
                   key: const ValueKey('wallet_flip'),
+                  filterQuality: FilterQuality.medium,
                   alignment: Alignment.center,
                   transformHitTests: false,
                   transform: Matrix4.identity()
@@ -309,6 +327,47 @@ class _WalletFlipCardState extends State<WalletFlipCard>
       ),
     );
   }
+}
+
+class _CardEdge extends CustomPainter {
+  _CardEdge(this.flip, this.direction) : super(repaint: flip);
+  final Animation<double> flip;
+  final double direction;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final angle = math.pi * Curves.easeInOutSine.transform(flip.value);
+    final sin = math.sin(angle);
+    if (sin < .001) return;
+    final side = angle < math.pi / 2 ? 1.0 : -1.0;
+    final dx = math.cos(angle).abs() * (size.width / 2 - 8);
+    final extent = 6.4 * sin;
+    final perspective = 1 - .00095 * sin * (size.width / 2 - 8);
+    final x = size.width / 2 + direction * side * dx / perspective;
+    final height = (size.height - 16) / perspective;
+    final rect = Rect.fromCenter(
+      center: Offset(x, size.height / 2),
+      width: extent,
+      height: height,
+    );
+    final paint = Paint()
+      ..shader = const LinearGradient(
+        colors: [
+          Color(0xff525969),
+          Color(0xffdbdee5),
+          Color(0xffa4acb9),
+          Color(0xff626975),
+        ],
+        stops: [0, .23, .57, 1],
+      ).createShader(rect);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect, Radius.circular(extent / 2)),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CardEdge old) =>
+      flip != old.flip || old.direction != direction;
 }
 
 class _WalletLights extends CustomPainter {
@@ -564,17 +623,20 @@ class _DailyDealsState extends State<DailyDeals> with WidgetsBindingObserver {
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 4,
                                           ),
-                                          child: Text(
-                                            '$i сделка',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelMedium
-                                                ?.copyWith(
-                                                  color: const Color(
-                                                    0xcaffffff,
+                                          child: TiltLabel(
+                                            stable: true,
+                                            child: Text(
+                                              '$i сделка',
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelMedium
+                                                  ?.copyWith(
+                                                    color: const Color(
+                                                      0xcaffffff,
+                                                    ),
+                                                    fontWeight: FontWeight.w700,
                                                   ),
-                                                  fontWeight: FontWeight.w700,
-                                                ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -1020,6 +1082,7 @@ class _GravityTiltState extends State<_GravityTilt>
     child: RepaintBoundary(child: widget.child),
     builder: (_, p, child) => Transform(
       key: const ValueKey('wallet_motion'),
+      filterQuality: FilterQuality.medium,
       alignment: Alignment.center,
       transform: Matrix4.identity()
         ..setEntry(3, 2, .001)
@@ -1085,7 +1148,7 @@ class _PrintedBackState extends State<_PrintedBack> {
 }
 
 class _EngravedName extends StatelessWidget {
-  const _EngravedName(this.name, {super.key});
+  const _EngravedName(this.name);
   final String name;
   @override
   Widget build(BuildContext context) {
@@ -1145,7 +1208,10 @@ class _EngravedName extends StatelessWidget {
                   ],
             stops: const [0, .38, .51, .64, 1],
           ).createShader(rect),
-          child: Text(name, textAlign: TextAlign.center, style: face),
+          child: TiltLabel(
+            stable: true,
+            child: Text(name, textAlign: TextAlign.center, style: face),
+          ),
         ),
       ],
     );

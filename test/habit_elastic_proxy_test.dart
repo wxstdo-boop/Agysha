@@ -20,7 +20,7 @@ void main() {
               key: key,
               child: SizedBox(
                 width: 220,
-                height: 240,
+                height: 450,
                 child: ValueListenableBuilder<double>(
                   valueListenable: y,
                   builder: (_, top, proxy) => Stack(
@@ -55,13 +55,13 @@ void main() {
           image.dispose();
           bool green(int x, int y) =>
               bytes.getUint32((y * 220 + x) * 4) == 0x00ff00ff;
+          final column = [
+            for (var y = 0; y < 450; y++)
+              if (green(110, y)) y,
+          ];
           final row = [
             for (var x = 0; x < 220; x++)
-              if (green(x, 130)) x,
-          ];
-          final column = [
-            for (var y = 0; y < 240; y++)
-              if (green(110, y)) y,
+              if (green(x, column.first + 30)) x,
           ];
           return Rect.fromLTRB(
             row.first.toDouble(),
@@ -74,7 +74,7 @@ void main() {
       }
 
       final rest = await bounds();
-      y.value = 0;
+      y.value = -600;
       await tester.pump();
       for (var i = 0; i < 6; i++) {
         await tester.pump(const Duration(milliseconds: 16));
@@ -87,6 +87,7 @@ void main() {
       expect(midway.height, closeTo(rest.height, 1));
       expect(pulled.width, rest.width);
       expect(pulled.height, closeTo(rest.height, 1));
+      expect(rest.top - pulled.top, greaterThan(200));
       expect(pulled.top, greaterThanOrEqualTo(100));
       expect(midway.top, inExclusiveRange(pulled.top, rest.top));
       y.value = 100 + habitEdgeTravel;

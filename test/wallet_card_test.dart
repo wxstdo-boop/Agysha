@@ -29,15 +29,18 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('AGYЛЁК🦊'));
       await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(find.byType(TextField)).maxLength, 20);
-      await tester.enterText(find.byType(TextField), '12345678901234567890');
+      expect(tester.widget<TextField>(find.byType(TextField)).maxLength, 25);
+      await tester.enterText(
+        find.byType(TextField),
+        '1234567890123456789012345',
+      );
       await tester.tap(find.byType(TextButton).last);
       await tester.pumpAndSettle();
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(screen('one'));
-      expect(find.text('1234567890\n1234567890'), findsOneWidget);
+      expect(find.text('1234567890123\n456789012345'), findsOneWidget);
       await tester.pumpWidget(screen('two'));
-      expect(find.text('1234567890\n1234567890'), findsNothing);
+      expect(find.text('1234567890123\n456789012345'), findsNothing);
     },
   );
 

@@ -234,7 +234,7 @@ void main() {
       );
       expect(
         src,
-        contains('Curves.easeInOutCubic'),
+        contains('_play.animateTo(target, curve: Curves.easeOutCubic)'),
         reason: 'смена значка — плавная кривая',
       );
     },

@@ -231,7 +231,13 @@ class _TonWalletScreenState extends State<TonWalletScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final inactive = state != AppLifecycleState.resumed;
-    if (inactive) _lockCapture();
+    // Android briefly reports inactive while system gestures or the
+    // screenshot overlay own focus. Keep the scroll position and deadline.
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _lockCapture();
+    }
     if (_inactive != inactive) {
       _inactive = inactive;
       if (_step == _Step.backup) setState(() {});
@@ -629,25 +635,46 @@ class _TonWalletScreenState extends State<TonWalletScreen>
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: TiltLabel(
-                              stable: true,
-                              child: Text(
-                                (label ?? _t(key)).replaceAll('TON', _symbol),
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      color: colors.readableInk(
-                                        ink.withValues(alpha: .81),
-                                        secondary
-                                            ? colors.secondaryContainer
-                                                  .withValues(alpha: .43)
-                                            : colors.primary.withValues(
-                                                alpha: .67,
-                                              ),
-                                      ),
-                                      fontWeight: FontWeight.w700,
+                            child: key == 'Capture'
+                                ? AnimatedSize(
+                                    duration: const Duration(milliseconds: 440),
+                                    curve: Curves.easeInOutSine,
+                                    alignment: Alignment.centerLeft,
+                                    child: _fadeText(
+                                      label!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            color: ink.withValues(alpha: .83),
+                                            fontWeight: FontWeight.w700,
+                                          ),
                                     ),
-                              ),
-                            ),
+                                  )
+                                : TiltLabel(
+                                    stable: true,
+                                    child: Text(
+                                      (label ?? _t(key)).replaceAll(
+                                        'TON',
+                                        _symbol,
+                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelLarge
+                                          ?.copyWith(
+                                            color: colors.readableInk(
+                                              ink.withValues(alpha: .81),
+                                              secondary
+                                                  ? colors.secondaryContainer
+                                                        .withValues(alpha: .43)
+                                                  : colors.primary.withValues(
+                                                      alpha: .67,
+                                                    ),
+                                            ),
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
                           ),
                           if (key != 'Copy' && key != 'Saikyo')
                             Icon(
@@ -794,21 +821,23 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             ),
         ];
       case _Step.backup:
-        if (_inactive) return const [];
         final words = _phrase!.split(' ');
         return [
           Text(_t('Backup')),
           ExcludeSemantics(
-            child: _panel([
-              Wrap(
-                spacing: 16,
-                runSpacing: 10,
-                children: [
-                  for (final (i, word) in words.indexed)
-                    SizedBox(width: 112, child: Text('${i + 1}. $word')),
-                ],
-              ),
-            ]),
+            child: Opacity(
+              opacity: _inactive && !_captureOpen ? 0 : 1,
+              child: _panel([
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 10,
+                  children: [
+                    for (final (i, word) in words.indexed)
+                      SizedBox(width: 112, child: Text('${i + 1}. $word')),
+                  ],
+                ),
+              ]),
+            ),
           ),
           Text(_t('CaptureRisk')),
           _button(

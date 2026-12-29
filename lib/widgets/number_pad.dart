@@ -261,8 +261,8 @@ class _PadKey extends StatelessWidget {
         minTapProgress: .68,
         trackOverlappingPointers: true,
         smoothPressOverlay: true,
-        duration: const Duration(milliseconds: 190),
-        releaseDuration: const Duration(milliseconds: 320),
+        duration: const Duration(milliseconds: 295),
+        releaseDuration: const Duration(milliseconds: 430),
         curve: Curves.easeInOutSine,
         child: GestureDetector(
           key: Key('numberpad_${spec.slot}'),
