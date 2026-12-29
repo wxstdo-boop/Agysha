@@ -372,7 +372,7 @@ void main() {
   );
 
   test(
-    'Один адрес на два открытия, показ слов только с PIN и отдельная защита подписи',
+    'Один адрес на два открытия, общий PIN для слов и подписи, запрет обхода привязки',
     () async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -418,6 +418,7 @@ void main() {
       await initPrefs();
       await expectLater(vault.recovery('2468'), _error);
       expect((await vault.recovery('')).split(' '), hasLength(24));
+      expect(order.signed(await vault.sign('', order.payload.hash())).init, isNotNull);
       await PinService.setPin('2468');
       await expectLater(vault.recovery('1111'), _error);
       expect((await vault.recovery('2468')).split(' '), hasLength(24));
@@ -428,15 +429,18 @@ void main() {
       allow = false;
       expect((await vault.recovery('2468')).split(' '), hasLength(24));
       await PinService.removePin();
+      await expectLater(vault.sign('', order.payload.hash()), _error);
       await expectLater(vault.recovery(''), _error);
       await PinService.setPin('1357');
       await expectLater(vault.recovery('1357'), _error);
-      expect(prompts, 1);
+      await expectLater(vault.sign('', order.payload.hash()), _error);
+      expect(prompts, 0);
       await expectLater(vault.rebindPin(), _error);
       allow = true;
       await vault.rebindPin();
       allow = false;
       expect((await vault.recovery('1357')).split(' '), hasLength(24));
+      expect(order.signed(await vault.sign('1357', order.payload.hash())).init, isNotNull);
       for (var i = 0; i < 5; i++) {
         await expectLater(vault.recovery('0000'), _error);
       }
@@ -447,10 +451,7 @@ void main() {
           isA<WalletError>().having((e) => e.message, 'пауза', 'tonPinWait'),
         ),
       );
-      expect(
-        order.signed(await vault.sign('', order.payload.hash())).init,
-        isNotNull,
-      );
+      await expectLater(vault.sign('1357', order.payload.hash()), _error);
       await vault.create(_words, _password);
       expect((await vault.openOrCreate()).address.address, _address);
       await vault.switchAccount();

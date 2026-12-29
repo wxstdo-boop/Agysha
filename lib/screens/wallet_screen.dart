@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart'
 import '../l10n/translations.dart';
 import 'ton_wallet_screen.dart';
 import '../services/ton_service.dart';
+import '../services/prefs.dart';
 import '../services/background_update_check.dart' show scheduleWalletReceipts;
 import '../services/wallet_receipts.dart';
 import '../services/ton_wallet.dart';
@@ -35,7 +36,7 @@ class WalletScreen extends StatefulWidget {
 }
 
 class _WalletScreenState extends State<WalletScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   Timer? _timer;
   Timer? _hintTimer;
   bool _showHint = true;
@@ -43,12 +44,22 @@ class _WalletScreenState extends State<WalletScreen>
   final _apiTon = TonCenter();
   final _vaultV4 = WalletVault();
   final _vaultV5 = WalletVault(version: 5);
+  static const _versionKey = 'wallet_selected_ton_version';
+  static const _enableV5Preview = bool.fromEnvironment(
+    'AGYSHA_V5_PREVIEW', defaultValue: true,
+  );
   int _walletVersion = 4;
   bool _switchingWallet = false;
-  // V4 stays the initial wallet. V5 can be selected explicitly in ordinary
-  // builds; the Gasless option remains opt-in and labelled as a preview.
-  static const _enableV5Preview = bool.fromEnvironment('AGYSHA_V5_PREVIEW', defaultValue: true);
+  late final _accountFade = AnimationController(vsync: this, value: 1);
   WalletVault get _vault => _walletVersion == 5 ? _vaultV5 : _vaultV4;
+
+  // Screen-local, public display data only. Never reuse a quote or a signing
+  // decision. An imported account can have the same version but a new address.
+  final _views = <String, ({
+    BigInt? amount, int? rate, List<WalletActivity>? rows, int? next,
+    DateTime? refreshed,
+  })>{};
+  DateTime? _refreshed;
 
   Future<void> _switchWalletVersion(int version) async {
     if (_dialog || _pending || _switchingWallet || version == _walletVersion) return;
@@ -56,33 +67,65 @@ class _WalletScreenState extends State<WalletScreen>
       _toast(context, 'V5 пока не подключён');
       return;
     }
-    setState(() => _switchingWallet = true);
+    _switchingWallet = true;
     try {
-      if (await _vault.hasAnyPending()) throw const WalletError('tonPending');
-      if (!mounted) return;
+      final target = version == 5 ? _vaultV5 : _vaultV4;
+      if (await target.hasAnyPending()) throw const WalletError('tonPending');
+      final wallet = await target.openOrCreate();
+      final address = target.addressFor(wallet).address;
+      final device = await target.isDevice();
+      final title = await target.name(address);
+      if (!mounted || _dialog || _pending) return;
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        await _accountFade.animateTo(0,
+          duration: const Duration(milliseconds: 185),
+          curve: Curves.easeInOutSine,
+        ).orCancel;
+      }
+      if (!mounted || _pending || _dialog) return;
+      final old = _owner;
+      if (old != null) {
+        _views[old] = (amount: _usdt, rate: _rate, rows: _activity,
+          next: _nextHistory, refreshed: _refreshed);
+      }
+      final view = _views.remove(address);
       ++_revisionTon;
       _retryBalance?.cancel();
       setState(() {
         _walletVersion = version;
-        _owner = null;
-        _title = null;
-        _usdt = null;
-        _rate = null;
+        _owner = address;
+        _device = device;
+        _title = title;
+        _usdt = view?.amount;
+        _rate = view?.rate;
+        _refreshed = view?.refreshed;
         _balanceError = null;
-        _activity = null;
+        _activity = view?.rows;
         _historyFailed = false;
-        _nextHistory = null;
+        _nextHistory = view?.next;
         _loadingOlder = false;
         _olderFailed = false;
         _historyEpoch++;
       });
-      await _syncTon();
+      _revealAccount();
+      final stamp = view?.refreshed;
+      if (stamp == null || view?.rows == null || view?.amount == null ||
+          DateTime.now().difference(stamp).inSeconds >= 30) {
+        unawaited(_syncTon());
+      } else {
+        unawaited(_receipts(address, view!.rows!));
+      }
+      await globalPrefs.setInt(_versionKey, version);
     } catch (e) {
       if (mounted) _toast(context, Translations.t(e is WalletError ? e.message : 'tonStorage', context));
     } finally {
-      if (mounted) setState(() => _switchingWallet = false);
+      if (mounted) {
+        if (!_accountFade.isAnimating && _accountFade.value < 1) _revealAccount();
+        setState(() => _switchingWallet = false);
+      }
     }
   }
+
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   List<WalletActivity>? _activity;
@@ -115,7 +158,7 @@ class _WalletScreenState extends State<WalletScreen>
 
   Future<void> _rename() async {
     final address = _owner;
-    if (address == null || _dialog) return;
+    if (address == null || _dialog || _switchingWallet) return;
     _dialog = true;
     try {
       final result = await showRenameItemDialog(
@@ -162,6 +205,8 @@ class _WalletScreenState extends State<WalletScreen>
       setState(() {
         if (_owner != address) {
           _title = title;
+          _refreshed = null;
+          _views.clear();
           _usdt = null;
           _rate = null;
           _balanceError = null;
@@ -187,7 +232,8 @@ class _WalletScreenState extends State<WalletScreen>
       if (!mounted || revision != _revisionTon) return;
       setState(() {
         _usdt = amount;
-        _rate = rate;
+        _rate = rate ?? _rate;
+        _refreshed = DateTime.now();
         _balanceError = null;
       });
       if (retry && rate == null && amount != BigInt.zero) {
@@ -431,7 +477,6 @@ class _WalletScreenState extends State<WalletScreen>
       more: _nextHistory != null,
     );
     return WalletHistoryTransition(
-      key: ValueKey(_owner),
       populated: count > 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -439,6 +484,7 @@ class _WalletScreenState extends State<WalletScreen>
           if (message != null) TiltLabel(stable: true, child: Text(message)),
           if (count > 0)
             WalletHistoryPager(
+              key: ValueKey(_owner),
               count: count,
               row: (index) => PressScale(
                 pressedScale: .97,
@@ -524,6 +570,19 @@ class _WalletScreenState extends State<WalletScreen>
         ),
       ),
     ),
+  );
+
+  void _revealAccount() {
+    _accountFade.animateTo(1,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero : const Duration(milliseconds: 420),
+      curve: Curves.easeInOutSine,
+    );
+  }
+
+  Widget _accountContent(Widget child) => FadeTransition(
+    opacity: _accountFade,
+    child: IgnorePointer(ignoring: _switchingWallet, child: child),
   );
 
   Widget _balanceCard(ThemeData theme) {
@@ -761,6 +820,9 @@ class _WalletScreenState extends State<WalletScreen>
   @override
   void initState() {
     super.initState();
+    if (_android && _enableV5Preview && globalPrefs.getInt(_versionKey) == 5) {
+      _walletVersion = 5;
+    }
     _hintTimer = Timer(const Duration(seconds: 15), () {
       if (mounted) setState(() => _showHint = false);
     });
@@ -768,7 +830,7 @@ class _WalletScreenState extends State<WalletScreen>
     unawaited(_syncTon());
     _garlandController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 10400),
+      duration: const Duration(milliseconds: 14200),
     );
     WidgetsBinding.instance.addObserver(this);
     didChangeAppLifecycleState(
@@ -795,6 +857,7 @@ class _WalletScreenState extends State<WalletScreen>
     _hintTimer?.cancel();
     _banks.dispose();
     _apiTon.close();
+    _accountFade.dispose();
     _garlandController.dispose();
     super.dispose();
   }
@@ -1229,7 +1292,7 @@ class _WalletScreenState extends State<WalletScreen>
         centerTitle: true,
         title: WalletVersionSwitch(
           version: _walletVersion,
-          enabled: _android && !_dialog && !_pending && !_switchingWallet,
+          enabled: _android && !_dialog && !_pending,
           onChanged: _switchWalletVersion,
         ),
       ),
@@ -1323,7 +1386,7 @@ class _WalletScreenState extends State<WalletScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (_android) _balanceCard(theme),
+                      if (_android) _accountContent(_balanceCard(theme)),
                       if (!_android || _api.configured) ...[
                         if (_android) const Divider(height: 24),
                         Text(
@@ -1534,7 +1597,14 @@ class _WalletScreenState extends State<WalletScreen>
                       ),
                     ),
                     const SizedBox(height: Spacing.sm),
-                    if (_android) _recent(theme),
+                    if (_android)
+                      AnimatedSize(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero : const Duration(milliseconds: 570),
+                        curve: Curves.easeInOutSine,
+                        alignment: Alignment.topCenter,
+                        child: _accountContent(_recent(theme)),
+                      ),
                     if (!_android || _api.configured)
                       AnimatedSize(
                         alignment: Alignment.topCenter,
@@ -1902,14 +1972,6 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
   final _pages = PageController(keepPage: false);
 
   @override
-  void didUpdateWidget(covariant WalletHistoryPager oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.count <= 5 || oldWidget.count <= 5) _index = 0;
-  }
-
-  int _index = 0;
-
-  @override
   void dispose() {
     _pages.dispose();
     super.dispose();
@@ -1918,43 +1980,27 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
   @override
   Widget build(BuildContext context) {
     final count = widget.count;
-    if (count <= 5) {
-      return Column(children: List.generate(count, widget.row));
-    }
-    final pageCount = (count + 4) ~/ 5;
-    final height = 50 + MediaQuery.textScalerOf(context).scale(44);
-    return Column(
+    final height = 40 + MediaQuery.textScalerOf(context).scale(40);
+    Widget page(int index) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: 5 * height,
-          child: PageView.builder(
-            controller: _pages,
-            itemCount: pageCount,
-            onPageChanged: (page) {
-              setState(() => _index = page);
-              if (page >= pageCount - 2 && page > 0) widget.more?.call();
-            },
-            itemBuilder: (_, page) => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (int i = page * 5; i < math.min(page * 5 + 5, count); i++)
-                  SizedBox(height: height, child: widget.row(i)),
-              ],
-            ),
-          ),
-        ),
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350),
-          child: TiltLabel(
-            stable: true,
-            key: ValueKey((_index, pageCount)),
-            child: Text(
-              '${math.min(_index + 1, pageCount)} / $pageCount',
-              style: Theme.of(context).textTheme.labelSmall,
-            ),
-          ),
-        ),
+        for (int i = index * 5; i < math.min(index * 5 + 5, count); i++)
+          SizedBox(height: height, child: widget.row(i)),
       ],
+    );
+    if (count <= 5) return page(0);
+    final pageCount = (count + 4) ~/ 5;
+    return SizedBox(
+      height: 5 * height,
+      child: PageView.builder(
+        controller: _pages,
+        itemCount: pageCount,
+        onPageChanged: (index) {
+          if (index >= pageCount - 2 && index > 0) widget.more?.call();
+        },
+        itemBuilder: (_, index) => page(index),
+      ),
     );
   }
 }

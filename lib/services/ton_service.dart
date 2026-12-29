@@ -386,7 +386,10 @@ class TonService {
   }
 
   Future<Quote> prepare(WalletV4 wallet, Transfer transfer, {bool gasless = false}) async {
-    if (gasless) return _prepareGasless(wallet, transfer);
+    // A failed V5 USDT quote must never fall back to spending native TON.
+    if (gasless || (vault.version == 5 && transfer.usdt)) {
+      return _prepareGasless(wallet, transfer);
+    }
     final address = vault.addressFor(wallet).address;
     final state = await (vault.version == 5 ? api.accountV5(address) : api.account(address));
     if (transfer.usdt && state.balance < transfer.attached) {
@@ -458,6 +461,9 @@ class TonService {
         throw const WalletError('tonPending');
       }
       final review = order.gasless;
+      if (order.version == 5 && order.transfer.usdt && review == null) {
+        throw const WalletError('tonGaslessQuote');
+      }
       if (review != null) {
         if (quote.fee != review.fee) throw const WalletError('tonGaslessQuote');
         final selected = await vault.load();

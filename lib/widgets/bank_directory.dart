@@ -640,6 +640,7 @@ class _BankPickerState extends State<_BankPicker>
                                     ),
                                     Flexible(
                                       child: TiltLabel(
+                                        stable: true,
                                         child: Text(
                                           _label(context, 'OnlyRatings'),
                                           style: TextStyle(

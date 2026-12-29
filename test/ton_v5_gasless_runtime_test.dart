@@ -108,9 +108,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
     final toggle = find.text('Оплатить комиссию в USDT (V5, тестовый режим)');
-    await tester.ensureVisible(toggle);
-    await tester.tap(toggle);
-    await tester.pumpAndSettle();
+    expect(toggle, findsNothing);
     for (final entry in {'Recipient': recipient, 'Value': '1'}.entries) {
       final field = find.byKey(ValueKey(entry.key));
       await tester.ensureVisible(field);
@@ -138,7 +136,15 @@ void main() {
     final owner = vault.addressFor(wallet);
     final transfer = Transfer.parse(recipient, '1', '', owner, usdt: true);
     final service = TonService(vault, api);
-    final quote = await service.prepare(wallet, transfer, gasless: true);
+    final legacy = TonOrder(wallet, transfer, 0,
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 + 120,
+        deploy: true, version: 5, jetton: api.jetton);
+    await expectLater(
+      service.send((order: legacy, fee: BigInt.one), ''),
+      throwsA(isA<WalletError>().having((e) => e.message, 'reason', 'tonGaslessQuote')),
+    );
+    expect(vault.signatures, 0);
+    final quote = await service.prepare(wallet, transfer);
     expect(quote.fee, BigInt.from(10000));
     expect(quote.order.gasless!.actions, hasLength(2));
     expect(quote.order.payload.beginParse().loadUint32(), WalletV5AuthType.internal.tag);
@@ -166,7 +172,7 @@ void main() {
     final wallet = (await vault.load())!;
     final service = TonService(vault, api);
     final transfer = Transfer.parse(recipient, '1', '', vault.addressFor(wallet), usdt: true);
-    await expectLater(service.prepare(wallet, transfer, gasless: true), throwsA(isA<WalletError>()));
+    await expectLater(service.prepare(wallet, transfer), throwsA(isA<WalletError>()));
     expect(vault.signatures, 0);
     expect(api.submissions, 0);
   });

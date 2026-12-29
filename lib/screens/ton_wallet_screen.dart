@@ -153,7 +153,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       widget.usdt ??
       (widget.action == TonAction.settings &&
           (globalPrefs.getBool(_assetPreference) ?? true));
-  bool _gasless = false;
+  bool _transferPin = false;
   bool get _canGasless => _usdt && _service.vault.version == 5;
   String get _symbol => _usdt ? 'USDT' : 'TON';
   String? _error;
@@ -398,13 +398,15 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       _service.vault.addressFor(_wallet!),
       usdt: _usdt,
     );
-    _quote = await _service.prepare(_wallet!, transfer, gasless: _canGasless && _gasless);
+    _quote = await _service.prepare(_wallet!, transfer);
+    _transferPin = _device && await PinService.hasPin();
     if (mounted) _go(_Step.confirm);
   }
 
   Future<void> _send() async {
-    final password = _password.text;
+    final password = _device ? _pin.text : _password.text;
     _password.clear();
+    _pin.clear();
     try {
       await _service.send(_quote!, password);
     } finally {
@@ -744,7 +746,6 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     _amount.clear();
     setState(() {
       _usdt = !_usdt;
-      _gasless = false;
       _balance = _balances[_usdt];
       _error = _tooLong.isEmpty ? null : 'tonTooLong';
     });
@@ -1065,16 +1066,10 @@ class _TonWalletScreenState extends State<TonWalletScreen>
               _usdtNote(
                 Padding(
                   padding: const EdgeInsets.only(top: 16),
-                  child: Text(_t(_canGasless && _gasless ? 'GaslessHint' : 'Gas')),
+                  child: Text(_t(_canGasless ? 'GaslessHint' : 'Gas')),
                 ),
               ),
             ],
-          ),
-          if (_canGasless) SwitchListTile.adaptive(
-            title: Text(_t('GaslessOption')),
-            value: _gasless,
-            onChanged: _busy ? null : (value) => setState(() => _gasless = value),
-            contentPadding: EdgeInsets.zero,
           ),
           _field('Recipient', _to),
           _field('Value', _amount, decimal: true),
@@ -1109,6 +1104,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             ],
           ]),
           Text(_t('Warning')),
+          if (_transferPin) _field('AppPin', _pin, secret: true),
           if (!_device) _field('Pass', _password, secret: true),
           _button('Confirm', () => _run(_send), label: quote.order.gasless == null ? null : _t('GaslessConfirm')),
           _button('Change', _back, secondary: true),

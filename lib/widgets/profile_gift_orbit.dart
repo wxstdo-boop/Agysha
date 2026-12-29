@@ -843,7 +843,13 @@ class _RenderOrbitProjection extends RenderProxyBox {
     // drift together. Keep the existing fade and hit exclusion relative to
     // the name's actual location rather than the translated avatar plane.
     final nameFade = _smootherStep((lift + scrollLift - 43) / 29);
-    final alpha = (.89 + .08 * depth) * (1 - .24 * nameFade);
+    // A tilted/pressed avatar exposes a few pixels of the rear sprite.
+    // Fade it under the resting silhouette using orbital distance alone,
+    // independently of the gesture and without removing its retained layer.
+    final rear = _smootherStep(-depth * 3);
+    final reveal = _smootherStep((math.sqrt(distanceSquared) - 40) / 28);
+    final coverage = 1 - .995 * rear * (1 - reveal);
+    final alpha = (.89 + .08 * depth) * (1 - .24 * nameFade) * coverage;
     final overPhoto = distanceSquared < (radius + 10) * (radius + 10);
     final overName =
         lift + scrollLift > 43 && x.abs() < _config.sceneWidth * .31;
