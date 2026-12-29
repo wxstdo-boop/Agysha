@@ -108,8 +108,13 @@ const Map<String, String> _fr = {
   'tonBusy': 'Envoi en cours.',
   'tonPending': 'Vérifiez le transfert précédent.',
   'tonStale': 'Données périmées. Recalculez les frais.',
-  'tonUnknown': 'Envoi incertain. Vérifiez l’historique sans renvoyer les fonds.',
-  'tonRecorded': 'Transfert sortant enregistré. Vérifiez la réception sur Tonviewer.',
+  'tonRelayRejected':
+      'Le relais a refusé la demande. Vérifiez le statut avant de réessayer.',
+  'tonRelayLimit': 'Limite de fréquence du relais atteinte. Vérifiez le statut avant de réessayer.',
+  'tonUnknown':
+      'Envoi incertain. Vérifiez l’historique sans renvoyer les fonds.',
+  'tonRecorded':
+      'Transfert sortant enregistré. Vérifiez la réception sur Tonviewer.',
   'tonExpired': 'Signature expirée. Statut non confirmé. Vérifiez l’historique sur Tonviewer avant tout nouvel envoi.',
   'tonWaiting': 'En attente de confirmation. Actualisez le statut dans quelques secondes.',
   'alarms': 'Alarmes',

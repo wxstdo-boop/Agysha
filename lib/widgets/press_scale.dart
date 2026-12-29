@@ -122,8 +122,8 @@ class PressScale extends StatefulWidget {
   /// A PIN-style key stretches its glass separately from the glyph.
   final Widget? keySurface;
 
-  /// Tilt the glass separately. The label shares only the uniform scale.
-  final bool tiltSurfaceOnly;
+  /// Finish the tilt pulse even on a short tap.
+  final bool completeTapTilt;
 
   /// Keep wide message backgrounds inside the chat while allowing the
   /// keyboard caps to use their full stretch.
@@ -212,7 +212,7 @@ class PressScale extends StatefulWidget {
     this.artworkPerspective = false,
     this.softTilt = false,
     this.keySurface,
-    this.tiltSurfaceOnly = false,
+    this.completeTapTilt = false,
     this.surfaceStretch = .245,
     this.scrollAxis,
     this.pressDelay = Duration.zero,
@@ -737,7 +737,7 @@ class _PressScaleState extends State<PressScale> {
     // (`_ctrl.value` ещё 0) наклон оставался висеть на карточке навсегда.
     // A quick tap can end before the first tilt frame. Keep the glass
     // moving until its minimum press pulse actually reaches the screen.
-    if (!completePulse || !widget.tiltSurfaceOnly) _tiltFade.reverse();
+    if (!completePulse || !widget.completeTapTilt) _tiltFade.reverse();
     // Give a same-frame key tap a small pulse instead of reversing at
     // zero. The ticker future is cancelled by a newer press or cancellation.
     if (completePulse) {
@@ -749,7 +749,7 @@ class _PressScaleState extends State<PressScale> {
       unawaited(
         _ctrl.animateTo(progress, duration: duration).then((_) {
           if (mounted && !_pointerDown) {
-            if (widget.tiltSurfaceOnly) _tiltFade.reverse();
+            if (widget.completeTapTilt) _tiltFade.reverse();
             _releaseFeedback();
           }
         }),
@@ -879,22 +879,11 @@ class _PressScaleState extends State<PressScale> {
         }
 
         final surface = widget.keySurface;
-        final tiltSurfaceOnly = surface != null && widget.tiltSurfaceOnly;
         if (surface != null) {
           final glass = Matrix4.identity();
           if (v > 0 &&
               !MotionPrefs.shouldReduceMotion &&
               !(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) {
-            if (tiltSurfaceOnly) {
-              final angle = widget.enableTilt
-                  ? widget.maxTiltAngle * _tiltFadeAnim.value
-                  : 0.0;
-              glass
-                ..setEntry(3, 2, _perspectiveEntry)
-                ..rotateX(-_tiltNotifier.value.dy * angle)
-                ..rotateY(_tiltNotifier.value.dx * angle)
-                ..rotateZ(-_tiltNotifier.value.dx * angle * .17);
-            }
             applyPressStretch(
               glass,
               _tiltNotifier.value,
@@ -984,7 +973,6 @@ class _PressScaleState extends State<PressScale> {
         // а не декоративный цикл. Дорогой перспективный слой поднимается
         // только пока палец на элементе.
         final tiltActive =
-            !tiltSurfaceOnly &&
             widget.enableTilt &&
             !MotionPrefs.shouldReduceMotion &&
             !(MediaQuery.maybeDisableAnimationsOf(context) ?? false) &&

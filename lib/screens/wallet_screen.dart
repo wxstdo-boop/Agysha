@@ -144,19 +144,13 @@ class _WalletScreenState extends State<WalletScreen>
   int? _rate;
   String? _owner, _balanceError;
   String? _title;
-  int? _reserved;
   Future<void> _updateQuota() async {
     try {
-      final count = await _vault.reportedCount();
-      if (mounted && count > (_reserved ?? -1)) {
-        setState(() => _reserved = count);
-      }
-    } on WalletError catch (e) {
-      if (mounted && e.message == 'tonQuotaFull') {
-        setState(() => _reserved = WalletQuota.limit);
-      }
+      await _vault.reportedCount();
+    } on WalletError {
+      // Creation still enforces the quota independently.
     } on PlatformException {
-      // Ошибка чтения метки не должна закрывать ранее созданный кошелёк.
+      // Retry the report on the next visit.
     }
   }
 
@@ -251,9 +245,6 @@ class _WalletScreenState extends State<WalletScreen>
     } catch (e) {
       if (!mounted || revision != _revisionTon) return;
       setState(() {
-        if (e is WalletError && e.message == 'tonQuotaFull') {
-          _reserved = WalletQuota.limit;
-        }
         if (!readingNetwork) {
           _title = null;
           _activity = null;
@@ -1769,73 +1760,6 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     ),
-                    if (_android) ...[
-                      const SizedBox(height: 2),
-                      TweenAnimationBuilder<double>(
-                        duration: Duration(
-                          milliseconds: MediaQuery.disableAnimationsOf(context)
-                              ? 0
-                              : 820,
-                        ),
-                        curve: Curves.easeInOutCubic,
-                        tween: Tween(end: _showHint ? 1 : 0),
-                        builder: (_, value, child) => value == 0
-                            ? const SizedBox.shrink()
-                            : ClipRect(
-                                child: Align(
-                                  heightFactor: value,
-                                  child: Opacity(opacity: value, child: child),
-                                ),
-                              ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: DefaultTextStyle.merge(
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              height: 1.15,
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const TiltLabel(
-                                  stable: true,
-                                  child: Text(
-                                    'Максимальное количество кошельков — ',
-                                  ),
-                                ),
-                                AnimatedSize(
-                                  alignment: Alignment.centerLeft,
-                                  duration: const Duration(milliseconds: 480),
-                                  curve: Curves.easeInOutSine,
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 500),
-                                    switchInCurve: Curves.easeInOutSine,
-                                    switchOutCurve: Curves.easeInOutSine,
-                                    layoutBuilder: (now, old) => Stack(
-                                      alignment: Alignment.centerRight,
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        for (final retired in old)
-                                          Positioned(right: 0, child: retired),
-                                        ?now,
-                                      ],
-                                    ),
-                                    child: TiltLabel(
-                                      stable: true,
-                                      key: ValueKey(_reserved),
-                                      child: Text("${_reserved ?? '—'}/1000🚧"),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ],

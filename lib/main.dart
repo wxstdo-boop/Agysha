@@ -2749,6 +2749,10 @@ class AgyshaAppState extends State<AgyshaApp>
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
+                        ColoredBox(
+                          color: Theme.of(context).colorScheme.surface
+                              .withAlpha(255),
+                        ),
                         // Фон «IT-шника» — самый нижний слой: у темы
                         // прозрачные экраны, и терминал просвечивает сквозь
                         // интерфейс. Держим его вне AnimatedSwitcher: он

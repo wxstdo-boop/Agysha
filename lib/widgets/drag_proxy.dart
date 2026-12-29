@@ -157,6 +157,15 @@ Widget buildDragProxy(
   );
 }
 
+Widget smoothDragReturn({
+  required Animation<double> animation,
+  required Widget child,
+}) => _ProxyPositionReporter(
+  animation: animation,
+  onPosition: null,
+  child: child,
+);
+
 /// Отслеживает глобальную позицию drag-прокси: репортит верхнюю
 /// Y-координату в callback на каждом кадре движения и сбрасывает её
 /// в null при снятии прокси — драг кончился (drop ИЛИ отмена).
@@ -195,6 +204,7 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
   Animation<double> animation;
   double? _dragTop;
   double _dragCorrection = 0;
+  double? _releaseValue;
   _RenderProxyPositionReporter(this.onPosition, this.clampY, this.animation);
 
   /// Порог сообщения о сдвиге, px. Заголовки слушаются часто, но не
@@ -250,17 +260,29 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
       }
     }
     double dy;
-    if (animation.status == AnimationStatus.reverse && _dragTop != null) {
+    if ((animation.status == AnimationStatus.reverse ||
+            animation.isDismissed) &&
+        _dragTop != null) {
+      if (_frame case final id?) {
+        SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+        _frame = null;
+        _stamp = null;
+      }
       // Flutter interpolates from the finger's unbounded Y. Return from the
       // last actually painted position instead, with zero speed at touchdown.
       final t = animation.value;
       final raw = Curves.easeOut.transform(t);
-      final smooth = Curves.easeInOutSine.transform(t);
+      // A quick drop can reverse before the pickup has completed.
+      final start = _releaseValue ??= t;
+      final smooth = start == 0
+          ? 0.0
+          : Curves.easeInOutSine.transform((t / start).clamp(0.0, 1.0));
       final delta = _dragTop! - top;
       dy =
           _dragCorrection * smooth +
           (1 - raw < .00001 ? delta : delta * (smooth - raw) / (1 - raw));
     } else {
+      _releaseValue = null;
       dy = _brake(pull);
       _dragTop = top;
       _dragCorrection = dy;

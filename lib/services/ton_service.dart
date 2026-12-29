@@ -148,6 +148,13 @@ class TonCenter {
         );
       }
       if (response.statusCode == 429) throw const WalletError('tonLimit');
+      if (post &&
+          (path == 'sendBocReturnHash' || path == 'gasless/send') &&
+          response.statusCode >= 400 &&
+          response.statusCode < 500 &&
+          response.statusCode != 408) {
+        throw const WalletError('tonRelayRejected');
+      }
       if (response.statusCode == 200) {
         final decoded = jsonDecode(response.body);
         if (v3 || crossCheck) return decoded;
@@ -362,15 +369,35 @@ class TonCenter {
     if (result['hash'] is! String) throw const WalletError('tonUnknown');
   }
 
-  Future<bool> hasOutgoing(String address, String bodyHash) async {
-    final transactions =
-        await _request('getTransactions', {'address': address, 'limit': 20});
+  Future<bool> hasOutgoing(String address, String bodyHash) =>
+      _hasOutgoing(address, bodyHash, null);
+
+  Future<bool> hasGaslessOutgoing(
+    String address,
+    String bodyHash,
+    String principalHash,
+  ) => _hasOutgoing(address, bodyHash, principalHash);
+
+  Future<bool> _hasOutgoing(
+    String address,
+    String bodyHash,
+    String? principalHash,
+  ) async {
+    final transactions = await _request('getTransactions', {
+      'address': address,
+      'limit': 20,
+    });
     if (transactions is! List) throw const WalletError('tonNetwork');
     return transactions.any(
       (tx) =>
           tx is Map && tx['in_msg'] is Map &&
           tx['in_msg']['body_hash'] == bodyHash &&
-          tx['out_msgs'] is List && (tx['out_msgs'] as List).isNotEmpty,
+          tx['out_msgs'] is List &&
+          (tx['out_msgs'] as List).any(
+            (msg) =>
+                msg is Map &&
+                (principalHash == null || msg['body_hash'] == principalHash),
+          ),
     );
   }
 }
@@ -504,7 +531,10 @@ class TonService {
         jsonEncode({
           'expires': order.expires,
           'owner': order.address.toRawAddress(),
-          if (review != null) 'gasless': true,
+          if (review != null) ...{
+            'gasless': true,
+            'principalHash': review.principalHash,
+          },
           'body': base64Encode(message.body.hash()),
           'label': order.transfer.label,
           'to': order.transfer.recipient.address,
@@ -516,6 +546,10 @@ class TonService {
         } else {
           await api.broadcastGasless(bocHex: packet, publicKey: order.wallet.state!.publicKey.toBytes());
         }
+      } on WalletError catch (e) {
+        if (e.message == 'tonRelayRejected') rethrow;
+        if (e.message == 'tonLimit') throw const WalletError('tonRelayLimit');
+        throw const WalletError('tonUnknown');
       } catch (_) {
         throw const WalletError('tonUnknown');
       }
@@ -532,9 +566,16 @@ class TonService {
     final details = "$label → ${pending['to']}";
     if (pending['owner'] != null && pending['owner'] != TonAddress(address).toRawAddress()) throw const WalletError('tonPending');
     bool getExpired() => _now > pending['expires'] + 30;
-    if (pending['gasless'] != true) {
+    // On V5 the relay fee can be sent independently of the principal.
+    // Older entries without the exact approved body require manual review.
+    final gasless = pending['gasless'] == true;
+    final principal = pending['principalHash'];
+    if (!gasless || principal is String) {
       try {
-        if (await api.hasOutgoing(address, pending['body'])) {
+        final recorded = gasless
+            ? await api.hasGaslessOutgoing(address, pending['body'], principal)
+            : await api.hasOutgoing(address, pending['body']);
+        if (recorded) {
           // A slow check must never remove a newer journal entry.
           if (await vault.pending() != saved) return null;
           await vault.savePending(null);

@@ -383,7 +383,12 @@ class _TonWalletScreenState extends State<TonWalletScreen>
     try {
       final result = await _service.checkPending(_address);
       if (!mounted) return;
-      _status = result?.key;
+      final relayError =
+          _status == 'tonRelayRejected' || _status == 'tonRelayLimit';
+      if (!relayError ||
+          (result?.key != 'tonWaiting' && result?.key != 'tonUnknown')) {
+        _status = result?.key;
+      }
       _details = result?.details;
       _pending = await _service.vault.pending() != null;
       if (mounted) setState(() {});
@@ -459,8 +464,15 @@ class _TonWalletScreenState extends State<TonWalletScreen>
       }
       // Only a broadcast with a journal entry can have an uncertain outcome.
       // Never attribute another pending transaction to this form.
-      if (e.message != 'tonUnknown' || await _service.vault.pending() == null) rethrow;
-      status = 'tonUnknown';
+      if (!const {
+            'tonUnknown',
+            'tonRelayRejected',
+            'tonRelayLimit',
+          }.contains(e.message) ||
+          await _service.vault.pending() == null) {
+        rethrow;
+      }
+      status = e.message;
     }
     if (!mounted) return;
     _pending = true;

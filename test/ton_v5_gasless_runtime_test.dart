@@ -42,7 +42,10 @@ class TestVault extends WalletVault {
 }
 
 class TestApi extends TonCenter {
-  TestApi() : super(MockClient((_) async => throw StateError('Unexpected HTTP')));
+  TestApi([http.Client? client])
+    : super(
+        client ?? MockClient((_) async => throw StateError('Unexpected HTTP')),
+      );
   final jetton = addr('2');
   final relay = addr('3');
   bool malformed = false;
@@ -129,7 +132,25 @@ void main() {
 
   test('Mock V5 gasless confirmation signs only on send and locks uncertain transfer', () async {
     final vault = TestVault();
-    final api = TestApi();
+    final outgoing = <Map<String, String>>[];
+    String? body;
+    final api = TestApi(
+      MockClient((request) async {
+        expect(request.url.pathSegments.last, 'getTransactions');
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'result': [
+              {
+                'in_msg': {'body_hash': body},
+                'out_msgs': outgoing,
+              },
+            ],
+          }),
+          200,
+        );
+      }),
+    );
     addTearDown(vault.key.dispose);
     addTearDown(api.close);
     final wallet = (await vault.load())!;
@@ -161,6 +182,14 @@ void main() {
     expect(jsonDecode(vault.saved!)['owner'], owner.toRawAddress());
     expect(jsonDecode(vault.saved!)['gasless'], true);
     await expectLater(service.send(quote, ''), throwsA(isA<WalletError>()));
+    expect(api.submissions, 1);
+    body = base64Encode(message.body.hash());
+    outgoing.add({'body_hash': 'fee-only'});
+    expect((await service.checkPending(owner.address))?.key, 'tonWaiting');
+    expect(vault.saved, isNotNull);
+    outgoing.add({'body_hash': quote.order.gasless!.principalHash});
+    expect((await service.checkPending(owner.address))?.key, 'tonRecorded');
+    expect(vault.saved, isNull);
     expect(api.submissions, 1);
   });
 

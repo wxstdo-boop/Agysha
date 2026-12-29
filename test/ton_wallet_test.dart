@@ -297,6 +297,25 @@ void main() {
     expect(calls, 2);
     await expectLater(api.broadcast('test'), _error);
     expect(calls, 3);
+    for (final (code, key) in [
+      (400, 'tonRelayRejected'),
+      (408, 'tonNetwork'),
+      (503, 'tonNetwork'),
+    ]) {
+      var sent = 0;
+      final relay = TonCenter(
+        MockClient((_) async {
+          sent++;
+          return http.Response('', code);
+        }),
+      );
+      addTearDown(relay.close);
+      await expectLater(
+        relay.broadcast('test'),
+        throwsA(isA<WalletError>().having((e) => e.message, 'message', key)),
+      );
+      expect(sent, 1);
+    }
   });
   test(
     'Без места нет нового адреса, повторная заявка использует тот же номер',

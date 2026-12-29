@@ -166,16 +166,7 @@ class LiveAdaAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<int>(
       valueListenable: adaAvatarVariant,
-      // Смена — как у аватара в «Сообществе»: 340 мс, ровное растворение
-      // без пружины и без вырастания из нуля.
-      builder: (context, idx, _) => AnimatedSwitcher(
-        duration: const Duration(milliseconds: 340),
-        switchInCurve: Curves.easeInOut,
-        switchOutCurve: Curves.easeInOut,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: CurvedAnimation(parent: animation, curve: Curves.easeInOut),
-          child: child,
-        ),
+      builder: (context, idx, _) => _AdaPortraitSwitch(
         child: AdaAvatar(
           variantIndex: idx,
           size: size,
@@ -1315,7 +1306,15 @@ class _AiChatBodyState extends State<_AiChatBody>
     );
   }
 
-  void _updateInputEmpty() => _inputEmpty.value = _inputCtrl.text.isEmpty;
+  void _updateInputEmpty() {
+    _inputEmpty.value = _inputCtrl.text.isEmpty;
+    if (_preparingSend &&
+        _departingDraft != null &&
+        _inputCtrl.text.isNotEmpty &&
+        _inputCtrl.text != _departingDraft) {
+      setState(() => _departingDraft = null);
+    }
+  }
 
   /// Вставка символа своей клавиатурой в позицию каретки — с заменой
   /// выделенного фрагмента. Системный IME для этого не нужен.
@@ -1796,18 +1795,16 @@ class _AiChatBodyState extends State<_AiChatBody>
     });
   }
 
-  // Fade a long draft in place before shrinking the editor. Do not lose
-  // a new draft typed while a previous question moves into the transcript.
-  bool get _longDraft =>
-      _inputCtrl.text.length > 32 || _inputCtrl.text.contains('\n');
+  String? _departingDraft;
 
   Future<void> _leaveComposer() async {
     final original = _inputCtrl.text;
+    _departingDraft = original;
     final movement = _glideToComposerBeforeSend();
-    if (_longDraft &&
+    if (original.isNotEmpty &&
         !MotionPrefs.shouldReduceMotion &&
         !MediaQuery.disableAnimationsOf(context)) {
-      await Future<void>.delayed(const Duration(milliseconds: 175));
+      await Future<void>.delayed(const Duration(milliseconds: 260));
     }
     if (mounted && _inputCtrl.text == original) _inputCtrl.clear();
     await movement;
@@ -1999,7 +1996,12 @@ class _AiChatBodyState extends State<_AiChatBody>
     _ownsRequest = true;
     setState(() => _preparingSend = true);
     Haptics.light();
-    final glide = keepUserBubble ? null : _leaveComposer();
+    _departingDraft = null;
+    final glide = keepUserBubble
+        ? null
+        : text == null
+        ? _leaveComposer()
+        : _glideToComposerBeforeSend();
     final ready = _presentQuestion(
       question,
       glide,
@@ -3731,34 +3733,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                             padding: const EdgeInsets.all(2),
                             child: ValueListenableBuilder<int>(
                               valueListenable: adaAvatarVariant,
-                              builder: (context, idx, _) => AnimatedSwitcher(
-                                // Смена аватарки в шапке — ровно как у выбора
-                                // аватара в «Сообществе»: 340 мс, мягкое
-                                // растворение с лёгким оседанием 1.0 → 0.98,
-                                // без пружины.
-                                duration: const Duration(milliseconds: 340),
-                                switchInCurve: Curves.easeInOut,
-                                switchOutCurve: Curves.easeInOut,
-                                transitionBuilder: (child, animation) =>
-                                    FadeTransition(
-                                      opacity: CurvedAnimation(
-                                        parent: animation,
-                                        curve: Curves.easeInOut,
-                                      ),
-                                      child: ScaleTransition(
-                                        scale:
-                                            Tween<double>(
-                                              begin: 0.98,
-                                              end: 1.0,
-                                            ).animate(
-                                              CurvedAnimation(
-                                                parent: animation,
-                                                curve: Curves.easeInOut,
-                                              ),
-                                            ),
-                                        child: child,
-                                      ),
-                                    ),
+                              builder: (context, idx, _) => _AdaPortraitSwitch(
                                 child: AdaAvatar(
                                   variantIndex: idx,
                                   key: ValueKey('ada_avatar_$idx'),
@@ -4233,19 +4208,30 @@ class _AiChatBodyState extends State<_AiChatBody>
                       padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
                       child: Align(
                         alignment: Alignment.centerLeft,
-                        child: ActionChip(
-                          avatar: const Icon(Icons.undo, size: 16),
-                          label: Text(
-                            '${Translations.t('aiUndo', context, 'Undo')}: '
-                            '${AiGuideService.lastAction!.label}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
+                        child: PressScale(
+                          pressedScale: .83,
+                          softTilt: true,
+                          maxTiltAngle: .20,
+                          minTapProgress: .72,
+                          duration: const Duration(milliseconds: 300),
+                          releaseDuration: const Duration(milliseconds: 490),
+                          child: ActionChip(
+                            avatar: const Icon(Icons.undo, size: 16),
+                            label: TiltLabel(
+                              stable: true,
+                              child: Text(
+                                '${Translations.t('aiUndo', context, 'Undo')}: '
+                                '${AiGuideService.lastAction!.label}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ),
-                          ),
-                          onPressed: _busy ? null : _undoLast,
-                          visualDensity: VisualDensity.compact,
-                          side: BorderSide(
-                            color: cs.primary.withValues(alpha: 0.35),
+                            onPressed: _busy ? null : _undoLast,
+                            visualDensity: VisualDensity.compact,
+                            side: BorderSide(
+                              color: cs.primary.withValues(alpha: 0.35),
+                            ),
                           ),
                         ),
                       ),
@@ -4346,12 +4332,15 @@ class _AiChatBodyState extends State<_AiChatBody>
                                               context,
                                             )
                                         ? Duration.zero
-                                        : const Duration(milliseconds: 150),
+                                        : const Duration(milliseconds: 230),
                                     curve: Curves.easeInOutSine,
-                                    opacity: _preparingSend && _longDraft
+                                    opacity:
+                                        _preparingSend &&
+                                            _departingDraft != null
                                         ? 0
                                         : 1,
                                     child: SmoothTyping(
+                                      ghosts: !_preparingSend,
                                       controller: _inputCtrl,
                                       initialOpacity: 0.86,
                                       duration: const Duration(
@@ -4426,11 +4415,13 @@ class _AiChatBodyState extends State<_AiChatBody>
                                       valueListenable: _inputEmpty,
                                       builder: (context, empty, _) =>
                                           AnimatedOpacity(
-                                            opacity: empty ? 1.0 : 0.0,
-                                            duration: const Duration(
-                                              milliseconds: 240,
+                                            opacity: empty && !_preparingSend
+                                                ? 1.0
+                                                : 0.0,
+                                            duration: Duration(
+                                              milliseconds: empty ? 520 : 120,
                                             ),
-                                            curve: Curves.easeOutCubic,
+                                            curve: Curves.easeInOutSine,
                                             child: Padding(
                                               padding:
                                                   const EdgeInsets.symmetric(
@@ -4600,4 +4591,38 @@ class AdaStatusLine extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AdaPortraitSwitch extends StatelessWidget {
+  const _AdaPortraitSwitch({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Opacity(
+    opacity: .67,
+    child: AnimatedSwitcher(
+      duration:
+          MotionPrefs.shouldReduceMotion ||
+              MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 780),
+      switchInCurve: Curves.easeInOutSine,
+      switchOutCurve: Curves.easeInOutSine,
+      layoutBuilder: (current, old) => Stack(
+        alignment: Alignment.center,
+        children: [if (old.isNotEmpty) old.last, ?current],
+      ),
+      transitionBuilder: (portrait, fade) => FadeTransition(
+        opacity: fade,
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, .035),
+            end: Offset.zero,
+          ).animate(fade),
+          child: RepaintBoundary(child: portrait),
+        ),
+      ),
+      child: child,
+    ),
+  );
 }

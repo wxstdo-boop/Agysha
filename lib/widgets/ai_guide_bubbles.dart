@@ -1134,13 +1134,14 @@ class _SendButtonState extends State<_SendButton>
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              cs.primary,
-              Color.lerp(cs.primary, cs.secondary, 0.6) ?? cs.secondary,
+              cs.primary.withValues(alpha: .72),
+              (Color.lerp(cs.primary, cs.secondary, 0.6) ?? cs.secondary)
+                  .withValues(alpha: .63),
             ],
           ),
           boxShadow: [
             BoxShadow(
-              color: cs.primary.withValues(alpha: 0.35),
+              color: cs.primary.withValues(alpha: 0.20),
               blurRadius: 10,
               offset: const Offset(0, 4),
               spreadRadius: 1,

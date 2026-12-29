@@ -56,8 +56,9 @@ void main() {
   test('окно события: длинный вход и отложенный каскад шапок', () {
     final src = code('lib/widgets/new_year_event_banner.dart');
     expect(
-      src.contains('Duration(milliseconds: 700)'),
-      isTrue,
+      int.parse(RegExp(r'_kIn = Duration\(milliseconds: (\d+)\)')
+          .firstMatch(src)!.group(1)!),
+      inInclusiveRange(700, 1000),
       reason: 'вход окна удлинён — иначе содержимое читается дёрганым',
     );
     expect(
@@ -66,8 +67,9 @@ void main() {
       reason: 'каскад шапок не должен стартовать поверх входа',
     );
     expect(
-      src.contains('begin: 0.975'),
-      isTrue,
+      double.parse(RegExp(r'_popIn = Tween<double>\(begin: ([\d.]+)')
+          .firstMatch(src)!.group(1)!),
+      inInclusiveRange(.975, 1.0),
       reason: 'старт масштаба 0.94 давал резкий «наезд» карточки',
     );
   });

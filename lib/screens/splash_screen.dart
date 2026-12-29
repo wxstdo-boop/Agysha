@@ -345,10 +345,32 @@ class _SplashScreenState extends State<SplashScreen>
     final accent = theme.colorScheme.primary;
 
     return Scaffold(
-      body: Container(
-        width: double.infinity,
-        height: double.infinity,
-        decoration: bootScreenDecoration(context),
+      body: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 480),
+        curve: Curves.easeInOutSine,
+        builder: (context, t, child) {
+          final native =
+              MediaQuery.platformBrightnessOf(context) == Brightness.dark
+              ? const Color(0xff17181c)
+              : const Color(0xfffff8f6);
+          return SizedBox.expand(
+            child: DecoratedBox(
+              decoration: BoxDecoration.lerp(
+                BoxDecoration(gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [native, native, native],
+                )),
+                bootScreenDecoration(context),
+                t,
+              )!,
+              child: child,
+            ),
+          );
+        },
         child: SafeArea(
           child: Column(
             children: [
