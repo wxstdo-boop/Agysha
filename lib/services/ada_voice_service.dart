@@ -114,11 +114,10 @@ class AdaSpeechEvent {
 
 enum AdaLocalVoicePack { unavailable, available, installed }
 
-/// Голосовой канал Ады: системное распознавание речи и TTS.
+/// Голосовой канал Ады: системное распознавание речи и озвучка.
 ///
-/// На Android нативный синтез предпочитает установленный офлайн-голос A
-/// и использует системную офлайн-озвучку как запасную. На других
-/// платформах методы — тихие no-op.
+/// На Android русский ответ говорит скачанной Ксенией и не падает
+/// в системный голос. Пока Ксения не скачана, звонок не стартует.
 class AdaVoiceService {
   AdaVoiceService._() {
     _speechChannel.setMethodCallHandler(_onSpeechCall);

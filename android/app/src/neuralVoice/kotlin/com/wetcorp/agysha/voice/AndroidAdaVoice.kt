@@ -33,8 +33,11 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
     private val local = LocalVoicePack(File(context.applicationContext.noBackupFilesDir, "ada-tone"))
     @Volatile private var tone: AdaToneTransfer? = null
     private val app = context.applicationContext
-    fun downloadTone() = KraiWorker.enqueue(app)
+    private val xeniaDir = XeniaPack.current(XeniaPack.root(app))
+    private var xenia: XeniaVoice? = null
+    fun downloadTone() = XeniaWorker.enqueue(app)
     val hasTone get() = local.installed
+    val hasXenia get() = XeniaPack.complete(xeniaDir)
 
     fun setTone(path: String?, done: (Boolean) -> Unit): Boolean {
         if (closed.get() || !updating.compareAndSet(false, true)) return false
@@ -87,7 +90,9 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
         if (closed.get() || updating.get() || !warming.compareAndSet(false, true)) return
         executor.execute {
             try {
-                if (!closed.get() && !updating.get()) runCatching { models() }
+                if (!closed.get() && !updating.get()) {
+                    if (hasXenia) runCatching { xeniaEngine() } else runCatching { models() }
+                }
             } finally {
                 warming.set(false)
             }
@@ -117,10 +122,31 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
                 onDone(AdaVoiceOutcome.UNAVAILABLE)
             }
         }
-        handler.postDelayed(startupTimeout, STARTUP_TIMEOUT_MS)
+        handler.postDelayed(startupTimeout, if (hasXenia) 25_000L else STARTUP_TIMEOUT_MS)
         executor.execute {
             val outcome = runCatching {
                 ParcelFileDescriptor.AutoCloseOutputStream(workerFd).use { out ->
+                    if (hasXenia) {
+                        var spoken = text
+                        var pcm: ShortArray? = null
+                        for (attempt in 0..1) {
+                            check(stillCurrent())
+                            try {
+                                pcm = xeniaEngine().speak(spoken, rate, ::stillCurrent)
+                                break
+                            } catch (_: IllegalArgumentException) {
+                                if (attempt != 0) return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
+                                spoken = AdaVoiceText.spokenProse(text)
+                                    ?: return@use AdaVoiceOutcome.UNSUPPORTED_TEXT
+                            } catch (e: Exception) {
+                                if (attempt != 0 || !stillCurrent()) throw e
+                                closeXenia()
+                            }
+                        }
+                        check(stillCurrent())
+                        TinyVocaVoice.writeWave(out, checkNotNull(pcm), XeniaVoice.SAMPLE_RATE)
+                        return@use AdaVoiceOutcome.DONE
+                    }
                     // Retry a transient inference/session failure once on the same worker and
                     // within the same deadline. Never graph an unsupported text or replay audio.
                     var pcm: ShortArray? = null
@@ -213,10 +239,19 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
         return phones to synth
     }
 
+    private fun xeniaEngine(): XeniaVoice =
+        xenia ?: XeniaVoice.open(xeniaDir).also { xenia = it }
+
+    private fun closeXenia() {
+        runCatching { xenia?.close() }
+        xenia = null
+    }
+
     private fun closeModels() {
         runCatching { engine?.close() }
         runCatching { frontend?.close() }
         runCatching { tone?.close() }
+        closeXenia()
         tone = null
         engine = null
         frontend = null

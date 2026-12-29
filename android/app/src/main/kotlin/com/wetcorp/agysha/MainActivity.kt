@@ -739,7 +739,7 @@ class MainActivity : AudioServiceActivity() {
                 }
                 "hasLocalTone" -> result.success(adaVoiceA.hasTone)
                 "downloadKrai" -> result.success(adaVoiceA.downloadTone())
-                "callToneReady" -> result.success(!adaVoiceA.supported || adaVoiceA.hasTone)
+                "callToneReady" -> result.success(!adaVoiceA.supported || adaVoiceA.hasXenia)
                 "voiceAPackStatus" -> result.success(
                     if (!adaVoiceA.supported) "unsupported"
                     else if (adaVoiceA.downloaded) "installed"
@@ -1291,10 +1291,11 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun prepareTts(language: String) {
-        // Russian answers use the bundled neural voice; keep the system engine
-        // warm only as a fast local fallback for unsupported text or errors.
-        if (isRussianTts(language)) {
+        // Russian answers use Xenia once she is downloaded. Do not bind the
+        // system engine for that path: it is the robotic voice the call must not use.
+        if (isRussianTts(language) && adaVoiceA.supported) {
             runCatching { adaVoiceA.prepare() }
+            return
         }
         ensureTts(language)
     }
@@ -1383,14 +1384,14 @@ class MainActivity : AudioServiceActivity() {
                     if (outcome == AdaVoiceOutcome.DONE || audible) {
                         ttsChannel?.invokeMethod("onTtsDone", null)
                     } else {
-                        Log.w("AgyshaTts", "Ada neural voice unavailable: $outcome; falling back")
-                        if (!speakSystemTts(text, language)) {
-                            ttsChannel?.invokeMethod("onTtsError", null)
-                        }
+                        Log.w("AgyshaTts", "Ada neural voice unavailable: $outcome")
+                        ttsChannel?.invokeMethod("onTtsError", null)
                     }
                 },
             )
             if (accepted) return true
+            ttsChannel?.invokeMethod("onTtsError", null)
+            return true
         }
         return speakSystemTts(text, language)
     }

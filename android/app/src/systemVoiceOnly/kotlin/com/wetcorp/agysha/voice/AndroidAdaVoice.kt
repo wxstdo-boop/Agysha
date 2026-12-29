@@ -10,6 +10,7 @@ import java.io.Closeable
 internal class AndroidAdaVoice(context: Context, playback: AdaCallPlayback) : Closeable {
     fun downloadTone() = false
     val hasTone get() = false
+    val hasXenia get() = false
     fun setTone(path: String?, done: (Boolean) -> Unit): Boolean = false
     val supported get() = false
     val downloaded get() = false

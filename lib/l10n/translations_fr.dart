@@ -288,7 +288,7 @@ const Map<String, String> _fr = {
   'importError': 'Échec de l’importation',
   'importWrongFile': 'Veuillez sélectionner un fichier .json',
   'license': 'Licence MIT',
-  'toneLocal': 'Télécharger la voix Krai🍔',
+  'toneLocal': 'Télécharger la voix Xenia',
   'toneFile': 'Choisir un fichier .agyvoice',
   'toneReady': 'Voix personnalisée sur cet appareil',
   'toneReset': 'Rétablir la voix intégrée',
