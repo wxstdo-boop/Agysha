@@ -332,6 +332,34 @@ void main() {
     },
   );
 
+  test('Две чистые установки создают разные кошельки и не передают ключи серверу', () async {
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
+    final reservations = <String>[];
+    final client = MockClient((request) async {
+      expect(request.url.path, '/v1/reserve');
+      expect(request.method, 'POST');
+      expect(request.body, isEmpty);
+      final id = request.headers['X-Reservation']!;
+      expect(id, matches(RegExp(r'^[0-9a-f]{64}$')));
+      reservations.add(id);
+      return http.Response('{"used":1,"limit":1000,"accepted":true}', 200);
+    });
+    addTearDown(client.close);
+    final first = WalletVault(quota: WalletQuota(client: client));
+    final firstWallet = await first.openOrCreate();
+    expect((await first.openOrCreate()).address.address, firstWallet.address.address);
+
+    // Simulate fresh storage on another device. No real device is cleared.
+    FlutterSecureStorage.setMockInitialValues({});
+    final second = WalletVault(quota: WalletQuota(client: client));
+    final secondWallet = await second.openOrCreate();
+    expect(secondWallet.address.address, isNot(firstWallet.address.address));
+    expect((await second.openOrCreate()).address.address, secondWallet.address.address);
+    expect(reservations, hasLength(2));
+    expect(reservations[0], isNot(reservations[1]));
+  });
+
   test(
     'Имя кошелька хранится отдельно для каждого адреса, до 20 символов',
     () async {
