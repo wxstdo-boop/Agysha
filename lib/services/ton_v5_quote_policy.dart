@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:ton_dart/ton_dart.dart';
 
 import 'ton_v5_capabilities.dart';
@@ -7,9 +9,18 @@ import 'ton_v5_capabilities.dart';
 /// approval, not from the untrusted estimate response. This does not sign,
 /// broadcast, or constitute permission to spend.
 class GaslessUsdtReview {
-  const GaslessUsdtReview._(this.fee, this.validUntil, this.owner, this.jetton, this.relay, this.actions);
+  const GaslessUsdtReview._(
+    this.fee,
+    this.validUntil,
+    this.owner,
+    this.jetton,
+    this.relay,
+    this.actions,
+    this.principalHash,
+  );
   final TonAddress owner, jetton;
   final String relay;
+  final String principalHash;
   final List<OutActionSendMsg> actions;
   final BigInt fee;
   final int validUntil;
@@ -118,7 +129,16 @@ class GaslessUsdtReview {
       payment = true;
       actions.add(action);
     }
-    if (!principal || !payment) throw const FormatException('Incomplete gasless quote');
-    return GaslessUsdtReview._(fee, expiry, owner, verifiedUsdtWallet, config.relayAddress, List.unmodifiable(actions));
+    if (!principal || !payment)
+      throw const FormatException('Incomplete gasless quote');
+    return GaslessUsdtReview._(
+      fee,
+      expiry,
+      owner,
+      verifiedUsdtWallet,
+      config.relayAddress,
+      List.unmodifiable(actions),
+      base64Encode(approvedPrincipal.hash()),
+    );
   }
 }

@@ -30,11 +30,11 @@ class NewYearEventBanner extends StatefulWidget {
 
 class _NewYearEventBannerState extends State<NewYearEventBanner>
     with TickerProviderStateMixin {
-  // Вход удлинён (560 → 700 мс): окно набирало плотность и «вспыхивало»
+  // Вход удлинён (560 → 870 мс): окно набирало плотность и «вспыхивало»
   // заметно раньше содержимого, из-за чего внутренность читалась дёрганой
   // (владелец: «внутри события появляется всё неплавно и лагает»). Чем
   // длиннее общий ход, тем мягче выглядит «догон» содержимого.
-  static const _kIn = Duration(milliseconds: 700);
+  static const _kIn = Duration(milliseconds: 870);
   static const _kOut = Duration(milliseconds: 380);
   static const _kTotalHats = NewYearEventService.totalDays;
 
@@ -99,16 +99,16 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
     );
     _fadeIn = CurvedAnimation(
       parent: _open,
-      curve: const Interval(0.0, 0.60, curve: Curves.easeOutCubic),
+      curve: const Interval(0.0, 0.84, curve: Curves.easeInOutSine),
     );
     // Без `easeOutBack`: «отскок» за единицу читался рывком в конце
     // появления — карточка «дёргалась» на последних кадрах.
     // Старт 0.94 читался «прыжком»: разница в 6 % на крупной карточке —
-    // это резкий наезд. 0.975 даёт едва заметное «проявление» масштаба.
-    _popIn = Tween<double>(begin: 0.975, end: 1.0).animate(
+    // это резкий наезд. 0.989 даёт едва заметное «проявление» масштаба.
+    _popIn = Tween<double>(begin: 0.989, end: 1.0).animate(
       CurvedAnimation(
         parent: _open,
-        curve: const Interval(0.0, 0.90, curve: Curves.easeOutCubic),
+        curve: const Interval(0.0, 0.90, curve: Curves.easeInOutSine),
       ),
     );
     // Содержимое карточки «догоняет» её появление: заголовок, полоса и
@@ -120,7 +120,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
     // мягким ходом, а не вспышкой на её фоне.
     _contentIn = CurvedAnimation(
       parent: _open,
-      curve: const Interval(0.34, 1.0, curve: Curves.easeOutCubic),
+      curve: const Interval(0.16, 1.0, curve: Curves.easeInOutSine),
     );
 
     // Фон гаснет за первые 55% ухода (быстрее карточки, но с плавными
@@ -526,7 +526,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                     scale: _popT,
                     filterQuality: _popT == 1 ? null : FilterQuality.high,
                     child: Transform.translate(
-                      offset: Offset(0, 16 * (1 - _fadeT)),
+                      offset: Offset(0, 6 * (1 - _fadeT)),
                       child: child,
                     ),
                   ),
@@ -698,7 +698,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
                 builder: (context, child) => Opacity(
                   opacity: _contentIn.value.clamp(0.0, 1.0),
                   child: Transform.translate(
-                    offset: Offset(0, 10 * (1 - _contentIn.value)),
+                    offset: Offset(0, 4 * (1 - _contentIn.value)),
                     child: child,
                   ),
                 ),

@@ -327,9 +327,20 @@ class _NormSheetState extends State<NormSheet> with TickerProviderStateMixin {
           const SizedBox(height: 18),
           Row(
             children: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(Translations.cancelOf(context)),
+              PressScale(
+                pressedScale: .83,
+                softTilt: true,
+                maxTiltAngle: .20,
+                minTapProgress: .72,
+                duration: const Duration(milliseconds: 300),
+                releaseDuration: const Duration(milliseconds: 490),
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: TiltLabel(
+                    stable: true,
+                    child: Text(Translations.cancelOf(context)),
+                  ),
+                ),
               ),
               const Spacer(),
               PressScale(

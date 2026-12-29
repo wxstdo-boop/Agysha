@@ -399,6 +399,10 @@ class _NutritionScreenState extends State<NutritionScreen>
                         releaseDuration: const Duration(milliseconds: 360),
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
+                            backgroundColor: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: .76),
                             minimumSize: const Size.fromHeight(52),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
@@ -2173,8 +2177,11 @@ class _NutritionScreenState extends State<NutritionScreen>
           final tipColor = tip['color'] as Color;
           return PressScale(
             pressedScale: 0.96,
-            duration: const Duration(milliseconds: 140),
-            releaseDuration: const Duration(milliseconds: 220),
+            duration: const Duration(milliseconds: 360),
+            releaseDuration: const Duration(milliseconds: 540),
+            curve: Curves.easeInOutSine,
+            releaseCurve: Curves.easeInOutSine,
+            minTapProgress: .52,
             child: Container(
               width: 300,
               margin: const EdgeInsets.only(right: 16),

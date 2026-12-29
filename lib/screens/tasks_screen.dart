@@ -27,6 +27,7 @@ import '../widgets/drag_proxy.dart'
     show
         DragProxyLifetime,
         softenDrop,
+        smoothDragReturn,
         dragChildIndex,
         FingerReorderDragStartListener,
         FingerReorderScrollPhysics;
@@ -1011,12 +1012,15 @@ class _TasksScreenState extends State<TasksScreen>
               _taskDragOrder = null;
               _taskDragShelf = null;
             },
-            child: _TaskDragViewport(
-              key: const ValueKey('task_drag_proxy'),
-              viewport: dragViewport,
-              // A long note can exceed the GPU texture limit. Clip the
-              // live card to the viewport without caching a full-height layer.
-              child: _taskDragFace(theme, child, animation),
+            child: smoothDragReturn(
+              animation: animation,
+              child: _TaskDragViewport(
+                key: const ValueKey('task_drag_proxy'),
+                viewport: dragViewport,
+                // A long note can exceed the GPU texture limit. Clip the
+                // live card to the viewport without caching a full-height layer.
+                child: _taskDragFace(theme, child, animation),
+              ),
             ),
           );
         },

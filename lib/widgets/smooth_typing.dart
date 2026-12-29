@@ -400,7 +400,7 @@ class _SmoothTypingState extends State<SmoothTyping>
         // и плотный поток сменяющих друг друга призраков читается
         // непрерывным исчезновением, без «заедания» на скопившейся пачке.
         final rapid = _lastDeleteAt >= 0 && now - _lastDeleteAt < 0.09;
-        final ghostLife = rapid ? math.min(0.11, _eraseDur) : _eraseDur;
+        final ghostLife = rapid ? math.min(0.075, _eraseDur) : _eraseDur;
         _lastDeleteAt = now;
         final last = n - s - 1;
         for (var i = math.max(p, last - 27); i <= last; i++) {
@@ -409,11 +409,11 @@ class _SmoothTypingState extends State<SmoothTyping>
           // Справа налево: правая буква начинает гаснуть сразу, каждая
           // следующая левее — на пару миллисекунд позже. Сдвиг только
           // горизонтальный и маленький, поэтому буква не «падает вниз».
-          final delay = (last - i) * 0.006;
+          final delay = rapid ? 0.0 : (last - i) * 0.006;
           _ghosts.add(
             _Ghost(
               old[i].ch,
-              box.topLeft,
+              box.topLeft + old[i].displacement(now),
               old[i].alphaAt(now, _dur),
               now + delay,
               drift: Offset(-math.min(16.0, math.max(4.0, box.width * 0.8)), 0),
@@ -769,7 +769,7 @@ class _CaretMotion {
   bool moving(double now) => duration > 0 && now < start + duration;
   double phase(double now) => duration == 0
       ? 1
-      : Curves.easeInOutSine.transform(
+      : (wrap ? Curves.easeInOutSine : Curves.easeOutSine).transform(
           ((now - start) / duration).clamp(0.0, 1.0),
         );
   Rect position(double t) => Rect.lerp(from, to, t)!;
@@ -792,13 +792,9 @@ class _CaretMotion {
       duration = 0;
       return;
     }
-    final offset = editable.maxLines == 1
-        ? Offset(editable.offset.pixels, 0)
-        : Offset(0, editable.offset.pixels);
-    _viewport = offset & editable.size;
-    final target = editable
-        .getLocalRectForCaret(selection.extent)
-        .shift(offset);
+    // RenderEditable already returns viewport coordinates, including scroll.
+    _viewport = Offset.zero & editable.size;
+    final target = editable.getLocalRectForCaret(selection.extent);
     if (to != target) {
       final old = to == null ? target : position(phase(now));
       from = old;
@@ -815,8 +811,10 @@ class _CaretMotion {
       if (duration > 0) tick();
     }
     final t = phase(now);
-    final visibility = blink + (1 - blink) * math.sin(t * math.pi);
-    final rect = position(t).shift(origin - offset);
+    final visibility =
+        (blink + (1 - blink) * math.sin(t * math.pi)) *
+        (wrap ? 1 - .78 * math.pow(math.sin(t * math.pi), 2) : 1);
+    final rect = position(t).shift(origin);
     canvas.save();
     canvas.clipRect(origin & editable.size);
     canvas.drawRRect(

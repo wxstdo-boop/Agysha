@@ -256,10 +256,10 @@ void main() {
       of: glass,
       matching: find.byKey(const ValueKey('key_glass')),
     );
-    expect(
-      tester.widget<Transform>(surface).transform.entry(2, 1).abs(),
-      greaterThan(.001),
-    );
+    final plane = tester.renderObject<RenderBox>(surface).getTransformTo(null);
+    final label = tester.renderObject<RenderBox>(caption).getTransformTo(null);
+    expect(plane.entry(2, 1), closeTo(label.entry(2, 1), .00001));
+    expect(plane.entry(2, 1).abs(), greaterThan(.001));
     await tester.pumpAndSettle();
     expect(moving, inExclusiveRange(start, tester.getTopLeft(caption).dx));
     final ratedOrLoyal = directoryResults('', licensedBankNames)

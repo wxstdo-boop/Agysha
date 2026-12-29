@@ -709,7 +709,10 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                   ),
                 ],
               ),
-              child: AdaAvatar(size: size * (128 / 216), dimensional: true),
+              child: Opacity(
+                opacity: .65,
+                child: AdaAvatar(size: size * (128 / 216), dimensional: true),
+              ),
             ),
           ),
         ),

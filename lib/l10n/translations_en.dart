@@ -108,6 +108,10 @@ const Map<String, String> _en = {
   'tonBusy': 'Already sending.',
   'tonPending': 'Check your previous transfer.',
   'tonStale': 'Details expired. Estimate the fee again.',
+  'tonRelayRejected':
+      'The relay rejected the request. Check the status before retrying.',
+  'tonRelayLimit':
+      'The relay rate limit was reached. Check the status before retrying.',
   'tonUnknown': 'Submission uncertain. Check history and do not resend.',
   'tonRecorded': 'Outgoing transfer recorded. Check delivery on Tonviewer.',
   'tonExpired': 'Signature expired. Status unconfirmed. Check Tonviewer history before sending again.',

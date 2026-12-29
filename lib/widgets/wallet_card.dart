@@ -74,11 +74,22 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     // remembers the other face, use the same turn as a normal tap.
     if (_flip.isAnimating || (switching && target != _back)) {
       _preparedBack = true;
-      if (target != _flip.isForwardOrCompleted) {
+      if (target != _flip.isForwardOrCompleted ||
+          (_flip.value - .5).abs() < .2) {
         if (target) {
-          _flip.forward();
+          _flip.animateTo(
+            1,
+            duration: Duration(
+              milliseconds: (1600 * (1 - _flip.value)).round(),
+            ),
+            curve: Curves.easeInOutSine,
+          );
         } else {
-          _flip.reverse();
+          _flip.animateBack(
+            0,
+            duration: Duration(milliseconds: (1600 * _flip.value).round()),
+            curve: Curves.easeInOutSine,
+          );
         }
       }
       return;
