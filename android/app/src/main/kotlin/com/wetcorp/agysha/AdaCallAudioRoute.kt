@@ -55,6 +55,25 @@ internal class AdaCallAudioRoute(private val audio: AudioManager) {
         }
     }
 
+    fun setCapturing(capturing: Boolean) {
+        if (!active) return
+        try {
+            // SpeechRecognizer не слышит микрофон в MODE_IN_COMMUNICATION на
+            // части прошивок: звонок навсегда остаётся на «Слушаю». Слушаем в
+            // обычном режиме, голосовой режим возвращаем только на ответ Ады.
+            audio.mode = if (capturing) {
+                AudioManager.MODE_NORMAL
+            } else {
+                AudioManager.MODE_IN_COMMUNICATION
+            }
+            if (!capturing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                updateCommunicationDevice()
+            }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Cannot switch Ada capture mode", e)
+        }
+    }
+
     private fun devicesChanged() {
         if (!active || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         handler.removeCallbacks(refresh)

@@ -1119,6 +1119,11 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun startSpeechInternal(): Boolean {
+        // Непрерывный on-device распознаватель держит микрофон сам, шлёт
+        // «ready» и больше ничего. Звонок так и висит на «Слушаю». Слушает
+        // обычный SpeechRecognizer, и только пока аудиорежим нормальный.
+        stopContinuousSpeech()
+        if (adaCallAudioRoute.isInitialized()) adaCallAudioRoute.value?.setCapturing(true)
         if (adaCallActivityVisible) {
             AdaCallForegroundService.begin(
                 applicationContext,
@@ -1133,25 +1138,6 @@ class MainActivity : AudioServiceActivity() {
                     sendSpeech("backgroundHangUp")
                 },
             )
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && adaContinuousRecovery.canTryContinuous) {
-            val continuous = adaContinuousSpeech ?: AdaContinuousRecognizer(
-                applicationContext,
-                send = { type, text, level -> sendSpeech(type, text = text, level = level) },
-                lost = { confirmedSessionMayRecover ->
-                    adaContinuousRecovery.onLost(confirmedSessionMayRecover)
-                    // Dart restarts only after playback and active turn finish;
-                    // a reconnect must not listen to Ada's own voice.
-                    sendSpeech("continuousLost")
-                },
-                actualPlaybackDevice = {
-                    if (directTtsMayBeAudible) null else adaPlayback.confirmedOutputType()
-                },
-                outputMayBeAudible = { directTtsMayBeAudible || adaPlayback.mayBeAudible() },
-                inAcousticTail = { now -> now < directTtsTailUntil || adaPlayback.inAcousticTail(now) },
-            ).also { adaContinuousSpeech = it }
-            if (continuous.start(speechLanguage)) return true
-            adaContinuousRecovery.onLost(false)
         }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) return false
         return try {
@@ -1190,7 +1176,12 @@ class MainActivity : AudioServiceActivity() {
 
     private fun ensureSpeechRecognizer(): SpeechRecognizer {
         speechRecognizer?.let { return it }
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        val google = googleRecognitionService()
+        val recognizer = if (google != null) {
+            SpeechRecognizer.createSpeechRecognizer(this, google)
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(this)
+        }
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 sendSpeech("ready")
@@ -1259,6 +1250,25 @@ class MainActivity : AudioServiceActivity() {
         })
         speechRecognizer = recognizer
         return recognizer
+    }
+
+    private fun googleRecognitionService(): android.content.ComponentName? {
+        return try {
+            val intent = Intent(android.speech.RecognitionService.SERVICE_INTERFACE)
+            val services = packageManager.queryIntentServices(intent, 0)
+            val preferred = listOf(
+                "com.google.android.googlequicksearchbox",
+                "com.google.android.as",
+            )
+            for (pkg in preferred) {
+                val found = services.firstOrNull { it.serviceInfo?.packageName == pkg } ?: continue
+                val info = found.serviceInfo ?: continue
+                return android.content.ComponentName(info.packageName, info.name)
+            }
+            null
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun sendSpeech(
@@ -1414,6 +1424,7 @@ class MainActivity : AudioServiceActivity() {
 
     private fun speakTts(text: String, language: String, rate: Float): Boolean {
         if (text.isBlank()) return false
+        if (adaCallAudioRoute.isInitialized()) adaCallAudioRoute.value?.setCapturing(false)
         resetTtsPlayback()
         adaPlayback.clear()
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
