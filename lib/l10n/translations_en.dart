@@ -277,7 +277,7 @@ const Map<String, String> _en = {
   'importError': 'Import failed',
   'importWrongFile': 'Please select a .json file',
   'license': 'License MIT',
-  'toneLocal': 'Download Xenia voice',
+  'toneLocal': 'Download Krai voice🍔',
   'toneFile': 'Choose an .agyvoice file',
   'toneReady': 'Custom voice on this device',
   'toneReset': 'Restore built-in voice',

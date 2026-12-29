@@ -280,7 +280,7 @@ const Map<String, String> _ru = {
   'importError': 'Не удалось импортировать',
   'importWrongFile': 'Выберите файл .json',
   'license': 'Лицензия MIT',
-  'toneLocal': 'Скачать голос Ксении',
+  'toneLocal': 'Скачать голос Край🍔',
   'toneFile': 'Выбрать файл .agyvoice',
   'toneReady': 'Свой голос на устройстве',
   'toneReset': 'Вернуть встроенный голос',
