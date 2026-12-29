@@ -248,6 +248,17 @@ void main() {
     expect(find.text('Найдено: $total'), findsOneWidget);
     final moving = tester.getTopLeft(caption).dx;
     expect(width(), closeTo(originalWidth, .01));
+    final glass = find
+        .ancestor(of: find.byType(FilterChip), matching: find.byType(Stack))
+        .first;
+    final surface = find.descendant(
+      of: glass,
+      matching: find.byKey(const ValueKey('key_glass')),
+    );
+    expect(
+      tester.widget<Transform>(surface).transform.entry(0, 0),
+      lessThan(1),
+    );
     await tester.pumpAndSettle();
     expect(moving, inExclusiveRange(start, tester.getTopLeft(caption).dx));
     final ratedOrLoyal = directoryResults('', licensedBankNames)

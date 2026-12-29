@@ -37,11 +37,13 @@ class WalletFlipCard extends StatefulWidget {
     this.garland,
     this.motion,
     this.owner,
+    this.accountFade,
   });
   final Animation<double>? garland;
   final Stream<dynamic>? motion;
   final Widget front;
   final String? owner;
+  final Animation<double>? accountFade;
 
   @override
   State<WalletFlipCard> createState() => _WalletFlipCardState();
@@ -64,13 +66,14 @@ class _WalletFlipCardState extends State<WalletFlipCard>
   bool _editing = false;
   String get _id => sha256.convert(utf8.encode(widget.owner!)).toString();
 
-  void _restoreFace() {
+  void _restoreFace({bool switching = false}) {
     if (widget.owner == null) return;
     _goal = globalPrefs.getString('wallet_goal_$_id') ?? 'AGYЛЁК🦊';
     final target = globalPrefs.getBool('wallet_back_$_id') ?? false;
-    // The account changes behind a fade. Keep the current angle, including
-    // when the destination remembers the other side of the card.
-    if (_flip.isAnimating) {
+    // Never set the angle abruptly on an account change. If the destination
+    // remembers the other face, use the same turn as a normal tap.
+    if (_flip.isAnimating || (switching && target != _back)) {
+      _preparedBack = true;
       if (target != _flip.isForwardOrCompleted) {
         if (target) {
           _flip.forward();
@@ -88,7 +91,12 @@ class _WalletFlipCardState extends State<WalletFlipCard>
   @override
   void didUpdateWidget(covariant WalletFlipCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.owner != widget.owner) _restoreFace();
+    if (oldWidget.owner != widget.owner) {
+      _restoreFace(
+        switching:
+            oldWidget.owner != null && !MediaQuery.disableAnimationsOf(context),
+      );
+    }
   }
 
   Future<void> _editGoal() async {
@@ -211,6 +219,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     super.build(context);
     final colors = Theme.of(context).colorScheme;
     final back = _back;
+    final warming = !back && _flip.isForwardOrCompleted;
     return _GravityTilt(
       motion: widget.motion,
       child: GestureDetector(
@@ -317,16 +326,6 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                                   stops: const [0, .35, .63, 1],
                                 ),
                               ),
-                              child: Stack(
-                                alignment: Alignment.center,
-                                fit: StackFit.expand,
-                                children: [
-                                  const Opacity(
-                                    opacity: .80,
-                                    child: _CardGifts(),
-                                  ),
-                                ],
-                              ),
                             ),
                           ),
                         ),
@@ -334,10 +333,33 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                     if (_preparedBack)
                       Positioned.fill(
                         child: Offstage(
-                          offstage: !back,
-                          child: KeyedSubtree(
-                            key: ValueKey(widget.owner),
-                            child: _engraving(),
+                          offstage: !back && !warming,
+                          child: ExcludeSemantics(
+                            excluding: !back,
+                            child: ClipRect(
+                              clipper: warming ? const _WarmPrint() : null,
+                              clipBehavior: warming ? Clip.hardEdge : Clip.none,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  const IgnorePointer(
+                                    child: Padding(
+                                      padding: EdgeInsets.all(8),
+                                      child: _CardGifts(),
+                                    ),
+                                  ),
+                                  FadeTransition(
+                                    opacity:
+                                        widget.accountFade ??
+                                        kAlwaysCompleteAnimation,
+                                    child: KeyedSubtree(
+                                      key: ValueKey(widget.owner),
+                                      child: _engraving(),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -347,7 +369,9 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                         child: Padding(
                           padding: EdgeInsets.all(8),
                           child: RepaintBoundary(
-                            child: CustomPaint(painter: _SatinGrain()),
+                            child: _CardInk(
+                              child: CustomPaint(painter: _SatinGrain()),
+                            ),
                           ),
                         ),
                       ),
@@ -913,6 +937,47 @@ class _CardLight extends CustomPainter {
       old.strength != strength || old.point != point;
 }
 
+// Let the static artwork paint into its own caches before the edge.
+// A zero clip keeps even transparent fronts completely free of reverse ink.
+class _WarmPrint extends CustomClipper<Rect> {
+  const _WarmPrint();
+  @override
+  Rect getClip(Size size) => Rect.zero;
+  @override
+  bool shouldReclip(_WarmPrint oldClipper) => false;
+}
+
+// Only transparent, static ink is cached. The live gradient, rim, reflections,
+// sensor transform and user data never enter this texture.
+class _CardInk extends StatefulWidget {
+  const _CardInk({super.key, required this.child});
+  final Widget child;
+  @override
+  State<_CardInk> createState() => _CardInkState();
+}
+
+class _CardInkState extends State<_CardInk> {
+  final _ink = SnapshotController(allowSnapshotting: true);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Theme.of(context);
+    MediaQuery.textScalerOf(context);
+    MediaQuery.devicePixelRatioOf(context);
+    _ink.clear();
+  }
+
+  @override
+  void dispose() {
+    _ink.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      SnapshotWidget(controller: _ink, autoresize: true, child: widget.child);
+}
+
 class _CardGifts extends StatelessWidget {
   const _CardGifts();
 
@@ -925,53 +990,58 @@ class _CardGifts extends StatelessWidget {
         final gifts = profile.favoriteGifts
             .take(ProfileService.maxFavoriteGifts)
             .toList();
+        if (gifts.isEmpty) return const SizedBox.shrink();
         return ExcludeSemantics(
-          child: RepaintBoundary(
-            child: Stack(
-              children: [
-                for (final (i, gift) in gifts.indexed)
-                  Align(
-                    key: ValueKey('wallet_artifact_${gift.id}'),
-                    alignment: _spots[i].$1,
-                    child: Transform.rotate(
-                      angle: _spots[i].$2,
-                      child: DecoratedBox(
-                        decoration: ShapeDecoration(
-                          shape: _cuts[i],
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color(0xff74808b),
-                              Color(0xffedf0ee),
-                              Color(0xff909eaa),
-                              Color(0xfffaf9f4),
-                            ],
-                            stops: [0, .28, .66, 1],
-                          ),
-                          shadows: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: .15),
-                              offset: const Offset(0, 1),
-                              blurRadius: 1.4,
+          child: _CardInk(
+            key: ValueKey(gifts.map((g) => (g.id, g.icon, g.rarity)).join('|')),
+            child: Opacity(
+              opacity: .80,
+              child: Stack(
+                children: [
+                  for (final (i, gift) in gifts.indexed)
+                    Align(
+                      key: ValueKey('wallet_artifact_${gift.id}'),
+                      alignment: _spots[i].$1,
+                      child: Transform.rotate(
+                        angle: _spots[i].$2,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            shape: _cuts[i],
+                            gradient: const LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Color(0xff74808b),
+                                Color(0xffedf0ee),
+                                Color(0xff909eaa),
+                                Color(0xfffaf9f4),
+                              ],
+                              stops: [0, .28, .66, 1],
                             ),
-                          ],
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(2.2),
-                          child: ArtifactEmblem(
-                            giftId: gift.id,
-                            icon: gift.icon,
-                            color: gift.rarity.color,
-                            activeColorOverride: gift.rarity.color,
-                            isFavorite: false,
-                            size: _spots[i].$3,
+                            shadows: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: .15),
+                                offset: const Offset(0, 1),
+                                blurRadius: 1.4,
+                              ),
+                            ],
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(2.2),
+                            child: ArtifactEmblem(
+                              giftId: gift.id,
+                              icon: gift.icon,
+                              color: gift.rarity.color,
+                              activeColorOverride: gift.rarity.color,
+                              isFavorite: false,
+                              size: _spots[i].$3,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -1182,30 +1252,9 @@ class _GravityTiltState extends State<_GravityTilt>
 
 // Rasterize just the metal lettering, never the wallet or its contents.
 // All bevels and foil share one sampling grid at every angle.
-class _EngravedName extends StatefulWidget {
+class _EngravedName extends StatelessWidget {
   const _EngravedName(this.name);
   final String name;
-
-  @override
-  State<_EngravedName> createState() => _EngravedNameState();
-}
-
-class _EngravedNameState extends State<_EngravedName> {
-  final _ink = SnapshotController(allowSnapshotting: true);
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    MediaQuery.devicePixelRatioOf(context);
-    MediaQuery.textScalerOf(context);
-    _ink.clear();
-  }
-
-  @override
-  void dispose() {
-    _ink.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1216,10 +1265,7 @@ class _EngravedNameState extends State<_EngravedName> {
       fontFamilyFallback: const ['Noto Color Emoji'],
       color: Colors.white,
     );
-    final name = widget.name;
-    return SnapshotWidget(
-      controller: _ink,
-      autoresize: true,
+    return _CardInk(
       child: Padding(
         padding: const EdgeInsets.all(6),
         child: Stack(
