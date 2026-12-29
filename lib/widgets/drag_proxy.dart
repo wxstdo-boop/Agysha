@@ -182,23 +182,37 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
   /// лесенка, слишком частый пересобирал полки на каждом кадре.
   static const double _step = 8.0;
 
-  // Monotone low-pass response: no momentum, overshoot or bounce.
-  double _target = 0, _strain = 0;
-  int? _strainFrame;
-  Duration? _lastTick;
+  // Keep the whole card rigid. At the edge, ease only its translation.
+  // No velocity is carried through a reversal or into the drop.
+  static const _travel = 11.0;
+  double _target = 0, _offset = 0;
+  int? _frame;
+  Duration? _stamp;
 
-  void _tick(Duration now) {
-    _strainFrame = null;
+  void _advance(Duration now) {
+    _frame = null;
     if (!attached) return;
-    final elapsed = (now - (_lastTick ?? now)).inMicroseconds;
-    _lastTick = now;
-    final dt = elapsed.clamp(0, 48000) / 1000000;
-    _strain += (_target - _strain) * (1 - math.exp(-dt / .125));
-    if ((_target - _strain).abs() < .001) {
-      _strain = _target;
-      _lastTick = null;
-    }
+    final dt = (now - (_stamp ?? now)).inMicroseconds.clamp(0, 64000);
+    _stamp = now;
+    _offset += (_target - _offset) * (1 - math.exp(-dt / 78000));
+    if ((_target - _offset).abs() < .02) _offset = _target;
     markNeedsPaint();
+  }
+
+  double _brake(double pull) {
+    if (pull == 0) {
+      _offset = _target = 0;
+      _stamp = null;
+      return 0;
+    }
+    _target = pull * _travel / (_travel + pull.abs());
+    if (_target.sign != _offset.sign) _offset = _target * .35;
+    if (_target.abs() < _offset.abs()) _offset = _target;
+    if (_target != _offset && _frame == null) {
+      _stamp = SchedulerBinding.instance.currentFrameTimeStamp;
+      _frame = SchedulerBinding.instance.scheduleFrameCallback(_advance);
+    }
+    return pull - _offset;
   }
 
   @override
@@ -206,31 +220,16 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
     final top = localToGlobal(Offset.zero).dy;
     if (!top.isFinite) return;
     final bounds = clampY?.call();
-    var over = 0.0;
+    var pull = 0.0;
     if (bounds != null && size.height > 0) {
-      if (top < bounds.top) {
-        over = bounds.top - top;
-      } else if (top + size.height > bounds.bottom) {
-        over = bounds.bottom - top - size.height;
+      if (top < bounds.top + _travel) {
+        pull = bounds.top + _travel - top;
+      } else if (top + size.height > bounds.bottom - _travel) {
+        pull = bounds.bottom - _travel - top - size.height;
       }
     }
-    final give = over * 6 / (6 + over.abs());
-    final dy = over - give;
-    _target = over.sign * (1 - math.exp(-over.abs() / 58));
-    if (_strain != _target) {
-      _lastTick ??= SchedulerBinding.instance.currentFrameTimeStamp;
-      _strainFrame ??= SchedulerBinding.instance.scheduleFrameCallback(_tick);
-    }
-    final origin = offset + Offset(0, dy);
-    if (_strain == 0 || size.height == 0) {
-      super.paint(context, origin);
-    } else {
-      final stretch = math.min(10.0, size.height * .09) * _strain.abs();
-      final matrix = Matrix4.identity()
-        ..translateByDouble(0, _strain < 0 ? -stretch : 0, 0, 1)
-        ..scaleByDouble(1, 1 + stretch / size.height, 1, 1);
-      context.pushTransform(needsCompositing, origin, matrix, super.paint);
-    }
+    final dy = _brake(pull);
+    super.paint(context, offset + Offset(0, dy));
     final y = top + dy;
     if (!y.isFinite) return;
     if (_lastY != null && (y - _lastY!).abs() < (clampY == null ? _step : 2)) {
@@ -246,11 +245,11 @@ class _RenderProxyPositionReporter extends RenderProxyBox {
 
   @override
   void detach() {
-    if (_strainFrame case final id?) {
+    if (_frame case final id?) {
       SchedulerBinding.instance.cancelFrameCallbackWithId(id);
-      _strainFrame = null;
     }
-    _lastTick = null;
+    _frame = null;
+    _stamp = null;
     // Detach runs during layout/finalization; listeners may rebuild other
     // slivers or already be disposed. Report outside that phase, and let
     // the owner reject a callback from a previous drag.

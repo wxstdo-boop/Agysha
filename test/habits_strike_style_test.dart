@@ -176,9 +176,13 @@ void main() {
     }
 
     final initial = alpha();
-    await tester.tap(find.byKey(const ValueKey('habit_toggle_strike1')));
+    final toggle = find.byKey(const ValueKey('habit_toggle_strike1'));
+    final center = tester.getCenter(toggle);
+    await tester.tap(toggle);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 320));
+    await tester.pump(const Duration(milliseconds: 145));
+    expect(tester.getCenter(toggle), center);
+    await tester.pump(const Duration(milliseconds: 175));
     expect(alpha(), inExclusiveRange(StrikeStyle.textAlpha, initial));
     await tester.pump(const Duration(milliseconds: 900));
     expect(alpha(), closeTo(StrikeStyle.textAlpha, .01));

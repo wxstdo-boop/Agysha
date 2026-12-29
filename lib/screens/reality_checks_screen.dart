@@ -197,6 +197,7 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
       context,
     ).push<RealityCheck>(slideUpRoute(const AddRealityCheckScreen()));
     if (result != null) {
+      SwipeToDelete.reveal(ValueKey('dismiss_${result.id}'));
       _service.add(result);
       _scheduleReminders();
     }
@@ -509,61 +510,64 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
                               strikeColor: StrikeStyle.lineColor(theme),
                               maxLines: null,
                             ),
-                            actions: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _doCheck(check),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 260),
-                                // Компактные 28 px; в покое
-                                // ПРОЗРАЧНЫЙ (без цветной заливки-«плашки»),
-                                // только тематическая обводка. Раньше здесь
-                                // была залитая primary-подложка 36 px — она
-                                // читалась как отдельный «бейдж» и выбивалась
-                                // из ряда привычек/задач.
-                                width: 28,
-                                height: 28,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: check.isDoneToday
-                                      ? theme.colorScheme.primary
-                                      : Colors.transparent,
-                                  border: Border.all(
+                            actions: _controlInteraction(
+                              GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: () => _doCheck(check),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 260),
+                                  curve: Curves.easeInOutSine,
+                                  // Компактные 28 px; в покое
+                                  // ПРОЗРАЧНЫЙ (без цветной заливки-«плашки»),
+                                  // только тематическая обводка. Раньше здесь
+                                  // была залитая primary-подложка 36 px — она
+                                  // читалась как отдельный «бейдж» и выбивалась
+                                  // из ряда привычек/задач.
+                                  width: 28,
+                                  height: 28,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
                                     color: check.isDoneToday
                                         ? theme.colorScheme.primary
-                                        : theme.colorScheme.outline,
-                                    width: 2,
+                                        : Colors.transparent,
+                                    border: Border.all(
+                                      color: check.isDoneToday
+                                          ? theme.colorScheme.primary
+                                          : theme.colorScheme.outline,
+                                      width: 2,
+                                    ),
                                   ),
-                                ),
-                                // Плавная смена значка: значок проверки → галка
-                                // с лёгким «попом» (fade + scale), как в
-                                // привычках и задачах.
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 420),
-                                  switchInCurve: Curves.easeInOutSine,
-                                  switchOutCurve: Curves.easeInOutSine,
-                                  transitionBuilder: (child, animation) =>
-                                      ScaleTransition(
-                                        scale: animation.drive(Tween(begin: .86, end: 1.0)),
-                                        child: FadeTransition(
-                                          opacity: animation,
-                                          child: child,
+                                  // Плавная смена значка: значок проверки → галка
+                                  // с лёгким «попом» (fade + scale), как в
+                                  // привычках и задачах.
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 260),
+                                    switchInCurve: Curves.easeInOutSine,
+                                    switchOutCurve: Curves.easeInOutSine,
+                                    transitionBuilder: (child, animation) =>
+                                        ScaleTransition(
+                                          scale: animation.drive(Tween(begin: .94, end: 1.0)),
+                                          child: FadeTransition(
+                                            opacity: animation,
+                                            child: child,
+                                          ),
                                         ),
-                                      ),
-                                  child: check.isDoneToday
-                                      ? Icon(
-                                          Icons.check,
-                                          key: const ValueKey('rc_done_check'),
-                                          size: 19,
-                                          color: theme.colorScheme.onPrimary,
-                                        )
-                                      : Icon(
-                                          check.icon,
-                                          key: const ValueKey('rc_icon'),
-                                          size: 19,
-                                          color: theme
-                                              .colorScheme
-                                              .onSurfaceVariant,
-                                        ),
+                                    child: check.isDoneToday
+                                        ? Icon(
+                                            Icons.check,
+                                            key: const ValueKey('rc_done_check'),
+                                            size: 19,
+                                            color: theme.colorScheme.onPrimary,
+                                          )
+                                        : Icon(
+                                            check.icon,
+                                            key: const ValueKey('rc_icon'),
+                                            size: 19,
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                  ),
                                 ),
                               ),
                             ),

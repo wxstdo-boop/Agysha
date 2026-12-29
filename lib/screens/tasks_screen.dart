@@ -401,6 +401,7 @@ class _TasksScreenState extends State<TasksScreen>
       context,
     ).push<Task>(slideUpRoute(const AddTaskScreen()));
     if (result != null) {
+      SwipeToDelete.reveal(ValueKey('dismiss_${result.id}'));
       await _service.add(result);
     }
   }
@@ -1304,6 +1305,7 @@ class _TasksScreenState extends State<TasksScreen>
           await showAgyshaDeleteConfirm(context, undoAvailable: true),
       onDismissed: (_) => _deleteTask(task),
       child: PressScale(
+        deferToChildPress: true,
         pressedScale: 0.963,
         softTilt: true,
         curve: Curves.easeInOutSine,
@@ -1380,6 +1382,7 @@ class _TasksScreenState extends State<TasksScreen>
                                   borderRadius: BorderRadius.circular(16),
                                   child: AnimatedContainer(
                                     duration: const Duration(milliseconds: 260),
+                                    curve: Curves.easeInOutSine,
                                     width: 32,
                                     height: 32,
                                     decoration: BoxDecoration(
@@ -1398,13 +1401,13 @@ class _TasksScreenState extends State<TasksScreen>
                                     // лёгким «попом» (fade + scale), как в привычках.
                                     child: AnimatedSwitcher(
                                       duration: const Duration(
-                                        milliseconds: 420,
+                                        milliseconds: 260,
                                       ),
                                       switchInCurve: Curves.easeInOutSine,
                                       switchOutCurve: Curves.easeInOutSine,
                                       transitionBuilder: (child, animation) =>
                                           ScaleTransition(
-                                            scale: animation.drive(Tween(begin: .86, end: 1.0)),
+                                            scale: animation.drive(Tween(begin: .94, end: 1.0)),
                                             child: FadeTransition(
                                               opacity: animation,
                                               child: child,

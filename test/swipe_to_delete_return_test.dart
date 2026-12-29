@@ -63,6 +63,30 @@ void main() {
     expect(height(), 100);
   });
 
+  testWidgets('saved row opens vertically without sliding sideways', (
+    tester,
+  ) async {
+    const key = ValueKey('saved');
+    SwipeToDelete.reveal(key);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Center(
+          child: SwipeToDelete(
+            dismissKey: key,
+            child: SizedBox(height: 100, width: 200, child: Text('new')),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 170));
+    final row = find.byType(SwipeToDelete);
+    expect(tester.getSize(row).height, inExclusiveRange(0, 100));
+    final x = tester.getTopLeft(find.text('new')).dx;
+    await tester.pumpAndSettle();
+    expect(tester.getSize(row).height, 100);
+    expect(tester.getTopLeft(find.text('new')).dx, x);
+  });
+
   double dx(WidgetTester tester, Offset start) =>
       (tester.getTopLeft(find.text('card')) - start).dx;
 

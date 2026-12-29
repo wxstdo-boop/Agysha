@@ -267,7 +267,7 @@ const Map<String, String> _en = {
   'importError': 'Import failed',
   'importWrongFile': 'Please select a .json file',
   'license': 'License MIT',
-  'madeWithLove': 'Happy New Year🍑🐻‍❄️',
+  'madeWithLove': 'Happy New Year🐻‍❄️',
   'refresh': 'Refresh app',
   'save': 'Save',
   'cancel': 'Cancel',

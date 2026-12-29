@@ -236,39 +236,46 @@ extension _SettingsSectionBehavior on _SettingsScreenState {
               // одна строка и две круглые кнопки-переключателя справа: каждая
               // гасит свой отклик и сразу запоминается.
               PressScale(
-                pressTint: theme.highlightColor,
-                pressTintStrength: theme.highlightColor.a,
-                pressTintRadius: BorderRadius.circular(12),
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
+                child: InkWell(
+                  customBorder: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
-                  title: _SettingsTiltText(Translations.t('feel', context)),
-                  subtitle: _SettingsTiltText(
-                    Translations.t('feelDesc', context),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                  canRequestFocus: false,
+                  excludeFromSemantics: true,
+                  // Use the same Material ink as the neighboring tiles.
+                  // Only the two individual controls change preferences.
+                  onTapDown: (_) {},
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _FeelToggle(
-                        icon: Icons.vibration,
-                        active: _haptics,
-                        semanticLabel: Translations.t('haptics', context),
-                        onTap: () => _setHaptics(!_haptics),
+                    leading: const _ThemedSettingIcon(Icons.touch_app_outlined),
+                    title: _SettingsTiltText(Translations.t('feel', context)),
+                    subtitle: _SettingsTiltText(
+                      Translations.t('feelDesc', context),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
-                      const SizedBox(width: 8),
-                      _FeelToggle(
-                        icon: Icons.volume_up_outlined,
-                        active: _sounds,
-                        semanticLabel: Translations.t('sounds', context),
-                        onTap: () => _setSounds(!_sounds),
-                      ),
-                    ],
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _FeelToggle(
+                          icon: Icons.vibration,
+                          active: _haptics,
+                          semanticLabel: Translations.t('haptics', context),
+                          onTap: () => _setHaptics(!_haptics),
+                        ),
+                        const SizedBox(width: 8),
+                        _FeelToggle(
+                          icon: Icons.volume_up_outlined,
+                          active: _sounds,
+                          semanticLabel: Translations.t('sounds', context),
+                          onTap: () => _setSounds(!_sounds),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

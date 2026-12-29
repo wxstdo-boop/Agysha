@@ -7,10 +7,10 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets(
-    'habit stretches vertically without widening or crossing the header',
+    'whole habit slows into the boundary without changing size or rebounding',
     (tester) async {
       final key = GlobalKey();
-      final y = ValueNotifier<double>(110);
+      final y = ValueNotifier<double>(111);
       addTearDown(y.dispose);
       await tester.pumpWidget(
         MaterialApp(
@@ -33,7 +33,7 @@ void main() {
                       child: ColoredBox(color: Color(0xff00ff00)),
                     ),
                     ThemeData(),
-                    const AlwaysStoppedAnimation(1),
+                    const AlwaysStoppedAnimation(0),
                     softLift: true,
                     clampY: () =>
                         const Rect.fromLTRB(0, 100, 220, double.infinity),
@@ -82,10 +82,14 @@ void main() {
       final midway = await bounds();
       await tester.pumpAndSettle(const Duration(milliseconds: 16));
       final pulled = await bounds();
+      // A fractional translation can anti-alias one row of edge pixels.
+      expect(midway.width, rest.width);
+      expect(midway.height, closeTo(rest.height, 1));
       expect(pulled.width, rest.width);
-      expect(pulled.top, greaterThanOrEqualTo(94));
-      expect(midway.height, inExclusiveRange(rest.height, pulled.height));
-      y.value = 110;
+      expect(pulled.height, closeTo(rest.height, 1));
+      expect(pulled.top, greaterThanOrEqualTo(100));
+      expect(midway.top, inExclusiveRange(pulled.top, rest.top));
+      y.value = 111;
       await tester.pumpAndSettle(const Duration(milliseconds: 16));
       expect(await bounds(), rest);
     },
