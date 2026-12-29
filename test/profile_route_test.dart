@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:agysha/services/prefs.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/screens/wallet_screen.dart';
 import 'package:agysha/utils/bank_directory_data.dart';
 import 'package:agysha/widgets/bank_directory.dart';
@@ -53,6 +55,8 @@ void main() {
     expect(wallet, isNot(contains('https://sbp.nspk.ru/')));
     expect(wallet, isNot(contains('https://www.nspk.ru/sbp/')));
 
+    SharedPreferences.setMockInitialValues({});
+    await initPrefs();
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
     await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('AGYЛЁК🦊'), findsNothing);
