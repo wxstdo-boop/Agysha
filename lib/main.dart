@@ -1185,6 +1185,29 @@ class AgyshaAppState extends State<AgyshaApp>
   int _homeToken = 0;
   int _splashEpoch = 0;
 
+  // Match Android's backing window to the settled Flutter theme. Never
+  // switch to a hard-coded keyboard colour during pause or resume.
+  int? _windowSurface;
+  Timer? _windowSync;
+  void _syncWindowSurface(Color surface) {
+    if (kIsWeb || !Platform.isAndroid) return;
+    final value = surface.withAlpha(255).toARGB32();
+    if (value == _windowSurface) return;
+    _windowSurface = value;
+    _windowSync?.cancel();
+    _windowSync = Timer(const Duration(milliseconds: 100), () async {
+      if (!mounted) return;
+      try {
+        await const MethodChannel('agysha/window_surface')
+            .invokeMethod<void>('surface', value);
+      } on MissingPluginException {
+        _windowSurface = null;
+      } on PlatformException {
+        _windowSurface = null;
+      }
+    });
+  }
+
   void _finishSplash(int epoch) {
     if (!mounted || _locked || epoch != _splashEpoch) return;
     _goHome(dataReady: true);
@@ -2071,6 +2094,7 @@ class AgyshaAppState extends State<AgyshaApp>
 
   @override
   void dispose() {
+    _windowSync?.cancel();
     if (identical(_currentAppState, this)) _currentAppState = null;
     _cancelIdleTasks();
     _newYearDeadlineTimer?.cancel();
@@ -2868,6 +2892,7 @@ class AgyshaAppState extends State<AgyshaApp>
             // The currently visible route can override these defaults
             // via its own annotation. No competing post-frame writes.
             final theme = Theme.of(context);
+            _syncWindowSurface(theme.colorScheme.surface);
             return AnnotatedRegion<SystemUiOverlayStyle>(
               value: surfaceSystemBars(
                 theme.brightness,

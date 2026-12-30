@@ -152,12 +152,14 @@ void main() {
   ) async {
     final motion = StreamController<dynamic>.broadcast(sync: true);
     addTearDown(motion.close);
+    var toggles = 0;
     Widget screen(bool reduce) => MaterialApp(
       home: MediaQuery(
         data: MediaQueryData(disableAnimations: reduce),
         child: Center(
           child: WalletFlipCard(
             motion: motion.stream,
+            onShake: reduce ? null : () => toggles++,
             garland: const AlwaysStoppedAnimation(.2),
             front: const SizedBox(width: 310, height: 175),
           ),
@@ -177,12 +179,17 @@ void main() {
     expect(pose('wallet_motion').entry(0, 2).abs(), greaterThan(intermediate));
     expect(pose('wallet_motion').entry(1, 2).abs(), greaterThan(.23));
     final tilt = pose('wallet_motion').entry(0, 2);
+    expect(toggles, 0);
+    motion.add('shake');
+    expect(toggles, 1);
     final context = tester.element(find.byType(WalletFlipCard));
     unawaited(
       showDialog<void>(context: context, builder: (_) => const AlertDialog()),
     );
     await tester.pumpAndSettle();
     motion.add([0, 0]);
+    motion.add('shake');
+    expect(toggles, 1);
     await tester.pumpAndSettle();
     Navigator.of(context).pop();
     await tester.pumpAndSettle();

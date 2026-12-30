@@ -243,6 +243,7 @@ void main() {
         tester.getTopRight(caption).dx - tester.getTopLeft(caption).dx;
     final texture = find.ancestor(of: caption, matching: find.byType(TiltLabel)).first;
     Object? ink() => TiltLabel.debugInk(tester.renderObject(texture));
+    final originalColor = tester.widget<Text>(caption).style!.color;
     final initialInk = ink();
     expect(initialInk, isNotNull);
     final originalWidth = width();
@@ -270,6 +271,7 @@ void main() {
     expect(plane.entry(2, 1), closeTo(label.entry(2, 1) / fit, .00001));
     expect(plane.entry(2, 1).abs(), greaterThan(.001));
     for (var i = 0; i < 24; i++) {
+      expect(tester.widget<Text>(caption).style!.color, originalColor);
       expect(ink(), same(initialInk), reason: 'glyph texture changed on frame $i');
       await tester.pump(const Duration(milliseconds: 20));
     }

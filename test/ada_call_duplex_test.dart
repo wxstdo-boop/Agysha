@@ -87,7 +87,15 @@ void main() {
         await tester.pump();
       } else {
         if (scenario != 'fallback') await speech('continuousReady');
-        await speech('final', 'Ты видишь мой экран?');
+        if (scenario == 'fallback') {
+          await speech('partial', 'Ты видишь мой экран?');
+          await tester.pump(const Duration(milliseconds: 900));
+          await speech('partial', 'Ты видишь мой экран?');
+          await tester.pump(const Duration(milliseconds: 350));
+          await tester.pump();
+        } else {
+          await speech('final', 'Ты видишь мой экран?');
+        }
       }
       expect(count('speak'), 1);
       expect(count('start'), 1);

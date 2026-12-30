@@ -84,26 +84,38 @@ class _RenameItemDialogState extends State<_RenameItemDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.title),
-    content: SmoothTyping(
-      controller: _controller,
-      builder: (style) => TextField(
-        selectionControls: SmoothTyping.balls(context),
-        style: style,
-        cursorOpacityAnimates: true,
-        magnifierConfiguration: TextMagnifierConfiguration.disabled,
-        controller: _controller,
-        contextMenuBuilder: minimalContextMenuBuilder,
-        maxLength: widget.maxLength,
-        enableSuggestions: false,
-        autocorrect: false,
-        buildCounter: widget.showCounter ? smoothCharCounterBuilder : null,
-        inputFormatters: [WideDashFormatter()],
-        decoration: InputDecoration(
-          labelText: widget.label,
-          counterText: widget.showCounter ? null : '',
-          border: const OutlineInputBorder(),
+    content: SizedBox(
+      width: 320,
+      child: AnimatedSize(
+        alignment: Alignment.topCenter,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 360),
+        curve: Curves.easeInOutSine,
+        child: SmoothTyping(
+          controller: _controller,
+          builder: (style) => TextField(
+            selectionControls: SmoothTyping.balls(context),
+            style: style,
+            cursorOpacityAnimates: true,
+            magnifierConfiguration: TextMagnifierConfiguration.disabled,
+            controller: _controller,
+            contextMenuBuilder: minimalContextMenuBuilder,
+            maxLines: widget.showCounter ? 1 : 2,
+            textInputAction: TextInputAction.done,
+            maxLength: widget.maxLength,
+            enableSuggestions: false,
+            autocorrect: false,
+            buildCounter: widget.showCounter ? smoothCharCounterBuilder : null,
+            inputFormatters: [WideDashFormatter()],
+            decoration: InputDecoration(
+              labelText: widget.label,
+              counterText: widget.showCounter ? null : '',
+              border: const OutlineInputBorder(),
+            ),
+            onSubmitted: (v) => Navigator.pop(context, v.trim()),
+          ),
         ),
-        onSubmitted: (v) => Navigator.pop(context, v.trim()),
       ),
     ),
     actions: [

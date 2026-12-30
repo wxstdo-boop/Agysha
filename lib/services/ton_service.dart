@@ -11,6 +11,7 @@ typedef Quote = ({TonOrder order, BigInt fee});
 
 typedef WalletActivity = ({
   String id,
+  String recipient,
   String asset,
   String amount,
   bool incoming,
@@ -229,7 +230,20 @@ class TonCenter {
           row['success'] is! bool) {
         continue;
       }
+      // Filter finalised dust in integer units, never the wallet balance.
+      if (row['success'] == true &&
+          row['finality'] == 'finalized' &&
+          units <= BigInt.from(token ? 5000 : 5000000)) {
+        continue;
+      }
+      var recipient = '';
+      try {
+        recipient = TonAddress(to).toFriendly(bounceable: false).address;
+      } catch (_) {
+        // Keep the transfer visible even if the indexer omitted its address.
+      }
       result.add((
+        recipient: recipient,
         id: id,
         asset: token ? 'USDT' : 'TON',
         amount: formatTon(units, decimals: token ? 6 : 9),

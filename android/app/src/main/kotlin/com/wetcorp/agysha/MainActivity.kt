@@ -34,9 +34,7 @@ import java.util.Locale
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import com.ryanheise.audioservice.AudioService
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.ryanheise.audioservice.AudioServicePlugin
@@ -85,6 +83,10 @@ class MainActivity : AudioServiceActivity() {
     private var adaCallActivityVisible = false
     private var speechRecognizer: SpeechRecognizer? = null
     private var speechGeneration = 0
+    private var speechWatch: Runnable? = null
+    private var preferLocalSpeech = false
+    private var speechStalls = 0
+    private var usingLocalSpeech = false
     private var adaContinuousSpeech: AdaContinuousRecognizer? = null
     private val adaContinuousRecovery = AdaContinuousRecovery()
     private var speechLanguage = "ru-RU"
@@ -281,28 +283,6 @@ class MainActivity : AudioServiceActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
-        }
-        // Do not turn the entire launch backdrop dark on Flutter's first
-        // frame: the system starting window may still be fading. The dark
-        // underlay is only needed when the real soft keyboard opens.
-        var darkKeyboardUnderlay = false
-        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { view, insets ->
-            val keyboard = insets.isVisible(WindowInsetsCompat.Type.ime())
-            if (keyboard && !darkKeyboardUnderlay) {
-                darkKeyboardUnderlay = true
-                window.setBackgroundDrawableResource(R.color.window_background)
-            } else if (!keyboard && darkKeyboardUnderlay) {
-                // Клавиатура закрылась или активность уходит: светлое окно
-                // возвращаем, иначе при выходе остаётся тёмная подложка.
-                darkKeyboardUnderlay = false
-                val night = (resources.configuration.uiMode and
-                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                    android.content.res.Configuration.UI_MODE_NIGHT_YES
-                if (!night) {
-                    window.setBackgroundDrawableResource(R.color.brand_background)
-                }
-            }
-            ViewCompat.onApplyWindowInsets(view, insets)
         }
         applyAlarmWindowFlags()
         // Ярлык/плитка Ады: чат обязан висеть над PIN-экраном телефона.
@@ -539,8 +519,32 @@ class MainActivity : AudioServiceActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    private var appSurface: io.flutter.embedding.android.FlutterSurfaceView? = null
+
+    override fun onFlutterSurfaceViewCreated(view: io.flutter.embedding.android.FlutterSurfaceView) {
+        super.onFlutterSurfaceViewCreated(view)
+        appSurface = view
+        // Android normally fills the space behind a resizing SurfaceView black.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            view.setResizeBackgroundColor(getColor(R.color.launch_splash_surface))
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agysha/window_surface")
+            .setMethodCallHandler { call, result ->
+                val color = (call.arguments as? Number)?.toInt()
+                if (call.method != "surface" || color == null) {
+                    result.notImplemented()
+                } else {
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        appSurface?.setResizeBackgroundColor(color)
+                    }
+                    result.success(null)
+                }
+            }
         io.flutter.plugin.common.EventChannel(flutterEngine.dartExecutor.binaryMessenger, "agysha/wallet_gravity")
             .setStreamHandler(walletGravity)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "agysha/ton_privacy")
@@ -682,7 +686,7 @@ class MainActivity : AudioServiceActivity() {
                     pendingSpeechDenied = null
                     cancelPendingSpeechStart()
                     stopContinuousSpeech()
-                    speechRecognizer?.cancel()
+                    releaseSpeechRecognizer()
                     result.success(null)
                 }
                 "setCallAudioRouteActive" -> {
@@ -1056,7 +1060,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun speechAvailable(): Boolean = SpeechRecognizer.isRecognitionAvailable(this) ||
-        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(this))
 
     private fun scheduleSpeechStart() {
@@ -1141,7 +1145,7 @@ class MainActivity : AudioServiceActivity() {
                 },
             )
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) return false
+        if (!speechAvailable()) return false
         return try {
             val recognizer = ensureSpeechRecognizer()
             // Не зовём cancel() перед startListening: на части прошивок он
@@ -1168,28 +1172,68 @@ class MainActivity : AudioServiceActivity() {
                     700L,
                 )
             }
+            armSpeechWatch(8_000L)
             recognizer.startListening(intent)
             true
         } catch (t: Throwable) {
+            releaseSpeechRecognizer()
             Log.w("AgyshaSpeech", "start failed", t)
             sendSpeech("error", code = ERROR_CLIENT)
             false
         }
     }
 
+    private fun cancelSpeechWatch() {
+        speechWatch?.let { speechMain.removeCallbacks(it) }
+        speechWatch = null
+    }
+
+    // Some OEM engines go silent after onReadyForSpeech. A successful
+    // startListening call is not a recognition result. Never replay audio.
+    private fun armSpeechWatch(delay: Long) {
+        cancelSpeechWatch()
+        val generation = speechGeneration
+        val watch = Runnable {
+            if (generation != speechGeneration || speechRecognizer == null) return@Runnable
+            preferLocalSpeech = !usingLocalSpeech
+            releaseSpeechRecognizer()
+            // The first stall reopens the microphone through the normal
+            // Dart lifecycle. Bound repeated stalls and expose Retry.
+            sendSpeech("error", code = if (++speechStalls < 3) 6 else 3)
+        }
+        speechWatch = watch
+        speechMain.postDelayed(watch, delay)
+    }
+
     private fun ensureSpeechRecognizer(): SpeechRecognizer {
         speechRecognizer?.let { return it }
         val generation = speechGeneration
-        val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+        val local = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (preferLocalSpeech || !SpeechRecognizer.isRecognitionAvailable(this)) &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+            runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(this) }.getOrNull()
+        } else null
+        usingLocalSpeech = local != null
+        val recognizer = local ?: SpeechRecognizer.createSpeechRecognizer(this)
         fun live() = generation == speechGeneration && speechRecognizer === recognizer
         recognizer.setRecognitionListener(object : RecognitionListener {
+            private var ready = false
+            private var begun = false
+            private var lastWords = ""
+
             override fun onReadyForSpeech(params: Bundle?) {
                 if (!live()) return
+                if (ready || begun) return
+                ready = true
+                armSpeechWatch(15_000L)
                 sendSpeech("ready")
             }
 
             override fun onBeginningOfSpeech() {
                 if (!live()) return
+                if (begun) return
+                begun = true
+                armSpeechWatch(25_000L)
                 speechHeard = true
                 disarmSpeechEndpoint()
                 sendSpeech("speaking")
@@ -1198,7 +1242,7 @@ class MainActivity : AudioServiceActivity() {
             override fun onRmsChanged(rmsdB: Float) {
                 if (!live()) return
                 val now = SystemClock.elapsedRealtime()
-                if (rmsdB >= 0f) {
+                if (rmsdB >= 2f) {
                     speechHeard = true
                     disarmSpeechEndpoint()
                 } else if (speechHeard && !speechEndpointArmed) {
@@ -1215,7 +1259,7 @@ class MainActivity : AudioServiceActivity() {
                 }
                 if (now - speechLastLevelAt < 80) return
                 speechLastLevelAt = now
-                val level = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                val level = (rmsdB / 12f).coerceIn(0f, 1f)
                 sendSpeech("level", level = level)
             }
 
@@ -1223,6 +1267,7 @@ class MainActivity : AudioServiceActivity() {
 
             override fun onEndOfSpeech() {
                 if (!live()) return
+                armSpeechWatch(3_000L)
                 sendSpeech("end")
                 speechMain.postDelayed({
                     if (!live()) return@postDelayed
@@ -1233,7 +1278,14 @@ class MainActivity : AudioServiceActivity() {
             override fun onError(error: Int) {
                 if (!live()) return
                 clearSpeechEndpoint()
-                sendSpeech("error", code = error)
+                cancelSpeechWatch()
+                if (usingLocalSpeech && (error == 12 || error == 13) &&
+                    SpeechRecognizer.isRecognitionAvailable(this@MainActivity)) {
+                    preferLocalSpeech = false
+                    sendSpeech("error", code = 8)
+                } else {
+                    sendSpeech("error", code = error)
+                }
             }
 
             override fun onResults(results: Bundle?) {
@@ -1243,7 +1295,9 @@ class MainActivity : AudioServiceActivity() {
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                     .orEmpty()
-                sendSpeech("final", text = text)
+                cancelSpeechWatch()
+                if (text.isNotBlank()) speechStalls = 0
+                sendSpeech("final", text = text.ifBlank { lastWords })
             }
 
             override fun onPartialResults(partialResults: Bundle?) {
@@ -1252,7 +1306,10 @@ class MainActivity : AudioServiceActivity() {
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                     .orEmpty()
-                if (text.isNotEmpty()) {
+                if (text.isNotBlank() && lastWords != text) {
+                    speechStalls = 0
+                    lastWords = text
+                    armSpeechWatch(8_000L)
                     speechHeard = true
                     sendSpeech("partial", text = text)
                 }
@@ -1275,6 +1332,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun releaseSpeechRecognizer() {
+        cancelSpeechWatch()
         speechGeneration++
         clearSpeechEndpoint()
         val old = speechRecognizer
@@ -1318,6 +1376,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun destroySpeech() {
+        speechStalls = 0
+        preferLocalSpeech = false
         cancelPendingSpeechStart()
         clearSpeechEndpoint()
         stopContinuousSpeech()

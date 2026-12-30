@@ -35,6 +35,7 @@ void main() {
       bool finalised = true,
     }) => (
       id: id,
+      recipient: _address,
       asset: 'USDT',
       amount: '2.07',
       timestamp: 5,
@@ -126,6 +127,18 @@ void main() {
                   'receiver': owner,
                   'receiver_jetton_wallet': owner,
                 }),
+                row('ton_transfer', 'dust', {
+                  'source': peer,
+                  'destination': owner,
+                  'value': '5000000',
+                }),
+                row('jetton_transfer', 'micro', {
+                  'receiver_jetton_wallet': peer,
+                  'asset': master,
+                  'amount': '5000',
+                  'sender': peer,
+                  'receiver': owner,
+                }),
                 row('jetton_transfer', 'ok', {
                   'receiver_jetton_wallet': peer,
                   'asset': master,
@@ -168,6 +181,8 @@ void main() {
       ]);
       expect(items.first.amount, '1.000001');
       expect(items.first.incoming, isTrue);
+      expect(TonAddress(items.first.recipient).toRawAddress(), owner);
+      expect(TonAddress(items.last.recipient).toRawAddress(), peer);
       expect(items.last.amount, '0.1');
       expect(items.last.incoming, isFalse);
       expect(items[1].success, isFalse);

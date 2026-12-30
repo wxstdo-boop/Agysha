@@ -22,6 +22,41 @@ internal class WalletGravity(private val activity: Activity) :
     private var reference: FloatArray? = null
     private var rest: Pair<Double, Double>? = null
     private var lastRotation = 0L
+    private var peakAt = 0L
+    private var shakeAt = 0L
+    private var peakX = 0f
+    private var peakY = 0f
+    private var peakZ = 0f
+    private var reversals = 0
+
+    // Two quick reversals, then a quiet interval. Never send raw samples.
+    private fun shake(event: SensorEvent) {
+        val t = event.timestamp / 1_000_000L
+        val (x, y, z) = event.values
+        val power = x*x + y*y + z*z
+        if (power < 16f * 16f) return
+        if (shakeAt != 0L && t - shakeAt < 1200L) {
+            shakeAt = t
+            return
+        }
+        val dt = t - peakAt
+        if (peakAt == 0L || dt > 430L) {
+            reversals = 0
+        } else {
+            if (dt < 65L || x*peakX + y*peakY + z*peakZ >= 0f) return
+            if (++reversals >= 2) {
+                shakeAt = t
+                peakAt = 0L
+                sink?.success("shake")
+                return
+            }
+        }
+        peakX = x
+        peakY = y
+        peakZ = z
+        peakAt = t
+    }
+
     private var displayRotation = -1
 
     override fun onListen(arguments: Any?, events: EventChannel.EventSink) {
@@ -46,6 +81,7 @@ internal class WalletGravity(private val activity: Activity) :
             active = false
             reference = null
             rest = null
+            peakAt = 0L
             lastRotation = 0L
         } else if (!active) {
             // Some firmwares advertise a virtual sensor but emit no samples.
@@ -59,6 +95,7 @@ internal class WalletGravity(private val activity: Activity) :
     @Suppress("DEPRECATION")
     override fun onSensorChanged(event: SensorEvent) {
         if (!active) return
+        if (event.sensor.type == Sensor.TYPE_ACCELEROMETER) shake(event)
         val rotation = activity.windowManager.defaultDisplay.rotation
         if (displayRotation != rotation) {
             displayRotation = rotation

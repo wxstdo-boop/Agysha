@@ -45,6 +45,34 @@ class _WalletScreenState extends State<WalletScreen>
   final _apiTon = TonCenter();
   final _vaultV4 = WalletVault();
   final _vaultV5 = WalletVault(version: 5);
+  bool _concealed = false;
+
+  Widget _privateAmount(Widget amount) => TweenAnimationBuilder<double>(
+    tween: Tween(end: _concealed ? 1 : 0),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 720),
+    curve: Curves.easeInOutSine,
+    child: ExcludeSemantics(excluding: _concealed, child: amount),
+    builder: (context, t, child) => Stack(
+      alignment: Alignment.centerLeft,
+      children: [
+        Opacity(opacity: (1 - t * 1.7).clamp(0, 1), child: child),
+        Positioned.fill(
+          child: Opacity(
+            opacity: (t * 1.7 - .7).clamp(0, 1),
+            child: FittedBox(
+              alignment: Alignment.centerLeft,
+              fit: BoxFit.scaleDown,
+              child: Text('******', semanticsLabel: 'Баланс скрыт',
+                style: Theme.of(context).textTheme.headlineMedium),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   static const _versionKey = 'wallet_selected_ton_version';
   static const _enableV5Preview = bool.fromEnvironment(
     'AGYSHA_V5_PREVIEW', defaultValue: true,
@@ -436,6 +464,17 @@ class _WalletScreenState extends State<WalletScreen>
                         ),
                       ),
                     ),
+                    if (item.recipient.length > 10)
+                      TiltLabel(
+                        stable: true,
+                        child: Text(
+                          '${item.recipient.substring(0, 6)}…${item.recipient.substring(item.recipient.length - 2)}',
+                          maxLines: 1,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -670,11 +709,11 @@ class _WalletScreenState extends State<WalletScreen>
             ),
           ],
         ),
-        _accountField('usdt', _smoothValue(
+        _privateAmount(_accountField('usdt', _smoothValue(
           amount == null ? '— USDT' : "${formatTon(amount, decimals: 6)} USDT",
           theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
-        )),
-        DefaultTextStyle.merge(
+        ))),
+        _privateAmount(DefaultTextStyle.merge(
           style: theme.textTheme.titleMedium?.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
             fontWeight: FontWeight.w700,
@@ -744,7 +783,7 @@ class _WalletScreenState extends State<WalletScreen>
               ],
             ),
           ),
-        ),
+        )),
         if (_owner != null)
           _accountField('deals', DailyDeals(owner: _owner!))
         else
@@ -1274,7 +1313,7 @@ class _WalletScreenState extends State<WalletScreen>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 24),
+              Opacity(opacity: icon == Icons.help_outline_rounded ? .61 : 1, child: Icon(icon, size: 24)),
               const SizedBox(height: Spacing.xs),
               TiltLabel(child: Text(label, textAlign: TextAlign.center)),
             ],
@@ -1365,6 +1404,11 @@ class _WalletScreenState extends State<WalletScreen>
             IgnorePointer(
               ignoring: _switchingWallet,
               child: WalletFlipCard(
+              onShake: () {
+                if (!_switchingWallet && !_dialog && mounted) {
+                  setState(() => _concealed = !_concealed);
+                }
+              },
               accountFade: _accountFade,
               owner: _owner,
               garland: _garlandController,
@@ -1411,7 +1455,7 @@ class _WalletScreenState extends State<WalletScreen>
                           ),
                         ),
                         const SizedBox(height: Spacing.xs),
-                        TweenAnimationBuilder<double>(
+                        _privateAmount(TweenAnimationBuilder<double>(
                           tween: Tween<double>(
                             begin: 0,
                             end: balanceCents?.toDouble() ?? 0,
@@ -1428,9 +1472,9 @@ class _WalletScreenState extends State<WalletScreen>
                               color: theme.colorScheme.onPrimaryContainer,
                             ),
                           ),
-                        ),
+                        )),
                         const SizedBox(height: Spacing.sm),
-                        Row(
+                        _privateAmount(Row(
                           children: [
                             Expanded(
                               child: ClipRRect(
@@ -1467,7 +1511,7 @@ class _WalletScreenState extends State<WalletScreen>
                               ),
                             ),
                           ],
-                        ),
+                        )),
                         const SizedBox(height: Spacing.xs),
                         Text(
                           _api.configured
@@ -1930,7 +1974,7 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
   @override
   Widget build(BuildContext context) {
     final count = math.min(widget.count, WalletHistoryPager.limit);
-    final height = 40 + MediaQuery.textScalerOf(context).scale(40);
+    final height = 40 + MediaQuery.textScalerOf(context).scale(64);
     Widget page(int index) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
