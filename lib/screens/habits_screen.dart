@@ -1844,6 +1844,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                       ],
                                       if (habit.notes.isNotEmpty)
                                         TiltLabel(
+                                          stable: true,
                                           child: Text(
                                             habit.notes,
                                             style: theme.textTheme.bodyMedium

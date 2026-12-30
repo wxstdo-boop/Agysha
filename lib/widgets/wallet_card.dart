@@ -445,44 +445,52 @@ class _CardEdge extends CustomPainter {
     final angle = math.pi * _cardTurn(flip.value);
     final sin = math.sin(angle);
     if (sin < .001) return;
-    final dx = math.cos(angle) * (size.width / 2 - 8);
-    // Taper over a longer arc, right down to subpixel thickness.
-    final exposure = sin * (1.5 - .5 * sin * sin);
-    final extent = 6.4 * exposure;
-    final perspective = 1 - _cardPerspective * sin * (size.width / 2 - 8);
-    final x = size.width / 2 + direction * dx / perspective;
-    // Carry the shoulders around the near edge as the face turns away.
-    final corner = Radii.lg * (1 - sin);
-    final height = (size.height - 16 - 2 * corner) / perspective;
-    if (extent < .01 || height <= 0) return;
+    final halfWidth = size.width / 2 - 8;
+    final halfHeight = size.height / 2 - 8;
+    if (halfWidth <= 0 || halfHeight <= 0) return;
+    final radius = math.min(Radii.lg, math.min(halfWidth, halfHeight));
+    final extent = 6.4 * sin;
+    final dx = direction * math.cos(angle);
+    // Project the same rounded shoulder as the face. The near side
+    // passes continuously through the centre when the face changes.
+    Offset project(double x, double y) {
+      final depth = 1 - _cardPerspective * sin * x;
+      return Offset(dx * x / depth, y / depth);
+    }
+    final start = project(halfWidth - radius, -halfHeight);
+    final top = project(halfWidth, -halfHeight + radius);
+    final bottom = project(halfWidth, halfHeight - radius);
+    final end = project(halfWidth - radius, halfHeight);
+    final control = project(halfWidth, -halfHeight);
+    const k = .55228475;
+    final path = Path()
+      ..moveTo(start.dx, start.dy)
+      ..cubicTo(start.dx + k * (control.dx - start.dx), start.dy,
+          top.dx, top.dy + k * (control.dy - top.dy), top.dx, top.dy)
+      ..lineTo(bottom.dx, bottom.dy)
+      ..cubicTo(bottom.dx, bottom.dy + k * (-control.dy - bottom.dy),
+          end.dx + k * (control.dx - end.dx), end.dy, end.dx, end.dy);
     canvas.save();
-    canvas.translate(x - extent / 2, size.height / 2);
-    canvas.scale(extent, 1);
-    final rect = Rect.fromLTWH(0, -height / 2, 1, height);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        rect,
-        Radius.elliptical(
-          .5,
-          math.min(height / 2, 3.2 + Radii.lg * .60 * (1 - exposure)),
-        ),
-      ),
-      _metal,
-    );
+    canvas.translate(size.width / 2, size.height / 2);
+    canvas.drawPath(path, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = extent
+      ..shader = _metal.createShader(Rect.fromCenter(
+        center: Offset(top.dx, 0), width: extent, height: 1,
+      )));
     canvas.restore();
   }
 
-  // The gradient is constant in local unit space across every flip frame.
-  static final _metal = Paint()
-    ..shader = const LinearGradient(
-      colors: [
-        Color(0xff525969),
-        Color(0xffdbdee5),
-        Color(0xffa4acb9),
-        Color(0xff626975),
-      ],
-      stops: [0, .23, .57, 1],
-    ).createShader(const Rect.fromLTWH(0, 0, 1, 1));
+  static const _metal = LinearGradient(
+    colors: [
+      Color(0xff525969),
+      Color(0xffdbdee5),
+      Color(0xffa4acb9),
+      Color(0xff626975),
+    ],
+    stops: [0, .23, .57, 1],
+  );
 
   @override
   bool shouldRepaint(_CardEdge old) =>

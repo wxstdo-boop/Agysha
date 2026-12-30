@@ -1394,7 +1394,7 @@ const Map<String, String> _ru = {
   'adaCallRecord': 'Звонок с Адой',
   'adaCallRatingUp': 'Понравилось',
   'adaCallRatingDown': 'Не понравилось',
-  'adaCall3dSoon': '3D-режим · скоро',
+  'adaCall3dSoon': '3D-метавселенная · скоро',
   'adaVoiceALabel': 'Офлайн-голос Ады A',
   'adaVoiceAInstall': 'Скачать голос A',
   'adaVoiceARemove': 'Удалить голосовой пакет',

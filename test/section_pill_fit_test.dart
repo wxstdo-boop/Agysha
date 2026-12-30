@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:agysha/l10n/locale_provider.dart';
 import 'package:agysha/widgets/section_pill.dart';
+import 'package:agysha/widgets/tilt_surface.dart';
 
 /// Кегль подписей таблетки разделов подбирается под РЕАЛЬНУЮ ширину строки.
 ///
@@ -40,6 +41,16 @@ void main() {
       matching: find.byType(Text),
     );
     expect(labels, findsWidgets);
+    final caption = find.ancestor(
+      of: labels.first,
+      matching: find.byWidgetPredicate((w) => w is TiltLabel && w.stable),
+    ).first;
+    final ink = TiltLabel.debugInk(tester.renderObject(caption));
+    expect(ink, isNotNull);
+    sectionDragPage.value = .44;
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(TiltLabel.debugInk(tester.renderObject(caption)), same(ink));
+    sectionDragPage.value = null;
     final style = tester.widget<Text>(labels.first).style;
     return style?.fontSize ?? 0;
   }

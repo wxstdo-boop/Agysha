@@ -49,7 +49,14 @@ internal class XeniaVoice private constructor(
                                 "pitch_coefs" to coefs,
                             ),
                         ).use { result ->
-                            return vocode(plane(result.get("mel").get().value))
+                            // The acoustic result owns the 192-channel mel tensor.
+                            // Pass it through while the result is open. Only the
+                            // vocoder outputs have 1201 Fourier bins.
+                            val mel = result.get("mel").get() as OnnxTensor
+                            val shape = mel.info.shape
+                            require(shape.size == 3 && shape[0] == 1L &&
+                                shape[1] == 192L && shape[2] in 1L..900L)
+                            return vocode(mel)
                         }
                     }
                 }
@@ -57,15 +64,13 @@ internal class XeniaVoice private constructor(
         }
     }
 
-    private fun vocode(mel: Array<FloatArray>): FloatArray {
-        OnnxTensor.createTensor(env, arrayOf(mel)).use { input ->
-            vocoder.run(mapOf("mel" to input)).use { result ->
-                return XeniaIstft.wave(
-                    plane(result.get("mag").get().value),
-                    plane(result.get("x").get().value),
-                    plane(result.get("y").get().value),
-                )
-            }
+    private fun vocode(mel: OnnxTensor): FloatArray {
+        vocoder.run(mapOf("mel" to mel)).use { result ->
+            return XeniaIstft.wave(
+                plane(result.get("mag").get().value),
+                plane(result.get("x").get().value),
+                plane(result.get("y").get().value),
+            )
         }
     }
 

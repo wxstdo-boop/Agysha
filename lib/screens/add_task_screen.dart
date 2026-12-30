@@ -575,10 +575,14 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
       onExit: _exitWithAutoSave,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            _editing
-                ? Translations.t('editTask', context)
-                : Translations.t('newTask', context),
+          title: TiltLabel(
+            stable: true,
+            doubleSample: true,
+            child: Text(
+              _editing
+                  ? Translations.t('editTask', context)
+                  : Translations.t('newTask', context),
+            ),
           ),
           leading: const BackButtonTooltip(),
           centerTitle: true,
@@ -697,7 +701,14 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                         maxLines: 5,
                         buildCounter: smoothCharCounterBuilder,
                         decoration: InputDecoration(
-                          labelText: Translations.t('taskTitle', context),
+                          label: TiltLabel(
+                            stable: true,
+                            doubleSample: true,
+                            child: Text(
+                              Translations.t('taskTitle', context),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                           prefixIcon: const Icon(Icons.edit_outlined),
                           border: const OutlineInputBorder(),
                           contentPadding: const EdgeInsets.symmetric(

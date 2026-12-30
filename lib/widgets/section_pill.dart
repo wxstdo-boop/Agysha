@@ -1235,6 +1235,19 @@ class _PillLabelState extends State<_PillLabel>
     );
   }
 
+  Widget _caption(TextStyle style) => TiltLabel(
+    stable: true,
+    doubleSample: true,
+    keepSize: false,
+    child: Text(
+      widget.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: style,
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     // ДВА статичных Text друг над другом и кросс-фейд прозрачностью.
@@ -1272,33 +1285,21 @@ class _PillLabelState extends State<_PillLabel>
           const SizedBox(height: 2),
           Flexible(
             child: TiltLabel(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: baseStyle,
-                    ),
-                    // Текст верхнего слоя собран ОДИН раз и приходит в
-                    // `child`: иначе каждый кадр кросс-фейда создавал новый
-                    // Text/TextSpan, и Flutter заново раскладывал подпись —
-                    // ровно то, чего этот файл старается избегать.
-                    FadeTransition(
-                      opacity: _glow,
-                      child: Text(
-                        widget.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: activeStyle,
+              // Keep the existing tilt compensation outside both layers.
+              // Only their opacity changes, never the glyph raster.
+              child: RepaintBoundary(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      _caption(baseStyle),
+                      FadeTransition(
+                        opacity: _glow,
+                        child: _caption(activeStyle),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -296,13 +296,17 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
         },
         child: Scaffold(
           appBar: AppBar(
-            title: Text(
-              _editing
-                  ? Translations.t('editHabit', context)
-                  : Translations.t('newHabit', context),
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface.withValues(alpha: .8),
+            title: TiltLabel(
+              stable: true,
+              doubleSample: true,
+              child: Text(
+                _editing
+                    ? Translations.t('editHabit', context)
+                    : Translations.t('newHabit', context),
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface.withValues(alpha: .8),
+                ),
               ),
             ),
             leading: const BackButtonTooltip(),
@@ -533,7 +537,14 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                           buildCounter: smoothCharCounterBuilder,
                           textInputAction: TextInputAction.next,
                           decoration: InputDecoration(
-                            labelText: Translations.t('habitName', context),
+                            label: TiltLabel(
+                              stable: true,
+                              doubleSample: true,
+                              child: Text(
+                                Translations.t('habitName', context),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
                             prefixIcon: const Icon(Icons.edit_outlined),
                             border: const OutlineInputBorder(),
                             contentPadding: const EdgeInsets.symmetric(
@@ -609,7 +620,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                 scrollController: caret,
                                 selectionControls: SmoothTyping.balls(context),
                                 style: style,
-                                showCursor: !SmoothTyping.animatedCaret(context),
+                                showCursor: !SmoothTyping.animatedCaret(
+                                  context,
+                                ),
                                 cursorOpacityAnimates: true,
                                 magnifierConfiguration:
                                     TextMagnifierConfiguration.disabled,
@@ -625,7 +638,14 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                 keyboardType: TextInputType.multiline,
                                 textInputAction: TextInputAction.newline,
                                 decoration: InputDecoration(
-                                  labelText: Translations.t('notes', context),
+                                  label: TiltLabel(
+                                    stable: true,
+                                    doubleSample: true,
+                                    child: Text(
+                                      Translations.t('notes', context),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                                   prefixIcon: const Icon(Icons.notes_outlined),
                                   border: const OutlineInputBorder(),
                                   contentPadding: const EdgeInsets.symmetric(
@@ -976,7 +996,9 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                       fontWeight: FontWeight.w600,
                                     ),
                                     builder: (style) => TextField(
-                                      selectionControls: SmoothTyping.balls(context),
+                                      selectionControls: SmoothTyping.balls(
+                                        context,
+                                      ),
                                       style: style,
                                       cursorOpacityAnimates: true,
                                       controller: _reminderTextCtrl,
