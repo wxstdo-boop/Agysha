@@ -524,13 +524,12 @@ class _WalletScreenState extends State<WalletScreen>
       pending: pending,
       more: _nextHistory != null,
     );
-    // Keep the outgoing footprint while loading another account. Never
-    // show its rows under the new balance, even for one frame.
-    if (_reservedHistoryHeight != null && items == null && !pending && !_historyFailed) {
-      return SizedBox(height: _reservedHistoryHeight);
-    }
+    // Keep one size animation alive across accounts. Reset only the
+    // switcher so another address's rows can never fade back into view.
     return WalletHistoryTransition(
-      key: ValueKey(_owner),
+      account: _owner,
+      reservedHeight: items == null && !pending && !_historyFailed
+          ? _reservedHistoryHeight : null,
       message: message,
       populated: count > 0,
       child: Column(
@@ -1673,12 +1672,8 @@ class _WalletScreenState extends State<WalletScreen>
                     ),
                     const SizedBox(height: Spacing.sm),
                     if (_android)
-                      AnimatedSize(
+                      KeyedSubtree(
                         key: _historyBox,
-                        duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero : const Duration(milliseconds: 760),
-                        curve: Curves.easeInOutSine,
-                        alignment: Alignment.topCenter,
                         child: _accountContent(_recent(theme)),
                       ),
                     if (!_android || _api.configured)
@@ -1802,7 +1797,7 @@ class _WalletScreenState extends State<WalletScreen>
                         child: TiltLabel(
                           stable: true,
                           child: Text(
-                            'Переводы от людей держи на отдельной карте, так у банка возникнет меньше вопросов. За раз до 15 000 ₽. Меньше отправителей. Делай перерывы. В один платёж.',
+                            'Отдельная карта, до 15000₽, 5 отправителей в день и 50 в месяц, в один платёж. Оборот до 1 миллиона в месяц и 100k в день, не выводи сразу.',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall?.copyWith(
                               height: 1.35,
@@ -2021,6 +2016,8 @@ class WalletHistoryTransition extends StatelessWidget {
   const WalletHistoryTransition({
     super.key,
     required this.populated,
+    this.account,
+    this.reservedHeight,
     this.message,
     required this.child,
   });
@@ -2038,6 +2035,8 @@ class WalletHistoryTransition extends StatelessWidget {
 
   final String? message;
   final bool populated;
+  final String? account;
+  final double? reservedHeight;
   final Widget child;
 
   @override
@@ -2048,6 +2047,7 @@ class WalletHistoryTransition extends StatelessWidget {
       alignment: Alignment.topCenter,
       curve: Curves.easeInOutSine,
       child: AnimatedSwitcher(
+        key: ValueKey(account),
         duration: reduced ? Duration.zero : const Duration(milliseconds: 720),
         reverseDuration: reduced
             ? Duration.zero
@@ -2068,7 +2068,11 @@ class WalletHistoryTransition extends StatelessWidget {
             ?current,
           ],
         ),
-        child: KeyedSubtree(key: ValueKey((populated, message)), child: child),
+        child: ConstrainedBox(
+          key: ValueKey((populated, message)),
+          constraints: BoxConstraints(minHeight: reservedHeight ?? 0),
+          child: Align(alignment: Alignment.topLeft, heightFactor: 1, child: child),
+        ),
       ),
     );
   }

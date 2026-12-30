@@ -1780,14 +1780,17 @@ class _HabitsScreenState extends State<HabitsScreen>
                           // при закрытии карточка плавно растворяется и сжимается,
                           // в полной гармонии с плавным 760 мс поворотом стрелочки.
                           if (habit.notes.isNotEmpty ||
-                              (habit.type == 'good' && habit.status.isNotEmpty))
+                              (habit.type == 'good' && habit.status.isNotEmpty) ||
+                              (_expandedNotes[habit.id] ?? false))
                             AnimatedCrossFade(
                               duration: const Duration(milliseconds: 760),
                               firstCurve: Curves.easeInOutCubic,
                               secondCurve: Curves.easeInOutCubic,
                               sizeCurve: Curves.easeInOutCubic,
                               crossFadeState:
-                                  (_expandedNotes[habit.id] ?? false)
+                                  (_expandedNotes[habit.id] ?? false) &&
+                                      (habit.notes.isNotEmpty ||
+                                          (habit.type == 'good' && habit.status.isNotEmpty))
                                   ? CrossFadeState.showFirst
                                   : CrossFadeState.showSecond,
                               firstChild: Padding(
@@ -1842,8 +1845,12 @@ class _HabitsScreenState extends State<HabitsScreen>
                                         if (habit.notes.isNotEmpty)
                                           const SizedBox(height: 8),
                                       ],
-                                      if (habit.notes.isNotEmpty)
-                                        TiltLabel(
+                                      CardTextChange(
+                                        text: habit.notes,
+                                        resize: false,
+                                        child: habit.notes.isEmpty
+                                            ? const SizedBox.shrink()
+                                            : TiltLabel(
                                           stable: true,
                                           child: Text(
                                             habit.notes,
@@ -1857,6 +1864,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                             softWrap: true,
                                           ),
                                         ),
+                                      ),
                                     ],
                                   ),
                                 ),

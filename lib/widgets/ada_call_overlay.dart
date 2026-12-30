@@ -935,11 +935,13 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
       enabled:
           !MediaQuery.disableAnimationsOf(context) &&
           !MotionPrefs.shouldReduceMotion,
-      pressedScale: 0.94,
-      maxTiltAngle: 0.10,
-      duration: const Duration(milliseconds: 145),
-      releaseDuration: const Duration(milliseconds: 290),
-      releaseCurve: Curves.easeInOutCubic,
+      pressedScale: .928,
+      maxTiltAngle: .085,
+      minTapProgress: .6,
+      curve: Curves.easeInOutSine,
+      duration: const Duration(milliseconds: 205),
+      releaseDuration: const Duration(milliseconds: 430),
+      releaseCurve: Curves.easeInOutSine,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -949,7 +951,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: DecoratedBox(
                   decoration: ShapeDecoration(
-                    shape: StadiumBorder(side: BorderSide(color: cs.outline)),
+                    shape: StadiumBorder(side: BorderSide(color: cs.outline, width: 1.8)),
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
@@ -987,7 +989,7 @@ class _AdaCallOverlayState extends State<AdaCallOverlay> {
               }),
             ),
             icon: const Icon(Icons.record_voice_over_outlined),
-            label: TiltLabel(child: Text(label)),
+            label: TiltLabel(stable: true, child: Text(label)),
           ),
         ],
       ),

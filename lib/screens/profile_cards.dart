@@ -1617,10 +1617,80 @@ extension _ProfileCards on _ProfileScreenState {
                 ),
               ),
             ),
+          const SizedBox(height: 6),
+          PressScale(
+            key: const ValueKey('profile_roulette'),
+            pressedScale: .955,
+            softTilt: true,
+            maxTiltAngle: .08,
+            minTapProgress: .64,
+            curve: Curves.easeInOutSine,
+            releaseCurve: Curves.easeInOutSine,
+            duration: const Duration(milliseconds: 260),
+            releaseDuration: const Duration(milliseconds: 440),
+            pressTint: const Color(0xffcc425b),
+            pressTintRadius: BorderRadius.circular(Radii.md),
+            pressTintStrength: .16,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {},
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: Spacing.xs),
+                child: Row(children: [
+                  CircleAvatar(
+                    backgroundColor: const Color(0xffcd3456).withValues(alpha: .13),
+                    child: CustomPaint(
+                      size: const Size.square(26),
+                      painter: _RouletteDial(theme.colorScheme.onSurface),
+                    ),
+                  ),
+                  const SizedBox(width: Spacing.md),
+                  Expanded(
+                    child: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        'Рулетка насмерть',
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: theme.colorScheme.glassText,
+                          fontWeight: Weights.semibold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
+}
+
+class _RouletteDial extends CustomPainter {
+  const _RouletteDial(this.ink);
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final rim = Rect.fromCircle(center: center, radius: 9);
+    final pen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 3.2;
+    const red = Color(0xffe04760);
+    for (var i = 0; i < 10; i++) {
+      pen.color = i.isEven ? red : ink.withValues(alpha: .72);
+      canvas.drawArc(rim, i * math.pi / 5 + .21, .22, false, pen);
+    }
+    pen.style = PaintingStyle.fill;
+    canvas.drawCircle(center, 3.1, pen);
+    canvas.drawCircle(center + const Offset(4, -4), 1.6, pen..color = red);
+    canvas.drawPath(Path()..moveTo(10, 0)..lineTo(16, 0)..lineTo(13, 5)..close(), pen);
+  }
+
+  @override
+  bool shouldRepaint(_RouletteDial old) => ink != old.ink;
 }
 
 /// Слой строк рейтинга с плавным удалением.
