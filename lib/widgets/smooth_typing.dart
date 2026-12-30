@@ -212,7 +212,7 @@ class _Ghost {
         ? 1.0
         : 1 -
               Curves.easeInOutSine.transform(
-                ((now - release) / .125).clamp(0.0, 1.0),
+                ((now - release) / .11).clamp(0.0, 1.0),
               );
     return from * (1 - Curves.easeInOutCubic.transform(t)) * tail;
   }
@@ -398,7 +398,7 @@ class _SmoothTypingState extends State<SmoothTyping>
           fading.releaseAt ??= now;
         }
       }
-      final ghostLife = rapid ? math.min(.175, _eraseDur) : _eraseDur;
+      final ghostLife = rapid ? math.min(.11, _eraseDur) : _eraseDur;
       _lastDeleteAt = now;
       final last = n - s - 1;
       for (var i = math.max(p, last - 27); i <= last; i++) {
@@ -481,7 +481,7 @@ class _SmoothTypingState extends State<SmoothTyping>
     _ghosts.removeWhere(
       (gh) =>
           now - gh.t0 >= gh.life ||
-          (gh.releaseAt != null && now - gh.releaseAt! >= .125),
+          (gh.releaseAt != null && now - gh.releaseAt! >= .11),
     );
     if (_ghosts.isNotEmpty) active = true;
     if (!active) _ticker.stop();
