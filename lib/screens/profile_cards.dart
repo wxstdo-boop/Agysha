@@ -1646,15 +1646,65 @@ extension _ProfileCards on _ProfileScreenState {
                   ),
                   const SizedBox(width: Spacing.md),
                   Expanded(
-                    child: TiltLabel(
-                      stable: true,
-                      child: Text(
-                        'Рулетка насмерть',
-                        style: theme.textTheme.bodyLarge?.copyWith(
-                          color: theme.colorScheme.glassText,
-                          fontWeight: Weights.semibold,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            TiltLabel(
+                              stable: true,
+                              child: Text(
+                                'Рулетка насмерть',
+                                style: theme.textTheme.bodyLarge?.copyWith(
+                                  color: theme.colorScheme.glassText,
+                                  fontWeight: Weights.semibold,
+                                ),
+                              ),
+                            ),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                color: const Color(0xfff99726).withValues(alpha: .13),
+                                borderRadius: BorderRadius.circular(24),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.circle, size: 7, color: Color(0xfffa9122)),
+                                    const SizedBox(width: 5),
+                                    TiltLabel(
+                                      stable: true,
+                                      child: Text(
+                                        'В ожидании',
+                                        style: theme.textTheme.labelSmall?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          color: theme.brightness == Brightness.dark
+                                              ? const Color(0xffffb567)
+                                              : const Color(0xff944600),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: 3),
+                        TiltLabel(
+                          stable: true,
+                          child: Text(
+                            'Неизвестная сингулярность против человека',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ]),

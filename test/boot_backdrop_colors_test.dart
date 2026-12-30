@@ -159,7 +159,11 @@ void main() {
     expect(activity, isNot(contains('darkKeyboardUnderlay')));
     expect(activity, contains('SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT'));
     expect(activity, contains('window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))'));
-    expect(File('lib/main.dart').readAsStringSync(), contains('_syncWindowSurface(theme.colorScheme.surface)'));
+    expect(activity, contains('lastFlutterSurface?.let'));
+    expect(activity, contains('lastFlutterSurface = color'));
+    // Match the visible Scaffold even when a custom theme overrides surface.
+    expect(File('lib/main.dart').readAsStringSync(),
+        contains('_syncWindowSurface(theme.scaffoldBackgroundColor)'));
   });
 
   test('системное окно и Flutter не борются за цвет верхней панели', () {

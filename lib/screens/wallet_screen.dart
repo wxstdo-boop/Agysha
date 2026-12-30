@@ -45,7 +45,14 @@ class _WalletScreenState extends State<WalletScreen>
   final _apiTon = TonCenter();
   final _vaultV4 = WalletVault();
   final _vaultV5 = WalletVault(version: 5);
+  static const _concealedKey = 'wallet_balance_concealed';
   bool _concealed = false;
+
+  void _toggleConcealment() {
+    if (_switchingWallet || _dialog || !mounted) return;
+    setState(() => _concealed = !_concealed);
+    unawaited(globalPrefs.setBool(_concealedKey, _concealed));
+  }
 
   Widget _privateAmount(Widget amount) => TweenAnimationBuilder<double>(
     tween: Tween(end: _concealed ? 1 : 0),
@@ -888,7 +895,8 @@ class _WalletScreenState extends State<WalletScreen>
     if (_android && _enableV5Preview && globalPrefs.getInt(_versionKey) == 5) {
       _walletVersion = 5;
     }
-    _hintTimer = Timer(const Duration(seconds: 15), () {
+    _concealed = globalPrefs.getBool(_concealedKey) ?? false;
+    _hintTimer = Timer(const Duration(seconds: 10), () {
       if (mounted) setState(() => _showHint = false);
     });
     _banks.refresh();
@@ -1418,11 +1426,7 @@ class _WalletScreenState extends State<WalletScreen>
             IgnorePointer(
               ignoring: _switchingWallet,
               child: WalletFlipCard(
-              onShake: () {
-                if (!_switchingWallet && !_dialog && mounted) {
-                  setState(() => _concealed = !_concealed);
-                }
-              },
+              onShake: _toggleConcealment,
               accountFade: _accountFade,
               owner: _owner,
               garland: _garlandController,

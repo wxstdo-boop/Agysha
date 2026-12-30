@@ -279,13 +279,22 @@ void main() {
     // они на первом экране.
     // Внутри профиля есть и горизонтальная лента артефактов, поэтому
     // берём именно вертикальный список экрана — первый ListView.
+    // Check each section while it is visible. The final event's subtitle
+    // can push the earlier ranking out of the lazy list's cache.
+    await tester.dragUntilVisible(
+      find.text('Рейтинг'),
+      find.byType(ListView).first,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Рейтинг'), findsOneWidget);
+    expect(find.text('Я'), findsOneWidget);
     await tester.dragUntilVisible(
       find.text('События'),
       find.byType(ListView).first,
       const Offset(0, -200),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Рейтинг'), findsOneWidget);
     expect(find.text('События'), findsOneWidget);
     final roulette = find.text('Рулетка насмерть');
     await tester.ensureVisible(roulette);
@@ -293,10 +302,11 @@ void main() {
     await tester.tap(roulette);
     await tester.pump(const Duration(milliseconds: 200));
     expect(roulette, findsOneWidget);
+    expect(find.text('В ожидании'), findsOneWidget);
+    expect(find.text('Неизвестная сингулярность против человека'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
     await tester.pumpAndSettle();
-    // Свой ник в рейтинге идёт первым, пока друзей нет.
-    expect(find.text('Я'), findsOneWidget);
+    expect(find.text('События'), findsOneWidget);
   });
 
   test('имя можно сохранить и оно появляется в шапке профиля', () async {

@@ -44,6 +44,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
   late TimeOfDay _initialTime;
   late List<int> _repeatDays;
   late TextEditingController _labelCtrl;
+  final _labelFocus = FocusNode();
   late WakeUpTask _taskType;
   late bool _vibrate;
   late String _soundName;
@@ -110,6 +111,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
 
   @override
   void dispose() {
+    _labelFocus.dispose();
     _labelCtrl.dispose();
     _completeSub?.cancel();
     _completeSub = null;
@@ -589,6 +591,75 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
     );
   }
 
+  // Keep the outline, caption and counter outside the clipped paragraph.
+  // The border then follows the actual animated height on both transitions.
+  Widget _alarmLabel(BuildContext context) {
+    final label = Translations.labelOf(context);
+    return ListenableBuilder(
+      listenable: _labelFocus,
+      builder: (context, field) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _labelFocus.requestFocus,
+        child: InputDecorator(
+          key: const ValueKey('alarm_label_frame'),
+          isFocused: _labelFocus.hasFocus,
+          decoration: InputDecoration(
+            floatingLabelBehavior: FloatingLabelBehavior.always,
+            label: TiltLabel(
+              stable: true,
+              doubleSample: true,
+              keepSize: false,
+              child: Text(label, overflow: TextOverflow.ellipsis),
+            ),
+            prefixIcon: const Icon(Icons.label_outline),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 19),
+            counter: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _labelCtrl,
+              builder: (_, value, _) => SmoothCharCounter(
+                currentLength: value.text.characters.length,
+                maxLength: 250,
+                isFocused: _labelFocus.hasFocus,
+              ),
+            ),
+          ),
+          child: field,
+        ),
+      ),
+      child: AnimatedSize(
+        alignment: Alignment.topCenter,
+        duration: SmoothTyping.animatedCaret(context)
+            ? const Duration(milliseconds: 490)
+            : Duration.zero,
+        curve: Curves.easeInOutSine,
+        child: SmoothTyping(
+          smoothCursor: true,
+          controller: _labelCtrl,
+          builder: (style) => SmoothCaret(
+            builder: (context, caret) => TextField(
+              focusNode: _labelFocus,
+              decoration: null,
+              scrollController: caret,
+              selectionControls: SmoothTyping.balls(context),
+              style: style,
+              showCursor: !SmoothTyping.animatedCaret(context),
+              cursorOpacityAnimates: true,
+              magnifierConfiguration: TextMagnifierConfiguration.disabled,
+              controller: _labelCtrl,
+              contextMenuBuilder: minimalContextMenuBuilder,
+              maxLength: 250,
+              inputFormatters: [WideDashFormatter()],
+              enableSuggestions: false,
+              autocorrect: false,
+              minLines: 1,
+              maxLines: 2,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -598,10 +669,17 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
       onExit: _exitWithAutoSave,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            _editing
-                ? Translations.editAlarmOf(context)
-                : Translations.newAlarmOf(context),
+          title: RepaintBoundary(
+            child: TiltLabel(
+              stable: true,
+              doubleSample: true,
+              keepSize: false,
+              child: Text(
+                _editing
+                    ? Translations.editAlarmOf(context)
+                    : Translations.newAlarmOf(context),
+              ),
+            ),
           ),
           leading: const BackButtonTooltip(),
           centerTitle: true,
@@ -827,42 +905,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(8),
-                  child: SmoothTyping(
-                    smoothCursor: true,
-                    animateHeight: true,
-                    controller: _labelCtrl,
-                    builder: (style) => SmoothCaret(
-                      builder: (context, caret) => TextField(
-                        scrollController: caret,
-                        selectionControls: SmoothTyping.balls(context),
-                        style: style,
-                        showCursor: !SmoothTyping.animatedCaret(context),
-                        cursorOpacityAnimates: true,
-                        magnifierConfiguration:
-                            TextMagnifierConfiguration.disabled,
-                        controller: _labelCtrl,
-                        contextMenuBuilder: minimalContextMenuBuilder,
-                        maxLength: 250,
-                        inputFormatters: [WideDashFormatter()],
-                        enableSuggestions: false,
-                        autocorrect: false,
-                        minLines: 1,
-                        maxLines: 2,
-                        buildCounter: smoothCharCounterBuilder,
-                        decoration: InputDecoration(
-                          labelText: Translations.labelOf(context),
-                          prefixIcon: const Icon(Icons.label_outline),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 19,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  child: _alarmLabel(context),
                 ),
               ),
               const SizedBox(height: 16),

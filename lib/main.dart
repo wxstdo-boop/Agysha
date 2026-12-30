@@ -2344,8 +2344,11 @@ class AgyshaAppState extends State<AgyshaApp>
     return DynamicColorBuilder(
       key: _dynamicColorKey,
       builder: (lightDynamic, darkDynamic) {
-        _lightDynamic = _adaptDynamicScheme(lightDynamic);
-        _darkDynamic = _adaptDynamicScheme(darkDynamic);
+        // Preserve the last complete pair while the platform is resuming.
+        if (lightDynamic != null && darkDynamic != null) {
+          _lightDynamic = _adaptDynamicScheme(lightDynamic);
+          _darkDynamic = _adaptDynamicScheme(darkDynamic);
+        }
         final useDynamic = _themeKey == 'system' || _themeKey == 'systemLight';
         final isPeach = _themeKey == 'peach';
         final isGrok = _themeKey == 'grok';
@@ -2908,7 +2911,7 @@ class AgyshaAppState extends State<AgyshaApp>
             // The currently visible route can override these defaults
             // via its own annotation. No competing post-frame writes.
             final theme = Theme.of(context);
-            _syncWindowSurface(theme.colorScheme.surface);
+            _syncWindowSurface(theme.scaffoldBackgroundColor);
             return AnnotatedRegion<SystemUiOverlayStyle>(
               value: surfaceSystemBars(
                 theme.brightness,

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:agysha/widgets/wallet_card.dart';
 
 import 'package:agysha/services/prefs.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,6 +59,23 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await initPrefs();
     await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
+    void shake() => tester.widget<WalletFlipCard>(find.byType(WalletFlipCard)).onShake!();
+    double mask() => tester.widget<Opacity>(find.ancestor(
+      of: find.text('******').first, matching: find.byType(Opacity),
+    ).first).opacity;
+    expect(mask(), 0);
+    shake();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(mask(), 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(const MaterialApp(home: WalletScreen()));
+    expect(mask(), 1, reason: 'нет раскрытия суммы на первом кадре');
+    shake();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(mask(), 0);
+    expect(globalPrefs.getBool('wallet_balance_concealed'), isFalse);
     await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('AGYЛЁК🦊'), findsNothing);
     // The bank route can still be mounted during its reverse transition.
@@ -120,6 +138,10 @@ void main() {
     expect(hint, findsOneWidget);
     expect(tester.getTopLeft(hint).dy, lessThan(tester.getTopLeft(footer).dy));
     expect(find.textContaining('Это не обещание'), findsNothing);
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(milliseconds: 850));
+    expect(hint, findsNothing);
+    expect(footer, findsOneWidget);
     expect(find.textContaining('(<15 000'), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
 
