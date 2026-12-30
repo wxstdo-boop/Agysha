@@ -340,7 +340,7 @@ void main() {
     await tester.pumpWidget(page(false));
     await tester.pump(const Duration(milliseconds: 380));
     expect(tester.getSize(find.byType(WalletHistoryTransition)).height,
-        closeTo(217, .1));
+        closeTo(410 - 386 * Curves.easeInOutSine.transform(.5), .01));
     await tester.pumpAndSettle();
     expect(find.text(waiting), findsNothing);
   });
