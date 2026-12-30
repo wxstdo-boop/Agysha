@@ -124,6 +124,15 @@ void main() {
         closeTo(strength, .001),
         reason: label,
       );
+      if (label == 'send') {
+        final outline = tester.widget<AnimatedContainer>(
+          find.ancestor(of: material, matching: find.byType(AnimatedContainer)).first,
+        ).decoration! as BoxDecoration;
+        expect(outline.color, isNull);
+        expect(outline.gradient, isNull);
+        expect((outline.border! as Border).top.width, greaterThan(2));
+        continue;
+      }
       final glass = find.ancestor(
         of: material,
         matching: find.byWidgetPredicate(

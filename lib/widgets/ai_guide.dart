@@ -1800,8 +1800,11 @@ class _AiChatBodyState extends State<_AiChatBody>
   Future<void> _leaveComposer() async {
     final original = _inputCtrl.text;
     _departingDraft = original;
-    _keyboardOpen = false;
-    if (_inputFocus.hasFocus) _inputFocus.unfocus();
+    // Keep the viewport fixed while gliding from an older message.
+    if (!_scrollCtrl.hasClients || _scrollCtrl.offset <= 1) {
+      _keyboardOpen = false;
+      if (_inputFocus.hasFocus) _inputFocus.unfocus();
+    }
     final movement = _glideToComposerBeforeSend();
     if (original.isNotEmpty &&
         !MotionPrefs.shouldReduceMotion &&

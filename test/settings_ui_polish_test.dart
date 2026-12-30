@@ -131,7 +131,7 @@ void main() {
     // прогона — начинаем гарантированно из выключенного состояния.
     RealityCheckService().setEnabled(false);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 700));
     final off = ringColor();
     expect(off, isNotNull, reason: 'в выключенном состоянии обводки нет');
     expect(off!.a, greaterThanOrEqualTo(0.6));

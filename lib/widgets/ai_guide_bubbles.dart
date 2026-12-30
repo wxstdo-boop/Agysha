@@ -1145,7 +1145,7 @@ class _SendButtonState extends State<_SendButton>
           child: InkWell(
             customBorder: const CircleBorder(),
             splashColor: Colors.transparent,
-            highlightColor: cs.primary.withValues(alpha: .18),
+            highlightColor: cs.primary.withValues(alpha: .12),
             onTap: widget.busy
                 ? null
                 : () {
