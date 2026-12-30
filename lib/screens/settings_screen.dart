@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:ui' as ui;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import '../services/haptics.dart';
 import '../services/ada_voice_service.dart';
 import '../services/key_sound.dart';
@@ -167,6 +169,40 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
+  final _paletteFrame = GlobalKey();
+  ui.Image? _oldPalette;
+  late final _paletteClock = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 580),
+  );
+
+  void _selectPalette(AgyshaAppState app, String key) {
+    if (app.themeKey == key) return;
+    final frame = _paletteFrame.currentContext?.findRenderObject();
+    ui.Image? image;
+    if (frame is RenderRepaintBoundary && frame.hasSize && !_aiKeyVisible &&
+        !MediaQuery.disableAnimationsOf(context) && !kIsWeb) {
+      try {
+        // One transient GPU layer. Never persist pixels or capture an exposed key.
+        image = frame.toImageSync(
+          pixelRatio: math.min(MediaQuery.devicePixelRatioOf(context), 2.5),
+        );
+      } catch (_) {
+        // A detached or not-yet-painted route uses the regular theme animation.
+      }
+    }
+    _paletteClock.stop();
+    _oldPalette?.dispose();
+    setState(() => _oldPalette = image);
+    app.setThemeMode(key, reveal: image != null);
+    if (image == null) return;
+    _paletteClock.forward(from: 0).then((_) {
+      if (!mounted || image != _oldPalette) return;
+      setState(() => _oldPalette = null);
+      image?.dispose();
+    });
+  }
+
   bool _hasPin = false;
   bool _autoSave = false;
   bool _aiGuide = false;
@@ -339,6 +375,8 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   void dispose() {
+    _paletteClock.dispose();
+    _oldPalette?.dispose();
     _keySaveTimer?.cancel();
     _searchDebounce?.cancel();
     // Сохраняем введённый AI-ключ, даже если пользователь не нажал
@@ -868,7 +906,7 @@ class _SettingsScreenState extends State<SettingsScreen>
               .toList(growable: false)
         : allItems;
     // Use the app's typography and the user's native (possibly nonlinear) scaler.
-    return PopScope(
+    final content = PopScope(
       canPop: !_searchOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _searchOpen) _closeSearch();
@@ -1111,6 +1149,21 @@ class _SettingsScreenState extends State<SettingsScreen>
         ),
       ),
     );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        RepaintBoundary(key: _paletteFrame, child: content),
+        if (_oldPalette case final old?)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ClipPath(
+                clipper: _PaletteReveal(_paletteClock),
+                child: RawImage(image: old, fit: BoxFit.fill),
+              ),
+            ),
+          ),
+      ],
+    );
   }
 }
 
@@ -1176,3 +1229,25 @@ Widget _settingsCardMotion(Widget card) => PressScale(
   releaseDuration: const Duration(milliseconds: 360),
   child: card,
 );
+
+
+// Reveal the next *complete* palette. A colour tween across light/dark
+// otherwise passes through a frame of grey text on a grey surface.
+class _PaletteReveal extends CustomClipper<Path> {
+  _PaletteReveal(this.clock) : super(reclip: clock);
+  final Animation<double> clock;
+
+  @override
+  Path getClip(Size size) {
+    final origin = Offset(size.width / 2, size.height * .36);
+    final radius = (size.bottomRight(Offset.zero) - origin).distance;
+    final t = Curves.easeInOutSine.transform(clock.value);
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addOval(Rect.fromCircle(center: origin, radius: radius * t + .5));
+  }
+
+  @override
+  bool shouldReclip(_PaletteReveal oldClipper) => oldClipper.clock != clock;
+}

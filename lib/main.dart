@@ -1414,7 +1414,9 @@ class AgyshaAppState extends State<AgyshaApp>
     await state.initPlatformState();
   }
 
-  void setThemeMode(String key) {
+  bool _settingsReveal = false;
+
+  void setThemeMode(String key, {bool reveal = false}) {
     // Барабан на каждой доводке зовёт onCommit, даже если тема та же.
     // Без этого guard'а лишний setState перезапускал AnimatedTheme, и при
     // смене cyberpunk → системная значок успевал мигнуть старой палитрой.
@@ -1422,7 +1424,15 @@ class AgyshaAppState extends State<AgyshaApp>
     // «Новый год» после срока включается только через «Уголок разработчика»:
     // кнопка не должна вернуть недоступную тему.
     if (key == NewYearThemeKeys.theme && !newYearThemeAvailable) return;
-    setState(() => _themeKey = key);
+    setState(() {
+      _themeKey = key;
+      _settingsReveal = reveal;
+    });
+    if (reveal) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _settingsReveal = false;
+      });
+    }
     SettingsService.activeTheme = key;
     SettingsService.saveThemeMode(key);
     // Переключились на системную — палитра могла устареть, пока стояла
@@ -2711,7 +2721,9 @@ class AgyshaAppState extends State<AgyshaApp>
           themeMode: themeMode,
           // Цвета тем переходят плавно. Шрифт не входит в ThemeData и не
           // участвует в этом переходе — он меняется сразу, как язык.
-          themeAnimationDuration: const Duration(milliseconds: 690),
+          themeAnimationDuration: _settingsReveal
+              ? Duration.zero
+              : const Duration(milliseconds: 690),
           themeAnimationCurve: Curves.easeInOutSine,
           // Холодный старт по будильнику: домашним становится ЭКРАН ЗАДАЧИ,
           // а не сплэш и не PIN. Иначе сплэш доигрывал свою анимацию и
