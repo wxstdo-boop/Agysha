@@ -630,8 +630,13 @@ void main() {
         await gesture.moveBy(const Offset(-5, 0));
         await tester.pump(const Duration(milliseconds: 16));
       }
-      // Даём подписи доиграть плавный кросс-фейд (620 мс) — палец всё ещё на
-      // ленте.
+      // Во время движения под барабаном должна быть ровно одна подпись.
+      expect(find.descendant(
+        of: revolver,
+        matching: find.byWidgetPredicate((w) => w is Text &&
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('theme_label_')),
+      ), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 700));
 
       expect(

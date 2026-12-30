@@ -28,6 +28,14 @@ class _RealityCheckToggleCard extends StatelessWidget {
           'Adds or removes the section entirely: the '
               '${Translations.rcOf(context)} tab on the main screen, in notifications and in statistics.',
         );
+        if (compact) {
+          return _settingsCardMotion(_CompactToggle(
+            on: on,
+            title: title,
+            icon: Icons.psychology_rounded,
+            onChanged: (v) => _toggle(context, rc, v),
+          ));
+        }
         // Плавный переход цвета карточки и текста вместо мгновенного прыжка.
         final bgColor = on
             ? theme.colorScheme.primaryContainer
@@ -142,130 +150,6 @@ class _RealityCheckToggleCard extends StatelessWidget {
             ),
           ),
         );
-
-        if (compact) {
-          final tile = AnimatedContainer(
-            duration: const Duration(milliseconds: 620),
-            curve: Curves.easeInOutSine,
-            decoration: BoxDecoration(
-              color: bgColor,
-              borderRadius: BorderRadius.circular(22.4),
-            ),
-            clipBehavior: Clip.antiAlias,
-            padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
-            child: PressScale(
-              pressedScale: 0.955,
-              curve: Curves.easeInOutSine,
-              duration: const Duration(milliseconds: 140),
-              releaseDuration: const Duration(milliseconds: 260),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _toggle(context, rc, !on),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 620),
-                          curve: Curves.easeInOutSine,
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: badgeBg,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color:
-                                  (on
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.outlineVariant)
-                                      .withValues(alpha: on ? 0.55 : 0.35),
-                              width: 1.4,
-                            ),
-                          ),
-                          alignment: Alignment.center,
-                          child: TweenAnimationBuilder<Color?>(
-                            duration: const Duration(milliseconds: 620),
-                            curve: Curves.easeInOutSine,
-                            tween: ColorTween(
-                              end: on
-                                  ? theme.colorScheme.primary
-                                  : theme.colorScheme.onSurfaceVariant,
-                            ),
-                            builder: (_, color, _) => Icon(
-                              Icons.psychology_rounded,
-                              size: 18,
-                              color: color,
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        VolumetricSwitch(
-                          value: on,
-                          onChanged: (v) => _toggle(context, rc, v),
-                          activeColor: theme.colorScheme.primary,
-                          semanticLabel: title,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 9),
-                    AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 620),
-                      curve: Curves.easeInOutSine,
-                      style: theme.textTheme.bodyMedium!.copyWith(
-                        fontWeight: FontWeight.w700,
-                        height: 1.15,
-                        color: fgColor,
-                      ),
-                      child: TiltLabel(
-                        stable: true,
-                        child: Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-          // То же сплошное кольцо, что и у полной карточки: у выключенной
-          // плотная нейтральная рамка, у включённой — акцентная; цвет
-          // перетекает синхронно с фоном, поэтому обводка не пропадает.
-          final card = TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: on ? 1 : 0),
-            duration: const Duration(milliseconds: 620),
-            curve: Curves.easeInOutSine,
-            builder: (context, t, child) {
-              final cs = theme.colorScheme;
-              final accent = Color.lerp(
-                cs.outline.withValues(alpha: 0.85),
-                cs.primary,
-                t,
-              )!;
-              return Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: accent, width: 1.5),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: accent.withValues(alpha: 0.08 + 0.16 * t),
-                      blurRadius: 14,
-                      spreadRadius: -6,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.all(1.4),
-                child: child,
-              );
-            },
-            child: tile,
-          );
-          return _settingsCardMotion(card);
-        }
 
         // Кольцо-обводка как у карточки нормы в питании. Оно есть ВСЕГДА:
         // у выключенной карточки — плотная нейтральная рамка (иначе карточка
@@ -714,4 +598,126 @@ class _SettingsTiltText extends StatelessWidget {
     stable: true,
     child: Text(data, style: style, maxLines: maxLines, overflow: overflow),
   );
+}
+
+
+// Only the toggle animates locally. Re-tweening the theme's colours on
+// every frame left a light tile behind for 620 ms on an already dark page.
+class _CompactToggle extends StatelessWidget {
+  const _CompactToggle({
+    required this.on,
+    required this.title,
+    required this.icon,
+    required this.onChanged,
+    this.onLongPress,
+  });
+  final bool on;
+  final String title;
+  final IconData icon;
+  final ValueChanged<bool> onChanged;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: on ? 1.0 : 0.0),
+      duration: const Duration(milliseconds: 620),
+      curve: Curves.easeInOutSine,
+      child: VolumetricSwitch(
+        value: on,
+        onChanged: onChanged,
+        activeColor: cs.primary,
+        semanticLabel: title,
+      ),
+      builder: (_, t, control) {
+        Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+        final badge = Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: mix(cs.surface, cs.primary.withValues(alpha: .15)),
+            border: Border.all(
+              color: mix(
+                cs.outlineVariant,
+                cs.primary,
+              ).withValues(alpha: .4 + .15 * t),
+              width: 1.4,
+            ),
+          ),
+          child: Icon(
+            icon,
+            size: 18,
+            color: mix(cs.onSurfaceVariant, cs.primary),
+          ),
+        );
+        final accent = mix(cs.outline.withValues(alpha: .64), cs.primary);
+        return Container(
+          decoration: BoxDecoration(
+            color: mix(cs.surfaceContainerHigh, cs.primaryContainer),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: accent, width: 1.5),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: .06 + .12 * t),
+                blurRadius: 14,
+                spreadRadius: -6,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.all(1.4),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
+            child: PressScale(
+              pressedScale: .955,
+              curve: Curves.easeInOutSine,
+              duration: const Duration(milliseconds: 140),
+              releaseDuration: const Duration(milliseconds: 260),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(!on),
+                onLongPress: onLongPress,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (onLongPress != null)
+                          SmoothTooltip(message: 'Плавность', child: badge)
+                        else
+                          badge,
+                        const Spacer(),
+                        control!,
+                      ],
+                    ),
+                    const SizedBox(height: 9),
+                    TiltLabel(
+                      stable: true,
+                      child: Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium!.copyWith(
+                          fontWeight: FontWeight.w700,
+                          height: 1.15,
+                          color: mix(
+                            cs.onSurface.withValues(alpha: .83),
+                            cs.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

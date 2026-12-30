@@ -507,20 +507,9 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
               const SizedBox(height: 6),
               SizedBox(
                 height: 24,
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 470),
-                  switchInCurve: Curves.easeInOutSine,
-                  switchOutCurve: Curves.easeInOutSine,
-                  transitionBuilder: (child, anim) => FadeTransition(
-                    opacity: anim,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0, .06),
-                        end: Offset.zero,
-                      ).animate(anim),
-                      child: child,
-                    ),
-                  ),
+                // One label, phase-locked to the wheel even on reversal.
+                child: Opacity(
+                  opacity: math.cos((_pos - _pos.round()) * math.pi).abs(),
                   child: RepaintBoundary(
                     key: ValueKey('theme_heading_${entry.key}_${entry.label}'),
                     child: Text(

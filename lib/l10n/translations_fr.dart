@@ -812,36 +812,6 @@ const Map<String, String> _fr = {
   'tipFaceWaterBody': 'Bois selon ta soif. Réduis les encas salés du soir. Ne limite pas les boissons sans avis médical.',
   'tipFaceSugarTitle': 'Boissons sucrées',
   'tipFaceSugarBody': 'Remplace le soda par de l’eau quelques soirs. Compare à repas et sommeil similaires. Un gonflement seul ne prouve pas le rôle du sucre.',
-  'tipUrgentSwellingTitle': 'Urgence',
-  'tipUrgentSwellingBody':
-      'Essoufflement, douleur thoracique ou gonflement soudain des lèvres, de la langue ou de la gorge ? Appelle le 112.',
-  'tipOneLegTitle': 'Une jambe gonflée',
-  'tipOneLegBody':
-      'Une jambe gonfle soudain sans raison claire ? Consulte en urgence dès aujourd’hui, même sans douleur.',
-  'tipSwellingCheckTitle': 'Gonflements répétés',
-  'tipSwellingCheckBody':
-      'Prends rendez-vous. Note où et quand le gonflement apparaît et quels médicaments tu prends.',
-  'tipSaltBloatTitle': 'Comparer le sel',
-  'tipSaltBloatBody':
-      'Compare la teneur en sel pour 100 g de deux produits similaires et choisis le moins salé.',
-  'tipPotassiumTitle': 'Compléments',
-  'tipPotassiumBody':
-      'Le potassium peut être dangereux avec certains traitements ou maladies rénales. Demande un avis médical.',
-  'tipWaterBloatTitle': 'Hydratation',
-  'tipWaterBloatBody':
-      'Ne te force pas à boire et ne réduis pas brutalement les boissons. Suis les conseils de ton médecin.',
-  'tipLateSaltTitle': 'Sauces salées',
-  'tipLateSaltBody':
-      'Essaie du citron, de l’aneth ou de l’ail pour remplacer une partie de la sauce salée.',
-  'tipMoveBloatTitle': 'Après une longue assise',
-  'tipMoveBloatBody':
-      'Si les deux pieds gonflent un peu, marche régulièrement et surélève les pieds au repos.',
-  'tipProcessedTitle': 'Sel caché',
-  'tipProcessedBody':
-      'Les soupes préparées et la charcuterie sont souvent très salées. Essaie un plat maison à la place.',
-  'tipHerbalTitle': 'Diurétiques',
-  'tipHerbalBody':
-      'Évite les diurétiques et les plantes drainantes sans avis médical. Ils peuvent perturber les électrolytes du sang.',
   'newTimer': 'Nouveau minuteur',
   'editTimer': 'Modifier le minuteur',
   'timerDuration': 'Durée',

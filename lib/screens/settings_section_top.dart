@@ -4,114 +4,13 @@ part of 'settings_screen.dart';
 extension _SettingsSectionTop on _SettingsScreenState {
   Widget _compactOptimizeTile(BuildContext context, ThemeData theme) {
     final on = _optimize;
-    final cs = theme.colorScheme;
-    final fg = on ? cs.onPrimaryContainer : cs.glassText;
-    final tile = AnimatedContainer(
-      duration: const Duration(milliseconds: 620),
-      curve: Curves.easeInOutSine,
-      decoration: BoxDecoration(
-        color: on ? cs.primaryContainer : cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: on
-              ? cs.primary.withValues(alpha: 0.95)
-              : cs.outline.withValues(alpha: 0.55),
-          width: 1.4,
-        ),
-        boxShadow: [
-          if (on)
-            BoxShadow(
-              color: cs.primary.withValues(alpha: 0.18),
-              blurRadius: 12,
-              spreadRadius: -6,
-              offset: const Offset(0, 4),
-            ),
-        ],
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 11, 10, 12),
-      // Внутреннее сжатие такое же, как у соседней плашки проверок реальности.
-      child: PressScale(
-        pressedScale: 0.955,
-        curve: Curves.easeInOutSine,
-        duration: const Duration(milliseconds: 140),
-        releaseDuration: const Duration(milliseconds: 260),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () async {
-            final v = !_optimize;
-            await _setOptimize(v);
-          },
-          onLongPress: () => _openPerformance(context),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  SmoothTooltip(
-                    message: 'Плавность',
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 620),
-                      curve: Curves.easeInOutSine,
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: on
-                            ? cs.primary.withValues(alpha: 0.15)
-                            : cs.surface,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: (on ? cs.primary : cs.outlineVariant)
-                              .withValues(alpha: on ? 0.55 : 0.45),
-                          width: 1.4,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: TweenAnimationBuilder<Color?>(
-                        duration: const Duration(milliseconds: 620),
-                        curve: Curves.easeInOutSine,
-                        tween: ColorTween(
-                          end: on
-                              ? theme.colorScheme.primary
-                              : theme.colorScheme.onSurfaceVariant,
-                        ),
-                        builder: (_, color, _) =>
-                            Icon(Icons.speed_rounded, size: 18, color: color),
-                      ),
-                    ),
-                  ),
-                  const Spacer(),
-                  VolumetricSwitch(
-                    value: on,
-                    onChanged: _setOptimize,
-                    activeColor: cs.primary,
-                    semanticLabel: Translations.t('reduceMotion', context),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 9),
-              AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 620),
-                curve: Curves.easeInOutSine,
-                style: theme.textTheme.bodyMedium!.copyWith(
-                  fontWeight: FontWeight.w700,
-                  height: 1.15,
-                  color: fg,
-                ),
-                child: TiltLabel(
-                  stable: true,
-                  child: Text(
-                    Translations.t('reduceMotion', context),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    return _settingsCardMotion(tile);
+    return _settingsCardMotion(_CompactToggle(
+      on: on,
+      title: Translations.t('reduceMotion', context),
+      icon: Icons.speed_rounded,
+      onChanged: _setOptimize,
+      onLongPress: () => _openPerformance(context),
+    ));
   }
 
   void _openPerformance(BuildContext context) {

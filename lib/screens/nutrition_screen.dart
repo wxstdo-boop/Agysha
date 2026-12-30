@@ -2071,138 +2071,12 @@ class _NutritionScreenState extends State<NutritionScreen>
         'color': Colors.teal,
         'group': 'priority',
       },
-      {
-        'icon': Icons.emergency_rounded,
-        'title': Translations.t(
-          'tipUrgentSwellingTitle',
-          context,
-          'Swelling emergency',
-        ),
-        'body': Translations.t(
-          'tipUrgentSwellingBody',
-          context,
-          'Breathlessness, chest pain or sudden swelling of lips, tongue or throat? Call emergency services now.',
-        ),
-        'color': Colors.redAccent,
-        'group': 'priority',
-      },
-      {
-        'icon': Icons.medical_services_outlined,
-        'title': Translations.t('tipOneLegTitle', context, 'One swollen leg'),
-        'body': Translations.t(
-          'tipOneLegBody',
-          context,
-          'Sudden unexplained swelling in one leg needs urgent medical attention today, even without pain.',
-        ),
-        'color': Colors.redAccent,
-        'group': 'priority',
-      },
-      {
-        'icon': Icons.event_note_rounded,
-        'title': Translations.t(
-          'tipSwellingCheckTitle',
-          context,
-          'Recurring swelling',
-        ),
-        'body': Translations.t(
-          'tipSwellingCheckBody',
-          context,
-          'Book a medical visit. Note when and where swelling appears and which medicines you take.',
-        ),
-        'color': Colors.teal,
-        'group': 'priority',
-      },
-      {
-        'icon': Icons.water_drop,
-        'title': Translations.t('tipSaltBloatTitle', context, 'Compare salt'),
-        'body': Translations.t(
-          'tipSaltBloatBody',
-          context,
-          'Compare salt per 100 g on two similar products. Choose the one with less salt.',
-        ),
-        'color': Colors.teal,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.medication_outlined,
-        'title': Translations.t(
-          'tipPotassiumTitle',
-          context,
-          'Potassium supplements',
-        ),
-        'body': Translations.t(
-          'tipPotassiumBody',
-          context,
-          'Avoid potassium supplements for swelling without medical advice. They can be risky with kidney disease or some medicines.',
-        ),
-        'color': Colors.teal,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.local_drink_outlined,
-        'title': Translations.t('tipWaterBloatTitle', context, 'Fluid intake'),
-        'body': Translations.t(
-          'tipWaterBloatBody',
-          context,
-          'Avoid drastic fluid restriction or forced drinking. Follow any fluid plan your clinician prescribed.',
-        ),
-        'color': Colors.teal,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.restaurant,
-        'title': Translations.t('tipLateSaltTitle', context, 'Salty sauces'),
-        'body': Translations.t(
-          'tipLateSaltBody',
-          context,
-          'Try lemon, dill or garlic in place of some of the salty sauce at dinner.',
-        ),
-        'color': Colors.teal,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.directions_walk,
-        'title': Translations.t('tipMoveBloatTitle', context, 'After sitting'),
-        'body': Translations.t(
-          'tipMoveBloatBody',
-          context,
-          'For mild swelling of both feet after sitting, take walking breaks and prop up your feet when resting.',
-        ),
-        'color': Colors.teal,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.shopping_bag_outlined,
-        'title': Translations.t('tipProcessedTitle', context, 'Hidden salt'),
-        'body': Translations.t(
-          'tipProcessedBody',
-          context,
-          'Ready-made soup and cured meats can be high in salt. Try replacing one with a home-cooked dish.',
-        ),
-        'color': Colors.teal,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.local_cafe_outlined,
-        'title': Translations.t('tipHerbalTitle', context, 'Diuretics'),
-        'body': Translations.t(
-          'tipHerbalBody',
-          context,
-          'Do not self-treat swelling with water pills or diuretic herbs. They can disrupt blood electrolyte levels.',
-        ),
-        'color': Colors.teal,
-        'group': 'bloat',
-      },
     ];
 
     final now = DateTime.now();
     final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays;
     final seed = dayOfYear * 9301 + 49297 + now.hour;
     final rng = Random(seed % 0x7fffffff);
-    // Подбор разнообразный, а не «что попалось»: раньше перемешанный список
-    // брал первые 8 — и день за днём выдавал одни и те же темы. Теперь
-    // гарантируем в наборе свежие карточки и карточки против отёков, а
-    // остальное добираем случайно: лента не «залипает» на одном сюжете.
     final tips = _pickDiverseTips(allTips, rng);
 
     return SizedBox(
@@ -2295,9 +2169,7 @@ class _NutritionScreenState extends State<NutritionScreen>
   ///
   /// Слепой `shuffle` + «первые 8» давали перекос: однажды наверху
   /// оказывались пять карточек про сладкое — и лента казалась однообразной.
-  /// Советы с тегом `group` («против сладкого», «против отёков») держим
-  /// приоритетными: в дневной подборке всегда есть по одной из каждой
-  /// группы, остальное добираем случайно.
+  /// В начале — три совета об утренней отёчности лица.
   List<Map<String, dynamic>> _pickDiverseTips(
     List<Map<String, dynamic>> all,
     Random rng,
@@ -2307,7 +2179,6 @@ class _NutritionScreenState extends State<NutritionScreen>
 
     final priority = <Map<String, dynamic>>[];
     final sugar = <Map<String, dynamic>>[];
-    final bloat = <Map<String, dynamic>>[];
     final general = <Map<String, dynamic>>[];
     for (final t in all) {
       switch (groupOf(t)) {
@@ -2315,25 +2186,20 @@ class _NutritionScreenState extends State<NutritionScreen>
           priority.add(t);
         case 'sugar':
           sugar.add(t);
-        case 'bloat':
-          bloat.add(t);
         default:
           general.add(t);
       }
     }
     sugar.shuffle(rng);
-    bloat.shuffle(rng);
     general.shuffle(rng);
 
     final picked = <Map<String, dynamic>>[];
-    // По одной «сладкой» и «отёчной» — обязательный минимум подборки.
     if (sugar.isNotEmpty) picked.add(sugar.removeAt(0));
-    if (bloat.isNotEmpty) picked.add(bloat.removeAt(0));
     // Остальное — случайно, чтобы лента не выстраивалась блоками.
-    final rest = <Map<String, dynamic>>[...sugar, ...bloat, ...general]
+    final rest = <Map<String, dynamic>>[...sugar, ...general]
       ..shuffle(rng);
     for (final t in rest) {
-      if (picked.length + priority.length >= 11) break;
+      if (picked.length + priority.length >= 8) break;
       picked.add(t);
     }
     picked.shuffle(rng);
