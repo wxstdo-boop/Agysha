@@ -684,6 +684,9 @@ class _ForgeScreenState extends State<ForgeScreen> {
       );
       return;
     }
+    // Отпускаем клавиатуру сразу, до чтения настроек. После ожидания
+    // пользователь уже может работать с другим полем.
+    _inputFocus.unfocus();
     // Локаль и ключ ИИ читаем до первого ожидания: после него `context`
     // может быть уже недействителен (экран закрыли во время запроса).
     final languageCode = LocaleProvider.of(context).languageCode;
@@ -701,10 +704,6 @@ class _ForgeScreenState extends State<ForgeScreen> {
     if (!mounted) return;
 
     final history = List<ForgeChatMessage>.from(_messages);
-    // Фокус снимаем ДО очистки: у сфокусированного поля очистка текста
-    // снова поднимает IME, и клавиатура выезжала поверх ленты ответа.
-    _inputFocus.unfocus();
-    FocusManager.instance.primaryFocus?.unfocus();
     _inputController.clear();
     setState(() {
       _running = true;
