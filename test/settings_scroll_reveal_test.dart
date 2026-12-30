@@ -213,15 +213,19 @@ void main() {
       },
     );
 
-    testWidgets('первый экран настроек по-прежнему входит каскадом', (
+    testWidgets('первый экран настроек появляется целиком', (
       tester,
     ) async {
       await pushSettings(tester);
 
       final first = find.byType(StaggerIn).first;
       expect(tester.widget<StaggerIn>(first).animate, isTrue);
-      // Каскад только стартовал — первая плитка ещё прозрачная.
+      // Все видимые карточки получают одну фазу перехода.
       expect(staggerOpacity(tester, first), 0.0);
+      await tester.pump(const Duration(milliseconds: 110));
+      final phase = staggerOpacity(tester, first);
+      expect(phase, inExclusiveRange(0, 1));
+      expect(staggerOpacity(tester, find.byType(StaggerIn).at(2)), phase);
 
       await settleEntrance(tester);
     });

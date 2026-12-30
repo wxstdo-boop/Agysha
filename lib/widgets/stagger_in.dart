@@ -126,13 +126,13 @@ class _StaggerInState extends State<StaggerIn>
   }
 
   Widget _pose(double progress, Widget? child) {
-    final t = (widget.gentle ? Curves.easeInOutSine : Curves.easeOutCubic).transform(progress);
+    final t = Curves.easeOutCubic.transform(progress);
     // Масштаб не трогаем: карточки меряются тестами по реальному
     // размеру, а «сжатый вход» искажал их на время каскада.
     return Opacity(
       opacity: widget.gentle ? t : Curves.easeOutQuart.transform(progress),
       child: Transform.translate(
-        offset: Offset(0, (widget.gentle ? 6 : 16) * (1 - t)),
+        offset: Offset(0, (widget.gentle ? 0 : 16) * (1 - t)),
         // Граница перерисовки под прозрачностью: содержимое карточки
         // растеризуется один раз и потом только композитится с новой альфой.
         child: RepaintBoundary(child: child),

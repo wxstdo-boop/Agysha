@@ -325,6 +325,7 @@ void main() {
 
     final calories = find.byType(TextField).at(1);
     await tester.ensureVisible(calories);
+    final caloriesTop = Scrollable.of(tester.element(calories)).position.pixels;
     await tester.tap(calories);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -332,11 +333,14 @@ void main() {
     FloatingLabelBehavior? labelMode(Finder field) =>
         tester.widget<TextField>(field).decoration?.floatingLabelBehavior;
     expect(labelMode(calories), FloatingLabelBehavior.always);
+    expect(Scrollable.of(tester.element(calories)).position.pixels, closeTo(caloriesTop, .01));
     final waterField = find.byType(TextField).at(2);
     await tester.ensureVisible(waterField);
+    final waterFieldTop = Scrollable.of(tester.element(waterField)).position.pixels;
     await tester.tap(waterField);
     await tester.pumpAndSettle();
     expect(labelMode(waterField), FloatingLabelBehavior.always);
+    expect(Scrollable.of(tester.element(waterField)).position.pixels, closeTo(waterFieldTop, .01));
     expect(labelMode(calories), FloatingLabelBehavior.auto);
     await tester.tap(waterField);
     await tester.pumpAndSettle();

@@ -18,6 +18,7 @@ import '../services/wallet_api_service.dart';
 import '../widgets/smooth_typing.dart';
 import '../widgets/rename_item_dialog.dart';
 import '../utils/design_tokens.dart';
+import '../utils/name_text.dart';
 import '../utils/italic_controller.dart';
 import '../utils/snackbar.dart';
 import '../widgets/bank_directory.dart';
@@ -540,7 +541,7 @@ class _WalletScreenState extends State<WalletScreen>
     if (mounted) await _syncTon();
   }
 
-  Widget _smoothValue(String value, TextStyle? style) => SizedBox(
+  Widget _smoothValue(String value, TextStyle? style, {bool title = false}) => SizedBox(
     width: double.infinity,
     child: AnimatedSwitcher(
       duration: const Duration(milliseconds: 540),
@@ -560,7 +561,9 @@ class _WalletScreenState extends State<WalletScreen>
         key: ValueKey(value),
         child: TiltLabel(
           stable: true,
-          child: Text(
+          child: title
+              ? Text.rich(nameSpan(value, style ?? const TextStyle()), maxLines: 1)
+              : Text(
             value,
             maxLines: 1,
             style: style?.copyWith(
@@ -618,6 +621,7 @@ class _WalletScreenState extends State<WalletScreen>
                   _accountField('name', _smoothValue(
                     _title ?? 'Баланс кошелька',
                     theme.textTheme.titleSmall,
+                    title: true,
                   )),
                   TiltLabel(
                     stable: true,

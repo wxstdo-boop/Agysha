@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
+import '../utils/name_text.dart';
 import '../utils/wide_dash_controller.dart';
 import '../utils/wide_dash_formatter.dart';
 import 'press_scale.dart';
@@ -63,8 +64,16 @@ class _RenameItemDialog extends StatefulWidget {
   State<_RenameItemDialog> createState() => _RenameItemDialogState();
 }
 
+class _NameController extends WideDashController {
+  _NameController({super.text});
+
+  @override
+  TextStyle styleForGlyph(TextStyle base, String glyph) =>
+      nameGlyphStyle(super.styleForGlyph(base, glyph), glyph);
+}
+
 class _RenameItemDialogState extends State<_RenameItemDialog> {
-  late final _controller = WideDashController(text: widget.value);
+  late final _controller = _NameController(text: widget.value);
 
   @override
   void dispose() {

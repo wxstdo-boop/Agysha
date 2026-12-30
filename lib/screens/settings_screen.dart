@@ -214,10 +214,8 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// первого кадра, видно сразу и не анимируется повторно.
   bool _entranceDone = false;
 
-  /// Один такт каскада входа на весь экран: все плитки первого кадра берут
-  /// фазу из него, поэтому появление идёт ровным шагом, без отдельных
-  /// таймеров и контроллеров на карточку.
-  static const Duration _entranceSpan = Duration(milliseconds: 790);
+  // All visible cards enter together with the profile route.
+  static const Duration _entranceSpan = Duration(milliseconds: 300);
   late final AnimationController _entrance = AnimationController(
     vsync: this,
     duration: _entranceSpan,
@@ -284,14 +282,12 @@ class _SettingsScreenState extends State<SettingsScreen>
     // в конце. Раньше каждая загрузка дёргала свой setState — вход в
     // настройки «подлагивал» серией мгновенных перестроек.
     _loadInitialState();
-    // Первый кадр уже содержит плитки, видимые при открытии, — их каскад
-    // стартует как раньше. Всё, что список построит позже (прокрутка), должно
-    // быть на экране сразу, поэтому флаг взводим после отрисовки кадра.
+    // Прокрутка не должна запускать вход заново.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _entranceDone = true;
-      _entrance.forward();
     });
+    _entrance.forward();
     // Слушаем изменения статуса уведомлений
     notificationService.addListener(_onNotificationChanged);
     // Право полноэкранных уведомлений выдаётся В СИСТЕМНЫХ настройках, и
@@ -1099,19 +1095,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                           child: card,
                         );
                       }
-                      // Каскадный вход — только для плиток первого кадра.
-                      // Дальше список строит плитки по мере прокрутки, и они
-                      // появляются сразу: без ожидания index * 40 мс и без
-                      // повторного входа при возврате наверх.
-                      final cascade = !_entranceDone;
                       return StaggerIn(
                         index: index,
-                        animate: cascade,
+                        animate: !_entranceDone,
                         gentle: true,
                         clock: _entrance,
                         clockDuration: _entranceSpan,
-                        step: const Duration(milliseconds: 16),
-                        duration: const Duration(milliseconds: 620),
+                        step: Duration.zero,
+                        duration: _entranceSpan,
                         child: card,
                       );
                     },

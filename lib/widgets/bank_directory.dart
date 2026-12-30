@@ -584,13 +584,13 @@ class _BankPickerState extends State<_BankPicker>
                               phase,
                             )!;
                             return PressScale(
-                              pressedScale: .90,
+                              pressedScale: .925,
                               pressedOpacity: 1,
                               completeTapTilt: true,
                               softTilt: true,
                               surfaceStretch: 0,
                               minTapProgress: .82,
-                              maxTiltAngle: .21,
+                              maxTiltAngle: .079,
                               curve: Curves.easeInOutSine,
                               releaseCurve: Curves.easeInOutSine,
                               duration: const Duration(milliseconds: 390),
@@ -617,11 +617,7 @@ class _BankPickerState extends State<_BankPicker>
                                   Colors.transparent,
                                 ),
                                 side: BorderSide.none,
-                                labelStyle: theme.textTheme.labelLarge
-                                    ?.copyWith(
-                                      color: ink,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                labelStyle: theme.textTheme.labelLarge,
                                 showCheckmark: false,
                                 label: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -640,14 +636,22 @@ class _BankPickerState extends State<_BankPicker>
                                     Flexible(
                                       child: Transform.translate(
                                         offset: Offset(-12 * (1 - phase), 0),
-                                        child: TiltLabel(
-                                          stable: true,
-                                          doubleSample: true,
-                                          child: Text(
-                                            _label(context, 'OnlyRatings'),
-                                            style: TextStyle(
-                                              color: ink,
-                                              fontWeight: FontWeight.w700,
+                                        // FilterChip inherits fade overflow, which
+                                        // bypasses the static glyph texture.
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: TiltLabel(
+                                            stable: true,
+                                            doubleSample: true,
+                                            child: Text(
+                                              _label(context, 'OnlyRatings'),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.clip,
+                                              style: theme.textTheme.labelLarge!.copyWith(
+                                                inherit: false,
+                                                color: ink,
+                                                fontWeight: FontWeight.w700,
+                                              ),
                                             ),
                                           ),
                                         ),
