@@ -62,6 +62,22 @@ internal class AdaContinuousRecognizer(
     private var preparedText = ""
     private var lastSegmentAt = 0L
     private var lastSegment = ""
+    // A provider can report ready, then never consume the injected stream.
+    // Bound even the all-zero case, where no voice endpoint can ever arm.
+    private val noTranscript = Runnable {
+        if (ready && !playback && !barging && !awaitingEndpoint && !heardVoice) {
+            fail(serial, mayRecover = false)
+        }
+    }
+    private fun awaitTranscript() {
+        main.removeCallbacks(noTranscript)
+        // After a confirmed segment, long pauses are normal. The voice
+        // endpoint still guards later phrases without interrupting silence.
+        if (!playback && ready && lastSegmentAt == 0L) {
+            main.postDelayed(noTranscript, 14_000L)
+        }
+    }
+
     private var heardVoice = false
     private var voiceSince = 0L
     private var endpointArmed = false
@@ -144,6 +160,7 @@ internal class AdaContinuousRecognizer(
         preparedText = if (active) text else ""
         if (!active && playback && !barging) capture?.maskTail()
         playback = active
+        awaitTranscript()
     }
 
     /** Called on the callback thread before a local or direct utterance can play. */
@@ -156,6 +173,7 @@ internal class AdaContinuousRecognizer(
     }
 
     fun stop() {
+        main.removeCallbacks(noTranscript)
         serial++
         pipeSerial++
         emptyEnds = 0
@@ -361,6 +379,7 @@ internal class AdaContinuousRecognizer(
         streamReady = true
         if (ready) return
         ready = true
+        awaitTranscript()
         // Capture is connected, but the provider has not necessarily emitted
         // its first segment. Keep it through the greeting without declaring
         // actual overlap/segmentation safe.
@@ -455,6 +474,7 @@ internal class AdaContinuousRecognizer(
         // No late speaker echo after the protected acoustic tail. Normal
         // segments that contain fresh user audio pass without a barge gate.
         if (activeCapture.blocksLateEcho(now)) return
+        main.removeCallbacks(noTranscript)
         if (!final) send("partial", text, -1f)
         if (final && !(text == lastSegment && now - lastSegmentAt < 700L)) {
             lastSegment = text

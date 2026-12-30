@@ -84,16 +84,13 @@ class MainActivity : AudioServiceActivity() {
     private var speechRecognizer: SpeechRecognizer? = null
     private var speechGeneration = 0
     private var speechWatch: Runnable? = null
-    private var preferLocalSpeech = false
+    private val directMic = AdaDirectMic(Build.BRAND, Build.MANUFACTURER)
     private var speechStalls = 0
     private var usingLocalSpeech = false
     private var adaContinuousSpeech: AdaContinuousRecognizer? = null
     private val adaContinuousRecovery = AdaContinuousRecovery()
     private var speechLanguage = "ru-RU"
     private var speechLastLevelAt = 0L
-    private var speechHeard = false
-    private var speechEndpointArmed = false
-    private var speechEndpoint: Runnable? = null
     private val speechMain = Handler(Looper.getMainLooper())
     private val adaRouteExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private var pendingSpeechStartRun: Runnable? = null
@@ -1072,7 +1069,7 @@ class MainActivity : AudioServiceActivity() {
         }
         pendingSpeechStartRun = run
         // 330 мс длится входная анимация звонка; ещё запас на первый кадр.
-        speechMain.postDelayed(run, 380L)
+        speechMain.postDelayed(run, if (directMic.bypassPipe) 80L else 380L)
     }
 
     private fun cancelPendingSpeechStart() {
@@ -1143,7 +1140,8 @@ class MainActivity : AudioServiceActivity() {
                 },
             )
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && adaContinuousRecovery.canTryContinuous) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !directMic.bypassPipe && adaContinuousRecovery.canTryContinuous) {
             val continuous = adaContinuousSpeech ?: AdaContinuousRecognizer(
                 applicationContext,
                 send = { type, text, level -> sendSpeech(type, text = text, level = level) },
@@ -1214,12 +1212,12 @@ class MainActivity : AudioServiceActivity() {
         val generation = speechGeneration
         val watch = Runnable {
             if (generation != speechGeneration || speechRecognizer == null) return@Runnable
+            directMic.noWords(usingLocalSpeech)
             if (listening) {
                 releaseSpeechRecognizer()
                 sendSpeech("error", code = 6)
                 return@Runnable
             }
-            preferLocalSpeech = !usingLocalSpeech
             releaseSpeechRecognizer()
             // The first stall reopens the microphone through the normal
             // Dart lifecycle. Bound repeated stalls and expose Retry.
@@ -1233,7 +1231,7 @@ class MainActivity : AudioServiceActivity() {
         speechRecognizer?.let { return it }
         val generation = speechGeneration
         val local = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            (preferLocalSpeech || !SpeechRecognizer.isRecognitionAvailable(this)) &&
+            (directMic.preferLocal || !SpeechRecognizer.isRecognitionAvailable(this)) &&
             SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
             runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(this) }.getOrNull()
         } else null
@@ -1249,8 +1247,7 @@ class MainActivity : AudioServiceActivity() {
                 if (!live()) return
                 if (ready || begun) return
                 ready = true
-                speechStalls = 0
-                armSpeechWatch(15_000L, listening = true)
+                armSpeechWatch(10_000L, listening = true)
                 sendSpeech("ready")
             }
 
@@ -1258,30 +1255,16 @@ class MainActivity : AudioServiceActivity() {
                 if (!live()) return
                 if (begun) return
                 begun = true
-                armSpeechWatch(25_000L, listening = true)
-                speechHeard = true
-                disarmSpeechEndpoint()
+                armSpeechWatch(14_000L, listening = true)
                 sendSpeech("speaking")
             }
 
             override fun onRmsChanged(rmsdB: Float) {
                 if (!live()) return
                 val now = SystemClock.elapsedRealtime()
-                if (rmsdB >= 2f) {
-                    speechHeard = true
-                    disarmSpeechEndpoint()
-                } else if (speechHeard && !speechEndpointArmed) {
-                    speechEndpointArmed = true
-                    val run = Runnable {
-                        speechEndpoint = null
-                        speechEndpointArmed = false
-                        if (!live() || !speechHeard) return@Runnable
-                        speechHeard = false
-                        runCatching { recognizer.stopListening() }
-                    }
-                    speechEndpoint = run
-                    speechMain.postDelayed(run, 700)
-                }
+                // RMS units are provider-specific. Never stop the engine
+                // on a low reading: whispers can stay below 2 for the
+                // entire phrase. Use partial/final text and its own endpoint.
                 if (now - speechLastLevelAt < 80) return
                 speechLastLevelAt = now
                 val level = (rmsdB / 12f).coerceIn(0f, 1f)
@@ -1300,15 +1283,16 @@ class MainActivity : AudioServiceActivity() {
 
             override fun onError(error: Int) {
                 if (!live()) return
-                clearSpeechEndpoint()
                 cancelSpeechWatch()
-                if (error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_NETWORK ||
+                if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
+                    error == SpeechRecognizer.ERROR_NO_MATCH ||
+                    error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_NETWORK ||
                     error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || error == SpeechRecognizer.ERROR_SERVER) {
-                    preferLocalSpeech = !usingLocalSpeech
+                    if (lastWords.isBlank()) directMic.noWords(usingLocalSpeech)
                 }
                 if (usingLocalSpeech && (error == 12 || error == 13) &&
                     SpeechRecognizer.isRecognitionAvailable(this@MainActivity)) {
-                    preferLocalSpeech = false
+                    directMic.localUnavailable()
                     sendSpeech("error", code = 8)
                 } else {
                     sendSpeech("error", code = error)
@@ -1317,13 +1301,17 @@ class MainActivity : AudioServiceActivity() {
 
             override fun onResults(results: Bundle?) {
                 if (!live()) return
-                clearSpeechEndpoint()
                 val text = results
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
                     .orEmpty()
                 cancelSpeechWatch()
-                if (text.isNotBlank()) speechStalls = 0
+                if (text.isNotBlank() || lastWords.isNotBlank()) {
+                    directMic.heard(usingLocalSpeech)
+                    speechStalls = 0
+                } else {
+                    directMic.noWords(usingLocalSpeech)
+                }
                 sendSpeech("final", text = text.ifBlank { lastWords })
             }
 
@@ -1337,7 +1325,7 @@ class MainActivity : AudioServiceActivity() {
                     speechStalls = 0
                     lastWords = text
                     armSpeechWatch(8_000L)
-                    speechHeard = true
+                    directMic.heard(usingLocalSpeech)
                     sendSpeech("partial", text = text)
                 }
             }
@@ -1361,7 +1349,6 @@ class MainActivity : AudioServiceActivity() {
     private fun releaseSpeechRecognizer() {
         cancelSpeechWatch()
         speechGeneration++
-        clearSpeechEndpoint()
         val old = speechRecognizer
         speechRecognizer = null
         runCatching { old?.cancel() }
@@ -1391,22 +1378,10 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun disarmSpeechEndpoint() {
-        speechEndpointArmed = false
-        speechEndpoint?.let { speechMain.removeCallbacks(it) }
-        speechEndpoint = null
-    }
-
-    private fun clearSpeechEndpoint() {
-        speechHeard = false
-        disarmSpeechEndpoint()
-    }
-
     private fun destroySpeech() {
         speechStalls = 0
-        preferLocalSpeech = false
+        directMic.reset()
         cancelPendingSpeechStart()
-        clearSpeechEndpoint()
         stopContinuousSpeech()
         releaseSpeechRecognizer()
     }

@@ -2080,7 +2080,10 @@ class _NutritionScreenState extends State<NutritionScreen>
     final tips = _pickDiverseTips(allTips, rng);
 
     return SizedBox(
-      height: 100 + MediaQuery.textScalerOf(context).scale(14) * 8.5,
+      // Five lines at the actual body size. Enlarge only for larger fonts.
+      height: (68 + MediaQuery.textScalerOf(context).scale(
+        theme.textTheme.bodySmall?.fontSize ?? 12,
+      ) * 6.5).clamp(160.0, double.infinity),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: tips.length,
@@ -2118,7 +2121,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                 ),
               ),
               child: Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2150,7 +2153,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                             color: theme.colorScheme.cardDetailInk,
                             height: 1.3,
                           ),
-                          maxLines: 7,
+                          maxLines: 5,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),

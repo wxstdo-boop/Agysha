@@ -45,7 +45,7 @@ extension _SettingsThemeCarousel on _SettingsScreenState {
       // Cyberpunk и тёмный персик убраны: одна тема — одна камора.
       onCommit: (e) {
         Haptics.select();
-        appState.setThemeMode(e.key);
+        _selectPalette(appState, e.key);
       },
     );
   }
@@ -509,7 +509,9 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                 height: 24,
                 // One label, phase-locked to the wheel even on reversal.
                 child: Opacity(
-                  opacity: math.cos((_pos - _pos.round()) * math.pi).abs(),
+                  opacity: .66 + .34 * math.pow(
+                    math.cos((_pos - _pos.round()) * math.pi), 2,
+                  ).toDouble(),
                   child: RepaintBoundary(
                     key: ValueKey('theme_heading_${entry.key}_${entry.label}'),
                     child: Text(
