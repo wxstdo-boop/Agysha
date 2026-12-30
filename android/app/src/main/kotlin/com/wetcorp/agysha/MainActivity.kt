@@ -1185,11 +1185,16 @@ class MainActivity : AudioServiceActivity() {
 
     // Some OEM engines go silent after onReadyForSpeech. A successful
     // startListening call is not a recognition result. Never replay audio.
-    private fun armSpeechWatch(delay: Long) {
+    private fun armSpeechWatch(delay: Long, listening: Boolean = false) {
         cancelSpeechWatch()
         val generation = speechGeneration
         val watch = Runnable {
             if (generation != speechGeneration || speechRecognizer == null) return@Runnable
+            if (listening) {
+                releaseSpeechRecognizer()
+                sendSpeech("error", code = 6)
+                return@Runnable
+            }
             preferLocalSpeech = !usingLocalSpeech
             releaseSpeechRecognizer()
             // The first stall reopens the microphone through the normal
@@ -1220,7 +1225,8 @@ class MainActivity : AudioServiceActivity() {
                 if (!live()) return
                 if (ready || begun) return
                 ready = true
-                armSpeechWatch(15_000L)
+                speechStalls = 0
+                armSpeechWatch(15_000L, listening = true)
                 sendSpeech("ready")
             }
 
@@ -1228,7 +1234,7 @@ class MainActivity : AudioServiceActivity() {
                 if (!live()) return
                 if (begun) return
                 begun = true
-                armSpeechWatch(25_000L)
+                armSpeechWatch(25_000L, listening = true)
                 speechHeard = true
                 disarmSpeechEndpoint()
                 sendSpeech("speaking")
@@ -1262,12 +1268,10 @@ class MainActivity : AudioServiceActivity() {
 
             override fun onEndOfSpeech() {
                 if (!live()) return
-                armSpeechWatch(3_000L)
+                armSpeechWatch(3_000L, listening = lastWords.isBlank())
                 sendSpeech("end")
-                speechMain.postDelayed({
-                    if (!live()) return@postDelayed
-                    runCatching { recognizer.stopListening() }
-                }, 200)
+                // End of speech is already terminal for capture. Calling
+                // stopListening again races onResults and can emit ERROR_CLIENT.
             }
 
             override fun onError(error: Int) {

@@ -219,7 +219,15 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _save(),
                         decoration: InputDecoration(
-                          labelText: Translations.t('rcQuestion', context),
+                          label: TiltLabel(
+                            stable: true,
+                            doubleSample: true,
+                            keepSize: false,
+                            child: Text(
+                              Translations.t('rcQuestion', context),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
                           prefixIcon: const Icon(Icons.help_outline),
                           border: const OutlineInputBorder(),
                           contentPadding: const EdgeInsets.symmetric(

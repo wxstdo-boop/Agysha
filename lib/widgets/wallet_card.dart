@@ -543,6 +543,8 @@ class _WalletLights extends CustomPainter {
     final angle = turn * math.pi * direction;
     final dx = math.cos(angle);
     final depth = math.sin(angle);
+    // Lights overlap in projection edge-on. Ease the combined glow.
+    final glow = 1 - .57 * depth * depth * depth * depth;
     final wave = clock.value * 2 * math.pi;
     final paint = Paint();
     final night = colors.brightness == Brightness.dark;
@@ -565,17 +567,17 @@ class _WalletLights extends CustomPainter {
       canvas.drawCircle(
         dot,
         radius * 2.7,
-        paint..color = tint.withValues(alpha: .035 + .038 * light),
+        paint..color = tint.withValues(alpha: glow * (.035 + .038 * light)),
       );
       canvas.drawCircle(
         dot,
         radius * 1.65,
-        paint..color = tint.withValues(alpha: .09 + .06 * light),
+        paint..color = tint.withValues(alpha: glow * (.09 + .06 * light)),
       );
       canvas.drawCircle(
         dot,
         radius,
-        paint..color = tint.withValues(alpha: .51 + .29 * light),
+        paint..color = tint.withValues(alpha: glow * (.51 + .29 * light)),
       );
     }
     canvas.restore();

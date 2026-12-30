@@ -704,6 +704,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                           label: TiltLabel(
                             stable: true,
                             doubleSample: true,
+                            keepSize: false,
                             child: Text(
                               Translations.t('taskTitle', context),
                               overflow: TextOverflow.ellipsis,

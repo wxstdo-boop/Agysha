@@ -885,7 +885,7 @@ class _WalletScreenState extends State<WalletScreen>
     unawaited(_syncTon());
     _garlandController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 14200),
+      duration: const Duration(milliseconds: 22500),
     );
     WidgetsBinding.instance.addObserver(this);
     didChangeAppLifecycleState(

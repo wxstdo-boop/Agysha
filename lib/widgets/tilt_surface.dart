@@ -213,27 +213,37 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   final bool stable;
   final bool doubleSample;
 
-  static Object? debugInk(RenderObject label) => (label as _RenderTiltLabel)._ink;
+  static Object? debugInk(RenderObject label) =>
+      (label as _RenderTiltLabel)._ink;
 
   final bool keepSize;
   // Only short, static paragraph leaves of a shared press need an image.
   bool get _paragraph => child is Text || child is RichText;
 
   @override
-  RenderProxyBox createRenderObject(BuildContext context) =>
-      _RenderTiltLabel(keepSize)
-        ..stable = stable
-        ..doubleSample = doubleSample
-        ..pixelRatio = _paragraph
-            ? MediaQuery.maybeDevicePixelRatioOf(context) ??
-                  View.of(context).devicePixelRatio
-            : null;
+  RenderProxyBox createRenderObject(BuildContext context) {
+    if (_paragraph) DefaultTextStyle.of(context);
+    return _RenderTiltLabel(keepSize)
+      ..stable = stable
+      ..doubleSample = doubleSample
+      ..pixelRatio = _paragraph
+          ? MediaQuery.maybeDevicePixelRatioOf(context) ??
+                View.of(context).devicePixelRatio
+          : null;
+  }
 
   @override
   void updateRenderObject(BuildContext context, RenderProxyBox renderObject) {
+    // A cached paragraph bypasses paintChild. RenderParagraph can therefore
+    // stay dirty and miss subsequent colour-only invalidations. Track inherited
+    // ink too, and repaint the mask with the current tint on every update.
+    if (_paragraph) {
+      DefaultTextStyle.of(context);
+      renderObject.markNeedsPaint();
+    }
     (renderObject as _RenderTiltLabel)
       ..stable = stable
-        ..doubleSample = doubleSample
+      ..doubleSample = doubleSample
       ..keepSize = keepSize
       ..pixelRatio = _paragraph
           ? MediaQuery.maybeDevicePixelRatioOf(context) ??

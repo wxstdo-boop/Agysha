@@ -86,6 +86,8 @@ void main() {
 
       switch (scenario) {
         case 'quiet':
+          await speech('speaking');
+          voice.level.value = .17; // room noise without any words
           await tester.pump(const Duration(milliseconds: 1799));
           expect(spoken(), isEmpty);
           await tester.pump(const Duration(milliseconds: 1));

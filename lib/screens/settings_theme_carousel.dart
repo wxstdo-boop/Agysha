@@ -485,24 +485,22 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                   onHorizontalDragUpdate: _onDragUpdate,
                   onHorizontalDragEnd: _onDragEnd,
                   onHorizontalDragCancel: _onDragCancel,
-                  child: ClipRect(
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: <Widget>[
-                        for (final item in order)
-                          if (item.off.abs() < 1.75)
-                            _tile(
-                              cs,
-                              item.index,
-                              item.off,
-                              width: width,
-                              cardW: cardW,
-                              cardH: cardH,
-                              stepX: stepX,
-                              wheelH: wheelH,
-                            ),
-                      ],
-                    ),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: <Widget>[
+                      for (final item in order)
+                        if (item.off.abs() < 1.75)
+                          _tile(
+                            cs,
+                            item.index,
+                            item.off,
+                            width: width,
+                            cardW: cardW,
+                            cardH: cardH,
+                            stepX: stepX,
+                            wheelH: wheelH,
+                          ),
+                    ],
                   ),
                 ),
               ),

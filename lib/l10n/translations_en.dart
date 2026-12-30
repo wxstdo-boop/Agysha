@@ -788,30 +788,36 @@ const Map<String, String> _en = {
   'tipSugarSwapTitle': 'Swap the sugar',
   'tipSugarSwapBody':
       'Craving sweets? Reach for fruit, a square of dark chocolate or cinnamon tea — the taste is there, the spike is not.',
-  'tipSaltBloatTitle': 'Less salt, less bloat',
-  'tipSaltBloatBody':
-      'Salty snacks and sauces hold water in. Season with herbs, lemon and spices instead — the puffiness drops in a couple of days.',
-  'tipPotassiumTitle': 'Potassium against puffiness',
-  'tipPotassiumBody':
-      'Bananas, greens, avocado and beans help push excess water out. Add one to every meal.',
-  'tipWaterBloatTitle': 'Water flushes water',
-  'tipWaterBloatBody':
-      'When you drink too little, the body stores fluid. 6–8 glasses a day is the simplest anti-bloat habit.',
-  'tipLateSaltTitle': 'No salt at night',
-  'tipLateSaltBody':
-      'A salty dinner shows up on the face by morning. Keep the evening meal light and low-salt.',
-  'tipMoveBloatTitle': 'Move to drain',
-  'tipMoveBloatBody':
-      'A 20-minute walk or a light workout gets the lymph moving and the puffiness visibly down.',
-  'tipProcessedTitle': 'Skip processed food',
-  'tipProcessedBody':
-      'Sausages, chips and ready meals are salt bombs. Cook from whole foods and the swelling eases.',
-  'tipHerbalTitle': 'Herbal teas',
-  'tipHerbalBody':
-      'Dandelion, nettle and green tea gently support the kidneys and help shed excess water.',
-  'tipSwellingCheckTitle': 'When to see a doctor',
+  'tipUrgentSwellingTitle': 'Swelling emergency',
+  'tipUrgentSwellingBody':
+      'Breathlessness, chest pain or sudden swelling of lips, tongue or throat? Call emergency services now.',
+  'tipOneLegTitle': 'One swollen leg',
+  'tipOneLegBody':
+      'Sudden unexplained swelling in one leg needs urgent medical attention today, even without pain.',
+  'tipSwellingCheckTitle': 'Recurring swelling',
   'tipSwellingCheckBody':
-      'If puffiness stays for weeks, is one-sided or comes with pain — see a doctor rather than dieting it away.',
+      'Book a medical visit. Note when and where swelling appears and which medicines you take.',
+  'tipSaltBloatTitle': 'Compare salt',
+  'tipSaltBloatBody':
+      'Compare salt per 100 g on two similar products. Choose the one with less salt.',
+  'tipPotassiumTitle': 'Potassium supplements',
+  'tipPotassiumBody':
+      'Avoid potassium supplements for swelling without medical advice. They can be risky with kidney disease or some medicines.',
+  'tipWaterBloatTitle': 'Fluid intake',
+  'tipWaterBloatBody':
+      'Avoid drastic fluid restriction or forced drinking. Follow any fluid plan your clinician prescribed.',
+  'tipLateSaltTitle': 'Salty sauces',
+  'tipLateSaltBody':
+      'Try lemon, dill or garlic in place of some of the salty sauce at dinner.',
+  'tipMoveBloatTitle': 'After sitting',
+  'tipMoveBloatBody':
+      'For mild swelling of both feet after sitting, take walking breaks and prop up your feet when resting.',
+  'tipProcessedTitle': 'Hidden salt',
+  'tipProcessedBody':
+      'Ready-made soup and cured meats can be high in salt. Try replacing one with a home-cooked dish.',
+  'tipHerbalTitle': 'Diuretics',
+  'tipHerbalBody':
+      'Do not self-treat swelling with water pills or diuretic herbs. They can disrupt blood electrolyte levels.',
   'newTimer': 'New timer',
   'editTimer': 'Edit timer',
   'timerDuration': 'Duration',

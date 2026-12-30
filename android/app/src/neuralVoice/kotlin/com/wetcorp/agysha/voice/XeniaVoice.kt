@@ -29,7 +29,36 @@ internal class XeniaVoice private constructor(
             clips.add(clip)
         }
         check(active())
-        return TinyVocaVoice.modelPcm16(join(clips))
+        return TinyVocaVoice.modelPcm16(join(clips)).also {
+            AdaNeuralTone.raisePlaybackLevel(it, SAMPLE_RATE, active)
+        }.let(::shortenPauses)
+    }
+
+    // Only trim sustained quiet, retaining both consonant tails and breath.
+    private fun shortenPauses(pcm: ShortArray): ShortArray {
+        val window = SAMPLE_RATE / 100
+        var quietStart = 0
+        var write = 0
+        var read = 0
+        while (read < pcm.size) {
+            val end = minOf(pcm.size, read + window)
+            var peak = 0
+            for (i in read until end) peak = maxOf(peak, kotlin.math.abs(pcm[i].toInt()))
+            if (peak > 150 || end == pcm.size) {
+                val keep = if (quietStart == 0 || end == pcm.size) 4 else 12
+                val side = keep * window
+                if (read - quietStart > side * 2) {
+                    pcm.copyInto(pcm, write, quietStart, quietStart + side)
+                    write += side
+                    quietStart = read - side
+                }
+                pcm.copyInto(pcm, write, quietStart, end)
+                write += end - quietStart
+                quietStart = end
+            }
+            read = end
+        }
+        return pcm.copyOf(write)
     }
 
     private fun synthesize(ids: LongArray, pace: Float): FloatArray {
@@ -91,7 +120,7 @@ internal class XeniaVoice private constructor(
 
     private fun join(clips: List<FloatArray>): FloatArray {
         if (clips.size == 1) return clips[0]
-        val gap = SAMPLE_RATE * 120 / 1000
+        val gap = SAMPLE_RATE * 60 / 1000
         val size = clips.sumOf { it.size } + gap * (clips.size - 1)
         val out = FloatArray(size)
         var at = 0
