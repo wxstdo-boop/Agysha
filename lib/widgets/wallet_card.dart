@@ -74,22 +74,25 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     // remembers the other face, use the same turn as a normal tap.
     if (_flip.isAnimating || (switching && target != _back)) {
       _preparedBack = true;
-      if (target != _flip.isForwardOrCompleted ||
-          (_flip.value - .5).abs() < .2) {
+      if (target != _flip.isForwardOrCompleted) {
+        // Match the angular speed at the handoff. A negative initial
+        // tangent lets the card coast briefly before returning to the face.
+        final distance = target ? 1 - _flip.value : _flip.value;
+        final duration = Duration(
+          milliseconds: (680 + 1080 * distance).round(),
+        );
+        final velocity = _flip.velocity * (target ? 1 : -1);
+        final slope = distance < .001
+            ? 0.0
+            : (velocity * duration.inMilliseconds / (1000 * distance)).clamp(
+                -math.min(2.2, (1 - distance) / (.22 * distance)),
+                2.2,
+              );
+        final curve = Cubic(.22, .22 * slope, .54, 1);
         if (target) {
-          _flip.animateTo(
-            1,
-            duration: Duration(
-              milliseconds: (1600 * (1 - _flip.value)).round(),
-            ),
-            curve: Curves.easeInOutSine,
-          );
+          _flip.animateTo(1, duration: duration, curve: curve);
         } else {
-          _flip.animateBack(
-            0,
-            duration: Duration(milliseconds: (1600 * _flip.value).round()),
-            curve: Curves.easeInOutSine,
-          );
+          _flip.animateBack(0, duration: duration, curve: curve);
         }
       }
       return;

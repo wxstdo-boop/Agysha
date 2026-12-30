@@ -1680,6 +1680,8 @@ class _TasksScreenState extends State<TasksScreen>
     final est = task.estimateMinutes;
     final estLabel = est == null
         ? null
+        : est == Task.longEstimate
+        ? Translations.t('durLong', context)
         : est < 60
         ? Translations.t('durMin', context, '{n} мин').replaceAll('{n}', '$est')
         : Translations.t(

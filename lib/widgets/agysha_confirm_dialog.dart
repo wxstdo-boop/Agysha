@@ -1,3 +1,5 @@
+import '../utils/page_transitions.dart' show BackPreview;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -276,15 +278,17 @@ Future<bool?> showAgyshaConfirm(
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: 0.42),
     transitionDuration: const Duration(milliseconds: 320),
-    pageBuilder: (ctx, _, _) => AgyshaConfirmDialog(
-      title: title,
-      body: body,
-      icon: icon,
-      confirmLabel: confirmLabel,
-      cancelLabel: cancelLabel,
-      destructive: destructive,
-      onConfirm: () => Navigator.of(ctx).pop(true),
-      onCancel: () => Navigator.of(ctx).pop(false),
+    pageBuilder: (ctx, _, _) => BackPreview(
+      child: AgyshaConfirmDialog(
+        title: title,
+        body: body,
+        icon: icon,
+        confirmLabel: confirmLabel,
+        cancelLabel: cancelLabel,
+        destructive: destructive,
+        onConfirm: () => Navigator.of(ctx).pop(true),
+        onCancel: () => Navigator.of(ctx).pop(false),
+      ),
     ),
     transitionBuilder: (ctx, anim, _, child) {
       final curved = CurvedAnimation(

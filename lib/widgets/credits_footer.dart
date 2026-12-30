@@ -5,7 +5,7 @@ import 'press_scale.dart';
 import 'tilt_surface.dart';
 
 /// Подпись тестеров в самом низу настроек: полупрозрачный текст, под ним
-/// в одну строку лицензия MIT и кнопка «| Agysha» (скрытый вход в
+/// в одну строку лицензия MIT и кнопка «Agysha» (скрытый вход в
 /// dev-режим), снизу короткая красноватая полоса. Живёт последним
 /// элементом списка — не мешает карточкам и не теряется в пустоте.
 class CreditsFooter extends StatelessWidget {
@@ -13,7 +13,7 @@ class CreditsFooter extends StatelessWidget {
 
   static const String names = 'Лара Понд, Kokos, Grok Premium';
 
-  /// Нажатие на «| Agysha»: открывает тот же диалог dev-режима, что
+  /// Нажатие на «Agysha»: открывает тот же диалог dev-режима, что
   /// раньше висел текстом в карточке данных.
   final VoidCallback? onAgyshaTap;
 
@@ -52,16 +52,11 @@ class CreditsFooter extends StatelessWidget {
       container: true,
       label: '$label: $names',
       child: Padding(
-        padding: const EdgeInsets.only(
-          top: 10,
-          bottom: 22,
-          left: 18,
-          right: 18,
-        ),
+        padding: const EdgeInsets.only(top: 4, bottom: 22, left: 18, right: 18),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Лицензия и «| Agysha» — в одну строку над красной полосой,
+            // Лицензия и «Agysha» — в одну строку над красной полосой,
             // вплотную друг к другу и по центру.
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -77,9 +72,16 @@ class CreditsFooter extends StatelessWidget {
                     ),
                   ),
                 ),
-                // «| Agysha» — кнопка со скрытым входом в dev-режим: та же
+                // «Agysha» — кнопка со скрытым входом в dev-режим: та же
                 // отдача, что у остальных (вдавливание, мягкий наклон и едва
                 // заметное пятно со скруглением, равным InkWell).
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1),
+                  child: Text(
+                    '|',
+                    style: licenseStyle.copyWith(letterSpacing: 0),
+                  ),
+                ),
                 PressScale(
                   pressedScale: 0.9,
                   maxTiltAngle: 0.12,
@@ -92,7 +94,7 @@ class CreditsFooter extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: TiltLabel(
-                        child: Text(' | Agysha', style: licenseStyle),
+                        child: Text('Agysha', style: licenseStyle),
                       ),
                     ),
                   ),
@@ -117,13 +119,6 @@ class CreditsFooter extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  '👪',
-                  maxLines: 1,
-                  softWrap: false,
-                  style: TextStyle(fontSize: 9.0, height: 1.0),
-                ),
-                const SizedBox(width: 3),
                 Text(
                   label.toUpperCase(),
                   maxLines: 1,

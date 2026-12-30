@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -10,6 +11,57 @@ import 'package:agysha/utils/page_transitions.dart';
 /// разблокировка читалась рывком. Теперь обе стороны — симметричная проявка
 /// [lockRoute]: время вперёд равно времени назад.
 void main() {
+  testWidgets('Android back preview follows either edge, cancels and commits', (
+    tester,
+  ) async {
+    const key = ValueKey('preview');
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: Text('start'))),
+    );
+    Navigator.of(
+      tester.element(find.text('start')),
+    ).push(profileRoute<void>(const Scaffold(key: key, body: Text('preview'))));
+    await tester.pumpAndSettle();
+    final page = find.byKey(key);
+    final original = tester.getRect(page);
+    Future<void> gesture(String name, int edge, double progress) async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'flutter/backgesture',
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall(name, {
+            'touchOffset': [5.0, 300.0],
+            'progress': progress,
+            'swipeEdge': edge,
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    for (final edge in [0, 1]) {
+      await gesture('startBackGesture', edge, 0);
+      await gesture('updateBackGestureProgress', edge, .65);
+      final moved = tester.getRect(page);
+      expect(moved.width, lessThan(original.width));
+      expect((moved.center.dx - original.center.dx).sign, edge == 0 ? 1 : -1);
+      await gesture('cancelBackGesture', edge, 0);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester.getRect(page).width,
+        inExclusiveRange(moved.width, original.width),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getRect(page), original);
+    }
+    await gesture('startBackGesture', 1, 0);
+    await gesture('updateBackGestureProgress', 1, .6);
+    await gesture('commitBackGesture', 1, 1);
+    await tester.pumpAndSettle();
+    expect(find.text('start'), findsOneWidget);
+    expect(page, findsNothing);
+  });
+
   PageRouteBuilder<void> build() =>
       lockRoute<void>(const SizedBox.shrink()) as PageRouteBuilder<void>;
 

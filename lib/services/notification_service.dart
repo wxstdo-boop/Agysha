@@ -551,6 +551,7 @@ class NotificationService extends ChangeNotifier {
     }
     _enabled = value;
     globalPrefs.setBool(_enabledKey, value);
+    notifyListeners();
     if (!value && _isAndroid) {
       // `await` обязателен: без него `cancelAll()` уходит в фон и доживает
       // уже после возврата из `setEnabled`. Вызывающий код (и тесты) успевают
@@ -558,7 +559,6 @@ class NotificationService extends ChangeNotifier {
       // MissingPluginException уже после успешного завершения операции.
       await cancelAll();
     }
-    notifyListeners();
   }
 
   Future<void> setFullscreen(bool value) async {

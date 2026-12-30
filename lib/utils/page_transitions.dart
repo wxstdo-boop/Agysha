@@ -33,7 +33,8 @@ Route<T> slideUpRoute<T>(Widget page) {
     settings: RouteSettings(name: page.runtimeType.toString()),
     transitionDuration: _routeDuration(const Duration(milliseconds: 380)),
     reverseTransitionDuration: _routeDuration(slideUpReverseDuration),
-    pageBuilder: (context, animation, secondaryAnimation) => page,
+    pageBuilder: (context, animation, secondaryAnimation) =>
+        BackPreview(child: page),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -54,7 +55,10 @@ Route<T> slideUpRoute<T>(Widget page) {
           begin: const Offset(0, 0.12),
           end: Offset.zero,
         ).animate(curved),
-        child: FadeTransition(opacity: curved, child: child),
+        child: FadeTransition(
+          opacity: animation.drive(CurveTween(curve: Curves.easeInOutSine)),
+          child: RepaintBoundary(child: child),
+        ),
       );
     },
   );
@@ -243,7 +247,8 @@ Route<T> fadeRoute<T>(Widget page) {
     reverseTransitionDuration: _routeDuration(
       const Duration(milliseconds: 200),
     ),
-    pageBuilder: (context, animation, secondaryAnimation) => page,
+    pageBuilder: (context, animation, secondaryAnimation) =>
+        BackPreview(child: page),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(parent: animation, curve: Curves.easeOut);
       return FadeTransition(
@@ -279,7 +284,8 @@ Route<T> profileRoute<T>(Widget page) {
     reverseTransitionDuration: _routeDuration(
       const Duration(milliseconds: 240),
     ),
-    pageBuilder: (context, animation, secondaryAnimation) => page,
+    pageBuilder: (context, animation, secondaryAnimation) =>
+        BackPreview(child: page),
     transitionsBuilder: _profileFade,
   );
 }
@@ -336,7 +342,8 @@ Route<T> slideSideRoute<T>(Widget page) {
     reverseTransitionDuration: _routeDuration(
       const Duration(milliseconds: 300),
     ),
-    pageBuilder: (context, animation, secondaryAnimation) => page,
+    pageBuilder: (context, animation, secondaryAnimation) =>
+        BackPreview(child: page),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -361,4 +368,112 @@ Route<T> slideSideRoute<T>(Widget page) {
       );
     },
   );
+}
+
+// Keep route movement independent of the finger. Android delivers these
+// events only for a predictive back gesture, not a regular back button.
+class BackPreview extends StatefulWidget {
+  const BackPreview({super.key, required this.child});
+  final Widget child;
+  @override
+  State<BackPreview> createState() => _BackPreviewState();
+}
+
+class _BackPreviewState extends State<BackPreview>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+  late final _amount = AnimationController(vsync: this);
+  ModalRoute<dynamic>? _tracking;
+  double _direction = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent event) {
+    final route = ModalRoute.of(context);
+    if (route == null ||
+        !route.isCurrent ||
+        route.isFirst ||
+        !route.isActive ||
+        !route.animation!.isCompleted ||
+        route.popGestureInProgress ||
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return false;
+    }
+    _tracking = route;
+    _direction = event.swipeEdge == SwipeEdge.left ? 1 : -1;
+    // Uncover the previous route while keeping the normal transition at rest.
+    route.handleStartBackGesture(progress: .999999);
+    _amount.value = event.progress;
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent event) {
+    if (_tracking != null) _amount.value = event.progress;
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    final route = _tracking;
+    _tracking = null;
+    if (route == null) return;
+    _amount
+        .animateBack(
+          0,
+          duration: const Duration(milliseconds: 310),
+          curve: Curves.easeOutCubic,
+        )
+        .whenCompleteOrCancel(route.handleCancelBackGesture);
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    final route = _tracking;
+    _tracking = null;
+    if (route == null) return;
+    if (route.popDisposition == RoutePopDisposition.doNotPop) {
+      // Let PopScope save a draft or close search, exactly like the back key.
+      _amount.animateBack(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+      route.handleCancelBackGesture();
+      if (route.isCurrent) route.navigator?.maybePop();
+    } else {
+      route.handleCommitBackGesture();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _amount,
+    child: RepaintBoundary(child: widget.child),
+    builder: (_, child) {
+      final t = Curves.easeOutSine.transform(_amount.value);
+      return FractionalTranslation(
+        translation: Offset(_direction * .026 * t, 0),
+        child: Transform.scale(
+          scale: 1 - .088 * t,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(34 * t),
+            clipBehavior: t == 0 ? Clip.none : Clip.antiAlias,
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _amount.dispose();
+    super.dispose();
+  }
 }

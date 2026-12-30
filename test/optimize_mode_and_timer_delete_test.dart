@@ -230,7 +230,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
 
     final list = find.byType(ListView).first;
-    final label = find.text(' | Agysha');
+    final label = find.text('Agysha');
     for (var i = 0; i < 60 && label.evaluate().isEmpty; i++) {
       final rect = tester.getRect(list);
       await tester.dragFrom(

@@ -844,7 +844,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 260),
+    duration: const Duration(milliseconds: 330),
     value: widget.open ? 1 : 0,
   );
 
@@ -897,7 +897,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {
-        final t = Curves.easeInOutCubic.transform(_ctrl.value);
+        final t = Curves.easeInOutSine.transform(_ctrl.value);
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -911,7 +911,10 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
                   child: Align(
                     alignment: Alignment.topCenter,
                     heightFactor: t,
-                    child: Opacity(opacity: t, child: panel),
+                    child: Opacity(
+                      opacity: t,
+                      child: RepaintBoundary(child: panel),
+                    ),
                   ),
                 ),
               ),

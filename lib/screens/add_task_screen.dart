@@ -53,6 +53,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
   @override
   void initState() {
     super.initState();
+    IconPickerSheet.warmUp(context);
     if (widget.existing != null) {
       _titleCtrl = WideDashController(text: widget.existing!.title);
       _iconCodePoint = widget.existing!.iconCodePoint;
@@ -431,9 +432,9 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 const Spacer(),
                 AnimatedSwitcher(
                   key: const ValueKey('due_label'),
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
+                  duration: const Duration(milliseconds: 410),
+                  switchInCurve: Curves.easeInOutSine,
+                  switchOutCurve: Curves.easeInOutSine,
                   // Подпись прижата к ПРАВОМУ краю. По умолчанию AnimatedSwitcher
                   // центрирует детей в Stack, а ширина «Сегодня» и «12.11»
                   // разная — при смене текста правый край уезжал, это и читалось
@@ -441,19 +442,30 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                   // край неподвижен, меняется только левый.
                   layoutBuilder: (currentChild, previousChildren) => Stack(
                     alignment: Alignment.centerRight,
-                    children: [...previousChildren, ?currentChild],
+                    children: [
+                      if (previousChildren.isNotEmpty) previousChildren.last,
+                      ?currentChild,
+                    ],
                   ),
                   // Только КРОССФЕЙД: раньше подпись въезжала справа
                   // (Offset(0.25, 0)) и читалась как «дёргает вправо».
-                  transitionBuilder: (child, anim) =>
-                      FadeTransition(opacity: anim, child: child),
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0, .14),
+                        end: Offset.zero,
+                      ).animate(anim),
+                      child: child,
+                    ),
+                  ),
                   child: _dueAt == null
                       ? const SizedBox.shrink(key: ValueKey('due_none'))
                       : Text(
                           _dueLabel(context, _dueAt!),
                           key: ValueKey(_dueAt!.toIso8601String()),
                           style: theme.textTheme.labelMedium?.copyWith(
-                            color: cs.onSurfaceVariant,
+                            color: cs.onSurface.withValues(alpha: .76),
                           ),
                         ),
                 ),
@@ -461,7 +473,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             ),
             const SizedBox(height: 10),
             Wrap(
-              spacing: 8,
+              spacing: 5,
               runSpacing: 8,
               children: [
                 quick(Translations.t('dueNone', context, 'Без срока'), null),
@@ -501,10 +513,10 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             ),
             const SizedBox(height: 10),
             Wrap(
-              spacing: 8,
+              spacing: 5,
               runSpacing: 8,
               children: [
-                for (final m in const [15, 30, 60, 120, 240])
+                for (final m in const [15, 30, 60, 120, 240, Task.longEstimate])
                   _DeadlineChip(
                     label: _estimateLabel(context, m),
                     selected: _estimateMinutes == m,
@@ -520,7 +532,10 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
     );
   }
 
-  String _estimateLabel(BuildContext context, int minutes) => minutes < 60
+  String _estimateLabel(BuildContext context, int minutes) =>
+      minutes == Task.longEstimate
+      ? Translations.t('durLong', context)
+      : minutes < 60
       ? Translations.t(
           'durMin',
           context,
@@ -989,8 +1004,8 @@ class _DeadlineChipState extends State<_DeadlineChip> {
     // обрывался, если палец уходил за край чипа).
     return PressScale(
       pressedScale: 0.92,
-      duration: const Duration(milliseconds: 160),
-      releaseDuration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 215),
+      releaseDuration: const Duration(milliseconds: 385),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -998,9 +1013,9 @@ class _DeadlineChipState extends State<_DeadlineChip> {
           widget.onTap();
         },
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          duration: const Duration(milliseconds: 370),
+          curve: Curves.easeInOutSine,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
             // Отдача — только «вдавливание», без подсветки фона: цветовая
@@ -1020,13 +1035,16 @@ class _DeadlineChipState extends State<_DeadlineChip> {
                 Icon(
                   widget.icon,
                   size: 14,
-                  color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+                  color: (selected ? cs.onPrimary : cs.onSurfaceVariant)
+                      .withValues(alpha: .84),
                 ),
                 const SizedBox(width: 5),
               ],
               TiltLabel(
-                child: Text(
-                  widget.label,
+                stable: true,
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 370),
+                  curve: Curves.easeInOutSine,
                   style: TextStyle(
                     fontSize: 12.5,
                     // Вес ПОСТОЯННЫЙ. Раньше выбранный чип становился жирнее
@@ -1034,8 +1052,10 @@ class _DeadlineChipState extends State<_DeadlineChip> {
                     // это и читалось как «дёргается вправо» при смене срока.
                     // Выбор показываем цветом и обводкой, а не набором веса.
                     fontWeight: FontWeight.w600,
-                    color: selected ? cs.onPrimary : cs.onSurfaceVariant,
+                    color: (selected ? cs.onPrimary : cs.onSurfaceVariant)
+                        .withValues(alpha: .84),
                   ),
+                  child: Text(widget.label, maxLines: 1),
                 ),
               ),
             ],

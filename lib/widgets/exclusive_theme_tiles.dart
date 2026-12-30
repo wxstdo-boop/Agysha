@@ -194,11 +194,11 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
               curve: Curves.easeInOutSine,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(20),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: widget.base,
-                ),
+                color: Color.lerp(
+                  widget.base.first,
+                  widget.base.last,
+                  .45,
+                )!.withValues(alpha: .76),
                 boxShadow: [
                   BoxShadow(
                     color: accent.withValues(alpha: active ? 0.34 : 0.10),
@@ -207,7 +207,7 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                     offset: const Offset(0, 8),
                   ),
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.45),
+                    color: Colors.black.withValues(alpha: 0.10),
                     blurRadius: 12,
                     offset: const Offset(0, 5),
                   ),
@@ -292,16 +292,18 @@ class _ExclusiveThemeCardState extends State<_ExclusiveThemeCard>
                                   child: SizedBox(
                                     width: 51,
                                     height: 51,
-                                    child: AnimatedBuilder(
-                                      animation: _ambience,
-                                      builder: (context, _) => CustomPaint(
-                                        painter: _EmblemPainter(
-                                          kind: widget.emblem,
-                                          accent: accent,
-                                          accentAlt: widget.accentAlt,
-                                          active: active,
-                                          intensity: _activation.value,
-                                          phase: _pulse.value,
+                                    child: RepaintBoundary(
+                                      child: AnimatedBuilder(
+                                        animation: _activation,
+                                        builder: (context, _) => CustomPaint(
+                                          painter: _EmblemPainter(
+                                            kind: widget.emblem,
+                                            accent: accent,
+                                            accentAlt: widget.accentAlt,
+                                            active: active,
+                                            intensity: _activation.value,
+                                            phase: .18,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -492,117 +494,15 @@ class _CardBackdropPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final i = intensity.clamp(0.0, 1.0);
-    final center = Offset(size.width * 0.5, size.height * 0.47);
-
-    // Основа: ровный тёмный градиент своей палитры, без клеток и полос.
-    final top = Color.lerp(
-      Color.lerp(base.first, Colors.white, 0.05),
-      accent,
-      0.08 + 0.08 * i,
-    )!;
-    final mid = Color.lerp(base.last, Colors.black, 0.10);
-    final bottom = Color.lerp(base.last, Colors.black, 0.46)!;
+    final ink = Color.lerp(accent, accentAlt, .36)!;
     canvas.drawRect(
-      rect,
+      Offset.zero & size,
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [top, mid!, bottom],
-          stops: const [0.0, 0.50, 1.0],
-        ).createShader(rect),
-    );
-
-    // Основное мягкое свечение за эмблемой — в тон обводки, без второго
-    // цвета: фон перестаёт спорить с рамкой и выглядит глубже.
-    final glow = Color.lerp(accent, Colors.white, 0.12)!;
-    final soft = Color.lerp(accent, Colors.white, 0.40)!;
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader =
-            RadialGradient(
-              colors: [
-                glow.withValues(alpha: 0.26 + 0.20 * i),
-                accent.withValues(alpha: 0.10 + 0.10 * i),
-                Colors.transparent,
-              ],
-              stops: const [0.0, 0.48, 1.0],
-            ).createShader(
-              Rect.fromCircle(center: center, radius: size.width * 0.86),
-            ),
-    );
-
-    // Нижний угол — тот же accent, только темнее: ровный градиент вместо
-    // резкого второго пятна.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.80, 0.95),
-          radius: 1.35,
-          colors: [
-            accent.withValues(alpha: 0.16 + 0.12 * i),
-            accent.withValues(alpha: 0.04 + 0.03 * i),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.55, 1.0],
-        ).createShader(rect),
-    );
-
-    // Мягкая диагональная волна: один прозрачный слой в тон, без чётких
-    // границ — только лёгкое движение света по фону.
-    final ribbon = Path()
-      ..moveTo(size.width * 0.52, 0)
-      ..lineTo(size.width * 1.05, 0)
-      ..lineTo(size.width * 0.82, size.height)
-      ..lineTo(size.width * 0.18, size.height)
-      ..close();
-    canvas.drawPath(
-      ribbon,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-          colors: [
-            soft.withValues(alpha: 0.12 + 0.09 * i),
-            accent.withValues(alpha: 0.05 + 0.05 * i),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.50, 1.0],
-        ).createShader(rect),
-    );
-
-    // Мягкий верхний свет: карточка выглядит стеклянной.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.11),
-            Colors.white.withValues(alpha: 0.02),
-            Colors.transparent,
-          ],
-          stops: const [0.0, 0.30, 0.58],
-        ).createShader(rect),
-    );
-
-    // Глубокие углы, чтобы центр выглядел объёмнее.
-    canvas.drawRect(
-      rect,
-      Paint()
-        ..shader = RadialGradient(
-          radius: 0.85,
-          colors: [
-            Colors.transparent,
-            Colors.black.withValues(alpha: 0.30 + 0.08 * (1 - i)),
-          ],
-          stops: const [0.42, 1.0],
-        ).createShader(rect.inflate(4)),
+        ..color = Color.lerp(
+          base.first,
+          ink,
+          .6,
+        )!.withValues(alpha: .09 + .08 * intensity),
     );
   }
 

@@ -1800,11 +1800,16 @@ class _AiChatBodyState extends State<_AiChatBody>
   Future<void> _leaveComposer() async {
     final original = _inputCtrl.text;
     _departingDraft = original;
+    // Keep the viewport fixed while gliding from an older message.
+    if (!_scrollCtrl.hasClients || _scrollCtrl.offset <= 1) {
+      _keyboardOpen = false;
+      if (_inputFocus.hasFocus) _inputFocus.unfocus();
+    }
     final movement = _glideToComposerBeforeSend();
     if (original.isNotEmpty &&
         !MotionPrefs.shouldReduceMotion &&
         !MediaQuery.disableAnimationsOf(context)) {
-      await Future<void>.delayed(const Duration(milliseconds: 260));
+      await Future<void>.delayed(const Duration(milliseconds: 195));
     }
     if (mounted && _inputCtrl.text == original) _inputCtrl.clear();
     await movement;
@@ -4332,7 +4337,7 @@ class _AiChatBodyState extends State<_AiChatBody>
                                               context,
                                             )
                                         ? Duration.zero
-                                        : const Duration(milliseconds: 230),
+                                        : const Duration(milliseconds: 165),
                                     curve: Curves.easeInOutSine,
                                     opacity:
                                         _preparingSend &&

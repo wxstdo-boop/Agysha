@@ -359,7 +359,10 @@ class _MessageBubble extends StatelessWidget {
                                           TextStyle(
                                             color: isUser
                                                 ? cs.onPrimaryContainer
-                                                : cs.onSurface,
+                                                      .withValues(alpha: .85)
+                                                : cs.onSurface.withValues(
+                                                    alpha: .82,
+                                                  ),
                                             // ВСЕ сообщения (и ответы, и мои) крупные;
                                             // markdown-разметка при этом не растёт — bold/
                                             // italic имеют тот же fontSize, что обычный
@@ -1057,7 +1060,7 @@ class _QuickChips extends StatelessWidget {
                                           fontWeight: FontWeight.w700,
                                           letterSpacing: 0.1,
                                           color: cs.onSurface.withValues(
-                                            alpha: 0.94,
+                                            alpha: 0.80,
                                           ),
                                         ),
                                       ),
@@ -1130,23 +1133,10 @@ class _SendButtonState extends State<_SendButton>
         height: 48,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              cs.primary.withValues(alpha: .72),
-              (Color.lerp(cs.primary, cs.secondary, 0.6) ?? cs.secondary)
-                  .withValues(alpha: .63),
-            ],
+          border: Border.all(
+            width: 2.4,
+            color: cs.primary.withValues(alpha: .72),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: cs.primary.withValues(alpha: 0.20),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-              spreadRadius: 1,
-            ),
-          ],
         ),
         child: Material(
           color: Colors.transparent,
@@ -1154,8 +1144,8 @@ class _SendButtonState extends State<_SendButton>
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             customBorder: const CircleBorder(),
-            splashColor: Colors.white.withValues(alpha: 0.24),
-            highlightColor: Colors.white.withValues(alpha: 0.12),
+            splashColor: Colors.transparent,
+            highlightColor: cs.primary.withValues(alpha: .12),
             onTap: widget.busy
                 ? null
                 : () {
@@ -1181,7 +1171,7 @@ class _SendButtonState extends State<_SendButton>
                         angle: _spin.value * 2 * 3.14159,
                         child: Icon(
                           Icons.autorenew,
-                          color: cs.onPrimary,
+                          color: cs.primary.withValues(alpha: .82),
                           size: 26,
                         ),
                       ),
@@ -1189,7 +1179,7 @@ class _SendButtonState extends State<_SendButton>
                   : Icon(
                       Icons.arrow_upward_rounded,
                       key: const ValueKey('send_arrow'),
-                      color: cs.onPrimary,
+                      color: cs.primary.withValues(alpha: .82),
                       size: 24,
                     ),
             ),

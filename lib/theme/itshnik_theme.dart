@@ -342,7 +342,7 @@ ThemeData applyItshnikTheme(
       backgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: scheme.primary.withValues(alpha: 0.35)),
       ),
     ),
@@ -351,7 +351,7 @@ ThemeData applyItshnikTheme(
       modalBackgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         side: BorderSide(color: scheme.primary.withValues(alpha: 0.35)),
       ),
     ),

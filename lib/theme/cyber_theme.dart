@@ -117,12 +117,22 @@ class CyberPalette {
 /// Рамка со скошенными углами (верх-право и низ-лево): прямой техно-контур
 /// без скруглений, узнаваемый силуэт HUD из киберпанка.
 class CyberCutBorder extends OutlinedBorder {
-  const CyberCutBorder({super.side = BorderSide.none, this.cut = 9});
+  const CyberCutBorder({
+    super.side = BorderSide.none,
+    this.cut = 9,
+    this.rounded = false,
+  });
+
+  final bool rounded;
 
   /// Длина среза по каждой стороне скошенного угла.
   final double cut;
 
   Path _path(Rect rect) {
+    if (rounded) {
+      return Path()
+        ..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(cut + 8)));
+    }
     final c = cut.clamp(0.0, math.min(rect.width, rect.height) / 2);
     return Path()
       ..moveTo(rect.left, rect.top)
@@ -152,18 +162,21 @@ class CyberCutBorder extends OutlinedBorder {
 
   @override
   CyberCutBorder scale(double t) =>
-      CyberCutBorder(side: side.scale(t), cut: cut);
+      CyberCutBorder(side: side.scale(t), cut: cut, rounded: rounded);
 
   @override
   OutlinedBorder copyWith({BorderSide? side}) =>
-      CyberCutBorder(side: side ?? this.side, cut: cut);
+      CyberCutBorder(side: side ?? this.side, cut: cut, rounded: rounded);
 
   @override
   bool operator ==(Object other) =>
-      other is CyberCutBorder && other.side == side && other.cut == cut;
+      other is CyberCutBorder &&
+      other.side == side &&
+      other.cut == cut &&
+      other.rounded == rounded;
 
   @override
-  int get hashCode => Object.hash(side, cut);
+  int get hashCode => Object.hash(side, cut, rounded);
 }
 
 /// Оформление поверх базовой темы: прозрачные экраны, скошенные неоновые
@@ -279,6 +292,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       shape: CyberCutBorder(
+        rounded: true,
         cut: 14,
         side: BorderSide(color: accent.withValues(alpha: 0.55), width: 1.2),
       ),
@@ -300,6 +314,7 @@ ThemeData applyCyberTheme(ThemeData base, {String variant = 'acid'}) {
       elevation: 0,
       modalElevation: 0,
       shape: CyberCutBorder(
+        rounded: true,
         cut: 16,
         side: BorderSide(color: accent.withValues(alpha: 0.55), width: 1.2),
       ),

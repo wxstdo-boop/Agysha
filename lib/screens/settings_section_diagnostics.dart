@@ -147,7 +147,7 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                   // двумя РАЗНЫМИ значками — ещё и цвет мягко анимируется, чтобы
                   // переход был ощутимо плавным, а не щелчком.
                   leading: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 320),
+                    duration: const Duration(milliseconds: 490),
                     switchInCurve: Curves.easeInOutCubic,
                     switchOutCurve: Curves.easeInOutCubic,
                     transitionBuilder: (child, animation) =>

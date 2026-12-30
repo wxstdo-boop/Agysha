@@ -220,17 +220,13 @@ ThemeData buildAgyshaTheme(
     // цветовых тем.
     dialogTheme: DialogThemeData(
       backgroundColor: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(isGrokStyle ? Radii.md : Radii.xl),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       modalBackgroundColor: scheme.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(isGrokStyle ? Radii.md : Radii.xl),
-        ),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
     ),
     dividerTheme: DividerThemeData(

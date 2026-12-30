@@ -49,8 +49,8 @@ class _RealityCheckToggleCard extends StatelessWidget {
         // и обводка. Разные длительности читались как дрожание — фон
         // догонял текст и на миг мигал.
         final inner = AnimatedContainer(
-          duration: const Duration(milliseconds: 420),
-          curve: Curves.easeOutCubic,
+          duration: const Duration(milliseconds: 620),
+          curve: Curves.easeInOutSine,
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(22.4),
@@ -72,8 +72,8 @@ class _RealityCheckToggleCard extends StatelessWidget {
                   // размер. Подмена outlined→rounded читалась как «нервное
                   // и неправильное» мигание двух разных картинок.
                   AnimatedContainer(
-                    duration: const Duration(milliseconds: 420),
-                    curve: Curves.easeOutCubic,
+                    duration: const Duration(milliseconds: 620),
+                    curve: Curves.easeInOutSine,
                     width: 46,
                     height: 46,
                     decoration: BoxDecoration(
@@ -91,11 +91,11 @@ class _RealityCheckToggleCard extends StatelessWidget {
                     alignment: Alignment.center,
                     child: TweenAnimationBuilder<double>(
                       tween: Tween<double>(begin: 0, end: on ? 1 : 0),
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeOutCubic,
+                      duration: const Duration(milliseconds: 620),
+                      curve: Curves.easeInOutSine,
                       builder: (context, t, _) => Icon(
                         Icons.psychology_rounded,
-                        size: 26 + 1.2 * t,
+                        size: 26,
                         color: Color.lerp(
                           theme.colorScheme.onSurfaceVariant,
                           theme.colorScheme.primary,
@@ -110,8 +110,8 @@ class _RealityCheckToggleCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeOutCubic,
+                          duration: const Duration(milliseconds: 620),
+                          curve: Curves.easeInOutSine,
                           style: theme.textTheme.titleMedium!.copyWith(
                             fontWeight: FontWeight.w700,
                             color: fgColor,
@@ -120,8 +120,8 @@ class _RealityCheckToggleCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 420),
-                          curve: Curves.easeOutCubic,
+                          duration: const Duration(milliseconds: 620),
+                          curve: Curves.easeInOutSine,
                           style: theme.textTheme.bodySmall!.copyWith(
                             color: fgMuted,
                           ),
@@ -145,7 +145,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
 
         if (compact) {
           final tile = AnimatedContainer(
-            duration: const Duration(milliseconds: 460),
+            duration: const Duration(milliseconds: 620),
             curve: Curves.easeInOutSine,
             decoration: BoxDecoration(
               color: bgColor,
@@ -167,7 +167,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                     Row(
                       children: [
                         AnimatedContainer(
-                          duration: const Duration(milliseconds: 460),
+                          duration: const Duration(milliseconds: 620),
                           curve: Curves.easeInOutSine,
                           width: 32,
                           height: 32,
@@ -185,7 +185,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                           ),
                           alignment: Alignment.center,
                           child: TweenAnimationBuilder<Color?>(
-                            duration: const Duration(milliseconds: 460),
+                            duration: const Duration(milliseconds: 620),
                             curve: Curves.easeInOutSine,
                             tween: ColorTween(
                               end: on
@@ -210,7 +210,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 9),
                     AnimatedDefaultTextStyle(
-                      duration: const Duration(milliseconds: 460),
+                      duration: const Duration(milliseconds: 620),
                       curve: Curves.easeInOutSine,
                       style: theme.textTheme.bodyMedium!.copyWith(
                         fontWeight: FontWeight.w700,
@@ -236,7 +236,7 @@ class _RealityCheckToggleCard extends StatelessWidget {
           // перетекает синхронно с фоном, поэтому обводка не пропадает.
           final card = TweenAnimationBuilder<double>(
             tween: Tween<double>(begin: 0, end: on ? 1 : 0),
-            duration: const Duration(milliseconds: 460),
+            duration: const Duration(milliseconds: 620),
             curve: Curves.easeInOutSine,
             builder: (context, t, child) {
               final cs = theme.colorScheme;
@@ -273,8 +273,8 @@ class _RealityCheckToggleCard extends StatelessWidget {
         // отливом. Цвет плавно перетекает, а не появляется рывком.
         final card = TweenAnimationBuilder<double>(
           tween: Tween<double>(begin: 0, end: on ? 1 : 0),
-          duration: const Duration(milliseconds: 420),
-          curve: Curves.easeOutCubic,
+          duration: const Duration(milliseconds: 620),
+          curve: Curves.easeInOutSine,
           builder: (context, t, child) {
             final cs = theme.colorScheme;
             // Обводка — сплошное кольцо, а не градиент с прозрачными

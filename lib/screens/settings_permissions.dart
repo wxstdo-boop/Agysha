@@ -13,13 +13,25 @@ extension _SettingsPermissions on _SettingsScreenState {
     }
   }
 
-  void _onNotificationChanged() {
-    // При изменении состояния уведомлений — сбрасываем кэш, чтобы при следующей проверке было актуальное значение
-    if (mounted) {
-      _notificationsEnabled = null;
-      _checkNotificationsEnabled().then((_) {
-        if (mounted) _refresh(() {});
-      });
+  Future<void> _toggleNotifications(bool value) async {
+    if (_changingNotifications || value == notificationService.enabled) return;
+    _changingNotifications = true;
+    try {
+      await notificationService.setEnabled(value);
+      if (value && notificationService.enabled) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (notificationService.enabled) await rescheduleAllNotifications();
+      }
+    } finally {
+      _changingNotifications = false;
+    }
+  }
+
+  void _onNotificationChanged() async {
+    if (!mounted) return;
+    final enabled = await notificationService.areNotificationsEnabled();
+    if (mounted && _notificationsEnabled != enabled) {
+      _refresh(() => _notificationsEnabled = enabled);
     }
   }
 
@@ -93,31 +105,37 @@ extension _SettingsPermissions on _SettingsScreenState {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  TiltLabel(stable: true, child: Text(
-                    Translations.t(
-                      'permNotGranted',
-                      context,
-                      'Разрешения не выданы',
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'permNotGranted',
+                        context,
+                        'Разрешения не выданы',
+                      ),
+                      style: TextStyle(
+                        color: textColor,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
                     ),
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 14.5,
-                    ),
-                  )),
+                  ),
                   const SizedBox(height: 2),
-                  TiltLabel(stable: true, child: Text(
-                    Translations.t(
-                      'permAlarmsOff',
-                      context,
-                      'Будильники и уведомления не будут работать',
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'permAlarmsOff',
+                        context,
+                        'Будильники и уведомления не будут работать',
+                      ),
+                      style: TextStyle(
+                        color: subColor,
+                        fontSize: 12.5,
+                        height: 1.25,
+                      ),
                     ),
-                    style: TextStyle(
-                      color: subColor,
-                      fontSize: 12.5,
-                      height: 1.25,
-                    ),
-                  )),
+                  ),
                 ],
               ),
             ),
@@ -153,9 +171,8 @@ extension _SettingsPermissions on _SettingsScreenState {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(
-                            0xFFD81B60,
-                          ).withValues(alpha: _grantPressed ? 0.42 : 0.5),
+                          color: const Color(0xFFD81B60)
+                              .withValues(alpha: _grantPressed ? 0.42 : 0.5),
                           blurRadius: _grantPressed ? 12 : 14,
                           spreadRadius: 1,
                           offset: Offset(0, _grantPressed ? 4 : 5),
@@ -186,7 +203,8 @@ extension _SettingsPermissions on _SettingsScreenState {
                               color: Colors.white,
                             ),
                             const SizedBox(width: 6),
-                            TiltLabel(stable: true,
+                            TiltLabel(
+                              stable: true,
                               child: Text(
                                 Translations.t('permGrant', context, 'Выдать'),
                                 style: TextStyle(

@@ -189,6 +189,9 @@ class _NutritionScreenState extends State<NutritionScreen>
   }
 
   /// Открыть/закрыть встроенную клавиатуру над нужным полем.
+  final _calAnchor = GlobalKey();
+  final _waterAnchor = GlobalKey();
+
   void _showPad(_PadField field) {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_padOpen && _pad == field) {
@@ -199,6 +202,22 @@ class _NutritionScreenState extends State<NutritionScreen>
     setState(() {
       _pad = field;
       _padOpen = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_padOpen || field != _pad) return;
+      final anchor =
+          (field == _PadField.water ? _waterAnchor : _calAnchor).currentContext;
+      if (anchor == null) return;
+      Scrollable.ensureVisible(
+        anchor,
+        alignment: .055,
+        duration:
+            MotionPrefs.shouldReduceMotion ||
+                MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 390),
+        curve: Curves.easeInOutSine,
+      );
     });
   }
 
@@ -1000,94 +1019,101 @@ class _NutritionScreenState extends State<NutritionScreen>
   }) {
     final cs = theme.colorScheme;
     final active = _padOpen && _pad == field;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: active ? 1 : 0),
-      duration: const Duration(milliseconds: 370),
-      curve: Curves.easeInOutSine,
-      builder: (context, t, _) {
-        final outline = OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(
-            width: 1.65 + .5 * t,
-            color: Color.lerp(cs.outline.withValues(alpha: .6), cs.primary, t)!,
-          ),
-        );
-        return SmoothTyping(
-          enabled: true,
-          controller: controller,
-          builder: (style) => TextField(
-            selectionControls: SmoothTyping.balls(context),
-            style: style,
-            cursorOpacityAnimates: true,
-            magnifierConfiguration: TextMagnifierConfiguration.disabled,
+    return KeyedSubtree(
+      key: field == _PadField.water ? _waterAnchor : _calAnchor,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: active ? 1 : 0),
+        duration: const Duration(milliseconds: 370),
+        curve: Curves.easeInOutSine,
+        builder: (context, t, _) {
+          final outline = OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide(
+              width: 1.65 + .5 * t,
+              color: Color.lerp(
+                cs.outline.withValues(alpha: .6),
+                cs.primary,
+                t,
+              )!,
+            ),
+          );
+          return SmoothTyping(
+            enabled: true,
             controller: controller,
-            readOnly: true,
-            showCursor: false,
-            contextMenuBuilder: minimalContextMenuBuilder,
-            onTap: () => _showPad(field),
-            decoration: InputDecoration(
-              labelText: label,
-              // Единица и иконка — в ОДНОМ слоте суффикса. Раньше единица жила в
-              // `suffixText`, а иконка в `suffixIcon`, и InputDecorator на части
-              // кадров перестраивал их порознь — «ккал»/«мл» то появлялись, то
-              // пропадали. Теперь это один Row с фиксированными ограничениями:
-              // слот всегда одной ширины, обе части видны всегда.
-              suffixIcon: Padding(
-                padding: const EdgeInsets.only(right: 12),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      unit,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: cs.cardDetailInk,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    // Значок клавиатуры выделяется ПЛАВНО: кросс-фейд цвета
-                    // плюс лёгкий «улёт» масштабом. Раньше цвет переключался
-                    // мгновенно — щелчком, который выглядел как мигание.
-                    AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 320),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) => FadeTransition(
-                        opacity: animation,
-                        child: ScaleTransition(
-                          scale: Tween<double>(
-                            begin: 1.14,
-                            end: 1.0,
-                          ).animate(animation),
-                          child: child,
+            builder: (style) => TextField(
+              selectionControls: SmoothTyping.balls(context),
+              style: style,
+              cursorOpacityAnimates: true,
+              magnifierConfiguration: TextMagnifierConfiguration.disabled,
+              controller: controller,
+              readOnly: true,
+              showCursor: false,
+              contextMenuBuilder: minimalContextMenuBuilder,
+              onTap: () => _showPad(field),
+              decoration: InputDecoration(
+                labelText: label,
+                // Единица и иконка — в ОДНОМ слоте суффикса. Раньше единица жила в
+                // `suffixText`, а иконка в `suffixIcon`, и InputDecorator на части
+                // кадров перестраивал их порознь — «ккал»/«мл» то появлялись, то
+                // пропадали. Теперь это один Row с фиксированными ограничениями:
+                // слот всегда одной ширины, обе части видны всегда.
+                suffixIcon: Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        unit,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: cs.cardDetailInk,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      child: Icon(
-                        Icons.dialpad_rounded,
-                        key: ValueKey('dialpad_active_$active'),
-                        size: 22,
-                        color: active
-                            ? cs.primary
-                            : cs.onSurfaceVariant.withValues(alpha: 0.6),
+                      const SizedBox(width: 8),
+                      // Значок клавиатуры выделяется ПЛАВНО: кросс-фейд цвета
+                      // плюс лёгкий «улёт» масштабом. Раньше цвет переключался
+                      // мгновенно — щелчком, который выглядел как мигание.
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 320),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation,
+                          child: ScaleTransition(
+                            scale: Tween<double>(
+                              begin: 1.14,
+                              end: 1.0,
+                            ).animate(animation),
+                            child: child,
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.dialpad_rounded,
+                          key: ValueKey('dialpad_active_$active'),
+                          size: 22,
+                          color: active
+                              ? cs.primary
+                              : cs.onSurfaceVariant.withValues(alpha: 0.6),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 0,
+                  minHeight: 40,
+                  maxWidth: 140,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                enabledBorder: outline,
+                focusedBorder: outline,
               ),
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 0,
-                minHeight: 40,
-                maxWidth: 140,
-              ),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              enabledBorder: outline,
-              focusedBorder: outline,
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 

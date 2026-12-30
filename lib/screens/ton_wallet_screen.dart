@@ -1268,7 +1268,7 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             style: Theme.of(context).textTheme.titleSmall,
           ),
           leading: PressScale(
-            pressedScale: .72,
+            pressedScale: .66,
             minTapProgress: .72,
             enableTilt: true,
             maxTiltAngle: .23,

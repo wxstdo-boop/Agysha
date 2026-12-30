@@ -1,3 +1,5 @@
+import '../utils/page_transitions.dart' show BackPreview;
+
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
@@ -587,7 +589,7 @@ class _BankPickerState extends State<_BankPicker>
                               completeTapTilt: true,
                               surfaceStretch: 0,
                               minTapProgress: .82,
-                              maxTiltAngle: .24,
+                              maxTiltAngle: .30,
                               curve: Curves.easeInOutSine,
                               releaseCurve: Curves.easeInOutSine,
                               duration: const Duration(milliseconds: 310),
@@ -996,65 +998,67 @@ Future<void> showWalletCard(
         ),
       );
     },
-    pageBuilder: (context, _, _) => SafeArea(
-      child: _InsetFollower(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final w = math.min(box.maxWidth * .95, 348.0);
-            final h = math.min(box.maxHeight, 438.0);
-            final point = origin - Offset(0, safeTop) - const Offset(12, 12);
-            final left = at == null
-                ? (box.maxWidth - w) / 2
-                : (point.dx - (point.dx + w < box.maxWidth ? 22 : w - 22))
-                      .clamp(0.0, box.maxWidth - w);
-            final top = at == null
-                ? (box.maxHeight - h) / 2
-                : (point.dy - h * .65).clamp(0.0, box.maxHeight - h);
-            final colors = Theme.of(context).colorScheme;
-            return Stack(
-              children: [
-                Positioned(
-                  left: left,
-                  top: top,
-                  width: w,
-                  height: h,
-                  child: Material(
-                    clipBehavior: Clip.antiAlias,
-                    elevation: protected ? 0 : 12,
-                    color: protected
-                        ? Color.alphaBlend(
-                            const Color(0x16780818),
-                            colors.surfaceContainerHigh,
-                          ).withValues(alpha: .91)
-                        : colors.surfaceContainerHigh,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: colors.primary.withValues(alpha: .28),
-                      ),
-                    ),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.primary.withValues(alpha: .10),
-                            colors.primary.withValues(alpha: 0),
-                          ],
+    pageBuilder: (context, _, _) => BackPreview(
+      child: SafeArea(
+        child: _InsetFollower(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final w = math.min(box.maxWidth * .95, 348.0);
+              final h = math.min(box.maxHeight, 438.0);
+              final point = origin - Offset(0, safeTop) - const Offset(12, 12);
+              final left = at == null
+                  ? (box.maxWidth - w) / 2
+                  : (point.dx - (point.dx + w < box.maxWidth ? 22 : w - 22))
+                        .clamp(0.0, box.maxWidth - w);
+              final top = at == null
+                  ? (box.maxHeight - h) / 2
+                  : (point.dy - h * .65).clamp(0.0, box.maxHeight - h);
+              final colors = Theme.of(context).colorScheme;
+              return Stack(
+                children: [
+                  Positioned(
+                    left: left,
+                    top: top,
+                    width: w,
+                    height: h,
+                    child: Material(
+                      clipBehavior: Clip.antiAlias,
+                      elevation: protected ? 0 : 12,
+                      color: protected
+                          ? Color.alphaBlend(
+                              const Color(0x16780818),
+                              colors.surfaceContainerHigh,
+                            ).withValues(alpha: .91)
+                          : colors.surfaceContainerHigh,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        side: BorderSide(
+                          color: colors.primary.withValues(alpha: .28),
                         ),
                       ),
-                      child: MediaQuery.removeViewInsets(
-                        context: context,
-                        removeBottom: true,
-                        child: content,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              colors.primary.withValues(alpha: .10),
+                              colors.primary.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                        child: MediaQuery.removeViewInsets(
+                          context: context,
+                          removeBottom: true,
+                          child: content,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            );
-          },
+                ],
+              );
+            },
+          ),
         ),
       ),
     ),

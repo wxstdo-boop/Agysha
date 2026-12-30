@@ -827,12 +827,12 @@ class BackButtonTooltip extends StatelessWidget {
         message: Translations.t('back', context, 'Назад'),
         preferredAbove: false,
         child: PressScale(
-          minTapProgress: .32,
-          pressedScale: 0.95,
+          minTapProgress: .74,
+          pressedScale: .79,
           enableTilt: true,
           maxTiltAngle: 0.12,
-          duration: const Duration(milliseconds: 140),
-          releaseDuration: const Duration(milliseconds: 220),
+          duration: const Duration(milliseconds: 195),
+          releaseDuration: const Duration(milliseconds: 395),
           child: Container(
             width: 42,
             height: 42,
