@@ -65,6 +65,25 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
         expect(TiltLabel.debugInk(tester.renderObject(label)), same(ink));
       }
+      if (entry.value is AddAlarmScreen) {
+        final frame = find.byKey(const ValueKey('alarm_label_frame'));
+        final controller = tester.widget<TextField>(field).controller!;
+        double height() => tester.getSize(frame).height;
+        final compact = height();
+        controller.text = 'Одна строка\nВторая строка';
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 245));
+        final middle = height();
+        await tester.pump(const Duration(milliseconds: 300));
+        final expanded = height();
+        expect(middle, inExclusiveRange(compact, expanded));
+        controller.clear();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 245));
+        expect(height(), inExclusiveRange(compact, expanded));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(height(), closeTo(compact, .1));
+      }
       final fades = find.ancestor(
         of: field,
         matching: find.byType(FadeTransition),

@@ -145,6 +145,9 @@ class MainActivity : AudioServiceActivity() {
      */
     private companion object {
         private var activityCreatedOnce = false
+        // The Flutter engine can outlive an Android activity. Restore its
+        // solid backdrop before the new surface has drawn its first frame.
+        private var lastFlutterSurface: Int? = null
 
         // Женские имена голосов российских движков (RHVoice, Google -ruf и др.).
         val FEMININE_VOICE_NAMES = setOf(
@@ -257,6 +260,12 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lastFlutterSurface?.let { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(it)) }
+        // Flutter paints the selected palette itself. Don't let Android
+        // recolour the activity while restoring the first visible frame.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.decorView.isForceDarkAllowed = false
+        }
         // Флаг переживает смерть процесса: если задачу снесли, а процесс
         // потом убили, следующий холодный старт всё равно начнётся с чистого
         // листа — метку надо только погасить, чтобы она не «дёрнула»
@@ -423,6 +432,7 @@ class MainActivity : AudioServiceActivity() {
             val attrs = window.attributes
             if (!cap) {
                 cappedModeId = 0
+                if (attrs.preferredDisplayModeId == 0 && attrs.preferredRefreshRate == 0f) return true
                 attrs.preferredDisplayModeId = 0
                 attrs.preferredRefreshRate = 0f
                 window.attributes = attrs
@@ -433,6 +443,8 @@ class MainActivity : AudioServiceActivity() {
             if (modes.isEmpty()) return false
             val target = pickSixty(modes)
             cappedModeId = target.modeId
+            if (attrs.preferredDisplayModeId == target.modeId &&
+                attrs.preferredRefreshRate == target.refreshRate) return true
             attrs.preferredDisplayModeId = target.modeId
             // Подсказка прошивкам, которые на modeId не смотрят (Realme UI
             // держит свою «умную» частоту и слушает только этот хинт).
@@ -533,6 +545,7 @@ class MainActivity : AudioServiceActivity() {
                 if (call.method != "surface" || color == null) {
                     result.notImplemented()
                 } else {
+                    lastFlutterSurface = color
                     window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
                     result.success(null)
                 }
@@ -1750,8 +1763,19 @@ class MainActivity : AudioServiceActivity() {
      * конфигурацией — документированный способ очистить этот кэш; макет от
      * него не меняется.
      */
+    private var lastWallpaperId: Int? = null
+
     @Suppress("DEPRECATION")
     private fun invalidateResourcesCache(): Boolean {
+        // Do not reconfigure both resource trees on every resume. Dart
+        // still reads the live palette (including changes of accent).
+        val id = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                android.app.WallpaperManager.getInstance(this)
+                    .getWallpaperId(android.app.WallpaperManager.FLAG_SYSTEM)
+            }.getOrNull()?.takeIf { it > 0 }
+        } else null
+        if (id != null && id == lastWallpaperId) return true
         return try {
             val config = resources.configuration
             val metrics = resources.displayMetrics
@@ -1760,6 +1784,7 @@ class MainActivity : AudioServiceActivity() {
                 config,
                 applicationContext.resources.displayMetrics,
             )
+            lastWallpaperId = id
             true
         } catch (t: Throwable) {
             Log.w("AgyshaDynamicColor", "invalidate resources cache failed", t)

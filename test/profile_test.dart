@@ -293,6 +293,8 @@ void main() {
     await tester.tap(roulette);
     await tester.pump(const Duration(milliseconds: 200));
     expect(roulette, findsOneWidget);
+    expect(find.text('В ожидании'), findsOneWidget);
+    expect(find.text('Неизвестная сингулярность против человека'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
     await tester.pumpAndSettle();
     // Свой ник в рейтинге идёт первым, пока друзей нет.

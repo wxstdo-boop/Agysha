@@ -474,7 +474,11 @@ class _NutritionScreenState extends State<NutritionScreen>
         );
 
         return Scaffold(
+          backgroundColor: theme.scaffoldBackgroundColor,
           appBar: AppBar(
+            backgroundColor: theme.scaffoldBackgroundColor,
+            surfaceTintColor: Colors.transparent,
+            scrolledUnderElevation: 0,
             title: Text(
               Translations.t('nutrition', context),
               style: Theme.of(context).colorScheme.sectionHeading,
@@ -2081,13 +2085,16 @@ class _NutritionScreenState extends State<NutritionScreen>
 
     return SizedBox(
       // Five lines at the actual body size. Enlarge only for larger fonts.
-      height: (68 + MediaQuery.textScalerOf(context).scale(
+      height: (48 + max(22.0, MediaQuery.textScalerOf(context).scale(
+        theme.textTheme.titleSmall?.fontSize ?? 14,
+      ) * 1.5) + MediaQuery.textScalerOf(context).scale(
         theme.textTheme.bodySmall?.fontSize ?? 12,
       ) * 6.5).clamp(160.0, double.infinity),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: tips.length,
-        padding: const EdgeInsets.only(right: 8),
+        // Keep the next section in place and leave breathing room below.
+        padding: const EdgeInsets.only(right: 8, bottom: 12),
         itemBuilder: (context, index) {
           final tip = tips[index];
           final tipIcon = tip['icon'] as IconData;
@@ -2121,7 +2128,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                 ),
               ),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [

@@ -343,6 +343,14 @@ class _SplashScreenState extends State<SplashScreen>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final accent = theme.colorScheme.primary;
+    final creditStyle = TextStyle(
+      fontFamily: 'RobotoDash',
+      fontSize: 9,
+      fontWeight: FontWeight.w700,
+      color: (isDark ? Colors.grey[300]! : Colors.grey[500]!)
+          .withValues(alpha: .74),
+      letterSpacing: 3.2,
+    );
 
     return Scaffold(
       body: TweenAnimationBuilder<double>(
@@ -426,21 +434,13 @@ class _SplashScreenState extends State<SplashScreen>
                               children: [
                                 _ShineText(
                                   'POWERED BY LARAPOND',
-                                  style: TextStyle(
-                                    fontFamily: 'RobotoDash',
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w700,
-                                    color: (isDark ? Colors.grey[300]! : Colors.grey[500]!)
-                                        .withValues(alpha: .74),
-                                    letterSpacing: 3.2,
-                                  ),
+                                  style: creditStyle,
                                   shine: _shine.drive(CurveTween(curve: const Interval(0,.655))),
                                 ),
                                 const SizedBox(height: 2),
-                                _ShineText('& Chloe Shat🏍️',
-                                  style: TextStyle(fontFamily:'RobotoDash',fontSize:10,fontWeight:FontWeight.w700,
-                                    color:(isDark ? Colors.grey[300]! : Colors.grey[500]!).withValues(alpha:.74),
-                                    letterSpacing:1.3),
+                                _ShineText(
+                                  '& CHLOE SHAT🏍️',
+                                  style: creditStyle,
                                   shine:_shine.drive(CurveTween(curve:const Interval(.575,1))),
                                 ),
                               ],

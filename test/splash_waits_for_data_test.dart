@@ -21,6 +21,8 @@ void main() {
       ),
     );
     await tester.pump();
+    expect(tester.widget<Text>(find.text('& CHLOE SHAT🏍️')).style,
+        tester.widget<Text>(find.text('POWERED BY LARAPOND')).style);
     final logo = find.descendant(
       of: find.byKey(const ValueKey('splash_logo_blend')),
       matching: find.byType(Opacity),
