@@ -80,6 +80,11 @@ internal class XeniaSpeech(
                 out.add(raw)
                 continue
             }
+            val conversational = conversationStress[bare]
+            if (!haveStress && conversational != null && lower == bare) {
+                out.add(insertAt(raw, conversational, "+"))
+                continue
+            }
             val known = exceptions[bare]
             if (known != null) {
                 out.add(applyException(raw, known[0], known[1], haveStress))
@@ -186,6 +191,12 @@ internal class XeniaSpeech(
         if (at !in 0..raw.length) raw else raw.substring(0, at) + piece + raw.substring(at)
 
     companion object {
+        private val conversationStress = listOf(
+            "дел+а", "поболт+ать", "прив+ет", "р+ада", "сл+ышать", "теб+я",
+            "поговор+ить", "сег+одня", "поболт+аем", "х+очешь", "расскаж+и",
+            "сл+ушаю", "настро+ение", "отл+ично", "спас+ибо", "дав+ай",
+        ).associate { it.replace("+", "") to it.indexOf('+') }
+
         private const val UNK = 126521L
         private const val SOS = 2L
         private const val EOS = 1L

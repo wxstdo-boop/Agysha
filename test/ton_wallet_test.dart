@@ -127,6 +127,11 @@ void main() {
                   'receiver': owner,
                   'receiver_jetton_wallet': owner,
                 }),
+                row('ton_transfer', 'tiny', {
+                  'source': peer,
+                  'destination': owner,
+                  'value': '1000000',
+                })..remove('finality'),
                 row('ton_transfer', 'dust', {
                   'source': peer,
                   'destination': owner,

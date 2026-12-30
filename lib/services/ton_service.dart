@@ -230,10 +230,9 @@ class TonCenter {
           row['success'] is! bool) {
         continue;
       }
-      // Filter finalised dust in integer units, never the wallet balance.
-      if (row['success'] == true &&
-          row['finality'] == 'finalized' &&
-          units <= BigInt.from(token ? 5000 : 5000000)) {
+      // Indexers may omit finality or report a pending trace. Hide dust
+      // consistently in history only, without touching balances or receipts.
+      if (units <= BigInt.from(token ? 5000 : 5000000)) {
         continue;
       }
       var recipient = '';

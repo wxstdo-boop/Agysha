@@ -227,6 +227,18 @@ void main() {
           .widget<AdaCallOverlay>(find.byType(AdaCallOverlay))
           .state;
       final startedAt = ui.value.startedAt;
+      Navigator.of(tester.element(find.byType(AdaCallOverlay))).pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(voice.callAudioEngaged.value, isTrue);
+      expect(ui.value.status, AdaCallStatus.listening);
+      await tester.tap(find.byKey(const ValueKey('ada_restore_call')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        tester.widget<AdaCallOverlay>(find.byType(AdaCallOverlay)).state,
+        same(ui),
+      );
 
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);

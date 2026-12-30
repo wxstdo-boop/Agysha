@@ -540,6 +540,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                             label: TiltLabel(
                               stable: true,
                               doubleSample: true,
+                              keepSize: false,
                               child: Text(
                                 Translations.t('habitName', context),
                                 overflow: TextOverflow.ellipsis,
@@ -641,6 +642,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                   label: TiltLabel(
                                     stable: true,
                                     doubleSample: true,
+                                    keepSize: false,
                                     child: Text(
                                       Translations.t('notes', context),
                                       overflow: TextOverflow.ellipsis,

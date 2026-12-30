@@ -806,30 +806,36 @@ const Map<String, String> _fr = {
   'tipSugarSwapTitle': 'Remplacez le sucre',
   'tipSugarSwapBody':
       'Une envie de sucré ? Prenez un fruit, un carré de chocolat noir ou un thé à la cannelle — le goût est là, le pic de sucre non.',
-  'tipSaltBloatTitle': 'Moins de sel, moins de gonflement',
-  'tipSaltBloatBody':
-      'Snacks salés et sauces retiennent l’eau. Assaisonnez avec des herbes, du citron et des épices — le gonflement part en quelques jours.',
-  'tipPotassiumTitle': 'Le potassium contre la rétention',
-  'tipPotassiumBody':
-      'Bananes, verdure, avocat et légumineuses aident à évacuer l’eau en excès. Ajoutez-en à chaque repas.',
-  'tipWaterBloatTitle': 'L’eau chasse l’eau',
-  'tipWaterBloatBody':
-      'Quand vous buvez trop peu, le corps stocke le liquide. 6 à 8 verres par jour : l’habitude anti-gonflement la plus simple.',
-  'tipLateSaltTitle': 'Pas de sel le soir',
-  'tipLateSaltBody':
-      'Un dîner salé se voit sur le visage au matin. Gardez le repas du soir léger et peu salé.',
-  'tipMoveBloatTitle': 'Bougez pour drainer',
-  'tipMoveBloatBody':
-      '20 minutes de marche ou un effort léger relancent la lymphe — et le gonflement baisse nettement.',
-  'tipProcessedTitle': 'Évitez le transformé',
-  'tipProcessedBody':
-      'Charcuterie, chips et plats préparés sont des bombes de sel. Cuisinez des aliments bruts — et les gonflements s’apaisent.',
-  'tipHerbalTitle': 'Tisanes',
-  'tipHerbalBody':
-      'Pissenlit, ortie et thé vert soutiennent doucement les reins et aident à éliminer l’eau en excès.',
-  'tipSwellingCheckTitle': 'Quand consulter',
+  'tipUrgentSwellingTitle': 'Urgence',
+  'tipUrgentSwellingBody':
+      'Essoufflement, douleur thoracique ou gonflement soudain des lèvres, de la langue ou de la gorge ? Appelle le 112.',
+  'tipOneLegTitle': 'Une jambe gonflée',
+  'tipOneLegBody':
+      'Une jambe gonfle soudain sans raison claire ? Consulte en urgence dès aujourd’hui, même sans douleur.',
+  'tipSwellingCheckTitle': 'Gonflements répétés',
   'tipSwellingCheckBody':
-      'Si le gonflement dure des semaines, est unilatéral ou douloureux — consultez un médecin plutôt que de le « dissoudre » par le régime.',
+      'Prends rendez-vous. Note où et quand le gonflement apparaît et quels médicaments tu prends.',
+  'tipSaltBloatTitle': 'Comparer le sel',
+  'tipSaltBloatBody':
+      'Compare la teneur en sel pour 100 g de deux produits similaires et choisis le moins salé.',
+  'tipPotassiumTitle': 'Compléments',
+  'tipPotassiumBody':
+      'Le potassium peut être dangereux avec certains traitements ou maladies rénales. Demande un avis médical.',
+  'tipWaterBloatTitle': 'Hydratation',
+  'tipWaterBloatBody':
+      'Ne te force pas à boire et ne réduis pas brutalement les boissons. Suis les conseils de ton médecin.',
+  'tipLateSaltTitle': 'Sauces salées',
+  'tipLateSaltBody':
+      'Essaie du citron, de l’aneth ou de l’ail pour remplacer une partie de la sauce salée.',
+  'tipMoveBloatTitle': 'Après une longue assise',
+  'tipMoveBloatBody':
+      'Si les deux pieds gonflent un peu, marche régulièrement et surélève les pieds au repos.',
+  'tipProcessedTitle': 'Sel caché',
+  'tipProcessedBody':
+      'Les soupes préparées et la charcuterie sont souvent très salées. Essaie un plat maison à la place.',
+  'tipHerbalTitle': 'Diurétiques',
+  'tipHerbalBody':
+      'Évite les diurétiques et les plantes drainantes sans avis médical. Ils peuvent perturber les électrolytes du sang.',
   'newTimer': 'Nouveau minuteur',
   'editTimer': 'Modifier le minuteur',
   'timerDuration': 'Durée',

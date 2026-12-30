@@ -737,9 +737,7 @@ class _HandleFlow extends FlowDelegate {
   void paintChildren(FlowPaintingContext context) {
     final target = motion.to;
     final t = motion.phase(now());
-    final delta = target == null
-        ? Offset.zero
-        : motion.handleDelta(t, target);
+    final delta = target == null ? Offset.zero : motion.handleDelta(t, target);
     context.paintChild(
       0,
       transform: Matrix4.translationValues(delta.dx, delta.dy, 0),
@@ -759,9 +757,10 @@ class _CaretMotion {
   Offset handleDelta(double t, Rect target) {
     final point = position(t).bottomCenter;
     return Offset(
-      point.dx.clamp(_viewport.left, _viewport.right),
-      point.dy.clamp(_viewport.top, _viewport.bottom),
-    ) - target.bottomCenter;
+          point.dx.clamp(_viewport.left, _viewport.right),
+          point.dy.clamp(_viewport.top, _viewport.bottom),
+        ) -
+        target.bottomCenter;
   }
 
   double start = 0, duration = 0;
@@ -897,9 +896,13 @@ class _SmoothTypingPainter extends CustomPainter {
     onOffset(editable.offset);
 
     // Где поле нарисовало бы текст — в координатах нашего слоя.
-    final Offset origin = overlayRo.globalToLocal(
-      editable.localToGlobal(Offset.zero),
+    // Resolve siblings through their common ancestor. The route and its
+    // overlapping press/slide transforms must not enter the glyph position.
+    final origin = MatrixUtils.transformPoint(
+      editable.getTransformTo(overlayRo),
+      Offset.zero,
     );
+    if (!origin.isFinite) return;
 
     _paintRoundedSelection(canvas, editable, origin);
     drawCursor?.call(canvas, editable, origin);

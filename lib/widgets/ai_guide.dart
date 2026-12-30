@@ -302,6 +302,18 @@ bool get aiGuideChatOpen => _activeChats > 0;
 const adaCallMaximumDuration = Duration(hours: 12);
 
 /// Открывает мини-чат Ады снизу экрана.
+// Move the same State between the sheet and the compact call controls.
+// Keeping a single owner avoids restarting speech or losing a pending reply.
+GlobalKey<_AiChatBodyState>? _compactCall;
+OverlayEntry? _compactEntry;
+
+void _removeCompactCall() {
+  _compactCall = null;
+  _compactEntry?.remove();
+  _compactEntry?.dispose();
+  _compactEntry = null;
+}
+
 Future<void> showAiGuideChat(BuildContext context) {
   // Быстрые повторные тапы по значку Ады не должны дёргать окно туда-сюда:
   // пока лист открывается/закрывается (или только что закрылся) — тап
@@ -316,9 +328,11 @@ Future<void> showAiGuideChat(BuildContext context) {
   // открывает чат (раньше 1.2 с «проглатывал» второй тап — «через раз»).
   // Защита от пачек тапов — сам isDismissible: false: чат не закрывается
   // от повторного тапа, так что мигать больше нечему.
-  if (sinceClose < const Duration(milliseconds: 300)) {
+  if (_compactCall == null && sinceClose < const Duration(milliseconds: 300)) {
     return Future<void>.value();
   }
+  final key = _compactCall ?? GlobalKey<_AiChatBodyState>();
+  _removeCompactCall();
   _activeChats++;
   _chatBusy = true;
   // Чат открыт на весь экран — пузыря больше нет. Без сброса после
@@ -352,7 +366,7 @@ Future<void> showAiGuideChat(BuildContext context) {
     // Отделяем тяжёлую ленту чата в отдельный composited layer: во время
     // выезда bottom sheet Android двигает готовый слой, а не перерисовывает
     // весь экран и все карточки под ним на каждом кадре.
-    builder: (_) => const RepaintBoundary(child: _AiChatSheet()),
+    builder: (_) => RepaintBoundary(child: _AiChatSheet(key)),
   ).whenComplete(() {
     _activeChats = 0;
     _chatBusy = false;
@@ -363,7 +377,8 @@ Future<void> showAiGuideChat(BuildContext context) {
 
 /// Фиксированное окно ИИ-чата с адаптивным стеклом и закруглением всех 4 углов.
 class _AiChatSheet extends StatefulWidget {
-  const _AiChatSheet();
+  const _AiChatSheet(this.bodyKey);
+  final GlobalKey<_AiChatBodyState> bodyKey;
 
   @override
   State<_AiChatSheet> createState() => _AiChatSheetState();
@@ -630,7 +645,71 @@ class _AiChatSheetState extends State<_AiChatSheet>
 
   /// Клавиатура и её состояние живут в теле чата, а «назад» ловит лист:
   /// ключ даёт листу право спросить тело, открыта ли клавиатура.
-  final GlobalKey<_AiChatBodyState> _bodyKey = GlobalKey<_AiChatBodyState>();
+  GlobalKey<_AiChatBodyState> get _bodyKey => widget.bodyKey;
+  bool _detached = false;
+
+  void _minimizeCall() {
+    final state = body;
+    if (state == null ||
+        !state._callActive ||
+        state._callMuted ||
+        state._callSuspended ||
+        _detached) {
+      return;
+    }
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final key = _bodyKey;
+    setState(() => _detached = true);
+    _compactCall = key;
+    final entry = OverlayEntry(
+      maintainState: true,
+      builder: (context) => Stack(
+        children: [
+          Positioned.fill(
+            child: Offstage(
+              child: TickerMode(
+                enabled: false,
+                child: Material(child: _AiChatBody(key: key)),
+              ),
+            ),
+          ),
+          Positioned(
+            top: MediaQuery.paddingOf(context).top + 8,
+            right: 12,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: aiLockScreenVisible,
+              builder: (_, locked, child) =>
+                  locked ? const SizedBox.shrink() : child!,
+              child: Material(
+                elevation: 5,
+                shape: const StadiumBorder(),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.call_rounded),
+                      key: const ValueKey('ada_restore_call'),
+                      onPressed: () => showAiGuideChat(context),
+                    ),
+                    IconButton(
+                      icon: const Icon(
+                        Icons.call_end_rounded,
+                        color: Colors.redAccent,
+                      ),
+                      onPressed: state._endCall,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    _compactEntry = entry;
+    overlay.insert(entry);
+  }
+
   _AiChatBodyState? get body => _bodyKey.currentState;
 
   @override
@@ -660,7 +739,10 @@ class _AiChatSheetState extends State<_AiChatSheet>
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+        if (didPop) {
+          _minimizeCall();
+          return;
+        }
         // На первом «назад» убираем только клавиатуру.
         if (body?.hideKeyboardForBack() ?? false) return;
         _requestClose();
@@ -782,7 +864,9 @@ class _AiChatSheetState extends State<_AiChatSheet>
                                 child: child,
                               ),
                             ),
-                            child: _AiChatBody(key: _bodyKey),
+                            child: _detached
+                                ? const SizedBox.shrink()
+                                : _AiChatBody(key: _bodyKey),
                           ),
                         ),
                       ),
@@ -939,7 +1023,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   bool _callAppVisible = true;
   bool _callAppDetached = false;
   bool _callBackgroundReady = false;
-  bool _callHeardSpeech = false;
+  bool _openingDeferred = false;
   static int _nextCallOpening = 0;
   bool _callOpeningPending = false;
   bool _callCheckInAvailable = false;
@@ -1820,11 +1904,16 @@ class _AiChatBodyState extends State<_AiChatBody>
     // then add the message and close the keyboard at the anchored bottom.
     final distance = _scrollCtrl.offset;
     final duration = Duration(
-      milliseconds: (274 + 4.1 * math.sqrt(distance) + .060 * math.max(0, distance - 900))
-          .clamp(320, 1850)
-          .round(),
+      milliseconds:
+          (274 + 4.1 * math.sqrt(distance) + .060 * math.max(0, distance - 900))
+              .clamp(320, 1850)
+              .round(),
     );
-    await _scrollCtrl.animateTo(0, duration: duration, curve: Curves.easeInOutSine);
+    await _scrollCtrl.animateTo(
+      0,
+      duration: duration,
+      curve: Curves.easeInOutSine,
+    );
   }
 
   String _friendlyAiError(Object error) {
@@ -2644,6 +2733,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         ?.hideToolbar();
     _callSpeechRate = AdaCallHistory.preferredRate;
     _callActive = true;
+    _openingDeferred = false;
     _callOpeningPending = true;
     _callCheckInAvailable = true;
     _callReplies.clear();
@@ -2680,6 +2770,7 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _endCall() {
     if (!_callActive) return;
+    if (_compactCall?.currentState == this) _removeCompactCall();
     final started = _callUi.value.startedAt;
     if (started != null) {
       final seconds = DateTime.now().difference(started).inSeconds;
@@ -2796,7 +2887,6 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     _callAcceptsRecognizerEvents = true;
-    _callHeardSpeech = false;
     AdaVoiceService.instance.level.value = 0;
     final ok = await AdaVoiceService.instance.start(
       languageCode: _callLanguage,
@@ -2946,14 +3036,14 @@ class _AiChatBodyState extends State<_AiChatBody>
         _setCallStatus(AdaCallStatus.listening);
         _armCallInitiative();
       case AdaSpeechEventType.speaking:
-        _noteCallUserSpeech();
-        _callHeardSpeech = true;
-        _callErrorStreak = 0;
+        // Android can report speech for room noise before any words.
         _setCallStatus(AdaCallStatus.listening);
+        _armCallInitiative();
+        _onCallInitiativeMicLevel();
+        _callErrorStreak = 0;
       case AdaSpeechEventType.partial:
         if (event.text.trim().isNotEmpty) {
           _noteCallUserSpeech();
-          _callHeardSpeech = true;
         }
         _callErrorStreak = 0;
         if (_callUi.value.partial == event.text &&
@@ -2971,7 +3061,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       case AdaSpeechEventType.finalResult:
         _callErrorStreak = 0;
         _callVoiceBargeArmed = false;
-        _onCallFinal(event.text.trim().isEmpty ? _callUi.value.partial : event.text);
+        _onCallFinal(
+          event.text.trim().isEmpty ? _callUi.value.partial : event.text,
+        );
       case AdaSpeechEventType.end:
         AdaVoiceService.instance.level.value = 0;
         _armCallEndWatch();
@@ -3046,7 +3138,8 @@ class _AiChatBodyState extends State<_AiChatBody>
     if (!mounted || session != _callSession || !_callActive || _callMuted) {
       return true;
     }
-    if (!_callAcceptsRecognizerEvents || !_acceptsSpeech(_callUi.value.status)) {
+    if (!_callAcceptsRecognizerEvents ||
+        !_acceptsSpeech(_callUi.value.status)) {
       return true;
     }
     final text = _callUi.value.partial.trim();
@@ -3093,14 +3186,14 @@ class _AiChatBodyState extends State<_AiChatBody>
     // Several OEM recognizers close an otherwise healthy session on silence.
     // Wait a beat before reopening (some engines beep at every start), and
     // reserve the failure streak for real speech errors / busy clients.
-    if (code == 6 || (code == 7 && !_callHeardSpeech)) {
+    if (code == 6 || code == 7) {
       _callErrorStreak = 0;
       _callAcceptsRecognizerEvents = false;
       AdaVoiceService.instance.level.value = 0;
       _restartListeningSoon(delay: const Duration(milliseconds: 350));
       return;
     }
-    if (code == 5 || code == 7 || code == 8) {
+    if (code == 5 || code == 8) {
       _callErrorStreak++;
       if (_callErrorStreak >= 3) {
         _setCallError(
@@ -3172,7 +3265,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     // Voice-level evidence usually arrives before results, especially on the
     // continuous recognizer. Never fire a prompt across those first syllables.
     if (_callInitiativeTimer == null || !_callCanInitiate) return;
-    if (AdaVoiceService.instance.level.value < 0.12) return;
+    if (AdaVoiceService.instance.level.value < .22) return;
+    if (_callOpeningPending && _openingDeferred) return;
+    _openingDeferred = true;
     _cancelCallInitiative();
     _armCallInitiative();
   }
@@ -3190,7 +3285,8 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callInitiativeTimer = null;
         if (session != _callSession || !_callCanInitiate) return;
         final voice = AdaVoiceService.instance;
-        if (voice.level.value >= 0.12) {
+        if (voice.level.value >= .22 && !(opening && _openingDeferred)) {
+          _openingDeferred = true;
           _armCallInitiative();
           return;
         }

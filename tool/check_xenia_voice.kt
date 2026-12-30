@@ -7,11 +7,11 @@ import kotlin.math.abs
 /**
  * JVM smoke test using the extracted XeniaPack directory, ONNX Runtime 1.23.2
  * and org.json. Compile with XeniaVoice, XeniaSpeech, XeniaIstft,
- * TinyVocaVoice, Pin and AdaVoiceProsody. No network or microphone required.
+ * TinyVocaVoice, Pin, AdaNeuralTone and AdaVoiceProsody. No network or microphone required.
  */
 fun main(args: Array<String>) {
     require(args.size == 1) { "Pass the folder with the three ONNX graphs and two JSON tables" }
-    val lines = listOf("Привет! Рада тебя слышать.", "Привет! Как твой день?", "Встреча в 15:30.")
+    val lines = listOf("Привет! Рада тебя слышать.", "Привет! Как твой день?", "Встреча в 15:30.", "Как дела? Хочешь поболтать?")
     XeniaVoice.open(File(args.single())).use { voice ->
         for (line in lines) {
             val pcm = voice.speak(line, 0.98f) { true }

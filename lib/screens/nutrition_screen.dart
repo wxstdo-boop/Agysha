@@ -399,10 +399,9 @@ class _NutritionScreenState extends State<NutritionScreen>
                         releaseDuration: const Duration(milliseconds: 360),
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .primary
-                                .withValues(alpha: .76),
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.primary.withValues(alpha: .76),
                             minimumSize: const Size.fromHeight(52),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
@@ -2052,115 +2051,125 @@ class _NutritionScreenState extends State<NutritionScreen>
         'group': 'sugar',
       },
       {
-        'icon': Icons.water_drop,
+        'icon': Icons.emergency_rounded,
         'title': Translations.t(
-          'tipSaltBloatTitle',
+          'tipUrgentSwellingTitle',
           context,
-          'Less salt, less bloat',
+          'Swelling emergency',
         ),
+        'body': Translations.t(
+          'tipUrgentSwellingBody',
+          context,
+          'Breathlessness, chest pain or sudden swelling of lips, tongue or throat? Call emergency services now.',
+        ),
+        'color': Colors.redAccent,
+        'group': 'priority',
+      },
+      {
+        'icon': Icons.medical_services_outlined,
+        'title': Translations.t('tipOneLegTitle', context, 'One swollen leg'),
+        'body': Translations.t(
+          'tipOneLegBody',
+          context,
+          'Sudden unexplained swelling in one leg needs urgent medical attention today, even without pain.',
+        ),
+        'color': Colors.redAccent,
+        'group': 'priority',
+      },
+      {
+        'icon': Icons.event_note_rounded,
+        'title': Translations.t(
+          'tipSwellingCheckTitle',
+          context,
+          'Recurring swelling',
+        ),
+        'body': Translations.t(
+          'tipSwellingCheckBody',
+          context,
+          'Book a medical visit. Note when and where swelling appears and which medicines you take.',
+        ),
+        'color': Colors.teal,
+        'group': 'priority',
+      },
+      {
+        'icon': Icons.water_drop,
+        'title': Translations.t('tipSaltBloatTitle', context, 'Compare salt'),
         'body': Translations.t(
           'tipSaltBloatBody',
           context,
-          'Salty snacks and sauces hold water in. Season with herbs, lemon and spices instead — the puffiness drops in a couple of days.',
-        ),
-        'color': Colors.blueGrey,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.eco,
-        'title': Translations.t(
-          'tipPotassiumTitle',
-          context,
-          'Potassium against puffiness',
-        ),
-        'body': Translations.t(
-          'tipPotassiumBody',
-          context,
-          'Bananas, greens, avocado and beans help push excess water out. Add one to every meal.',
-        ),
-        'color': Colors.lightGreen,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.local_drink_outlined,
-        'title': Translations.t(
-          'tipWaterBloatTitle',
-          context,
-          'Water flushes water',
-        ),
-        'body': Translations.t(
-          'tipWaterBloatBody',
-          context,
-          'When you drink too little, the body stores fluid. 6–8 glasses a day is the simplest anti-bloat habit.',
-        ),
-        'color': Colors.lightBlue,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.nightlight_outlined,
-        'title': Translations.t(
-          'tipLateSaltTitle',
-          context,
-          'No salt at night',
-        ),
-        'body': Translations.t(
-          'tipLateSaltBody',
-          context,
-          'A salty dinner shows up on the face by morning. Keep the evening meal light and low-salt.',
-        ),
-        'color': Colors.deepPurple,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.directions_walk,
-        'title': Translations.t('tipMoveBloatTitle', context, 'Move to drain'),
-        'body': Translations.t(
-          'tipMoveBloatBody',
-          context,
-          'A 20-minute walk or a light workout gets the lymph moving and the puffiness visibly down.',
+          'Compare salt per 100 g on two similar products. Choose the one with less salt.',
         ),
         'color': Colors.teal,
         'group': 'bloat',
       },
       {
-        'icon': Icons.no_food_outlined,
+        'icon': Icons.medication_outlined,
         'title': Translations.t(
-          'tipProcessedTitle',
+          'tipPotassiumTitle',
           context,
-          'Skip processed food',
+          'Potassium supplements',
         ),
+        'body': Translations.t(
+          'tipPotassiumBody',
+          context,
+          'Avoid potassium supplements for swelling without medical advice. They can be risky with kidney disease or some medicines.',
+        ),
+        'color': Colors.teal,
+        'group': 'bloat',
+      },
+      {
+        'icon': Icons.local_drink_outlined,
+        'title': Translations.t('tipWaterBloatTitle', context, 'Fluid intake'),
+        'body': Translations.t(
+          'tipWaterBloatBody',
+          context,
+          'Avoid drastic fluid restriction or forced drinking. Follow any fluid plan your clinician prescribed.',
+        ),
+        'color': Colors.teal,
+        'group': 'bloat',
+      },
+      {
+        'icon': Icons.restaurant,
+        'title': Translations.t('tipLateSaltTitle', context, 'Salty sauces'),
+        'body': Translations.t(
+          'tipLateSaltBody',
+          context,
+          'Try lemon, dill or garlic in place of some of the salty sauce at dinner.',
+        ),
+        'color': Colors.teal,
+        'group': 'bloat',
+      },
+      {
+        'icon': Icons.directions_walk,
+        'title': Translations.t('tipMoveBloatTitle', context, 'After sitting'),
+        'body': Translations.t(
+          'tipMoveBloatBody',
+          context,
+          'For mild swelling of both feet after sitting, take walking breaks and prop up your feet when resting.',
+        ),
+        'color': Colors.teal,
+        'group': 'bloat',
+      },
+      {
+        'icon': Icons.shopping_bag_outlined,
+        'title': Translations.t('tipProcessedTitle', context, 'Hidden salt'),
         'body': Translations.t(
           'tipProcessedBody',
           context,
-          'Sausages, chips and ready meals are salt bombs. Cook from whole foods and the swelling eases.',
+          'Ready-made soup and cured meats can be high in salt. Try replacing one with a home-cooked dish.',
         ),
-        'color': Colors.orange,
+        'color': Colors.teal,
         'group': 'bloat',
       },
       {
-        'icon': Icons.emoji_food_beverage_outlined,
-        'title': Translations.t('tipHerbalTitle', context, 'Herbal teas'),
+        'icon': Icons.local_cafe_outlined,
+        'title': Translations.t('tipHerbalTitle', context, 'Diuretics'),
         'body': Translations.t(
           'tipHerbalBody',
           context,
-          'Dandelion, nettle and green tea gently support the kidneys and help shed excess water.',
+          'Do not self-treat swelling with water pills or diuretic herbs. They can disrupt blood electrolyte levels.',
         ),
-        'color': Colors.green,
-        'group': 'bloat',
-      },
-      {
-        'icon': Icons.medical_services_outlined,
-        'title': Translations.t(
-          'tipSwellingCheckTitle',
-          context,
-          'When to see a doctor',
-        ),
-        'body': Translations.t(
-          'tipSwellingCheckBody',
-          context,
-          'If puffiness stays for weeks, is one-sided or comes with pain — see a doctor rather than dieting it away.',
-        ),
-        'color': Colors.redAccent,
+        'color': Colors.teal,
         'group': 'bloat',
       },
     ];
@@ -2176,7 +2185,7 @@ class _NutritionScreenState extends State<NutritionScreen>
     final tips = _pickDiverseTips(allTips, rng);
 
     return SizedBox(
-      height: 160,
+      height: 100 + MediaQuery.textScalerOf(context).scale(14) * 7.5,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: tips.length,
@@ -2246,7 +2255,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                             color: theme.colorScheme.cardDetailInk,
                             height: 1.3,
                           ),
-                          maxLines: 4,
+                          maxLines: 6,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -2275,11 +2284,14 @@ class _NutritionScreenState extends State<NutritionScreen>
     String groupOf(Map<String, dynamic> tip) =>
         (tip['group'] as String?) ?? 'general';
 
+    final priority = <Map<String, dynamic>>[];
     final sugar = <Map<String, dynamic>>[];
     final bloat = <Map<String, dynamic>>[];
     final general = <Map<String, dynamic>>[];
     for (final t in all) {
       switch (groupOf(t)) {
+        case 'priority':
+          priority.add(t);
         case 'sugar':
           sugar.add(t);
         case 'bloat':
@@ -2300,11 +2312,11 @@ class _NutritionScreenState extends State<NutritionScreen>
     final rest = <Map<String, dynamic>>[...sugar, ...bloat, ...general]
       ..shuffle(rng);
     for (final t in rest) {
-      if (picked.length >= 8) break;
+      if (picked.length + priority.length >= 8) break;
       picked.add(t);
     }
     picked.shuffle(rng);
-    return picked;
+    return [...priority, ...picked];
   }
 }
 
