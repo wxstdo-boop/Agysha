@@ -633,6 +633,27 @@ class _CompactToggle extends StatelessWidget {
       ),
       builder: (_, t, control) {
         Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+        final badge = Container(
+          width: 32,
+          height: 32,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: mix(cs.surface, cs.primary.withValues(alpha: .15)),
+            border: Border.all(
+              color: mix(
+                cs.outlineVariant,
+                cs.primary,
+              ).withValues(alpha: .4 + .15 * t),
+              width: 1.4,
+            ),
+          ),
+          child: Icon(
+            icon,
+            size: 18,
+            color: mix(cs.onSurfaceVariant, cs.primary),
+          ),
+        );
         final accent = mix(cs.outline.withValues(alpha: .64), cs.primary);
         return Container(
           decoration: BoxDecoration(
@@ -665,30 +686,10 @@ class _CompactToggle extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: mix(
-                              cs.surface,
-                              cs.primary.withValues(alpha: .15),
-                            ),
-                            border: Border.all(
-                              color: mix(
-                                cs.outlineVariant,
-                                cs.primary,
-                              ).withValues(alpha: .4 + .15 * t),
-                              width: 1.4,
-                            ),
-                          ),
-                          child: Icon(
-                            icon,
-                            size: 18,
-                            color: mix(cs.onSurfaceVariant, cs.primary),
-                          ),
-                        ),
+                        if (onLongPress != null)
+                          SmoothTooltip(message: 'Плавность', child: badge)
+                        else
+                          badge,
                         const Spacer(),
                         control!,
                       ],
