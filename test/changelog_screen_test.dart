@@ -91,6 +91,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('changelog_list')), findsOneWidget);
     expect(find.text('1.6.999'), findsOneWidget);
+    expect(find.text('patch'), findsOneWidget);
     expect(find.byKey(const ValueKey('changelog_developing_card')), findsNothing);
     expect(find.text('Четвёртый пункт'), findsOneWidget);
 

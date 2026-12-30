@@ -26,7 +26,13 @@ void main() {
   test('Оформление привязано к точному имени и странице продукта', () {
     final entries = directoryResults('', licensedBankNames);
     for (final entry in virtualCardApplications.entries) {
-      expect(entries, contains(entry.key));
+      if (virtualCards.containsKey(entry.key)) {
+        final issuer = directoryResults(entry.key, licensedBankNames).single;
+        expect(entries, contains(issuer));
+        expect(entries, isNot(contains(entry.key)));
+      } else {
+        expect(entries, contains(entry.key));
+      }
       final uri = Uri.parse(entry.value);
       expect(uri.scheme, 'https');
       expect(uri.pathSegments.first, isNotEmpty);
@@ -97,6 +103,7 @@ void main() {
             '<td><a href="/finorg/foinfo/?ogrn=1027700067328">АО "АЛЬФА-БАНК"</a></td>'
             '<td>АО</td><td>03.01.1991</td><td>Действующая</td><td></td></tr>',
         for (var i = 2; i <= 301; i++) row(i, '', 'Действующая'),
+        row(1027700067328, '', 'Действующая'),
         row(302, 'НКО', 'Действующая'),
         row(303, '', 'Отозвана'),
       ].join();
@@ -192,16 +199,19 @@ void main() {
     ]) {
       expect(p2pPersonFriendly(name), isTrue, reason: name);
     }
-    expect(directoryResults('юмани', licensedBankNames), contains(money));
-    expect(
-      directoryResults('виртуальная', licensedBankNames),
-      hasLength(virtualCards.length),
-    );
+    expect(directoryResults('юмани', licensedBankNames), [money]);
+    for (final product in virtualCards.keys) {
+      expect(
+        directoryResults(product, licensedBankNames),
+        hasLength(1),
+        reason: product,
+      );
+    }
+    expect(directoryResults('виртуальная', licensedBankNames), hasLength(20));
     final banks = directoryResults('', licensedBankNames);
     final total =
         licensedBankNames.length +
         walletOperators.length +
-        virtualCards.length +
         telegramWallets.length;
     expect(banks.toSet().length, total);
     expect(
@@ -244,7 +254,6 @@ void main() {
     final total =
         licensedBankNames.length +
         walletOperators.length +
-        virtualCards.length +
         telegramWallets.length;
     await tester.pump(const Duration(milliseconds: 180));
     final partial = find.textContaining(RegExp(r'^Всего: [0-9]{2}$'));
@@ -342,7 +351,6 @@ void main() {
       final total =
           licensedBankNames.length +
           walletOperators.length +
-          virtualCards.length +
           telegramWallets.length;
       await tester.pumpAndSettle();
       expect(find.text('Всего: $total'), findsOneWidget);

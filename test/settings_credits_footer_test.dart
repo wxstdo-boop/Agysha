@@ -14,8 +14,8 @@ import 'package:agysha/widgets/credits_footer.dart';
 /// Подпись тестеров живёт в самом низу настроек: полупрозрачный текст,
 /// под ним лицензия и «| Agysha» одной строкой, снизу красноватая полоса.
 void main() {
-  test('подпись тестеров — Лара Понд, Kokos, Grok Premium', () {
-    expect(CreditsFooter.names, 'Лара Понд, Kokos, Grok Premium');
+  test('подпись тестеров — Лара Понд, Kokos, Grok Premium🫶', () {
+    expect(CreditsFooter.names, 'Лара Понд, Kokos, Grok Premium🫶');
   });
 
   late Directory tmpDir;

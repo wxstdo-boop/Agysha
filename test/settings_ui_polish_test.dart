@@ -610,6 +610,34 @@ void main() {
     return text.data ?? '';
   }
 
+  testWidgets('удержание края листает несколько тем до отпускания', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    final drum = find.byKey(const ValueKey('theme_revolver'));
+    await tester.ensureVisible(drum);
+    await tester.pump(const Duration(milliseconds: 200));
+    final state = AgyshaApp.of(tester.element(drum));
+    final before = state.themeKey;
+    final rect = tester.getRect(drum);
+    final finger = await tester.startGesture(
+      rect.center + const Offset(100, -16),
+    );
+    await tester.pump(const Duration(milliseconds: 550));
+    final seen = <String>{hubLabel(tester, drum)};
+    for (var i = 0; i < 54; i++) {
+      await tester.pump(const Duration(milliseconds: 32));
+      seen.add(hubLabel(tester, drum));
+    }
+    expect(seen.length, greaterThanOrEqualTo(3));
+    expect(state.themeKey, before);
+    await finger.up();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(state.themeKey, isNot(before));
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets(
     'лента тем: подпись идёт за пальцем, тема — только на остановке',
     (tester) async {

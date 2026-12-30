@@ -43,6 +43,7 @@ class BankRegistry {
     if (date == null) throw const FormatException('Unknown registry date');
     final names = <String>{};
     final identities = <String, String>{};
+    final seenOgrn = <String>{};
     for (final row in document.querySelectorAll('tr')) {
       final cells = row.children;
       if (cells.length < 9 ||
@@ -58,9 +59,10 @@ class BankRegistry {
           name.length > 250) {
         throw const FormatException('Unexpected bank record');
       }
-      names.add(name);
       final registration = cells[2].text.trim();
       final ogrn = cells[3].text.trim();
+      if (RegExp(r'^\d{13}$').hasMatch(ogrn) && !seenOgrn.add(ogrn)) continue;
+      names.add(name);
       if (RegExp(r'^\d{1,4}$').hasMatch(registration) &&
           RegExp(r'^\d{13}$').hasMatch(ogrn)) {
         identities[name] = '$registration:$ogrn';

@@ -11,7 +11,7 @@ import 'tilt_surface.dart';
 class CreditsFooter extends StatelessWidget {
   const CreditsFooter({super.key, this.onAgyshaTap});
 
-  static const String names = 'Лара Понд, Kokos, Grok Premium';
+  static const String names = 'Лара Понд, Kokos, Grok Premium🫶';
 
   /// Нажатие на «Agysha»: открывает тот же диалог dev-режима, что
   /// раньше висел текстом в карточке данных.

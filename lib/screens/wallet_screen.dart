@@ -899,8 +899,7 @@ class _WalletScreenState extends State<WalletScreen>
     _hintTimer = Timer(const Duration(seconds: 10), () {
       if (mounted) setState(() => _showHint = false);
     });
-    _banks.refresh();
-    unawaited(_syncTon());
+
     _garlandController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 22500),
@@ -911,9 +910,30 @@ class _WalletScreenState extends State<WalletScreen>
     );
   }
 
+  Animation<double>? _entrance;
+  bool _started = false;
+
+  void _onEntrance(AnimationStatus status) {
+    if (!mounted || _started || status != AnimationStatus.completed) return;
+    _started = true;
+    _entrance?.removeStatusListener(_onEntrance);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_syncTon());
+      unawaited(_banks.refresh());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_started) {
+      _entrance?.removeStatusListener(_onEntrance);
+      _entrance = ModalRoute.of(context)?.animation;
+      _entrance?.addStatusListener(_onEntrance);
+      _onEntrance(_entrance?.status ?? AnimationStatus.completed);
+    }
     if (MediaQuery.disableAnimationsOf(context) ||
         !(ModalRoute.isCurrentOf(context) ?? true)) {
       _garlandController.stop();
@@ -928,6 +948,7 @@ class _WalletScreenState extends State<WalletScreen>
     _timer?.cancel();
     _retryBalance?.cancel();
     _hintTimer?.cancel();
+    _entrance?.removeStatusListener(_onEntrance);
     _banks.dispose();
     _apiTon.close();
     _accountFade.dispose();

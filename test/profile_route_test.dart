@@ -148,7 +148,6 @@ void main() {
     final total =
         licensedBankNames.length +
         walletOperators.length +
-        virtualCards.length +
         telegramWallets.length;
     await tester.pump(const Duration(milliseconds: 800));
     final banks = find.text('Всего: $total');

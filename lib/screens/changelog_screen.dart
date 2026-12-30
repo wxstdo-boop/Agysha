@@ -256,21 +256,47 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
             children: [
               Row(
                 children: [
-                  if (isLatest)
-                    _LatestVersion(version: entry.version)
-                  else
-                    TiltLabel(
-                      stable: true,
-                      doubleSample: true,
-                      child: Text(
-                        entry.version,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: Weights.bold,
+                  Flexible(
+                    fit: FlexFit.tight,
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isLatest)
+                              _LatestVersion(version: entry.version)
+                            else
+                              TiltLabel(
+                                stable: true,
+                                doubleSample: true,
+                                child: Text(
+                                  entry.version,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: theme.colorScheme.primary,
+                                    fontWeight: Weights.bold,
+                                  ),
+                                ),
+                              ),
+                            const SizedBox(width: 7),
+                            TiltLabel(
+                              stable: true,
+                              child: Text(
+                                'patch',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: .52,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                         ),
                       ),
                     ),
-                  const Spacer(),
+                  ),
                   if (stamp.isNotEmpty)
                     TiltLabel(
                       stable: true,
