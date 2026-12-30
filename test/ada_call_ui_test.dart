@@ -487,7 +487,7 @@ void main() {
 
     final badge = find.byKey(const ValueKey('ada_call_3d_preview_badge'));
     await showCall(realStage: false);
-    expect(find.text('3D-режим · скоро'), findsOneWidget);
+    expect(find.text('3D-метавселенная · скоро'), findsOneWidget);
     expect(
       find.ancestor(of: badge, matching: find.byType(AdaSnow)),
       findsOneWidget,

@@ -136,6 +136,30 @@ extension _ProfileCards on _ProfileScreenState {
                         clipBehavior: Clip.none,
                         alignment: Alignment.center,
                         children: [
+                          // The halo is outside the moving photo and its changing
+                          // liquid clip. Its radius and alpha stay fixed on press.
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: RepaintBoundary(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: (_service.avatarImagePath == null
+                                            ? profileAvatarColors(_service.avatarIndex).first
+                                            : Colors.black).withValues(
+                                              alpha: theme.brightness == Brightness.dark ? .34 : .14,
+                                            ),
+                                        blurRadius: 18,
+                                        spreadRadius: 5,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                           // Аватарка с тактильным откликом и плавной сменой
                           PressScale(
                             pressedScale: 0.93,

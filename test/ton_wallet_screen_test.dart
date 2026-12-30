@@ -123,6 +123,7 @@ void main() {
     }
 
     final before = await layout(5);
+    expect(before.height, 400);
     final row = tester.getSize(find.text('Запись 0'));
     expect(await layout(6), before);
     expect(tester.getSize(find.text('Запись 0')), row);

@@ -413,7 +413,7 @@ class _WalletScreenState extends State<WalletScreen>
       return Card(
         margin: const EdgeInsets.only(bottom: 8),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           child: Row(
             children: [
               _transferMark(
@@ -440,6 +440,7 @@ class _WalletScreenState extends State<WalletScreen>
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     TiltLabel(
                       stable: true,
@@ -451,7 +452,9 @@ class _WalletScreenState extends State<WalletScreen>
                             : item.incoming
                             ? 'Получено'
                             : 'Отправлено',
-                        style: theme.textTheme.titleSmall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(height: 1.22),
                       ),
                     ),
                     FittedBox(
@@ -460,7 +463,7 @@ class _WalletScreenState extends State<WalletScreen>
                         stable: true,
                         child: Text(
                           _when(item.timestamp),
-                          style: theme.textTheme.bodySmall,
+                          style: theme.textTheme.bodySmall?.copyWith(height: 1.24),
                         ),
                       ),
                     ),
@@ -471,6 +474,7 @@ class _WalletScreenState extends State<WalletScreen>
                           '${item.recipient.substring(0, 6)}…${item.recipient.substring(item.recipient.length - 2)}',
                           maxLines: 1,
                           style: theme.textTheme.bodySmall?.copyWith(
+                            height: 1.24,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
@@ -1974,7 +1978,7 @@ class _WalletHistoryPagerState extends State<WalletHistoryPager> {
   @override
   Widget build(BuildContext context) {
     final count = math.min(widget.count, WalletHistoryPager.limit);
-    final height = 40 + MediaQuery.textScalerOf(context).scale(64);
+    final height = 28 + MediaQuery.textScalerOf(context).scale(52);
     Widget page(int index) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

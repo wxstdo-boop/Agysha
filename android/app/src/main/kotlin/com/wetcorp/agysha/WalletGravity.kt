@@ -24,6 +24,8 @@ internal class WalletGravity(private val activity: Activity) :
     private var lastRotation = 0L
     private var peakAt = 0L
     private var shakeAt = 0L
+    private val baseline = FloatArray(3)
+    private var lastSample = 0L
     private var peakX = 0f
     private var peakY = 0f
     private var peakZ = 0f
@@ -32,18 +34,32 @@ internal class WalletGravity(private val activity: Activity) :
     // Two quick reversals, then a quiet interval. Never send raw samples.
     private fun shake(event: SensorEvent) {
         val t = event.timestamp / 1_000_000L
-        val (x, y, z) = event.values
+        // Remove gravity so a light horizontal shake works in portrait
+        // and landscape. A slow tilt alone never produces three peaks.
+        val elapsed = t - lastSample
+        lastSample = t
+        if (elapsed !in 1L..300L) {
+            event.values.copyInto(baseline, endIndex = 3)
+            peakAt = 0L
+            return
+        }
+        val gain = elapsed / (200f + elapsed)
+        for (i in 0..2) baseline[i] += (event.values[i] - baseline[i]) * gain
+        val x = event.values[0] - baseline[0]
+        val y = event.values[1] - baseline[1]
+        val z = event.values[2] - baseline[2]
         val power = x*x + y*y + z*z
-        if (power < 16f * 16f) return
+        if (power < 5.2f * 5.2f) return
         if (shakeAt != 0L && t - shakeAt < 1200L) {
             shakeAt = t
             return
         }
         val dt = t - peakAt
-        if (peakAt == 0L || dt > 430L) {
+        if (peakAt == 0L || dt > 475L) {
             reversals = 0
         } else {
-            if (dt < 65L || x*peakX + y*peakY + z*peakZ >= 0f) return
+            val previous = peakX*peakX + peakY*peakY + peakZ*peakZ
+            if (dt < 58L || x*peakX + y*peakY + z*peakZ > -0.3f * sqrt(power * previous)) return
             if (++reversals >= 2) {
                 shakeAt = t
                 peakAt = 0L
@@ -82,6 +98,7 @@ internal class WalletGravity(private val activity: Activity) :
             reference = null
             rest = null
             peakAt = 0L
+            lastSample = 0L
             lastRotation = 0L
         } else if (!active) {
             // Some firmwares advertise a virtual sensor but emit no samples.

@@ -1780,7 +1780,7 @@ class _TasksScreenState extends State<TasksScreen>
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(
+            child: TiltLabel(stable: true, child: Text(
               sanitizeTextForWrap(note),
               // ВЕСЬ текст заметки всегда виден: без maxLines длинная
               // заметка (до 1000 символов) переносится целиком, а карточка
@@ -1795,7 +1795,7 @@ class _TasksScreenState extends State<TasksScreen>
                 fontWeight: FontWeight.w600,
                 height: 1.35,
               ),
-            ),
+            )),
           ),
         ],
       ),
@@ -2193,7 +2193,7 @@ class _TaskNoteSheetState extends State<_TaskNoteSheet> {
                     contextMenuBuilder: minimalContextMenuBuilder,
                     buildCounter: smoothCharCounterBuilder,
                     decoration: InputDecoration(
-                      hintText: Translations.t('taskNoteHint', context),
+                      hint: TiltLabel(stable: true, doubleSample: true, child: Text(Translations.t('taskNoteHint', context), overflow: TextOverflow.clip)),
                       filled: true,
                       fillColor: cs.surfaceContainerLowest.withValues(
                         alpha: 0.7,

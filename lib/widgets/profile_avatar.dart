@@ -398,7 +398,7 @@ class ProfileAvatar extends StatelessWidget {
     return Stack(
       alignment: Alignment.center,
       clipBehavior: Clip.none,
-      children: [glow, clipped, ring],
+      children: [if (motion == null) glow, clipped, ring],
     );
   }
 
@@ -447,24 +447,25 @@ class ProfileAvatar extends StatelessWidget {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        // Мягкое элегантное полуразмытие (аура/ореол) позади шарика
-        Positioned.fill(
-          child: Transform.scale(
-            scale: 1.10,
-            child: Container(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: color.withValues(alpha: dark ? 0.38 : 0.22),
-                    blurRadius: size * 0.22,
-                    spreadRadius: size * 0.03,
-                  ),
-                ],
+        // The animated profile supplies an independent halo.
+        if (motion == null)
+          Positioned.fill(
+            child: Transform.scale(
+              scale: 1.10,
+              child: Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: color.withValues(alpha: dark ? 0.38 : 0.22),
+                      blurRadius: size * 0.22,
+                      spreadRadius: size * 0.03,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
         // Основа: мягкий градиент — светлое «стеклянное» пятно сверху-слева,
         // к плотному красному внизу. Ровная обводка как у кружков привычек.
         Positioned.fill(
