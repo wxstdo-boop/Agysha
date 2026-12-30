@@ -319,6 +319,15 @@ void main() {
 
     expect(fading, greaterThan(gone), reason: 'удалённая буква ещё догорает');
     expect(fading, lessThan(full), reason: 'и уже не такая плотная, как была');
+
+    // Three IME updates before a single paint must fade all three letters.
+    controller.text = 'MM';
+    controller.text = 'M';
+    controller.clear();
+    await tester.pump();
+    expect(await _ink(tester), greaterThan(gone * .88));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(await _ink(tester), lessThan(gone * .05));
   });
 
   testWidgets('стёртая буква гаснет долго, а не пропадает за первые кадры', (

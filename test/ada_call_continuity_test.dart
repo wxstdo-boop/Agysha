@@ -263,8 +263,18 @@ void main() {
         expect(ui.value.startedAt, startedAt);
       }
 
+      final starts = calls.where((method) => method == 'start').length;
+      await emit('error', code: 10);
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls.where((method) => method == 'start'), hasLength(starts));
+      await tester.pump(const Duration(seconds: 1));
+      expect(calls.where((method) => method == 'start'), hasLength(starts + 1));
+      await emit('ready');
+      await tester.pump();
+      expect(ui.value.status, AdaCallStatus.listening);
       await emit('error', code: 3);
-      await tester.pump(const Duration(milliseconds: 310));
+      await tester.pump(const Duration(milliseconds: 610));
       expect(ui.value.status, isNot(AdaCallStatus.error));
       await emit('ready');
       await tester.pump();

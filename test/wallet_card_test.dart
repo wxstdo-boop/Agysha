@@ -321,6 +321,28 @@ void main() {
       previous = height;
     }
     expect(previous, 410);
+
+    const waiting = 'Загружаем операции…';
+    await tester.pumpWidget(const MaterialApp(
+      home: Center(
+        child: WalletHistoryTransition(
+          account: 'new',
+          reservedHeight: 410,
+          populated: false,
+          message: waiting,
+          child: Text(waiting),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text(waiting), findsOneWidget);
+    expect(tester.getSize(find.byType(WalletHistoryTransition)).height, 410);
+    await tester.pumpWidget(page(false));
+    await tester.pump(const Duration(milliseconds: 380));
+    expect(tester.getSize(find.byType(WalletHistoryTransition)).height,
+        closeTo(410 - 386 * Curves.easeInOutSine.transform(.5), .01));
+    await tester.pumpAndSettle();
+    expect(find.text(waiting), findsNothing);
   });
 
   testWidgets('Три ручные отметки, повторный вход, другой адрес и полночь', (

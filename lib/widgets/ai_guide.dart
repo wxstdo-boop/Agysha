@@ -1006,6 +1006,9 @@ class _AiChatBodyState extends State<_AiChatBody>
   bool _callAwaitingTts = false;
   final _callQueuedSpeech = <String>[];
   String? _playingChunk;
+  bool _chunkStarted = false;
+  bool _chunkRetried = false;
+  bool _chunkRetryWaiting = false;
   bool _retryPlayback = false;
   AdaLiveReply? _callLiveReply;
   bool _callPreferFullAnswer = false;
@@ -2994,17 +2997,20 @@ class _AiChatBodyState extends State<_AiChatBody>
       return;
     }
     if (event.type == AdaSpeechEventType.ttsStarted) {
+      if (_chunkRetryWaiting) return;
       if (_callAwaitingTts && !_callInterrupting && !_callMuted) {
+        _chunkStarted = true;
         _setCallStatus(AdaCallStatus.speaking);
       }
       return;
     }
     if (event.type == AdaSpeechEventType.ttsError) {
-      _pauseFailedPlayback();
+      // Cancelling playback may report an error before stopSpeaking returns.
+      _recoverPlaybackStart();
       return;
     }
     if (event.type == AdaSpeechEventType.ttsDone) {
-      if (!_callInterrupting) _completeCallSpeechChunk();
+      if (!_callInterrupting && !_chunkRetryWaiting) _completeCallSpeechChunk();
       return;
     }
     if (event.type == AdaSpeechEventType.finalResult &&
@@ -3197,6 +3203,15 @@ class _AiChatBodyState extends State<_AiChatBody>
       _restartListeningSoon(delay: const Duration(milliseconds: 350));
       return;
     }
+    if (code == 10) {
+      // Android throttles back-to-back recognizer sessions. Give the
+      // provider time to recover, with a bounded number of attempts.
+      _callAcceptsRecognizerEvents = false;
+      if (++_callErrorStreak < 4) {
+        _restartListeningSoon(delay: Duration(seconds: 2 * _callErrorStreak));
+        return;
+      }
+    }
     if (const {1, 2, 3, 4, 5, 8, 11}.contains(code)) {
       _callAcceptsRecognizerEvents = false;
       _callErrorStreak++;
@@ -3337,6 +3352,34 @@ class _AiChatBodyState extends State<_AiChatBody>
     _playNextCallChunk();
   }
 
+  // A transient synthesis failure before the first sound gets one
+  // retry. Never automatically repeat a phrase the caller already heard.
+  void _recoverPlaybackStart() {
+    if (!_callActive || !_callAwaitingTts || _callInterrupting ||
+        _callSuspended || _chunkRetryWaiting) {
+      return;
+    }
+    final text = _playingChunk;
+    if (_chunkStarted || _chunkRetried || text == null) {
+      _pauseFailedPlayback();
+      return;
+    }
+    _chunkRetried = true;
+    _chunkRetryWaiting = true;
+    final serial = ++_callSpeechSerial;
+    final session = _callSession;
+    _callTtsGuard?.cancel();
+    _callTtsGuard = Timer(const Duration(milliseconds: 420), () {
+      _chunkRetryWaiting = false;
+      if (!_callActive || !_callAwaitingTts || _callSuspended ||
+          _callInterrupting || _callSession != session ||
+          serial != _callSpeechSerial) {
+        return;
+      }
+      unawaited(_speakCallAnswer(text, session, serial));
+    });
+  }
+
   void _pauseFailedPlayback() {
     if (!_callActive || !_callAwaitingTts || _callInterrupting) return;
     _callTtsGuard?.cancel();
@@ -3376,6 +3419,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     _callAwaitingTts = true;
     final chunk = _callQueuedSpeech.removeAt(0);
+    _chunkStarted = false;
+    _chunkRetried = false;
+    _chunkRetryWaiting = false;
     _playingChunk = chunk;
     unawaited(_speakCallAnswer(chunk, _callSession, ++_callSpeechSerial));
   }
@@ -3409,7 +3455,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       languageCode: _callLanguage,
       rate: _callSpeechRate,
     );
-    if (belongs() && !ok) _pauseFailedPlayback();
+    if (belongs() && !ok) _recoverPlaybackStart();
     if (belongs() && ok && _callQueuedSpeech.isNotEmpty) {
       unawaited(voice.prefetch(_callQueuedSpeech.first, _callSpeechRate));
     }

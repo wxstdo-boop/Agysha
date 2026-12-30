@@ -287,6 +287,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Рейтинг'), findsOneWidget);
     expect(find.text('События'), findsOneWidget);
+    final roulette = find.text('Рулетка насмерть');
+    await tester.ensureVisible(roulette);
+    await tester.pumpAndSettle();
+    await tester.tap(roulette);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(roulette, findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    await tester.pumpAndSettle();
     // Свой ник в рейтинге идёт первым, пока друзей нет.
     expect(find.text('Я'), findsOneWidget);
   });

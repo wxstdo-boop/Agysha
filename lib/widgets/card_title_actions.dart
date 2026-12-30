@@ -38,12 +38,15 @@ class CardTitleActions extends StatelessWidget {
       ],
     );
     if (title is! AnimatedStrikeText) return row(title, crossAxisAlignment);
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 650);
     return AnimatedSize(
       // Длинный заголовок на 3–6 строк меняет высоту заметно сильнее
       // короткого; 280 мс на таком перепаде читались как рывок. Мягкая
       // кривая и запас времени дают строке «перетечь» без скачка.
-      duration: const Duration(milliseconds: 380),
-      curve: Curves.easeInOutCubic,
+      duration: duration,
+      curve: Curves.easeInOutSine,
       alignment: Alignment.topCenter,
       child: LayoutBuilder(
         builder: (_, bounds) => row(
@@ -51,11 +54,64 @@ class CardTitleActions extends StatelessWidget {
             width: bounds.maxWidth,
             actionHeight: actionHeight,
             leading: leading,
-            child: title,
+            child: CardTextChange(
+              text: (title as AnimatedStrikeText).text,
+              resize: false,
+              child: title,
+            ),
           ),
           CrossAxisAlignment.start,
         ),
       ),
+    );
+  }
+}
+
+/// Only the incoming text determines layout. Old paragraphs fade above it
+/// without contributing their height or rebuilding the surrounding actions.
+class CardTextChange extends StatelessWidget {
+  const CardTextChange({
+    super.key,
+    required this.text,
+    required this.child,
+    this.resize = true,
+  });
+  final String text;
+  final Widget child;
+  final bool resize;
+  @override
+  Widget build(BuildContext context) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 650);
+    final content = AnimatedSwitcher(
+      duration: duration,
+      reverseDuration: duration * .45,
+      switchInCurve: const Interval(.26, 1, curve: Curves.easeInOutSine),
+      switchOutCurve: Curves.easeInOutSine,
+      layoutBuilder: (current, old) => Stack(
+        alignment: AlignmentDirectional.topStart,
+        fit: StackFit.passthrough,
+        children: [
+          for (final fading in old)
+            Positioned(
+              key: fading.key,
+              left: 0,
+              right: 0,
+              top: 0,
+              child: ExcludeSemantics(child: IgnorePointer(child: fading)),
+            ),
+          ?current,
+        ],
+      ),
+      child: KeyedSubtree(key: ValueKey(text), child: child),
+    );
+    if (!resize) return content;
+    return AnimatedSize(
+      duration: duration,
+      curve: Curves.easeInOutSine,
+      alignment: AlignmentDirectional.topStart,
+      child: content,
     );
   }
 }

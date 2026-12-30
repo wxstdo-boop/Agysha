@@ -1578,10 +1578,15 @@ class _TasksScreenState extends State<TasksScreen>
                           ],
                           // Заметка «Вспомнил, что использую…» — красивая
                           // плашка внизу карточки.
-                          if (task.note.isNotEmpty) ...[
-                            const SizedBox(height: 8),
-                            _noteChip(task.note, theme, context),
-                          ],
+                          CardTextChange(
+                            text: task.note,
+                            child: task.note.isEmpty
+                                ? const SizedBox.shrink()
+                                : Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: _noteChip(task.note, theme, context),
+                                  ),
+                          ),
                         ],
                       ),
                     ),

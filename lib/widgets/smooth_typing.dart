@@ -147,6 +147,7 @@ class _Glyph {
 
   // Paragraph coordinates exclude the scroll offset and field animation.
   Rect? lineBox;
+  Rect? paintedBox;
   Offset shift = Offset.zero;
   double movedAt = 0;
   bool acrossField = false;
@@ -188,6 +189,7 @@ class _Ghost {
   /// [_rebuild]) и сменяют друг друга без провалов, а одиночное удаление
   /// сохраняет прежний мягкий темп.
   final double life;
+  double? releaseAt;
 
   _Ghost(
     this.ch,
@@ -205,7 +207,14 @@ class _Ghost {
     // держится первые ~20% времени, потом плавно уходит в ноль, поэтому
     // стирание читается как долгое растворение, а не как мгновенное
     // исчезновение с еле заметным следом.
-    return from * (1 - Curves.easeInOutCubic.transform(t));
+    final release = releaseAt;
+    final tail = release == null
+        ? 1.0
+        : 1 -
+              Curves.easeInOutSine.transform(
+                ((now - release) / .11).clamp(0.0, 1.0),
+              );
+    return from * (1 - Curves.easeInOutCubic.transform(t)) * tail;
   }
 
   /// Положение буквы в текущий момент: влево, без вертикального сдвига.
@@ -285,7 +294,6 @@ class _SmoothTypingState extends State<SmoothTyping>
   /// Рамки букв прошлого кадра (в координатах слоя). Из них рождаются
   /// «призраки» в момент удаления — своей геометрии у удалённой буквы уже нет.
   String _boxedText = '';
-  List<Rect?> _boxes = const <Rect?>[];
 
   @override
   void initState() {
@@ -380,50 +388,39 @@ class _SmoothTypingState extends State<SmoothTyping>
       // A bulk clear already fades the editor. Thousands of delayed ghosts
       // would stick to old line positions as its viewport collapses.
       _ghosts.clear();
-      _boxes = const [];
       _boxedText = '';
-    } else if (animate && n > 0 && widget.ghosts) {
-      // Позиции «призраков» берутся из рамок ПРОШЛОГО кадра. Если текст
-      // успел измениться между кадром и этой правкой (быстрое удержание
-      // «стереть» присылает несколько значений за кадр), рамки уже не
-      // соответствуют старым буквам — рисовать по ним значит оставить
-      // гаснущие буквы не на своих местах. В таком случае призраков просто
-      // не заводим: буква исчезнет, но без «застрявшего» следа.
-      final oldText = StringBuffer();
-      for (final g in old) {
-        oldText.write(g.ch);
+    } else if (animate && n > p + s && widget.ghosts) {
+      // Keep the last painted coordinates on the grapheme itself. IMEs
+      // can send several backspaces before Flutter paints the next frame.
+      final rapid = _lastDeleteAt >= 0 && now - _lastDeleteAt < .115;
+      if (rapid) {
+        for (final fading in _ghosts) {
+          fading.releaseAt ??= now;
+        }
       }
-      final boxesMatch = _boxedText == oldText.toString();
-      if (boxesMatch) {
-        // Удержание «стереть» присылает изменения чаще, чем раз в 90 мс.
-        // Тогда буквы гаснут короче: следующий кадр уже добавляет новую,
-        // и плотный поток сменяющих друг друга призраков читается
-        // непрерывным исчезновением, без «заедания» на скопившейся пачке.
-        final rapid = _lastDeleteAt >= 0 && now - _lastDeleteAt < 0.09;
-        final ghostLife = rapid ? math.min(0.075, _eraseDur) : _eraseDur;
-        _lastDeleteAt = now;
-        final last = n - s - 1;
-        for (var i = math.max(p, last - 27); i <= last; i++) {
-          final box = i < _boxes.length ? _boxes[i] : null;
-          if (box == null) continue;
-          // Справа налево: правая буква начинает гаснуть сразу, каждая
-          // следующая левее — на пару миллисекунд позже. Сдвиг только
-          // горизонтальный и маленький, поэтому буква не «падает вниз».
-          final delay = rapid ? 0.0 : (last - i) * 0.006;
-          _ghosts.add(
-            _Ghost(
-              old[i].ch,
-              box.topLeft + old[i].displacement(now),
-              old[i].alphaAt(now, _dur),
-              now + delay,
-              drift: Offset(-math.min(16.0, math.max(4.0, box.width * 0.8)), 0),
-              life: ghostLife,
-            ),
-          );
-        }
-        if (_ghosts.length > 28) {
-          _ghosts.removeRange(0, _ghosts.length - 28);
-        }
+      final ghostLife = rapid ? math.min(.11, _eraseDur) : _eraseDur;
+      _lastDeleteAt = now;
+      final last = n - s - 1;
+      for (var i = math.max(p, last - 27); i <= last; i++) {
+        final box = old[i].paintedBox;
+        if (box == null) continue;
+        // Справа налево: правая буква начинает гаснуть сразу, каждая
+        // следующая левее — на пару миллисекунд позже. Сдвиг только
+        // горизонтальный и маленький, поэтому буква не «падает вниз».
+        final delay = rapid ? 0.0 : (last - i) * 0.006;
+        _ghosts.add(
+          _Ghost(
+            old[i].ch,
+            box.topLeft + old[i].displacement(now),
+            old[i].alphaAt(now, _dur),
+            now + delay,
+            drift: Offset(-math.min(rapid ? 1.0 : 3.0, box.width * .22), 0),
+            life: ghostLife,
+          ),
+        );
+      }
+      if (_ghosts.length > 28) {
+        _ghosts.removeRange(0, _ghosts.length - 28);
       }
     }
 
@@ -481,7 +478,11 @@ class _SmoothTypingState extends State<SmoothTyping>
         active = true;
       }
     }
-    _ghosts.removeWhere((gh) => now - gh.t0 >= gh.life);
+    _ghosts.removeWhere(
+      (gh) =>
+          now - gh.t0 >= gh.life ||
+          (gh.releaseAt != null && now - gh.releaseAt! >= .11),
+    );
     if (_ghosts.isNotEmpty) active = true;
     if (!active) _ticker.stop();
     // Перерисовываем только слой букв через RepaintBoundary — без setState,
@@ -491,7 +492,9 @@ class _SmoothTypingState extends State<SmoothTyping>
 
   void _storeBoxes(String text, List<Rect?> boxes) {
     _boxedText = text;
-    _boxes = boxes;
+    for (var i = 0; i < boxes.length; i++) {
+      _glyphs[i].paintedBox = boxes[i];
+    }
     if (_glyphs.any((g) => g.shift != Offset.zero)) _ensureTicking();
   }
 
@@ -764,14 +767,30 @@ class _CaretMotion {
   }
 
   double start = 0, duration = 0;
-  bool wrap = false;
+  Offset tangent = Offset.zero;
   bool moving(double now) => duration > 0 && now < start + duration;
-  double phase(double now) => duration == 0
-      ? 1
-      : (wrap ? Curves.easeInOutSine : Curves.easeOutSine).transform(
-          ((now - start) / duration).clamp(0.0, 1.0),
-        );
-  Rect position(double t) => Rect.lerp(from, to, t)!;
+  double phase(double now) =>
+      duration == 0 ? 1 : ((now - start) / duration).clamp(0.0, 1.0);
+
+  // Cubic Hermite interpolation retains the current velocity when another
+  // keystroke arrives. Limit tangents per axis to prevent overshooting.
+  Rect position(double t) => Rect.lerp(
+    from,
+    to,
+    t * t * (3 - 2 * t),
+  )!.shift(tangent * (t * (1 - t) * (1 - t)));
+
+  Offset velocity(double t) {
+    if (duration == 0 || t >= 1) return Offset.zero;
+    return ((to!.topLeft - from!.topLeft) * (6 * t * (1 - t)) +
+            tangent * ((1 - t) * (1 - 3 * t))) /
+        duration;
+  }
+
+  double slope(double speed, double distance) {
+    if (distance == 0 || speed * distance <= 0) return 0;
+    return distance * (speed * duration / distance).clamp(0.0, 2.8);
+  }
 
   void draw(
     Canvas canvas,
@@ -795,24 +814,25 @@ class _CaretMotion {
     _viewport = Offset.zero & editable.size;
     final target = editable.getLocalRectForCaret(selection.extent);
     if (to != target) {
-      final old = to == null ? target : position(phase(now));
+      final progress = phase(now);
+      final speed = velocity(progress);
+      final old = to == null ? target : position(progress);
       from = old;
       to = target;
       start = now;
       final diff = target.topLeft - old.topLeft;
       final rows = diff.dy.abs() / math.max(1.0, target.height);
-      wrap = rows > .45 && diff.dx.abs() > target.height;
+      final wrap = rows > .45 && diff.dx.abs() > target.height;
       duration = rows < .45
-          ? (diff.dx.abs() < 1 ? 0 : .16)
+          ? (diff.distance < .45 ? 0 : .145)
           : wrap
-          ? .28
-          : .18 + .03 * (rows - 1).clamp(0.0, 4.0);
+          ? .255
+          : .19 + .03 * (rows - 1).clamp(0.0, 4.0);
+      tangent = Offset(slope(speed.dx, diff.dx), slope(speed.dy, diff.dy));
       if (duration > 0) tick();
     }
     final t = phase(now);
-    final visibility =
-        (blink + (1 - blink) * math.sin(t * math.pi)) *
-        (wrap ? 1 - .78 * math.pow(math.sin(t * math.pi), 2) : 1);
+    final visibility = blink + (1 - blink) * math.sin(t * math.pi);
     final rect = position(t).shift(origin);
     canvas.save();
     canvas.clipRect(origin & editable.size);
@@ -1018,8 +1038,8 @@ class _SmoothTypingPainter extends CustomPainter {
               // оказаться далеко от новой. Не срезаем путь до одной строки.
               final rows = delta.dy.abs() / math.max(1.0, next.height);
               g.travel = sameLine
-                  ? .14
-                  : .225 + .055 * (rows - 1).clamp(0.0, 4.0);
+                  ? .18
+                  : .28 + .055 * (rows - 1).clamp(0.0, 4.0);
               if (g.acrossField) g.travel = math.max(g.travel, .31);
               final limit = g.acrossField
                   ? next.height * .32
