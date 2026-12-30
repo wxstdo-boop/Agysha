@@ -21,6 +21,10 @@ import 'press_scale.dart';
 import 'rename_item_dialog.dart';
 import 'tilt_surface.dart';
 
+// All three surfaces use the same projection. Keep the near corners
+// within the card's vertical padding even around a quarter turn.
+const _cardPerspective = .00026;
+
 // Acceleration only at the ends. Both faces and the rim pass through the
 // narrowest part of the turn at the same constant angular speed.
 double _cardTurn(double t) {
@@ -37,11 +41,13 @@ class WalletFlipCard extends StatefulWidget {
     required this.front,
     this.garland,
     this.motion,
+    this.onShake,
     this.owner,
     this.accountFade,
   });
   final Animation<double>? garland;
   final Stream<dynamic>? motion;
+  final VoidCallback? onShake;
   final Widget front;
   final String? owner;
   final Animation<double>? accountFade;
@@ -166,6 +172,19 @@ class _WalletFlipCardState extends State<WalletFlipCard>
           child: FittedBox(
             fit: BoxFit.scaleDown,
             child: AnimatedSwitcher(
+              layoutBuilder: (current, old) => AnimatedSize(
+                duration: const Duration(milliseconds: 520),
+                curve: Curves.easeInOutSine,
+                clipBehavior: Clip.none,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    if (old.isNotEmpty)
+                      Positioned.fill(child: FittedBox(fit: BoxFit.scaleDown, child: old.last)),
+                    ?current,
+                  ],
+                ),
+              ),
               duration: const Duration(milliseconds: 620),
               switchInCurve: Curves.easeInOutSine,
               switchOutCurve: Curves.easeInOutSine,
@@ -219,7 +238,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
   Matrix4 _facePose() {
     final turns = _cardTurn(_flip.value);
     return Matrix4.identity()
-      ..setEntry(3, 2, .00095)
+      ..setEntry(3, 2, _cardPerspective)
       ..rotateY(math.pi * (turns - (_back ? 1 : 0)) * _direction)
       // Project onto the same plane as the rim before applying the outer
       // phone/press tilt. Otherwise the face moves again in the parent's Z.
@@ -234,6 +253,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
     final warming = !back && _flip.isForwardOrCompleted;
     return _GravityTilt(
       motion: widget.motion,
+      onShake: widget.onShake,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (event) =>
@@ -272,6 +292,7 @@ class _WalletFlipCardState extends State<WalletFlipCard>
           ),
           child: Stack(
             fit: StackFit.passthrough,
+            clipBehavior: Clip.none,
             children: [
               Positioned.fill(
                 child: IgnorePointer(
@@ -428,11 +449,11 @@ class _CardEdge extends CustomPainter {
     // Taper over a longer arc, right down to subpixel thickness.
     final exposure = sin * (1.5 - .5 * sin * sin);
     final extent = 6.4 * exposure;
-    final perspective = 1 - .00095 * sin * (size.width / 2 - 8);
+    final perspective = 1 - _cardPerspective * sin * (size.width / 2 - 8);
     final x = size.width / 2 + direction * dx / perspective;
-    // The straight part ends at the card's rounded shoulders.
-    final height =
-        (size.height - 16 - 2 * Radii.lg * (1 - exposure * .80)) / perspective;
+    // Carry the shoulders around the near edge as the face turns away.
+    final corner = Radii.lg * (1 - sin);
+    final height = (size.height - 16 - 2 * corner) / perspective;
     if (extent < .01 || height <= 0) return;
     canvas.save();
     canvas.translate(x - extent / 2, size.height / 2);
@@ -520,7 +541,7 @@ class _WalletLights extends CustomPainter {
     canvas.save();
     canvas.translate(center.dx, center.dy);
     for (final (i, p) in _points.indexed) {
-      final z = 1 / (1 - .00095 * depth * p.dx);
+      final z = 1 / (1 - _cardPerspective * depth * p.dx);
       final dot =
           Offset(p.dx * dx + depth * (p.dx.isNegative ? -3 : 3), p.dy) * z;
       final light =
@@ -1133,7 +1154,8 @@ class _SatinGrain extends CustomPainter {
 }
 
 class _GravityTilt extends StatefulWidget {
-  const _GravityTilt({required this.child, required this.motion});
+  const _GravityTilt({required this.child, required this.motion, this.onShake});
+  final VoidCallback? onShake;
   final Widget child;
   final Stream<dynamic>? motion;
   @override
@@ -1178,7 +1200,7 @@ class _GravityTiltState extends State<_GravityTilt>
 
   void _sync(AppLifecycleState? state) {
     _inactive = state != AppLifecycleState.resumed;
-    if (!_enabled ||
+    if ((!_enabled && widget.onShake == null) ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
@@ -1199,9 +1221,12 @@ class _GravityTiltState extends State<_GravityTilt>
   }
 
   void _sample(dynamic data) {
-    if (!mounted ||
-        _covered ||
-        _inactive ||
+    if (!mounted || _covered || _inactive) return;
+    if (data == 'shake') {
+      widget.onShake?.call();
+      return;
+    }
+    if (!_enabled ||
         data is! List ||
         data.length != 2 ||
         !data.every((v) => v is num && v.isFinite)) {

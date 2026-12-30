@@ -146,7 +146,7 @@ void main() {
     }
   });
 
-  test('светлое окно сохраняет фон запуска до появления клавиатуры', () {
+  test('фон окна следует за темой и не меняется от клавиатуры', () {
     const base = 'android/app/src/main';
     final light = File('$base/res/values/styles.xml').readAsStringSync();
     final normal = light.split('<style name="NormalTheme"').last;
@@ -156,17 +156,10 @@ void main() {
       '$base/kotlin/com/wetcorp/agysha/MainActivity.kt',
     ).readAsStringSync();
     expect(activity, isNot(contains('override fun onFlutterUiDisplayed()')));
-    final insets = activity
-        .split('ViewCompat.setOnApplyWindowInsetsListener(window.decorView)')
-        .last
-        .split('applyAlarmWindowFlags()')
-        .first;
-    expect(insets, contains('insets.isVisible(WindowInsetsCompat.Type.ime())'));
-    expect(
-      insets,
-      contains('setBackgroundDrawableResource(R.color.window_background)'),
-    );
-    expect(insets, contains('ViewCompat.onApplyWindowInsets(view, insets)'));
+    expect(activity, isNot(contains('darkKeyboardUnderlay')));
+    expect(activity, contains('SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT'));
+    expect(activity, contains('window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))'));
+    expect(File('lib/main.dart').readAsStringSync(), contains('_syncWindowSurface(theme.colorScheme.surface)'));
   });
 
   test('системное окно и Flutter не борются за цвет верхней панели', () {

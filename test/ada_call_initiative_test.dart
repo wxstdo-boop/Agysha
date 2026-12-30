@@ -155,6 +155,15 @@ void main() {
           );
           await tester.pump(const Duration(milliseconds: 1800));
           expect(spoken(), hasLength(1));
+          await tester.pump(const Duration(seconds: 24));
+          expect(overlay.state.value.status, AdaCallStatus.thinking);
+          await voice.debugHandleTtsCall(const MethodCall('onTtsError'));
+          await tester.pump();
+          expect(overlay.state.value.status, AdaCallStatus.error);
+          overlay.onRetry();
+          await tester.pump();
+          expect(spoken(), hasLength(2));
+          expect(spoken().last, spoken().first);
           await ttsDone();
         case 'muted':
           overlay.onMute();

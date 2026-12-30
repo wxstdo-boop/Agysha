@@ -921,6 +921,8 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   bool _callAwaitingTts = false;
   final _callQueuedSpeech = <String>[];
+  String? _playingChunk;
+  bool _retryPlayback = false;
   AdaLiveReply? _callLiveReply;
   bool _callPreferFullAnswer = false;
   bool _callHadStreamedAudio = false;
@@ -2519,7 +2521,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       _callHadStreamedAudio = true;
       _callUi.value = _callUi.value.copyWith(
         lastAnswer: previous.isEmpty ? chunk : '$previous $chunk',
-        error: '',
+        error: _retryPlayback ? _callUi.value.error : '',
       );
       _callQueuedSpeech.addAll(adaSpeechChunks(chunk));
       _playNextCallChunk();
@@ -2903,8 +2905,11 @@ class _AiChatBodyState extends State<_AiChatBody>
       }
       return;
     }
-    if (event.type == AdaSpeechEventType.ttsDone ||
-        event.type == AdaSpeechEventType.ttsError) {
+    if (event.type == AdaSpeechEventType.ttsError) {
+      _pauseFailedPlayback();
+      return;
+    }
+    if (event.type == AdaSpeechEventType.ttsDone) {
       if (!_callInterrupting) _completeCallSpeechChunk();
       return;
     }
@@ -2953,7 +2958,7 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callErrorStreak = 0;
         if (_callUi.value.partial == event.text &&
             _callUi.value.status == AdaCallStatus.listening) {
-          _armCallHeardCommit();
+          // Repeated hypotheses must not postpone the same phrase forever.
           return;
         }
         _callUi.value = _callUi.value.copyWith(
@@ -2966,7 +2971,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       case AdaSpeechEventType.finalResult:
         _callErrorStreak = 0;
         _callVoiceBargeArmed = false;
-        _onCallFinal(event.text);
+        _onCallFinal(event.text.trim().isEmpty ? _callUi.value.partial : event.text);
       case AdaSpeechEventType.end:
         AdaVoiceService.instance.level.value = 0;
         _armCallEndWatch();
@@ -3061,6 +3066,11 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     _noteCallUserSpeech();
     _callRestartTimer?.cancel();
+    if (!_callNativeCapture && _callAcceptsRecognizerEvents) {
+      _callAcceptsRecognizerEvents = false;
+      _callListenAttempt++;
+      unawaited(AdaVoiceService.instance.cancel());
+    }
     _callRetryText = null;
     _callUi.value = _callUi.value.copyWith(
       status: AdaCallStatus.thinking,
@@ -3226,7 +3236,27 @@ class _AiChatBodyState extends State<_AiChatBody>
     _playNextCallChunk();
   }
 
+  void _pauseFailedPlayback() {
+    if (!_callActive || !_callAwaitingTts || _callInterrupting) return;
+    _callTtsGuard?.cancel();
+    _callSpeechSerial++;
+    _callAwaitingTts = false;
+    final chunk = _playingChunk;
+    if (chunk != null) _callQueuedSpeech.insert(0, chunk);
+    _playingChunk = null;
+    _retryPlayback = true;
+    if (_callNativeCapture) {
+      unawaited(AdaVoiceService.instance.setReplyPlayback(false));
+    }
+    _setCallError(switch (_callLanguage) {
+      'en' => 'Could not play the reply. Try again.',
+      'fr' => 'Lecture impossible. Réessaie.',
+      _ => 'Не удалось озвучить ответ. Нажми «Повторить».',
+    });
+  }
+
   void _playNextCallChunk() {
+    if (_retryPlayback) return;
     if (!_callActive ||
         _callSuspended ||
         _callAwaitingTts ||
@@ -3245,6 +3275,7 @@ class _AiChatBodyState extends State<_AiChatBody>
     }
     _callAwaitingTts = true;
     final chunk = _callQueuedSpeech.removeAt(0);
+    _playingChunk = chunk;
     unawaited(_speakCallAnswer(chunk, _callSession, ++_callSpeechSerial));
   }
 
@@ -3256,14 +3287,16 @@ class _AiChatBodyState extends State<_AiChatBody>
         _callAwaitingTts &&
         !_callInterrupting;
     _callTtsGuard?.cancel();
-    final ms = (text.length * 130 + 14500).clamp(16000, 180000).toInt();
+    // Xenia allows 25 s for cold inference alone, before audio starts.
+    final startup = _callLanguage == 'ru' ? 30000 : 14500;
+    final ms = (text.length * 130 + startup).clamp(16000, 180000).toInt();
     _callTtsGuard = Timer(Duration(milliseconds: ms), () async {
       if (!belongs()) return;
       await AdaVoiceService.instance.stopSpeaking().timeout(
         const Duration(seconds: 1),
         onTimeout: () {},
       );
-      if (belongs()) _completeCallSpeechChunk();
+      if (belongs()) _pauseFailedPlayback();
     });
     final voice = AdaVoiceService.instance;
     if (_callNativeCapture) {
@@ -3275,7 +3308,7 @@ class _AiChatBodyState extends State<_AiChatBody>
       languageCode: _callLanguage,
       rate: _callSpeechRate,
     );
-    if (belongs() && !ok) _completeCallSpeechChunk();
+    if (belongs() && !ok) _pauseFailedPlayback();
   }
 
   static final _bareCallStop = RegExp(
@@ -3318,6 +3351,8 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   void _clearCallReplyAudio() {
+    _playingChunk = null;
+    _retryPlayback = false;
     _callAwaitingTts = false;
     _callInterrupting = false;
     _callHadStreamedAudio = false;
@@ -3327,6 +3362,7 @@ class _AiChatBodyState extends State<_AiChatBody>
   }
 
   void _completeCallSpeechChunk() {
+    _playingChunk = null;
     if (!_callActive || !_callAwaitingTts) return;
     _callAwaitingTts = false;
     _callSpeechSerial++;
@@ -3371,6 +3407,12 @@ class _AiChatBodyState extends State<_AiChatBody>
 
   void _retryCall() {
     if (!_callActive || _callSuspended || _busy) return;
+    if (_retryPlayback) {
+      _retryPlayback = false;
+      _setCallStatus(AdaCallStatus.thinking);
+      _playNextCallChunk();
+      return;
+    }
     final last = _callRetryText;
     _callRetryText = null;
     if (last != null) {

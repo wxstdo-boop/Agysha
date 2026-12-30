@@ -578,11 +578,7 @@ class _BankPickerState extends State<_BankPicker>
                               colors.primaryContainer,
                               phase,
                             )!;
-                            final ink = Color.lerp(
-                              colors.onSurfaceVariant,
-                              colors.onPrimaryContainer,
-                              phase,
-                            )!;
+                            final ink = colors.onSurfaceVariant;
                             return PressScale(
                               pressedScale: .925,
                               pressedOpacity: 1,
