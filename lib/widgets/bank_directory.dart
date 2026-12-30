@@ -587,14 +587,15 @@ class _BankPickerState extends State<_BankPicker>
                               pressedScale: .90,
                               pressedOpacity: 1,
                               completeTapTilt: true,
+                              softTilt: true,
                               surfaceStretch: 0,
                               minTapProgress: .82,
-                              maxTiltAngle: .30,
+                              maxTiltAngle: .21,
                               curve: Curves.easeInOutSine,
                               releaseCurve: Curves.easeInOutSine,
-                              duration: const Duration(milliseconds: 310),
+                              duration: const Duration(milliseconds: 390),
                               releaseDuration: const Duration(
-                                milliseconds: 680,
+                                milliseconds: 740,
                               ),
                               scrollAxis: Axis.vertical,
                               keySurface: Container(
@@ -639,15 +640,14 @@ class _BankPickerState extends State<_BankPicker>
                                     Flexible(
                                       child: Transform.translate(
                                         offset: Offset(-12 * (1 - phase), 0),
-                                        child: RepaintBoundary(
-                                          child: TiltLabel(
-                                            stable: true,
-                                            child: Text(
-                                              _label(context, 'OnlyRatings'),
-                                              style: TextStyle(
-                                                color: ink,
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                        child: TiltLabel(
+                                          stable: true,
+                                          doubleSample: true,
+                                          child: Text(
+                                            _label(context, 'OnlyRatings'),
+                                            style: TextStyle(
+                                              color: ink,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
                                         ),

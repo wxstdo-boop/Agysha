@@ -150,6 +150,10 @@ void main() {
     expect(bar.top, greaterThan(agysha.bottom));
     expect(names.top, greaterThan(bar.bottom));
     expect(label.top, greaterThan(bar.bottom));
+    expect(label.center.dy, closeTo(names.center.dy, .5));
+    final separator = tester.getRect(find.text(' — '));
+    expect(separator.left, closeTo(label.right, .5));
+    expect(separator.right, closeTo(names.left, .5));
     // Строка лицензии и кнопки — чуть выше полосы.
     expect(bar.top - agysha.bottom, lessThanOrEqualTo(12));
     expect(bar.width, lessThan(footer.width / 2), reason: 'полоса короткая');

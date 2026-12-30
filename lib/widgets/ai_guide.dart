@@ -1776,20 +1776,9 @@ class _AiChatBodyState extends State<_AiChatBody>
     // возврат к низу, если пользователь листал историю вверх.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollCtrl.hasClients || _preparingSend) return;
-      final pos = _scrollCtrl.position;
       if (animate) {
-        if (pos.pixels > 1) {
-          // Отправка сверху: лента едет к ответу одним проездом.
-          // easeInOutCubic «раскачивался» и первые ~150 мс стоял на месте —
-          // это читалось как «дёрнуло и только потом поехало». easeOutCubic
-          // трогается сразу и мягко тормозит у низа.
-          _scrollCtrl.animateTo(
-            0,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-          );
-        }
-      } else if (pos.pixels > 0) {
+        unawaited(_glideToComposerBeforeSend());
+      } else if (_scrollCtrl.offset > 0) {
         _scrollCtrl.jumpTo(0);
       }
     });
@@ -1811,8 +1800,10 @@ class _AiChatBodyState extends State<_AiChatBody>
         !MediaQuery.disableAnimationsOf(context)) {
       await Future<void>.delayed(const Duration(milliseconds: 195));
     }
-    if (mounted && _inputCtrl.text == original) _inputCtrl.clear();
+    // Clearing a multiline editor changes the list viewport. Hold its
+    // measured height until the scroll reaches the newest message.
     await movement;
+    if (mounted && _inputCtrl.text == original) _inputCtrl.clear();
   }
 
   Future<void> _glideToComposerBeforeSend() async {
@@ -1825,18 +1816,13 @@ class _AiChatBodyState extends State<_AiChatBody>
     // A reversed list shifts the old rows when new rows are inserted at
     // index zero. Move first, with the old rows and keyboard still in place;
     // then add the message and close the keyboard at the anchored bottom.
+    final distance = _scrollCtrl.offset;
     final duration = Duration(
-      milliseconds: (270 + math.sqrt(_scrollCtrl.offset) * 3.8)
-          .clamp(300, 540)
+      milliseconds: (274 + 4.1 * math.sqrt(distance) + .060 * math.max(0, distance - 900))
+          .clamp(320, 1850)
           .round(),
     );
-    await _scrollCtrl.animateTo(
-      0,
-      duration: duration,
-      // Starts promptly but decelerates before the bubble is inserted.
-      // No hold in the first third nor sharp final snap into the composer.
-      curve: const Cubic(.22, .12, .23, 1),
-    );
+    await _scrollCtrl.animateTo(0, duration: duration, curve: Curves.easeInOutSine);
   }
 
   String _friendlyAiError(Object error) {
@@ -2036,6 +2022,12 @@ class _AiChatBodyState extends State<_AiChatBody>
         return;
       }
       if (result == null) throw StateError('No answer');
+      // The reader can scroll away while waiting for the reply. Inserting a
+      // new row into the reversed list up there shifts every visible bubble.
+      if (_scrollCtrl.hasClients && _scrollCtrl.offset > 1 && !_editingTurn) {
+        await _glideToComposerBeforeSend();
+        if (!mounted || gen != adaChatGeneration) return;
+      }
       setState(() {
         _typingFade = true;
         if (!_messages.any((m) => m.replyTo == question.ts)) {

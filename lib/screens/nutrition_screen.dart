@@ -1049,9 +1049,14 @@ class _NutritionScreenState extends State<NutritionScreen>
               readOnly: true,
               showCursor: false,
               contextMenuBuilder: minimalContextMenuBuilder,
+              canRequestFocus: false,
+              onTapAlwaysCalled: true,
               onTap: () => _showPad(field),
               decoration: InputDecoration(
                 labelText: label,
+                floatingLabelBehavior: active || controller.text.isNotEmpty
+                    ? FloatingLabelBehavior.always
+                    : FloatingLabelBehavior.auto,
                 // Единица и иконка — в ОДНОМ слоте суффикса. Раньше единица жила в
                 // `suffixText`, а иконка в `suffixIcon`, и InputDecorator на части
                 // кадров перестраивал их порознь — «ккал»/«мл» то появлялись, то

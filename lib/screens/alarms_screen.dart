@@ -18,7 +18,6 @@ import '../l10n/translations.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../widgets/rolling_text.dart';
 import '../widgets/volumetric_switch.dart';
-import '../utils/android_settings.dart' show openFullScreenNotifSettings;
 import '../utils/page_transitions.dart';
 import '../utils/markdown_text.dart' show sanitizeTextForWrap;
 import '../utils/snackbar.dart';
@@ -102,7 +101,6 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     _timerSvc.onTimerDone = _onTimerDone;
     _syncMinute();
     WidgetsBinding.instance.addObserver(this);
-    _maybeWarnFullScreenRevoked();
   }
 
   @override
@@ -112,14 +110,6 @@ class _AlarmsScreenState extends State<AlarmsScreen>
       _minute.value++;
       _syncMinute();
       SettingsService.loadExperimental();
-      // Возврат из системного экрана выдачи права: либо оно вернулось и
-      // плашка больше не нужна, либо отзыв всё ещё висит.
-      notificationService.refreshFullScreenGrant().then((granted) {
-        // Право вернули — плашка «система отключила показ» больше не нужна.
-        // Без этого она висела до перезахода и врала о состоянии.
-        if (granted) dismissBeautifulSnackBar(groupKey: 'fullscreen_grant');
-        _maybeWarnFullScreenRevoked();
-      });
     }
   }
 
@@ -179,37 +169,6 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     // активен и карусель стоит ровно на нём: во время переезда высоту
     // таблетки ведёт Home интерполяцией между соседними разделами.
     reportSectionPillOffset(widget.pillIndex, v < 0 ? 0.0 : v);
-  }
-
-  /// Система сняла право полноэкранного показа (это её обычное поведение
-  /// после обновления APK или перезагрузки: app-op возвращается в `ignore`).
-  /// Без него будильник не выходит поверх блокировки, и молчание об этом
-  /// стоило пользователю утра. Напоминаем ровно там, где он смотрит на свои
-  /// будильники, и ведём к выдаче в один тап.
-  void _maybeWarnFullScreenRevoked() {
-    if (!notificationService.fullScreenRevoked) return;
-    if (!notificationService.fullscreen) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !notificationService.fullScreenRevoked) return;
-      showBeautifulSnackBar(
-        context,
-        message: Translations.t('fullScreenGrantMissing', context),
-        icon: Icons.notification_important_outlined,
-        iconColor: Colors.redAccent,
-        // Не 8 секунд: право система снимает сама и тихо, а плашка, которая
-        // уходит раньше, чем её успели прочитать, — это то же молчание, из-за
-        // которого право и оставалось снятым до следующего проспанного утра.
-        // Висит, пока её не закроют или пока не выдадут право.
-        duration: const Duration(minutes: 10),
-        groupKey: 'fullscreen_grant',
-        actionLabel: Translations.t('openSettings', context),
-        onAction: () async {
-          await openFullScreenNotifSettings();
-          notificationService.clearFullScreenRevoked();
-          dismissBeautifulSnackBar(groupKey: 'fullscreen_grant');
-        },
-      );
-    });
   }
 
   void _onTimerDone(String id) {
