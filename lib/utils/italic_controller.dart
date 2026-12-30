@@ -93,8 +93,9 @@ class ItalicController extends TextEditingController implements GlyphStyling {
     final runs = <InlineSpan>[];
     var start = 0;
     TextStyle? last;
-    for (var i = 0; i < text.length; i++) {
-      final current = atOffset(styleForGlyph(base, text[i]), i);
+    var i = 0;
+    for (final glyph in text.characters) {
+      final current = atOffset(styleForGlyph(base, glyph), i);
       if (current != last) {
         if (i > start) {
           runs.add(TextSpan(text: text.substring(start, i), style: last));
@@ -102,6 +103,7 @@ class ItalicController extends TextEditingController implements GlyphStyling {
         last = current;
         start = i;
       }
+      i += glyph.length;
     }
     if (start < text.length) {
       runs.add(TextSpan(text: text.substring(start), style: last));

@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import '../services/prefs.dart';
 import '../services/profile_service.dart';
 import '../utils/design_tokens.dart';
+import '../utils/name_text.dart';
 import '../utils/motion_prefs.dart';
 import 'gift_card_3d.dart';
 import 'press_scale.dart';
@@ -1290,9 +1291,9 @@ class _EngravedName extends StatelessWidget {
                 child: RichText(
                   textAlign: TextAlign.center,
                   textScaler: MediaQuery.textScalerOf(context),
-                  text: TextSpan(
-                    text: name,
-                    style: face.copyWith(
+                  text: nameSpan(
+                    name,
+                    face.copyWith(
                       color: Colors.transparent,
                       shadows: const [
                         Shadow(
@@ -1339,7 +1340,7 @@ class _EngravedName extends StatelessWidget {
                         ],
                   stops: const [0, .38, .51, .64, 1],
                 ).createShader(rect),
-                child: Text(name, textAlign: TextAlign.center, style: face),
+                child: Text.rich(nameSpan(name, face), textAlign: TextAlign.center),
               ),
             ],
           ),

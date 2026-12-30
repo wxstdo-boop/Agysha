@@ -213,6 +213,8 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   final bool stable;
   final bool doubleSample;
 
+  static Object? debugInk(RenderObject label) => (label as _RenderTiltLabel)._ink;
+
   final bool keepSize;
   // Only short, static paragraph leaves of a shared press need an image.
   bool get _paragraph => child is Text || child is RichText;

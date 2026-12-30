@@ -189,9 +189,6 @@ class _NutritionScreenState extends State<NutritionScreen>
   }
 
   /// Открыть/закрыть встроенную клавиатуру над нужным полем.
-  final _calAnchor = GlobalKey();
-  final _waterAnchor = GlobalKey();
-
   void _showPad(_PadField field) {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_padOpen && _pad == field) {
@@ -202,22 +199,6 @@ class _NutritionScreenState extends State<NutritionScreen>
     setState(() {
       _pad = field;
       _padOpen = true;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_padOpen || field != _pad) return;
-      final anchor =
-          (field == _PadField.water ? _waterAnchor : _calAnchor).currentContext;
-      if (anchor == null) return;
-      Scrollable.ensureVisible(
-        anchor,
-        alignment: .055,
-        duration:
-            MotionPrefs.shouldReduceMotion ||
-                MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 390),
-        curve: Curves.easeInOutSine,
-      );
     });
   }
 
@@ -1020,7 +1001,7 @@ class _NutritionScreenState extends State<NutritionScreen>
     final cs = theme.colorScheme;
     final active = _padOpen && _pad == field;
     return KeyedSubtree(
-      key: field == _PadField.water ? _waterAnchor : _calAnchor,
+      key: ValueKey(field),
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: active ? 1 : 0),
         duration: const Duration(milliseconds: 370),

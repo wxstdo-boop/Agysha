@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:agysha/services/bank_registry.dart';
 import 'package:agysha/utils/bank_directory_data.dart';
 import 'package:agysha/widgets/bank_directory.dart';
+import 'package:agysha/widgets/tilt_surface.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -240,7 +241,12 @@ void main() {
     final caption = find.text('Только с рейтингом');
     double width() =>
         tester.getTopRight(caption).dx - tester.getTopLeft(caption).dx;
+    final texture = find.ancestor(of: caption, matching: find.byType(TiltLabel)).first;
+    Object? ink() => TiltLabel.debugInk(tester.renderObject(texture));
+    final initialInk = ink();
+    expect(initialInk, isNotNull);
     final originalWidth = width();
+    final layoutWidth = tester.getSize(caption).width;
     final start = tester.getTopLeft(caption).dx;
     await tester.tap(find.byType(FilterChip));
     await tester.pump();
@@ -248,7 +254,7 @@ void main() {
     expect(find.text('Найдено: $total'), findsOneWidget);
     final moving = tester.getTopLeft(caption).dx;
     expect(width(), lessThan(originalWidth));
-    expect(tester.getSize(caption).width, closeTo(originalWidth, .01));
+    expect(tester.getSize(caption).width, closeTo(layoutWidth, .01));
     final glass = find
         .ancestor(of: find.byType(FilterChip), matching: find.byType(Stack))
         .first;
@@ -258,8 +264,15 @@ void main() {
     );
     final plane = tester.renderObject<RenderBox>(surface).getTransformTo(null);
     final label = tester.renderObject<RenderBox>(caption).getTransformTo(null);
-    expect(plane.entry(2, 1), closeTo(label.entry(2, 1), .00001));
+    // The full label fits on a narrow phone via a uniform scale.
+    // Compare the actual tilt after removing that constant fit factor.
+    final fit = originalWidth / layoutWidth;
+    expect(plane.entry(2, 1), closeTo(label.entry(2, 1) / fit, .00001));
     expect(plane.entry(2, 1).abs(), greaterThan(.001));
+    for (var i = 0; i < 24; i++) {
+      expect(ink(), same(initialInk), reason: 'glyph texture changed on frame $i');
+      await tester.pump(const Duration(milliseconds: 20));
+    }
     await tester.pumpAndSettle();
     expect(moving, inExclusiveRange(start, tester.getTopLeft(caption).dx));
     final ratedOrLoyal = directoryResults('', licensedBankNames)

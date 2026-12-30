@@ -121,6 +121,20 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(screen('one'));
       expect(find.text('1234567890123\n456789012345'), findsOneWidget);
+      await tester.tap(find.text('1234567890123\n456789012345'));
+      await tester.pumpAndSettle();
+      const family = '👩🏽‍🚀';
+      const goal = '123456789012$family🇷🇺1234567890🫶';
+      await tester.enterText(find.byType(TextField), goal);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, goal);
+      await tester.tap(find.byType(TextButton).last);
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(screen('one'));
+      final title = tester.widget<Text>(find.text('123456789012$family\n🇷🇺1234567890🫶'));
+      final spans = (title.textSpan! as TextSpan).children!.whereType<TextSpan>();
+      expect(spans.singleWhere((s) => s.text == family).style?.fontFamily,
+          'Noto Color Emoji');
       await tester.pumpWidget(screen('two'));
       expect(find.text('1234567890123\n456789012345'), findsNothing);
       await tester.pump(const Duration(milliseconds: 350));
