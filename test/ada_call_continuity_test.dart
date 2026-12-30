@@ -263,6 +263,12 @@ void main() {
         expect(ui.value.startedAt, startedAt);
       }
 
+      await emit('error', code: 3);
+      await tester.pump(const Duration(milliseconds: 310));
+      expect(ui.value.status, isNot(AdaCallStatus.error));
+      await emit('ready');
+      await tester.pump();
+      expect(ui.value.status, AdaCallStatus.listening);
       await emit('backgroundHangUp');
       await tester.pump();
       expect(ui.value.active, isFalse);

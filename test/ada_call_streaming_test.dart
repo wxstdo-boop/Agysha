@@ -218,6 +218,12 @@ void main() {
           response.add(_frame('резагрузи компьютер.', finish: 'stop'));
           unawaited(response.close());
           await tester.pump();
+          await waitFor(() => calls.any((c) => c.method == 'prefetch'));
+          expect(
+            calls.firstWhere((c) => c.method == 'prefetch').arguments['text'],
+            second,
+            reason: 'render the next sentence before the first ends',
+          );
           expect(spoken(), [first], reason: 'do not overlap utterances');
           await voice.debugHandleTtsCall(const MethodCall('onTtsDone'));
           await waitFor(() => spoken().length == 2);

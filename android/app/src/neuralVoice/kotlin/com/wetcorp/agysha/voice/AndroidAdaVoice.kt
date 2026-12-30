@@ -35,6 +35,28 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
     private val app = context.applicationContext
     private val xeniaDir = XeniaPack.current(XeniaPack.root(app))
     private var xenia: XeniaVoice? = null
+    // A single look-ahead slot. Only the synthesis worker accesses the PCM.
+    // Playback and prefetch share one ONNX session and never run inference concurrently.
+    private val previewEpoch = AtomicLong()
+    private var prepared: Triple<String, Float, ShortArray>? = null
+
+    fun prefetch(text: String, rate: Float) {
+        if (closed.get() || !hasXenia || text.isBlank() || text.length > 180) return
+        val epoch = previewEpoch.get()
+        executor.execute {
+            fun active() = epoch == previewEpoch.get() && !closed.get()
+            if (!active() || (prepared?.first == text && prepared?.second == rate)) return@execute
+            prepared = null
+            val samples = runCatching { xeniaEngine().speak(text, rate, ::active) }.getOrNull()
+            if (active() && samples != null) prepared = Triple(text, rate, samples)
+        }
+    }
+
+    fun clearPreview() {
+        previewEpoch.incrementAndGet()
+        if (!closed.get()) executor.execute { prepared = null }
+    }
+
     fun downloadTone() = XeniaWorker.enqueue(app)
     val hasTone get() = local.installed
     val hasXenia get() = XeniaPack.complete(xeniaDir)
@@ -127,6 +149,12 @@ internal class AndroidAdaVoice(context: Context, private val playback: AdaCallPl
             val outcome = runCatching {
                 ParcelFileDescriptor.AutoCloseOutputStream(workerFd).use { out ->
                     if (hasXenia) {
+                        val next = prepared
+                        prepared = null
+                        if (next != null && next.first == text && next.second == rate && stillCurrent()) {
+                            TinyVocaVoice.writeWave(out, next.third, XeniaVoice.SAMPLE_RATE)
+                            return@use AdaVoiceOutcome.DONE
+                        }
                         var spoken = text
                         var pcm: ShortArray? = null
                         for (attempt in 0..1) {

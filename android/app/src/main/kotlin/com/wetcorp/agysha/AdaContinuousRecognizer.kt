@@ -50,6 +50,11 @@ internal class AdaContinuousRecognizer(
     private var serial = 0
     private var ready = false
     private var starting = false
+    private var languageTag = ""
+    private var pipeSerial = 0
+    private var streamReady = false
+    private var boundAt = 0L
+    private var emptyEnds = 0
     private var barging = false
     private var bargeExpiry: Runnable? = null
     private val bargeGate = AdaVoiceBargeGate()
@@ -76,6 +81,7 @@ internal class AdaContinuousRecognizer(
             return true
         }
         if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return false
+        languageTag = language
         val attempt = ++serial
         starting = true
         try {
@@ -148,6 +154,8 @@ internal class AdaContinuousRecognizer(
 
     fun stop() {
         serial++
+        pipeSerial++
+        emptyEnds = 0
         starting = false
         ready = false
         segmented = false
@@ -186,7 +194,8 @@ internal class AdaContinuousRecognizer(
                             disarmEndpoint()
                             return@post
                         }
-                        if (value >= 0.08f) {
+                        if (awaitingEndpoint) return@post
+                        if (value >= 0.12f) {
                             heardVoice = true
                             disarmEndpoint()
                         } else if (heardVoice && !endpointArmed) {
@@ -205,28 +214,72 @@ internal class AdaContinuousRecognizer(
         }
         capture = created
         starting = false
+        bind(engine, intent, attempt, created, first = true)
+    }
+
+    private fun bind(engine: SpeechRecognizer, intent: Intent, attempt: Int, created: Capture, first: Boolean) {
         try {
+            val stream = ++pipeSerial
+            if (!first) {
+                main.postDelayed({
+                    if (serial == attempt && stream == pipeSerial && !streamReady) fail(attempt)
+                }, 4_000)
+            }
+            streamReady = false
+            boundAt = SystemClock.elapsedRealtime()
             intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, created.source)
             intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
             intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
             intent.putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, SAMPLE_RATE)
             intent.putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
-            engine.setRecognitionListener(listener(attempt))
+            engine.setRecognitionListener(listener(attempt, stream))
             engine.startListening(intent)
-            created.start()
+            if (first) created.start()
         } catch (_: RuntimeException) {
             fail(attempt)
         }
     }
 
-    private fun listener(attempt: Int) = object : RecognitionListener {
+    // Speech providers can finish the pipe on quiet even in segmented mode.
+    // Replace just the engine and pipe, never the active AudioRecord.
+    private fun renew(attempt: Int, stream: Int, recognized: Boolean) {
+        if (serial != attempt || stream != pipeSerial) return
+        if (!ready || (!recognized && SystemClock.elapsedRealtime() - boundAt < 1200) ||
+            (!recognized && (heardVoice || awaitingEndpoint) && ++emptyEnds >= 2)) {
+            fail(attempt)
+            return
+        }
+        if (recognized) emptyEnds = 0
+        disarmEndpoint()
+        heardVoice = false
+        awaitingEndpoint = false
+        val current = capture ?: return
+        val next = ++pipeSerial
+        val old = recognizer
+        recognizer = null
+        runCatching { old?.destroy() }
+        main.post {
+            if (attempt != serial || next != pipeSerial) return@post
+            try {
+                current.replacePipe()
+                val engine = SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                recognizer = engine
+                bind(engine, recognitionIntent(languageTag), attempt, current, first = false)
+            } catch (_: Exception) {
+                fail(attempt)
+            }
+        }
+    }
+
+    private fun listener(attempt: Int, stream: Int) = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
-            if (serial != attempt) return
+            if (serial != attempt || stream != pipeSerial) return
             markReady()
         }
 
         override fun onSegmentResults(results: Bundle) {
-            if (serial != attempt) return
+            if (serial != attempt || stream != pipeSerial) return
+            if (text(results).isBlank()) return
             awaitingEndpoint = false
             disarmEndpoint()
             markReady()
@@ -238,15 +291,13 @@ internal class AdaContinuousRecognizer(
         }
 
         override fun onPartialResults(results: Bundle?) {
-            if (serial != attempt) return
-            awaitingEndpoint = false
+            if (serial != attempt || stream != pipeSerial) return
             markReady()
             acceptResults(results, final = false)
         }
 
         override fun onResults(results: Bundle?) {
-            if (serial != attempt) return
-            awaitingEndpoint = false
+            if (serial != attempt || stream != pipeSerial) return
             disarmEndpoint()
             if (segmented) {
                 // Some providers terminate after having confirmed segmentation.
@@ -254,29 +305,31 @@ internal class AdaContinuousRecognizer(
                 if (barging || playback || text(results) != lastSegment) {
                     acceptResults(results, final = true)
                 }
-                fail(attempt, mayRecover = true)
+                renew(attempt, stream, text(results).isNotBlank())
                 return
             }
             // Without a prior segment this OEM did not confirm segmented mode.
-            // Keep the first legitimate turn, then let Dart reopen fallback
-            // only when it is safe to listen again (never during Ada TTS).
+            // Keep the legitimate turn and renew the pipe under the same echo gate.
             val text = text(results)
             if (!playback && text.isNotBlank() && text != lastSegment &&
                 capture?.blocksLateEcho(SystemClock.elapsedRealtime()) == false
             ) {
                 send("final", text, -1f)
             }
-            fail(attempt)
+            renew(attempt, stream, text.isNotBlank())
         }
 
-        override fun onEndOfSegmentedSession() = fail(attempt, mayRecover = true)
+        override fun onEndOfSegmentedSession() = renew(attempt, stream, lastSegmentAt >= boundAt)
         override fun onError(error: Int) {
+            if (serial != attempt || stream != pipeSerial) return
+            if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT || error == SpeechRecognizer.ERROR_NO_MATCH) {
+                renew(attempt, stream, false)
+                return
+            }
             val transient = error == SpeechRecognizer.ERROR_AUDIO ||
                 error == SpeechRecognizer.ERROR_SERVER ||
                 error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
-                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ||
-                error == SpeechRecognizer.ERROR_NO_MATCH
+                error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
             fail(attempt, mayRecover = transient)
         }
         override fun onBeginningOfSpeech() {}
@@ -287,6 +340,7 @@ internal class AdaContinuousRecognizer(
     }
 
     private fun markReady() {
+        streamReady = true
         if (ready) return
         ready = true
         // Capture is connected, but the provider has not necessarily emitted
@@ -316,7 +370,8 @@ internal class AdaContinuousRecognizer(
             fail(endpointAttempt, mayRecover = false)
             return
         }
-        if (runCatching { engine.stopListening() }.isFailure) {
+        // For EXTRA_AUDIO_SOURCE, EOF is the end-of-input signal.
+        if (runCatching { capture?.finishInput() }.isFailure) {
             awaitingEndpoint = false
             fail(endpointAttempt, mayRecover = false)
             return
@@ -470,9 +525,26 @@ internal class AdaContinuousRecognizer(
         private val level: (Float) -> Unit,
         private val failed: () -> Unit,
     ) {
-        private val pipe = ParcelFileDescriptor.createPipe()
-        val source: ParcelFileDescriptor = pipe[0]
-        private val sink = pipe[1]
+        private var pipe = ParcelFileDescriptor.createPipe()
+        val source: ParcelFileDescriptor get() = pipe[0]
+        @Volatile private var sink = pipe[1]
+        @Volatile private var inputEnded = false
+
+        fun finishInput() {
+            inputEnded = true
+            sink.close()
+        }
+
+        fun replacePipe() {
+            inputEnded = true
+            runCatching { source.close() }
+            runCatching { sink.close() }
+            pipe = ParcelFileDescriptor.createPipe()
+            sink = pipe[1]
+            val flags = Os.fcntlInt(sink.fileDescriptor, OsConstants.F_GETFL, 0)
+            Os.fcntlInt(sink.fileDescriptor, OsConstants.F_SETFL, flags or OsConstants.O_NONBLOCK)
+            inputEnded = false
+        }
         private val recorder: AudioRecord
         private val aec: AcousticEchoCanceler?
         val echoCancellation: Boolean
@@ -601,14 +673,16 @@ internal class AdaContinuousRecognizer(
         }
 
         private fun writeBounded(pcm: ByteArray, length: Int) {
+            val target = sink
             var offset = 0
             val until = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(2)
-            while (offset < length && !closed) {
+            while (offset < length && !closed && target === sink && !inputEnded) {
                 try {
-                    val written = Os.write(sink.fileDescriptor, pcm, offset, length - offset)
+                    val written = Os.write(target.fileDescriptor, pcm, offset, length - offset)
                     if (written == 0) error("Closed PCM output")
                     offset += written
                 } catch (e: ErrnoException) {
+                    if (inputEnded || target !== sink) return
                     if (e.errno != OsConstants.EAGAIN && e.errno != OsConstants.EINTR) throw e
                     if (SystemClock.elapsedRealtime() >= until) error("Recognizer did not read PCM")
                     Thread.sleep(12)

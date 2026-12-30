@@ -10,7 +10,7 @@ import '../services/haptics.dart';
 import '../services/reality_check_service.dart';
 import '../services/sounds.dart';
 import '../utils/motion_prefs.dart';
-import '../utils/design_tokens.dart' show GlassTextColors;
+import '../utils/design_tokens.dart' show GlassTextColors, LabelInk;
 import '../widgets/icons/agysha_icons.dart';
 import '../widgets/press_scale.dart';
 
@@ -1255,15 +1255,17 @@ class _PillLabelState extends State<_PillLabel>
     // создавал новый TextStyle — Flutter пере-раскладывал текст всех пяти
     // подписей, из-за чего переключение «лагало», а цвет шёл рывками.
     // Здесь раскладка постоянна: анимируется только альфа верхнего слоя.
+    final theme = Theme.of(context);
+    final ink = theme.extension<LabelInk>();
     final baseStyle = TextStyle(
       fontSize: widget.fontSize,
       fontWeight: FontWeight.w600,
-      color: Theme.of(context).colorScheme.cardDetailInk,
+      color: ink?.detail ?? theme.colorScheme.cardDetailInk,
       height: 1.08,
       letterSpacing: -0.2,
     );
     final activeStyle = baseStyle.copyWith(
-      color: Theme.of(context).colorScheme.cardAccentInk,
+      color: ink?.accent ?? theme.colorScheme.cardAccentInk,
     );
     return AnimatedOpacity(
       // Раздел проверок, который только что выключили, гаснет на месте:

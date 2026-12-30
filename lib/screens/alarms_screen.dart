@@ -3,7 +3,7 @@ import 'dart:async';
 import '../services/haptics.dart';
 
 import 'package:material_ui/material_ui.dart';
-import '../utils/design_tokens.dart' show GlassTextColors;
+import '../utils/design_tokens.dart' show GlassTextColors, LabelInk;
 
 import '../widgets/section_pill.dart';
 import '../models/alarm.dart';
@@ -539,7 +539,9 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           )
         : colors.surfaceContainerLow;
     final preferred = hasActive ? colors.onSurface : colors.onSurfaceVariant;
-    final ink = colors.readableInk(preferred, pillBg);
+    final palette = theme.extension<LabelInk>();
+    final ink = (hasActive ? palette?.alarm : palette?.quiet) ??
+        colors.readableInk(preferred, pillBg);
     final borderColor = hasActive
         ? theme.colorScheme.primary.withValues(alpha: 0.35)
         : theme.colorScheme.outlineVariant.withValues(alpha: 0.30);

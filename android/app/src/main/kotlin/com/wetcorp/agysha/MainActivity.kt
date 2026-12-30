@@ -740,6 +740,11 @@ class MainActivity : AudioServiceActivity() {
                     }, 360L)
                     result.success(null)
                 }
+                "prefetch" -> {
+                    adaVoiceA.prefetch(call.argument<String>("text").orEmpty(),
+                        call.argument<Number>("rate")?.toFloat() ?: 0.98f)
+                    result.success(null)
+                }
                 "speak" -> result.success(
                     speakTts(
                         call.argument<String>("text") ?: "",
@@ -1119,10 +1124,8 @@ class MainActivity : AudioServiceActivity() {
     }
 
     private fun startSpeechInternal(): Boolean {
-        // Each phrase gets a new recognizer. Reusing one that already said
-        // "ready" and then went silent makes every later start a no-op, so
-        // the call stays on «Слушаю».
-        stopContinuousSpeech()
+        // Reuse a live PCM session. Only legacy recognizers need a fresh
+        // instance for each phrase.
         releaseSpeechRecognizer()
         forceListenMode()
         if (adaCallActivityVisible) {
@@ -1139,6 +1142,27 @@ class MainActivity : AudioServiceActivity() {
                     sendSpeech("backgroundHangUp")
                 },
             )
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && adaContinuousRecovery.canTryContinuous) {
+            val continuous = adaContinuousSpeech ?: AdaContinuousRecognizer(
+                applicationContext,
+                send = { type, text, level -> sendSpeech(type, text = text, level = level) },
+                lost = { confirmedSessionMayRecover ->
+                    adaContinuousRecovery.onLost(confirmedSessionMayRecover)
+                    adaContinuousSpeech = null
+                    // Dart restarts only after playback and active turn finish;
+                    // a reconnect must not listen to Ada's own voice.
+                    sendSpeech("continuousLost")
+                },
+                actualPlaybackDevice = {
+                    if (directTtsMayBeAudible) null else adaPlayback.confirmedOutputType()
+                },
+                outputMayBeAudible = { directTtsMayBeAudible || adaPlayback.mayBeAudible() },
+                inAcousticTail = { now -> now < directTtsTailUntil || adaPlayback.inAcousticTail(now) },
+            ).also { adaContinuousSpeech = it }
+            if (continuous.start(speechLanguage)) return true
+            adaContinuousRecovery.onLost(false)
+            stopContinuousSpeech()
         }
         if (!speechAvailable()) return false
         return try {
@@ -1278,6 +1302,10 @@ class MainActivity : AudioServiceActivity() {
                 if (!live()) return
                 clearSpeechEndpoint()
                 cancelSpeechWatch()
+                if (error == SpeechRecognizer.ERROR_AUDIO || error == SpeechRecognizer.ERROR_NETWORK ||
+                    error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT || error == SpeechRecognizer.ERROR_SERVER) {
+                    preferLocalSpeech = !usingLocalSpeech
+                }
                 if (usingLocalSpeech && (error == 12 || error == 13) &&
                     SpeechRecognizer.isRecognitionAvailable(this@MainActivity)) {
                     preferLocalSpeech = false
@@ -1406,7 +1434,8 @@ class MainActivity : AudioServiceActivity() {
         }
     }
 
-    private fun resetTtsPlayback() {
+    private fun resetTtsPlayback(advance: Boolean = false) {
+        if (!advance && adaVoiceADelegate.isInitialized()) adaVoiceA.clearPreview()
         if (adaVoiceADelegate.isInitialized()) adaVoiceA.cancelPending()
         pendingTtsText = null
         activeTtsId = null
@@ -1492,8 +1521,8 @@ class MainActivity : AudioServiceActivity() {
 
     private fun speakTts(text: String, language: String, rate: Float): Boolean {
         if (text.isBlank()) return false
-        if (adaCallAudioRoute.isInitialized()) adaCallAudioRoute.value?.setCapturing(false)
-        resetTtsPlayback()
+        if (adaContinuousSpeech == null && adaCallAudioRoute.isInitialized()) adaCallAudioRoute.value?.setCapturing(false)
+        resetTtsPlayback(advance = true)
         adaPlayback.clear()
         ttsRate = if (rate.isFinite()) rate.coerceIn(0.85f, 1.10f) else 0.98f
         if (isRussianTts(language) && adaVoiceA.supported) {

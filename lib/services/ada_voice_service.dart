@@ -309,6 +309,17 @@ class AdaVoiceService {
 
   /// true — текст принят (сразу или после инициализации TTS); false —
   /// синтез недоступен, и звонку нужно вернуться к прослушиванию.
+  Future<void> prefetch(String text, double rate) async {
+    if (!supported) return;
+    final spoken = prepareAdaSpokenText(text);
+    if (!RegExp('[А-Яа-яЁё]').hasMatch(spoken)) return;
+    try {
+      await _ttsChannel.invokeMethod<void>('prefetch', {'text': spoken, 'rate': rate});
+    } catch (_) {
+      // Older voice modules can still synthesize on demand.
+    }
+  }
+
   Future<bool> speak(
     String text, {
     required String languageCode,

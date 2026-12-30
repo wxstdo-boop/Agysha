@@ -17,6 +17,8 @@ internal class AndroidAdaVoice(context: Context, playback: AdaCallPlayback) : Cl
 
     fun installOnExplicitTap(onDone: (Boolean) -> Unit): Boolean = false
     fun remove(onDone: (Boolean) -> Unit): Boolean = false
+    fun prefetch(text: String, rate: Float) = Unit
+    fun clearPreview() = Unit
     fun prepare() = Unit
     fun speak(
         text: String,

@@ -806,6 +806,12 @@ const Map<String, String> _fr = {
   'tipSugarSwapTitle': 'Remplacez le sucre',
   'tipSugarSwapBody':
       'Une envie de sucré ? Prenez un fruit, un carré de chocolat noir ou un thé à la cannelle — le goût est là, le pic de sucre non.',
+  'tipFaceMorningTitle': 'Visage au réveil',
+  'tipFaceMorningBody': 'Pendant une semaine, note les gonflements au réveil, les repas tardifs, le sel, les boissons et ton sommeil.',
+  'tipFaceWaterTitle': 'Eau et sel',
+  'tipFaceWaterBody': 'Bois selon ta soif. Réduis les encas salés du soir. Ne limite pas les boissons sans avis médical.',
+  'tipFaceSugarTitle': 'Boissons sucrées',
+  'tipFaceSugarBody': 'Remplace le soda par de l’eau quelques soirs. Compare à repas et sommeil similaires. Un gonflement seul ne prouve pas le rôle du sucre.',
   'tipUrgentSwellingTitle': 'Urgence',
   'tipUrgentSwellingBody':
       'Essoufflement, douleur thoracique ou gonflement soudain des lèvres, de la langue ou de la gorge ? Appelle le 112.',

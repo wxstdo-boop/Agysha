@@ -2051,6 +2051,27 @@ class _NutritionScreenState extends State<NutritionScreen>
         'group': 'sugar',
       },
       {
+        'icon': Icons.wb_sunny_outlined,
+        'title': Translations.t('tipFaceMorningTitle', context, 'Morning puffiness'),
+        'body': Translations.t('tipFaceMorningBody', context, 'For a week, note morning puffiness, late meals, salt, drinks and hours of sleep. Look for patterns.'),
+        'color': Colors.teal,
+        'group': 'priority',
+      },
+      {
+        'icon': Icons.water_drop_outlined,
+        'title': Translations.t('tipFaceWaterTitle', context, 'Water and salt'),
+        'body': Translations.t('tipFaceWaterBody', context, 'Drink to thirst throughout the day. Try fewer salty snacks at night. Do not restrict fluids without medical advice.'),
+        'color': Colors.teal,
+        'group': 'priority',
+      },
+      {
+        'icon': Icons.local_cafe_outlined,
+        'title': Translations.t('tipFaceSugarTitle', context, 'Sugary drinks'),
+        'body': Translations.t('tipFaceSugarBody', context, 'Swap evening soda for water for a few days. Compare mornings after similar meals and sleep. Puffiness alone does not prove sugar is the cause.'),
+        'color': Colors.teal,
+        'group': 'priority',
+      },
+      {
         'icon': Icons.emergency_rounded,
         'title': Translations.t(
           'tipUrgentSwellingTitle',
@@ -2185,7 +2206,7 @@ class _NutritionScreenState extends State<NutritionScreen>
     final tips = _pickDiverseTips(allTips, rng);
 
     return SizedBox(
-      height: 100 + MediaQuery.textScalerOf(context).scale(14) * 7.5,
+      height: 100 + MediaQuery.textScalerOf(context).scale(14) * 8.5,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: tips.length,
@@ -2255,7 +2276,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                             color: theme.colorScheme.cardDetailInk,
                             height: 1.3,
                           ),
-                          maxLines: 6,
+                          maxLines: 7,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -2312,7 +2333,7 @@ class _NutritionScreenState extends State<NutritionScreen>
     final rest = <Map<String, dynamic>>[...sugar, ...bloat, ...general]
       ..shuffle(rng);
     for (final t in rest) {
-      if (picked.length + priority.length >= 8) break;
+      if (picked.length + priority.length >= 11) break;
       picked.add(t);
     }
     picked.shuffle(rng);
