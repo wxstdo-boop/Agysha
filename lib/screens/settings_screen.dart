@@ -150,9 +150,9 @@ class _LongPressChipState extends State<_LongPressChip> {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onLongPressDown: (_) => _start(),
-      onLongPressUp: _stop,
-      onLongPressCancel: _stop,
+      onLongPressDown: widget.onLongPress == null ? null : (_) => _start(),
+      onLongPressUp: widget.onLongPress == null ? null : _stop,
+      onLongPressCancel: widget.onLongPress == null ? null : _stop,
       onTap: _stop,
       behavior: HitTestBehavior.opaque,
       child: widget.child,

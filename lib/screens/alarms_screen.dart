@@ -561,8 +561,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
           scrollAxis: Axis.vertical,
           samplingQuality: FilterQuality.high,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 360),
-            curve: Curves.easeInOutCubic,
+            duration: const Duration(milliseconds: 630),
+            curve: Curves.easeInOutSine,
             decoration: ShapeDecoration(
               color: pillBg,
               shape: StadiumBorder(
@@ -580,68 +580,68 @@ class _AlarmsScreenState extends State<AlarmsScreen>
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    hasActive
-                        ? Icons.alarm_on_rounded
-                        : Icons.alarm_off_rounded,
-                    size: 16,
-                    color: hasActive
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: AnimatedSize(
-                      duration: const Duration(milliseconds: 540),
-                      curve: Curves.easeInOutSine,
-                      alignment: Alignment.center,
+              child: LayoutBuilder(
+                builder: (context, bounds) => AnimatedSize(
+                  duration: const Duration(milliseconds: 630),
+                  curve: Curves.easeInOutSine,
+                  clipBehavior: Clip.none,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 630),
+                    switchInCurve: Curves.easeInOutSine,
+                    switchOutCurve: Curves.easeInOutSine,
+                    layoutBuilder: (current, old) => Stack(
                       clipBehavior: Clip.none,
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 540),
-                        switchInCurve: Curves.easeInOutSine,
-                        switchOutCurve: Curves.easeInOutSine,
-                        layoutBuilder: (currentChild, previousChildren) =>
-                            Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                ...previousChildren.map(
-                                  (p) => Positioned.fill(
-                                    child: Align(
-                                      alignment: Alignment.center,
-                                      child: p,
-                                    ),
-                                  ),
-                                ),
-                                ?currentChild,
-                              ],
+                      alignment: Alignment.center,
+                      children: [
+                        for (final previous in old)
+                          Positioned.fill(
+                            key: previous.key,
+                            child: OverflowBox(
+                              minWidth: 0,
+                              maxWidth: bounds.maxWidth,
+                              child: ExcludeSemantics(child: previous),
                             ),
-                        transitionBuilder: (child, animation) =>
-                            FadeTransition(opacity: animation, child: child),
-                        child: TiltLabel(
-                          key: ValueKey(text),
-                          stable: true,
-                          child: Text(
-                            text,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                              color: ink,
+                          ),
+                        ?current,
+                      ],
+                    ),
+                    child: Row(
+                      key: ValueKey((hasActive, text)),
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          hasActive
+                              ? Icons.alarm_on_rounded
+                              : Icons.alarm_off_rounded,
+                          size: 16,
+                          color: hasActive
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: TiltLabel(
+                            stable: true,
+                            child: Text(
+                              text,
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: ink,
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),

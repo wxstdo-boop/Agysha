@@ -275,6 +275,42 @@ class _RenderTiltLabel extends RenderProxyBox {
 
   ui.Image? _ink;
   Object? _inkKey;
+  InlineSpan? _lastSpan;
+  InlineSpan? _preparedSpan;
+  ColorFilter? _tint;
+  final _glyphPaint = Paint()..filterQuality = FilterQuality.medium;
+
+  // InlineSpan is immutable. Repainting an unchanged title while a surface
+  // moves should not scan Unicode or allocate a white style on each frame.
+  void _prepareSpan(InlineSpan span) {
+    final style = span.style;
+    final color = style?.color;
+    final mask =
+        span is TextSpan &&
+        span.children == null &&
+        style != null &&
+        color != null &&
+        color.a > 0 &&
+        style.foreground == null &&
+        style.background == null &&
+        style.backgroundColor == null &&
+        (style.shadows?.isEmpty ?? true) &&
+        (style.decoration == null || style.decoration == TextDecoration.none) &&
+        !(span.text?.runes.any(
+              (r) => r >= 0x2000 && r != 0x2026 && r != 0x2013 && r != 0x2014,
+            ) ??
+            false);
+    final source = mask
+        ? TextSpan(
+            text: span.text,
+            style: style.copyWith(color: const Color(0xffffffff)),
+          )
+        : span;
+    _lastSpan = span;
+    _preparedSpan = source;
+    _tint = mask ? ColorFilter.mode(color, BlendMode.srcIn) : null;
+  }
+
   double? _pixelRatio;
   set pixelRatio(double? value) {
     if (_pixelRatio == value) return;
@@ -326,29 +362,8 @@ class _RenderTiltLabel extends RenderProxyBox {
     // current ink at draw time so a theme switch can't reuse stale pixels.
     // Rich spans, emoji and shadows keep their original colours.
     final span = line.text;
-    final style = span.style;
-    final color = style?.color;
-    final mask =
-        span is TextSpan &&
-        span.children == null &&
-        style != null &&
-        color != null &&
-        color.a > 0 &&
-        style.foreground == null &&
-        style.background == null &&
-        style.backgroundColor == null &&
-        (style.shadows?.isEmpty ?? true) &&
-        (style.decoration == null || style.decoration == TextDecoration.none) &&
-        !(span.text?.runes.any(
-              (r) => r >= 0x2000 && r != 0x2026 && r != 0x2013 && r != 0x2014,
-            ) ??
-            false);
-    final source = mask
-        ? TextSpan(
-            text: span.text,
-            style: style.copyWith(color: const Color(0xffffffff)),
-          )
-        : span;
+    if (!identical(_lastSpan, span)) _prepareSpan(span);
+    final source = _preparedSpan!;
     final key = (
       source,
       line.maxLines,
@@ -420,14 +435,7 @@ class _RenderTiltLabel extends RenderProxyBox {
       image.height.toDouble(),
     );
     final dest = (offset - const Offset(pad, pad)) & (src.size / ratio);
-    canvas.drawImageRect(
-      image,
-      src,
-      dest,
-      Paint()
-        ..filterQuality = FilterQuality.medium
-        ..colorFilter = mask ? ColorFilter.mode(color, BlendMode.srcIn) : null,
-    );
+    canvas.drawImageRect(image, src, dest, _glyphPaint..colorFilter = _tint);
     return true;
   }
 

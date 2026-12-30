@@ -213,7 +213,11 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                           stable: true,
                           child: Text(
                             Translations.t('export', context),
-                            style: TextStyle(color: theme.colorScheme.onSecondaryContainer.withValues(alpha: .78)),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSecondaryContainer
+                                  .withValues(alpha: .78),
+                            ),
                           ),
                         ),
                       ),
@@ -231,7 +235,11 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                           stable: true,
                           child: Text(
                             Translations.t('import', context),
-                            style: TextStyle(color: theme.colorScheme.onSecondaryContainer.withValues(alpha: .78)),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.onSecondaryContainer
+                                  .withValues(alpha: .78),
+                            ),
                           ),
                         ),
                       ),

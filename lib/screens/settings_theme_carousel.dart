@@ -83,6 +83,29 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   /// Сколько пикселей палец прошёл за текущий жест: нужно для мягкого
   /// сопротивления, чтобы лента не разгонялась через несколько карточек.
   double _dragPx = 0;
+  double _holdDirection = 0;
+
+  void _startHold(double x, double width, double cardWidth) {
+    final offset = x - width / 2;
+    if (offset.abs() < cardWidth * .5 || _n < 2) return;
+    _onDragStart(
+      DragStartDetails(
+        localPosition: Offset(x, 0),
+        globalPosition: Offset.zero,
+      ),
+    );
+    _holdDirection = offset.sign;
+    _followFrame = WidgetsBinding.instance.scheduleFrameCallback(_follow);
+  }
+
+  void _endHold() {
+    if (_holdDirection == 0) return;
+    _holdDirection = 0;
+    _stopFollowing();
+    _dragging = false;
+    _settleTo(_pos.roundToDouble());
+  }
+
   double _fingerGoal = 0;
   int? _followFrame;
   Duration? _lastFrame;
@@ -102,6 +125,11 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
         ? .016
         : ((time - _lastFrame!).inMicroseconds / 1e6).clamp(.001, .032);
     _lastFrame = time;
+    if (_holdDirection != 0) {
+      _velocity +=
+          (_holdDirection * 1.65 - _velocity) * (1 - math.exp(-seconds * 8));
+      _fingerGoal += _velocity * seconds;
+    }
     final delta = _fingerGoal - _pos;
     // Approach the target without snapping from full speed to a stop.
     final step = seconds * 5.8;
@@ -114,7 +142,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
       _syncHub();
     });
     _tickHaptics();
-    if (_pos != _fingerGoal) {
+    if (_pos != _fingerGoal || _holdDirection != 0) {
       _followFrame = WidgetsBinding.instance.scheduleFrameCallback(_follow);
     }
   }
@@ -343,6 +371,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _dragging = true;
     _stopFollowing();
     _fingerGoal = _dragStartPos = _pos;
+    _holdDirection = 0;
     _dragPx = 0;
     _velocity = 0;
     _lastMoveStamp = details.sourceTimeStamp ?? Duration.zero;
@@ -350,9 +379,6 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     _spinToken++;
   }
 
-  /// Тянем ленту по горизонтали: до одной каморы карточка идёт за пальцем,
-  /// дальше включается мягкое сопротивление. Так жест не разгоняет ленту
-  /// через пол-колеса, даже если вести пальцем очень быстро.
   void _onDragUpdate(DragUpdateDetails details) {
     final local = details.localPosition;
     final dx = local.dx - _lastLocal.dx;
@@ -373,18 +399,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     }
     if (dx == 0) return;
     final raw = -_dragPx / _dragStep;
-    _fingerGoal = _dragStartPos + _rubberBand(raw);
+    // A held drag may cross several cards. A single coalesced fling
+    // remains within one step of what was actually displayed.
+    _fingerGoal = (_dragStartPos + raw).clamp(_pos - 1, _pos + 1);
     _followFrame ??= WidgetsBinding.instance.scheduleFrameCallback(_follow);
-  }
-
-  /// Затухающая отдача после одной каморы: продолжение жеста двигает
-  /// карточку всё меньше, но не обрывает её резко.
-  double _rubberBand(double x) {
-    const limit = .86;
-    final abs = x.abs();
-    if (abs <= limit) return x;
-    final over = abs - limit;
-    return x.sign * (limit + .19 * (1 - math.exp(-over / .19)));
   }
 
   void _onDragEnd(DragEndDetails details) {
@@ -411,6 +429,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
   /// «останавливается и начинает крутиться в другую сторону».
   void _settleFromDrag() {
     final moved = _fingerGoal - _dragStartPos;
+    if (moved.abs() > 1.35) {
+      _settleTo(_fingerGoal.roundToDouble());
+      return;
+    }
     // Короткий, но резкий флик: палец почти не сдвинул колесо, зато толкнул
     // его — доводим на камору в сторону толчка, как в настоящем барабане.
     if (moved.abs() >= .08 &&
@@ -481,6 +503,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   dragStartBehavior: DragStartBehavior.down,
+                  onLongPressStart: (d) =>
+                      _startHold(d.localPosition.dx, width, cardW),
+                  onLongPressEnd: (_) => _endHold(),
+                  onLongPressCancel: _endHold,
                   onHorizontalDragStart: _onDragStart,
                   onHorizontalDragUpdate: _onDragUpdate,
                   onHorizontalDragEnd: _onDragEnd,
@@ -629,7 +655,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                 label: entry.label,
                 child: _LongPressChip(
                   duration: const Duration(seconds: 10),
-                  onLongPress: entry.specialMutilated
+                  onLongPress: entry.specialMutilated && index == _index
                       ? () {
                           if (!mounted) return;
                           showBeautifulSnackBar(

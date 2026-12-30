@@ -91,6 +91,9 @@ class CardTextChange extends StatelessWidget {
       switchOutCurve: Curves.easeInOutSine,
       layoutBuilder: (current, old) => Stack(
         alignment: AlignmentDirectional.topStart,
+        // The wrapped tail can extend under the leading action. Clipping it
+        // while a taller outgoing child exists makes the left edge pop in.
+        clipBehavior: Clip.none,
         fit: StackFit.passthrough,
         children: [
           for (final fading in old.skip(old.length > 1 ? old.length - 1 : 0))

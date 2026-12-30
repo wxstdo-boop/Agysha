@@ -118,7 +118,6 @@ class _BankDirectorySectionState extends State<BankDirectorySection> {
                     _label(context, 'TotalEntries'),
                     _uniqueBanks(registry.names).length +
                         walletOperators.length +
-                        virtualCards.length +
                         telegramWallets.length,
                   ),
                   subtitle: _RegistryTime(registry.date),
@@ -147,24 +146,6 @@ class _BankCount extends ImplicitlyAnimatedWidget {
 
 class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
   Tween<double>? _number;
-  late double _digitWidth;
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final probe = TextPainter(
-      text: TextSpan(
-        text: '888',
-        style: DefaultTextStyle.of(
-          context,
-        ).style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-      ),
-      textDirection: Directionality.of(context),
-      textScaler: MediaQuery.textScalerOf(context),
-    )..layout();
-    _digitWidth = probe.width / 3;
-    probe.dispose();
-  }
-
   @override
   void forEachTween(TweenVisitor<dynamic> visitor) {
     _number =
@@ -188,37 +169,14 @@ class _BankCountState extends AnimatedWidgetBaseState<_BankCount> {
   @override
   Widget build(BuildContext context) {
     const digits = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
-    final start = _number!.begin!;
-    final delta = widget.count - start;
-    // At most six dissolves per transition, even for 0 → 300+.
-    final steps = delta.abs().ceil().clamp(1, 6);
-    final phase =
-        (MediaQuery.disableAnimationsOf(context) ? 1.0 : animation.value) *
-        steps;
-    final index = phase.floor();
-    String caption(int i) =>
-        '${widget.label}: ${(start + delta * i.clamp(0, steps) / steps).round()}';
+    final value = MediaQuery.disableAnimationsOf(context)
+        ? widget.count
+        : _number!.evaluate(animation).round();
     return Semantics(
       label: '${widget.label}: ${widget.count}',
       excludeSemantics: true,
-      child: Stack(
-        alignment: AlignmentDirectional.centerStart,
-        children: [
-          Visibility(
-            visible: false,
-            maintainSize: true,
-            maintainAnimation: true,
-            maintainState: true,
-            child: Text('${widget.label}: 888', style: digits),
-          ),
-          DigitDissolve(
-            from: caption(index),
-            digitWidth: _digitWidth,
-            to: caption(index + 1),
-            progress: phase - index,
-            style: digits,
-          ),
-        ],
+      child: RepaintBoundary(
+        child: Text('${widget.label}: $value', style: digits, maxLines: 1),
       ),
     );
   }
@@ -686,7 +644,8 @@ class _BankPickerState extends State<_BankPicker>
                             final rating = registry.creditRatingFor(
                               matches[index],
                             );
-                            final offer = virtualCardApplications[matches[index]];
+                            final products =
+                                _products[matches[index]] ?? const <String>[];
                             return Container(
                               key: ValueKey(matches[index]),
                               margin: const EdgeInsets.only(bottom: 8),
@@ -728,16 +687,21 @@ class _BankPickerState extends State<_BankPicker>
                                                 ),
                                           ),
                                         ),
-                                        if (virtualCards.containsKey(
-                                          matches[index],
-                                        ))
+                                        for (final product in products) ...[
                                           TiltLabel(
                                             stable: true,
                                             child: Text(
-                                              '${_label(context, 'Cards')} • ${virtualCards[matches[index]]}',
+                                              product ==
+                                                      'Цифровая карта Райффайзенбанка'
+                                                  ? '$product · нужна пластиковая карта'
+                                                  : product,
                                               style: theme.textTheme.labelSmall,
                                             ),
                                           ),
+                                          if (virtualCardApplications[product]
+                                              case final url?)
+                                            _CardApplication(url),
+                                        ],
                                         if (walletOperators.containsKey(
                                           matches[index],
                                         ))
@@ -794,8 +758,6 @@ class _BankPickerState extends State<_BankPicker>
                                               ),
                                             ),
                                           ),
-                                        if (offer != null)
-                                          _CardApplication(offer),
                                       ],
                                     ),
                                   ),
@@ -1218,46 +1180,90 @@ Iterable<String> _uniqueBanks(List<String> banks) {
   return banks.where((name) => seen.add(_normalize(name)));
 }
 
-List<String> directoryResults(String query, List<String> banks) {
-  final q = _normalize(query);
-  final entries =
-      [
-        ..._uniqueBanks(banks),
-        ...walletOperators.keys,
-        ...virtualCards.keys,
-        ...telegramWallets.keys,
-      ].where((name) {
-        if (q.isEmpty || _normalize(name).contains(q)) return true;
-        final issuer = virtualCards[name];
-        if (issuer != null) {
-          return _normalize(
-            'виртуальная карта электронная карта цифровая карта $issuer',
-          ).contains(q);
-        }
-        if (!walletOperators.containsKey(name) &&
-            !telegramWallets.containsKey(name)) {
-          return false;
-        }
-        if (telegramWallets.containsKey(name)) {
-          return _normalize(
-            '${telegramWallets[name]} телеграм telegram кошелек',
-          ).contains(q);
-        }
-        return 'кошелек эдс'.contains(q) ||
-            (walletOperators[name] == 'ЮМани' &&
-                'юмани юmoney yoomoney яндекс.деньги'.contains(q));
-      }).toList();
-  final keys = {
-    for (final name in entries) name: _normalize(shortBankName(name)),
-  };
-  entries.sort((a, b) {
-    if (q.isNotEmpty && (keys[a] == q) != (keys[b] == q)) {
-      return keys[a] == q ? -1 : 1;
+// Only exact registry identities receive product links.
+const _issuerNames = {
+  'МТС Банк': 'ПАО "МТС-Банк"',
+  'Свой Банк': 'АО "Свой Банк"',
+  'ЮМани': 'ООО НКО "ЮМани"',
+  'Райффайзенбанк · нужна пластиковая карта': 'АО "Райффайзенбанк"',
+  'Азиатско-Тихоокеанский Банк': '"Азиатско-Тихоокеанский Банк" (АО)',
+  'Ренессанс Банк': 'КБ "Ренессанс Кредит" (ООО)',
+  'Банк Санкт-Петербург': 'ПАО "Банк "Санкт-Петербург"',
+  'СДМ-Банк': '"СДМ-Банк" (ПАО)',
+  'Интерпрогрессбанк': 'Банк ИПБ (АО)',
+  'Банк Синара': 'АО Банк Синара',
+  'Русский Стандарт': 'АО "Банк Русский Стандарт"',
+  'Кубань Кредит': 'КБ "Кубань Кредит" ООО',
+  'Морской Банк': 'МОРСКОЙ БАНК (АО)',
+  'Яндекс Банк': 'АО "Яндекс Банк"',
+  'Озон Банк': 'ООО "ОЗОН Банк"',
+  'Вайлдберриз Банк': 'ООО "ВБ Банк"',
+  'Сбербанк': 'ПАО Сбербанк',
+  'ВТБ': 'Банк ВТБ (ПАО)',
+  'Т-Банк': 'АО "ТБанк"',
+  'Альфа-Банк': 'АО "АЛЬФА-БАНК"',
+};
+final _products = {
+  for (final issuer in _issuerNames.entries)
+    issuer.value: [
+      for (final p in virtualCards.entries)
+        if (p.value == issuer.key) p.key,
+    ],
+};
+
+String _searchTerms(String name) {
+  final products = _products[name];
+  return _normalize(
+    [
+      name,
+      if (products != null) ...[
+        'виртуальная карта электронная карта цифровая карта',
+        ...products,
+        virtualCards[products.first]!,
+      ],
+      if (telegramWallets.containsKey(name))
+        '${telegramWallets[name]} телеграм telegram кошелек',
+      if (walletOperators.containsKey(name)) 'кошелек эдс',
+      if (walletOperators[name] == 'ЮМани')
+        'юмани юmoney yoomoney яндекс.деньги',
+    ].join(' '),
+  );
+}
+
+class _DirectoryIndex {
+  _DirectoryIndex(List<String> banks) {
+    for (final name in _uniqueBanks([
+      ...banks,
+      ...walletOperators.keys,
+      ...telegramWallets.keys,
+    ])) {
+      labels[name] = _normalize(shortBankName(name));
+      terms[name] = _searchTerms(name);
     }
-    final label = keys[a]!.compareTo(keys[b]!);
-    return label != 0 ? label : a.compareTo(b);
-  });
-  return entries;
+    names = labels.keys.toList()
+      ..sort((a, b) {
+        final order = labels[a]!.compareTo(labels[b]!);
+        return order == 0 ? a.compareTo(b) : order;
+      });
+  }
+  final labels = <String, String>{};
+  final terms = <String, String>{};
+  late final List<String> names;
+}
+
+// Registry snapshots are replaced wholesale on refresh. Never retain a query
+// or a mutable filtered result across sheets.
+final _indices = Expando<_DirectoryIndex>();
+List<String> directoryResults(String query, List<String> banks) {
+  final index = _indices[banks] ??= _DirectoryIndex(banks);
+  final q = _normalize(query);
+  if (q.isEmpty) return index.names.toList();
+  return [
+    for (final name in index.names)
+      if (index.labels[name] == q) name,
+    for (final name in index.names)
+      if (index.labels[name] != q && index.terms[name]!.contains(q)) name,
+  ];
 }
 
 /// Переводы между людьми. В 2026 году ни один банк не заявляет лояльности
