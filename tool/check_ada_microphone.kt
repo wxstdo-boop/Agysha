@@ -13,7 +13,7 @@ fun main() {
     check(!input.voice)
     repeat(15) { feed(7) }
     repeat(18) { feed(24) }
-    check(input.voice && first() in 280..336)
+    check(input.voice && input.level >= .22f && first() in 280..336)
     println("Quiet input 24 -> ${first()}")
     feed(32000)
     check(first() == 32000)

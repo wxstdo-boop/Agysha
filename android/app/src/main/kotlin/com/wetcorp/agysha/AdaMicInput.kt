@@ -56,6 +56,9 @@ internal class AdaMicInput {
             pcm[i * 2] = x.toByte()
             pcm[i * 2 + 1] = (x shr 8).toByte()
         }
-        level = (rms * gain / 2400).toFloat().coerceIn(0f, 1f)
+        // The call screen defers its opening prompt at .22. Respect a quiet
+        // utterance even if its amplified RMS is still below that mark.
+        val measured = (rms * gain / 2400).toFloat().coerceIn(0f, 1f)
+        level = if (voice) maxOf(.24f, measured) else minOf(.20f, measured)
     }
 }
