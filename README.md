@@ -81,9 +81,19 @@ CoinGecko без передачи адреса и суммы. Знак «—» �
 ### Справочник виртуальных карт
 
 В дополнение к реестру банков показаны отдельные продукты. Условия выпуска и доступность проверяй у эмитента.
-Источники — [МТС Деньги](https://mtsdengi.ru/), [Свой Банк](https://svoi.ru/cards/virtual-card/),
-[ЮMoney](https://yoomoney.ru/cards/onlinevirtual), [Райффайзенбанк](https://www.raiffeisen.ru/retail/cards/debit/)
-и [каталог цифровых карт Сравни](https://www.sravni.ru/debetovye-karty/virtualnye/).
+Кнопка «Оформить» открывает страницу выпуска у эмитента во внешнем браузере. Проверены
+[МТС Деньги](https://mtsdengi.ru/karti/debet-mts-dengi-virtual/),
+[виртуальная «Мир» ЮMoney](https://yoomoney.ru/cards/virtual) и
+[ЮMoney для онлайн-шопинга](https://yoomoney.ru/cards/onlinevirtual).
+Для выпуска могут понадобиться регистрация и идентификация.
+
+[Проверка 301 банка](docs/virtual-cards.csv) по [реестру ЦБ](https://www.cbr.ru/banking_sector/credit/FullCoList/)
+и [справочнику сайтов](https://www.cbr.ru/banking_sector/credit/cowebsites/).
+При автоматическом поиске по доступным страницам и картам сайтов можно пропустить предложения,
+особенно внутри приложений. Отсутствие ссылки означает, что прямую заявку без пластика подтвердить не удалось.
+Дополнительные источники каталога — [Свой Банк](https://svoi.ru/cards/virtual-card/),
+[Райффайзенбанк](https://www.raiffeisen.ru/retail/cards/debit/) и
+[Сравни](https://www.sravni.ru/debetovye-karty/virtualnye/).
 
 ### Будильники
 
@@ -252,7 +262,7 @@ third_party/
 └── flutter_keyboard_visibility/ форк: поднят compileSdk
 ```
 
-Цифры: тестов объявлено 1492, файлов тестов 273, файлов в lib/screens 57, в lib/services 82, в lib/widgets 96.
+Цифры: тестов объявлено 1494, файлов тестов 273, файлов в lib/screens 57, в lib/services 82, в lib/widgets 96.
 
 ### Токены дизайна
 

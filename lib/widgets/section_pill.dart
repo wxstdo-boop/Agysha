@@ -704,7 +704,7 @@ class _SectionPillState extends State<SectionPill>
     final dark = Theme.of(context).brightness == Brightness.dark;
 
     final colors = Theme.of(context).colorScheme;
-    const shape = BorderRadius.horizontal(right: Radius.circular(28));
+    const shape = BorderRadius.all(Radius.circular(28));
     final background = DecoratedBox(
       key: const ValueKey('section_background'),
       decoration: BoxDecoration(
@@ -761,12 +761,7 @@ class _SectionPillState extends State<SectionPill>
             },
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(
-              MediaQuery.paddingOf(context).left + 5,
-              4,
-              5,
-              4,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
             child: AnimatedBuilder(
               animation: Listenable.merge([sectionRcLeaving, sectionCount]),
               builder: (context, _) => MediaQuery(

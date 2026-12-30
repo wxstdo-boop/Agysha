@@ -171,7 +171,7 @@ void main() {
     final pillWidth = tester.getSize(find.byType(SectionPill)).width;
     final dock = tester.getRect(find.byType(SectionPill));
     final fab = tester.getRect(find.byType(OrganicFab));
-    expect(dock.left, 0);
+    expect(dock.left, 12);
     expect(dock.right, lessThanOrEqualTo(fab.left - 12));
     expect(dock.center.dy, closeTo(fab.center.dy, 1));
     expect(pillWidth, greaterThan(280));

@@ -41,6 +41,8 @@ const Map<String, String> _en = {
   'tonGaslessQuote': 'Gasless quote could not be verified safely. No transfer was sent. Go back and check the details.',
   'tonGasMissing': 'Sending USDT requires 0.05 TON for gas plus the network fee. No USDT debited.',
   'tonGas': 'The USDT contract receives 0.05 TON for gas. Excess is returned. The address is checked with Toncenter and TonAPI.',
+  'tonApplyCard': 'Apply',
+  'tonCardLinkError': 'Could not open the card application page.',
   'tonCards': 'Virtual card',
   'tonOnlyRatings': 'Rated only',
   'tonStorage': 'Unable to open Android secure storage. Unlock the device and retry. Do not clear app data.',

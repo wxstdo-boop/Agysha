@@ -133,7 +133,7 @@ void main() {
     expect(footer, findsOneWidget);
     expect(find.textContaining('интеграция планируется'), findsNothing);
     final hint = find.text(
-      'Отдельная карта, до 15000₽, 5 отправителей в день и 50 в месяц, в один платёж. Оборот до 1 миллиона в месяц и 100k в день, не выводи сразу.',
+      'Отдельная карта, до 15000₽, 5 отправителей в день и 50 в месяц, в один платёж. Оборот до 1 миллиона в месяц и 100k в день, не выводи сразу — будь холоден всегда.',
     );
     expect(hint, findsOneWidget);
     expect(tester.getTopLeft(hint).dy, lessThan(tester.getTopLeft(footer).dy));
