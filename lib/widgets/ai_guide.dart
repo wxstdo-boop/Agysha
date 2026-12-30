@@ -3356,7 +3356,9 @@ class _AiChatBodyState extends State<_AiChatBody>
   // retry. Never automatically repeat a phrase the caller already heard.
   void _recoverPlaybackStart() {
     if (!_callActive || !_callAwaitingTts || _callInterrupting ||
-        _callSuspended || _chunkRetryWaiting) return;
+        _callSuspended || _chunkRetryWaiting) {
+      return;
+    }
     final text = _playingChunk;
     if (_chunkStarted || _chunkRetried || text == null) {
       _pauseFailedPlayback();
@@ -3371,7 +3373,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       _chunkRetryWaiting = false;
       if (!_callActive || !_callAwaitingTts || _callSuspended ||
           _callInterrupting || _callSession != session ||
-          serial != _callSpeechSerial) return;
+          serial != _callSpeechSerial) {
+        return;
+      }
       unawaited(_speakCallAnswer(text, session, serial));
     });
   }
