@@ -103,10 +103,12 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
         : ((time - _lastFrame!).inMicroseconds / 1e6).clamp(.001, .032);
     _lastFrame = time;
     final delta = _fingerGoal - _pos;
+    // Approach the target without snapping from full speed to a stop.
     final step = seconds * 5.8;
+    final falloff = math.exp(-2 * delta.abs() / step);
     final next = delta.abs() < .002
         ? _fingerGoal
-        : _pos + delta.clamp(-step, step);
+        : _pos + delta.sign * step * (1 - falloff) / (1 + falloff);
     setState(() {
       _pos = next;
       _syncHub();
@@ -508,14 +510,14 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
               SizedBox(
                 height: 24,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 380),
-                  switchInCurve: Curves.easeOutSine,
-                  switchOutCurve: Curves.easeInSine,
+                  duration: const Duration(milliseconds: 470),
+                  switchInCurve: Curves.easeInOutSine,
+                  switchOutCurve: Curves.easeInOutSine,
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
                     child: SlideTransition(
                       position: Tween<Offset>(
-                        begin: const Offset(0, 0.14),
+                        begin: const Offset(0, .06),
                         end: Offset.zero,
                       ).animate(anim),
                       child: child,
@@ -588,7 +590,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     // а не просто уменьшены — это и даёт объём. Геометрия прежняя,
     // «барабанная»: перекрытие соседей сохраняем.
     final turn = off.clamp(-1.0, 1.0);
-    final angle = turn * 0.62;
+    final angle = turn * (.78 - .16 * turn * turn);
     final scale = 1 - 0.22 * a.clamp(0.0, 1.3) / 1.3;
     // Соседи остаются плотными; в прозрачность уходят только карточки,
     // уже уезжающие за край ленты. Именно это убирает просвечивание.
@@ -596,7 +598,7 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
     // Constant pitch through the centre. Vary depth instead of varying
     // horizontal speed to separate the two faces at their crossing.
     final left = (width - cardW) / 2 + off * stepX;
-    final top = (wheelH - cardH) / 2 + 8 * a.clamp(0.0, 1.0);
+    final top = (wheelH - cardH) / 2 + 8 * (1 - smooth);
     final radius = cardW * 0.26;
     final surfaceTop = Color.lerp(
       cs.surfaceContainerHighest,

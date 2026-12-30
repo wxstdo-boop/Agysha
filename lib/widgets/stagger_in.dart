@@ -18,6 +18,7 @@ class StaggerIn extends StatefulWidget {
   static bool suppressEntrance = false;
 
   final int index;
+  final bool gentle;
   final Duration step;
   final Duration duration;
 
@@ -48,6 +49,7 @@ class StaggerIn extends StatefulWidget {
   const StaggerIn({
     super.key,
     required this.index,
+    this.gentle = false,
     this.step = const Duration(milliseconds: 55),
     this.duration = const Duration(milliseconds: 380),
     this.extraDelay = Duration.zero,
@@ -124,13 +126,13 @@ class _StaggerInState extends State<StaggerIn>
   }
 
   Widget _pose(double progress, Widget? child) {
-    final t = Curves.easeOutCubic.transform(progress);
+    final t = (widget.gentle ? Curves.easeInOutSine : Curves.easeOutCubic).transform(progress);
     // Масштаб не трогаем: карточки меряются тестами по реальному
     // размеру, а «сжатый вход» искажал их на время каскада.
     return Opacity(
-      opacity: Curves.easeOutQuart.transform(progress),
+      opacity: widget.gentle ? t : Curves.easeOutQuart.transform(progress),
       child: Transform.translate(
-        offset: Offset(0, 16 * (1 - t)),
+        offset: Offset(0, (widget.gentle ? 6 : 16) * (1 - t)),
         // Граница перерисовки под прозрачностью: содержимое карточки
         // растеризуется один раз и потом только композитится с новой альфой.
         child: RepaintBoundary(child: child),

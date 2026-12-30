@@ -204,12 +204,14 @@ class TiltLabel extends SingleChildRenderObjectWidget {
     super.key,
     this.keepSize = true,
     this.stable = false,
+    this.doubleSample = false,
     required super.child,
   });
 
   /// Also stabilize short labels that move outside a press (page slides, flips).
   /// Keep live input and per-frame counters on the native paragraph path.
   final bool stable;
+  final bool doubleSample;
 
   final bool keepSize;
   // Only short, static paragraph leaves of a shared press need an image.
@@ -219,6 +221,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   RenderProxyBox createRenderObject(BuildContext context) =>
       _RenderTiltLabel(keepSize)
         ..stable = stable
+        ..doubleSample = doubleSample
         ..pixelRatio = _paragraph
             ? MediaQuery.maybeDevicePixelRatioOf(context) ??
                   View.of(context).devicePixelRatio
@@ -228,6 +231,7 @@ class TiltLabel extends SingleChildRenderObjectWidget {
   void updateRenderObject(BuildContext context, RenderProxyBox renderObject) {
     (renderObject as _RenderTiltLabel)
       ..stable = stable
+        ..doubleSample = doubleSample
       ..keepSize = keepSize
       ..pixelRatio = _paragraph
           ? MediaQuery.maybeDevicePixelRatioOf(context) ??
@@ -240,6 +244,14 @@ class _RenderTiltLabel extends RenderProxyBox {
   static const _ratios = [2.0, 1.5, 1.25];
 
   _RenderTiltLabel(this._keepSize);
+
+  bool _doubleSample = false;
+  set doubleSample(bool value) {
+    if (_doubleSample == value) return;
+    _doubleSample = value;
+    _dropInk();
+    markNeedsPaint();
+  }
 
   bool _stable = false;
   set stable(bool value) {
@@ -290,7 +302,7 @@ class _RenderTiltLabel extends RenderProxyBox {
     final ratio = math.min(
       // Dense panels already provide three or more physical samples per
       // logical pixel. Limit oversampling there to bound texture uploads.
-      _pixelRatio! * (_pixelRatio! >= 2.5 ? 1.5 : 2),
+      _pixelRatio! * (!_doubleSample && _pixelRatio! >= 2.5 ? 1.5 : 2),
       math.sqrt(550000 / (size.width * size.height)),
     );
     if (ratio < _pixelRatio! ||

@@ -217,7 +217,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   /// Один такт каскада входа на весь экран: все плитки первого кадра берут
   /// фазу из него, поэтому появление идёт ровным шагом, без отдельных
   /// таймеров и контроллеров на карточку.
-  static const Duration _entranceSpan = Duration(milliseconds: 760);
+  static const Duration _entranceSpan = Duration(milliseconds: 790);
   late final AnimationController _entrance = AnimationController(
     vsync: this,
     duration: _entranceSpan,
@@ -1107,13 +1107,11 @@ class _SettingsScreenState extends State<SettingsScreen>
                       return StaggerIn(
                         index: index,
                         animate: cascade,
+                        gentle: true,
                         clock: _entrance,
                         clockDuration: _entranceSpan,
-                        step: const Duration(milliseconds: 34),
-                        duration: const Duration(milliseconds: 430),
-                        // Чуть позже старта: каскад идёт уже на видимом
-                        // экране, а не «за шторкой» перехода.
-                        extraDelay: const Duration(milliseconds: 50),
+                        step: const Duration(milliseconds: 16),
+                        duration: const Duration(milliseconds: 620),
                         child: card,
                       );
                     },

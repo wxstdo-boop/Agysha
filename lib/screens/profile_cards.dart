@@ -1523,6 +1523,12 @@ extension _ProfileCards on _ProfileScreenState {
             // строки, а не заливает квадрат.
             PressScale(
               pressedScale: 0.96,
+              pressTint: theme.colorScheme.primary,
+              pressTintRadius: BorderRadius.circular(Radii.md),
+              pressTintStrength: .15,
+              minTapProgress: .64,
+              curve: Curves.easeInOutSine,
+              releaseCurve: Curves.easeInOutSine,
               duration: const Duration(milliseconds: 260),
               releaseDuration: const Duration(milliseconds: 440),
               child: InkWell(

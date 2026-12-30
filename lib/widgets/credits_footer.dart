@@ -50,7 +50,7 @@ class CreditsFooter extends StatelessWidget {
     );
     return Semantics(
       container: true,
-      label: '$label: $names',
+      label: '$label — $names',
       child: Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 22, left: 18, right: 18),
         child: Column(
@@ -115,26 +115,16 @@ class CreditsFooter extends StatelessWidget {
             const SizedBox(height: 6),
             // Эмодзи-семейка слева от подписи с небольшим зазором: не
             // заезжает на первую букву «Т».
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text(
-                  label.toUpperCase(),
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: labelStyle,
-                ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(
-              names,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: namesStyle,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(label.toUpperCase(), style: labelStyle, maxLines: 1),
+                  Text(' — ', style: namesStyle),
+                  Text(names, style: namesStyle, maxLines: 1),
+                ],
+              ),
             ),
           ],
         ),

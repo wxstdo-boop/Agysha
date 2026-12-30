@@ -329,6 +329,22 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
+    FloatingLabelBehavior? labelMode(Finder field) =>
+        tester.widget<TextField>(field).decoration?.floatingLabelBehavior;
+    expect(labelMode(calories), FloatingLabelBehavior.always);
+    final waterField = find.byType(TextField).at(2);
+    await tester.ensureVisible(waterField);
+    await tester.tap(waterField);
+    await tester.pumpAndSettle();
+    expect(labelMode(waterField), FloatingLabelBehavior.always);
+    expect(labelMode(calories), FloatingLabelBehavior.auto);
+    await tester.tap(waterField);
+    await tester.pumpAndSettle();
+    expect(labelMode(waterField), FloatingLabelBehavior.auto);
+    await tester.ensureVisible(calories);
+    await tester.tap(calories);
+    await tester.pumpAndSettle();
+
     // 5 0 0 — слоты 4, 9, 9.
     for (final slot in [4, 9, 9]) {
       final key = find.byKey(Key('numberpad_$slot'));

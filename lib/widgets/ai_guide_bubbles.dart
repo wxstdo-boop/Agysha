@@ -1125,6 +1125,12 @@ class _SendButtonState extends State<_SendButton>
     // Плавное «вдавливание» и закруглённый отклик при зажатии кнопки отправки.
     final control = PressScale(
       enableTilt: false,
+      pressTint: cs.primary,
+      pressTintStrength: .24,
+      pressTintRadius: BorderRadius.circular(48),
+      minTapProgress: .76,
+      releaseDuration: const Duration(milliseconds: 390),
+      releaseCurve: Curves.easeInOutSine,
       pressedScale: 0.90,
       duration: const Duration(milliseconds: 160),
       child: AnimatedContainer(
