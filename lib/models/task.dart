@@ -1,8 +1,12 @@
 import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
+
 import '../utils/icon_map.dart';
 
 class Task {
+  /// Open-ended duration, distinct from a missing estimate.
+  static const longEstimate = -1;
   final String id;
   String title;
   bool done;

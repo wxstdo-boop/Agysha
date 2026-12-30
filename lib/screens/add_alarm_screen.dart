@@ -560,10 +560,11 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
       child: PressScale(
         key: key,
         pressedScale: 0.94,
-        curve: Curves.easeInOutCubic,
-        releaseCurve: Curves.easeInOutCubic,
-        duration: const Duration(milliseconds: 280),
-        releaseDuration: const Duration(milliseconds: 340),
+        curve: Curves.easeInOutSine,
+        releaseCurve: Curves.easeInOutSine,
+        duration: const Duration(milliseconds: 430),
+        releaseDuration: const Duration(milliseconds: 620),
+        minTapProgress: .48,
         smoothPressOverlay: true,
         pressOverlay: pressTintOverlay(
           BorderRadius.circular(20),
@@ -635,11 +636,12 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.access_time),
                   title: TiltLabel(
+                    stable: true,
                     // Выбранное время в окне правки плавно «проезжает»
                     // при смене (как ролик в пикере), а не щёлкает.
-                    child: ClipRect(
+                    child: RepaintBoundary(
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 490),
+                        duration: const Duration(milliseconds: 540),
                         switchInCurve: Curves.easeInOutSine,
                         switchOutCurve: Curves.easeInOutSine,
                         transitionBuilder: (child, animation) =>

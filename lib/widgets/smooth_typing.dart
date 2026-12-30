@@ -993,7 +993,7 @@ class _SmoothTypingPainter extends CustomPainter {
             Rect.zero,
           );
           final r = b.first.toRect();
-          if (multiline) {
+          if (animateWrap) {
             final previous = g.lineBox;
             final next = Rect.fromLTWH(
               r.left,
@@ -1001,25 +1001,30 @@ class _SmoothTypingPainter extends CustomPainter {
               r.width,
               tp.preferredLineHeight,
             );
-            if (animateWrap &&
-                previous != null &&
-                (previous.top - next.top).abs() > .5) {
+            if (previous != null &&
+                ((previous.top - next.top).abs() > .5 ||
+                    (previous.left - next.left).abs() > .5)) {
               final now = nowGetter();
               final delta =
                   previous.topLeft + g.displacement(now) - next.topLeft;
               // A line break can move a word from the far right to the far
               // left. Never sweep it across the intervening, unchanged text.
-              g.acrossField = delta.dx.abs() > next.height;
+              final sameLine = (previous.top - next.top).abs() <= .5;
+              g.acrossField = !sameLine && delta.dx.abs() > next.height;
               // При вставке нескольких строк предыдущая позиция может
               // оказаться далеко от новой. Не срезаем путь до одной строки.
               final rows = delta.dy.abs() / math.max(1.0, next.height);
-              g.travel = .225 + .055 * (rows - 1).clamp(0.0, 4.0);
+              g.travel = sameLine
+                  ? .14
+                  : .225 + .055 * (rows - 1).clamp(0.0, 4.0);
               if (g.acrossField) g.travel = math.max(g.travel, .31);
               final limit = g.acrossField
                   ? next.height * .32
                   : math.max(next.height, editable.size.height);
               g.shift = Offset(
-                delta.dx.clamp(-8.0, 8.0),
+                sameLine
+                    ? delta.dx.clamp(-next.height, next.height)
+                    : delta.dx.clamp(-8.0, 8.0),
                 delta.dy.clamp(-limit, limit),
               );
               g.movedAt = now;
@@ -1049,7 +1054,7 @@ class _SmoothTypingPainter extends CustomPainter {
       canvas.clipRect(clipRect);
     }
     canvas.translate(at.dx, at.dy);
-    if (multiline && animateWrap && glyphs.any((g) => g.shift != Offset.zero)) {
+    if (animateWrap && glyphs.any((g) => g.shift != Offset.zero)) {
       _paintReflow(canvas, tp, clipRect.shift(-at));
     } else {
       tp.paint(canvas, Offset.zero);

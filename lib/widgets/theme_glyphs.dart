@@ -27,14 +27,17 @@ class ThemeGlyph extends StatelessWidget {
     final amount = selection ?? (selected ? 1.0 : 0.0);
     return Opacity(
       opacity: .68 + .16 * amount,
-      child: CustomPaint(
-        size: Size.square(size),
-        painter: _ThemeGlyphPainter(
-          themeKey: themeKey,
-          primary: primary,
-          secondary: secondary,
-          onDark: onDark,
-          selected: amount,
+      child: RepaintBoundary(
+        child: CustomPaint(
+          isComplex: true,
+          size: Size.square(size),
+          painter: _ThemeGlyphPainter(
+            themeKey: themeKey,
+            primary: primary,
+            secondary: secondary,
+            onDark: onDark,
+            selected: .65,
+          ),
         ),
       ),
     );
@@ -139,6 +142,26 @@ class _ThemeGlyphPainter extends CustomPainter {
     // Мягкая стеклянная подложка: значок читается и на светлой, и на тёмной
     // карточке, а свечение подчёркивает его собственный цвет.
     const center = Offset(50, 50);
+    // Faceted metal rim. The glyph is a stable layer during carousel motion.
+    final rim = Rect.fromCircle(center: center, radius: 42);
+    canvas.drawArc(
+      rim,
+      -.72,
+      math.pi * 2,
+      false,
+      _line(primary, 2.4)
+        ..shader = SweepGradient(
+          colors: [
+            secondary.withValues(alpha: .13),
+            primary.withValues(alpha: .68),
+            Colors.white.withValues(alpha: .72),
+            secondary.withValues(alpha: .32),
+            primary.withValues(alpha: .66),
+            secondary.withValues(alpha: .13),
+          ],
+        ).createShader(rim),
+    );
+    canvas.drawPath(_star(80, 20, 5), _fill(secondary.withValues(alpha: .90)));
     canvas.drawCircle(
       center,
       47,

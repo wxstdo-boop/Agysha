@@ -1303,10 +1303,7 @@ class AgyshaAppState extends State<AgyshaApp>
   Timer? _overlayCheckTimer;
 
   Timer? _adaTrackTimer;
-  ThemeData? _lightThemeCache;
-  ThemeData? _darkThemeCache;
-  String? _lightThemeCacheKey;
-  String? _darkThemeCacheKey;
+  final _recentThemes = <(ColorScheme, bool, String), ThemeData>{};
 
   ThemeMode get themeMode {
     switch (_themeKey) {
@@ -2278,13 +2275,16 @@ class AgyshaAppState extends State<AgyshaApp>
     // cacheKey включает _fontFamily, чтобы при переключении шрифта тема
     // пересобиралась с новым шрифтом (иначе остаётся закэшированная тема
     // со старым шрифтом — Caveat не переключался).
-    final cacheKey =
-        '${scheme.hashCode}|$isGrokStyle|$_fontFamily|$_themeKey'
-        '|${_itshnikFont.key}|${_itshnikVariant.key}'
-        '|$_residentVariant|$_cyberVariant';
-    final cached = isDark ? _darkThemeCache : _lightThemeCache;
-    final cachedKey = isDark ? _darkThemeCacheKey : _lightThemeCacheKey;
-    if (cached != null && cachedKey == cacheKey) return cached;
+    final cacheKey = (
+      scheme,
+      isDark,
+      '$isGrokStyle|$_fontFamily|$_themeKey|${_itshnikFont.key}|${_itshnikVariant.key}|$_residentVariant|$_cyberVariant',
+    );
+    final cached = _recentThemes.remove(cacheKey);
+    if (cached != null) {
+      _recentThemes[cacheKey] = cached;
+      return cached;
+    }
 
     final built = buildAgyshaTheme(
       scheme,
@@ -2296,13 +2296,10 @@ class AgyshaAppState extends State<AgyshaApp>
       residentVariant: _residentVariant,
       cyberVariant: _cyberVariant,
     );
-    if (isDark) {
-      _darkThemeCache = built;
-      _darkThemeCacheKey = cacheKey;
-    } else {
-      _lightThemeCache = built;
-      _lightThemeCacheKey = cacheKey;
+    if (_recentThemes.length >= 8) {
+      _recentThemes.remove(_recentThemes.keys.first);
     }
+    _recentThemes[cacheKey] = built;
     return built;
   }
 
@@ -2695,8 +2692,8 @@ class AgyshaAppState extends State<AgyshaApp>
           themeMode: themeMode,
           // Цвета тем переходят плавно. Шрифт не входит в ThemeData и не
           // участвует в этом переходе — он меняется сразу, как язык.
-          themeAnimationDuration: const Duration(milliseconds: 560),
-          themeAnimationCurve: Curves.easeInOutCubic,
+          themeAnimationDuration: const Duration(milliseconds: 690),
+          themeAnimationCurve: Curves.easeInOutSine,
           // Холодный старт по будильнику: домашним становится ЭКРАН ЗАДАЧИ,
           // а не сплэш и не PIN. Иначе сплэш доигрывал свою анимацию и
           // `_goHome()` стирал все роуты вместе с экраном будильника —

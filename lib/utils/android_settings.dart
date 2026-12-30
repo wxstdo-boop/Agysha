@@ -3,6 +3,7 @@ import 'package:android_intent_plus/flag.dart';
 import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:flutter/services.dart';
+
 import '../services/prefs.dart';
 
 const _package = 'com.wetcorp.agysha';
@@ -153,11 +154,43 @@ Future<bool> openAppSettingsAndroid() async {
   return false;
 }
 
-/// Opens MIUI / HyperOS autostart settings.
+/// Try vendor launch managers. The generic app info page has no such switch.
 Future<bool> openAutostartSettings() async {
   if (!_isAndroid) return false;
   systemUiActive = true;
   final n = [Flag.FLAG_ACTIVITY_NEW_TASK];
+
+  for (final (package, component) in const [
+    ('com.oplus.battery', 'com.oplus.startupapp.view.StartupAppListActivity'),
+    (
+      'com.coloros.safecenter',
+      'com.coloros.safecenter.permission.startup.StartupAppListActivity',
+    ),
+    (
+      'com.coloros.safecenter',
+      'com.coloros.safecenter.startupapp.StartupAppListActivity',
+    ),
+    (
+      'com.oppo.safe',
+      'com.oppo.safe.permission.startup.StartupAppListActivity',
+    ),
+    (
+      'com.vivo.permissionmanager',
+      'com.vivo.permissionmanager.activity.BgStartUpManagerActivity',
+    ),
+  ]) {
+    try {
+      await AndroidIntent(
+        action: 'android.intent.action.MAIN',
+        package: package,
+        componentName: component,
+        flags: n,
+      ).launch();
+      return true;
+    } catch (_) {
+      // Vendor activity missing or private on this firmware.
+    }
+  }
 
   try {
     await AndroidIntent(
@@ -184,15 +217,6 @@ Future<bool> openAutostartSettings() async {
       package: 'com.huawei.systemmanager',
       componentName:
           'com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity',
-      flags: n,
-    ).launch();
-    return true;
-  } catch (_) {}
-
-  try {
-    await AndroidIntent(
-      action: 'android.settings.APPLICATION_DETAILS_SETTINGS',
-      data: 'package:$_package',
       flags: n,
     ).launch();
     return true;
@@ -400,9 +424,8 @@ Future<bool> openExactAlarmSettings() async {
 Future<bool> requestAdaQuickTile() async {
   if (!_isAndroid) return false;
   try {
-    return await const MethodChannel(
-          'com.wetcorp.agysha/alarm_payload',
-        ).invokeMethod<bool>('requestAdaQuickTile') ??
+    return await const MethodChannel('com.wetcorp.agysha/alarm_payload')
+            .invokeMethod<bool>('requestAdaQuickTile') ??
         false;
   } catch (_) {
     return false;

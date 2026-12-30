@@ -1523,9 +1523,11 @@ extension _ProfileCards on _ProfileScreenState {
             // строки, а не заливает квадрат.
             PressScale(
               pressedScale: 0.96,
-              duration: const Duration(milliseconds: 180),
-              releaseDuration: const Duration(milliseconds: 320),
+              duration: const Duration(milliseconds: 260),
+              releaseDuration: const Duration(milliseconds: 440),
               child: InkWell(
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
                 borderRadius: BorderRadius.circular(Radii.md),
                 onTap: () => e.banner ? _openEventBanner() : _openEvent(e.url),
                 child: Padding(

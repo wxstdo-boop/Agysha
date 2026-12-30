@@ -354,7 +354,7 @@ class _FeelToggle extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 380),
+            duration: const Duration(milliseconds: 520),
             curve: Curves.easeInOutSine,
             width: 40,
             height: 40,
@@ -377,7 +377,7 @@ class _FeelToggle extends StatelessWidget {
                     ? cs.primary
                     : cs.onSurfaceVariant.withValues(alpha: .7),
               ),
-              duration: const Duration(milliseconds: 380),
+              duration: const Duration(milliseconds: 520),
               curve: Curves.easeInOutSine,
               builder: (_, color, _) => Icon(icon, size: 20, color: color),
             ),

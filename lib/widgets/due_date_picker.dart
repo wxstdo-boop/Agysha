@@ -1,3 +1,5 @@
+import '../utils/page_transitions.dart' show BackPreview;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -17,8 +19,9 @@ Future<DateTime?> showDueDatePicker(BuildContext context, DateTime? initial) {
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: Colors.black.withValues(alpha: 0.38),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (ctx, a, b) => _DueDatePickerDialog(initial: initial),
+    transitionDuration: const Duration(milliseconds: 350),
+    pageBuilder: (ctx, a, b) =>
+        BackPreview(child: _DueDatePickerDialog(initial: initial)),
     transitionBuilder: (ctx, anim, _, child) {
       final curved = CurvedAnimation(
         parent: anim,
@@ -94,7 +97,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
         MediaQuery.disableAnimationsOf(context);
     final monthDuration = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 280);
+        : const Duration(milliseconds: 425);
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -199,8 +202,13 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeOutCubic,
                 layoutBuilder: _latestMonthLayout,
-                transitionBuilder: (child, anim) =>
-                    FadeTransition(opacity: anim, child: child),
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: .964, end: 1).animate(anim),
+                    child: child,
+                  ),
+                ),
                 child: RepaintBoundary(
                   key: ValueKey('calendar-${month.year}-${month.month}'),
                   // The month has at most 42 cells; use a fixed, non-scrolling
@@ -301,7 +309,7 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
     final isToday = _sameDay(date, today);
     final duration = reduceMotion
         ? Duration.zero
-        : const Duration(milliseconds: 280);
+        : const Duration(milliseconds: 425);
     return Padding(
       padding: const EdgeInsets.all(3),
       child: GestureDetector(
@@ -331,7 +339,9 @@ class _DueDatePickerDialogState extends State<_DueDatePickerDialog> {
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? cs.onPrimary : cs.onSurface,
+                color: (selected ? cs.onPrimary : cs.onSurface).withValues(
+                  alpha: .83,
+                ),
               ),
               child: Text('$day'),
             ),
@@ -372,8 +382,8 @@ class _MonthHeadingState extends State<_MonthHeading>
     _displayed = widget.label;
     _opacity = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 360),
-      reverseDuration: const Duration(milliseconds: 275),
+      duration: const Duration(milliseconds: 475),
+      reverseDuration: const Duration(milliseconds: 380),
       value: 1,
     )..addStatusListener(_onStatus);
     _fade = Tween<double>(
@@ -428,14 +438,12 @@ class _MonthHeadingState extends State<_MonthHeading>
             // One line stays on its baseline. A soft gradient leads the
             // reveal and retreats with the old title on rapid reversals.
             final t = _fade.value;
+            final edge = Colors.white.withValues(alpha: .24 + .76 * t);
             return ShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (rect) => LinearGradient(
-                colors: [
-                  Colors.white,
-                  Colors.white.withValues(alpha: .36 + .64 * t),
-                ],
-                stops: [t * .8, .35 + .65 * t],
+                colors: [edge, Colors.white, Colors.white, edge],
+                stops: [0, .49 * (1 - t), .51 + .49 * t, 1],
               ).createShader(rect),
               child: child,
             );
@@ -538,7 +546,7 @@ class _DueDateAction extends StatelessWidget {
       softTilt: true,
       maxTiltAngle: .16,
       curve: Curves.easeInOutCubic,
-      duration: const Duration(milliseconds: 360),
+      duration: const Duration(milliseconds: 475),
       releaseDuration: const Duration(milliseconds: 560),
       pressTint: filled ? null : Theme.of(context).colorScheme.primary,
       pressTintRadius: radius,
@@ -559,7 +567,7 @@ class _MonthNavButton extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return PressScale(
       pressedScale: 0.92,
-      duration: const Duration(milliseconds: 280),
+      duration: const Duration(milliseconds: 425),
       releaseDuration: const Duration(milliseconds: 420),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

@@ -95,7 +95,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
     // Фон надувается за первые 55% появления.
     _scrimIn = CurvedAnimation(
       parent: _open,
-      curve: const Interval(0.0, 0.55, curve: Curves.easeInOut),
+      curve: const Interval(0.0, 1.0, curve: Curves.easeInOutSine),
     );
     _fadeIn = CurvedAnimation(
       parent: _open,
@@ -120,7 +120,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
     // мягким ходом, а не вспышкой на её фоне.
     _contentIn = CurvedAnimation(
       parent: _open,
-      curve: const Interval(0.16, 1.0, curve: Curves.easeInOutSine),
+      curve: const Interval(0.0, 0.78, curve: Curves.easeOutSine),
     );
 
     // Фон гаснет за первые 55% ухода (быстрее карточки, но с плавными
@@ -144,7 +144,9 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
       ),
     );
 
-    _open.forward();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_closing) _open.forward();
+    });
     _refresh();
   }
 
@@ -473,7 +475,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final scrimMax = isDark ? 0.68 : 0.44;
+    final scrimMax = isDark ? 0.33 : 0.22;
 
     return PopScope(
       // Системный «назад» и свайп-жест должны уходить тем же мягким
@@ -644,7 +646,7 @@ class _NewYearEventBannerState extends State<NewYearEventBanner>
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: isDark ? 0.52 : 0.16),
+              color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.12),
               blurRadius: 30,
               spreadRadius: -6,
               offset: const Offset(0, 14),

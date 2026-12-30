@@ -44,8 +44,8 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                       // меняется, а не дёргается при переключении.
                       AnimatedSwitcher(
                         duration: const Duration(milliseconds: 260),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
+                        switchInCurve: Curves.easeInOutSine,
+                        switchOutCurve: Curves.easeInOutSine,
                         transitionBuilder: (child, anim) => FadeTransition(
                           opacity: anim,
                           child: SizeTransition(sizeFactor: anim),
@@ -70,9 +70,9 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 // Замок плавно переключается между lock/lock_open
                 // (fade + лёгкий поворот), а не дёргается мгновенно.
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
+                  duration: const Duration(milliseconds: 480),
+                  switchInCurve: Curves.easeInOutSine,
+                  switchOutCurve: Curves.easeInOutSine,
                   transitionBuilder: (child, anim) => FadeTransition(
                     opacity: anim,
                     child: RotationTransition(
@@ -82,7 +82,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                         ).animate(anim),
                       child: ScaleTransition(
                           scale: Tween<double>(
-                            begin: 0.85,
+                            begin: 0.96,
                             end: 1,
                           ).animate(anim),
                         child: child,
@@ -113,7 +113,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 260),
                     switchInCurve: Curves.easeOutBack,
-                    switchOutCurve: Curves.easeInCubic,
+                    switchOutCurve: Curves.easeInOutSine,
                     transitionBuilder: (child, anim) => FadeTransition(
                       opacity: anim,
                       child: ScaleTransition(scale: anim, child: child),
@@ -191,14 +191,14 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                       Translations.notificationsDescOf(context),
                     ),
                     leading: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 240),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
+                      duration: const Duration(milliseconds: 480),
+                      switchInCurve: Curves.easeInOutSine,
+                      switchOutCurve: Curves.easeInOutSine,
                       transitionBuilder: (child, animation) => FadeTransition(
                         opacity: animation,
                         child: ScaleTransition(
                           scale: Tween<double>(
-                            begin: 0.85,
+                            begin: 0.96,
                             end: 1,
                           ).animate(animation),
                           child: child,
@@ -220,30 +220,13 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    onTap: () async {
-                      final newVal = !notificationService.enabled;
-                      await notificationService.setEnabled(newVal);
-                      if (newVal) {
-                        // Включили уведомления — реально перепланируем
-                        // будильники и проверки реальности, иначе
-                        // переключатель только ставил флаг.
-                        await rescheduleAllNotifications();
-                      }
-                    },
+                    onTap: () => _toggleNotifications(!notificationService.enabled),
                     trailing: VolumetricSwitch(
                       value: notificationService.enabled,
                         semanticLabel: Translations.notificationsDescOf(
                           context,
                         ),
-                      onChanged: (v) async {
-                        await notificationService.setEnabled(v);
-                        if (v) {
-                          // Включили уведомления — реально перепланируем
-                          // будильники и проверки реальности, иначе
-                          // переключатель только ставил флаг.
-                          await rescheduleAllNotifications();
-                        }
-                      },
+                      onChanged: _toggleNotifications,
                       activeColor: theme.colorScheme.primary,
                     ),
                   ),
@@ -265,14 +248,14 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                     // проявляется, а при возврате права так же плавно
                     // сворачивается.
                     leading: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 240),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
+                      duration: const Duration(milliseconds: 480),
+                      switchInCurve: Curves.easeInOutSine,
+                      switchOutCurve: Curves.easeInOutSine,
                       transitionBuilder: (child, animation) => FadeTransition(
                         opacity: animation,
                         child: ScaleTransition(
                           scale: Tween<double>(
-                            begin: 0.85,
+                            begin: 0.96,
                             end: 1,
                           ).animate(animation),
                           child: child,
@@ -318,7 +301,7 @@ extension _SettingsSectionAccess on _SettingsScreenState {
                 // разворачивается плавно, а строка стоит на месте.
                 AnimatedSize(
                   duration: const Duration(milliseconds: 260),
-                  curve: Curves.easeOutCubic,
+                  curve: Curves.easeInOutSine,
                   alignment: Alignment.topLeft,
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 260),
@@ -559,7 +542,9 @@ class _ThemedSettingIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final accent = color ?? cs.primary;
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 490),
+      curve: Curves.easeInOutSine,
       width: dimension,
       height: dimension,
       decoration: BoxDecoration(

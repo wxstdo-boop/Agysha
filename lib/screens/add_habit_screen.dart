@@ -58,6 +58,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
   @override
   void initState() {
     super.initState();
+    IconPickerSheet.warmUp(context);
     if (widget.existing != null) {
       _nameCtrl = WideDashController(text: widget.existing!.name);
       _notesCtrl = WideDashController(text: widget.existing!.notes);
@@ -299,6 +300,10 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
               _editing
                   ? Translations.t('editHabit', context)
                   : Translations.t('newHabit', context),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurface.withValues(alpha: .8),
+              ),
             ),
             leading: const BackButtonTooltip(),
             centerTitle: true,

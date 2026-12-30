@@ -268,7 +268,7 @@ class _UpdatePillState extends State<UpdatePill>
                     // зайчик. Колесо крутится непрерывно и плавно.
                     child: SquirrelWheel(
                       size: 18,
-                      color: cs.onPrimaryContainer,
+                      color: Colors.black.withValues(alpha: .67),
                       enter: _enterCurve,
                       isSpinning: _busy || update != null,
                       period: Motion.ambient,

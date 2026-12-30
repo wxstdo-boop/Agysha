@@ -320,7 +320,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
       backgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: scheme.secondary.withValues(alpha: 0.55)),
       ),
       titleTextStyle: serif(null, size: 21, spacing: 1.4),
@@ -336,7 +336,7 @@ ThemeData applyResidentTheme(ThemeData base, {String variant = 'standard'}) {
       modalBackgroundColor: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         side: BorderSide(color: scheme.primary.withValues(alpha: 0.4)),
       ),
     ),

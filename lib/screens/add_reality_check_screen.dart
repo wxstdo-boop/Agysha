@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/smooth_tooltip.dart' show BackButtonTooltip;
+
 import 'package:uuid/uuid.dart';
+
 import '../models/reality_check.dart';
 import '../l10n/translations.dart';
 import '../utils/context_menu.dart';
@@ -32,6 +35,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
   @override
   void initState() {
     super.initState();
+    IconPickerSheet.warmUp(context);
     if (widget.existing != null) {
       _questionCtrl = WideDashController(text: widget.existing!.question);
       _iconCodePoint = widget.existing!.iconCodePoint;
@@ -91,6 +95,10 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
             _editing
                 ? Translations.t('editRc', context)
                 : Translations.t('newRc', context),
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface.withValues(alpha: .8),
+            ),
           ),
           leading: const BackButtonTooltip(),
           centerTitle: true,

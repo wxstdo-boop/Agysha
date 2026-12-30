@@ -106,10 +106,10 @@ void main() {
     await scrollToFooter(tester);
 
     expect(find.text('ТЕСТЕРЫ'), findsOneWidget);
-    expect(find.text('👪'), findsOneWidget);
+    expect(find.text('👪'), findsNothing);
     expect(find.text(CreditsFooter.names), findsOneWidget);
     expect(find.text('Лицензия MIT'), findsOneWidget);
-    expect(find.text(' | Agysha'), findsOneWidget);
+    expect(find.text('Agysha'), findsOneWidget);
 
     final footer = tester.getRect(find.byType(CreditsFooter));
     // Подпись — последний элемент списка: она ниже любой карточки и
@@ -143,7 +143,7 @@ void main() {
     final bar = tester.getRect(find.byWidget(bars.single));
     final footer = tester.getRect(find.byType(CreditsFooter));
     final license = tester.getRect(find.text('Лицензия MIT'));
-    final agysha = tester.getRect(find.text(' | Agysha'));
+    final agysha = tester.getRect(find.text('Agysha'));
     final names = tester.getRect(find.text(CreditsFooter.names));
     final label = tester.getRect(find.text('ТЕСТЕРЫ'));
     expect(bar.top, greaterThan(license.bottom));
@@ -158,14 +158,14 @@ void main() {
     expect(names.bottom, lessThanOrEqualTo(footer.bottom));
   });
 
-  testWidgets('лицензия и Agysha — на одной строке, 👪 не закрывает «Т»', (
+  testWidgets('лицензия и Agysha — на одной строке, разделитель вне кнопки', (
     tester,
   ) async {
     await openSettings(tester);
     await scrollToFooter(tester);
 
     final license = tester.getRect(find.text('Лицензия MIT'));
-    final agysha = tester.getRect(find.text(' | Agysha'));
+    final agysha = tester.getRect(find.text('Agysha'));
     expect(
       (license.center.dy - agysha.center.dy).abs(),
       lessThan(4),
@@ -178,7 +178,7 @@ void main() {
       reason: 'лицензия и Agysha должны стоять вплотную',
     );
     final licenseText = tester.widget<Text>(find.text('Лицензия MIT'));
-    final agyshaText = tester.widget<Text>(find.text(' | Agysha'));
+    final agyshaText = tester.widget<Text>(find.text('Agysha'));
     expect(
       licenseText.style!.color!.a,
       greaterThan(agyshaText.style!.color!.a),
@@ -195,12 +195,11 @@ void main() {
       reason: 'лицензия не должна быть блеклой',
     );
 
-    final emoji = tester.getRect(find.text('👪'));
-    final label = tester.getRect(find.text('ТЕСТЕРЫ'));
+    final divider = find.text('|');
+    expect(tester.getRect(divider).right, lessThanOrEqualTo(agysha.left));
     expect(
-      emoji.right,
-      lessThanOrEqualTo(label.left),
-      reason: 'эмодзи не должен наезжать на первую букву «Т»',
+      find.ancestor(of: divider, matching: find.byType(InkWell)),
+      findsNothing,
     );
   });
 

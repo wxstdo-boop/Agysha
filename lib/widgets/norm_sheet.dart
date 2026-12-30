@@ -134,7 +134,7 @@ class _NormSheetState extends State<NormSheet> with TickerProviderStateMixin {
     final kcal = Translations.t('kcalShort', context, 'ккал');
     final number = theme.textTheme.displaySmall?.copyWith(
       fontWeight: FontWeight.w800,
-      color: cs.primary,
+      color: cs.onSurface.withValues(alpha: .82),
       height: 1,
       letterSpacing: -0.5,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -502,7 +502,8 @@ class _PresetChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? cs.primary : cs.onSurfaceVariant,
+                color: (selected ? cs.onSurface : cs.onSurfaceVariant)
+                    .withValues(alpha: .84),
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
               child: TiltLabel(child: Text('$value', maxLines: 1)),

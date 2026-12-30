@@ -1,4 +1,7 @@
+import '../utils/page_transitions.dart' show BackPreview;
+
 import 'package:material_ui/material_ui.dart';
+
 import '../utils/design_tokens.dart' show GlassTextColors;
 import '../services/haptics.dart';
 import '../l10n/translations.dart';
@@ -19,7 +22,7 @@ Future<TimeOfDay?> showManualTimePicker(
 }) {
   return showDialog<TimeOfDay>(
     context: context,
-    builder: (ctx) => _ManualTimeDialog(initial: initial),
+    builder: (ctx) => BackPreview(child: _ManualTimeDialog(initial: initial)),
   );
 }
 
@@ -156,7 +159,9 @@ class _ManualTimeDialogState extends State<_ManualTimeDialog> {
                   pressedScale: 0.94,
                   child: TextButton(
                     onPressed: () => Navigator.of(context).pop(),
-                    child: TiltLabel(child: Text(Translations.cancelOf(context))),
+                    child: TiltLabel(
+                      child: Text(Translations.cancelOf(context)),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),

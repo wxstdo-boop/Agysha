@@ -1,3 +1,5 @@
+import '../utils/page_transitions.dart' show BackPreview;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/translations.dart';
@@ -25,12 +27,14 @@ Future<String?> showRenameItemDialog(
     context: context,
     builder: (context) {
       route = ModalRoute.of(context);
-      return _RenameItemDialog(
-        value: value,
-        title: title,
-        label: label,
-        maxLength: maxLength,
-        showCounter: showCounter,
+      return BackPreview(
+        child: _RenameItemDialog(
+          value: value,
+          title: title,
+          label: label,
+          maxLength: maxLength,
+          showCounter: showCounter,
+        ),
       );
     },
   );

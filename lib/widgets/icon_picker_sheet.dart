@@ -77,8 +77,8 @@ class _RenderAtlasColumn extends RenderFlex {
   (int, int) get _window {
     final offset = _scroll.hasClients ? _scroll.offset : 0.0;
     return (
-      ((offset - 24) / _extent).floor(),
-      ((offset + _viewport + 24) / _extent).ceil(),
+      ((offset - _extent * .32) / _extent).floor(),
+      ((offset + _viewport + _extent * .32) / _extent).ceil(),
     );
   }
 
@@ -131,6 +131,15 @@ class IconPickerSheet extends StatefulWidget {
     this.onDismissGrip,
   });
 
+  // Decode the sheet atlas while the editor is idle, before the first tap.
+  static void warmUp(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (context.mounted) {
+        precacheImage(_pickerImage, context, onError: (_, _) {});
+    }
+    });
+  }
+
   static Future<int?> show(BuildContext context, int currentCodePoint) {
     // Start decoding before the first frame of the route transition.
     precacheImage(_pickerImage, context, onError: (_, _) {});
@@ -144,7 +153,12 @@ class IconPickerSheet extends StatefulWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       // Та же пружинная шторка, что у мини-чата Ады.
-      sheetAnimationStyle: appSheetStyle(),
+      sheetAnimationStyle: appSheetStyle().copyWith(
+        duration: const Duration(milliseconds: 450),
+        reverseDuration: const Duration(milliseconds: 360),
+        curve: Curves.easeInOutSine,
+        reverseCurve: Curves.easeInOutSine,
+      ),
       // Закрываем фокус и НЕ вызываем requestFocus после выбора —
       // иначе системная клавиатура всплывает над списком, куда пользователь
       // вернулся (раньше это «дёргало» глаза после подбора иконки).
@@ -656,6 +670,7 @@ class _IconBlockState extends State<_IconBlock> {
         onTapUp: _onTapUp,
         onTapCancel: () => _tapIndex = null,
         child: CustomPaint(
+          isComplex: true,
           size: Size(double.infinity, rows * (widget.tileHeight + widget.gap)),
           painter: _IconBlockPainter(
             icons: widget.icons,
@@ -715,6 +730,18 @@ class _IconBlockPainter extends CustomPainter {
     required this.onSelect,
   }) : super(repaint: pressedLocal);
 
+  // The atlas geometry is shared by every full block. Keep it across
+  // presses so a cancelled drag does not allocate two transforms per icon.
+  late final _tileRects = List.generate(count, _tileRect);
+  late final _tiles = [
+    for (final r in _tileRects) ui.RSTransform(r.width / 68, 0, r.left, r.top),
+  ];
+  late final _glyphs = [
+    for (final r in _tileRects)
+      ui.RSTransform(1 / 3, 0, r.center.dx - 12, r.center.dy - 12),
+  ];
+  late final _sources = List.generate(count, (i) => _atlasCell(first + i));
+
   @override
   void paint(Canvas canvas, Size size) {
     final pressed = pressedLocal?.value;
@@ -730,7 +757,7 @@ class _IconBlockPainter extends CustomPainter {
     final colors = <Color>[];
     for (var i = 0; i < count; i++) {
       if (i == pressed) continue;
-      final rect = _tileRect(i);
+      final rect = _tileRects[i];
       final icon = icons[first + i];
       final selected = icon.codePoint == selectedCodePoint;
       final ink = selected ? selectedBorder : normalIcon;
@@ -740,17 +767,17 @@ class _IconBlockPainter extends CustomPainter {
         void addTile(double inset, Color color) {
           final scale = (rect.width - inset * 2) / 68;
           tileTransforms.add(
-            ui.RSTransform(scale, 0, rect.left + inset, rect.top + inset),
+            inset == 0
+                ? _tiles[i]
+                : ui.RSTransform(scale, 0, rect.left + inset, rect.top + inset),
           );
           tileColors.add(color);
         }
 
         if (selected) addTile(0, selectedBorder);
         addTile(selected ? 2 : 0, selected ? selectedFill : normalFill);
-        transforms.add(
-          ui.RSTransform(1 / 3, 0, rect.center.dx - 12, rect.center.dy - 12),
-        );
-        sources.add(_atlasCell(first + i));
+        transforms.add(_glyphs[i]);
+        sources.add(_sources[i]);
         colors.add(ink);
       } else {
         fill.color = selected ? selectedFill : normalFill;

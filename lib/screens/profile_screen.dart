@@ -1583,6 +1583,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     setState(() => _removingTrackIds.remove(track.id));
   }
 
+  bool _eventOpening = false;
+
   /// Открыть окно новогоднего ивента (пункт «Новогодний ивент» в событиях).
   /// Если ивент сейчас неактивен — сообщаем об этом, а не открываем пустое
   /// окно. Роут с прозрачным барьером: затемнение рисует сам баннер.
@@ -1594,21 +1596,31 @@ class _ProfileScreenState extends State<ProfileScreen>
       );
       return;
     }
+    if (_eventOpening) return;
+    _eventOpening = true;
     Haptics.light();
-    await showGeneralDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.transparent,
-      routeSettings: const RouteSettings(name: 'dlg:event'),
-      transitionDuration: const Duration(milliseconds: 180),
-      pageBuilder: (ctx, _, _) => NewYearEventBanner(
-        onClose: () {
-          if (Navigator.canPop(ctx)) Navigator.of(ctx).pop();
-        },
-      ),
-      transitionBuilder: (ctx, _, _, child) => child,
-    );
+    _nameFocus.unfocus();
+    try {
+      await showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        barrierLabel: MaterialLocalizations.of(context)
+            .modalBarrierDismissLabel,
+        barrierColor: Colors.transparent,
+        routeSettings: const RouteSettings(name: 'dlg:event'),
+        transitionDuration: const Duration(milliseconds: 180),
+        pageBuilder: (ctx, _, _) => BackPreview(
+          child: NewYearEventBanner(
+            onClose: () {
+              if (Navigator.canPop(ctx)) Navigator.of(ctx).pop();
+            },
+          ),
+        ),
+        transitionBuilder: (ctx, _, _, child) => child,
+      );
+    } finally {
+      _eventOpening = false;
+    }
     // После закрытия ивента клавиатура возвращаться НЕ должна: возврат
     // фокуса роутом поднимал IME прямо на поле имени («автовызов клавиатуры
     // после ивента»). Гасим фокус и на следующем кадре — фреймворк успевает

@@ -7,7 +7,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
     final cs = theme.colorScheme;
     final fg = on ? cs.onPrimaryContainer : cs.glassText;
     final tile = AnimatedContainer(
-      duration: const Duration(milliseconds: 460),
+      duration: const Duration(milliseconds: 620),
       curve: Curves.easeInOutSine,
       decoration: BoxDecoration(
         color: on ? cs.primaryContainer : cs.surfaceContainerHigh,
@@ -50,7 +50,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
                   SmoothTooltip(
                     message: 'Плавность',
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 460),
+                      duration: const Duration(milliseconds: 620),
                       curve: Curves.easeInOutSine,
                       width: 32,
                       height: 32,
@@ -67,7 +67,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
                       ),
                       alignment: Alignment.center,
                       child: TweenAnimationBuilder<Color?>(
-                        duration: const Duration(milliseconds: 460),
+                        duration: const Duration(milliseconds: 620),
                         curve: Curves.easeInOutSine,
                         tween: ColorTween(
                           end: on
@@ -90,7 +90,7 @@ extension _SettingsSectionTop on _SettingsScreenState {
               ),
               const SizedBox(height: 9),
               AnimatedDefaultTextStyle(
-                duration: const Duration(milliseconds: 460),
+                duration: const Duration(milliseconds: 620),
                 curve: Curves.easeInOutSine,
                 style: theme.textTheme.bodyMedium!.copyWith(
                   fontWeight: FontWeight.w700,

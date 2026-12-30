@@ -555,7 +555,9 @@ class _FingerDrag extends Drag {
         : (stamp - _lastFrame!).inMicroseconds.clamp(1, 32000) / 1000000.0;
     _lastFrame = stamp;
     if (_speed * pull < 0) _speed = 0;
-    _speed += (330 * pull * pull.abs() - _speed) * (1 - math.exp(-dt / .085));
+    final target = 330 * pull * pull.abs();
+    final tau = target.abs() > _speed.abs() ? .14 : .075;
+    _speed += (target - _speed) * (1 - math.exp(-dt / tau));
     final next = (pos.pixels + _speed * dt).clamp(
       pos.minScrollExtent,
       pos.maxScrollExtent,

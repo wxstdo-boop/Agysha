@@ -193,6 +193,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _updateNotifications = true;
   bool _permissionWarningDismissed = false;
   bool _grantPressed = false; // Состояние зажатия кнопки «Выдать»
+  bool _changingNotifications = false;
   bool? _notificationsEnabled; // Кэш статуса уведомлений
 
   late AnimationController _perfController;
@@ -858,7 +859,7 @@ class _SettingsScreenState extends State<SettingsScreen>
       ..._settingsDiagnosticsSection(context, appState, theme),
       // Подпись тестеров — последним элементом: под всеми карточками,
       // полупрозрачной строкой на красноватой полосе, а под ней лицензия
-      // MIT и кнопка «| Agysha» (скрытый вход в dev-режим).
+      // MIT и кнопка «Agysha» (скрытый вход в dev-режим).
       CreditsFooter(onAgyshaTap: _showDevModeDialog),
     ];
     final query = _normalizeSearch(_appliedQuery);
@@ -900,7 +901,7 @@ class _SettingsScreenState extends State<SettingsScreen>
                       vertical: 5,
                     ),
                     child: PressScale(
-                      pressedScale: 0.90,
+                      pressedScale: .78,
                       enableTilt: true,
                       softTilt: true,
                       maxTiltAngle: 0.26,

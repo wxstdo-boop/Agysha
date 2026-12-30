@@ -1568,7 +1568,8 @@ class _WalletScreenState extends State<WalletScreen>
                                           ?.copyWith(
                                             color: theme
                                                 .colorScheme
-                                                .onSecondaryContainer,
+                                                .onSecondaryContainer
+                                                .withValues(alpha: .80),
                                             fontWeight: FontWeight.w800,
                                           ),
                                     ),
