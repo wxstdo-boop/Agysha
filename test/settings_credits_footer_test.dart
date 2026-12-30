@@ -134,7 +134,8 @@ void main() {
     expect(namesAlpha, lessThan(0.55), reason: 'текст не должен быть плотным');
 
     final labelText = tester.widget<Text>(find.text('ТЕСТЕРЫ'));
-    expect(labelText.style!.fontSize, lessThanOrEqualTo(8));
+    expect(labelText.style!.fontSize, namesText.style!.fontSize);
+    expect(labelText.style!.fontWeight, FontWeight.w800);
     expect(labelText.style!.color!.a, lessThan(0.4));
 
     // Ровно одна полоса — между строкой лицензии и блоком тестеров.

@@ -22,6 +22,13 @@ const _password = 'sample password';
 final _error = throwsA(isA<WalletError>());
 
 void main() {
+  test('GRAM dust is hidden only in the balance label', () {
+    expect(formatGramBalance(BigInt.from(10)), '0');
+    expect(formatGramBalance(BigInt.from(5000000)), '0');
+    expect(formatGramBalance(BigInt.from(5000001)), '0.005000001');
+    expect(formatTon(BigInt.from(10)), '0.00000001');
+    expect(formatTon(BigInt.from(10), decimals: 6), '0.00001');
+  });
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
   test('Входящие без повторов и прошлых операций, после финализации', () async {

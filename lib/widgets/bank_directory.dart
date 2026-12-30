@@ -3,6 +3,7 @@ import '../utils/page_transitions.dart' show BackPreview;
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -683,6 +684,7 @@ class _BankPickerState extends State<_BankPicker>
                             final rating = registry.creditRatingFor(
                               matches[index],
                             );
+                            final offer = virtualCardApplications[matches[index]];
                             return Container(
                               key: ValueKey(matches[index]),
                               margin: const EdgeInsets.only(bottom: 8),
@@ -790,6 +792,8 @@ class _BankPickerState extends State<_BankPicker>
                                               ),
                                             ),
                                           ),
+                                        if (offer != null)
+                                          _CardApplication(offer),
                                       ],
                                     ),
                                   ),
@@ -821,6 +825,62 @@ class _BankPickerState extends State<_BankPicker>
 }
 
 /// Displays the unmodified agency rating on its national scale.
+// Only exact issuer/product matches. Never build a URL from search input
+// or a downloaded bank name. The landing page must offer issue without plastic.
+const virtualCardApplications = <String, String>{
+  'ПАО "МТС-Банк"': _mtsCard,
+  'Виртуальная МТС Деньги': _mtsCard,
+  'ООО НКО "ЮМани"': _yuCard,
+  'Виртуальная карта ЮМани': _yuCard,
+  'Карта ЮMoney для онлайн-шопинга': 'https://yoomoney.ru/cards/onlinevirtual',
+};
+const _mtsCard = 'https://mtsdengi.ru/karti/debet-mts-dengi-virtual/';
+const _yuCard = 'https://yoomoney.ru/cards/virtual';
+
+class _CardApplication extends StatelessWidget {
+  const _CardApplication(this.url);
+  final String url;
+
+  Future<void> _open(BuildContext context) async {
+    try {
+      if (await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication)) {
+        return;
+      }
+    } on Exception {
+      // The device may have no browser.
+    }
+    if (context.mounted) {
+      showBeautifulSnackBar(context, message: _label(context, 'CardLinkError'));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ink = theme.colorScheme.primary;
+    return Semantics(
+      link: true,
+      label: _label(context, 'Cards'),
+      child: TextButton.icon(
+        style: TextButton.styleFrom(
+          foregroundColor: ink,
+          backgroundColor: ink.withValues(alpha: .09),
+          side: BorderSide(color: ink.withValues(alpha: .22)),
+          shape: const StadiumBorder(),
+          minimumSize: const Size(0, 32),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          textStyle: theme.textTheme.labelMedium?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        onPressed: () => _open(context),
+        icon: const Icon(Icons.north_east_rounded, size: 15),
+        label: Text(_label(context, 'ApplyCard')),
+      ),
+    );
+  }
+}
+
 class _CreditRatingPill extends StatelessWidget {
   const _CreditRatingPill(this.rating);
   final BankCreditRating rating;

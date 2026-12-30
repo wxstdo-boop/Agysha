@@ -232,7 +232,7 @@ class TonCenter {
       }
       // Indexers may omit finality or report a pending trace. Hide dust
       // consistently in history only, without touching balances or receipts.
-      if (units <= BigInt.from(token ? 5000 : 5000000)) {
+      if (units <= BigInt.from(token ? 5000 : gramDustNano)) {
         continue;
       }
       var recipient = '';

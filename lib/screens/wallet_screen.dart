@@ -1649,7 +1649,8 @@ class _WalletScreenState extends State<WalletScreen>
                                           ?.copyWith(
                                             color: theme
                                                 .colorScheme
-                                                .onSecondaryContainer,
+                                                .onSecondaryContainer
+                                                .withValues(alpha: _sbpConfigured ? 1 : .62),
                                           ),
                                     ),
                                   ),
@@ -1801,7 +1802,7 @@ class _WalletScreenState extends State<WalletScreen>
                         child: TiltLabel(
                           stable: true,
                           child: Text(
-                            'Отдельная карта, до 15000₽, 5 отправителей в день и 50 в месяц, в один платёж. Оборот до 1 миллиона в месяц и 100k в день, не выводи сразу.',
+                            'Отдельная карта, до 15000₽, 5 отправителей в день и 50 в месяц, в один платёж. Оборот до 1 миллиона в месяц и 100k в день, не выводи сразу — будь холоден всегда.',
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodySmall?.copyWith(
                               height: 1.35,

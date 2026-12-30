@@ -41,6 +41,8 @@ const Map<String, String> _fr = {
   'tonGaslessQuote': 'Impossible de vérifier le devis Gasless. Aucun transfert envoyé. Revenez en arrière et vérifiez les données.',
   'tonGasMissing': 'Le transfert nécessite 0,05 TON pour le gaz et des frais réseau. Aucun USDT débité.',
   'tonGas': 'Le contrat USDT reçoit 0,05 TON de frais. L’excédent est remboursé. Adresse vérifiée via Toncenter et TonAPI.',
+  'tonApplyCard': 'Demander',
+  'tonCardLinkError': 'Impossible d’ouvrir la page de demande de carte.',
   'tonCards': 'Carte virtuelle',
   'tonOnlyRatings': 'Avec notation',
   'tonStorage': 'Stockage sécurisé Android inaccessible. Déverrouillez le téléphone et réessayez. Ne supprimez pas les données.',

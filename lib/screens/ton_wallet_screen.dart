@@ -1025,7 +1025,9 @@ class _TonWalletScreenState extends State<TonWalletScreen>
             _fadeText(
               _balance == null
                   ? _t(_busy ? 'Checking' : 'Unavailable')
-                  : '${formatTon(_balance!, decimals: _usdt ? 6 : 9)} ${_usdt ? 'USDT' : 'GRAM'}',
+                  : _usdt
+                  ? '${formatTon(_balance!, decimals: 6)} USDT'
+                  : '${formatGramBalance(_balance!)} GRAM',
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: theme.colorScheme.onSurface,

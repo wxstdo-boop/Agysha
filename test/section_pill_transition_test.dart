@@ -150,7 +150,11 @@ void main() {
         expect(visible.first, greaterThan(visible.last));
       }
       final background = find.byKey(const ValueKey('section_background'));
-      expect(tester.getRect(background).left, closeTo(0, .01));
+      final dock = tester.getRect(pill);
+      expect(dock.left, greaterThanOrEqualTo(12));
+      expect(dock.right, lessThanOrEqualTo(411 - 88));
+      expect(dock.center.dx, closeTo((12 + 411 - 88) / 2, .01));
+      expect(tester.getRect(background).left, closeTo(dock.left, .01));
       final width = tester.getSize(background).width;
       final cap = find.ancestor(of: background, matching: find.byType(AdaSnow));
       expect(tester.getRect(cap), tester.getRect(background));
@@ -162,7 +166,7 @@ void main() {
         for (var i = 0; i < count; i++) {
           if (visible[i] > .5) {
             final icon = find.byKey(ValueKey('section_icon_$i'));
-            expect(tester.getRect(icon).right, lessThan(width));
+            expect(tester.getRect(icon).right, lessThan(dock.left + width));
           }
         }
       }

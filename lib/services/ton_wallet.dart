@@ -21,6 +21,12 @@ class WalletError implements Exception {
 const usdtMaster = 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs';
 final jettonGas = BigInt.from(50000000);
 
+const gramDustNano = 5000000;
+
+// Only the balance label hides dust. Quotes and signing use exact units.
+String formatGramBalance(BigInt nano) =>
+    nano <= BigInt.from(gramDustNano) ? '0' : formatTon(nano);
+
 String formatTon(BigInt nano, {int decimals = 9}) {
   final digits = nano.toString().padLeft(decimals + 1, '0');
   final split = digits.length - decimals;

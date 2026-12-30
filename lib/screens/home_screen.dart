@@ -1131,11 +1131,11 @@ class _HomeScreenState extends State<HomeScreen>
           // Keep the dock outside the pull animation and leave the right
           // column free for the 56dp FAB, its margin and a 16dp gap.
           Positioned(
-            left: 0,
+            left: MediaQuery.paddingOf(context).left + 12,
             right: MediaQuery.paddingOf(context).right + 88,
             bottom: MediaQuery.paddingOf(context).bottom + 16,
             child: Align(
-              alignment: Alignment.centerLeft,
+              alignment: Alignment.center,
               child: ValueListenableBuilder<int>(
                 valueListenable: sectionCount,
                 child: SectionPillHost(progress: _dock),

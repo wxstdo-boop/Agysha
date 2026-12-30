@@ -26,10 +26,10 @@ class CreditsFooter extends StatelessWidget {
     final accent = dark ? const Color(0xFFFF5566) : const Color(0xFFC2163A);
     final label = Translations.t('creditsTesters', context, 'тестеры');
     final labelStyle = TextStyle(
-      fontSize: 7.5,
+      fontSize: 11.0,
       height: 1.0,
-      fontWeight: FontWeight.w700,
-      letterSpacing: 2.2,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 1.1,
       color: cs.onSurfaceVariant.withValues(alpha: dark ? 0.34 : 0.32),
     );
     final namesStyle = TextStyle(
@@ -113,12 +113,12 @@ class CreditsFooter extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 6),
-            // Эмодзи-семейка слева от подписи с небольшим зазором: не
-            // заезжает на первую букву «Т».
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
                   Text(label.toUpperCase(), style: labelStyle, maxLines: 1),
                   Text(' — ', style: namesStyle),

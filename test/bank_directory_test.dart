@@ -23,6 +23,24 @@ class _TestDirectory extends BankDirectoryController {
 }
 
 void main() {
+  test('Оформление привязано к точному имени и странице продукта', () {
+    final entries = directoryResults('', licensedBankNames);
+    for (final entry in virtualCardApplications.entries) {
+      expect(entries, contains(entry.key));
+      final uri = Uri.parse(entry.value);
+      expect(uri.scheme, 'https');
+      expect(uri.pathSegments.first, isNotEmpty);
+      expect(uri.hasQuery, isFalse);
+      expect(uri.host, isIn(['mtsdengi.ru', 'yoomoney.ru']));
+    }
+    expect(virtualCardApplications['ПАО "МТС-Банк"'],
+        'https://mtsdengi.ru/karti/debet-mts-dengi-virtual/');
+    expect(virtualCardApplications['Цифровая карта Райффайзенбанка'], isNull);
+    expect(virtualCardApplications['Скидка везде Mir Digital'], isNull);
+    expect(virtualCardApplications['Карта ЮMoney для онлайн-шопинга'],
+        'https://yoomoney.ru/cards/onlinevirtual');
+  });
+
   testWidgets(
     'окно движется постепенно в обе стороны при изменении клавиатуры',
     (tester) async {
@@ -300,6 +318,7 @@ void main() {
     await tester.enterText(field, 'Юмани');
     await tester.pumpAndSettle();
     expect(find.text('ЮМани'), findsOneWidget);
+    expect(find.text('Оформить'), findsWidgets);
     expect(find.text('Оператор ЭДС'), findsOneWidget);
     expect(find.byIcon(Icons.star_border_rounded), findsNothing);
     expect(find.text('AAA(RU)'), findsNothing);
