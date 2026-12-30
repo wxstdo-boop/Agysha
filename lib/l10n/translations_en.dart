@@ -788,6 +788,12 @@ const Map<String, String> _en = {
   'tipSugarSwapTitle': 'Swap the sugar',
   'tipSugarSwapBody':
       'Craving sweets? Reach for fruit, a square of dark chocolate or cinnamon tea — the taste is there, the spike is not.',
+  'tipFaceMorningTitle': 'Morning puffiness',
+  'tipFaceMorningBody': 'For a week, note morning puffiness, late meals, salt, drinks and hours of sleep. Look for patterns.',
+  'tipFaceWaterTitle': 'Water and salt',
+  'tipFaceWaterBody': 'Drink to thirst throughout the day. Try fewer salty snacks at night. Do not restrict fluids without medical advice.',
+  'tipFaceSugarTitle': 'Sugary drinks',
+  'tipFaceSugarBody': 'Swap evening soda for water for a few days. Compare mornings after similar meals and sleep. Puffiness alone does not prove sugar is the cause.',
   'tipUrgentSwellingTitle': 'Swelling emergency',
   'tipUrgentSwellingBody':
       'Breathlessness, chest pain or sudden swelling of lips, tongue or throat? Call emergency services now.',

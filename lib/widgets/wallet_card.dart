@@ -449,7 +449,7 @@ class _CardEdge extends CustomPainter {
     final halfHeight = size.height / 2 - 8;
     if (halfWidth <= 0 || halfHeight <= 0) return;
     final radius = math.min(Radii.lg, math.min(halfWidth, halfHeight));
-    final extent = 6.4 * sin;
+    final extent = 6.4 * sin * (1.5 - .5 * sin * sin);
     final dx = direction * math.cos(angle);
     // Project the same rounded shoulder as the face. The near side
     // passes continuously through the centre when the face changes.
@@ -544,7 +544,7 @@ class _WalletLights extends CustomPainter {
     final dx = math.cos(angle);
     final depth = math.sin(angle);
     // Lights overlap in projection edge-on. Ease the combined glow.
-    final glow = 1 - .57 * depth * depth * depth * depth;
+    final glow = 1 - .14 * depth * depth;
     final wave = clock.value * 2 * math.pi;
     final paint = Paint();
     final night = colors.brightness == Brightness.dark;

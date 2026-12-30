@@ -2612,7 +2612,11 @@ class _AiChatBodyState extends State<_AiChatBody>
         lastAnswer: previous.isEmpty ? chunk : '$previous $chunk',
         error: _retryPlayback ? _callUi.value.error : '',
       );
+      final wasEmpty = _callQueuedSpeech.isEmpty;
       _callQueuedSpeech.addAll(adaSpeechChunks(chunk));
+      if (wasEmpty && _callAwaitingTts && _callQueuedSpeech.isNotEmpty) {
+        unawaited(AdaVoiceService.instance.prefetch(_callQueuedSpeech.first, _callSpeechRate));
+      }
       _playNextCallChunk();
       return true;
     });
@@ -3193,9 +3197,10 @@ class _AiChatBodyState extends State<_AiChatBody>
       _restartListeningSoon(delay: const Duration(milliseconds: 350));
       return;
     }
-    if (code == 5 || code == 8) {
+    if (const {1, 2, 3, 4, 5, 8, 11}.contains(code)) {
+      _callAcceptsRecognizerEvents = false;
       _callErrorStreak++;
-      if (_callErrorStreak >= 3) {
+      if (_callErrorStreak >= 4) {
         _setCallError(
           Translations.t(
             'adaCallError',
@@ -3204,7 +3209,7 @@ class _AiChatBodyState extends State<_AiChatBody>
           ),
         );
       } else {
-        _restartListeningSoon();
+        _restartListeningSoon(delay: Duration(milliseconds: 300 * _callErrorStreak));
       }
       return;
     }
@@ -3405,6 +3410,9 @@ class _AiChatBodyState extends State<_AiChatBody>
       rate: _callSpeechRate,
     );
     if (belongs() && !ok) _pauseFailedPlayback();
+    if (belongs() && ok && _callQueuedSpeech.isNotEmpty) {
+      unawaited(voice.prefetch(_callQueuedSpeech.first, _callSpeechRate));
+    }
   }
 
   static final _bareCallStop = RegExp(

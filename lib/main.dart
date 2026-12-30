@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'utils/design_tokens.dart' show LabelInk;
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:ui' as ui;
@@ -2301,7 +2302,7 @@ class AgyshaAppState extends State<AgyshaApp>
       return cached;
     }
 
-    final built = buildAgyshaTheme(
+    final baseTheme = buildAgyshaTheme(
       scheme,
       isDark: isDark,
       isGrokStyle: isGrokStyle,
@@ -2311,6 +2312,9 @@ class AgyshaAppState extends State<AgyshaApp>
       residentVariant: _residentVariant,
       cyberVariant: _cyberVariant,
     );
+    final built = baseTheme.copyWith(extensions: [
+      ...baseTheme.extensions.values, LabelInk.from(baseTheme.colorScheme),
+    ]);
     if (_recentThemes.length >= 8) {
       _recentThemes.remove(_recentThemes.keys.first);
     }

@@ -121,6 +121,9 @@ class _WalletScreenState extends State<WalletScreen>
           next: _nextHistory, refreshed: _refreshed);
       }
       final view = _views.remove(address);
+      _reservedHistoryHeight = view?.rows == null
+          ? _historyBox.currentContext?.size?.height
+          : null;
       ++_revisionTon;
       _retryBalance?.cancel();
       setState(() {
@@ -161,6 +164,8 @@ class _WalletScreenState extends State<WalletScreen>
 
   bool get _android =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  final _historyBox = GlobalKey();
+  double? _reservedHistoryHeight;
   List<WalletActivity>? _activity;
   bool _historyFailed = false;
   int? _nextHistory;
@@ -234,6 +239,7 @@ class _WalletScreenState extends State<WalletScreen>
           _title = title;
           _refreshed = null;
           _views.clear();
+          _reservedHistoryHeight = null;
           _usdt = null;
           _rate = null;
           _balanceError = null;
@@ -518,6 +524,11 @@ class _WalletScreenState extends State<WalletScreen>
       pending: pending,
       more: _nextHistory != null,
     );
+    // Keep the outgoing footprint while loading another account. Never
+    // show its rows under the new balance, even for one frame.
+    if (_reservedHistoryHeight != null && items == null && !pending && !_historyFailed) {
+      return SizedBox(height: _reservedHistoryHeight);
+    }
     return WalletHistoryTransition(
       key: ValueKey(_owner),
       message: message,
@@ -1663,8 +1674,9 @@ class _WalletScreenState extends State<WalletScreen>
                     const SizedBox(height: Spacing.sm),
                     if (_android)
                       AnimatedSize(
+                        key: _historyBox,
                         duration: MediaQuery.disableAnimationsOf(context)
-                            ? Duration.zero : const Duration(milliseconds: 570),
+                            ? Duration.zero : const Duration(milliseconds: 760),
                         curve: Curves.easeInOutSine,
                         alignment: Alignment.topCenter,
                         child: _accountContent(_recent(theme)),

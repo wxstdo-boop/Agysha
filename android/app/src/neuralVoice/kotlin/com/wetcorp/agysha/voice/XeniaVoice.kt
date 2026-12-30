@@ -44,8 +44,8 @@ internal class XeniaVoice private constructor(
             val end = minOf(pcm.size, read + window)
             var peak = 0
             for (i in read until end) peak = maxOf(peak, kotlin.math.abs(pcm[i].toInt()))
-            if (peak > 150 || end == pcm.size) {
-                val keep = if (quietStart == 0 || end == pcm.size) 4 else 12
+            if (peak > 245 || end == pcm.size) {
+                val keep = if (quietStart == 0 || end == pcm.size) 3 else 8
                 val side = keep * window
                 if (read - quietStart > side * 2) {
                     pcm.copyInto(pcm, write, quietStart, quietStart + side)

@@ -212,3 +212,34 @@ extension GlassTextColors on ColorScheme {
     surfaceContainerLow,
   );
 }
+
+
+/// Compute contrast once in each real palette. During a theme change the
+/// background and its ink then share the same interpolation clock.
+@immutable
+class LabelInk extends ThemeExtension<LabelInk> {
+  const LabelInk(this.detail, this.accent, this.alarm, this.quiet);
+  final Color detail, accent, alarm, quiet;
+
+  factory LabelInk.from(ColorScheme c) => LabelInk(
+    c.cardDetailInk,
+    c.cardAccentInk,
+    c.readableInk(c.onSurface, Color.alphaBlend(
+      c.primaryContainer.withValues(alpha: .22), c.surface)),
+    c.readableInk(c.onSurfaceVariant, c.surfaceContainerLow),
+  );
+
+  @override
+  LabelInk copyWith({Color? detail, Color? accent, Color? alarm, Color? quiet}) =>
+      LabelInk(detail ?? this.detail, accent ?? this.accent,
+          alarm ?? this.alarm, quiet ?? this.quiet);
+
+  @override
+  LabelInk lerp(covariant LabelInk? other, double t) {
+    if (other == null) return this;
+    return LabelInk(Color.lerp(detail, other.detail, t)!,
+      Color.lerp(accent, other.accent, t)!,
+      Color.lerp(alarm, other.alarm, t)!,
+      Color.lerp(quiet, other.quiet, t)!);
+  }
+}

@@ -29,6 +29,16 @@ void main() {
           greaterThanOrEqualTo(4.5),
         );
       }
+      final source = LabelInk.from(base);
+      final destination = LabelInk.from(ColorScheme.fromSeed(
+        seedColor: Colors.blue,
+        brightness: brightness == Brightness.dark ? Brightness.light : Brightness.dark,
+      ));
+      for (final t in [.49, .5, .51]) {
+        final ink = source.lerp(destination, t);
+        expect(ink.detail, Color.lerp(source.detail, destination.detail, t));
+        expect(ink.alarm, Color.lerp(source.alarm, destination.alarm, t));
+      }
       expect(base.readableInk(base.onSurface, card), base.onSurface);
     });
   }
