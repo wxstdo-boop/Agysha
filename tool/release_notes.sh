@@ -478,13 +478,7 @@ if not SECTIONS:
         print("- " + emoji + " " + text)
     raise SystemExit(0)
 
-# Длинный список из десяти строк в релизе не читают. Держим по шесть пунктов
-# на раздел: этого хватает, чтобы показать работу, и не превращает заметку в
-# простыню.
-LIMIT_PER_SECTION = 6
-for key in ("new", "polish", "fix"):
-    buckets[key] = buckets[key][:LIMIT_PER_SECTION]
-
+# Preserve every distinct user-facing change, even in a long section.
 total = sum(len(v) for v in buckets.values())
 if total == 0:
     raise SystemExit(0)

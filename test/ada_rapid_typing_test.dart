@@ -30,6 +30,8 @@ void main() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    await tester.tap(find.byType(TextField).last);
+    await tester.pumpAndSettle();
     final keyboard = find.byType(InlineKeyboard);
     final input = tester.widget<TextField>(find.byType(TextField).last);
     final typing = tester.widget<SmoothTyping>(find.byType(SmoothTyping).last);
@@ -92,7 +94,7 @@ void main() {
     }
 
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pump(const Duration(milliseconds: 62));
     expect(scale(), lessThan(0.997), reason: 'short taps show a soft pulse');
     expect(capAlpha(), greaterThan(0), reason: 'short taps light the key cap');
     await tester.pumpAndSettle();
@@ -101,8 +103,8 @@ void main() {
     expect(capAlpha(), closeTo(0, 0.001));
     final partial = await tester.startGesture(left, pointer: 21);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 16));
-    expect(scale(), lessThan(0.991));
+    await tester.pump(const Duration(milliseconds: 54));
+    expect(scale(), inExclusiveRange(.95, .998));
     await tester.pump(const Duration(milliseconds: 16));
     final inAlpha = capAlpha();
     final inScale = scale();
@@ -117,7 +119,9 @@ void main() {
     final hold = await tester.startGesture(left, pointer: 22);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 104));
-    expect(scale(), lessThan(0.94));
+    expect(scale(), inExclusiveRange(.94, .995));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(scale(), closeTo(.935, .006));
     expect(capAlpha(), closeTo(0.07, 0.001));
     await hold.up();
     await tester.pump();

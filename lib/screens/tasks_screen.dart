@@ -95,8 +95,8 @@ class _TasksScreenState extends State<TasksScreen>
   // percentage of its height. Tall rows and short rows share one motion.
   late final AnimationController _reveal = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 270),
-    reverseDuration: const Duration(milliseconds: 145),
+    duration: const Duration(milliseconds: 440),
+    reverseDuration: const Duration(milliseconds: 245),
     value: 1,
   );
   late final Animation<double> _categoryFade = Tween<double>(

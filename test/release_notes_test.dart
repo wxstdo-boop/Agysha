@@ -326,20 +326,14 @@ void main() {
     expect(out.split('\n').where((l) => l.startsWith('- ')).length, 2);
   });
 
-  test('быстрое тело коммита не заваливает релиз десятком пунктов', () {
+  test('длинный раздел сохраняет все изменения', () {
     final buffer = StringBuffer('- Кузница: полировка пузырей\n');
     for (var i = 1; i <= 14; i++) {
       buffer.writeln('- Пункт тела номер $i про плавность');
     }
-    // Потолок теперь на раздел, а не на всю заметку: шесть пунктов в
-    // каждом блоке, чтобы «Плавнее» не съедало «Починили».
     final text = filterArgs(buffer.toString(), '--sections');
-    for (final block in text.split('**').where((b) => b.contains('\n'))) {
-      final bullets = block
-          .split('\n')
-          .where((line) => line.startsWith('- '))
-          .length;
-      expect(bullets, lessThanOrEqualTo(6), reason: 'перебор в блоке: $block');
+    for (var i = 1; i <= 14; i++) {
+      expect(text, contains('Пункт тела номер $i про плавность'));
     }
   }, skip: skipWithoutBash);
 

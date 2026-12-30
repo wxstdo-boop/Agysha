@@ -417,7 +417,9 @@ class _BankPickerState extends State<_BankPicker>
     if (_rated) {
       matches.removeWhere(
         (name) =>
-            registry.creditRatingFor(name) == null && !p2pPersonFriendly(name),
+            registry.creditRatingFor(name) == null &&
+            !p2pPersonFriendly(name) &&
+            !virtualCardApplications.containsKey(name),
       );
     }
     _filterKey = key;
@@ -437,7 +439,7 @@ class _BankPickerState extends State<_BankPicker>
     // Replace the visible rows only at zero opacity. Rapid input shares
     // the outgoing fade and always resolves to the current query.
     if (_results.status == AnimationStatus.reverse) return;
-    if (_scroll.hasClients && _scroll.offset > 0) {
+    if (value != _query && _scroll.hasClients && _scroll.offset > 0) {
       unawaited(
         _scroll.animateTo(
           0,
@@ -675,7 +677,7 @@ class _BankPickerState extends State<_BankPicker>
                   sliver: matches.isEmpty
                       ? const SliverToBoxAdapter(
                           child: Center(
-                            child: TiltLabel(child: Text('Ничего не найдено')),
+                            child: TiltLabel(child: Text('Ничего не найдено 🎃')),
                           ),
                         )
                       : SliverList.builder(
@@ -828,12 +830,15 @@ class _BankPickerState extends State<_BankPicker>
 // Only exact issuer/product matches. Never build a URL from search input
 // or a downloaded bank name. The landing page must offer issue without plastic.
 const virtualCardApplications = <String, String>{
+  'ООО "ОЗОН Банк"': _ozonCard,
+  'Ozon Карта': _ozonCard,
   'ПАО "МТС-Банк"': _mtsCard,
   'Виртуальная МТС Деньги': _mtsCard,
   'ООО НКО "ЮМани"': _yuCard,
   'Виртуальная карта ЮМани': _yuCard,
   'Карта ЮMoney для онлайн-шопинга': 'https://yoomoney.ru/cards/onlinevirtual',
 };
+const _ozonCard = 'https://bank.ozon.ru/promo/cards/';
 const _mtsCard = 'https://mtsdengi.ru/karti/debet-mts-dengi-virtual/';
 const _yuCard = 'https://yoomoney.ru/cards/virtual';
 
@@ -874,7 +879,14 @@ class _CardApplication extends StatelessWidget {
           ),
         ),
         onPressed: () => _open(context),
-        icon: const Icon(Icons.north_east_rounded, size: 15),
+        icon: const SizedBox(
+          width: 21,
+          height: 18,
+          child: Stack(children: [
+            Positioned(left: 0, bottom: 0, child: Icon(Icons.credit_card_rounded, size: 17)),
+            Positioned(right: 0, top: 0, child: Icon(Icons.auto_awesome_rounded, size: 10)),
+          ]),
+        ),
         label: Text(_label(context, 'ApplyCard')),
       ),
     );

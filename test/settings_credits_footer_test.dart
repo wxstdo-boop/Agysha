@@ -105,7 +105,7 @@ void main() {
     await openSettings(tester);
     await scrollToFooter(tester);
 
-    expect(find.text('ТЕСТЕРЫ'), findsOneWidget);
+    expect(find.text('ТЕСТЕРЫ'), findsNothing);
     expect(find.text('👪'), findsNothing);
     expect(find.text(CreditsFooter.names), findsOneWidget);
     expect(find.text('Лицензия MIT'), findsOneWidget);
@@ -133,11 +133,7 @@ void main() {
     expect(namesAlpha, greaterThan(0.3));
     expect(namesAlpha, lessThan(0.55), reason: 'текст не должен быть плотным');
 
-    final labelText = tester.widget<Text>(find.text('ТЕСТЕРЫ'));
-    expect(labelText.style!.fontSize, namesText.style!.fontSize);
-    expect(labelText.style!.fontWeight, FontWeight.w800);
-    expect(labelText.style!.color!.a, lessThan(0.4));
-
+    expect(find.text(' — '), findsNothing);
     // Ровно одна полоса — между строкой лицензии и блоком тестеров.
     final bars = accentBars(tester);
     expect(bars, hasLength(1), reason: 'лишняя полоса у подписи');
@@ -146,15 +142,10 @@ void main() {
     final license = tester.getRect(find.text('Лицензия MIT'));
     final agysha = tester.getRect(find.text('Agysha'));
     final names = tester.getRect(find.text(CreditsFooter.names));
-    final label = tester.getRect(find.text('ТЕСТЕРЫ'));
     expect(bar.top, greaterThan(license.bottom));
     expect(bar.top, greaterThan(agysha.bottom));
     expect(names.top, greaterThan(bar.bottom));
-    expect(label.top, greaterThan(bar.bottom));
-    expect(label.center.dy, closeTo(names.center.dy, .5));
-    final separator = tester.getRect(find.text(' — '));
-    expect(separator.left, closeTo(label.right, .5));
-    expect(separator.right, closeTo(names.left, .5));
+    expect(names.center.dx, closeTo(footer.center.dx, .5));
     // Строка лицензии и кнопки — чуть выше полосы.
     expect(bar.top - agysha.bottom, lessThanOrEqualTo(12));
     expect(bar.width, lessThan(footer.width / 2), reason: 'полоса короткая');

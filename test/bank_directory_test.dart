@@ -31,8 +31,10 @@ void main() {
       expect(uri.scheme, 'https');
       expect(uri.pathSegments.first, isNotEmpty);
       expect(uri.hasQuery, isFalse);
-      expect(uri.host, isIn(['mtsdengi.ru', 'yoomoney.ru']));
+      expect(uri.host, isIn(['mtsdengi.ru', 'yoomoney.ru', 'bank.ozon.ru']));
     }
+    expect(virtualCardApplications['ООО "ОЗОН Банк"'],
+        'https://bank.ozon.ru/promo/cards/');
     expect(virtualCardApplications['ПАО "МТС-Банк"'],
         'https://mtsdengi.ru/karti/debet-mts-dengi-virtual/');
     expect(virtualCardApplications['Цифровая карта Райффайзенбанка'], isNull);
@@ -299,7 +301,7 @@ void main() {
         .where(
           (name) =>
               BankRegistry.bundled.creditRatingFor(name) != null ||
-              p2pPersonFriendly(name),
+              p2pPersonFriendly(name) || virtualCardApplications.containsKey(name),
         )
         .length;
     expect(find.text('Найдено: $ratedOrLoyal'), findsOneWidget);
@@ -395,7 +397,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'нет такого банка 847356');
       await tester.pumpAndSettle();
       expect(find.text('Найдено: 0'), findsOneWidget);
-      expect(find.text('Ничего не найдено'), findsOneWidget);
+      expect(find.text('Ничего не найдено 🎃'), findsOneWidget);
     },
   );
 }

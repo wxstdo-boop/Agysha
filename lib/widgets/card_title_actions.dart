@@ -40,7 +40,7 @@ class CardTitleActions extends StatelessWidget {
     if (title is! AnimatedStrikeText) return row(title, crossAxisAlignment);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 650);
+        : const Duration(milliseconds: 790);
     return AnimatedSize(
       // Длинный заголовок на 3–6 строк меняет высоту заметно сильнее
       // короткого; 280 мс на таком перепаде читались как рывок. Мягкая
@@ -83,17 +83,17 @@ class CardTextChange extends StatelessWidget {
   Widget build(BuildContext context) {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 650);
+        : const Duration(milliseconds: 790);
     final content = AnimatedSwitcher(
       duration: duration,
-      reverseDuration: duration * .45,
-      switchInCurve: const Interval(.26, 1, curve: Curves.easeInOutSine),
+      reverseDuration: duration,
+      switchInCurve: Curves.easeInOutSine,
       switchOutCurve: Curves.easeInOutSine,
       layoutBuilder: (current, old) => Stack(
         alignment: AlignmentDirectional.topStart,
         fit: StackFit.passthrough,
         children: [
-          for (final fading in old)
+          for (final fading in old.skip(old.length > 1 ? old.length - 1 : 0))
             Positioned(
               key: fading.key,
               left: 0,

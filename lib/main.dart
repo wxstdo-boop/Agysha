@@ -2212,7 +2212,7 @@ class AgyshaAppState extends State<AgyshaApp>
     // Обои могли смениться, пока приложение было в фоне. `DynamicColorBuilder`
     // сам это не заметит: его `initState` уже прошёл. Перечитываем палитру
     // под уже поднятым PIN — цвет догонит до разблокировки.
-    unawaited(_refreshDynamicColor());
+    if (_resumedOnce) unawaited(_refreshDynamicColor());
     // Первый `resumed` этого движка — это ещё свежий запуск: дерево только
     // что построено, пересобирать его нельзя. Метку всё равно ЗАБИРАЕМ,
     // иначе она дождётся второго возврата и вызовет refreshApp тогда.
@@ -2917,7 +2917,10 @@ class AgyshaAppState extends State<AgyshaApp>
                 theme.brightness,
                 theme.scaffoldBackgroundColor,
               ),
-              child: app,
+              child: ColoredBox(
+                color: theme.scaffoldBackgroundColor,
+                child: app,
+              ),
             );
           },
         );

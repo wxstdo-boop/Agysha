@@ -85,6 +85,7 @@ Widget _friendsKeyboard({
   required VoidCallback onSpace,
 }) {
   return InlineKeyboardShelf(
+    showHandle: false,
     open: open,
     onExpand: onOpen,
     onCollapse: onClose,

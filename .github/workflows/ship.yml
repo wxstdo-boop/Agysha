@@ -201,6 +201,9 @@ jobs:
           else
             RANGE="HEAD"
           fi
+          # Check app changes before the empty-notes shortcut as well.
+          git log --no-merges --pretty=format:'%s%x1f%b%x1e' "$RANGE" -- lib android assets \
+            > /tmp/agysha-app.log
           # --sections: тело релиза читают люди, поэтому у него есть короткий
           # ввод, блоки «Новое / Плавнее / Починили» и подпись. Flat-режим
           # (без флага) остаётся для fastlane, где F-Droid режет текст по 500
@@ -214,6 +217,10 @@ jobs:
           NOTES="$(git log --no-merges --pretty=format:'%s%x1f%b%x1e' "$RANGE" \
             | python3 tool/notes_from_log.py \
             | bash tool/release_notes.sh --sections || true)"
+          if [ -s /tmp/agysha-app.log ]; then
+            printf '%s\n' "$NOTES" > /tmp/agysha-automatic.md
+            python3 tool/check_notes.py /tmp/agysha-automatic.md --app-log /tmp/agysha-app.log
+          fi
           # Пустые заметки — это пуш без изменений для человека (docs, тесты,
           # CI): релиз с заглушкой «Обновление и мелкие улучшения» не проходит
           # check_notes и ронял ship на каждом таком коммите. Вместо этого

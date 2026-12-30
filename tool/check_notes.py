@@ -60,7 +60,6 @@ TECH_WORDS = ("drawable", "манифест", "kotlin", "flutter", "dart", "grad
 
 MIN_BULLET = 25
 MAX_BULLET = 200
-MAX_BULLETS = 6
 MIN_LEAD = 30
 MAX_LEAD = 220
 
@@ -142,11 +141,9 @@ def check(body: str, history, name="заметки"):
                 if other_lead and norm(other_lead) == norm(lead):
                     problems.append("вступление повторяет прошлый релиз")
 
-    per_section = {}
     seen = {}
     for section, raw in bullets:
         text = strip_emoji(raw)
-        per_section[section] = per_section.get(section, 0) + 1
         if len(text) < MIN_BULLET:
             problems.append(f"пункт слишком короткий: «{text}»")
         if len(text) > MAX_BULLET:
@@ -173,9 +170,24 @@ def check(body: str, history, name="заметки"):
                     if norm(strip_emoji(other_raw)) == key:
                         problems.append(f"пункт уже был в прошлом релизе: «{text}»")
 
-    for section, count in per_section.items():
-        if count > MAX_BULLETS:
-            problems.append(f"в разделе «{section}» больше {MAX_BULLETS} пунктов")
+    return problems
+
+
+def check_coverage(body, log):
+    """Match every declared change to a published bullet, ignoring decoration."""
+    from notes_from_log import notes_of
+    published = {norm(strip_emoji(line)) for _, line in split_body(body)[1]}
+    problems = []
+    for record in log.split("\x1e"):
+        subject, _, message = record.strip().partition("\x1f")
+        if not subject or subject.lower().startswith(("release:", "fdroid:")):
+            continue
+        notes = notes_of(message)
+        if not notes:
+            problems.append(f"нужен блок Notes для правки приложения «{subject}»")
+        for note in notes:
+            if norm(note) not in published:
+                problems.append(f"в релизе пропущен или обрезан пункт «{note}»")
     return problems
 
 
@@ -186,6 +198,7 @@ def main(argv=None):
                     help="текст прошлого релиза (можно несколько раз)")
     ap.add_argument("--history-json",
                     help="JSON ответа GitHub API со списком релизов")
+    ap.add_argument("--app-log", help="коммиты приложения для проверки полноты")
     ap.add_argument("--name", default="заметки")
     args = ap.parse_args(argv)
 
@@ -203,6 +216,9 @@ def main(argv=None):
             if norm(other) and norm(other) != own:
                 history.append(other)
     problems = check(body, history, args.name)
+    if args.app_log:
+        with open(args.app_log, encoding="utf-8") as log:
+            problems.extend(check_coverage(body, log.read()))
     if problems:
         print(f"Заметки не годятся ({args.name}):", file=sys.stderr)
         for p in problems:

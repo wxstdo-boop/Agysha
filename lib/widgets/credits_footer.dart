@@ -24,14 +24,6 @@ class CreditsFooter extends StatelessWidget {
     // Тёплый красный, а не чистый primary: подпись должна читаться как
     // акцентная, но не спорить с кнопками раздела.
     final accent = dark ? const Color(0xFFFF5566) : const Color(0xFFC2163A);
-    final label = Translations.t('creditsTesters', context, 'тестеры');
-    final labelStyle = TextStyle(
-      fontSize: 11.0,
-      height: 1.0,
-      fontWeight: FontWeight.w800,
-      letterSpacing: 1.1,
-      color: cs.onSurfaceVariant.withValues(alpha: dark ? 0.34 : 0.32),
-    );
     final namesStyle = TextStyle(
       fontSize: 11.0,
       height: 1.0,
@@ -50,7 +42,7 @@ class CreditsFooter extends StatelessWidget {
     );
     return Semantics(
       container: true,
-      label: '$label — $names',
+      label: names,
       child: Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 22, left: 18, right: 18),
         child: Column(
@@ -115,16 +107,7 @@ class CreditsFooter extends StatelessWidget {
             const SizedBox(height: 6),
             FittedBox(
               fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(label.toUpperCase(), style: labelStyle, maxLines: 1),
-                  Text(' — ', style: namesStyle),
-                  Text(names, style: namesStyle, maxLines: 1),
-                ],
-              ),
+              child: Text(names, style: namesStyle, maxLines: 1),
             ),
           ],
         ),

@@ -304,8 +304,8 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     ? Translations.t('editHabit', context)
                     : Translations.t('newHabit', context),
                 style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: theme.colorScheme.onSurface.withValues(alpha: .8),
+                  fontWeight: FontWeight.w800,
+                  color: theme.colorScheme.onSurface.withValues(alpha: .74),
                 ),
               ),
             ),

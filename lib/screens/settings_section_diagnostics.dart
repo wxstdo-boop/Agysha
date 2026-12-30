@@ -211,7 +211,10 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                         icon: const _TransferGlyph(outgoing: true),
                         label: TiltLabel(
                           stable: true,
-                          child: Text(Translations.t('export', context)),
+                          child: Text(
+                            Translations.t('export', context),
+                            style: TextStyle(color: theme.colorScheme.onSecondaryContainer.withValues(alpha: .78)),
+                          ),
                         ),
                       ),
                     ),
@@ -226,7 +229,10 @@ extension _SettingsSectionDiagnostics on _SettingsScreenState {
                         icon: const _TransferGlyph(outgoing: false),
                         label: TiltLabel(
                           stable: true,
-                          child: Text(Translations.t('import', context)),
+                          child: Text(
+                            Translations.t('import', context),
+                            style: TextStyle(color: theme.colorScheme.onSecondaryContainer.withValues(alpha: .78)),
+                          ),
                         ),
                       ),
                     ),

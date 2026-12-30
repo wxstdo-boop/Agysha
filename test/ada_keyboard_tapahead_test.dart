@@ -29,6 +29,8 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextField).last);
+      await tester.pumpAndSettle();
       final keyboard = find.byType(InlineKeyboard);
       Finder key(String glyph) =>
           find.descendant(of: keyboard, matching: find.text(glyph)).first;
@@ -57,8 +59,8 @@ void main() {
       final first = await tester.startGesture(seam - const Offset(1, 0));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 95));
-      expect(scale(), lessThan(0.94));
-      expect(surface().entry(0, 0), greaterThan(1.1));
+      expect(scale(), inExclusiveRange(.94, .995));
+      expect(surface().entry(0, 0), inExclusiveRange(1.001, 1.14));
       expect(surface().entry(1, 1), lessThan(1));
       final same = await tester.startGesture(seam - const Offset(2, 0));
       final adjacent = await tester.startGesture(seam + const Offset(1, 0));

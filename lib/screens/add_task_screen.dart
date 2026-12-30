@@ -582,6 +582,10 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
               _editing
                   ? Translations.t('editTask', context)
                   : Translations.t('newTask', context),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: theme.colorScheme.onSurface.withValues(alpha: .74),
+              ),
             ),
           ),
           leading: const BackButtonTooltip(),

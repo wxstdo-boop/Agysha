@@ -528,6 +528,21 @@ class MainActivity : AudioServiceActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
+    // On realme UI the independently composed SurfaceView can turn black
+    // while Android scales the activity into Recents. Keep the image and
+    // the activity in one composition on these devices.
+    override fun getRenderMode(): io.flutter.embedding.android.RenderMode {
+        if (Build.BRAND.equals("realme", true) || Build.MANUFACTURER.equals("realme", true)) {
+            return io.flutter.embedding.android.RenderMode.texture
+        }
+        return super.getRenderMode()
+    }
+
+    override fun onFlutterTextureViewCreated(view: io.flutter.embedding.android.FlutterTextureView) {
+        super.onFlutterTextureViewCreated(view)
+        view.isOpaque = false
+    }
+
     override fun onFlutterSurfaceViewCreated(view: io.flutter.embedding.android.FlutterSurfaceView) {
         super.onFlutterSurfaceViewCreated(view)
         // Keep the existing surface during brief visibility changes. Android
