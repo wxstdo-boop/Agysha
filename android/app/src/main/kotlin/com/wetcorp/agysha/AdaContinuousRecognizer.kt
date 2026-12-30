@@ -25,8 +25,6 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import java.util.concurrent.TimeUnit
-import kotlin.math.abs
-import kotlin.math.sqrt
 
 /**
  * One user-started on-device session fed by an app-owned PCM microphone.
@@ -65,6 +63,7 @@ internal class AdaContinuousRecognizer(
     private var lastSegmentAt = 0L
     private var lastSegment = ""
     private var heardVoice = false
+    private var voiceSince = 0L
     private var endpointArmed = false
     private var awaitingEndpoint = false
     private var endpointAttempt = 0
@@ -134,6 +133,10 @@ internal class AdaContinuousRecognizer(
 
     fun setPlayback(active: Boolean, text: String) {
         if (active && !playback) {
+            if (!awaitingEndpoint) {
+                heardVoice = false
+                disarmEndpoint()
+            }
             spokenText = ""
             capture?.resetEvidence()
             bargeGate.reset()
@@ -182,26 +185,36 @@ internal class AdaContinuousRecognizer(
         val created = runCatching {
             Capture(
                 mayCapture = ::canAdmitFrame,
-                level = { value ->
+                playing = { playback || outputMayBeAudible() },
+                level = { value, voice ->
                     main.post {
                         if (serial != attempt || !ready || playback) return@post
                         send("level", "", value)
                         // On-device sessions often never emit a final while the
                         // pipe stays open. After the caller goes quiet, ask for
-                        // the result. A segmented engine already endpoints itself.
-                        if (segmented || barging) {
+                        // the result. Give segmented engines more time to
+                        // produce their own result before sending EOF.
+                        if (barging) {
                             heardVoice = false
                             disarmEndpoint()
                             return@post
                         }
                         if (awaitingEndpoint) return@post
-                        if (value >= 0.12f) {
+                        if (voice) {
+                            val now = SystemClock.elapsedRealtime()
+                            if (!heardVoice) voiceSince = now
                             heardVoice = true
                             disarmEndpoint()
+                            // Sustained background noise must not keep an
+                            // unresponsive provider open indefinitely.
+                            if (now - voiceSince >= 12_000) {
+                                endpointAttempt = attempt
+                                endpointUtterance()
+                            }
                         } else if (heardVoice && !endpointArmed) {
                             endpointArmed = true
                             endpointAttempt = attempt
-                            main.postDelayed(endpointAfterVoice, 900)
+                            main.postDelayed(endpointAfterVoice, if (segmented) 2_000L else 720L)
                         }
                     }
                 },
@@ -281,6 +294,8 @@ internal class AdaContinuousRecognizer(
             if (serial != attempt || stream != pipeSerial) return
             if (text(results).isBlank()) return
             awaitingEndpoint = false
+            heardVoice = false
+            emptyEnds = 0
             disarmEndpoint()
             markReady()
             if (!segmented) {
@@ -293,6 +308,9 @@ internal class AdaContinuousRecognizer(
         override fun onPartialResults(results: Bundle?) {
             if (serial != attempt || stream != pipeSerial) return
             markReady()
+            if (heardVoice && text(results).isNotBlank()) {
+                voiceSince = SystemClock.elapsedRealtime()
+            }
             acceptResults(results, final = false)
         }
 
@@ -356,10 +374,10 @@ internal class AdaContinuousRecognizer(
         main.removeCallbacks(endpointGaveUp)
     }
 
-    /** Ask a non-segmented session for the utterance it has been holding. */
+    /** Ask a stalled session for the utterance it has been holding. */
     private fun endpointUtterance() {
         endpointArmed = false
-        if (serial != endpointAttempt || !ready || playback || barging || segmented || !heardVoice) {
+        if (serial != endpointAttempt || !ready || playback || barging || !heardVoice) {
             return
         }
         heardVoice = false
@@ -522,7 +540,8 @@ internal class AdaContinuousRecognizer(
     @SuppressLint("MissingPermission")
     private class Capture(
         private val mayCapture: (Long, () -> Boolean) -> Boolean,
-        private val level: (Float) -> Unit,
+        private val playing: () -> Boolean,
+        private val level: (Float, Boolean) -> Unit,
         private val failed: () -> Unit,
     ) {
         private var pipe = ParcelFileDescriptor.createPipe()
@@ -569,7 +588,7 @@ internal class AdaContinuousRecognizer(
                 )
                 require(minimum > 0) { "Unsupported PCM microphone rate" }
                 val record = AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
@@ -626,6 +645,7 @@ internal class AdaContinuousRecognizer(
             runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
             val frames = ShortArray(FRAME_BYTES / 2)
             val pcm = ByteArray(FRAME_BYTES)
+            val input = AdaMicInput()
             var lastLevel = 0L
             try {
                 while (!closed) {
@@ -642,19 +662,10 @@ internal class AdaContinuousRecognizer(
                         inheritedVoiceMs = 0
                     }
                     val allowed = allowedBeforeRead && now >= maskUntil && mayCapture(now, hasEchoCancellation)
-                    var squares = 0.0
-                    var peak = 0
-                    for (i in 0 until count) {
-                        val sample = if (allowed) frames[i].toInt() else 0
-                        pcm[i * 2] = sample.toByte()
-                        pcm[i * 2 + 1] = (sample shr 8).toByte()
-                        squares += sample.toDouble() * sample
-                        peak = maxOf(peak, abs(sample))
-                    }
-                    val rms = sqrt(squares / count)
+                    input.encode(frames, count, pcm, allowed, playing())
                     // Signal alone cannot trigger barge-in. It only supplies
                     // independent evidence for a new recognized non-echo phrase.
-                    if (allowed && rms >= 190 && peak >= 450) {
+                    if (input.voice) {
                         inheritedVoiceMs = minOf(1200L, inheritedVoiceMs + count * 1000L / SAMPLE_RATE)
                         lastAdmittedVoiceAt = now
                         recentVoiceMs = inheritedVoiceMs
@@ -663,7 +674,7 @@ internal class AdaContinuousRecognizer(
                     }
                     if (now - lastLevel >= 85) {
                         lastLevel = now
-                        level((rms / 2400).toFloat().coerceIn(0f, 1f))
+                        level(input.level, input.voice)
                     }
                     writeBounded(pcm, count * 2)
                 }

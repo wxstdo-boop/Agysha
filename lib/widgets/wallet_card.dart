@@ -23,7 +23,8 @@ import 'tilt_surface.dart';
 
 // All three surfaces use the same projection. Keep the near corners
 // within the card's vertical padding even around a quarter turn.
-const _cardPerspective = .00026;
+const _cardPerspective = .00062;
+double _cardHeight(double sine) => 1 - .064 * sine * sine;
 
 // Acceleration only at the ends. Both faces and the rim pass through the
 // narrowest part of the turn at the same constant angular speed.
@@ -237,11 +238,13 @@ class _WalletFlipCardState extends State<WalletFlipCard>
 
   Matrix4 _facePose() {
     final turns = _cardTurn(_flip.value);
+    final sine = math.sin(math.pi * turns);
     return Matrix4.identity()
       ..setEntry(3, 2, _cardPerspective)
       ..rotateY(math.pi * (turns - (_back ? 1 : 0)) * _direction)
       // Project onto the same plane as the rim before applying the outer
       // phone/press tilt. Otherwise the face moves again in the parent's Z.
+      ..setEntry(1, 1, _cardHeight(sine))
       ..setEntry(2, 0, 0);
   }
 
@@ -311,7 +314,13 @@ class _WalletFlipCardState extends State<WalletFlipCard>
                     transform: _facePose(),
                     child: IgnorePointer(
                       ignoring: _flip.isAnimating,
-                      child: face,
+                      // The solid rim covers the face at grazing incidence.
+                      // Skip rasterising a near-singular texture here.
+                      child: Opacity(
+                        opacity: math.cos(math.pi * _cardTurn(_flip.value)).abs() < .008
+                            ? 0 : 1,
+                        child: face,
+                      ),
                     ),
                   );
                 },
@@ -449,13 +458,13 @@ class _CardEdge extends CustomPainter {
     final halfHeight = size.height / 2 - 8;
     if (halfWidth <= 0 || halfHeight <= 0) return;
     final radius = math.min(Radii.lg, math.min(halfWidth, halfHeight));
-    final extent = 6.4 * sin * (1.5 - .5 * sin * sin);
+    final extent = 7.6 * sin;
     final dx = direction * math.cos(angle);
     // Project the same rounded shoulder as the face. The near side
     // passes continuously through the centre when the face changes.
     Offset project(double x, double y) {
       final depth = 1 - _cardPerspective * sin * x;
-      return Offset(dx * x / depth, y / depth);
+      return Offset(dx * x / depth, y * _cardHeight(sin) / depth);
     }
     final start = project(halfWidth - radius, -halfHeight);
     final top = project(halfWidth, -halfHeight + radius);
@@ -543,17 +552,40 @@ class _WalletLights extends CustomPainter {
     final angle = turn * math.pi * direction;
     final dx = math.cos(angle);
     final depth = math.sin(angle);
-    // Lights overlap in projection edge-on. Ease the combined glow.
-    final glow = 1 - .14 * depth * depth;
+    // As the top and bottom bulbs converge, blend into one rim glow.
+    // The projected positions remain continuous through both directions.
+    final spread = (dx.abs() / .52).clamp(0.0, 1.0);
+    final separate = spread * spread * (3 - 2 * spread);
+    final height = _cardHeight(depth);
     final wave = clock.value * 2 * math.pi;
     final paint = Paint();
     final night = colors.brightness == Brightness.dark;
     canvas.save();
     canvas.translate(center.dx, center.dy);
+    if (separate < 1) {
+      final half = size.width / 2 - 8;
+      final near = 1 / (1 - _cardPerspective * depth.abs() * half);
+      final x = dx * direction * half * near;
+      final h = (size.height / 2 - Radii.lg) * near * height;
+      final intensity = (1 - separate) * (.93 + .07 * math.cos(wave));
+      final line = Paint()
+        ..strokeCap = StrokeCap.round
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            for (final c in const [0xff92dfff, 0xffc7bfff, 0xffffe2bf, 0xff83ede0])
+              Color(c).withValues(alpha: .32 * intensity),
+          ],
+        ).createShader(Rect.fromLTRB(x - 1, -h, x + 1, h));
+      canvas.drawLine(Offset(x, -h), Offset(x, h), line..strokeWidth = 5);
+    }
     for (final (i, p) in _points.indexed) {
+      final side = (p.dx.abs() / (size.width / 2)).clamp(0.0, 1.0);
+      final glow = separate + (1 - separate) * .32 * side * side * side;
+      if (glow < .015) continue;
       final z = 1 / (1 - _cardPerspective * depth * p.dx);
-      final dot =
-          Offset(p.dx * dx + depth * (p.dx.isNegative ? -3 : 3), p.dy) * z;
+      final dot = Offset(p.dx * dx, p.dy * height) * z;
       final light =
           .5 +
           .32 * math.sin(wave - 4 * math.pi * i / _count) +

@@ -202,6 +202,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(pose('wallet_flip').entry(2, 0), 0);
+      final pose3d = pose('wallet_flip');
+      expect(pose3d.entry(3, 0).abs(), greaterThan(.00030));
+      expect(pose3d.entry(1, 1), inExclusiveRange(.93, 1));
       for (final key in ['wallet_flip', 'wallet_motion']) {
         expect(
           tester.widget<Transform>(find.byKey(ValueKey(key))).filterQuality,

@@ -794,36 +794,6 @@ const Map<String, String> _en = {
   'tipFaceWaterBody': 'Drink to thirst throughout the day. Try fewer salty snacks at night. Do not restrict fluids without medical advice.',
   'tipFaceSugarTitle': 'Sugary drinks',
   'tipFaceSugarBody': 'Swap evening soda for water for a few days. Compare mornings after similar meals and sleep. Puffiness alone does not prove sugar is the cause.',
-  'tipUrgentSwellingTitle': 'Swelling emergency',
-  'tipUrgentSwellingBody':
-      'Breathlessness, chest pain or sudden swelling of lips, tongue or throat? Call emergency services now.',
-  'tipOneLegTitle': 'One swollen leg',
-  'tipOneLegBody':
-      'Sudden unexplained swelling in one leg needs urgent medical attention today, even without pain.',
-  'tipSwellingCheckTitle': 'Recurring swelling',
-  'tipSwellingCheckBody':
-      'Book a medical visit. Note when and where swelling appears and which medicines you take.',
-  'tipSaltBloatTitle': 'Compare salt',
-  'tipSaltBloatBody':
-      'Compare salt per 100 g on two similar products. Choose the one with less salt.',
-  'tipPotassiumTitle': 'Potassium supplements',
-  'tipPotassiumBody':
-      'Avoid potassium supplements for swelling without medical advice. They can be risky with kidney disease or some medicines.',
-  'tipWaterBloatTitle': 'Fluid intake',
-  'tipWaterBloatBody':
-      'Avoid drastic fluid restriction or forced drinking. Follow any fluid plan your clinician prescribed.',
-  'tipLateSaltTitle': 'Salty sauces',
-  'tipLateSaltBody':
-      'Try lemon, dill or garlic in place of some of the salty sauce at dinner.',
-  'tipMoveBloatTitle': 'After sitting',
-  'tipMoveBloatBody':
-      'For mild swelling of both feet after sitting, take walking breaks and prop up your feet when resting.',
-  'tipProcessedTitle': 'Hidden salt',
-  'tipProcessedBody':
-      'Ready-made soup and cured meats can be high in salt. Try replacing one with a home-cooked dish.',
-  'tipHerbalTitle': 'Diuretics',
-  'tipHerbalBody':
-      'Do not self-treat swelling with water pills or diuretic herbs. They can disrupt blood electrolyte levels.',
   'newTimer': 'New timer',
   'editTimer': 'Edit timer',
   'timerDuration': 'Duration',
