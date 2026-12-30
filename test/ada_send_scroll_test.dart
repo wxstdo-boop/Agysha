@@ -83,6 +83,8 @@ void main() {
         await tester.pump(const Duration(milliseconds: 30));
       }
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextField).last);
+      await tester.pumpAndSettle();
       expect(latest, findsOneWidget);
       final list = find.byWidgetPredicate(
         (w) => w is ListView && w.reverse && w.controller != null,

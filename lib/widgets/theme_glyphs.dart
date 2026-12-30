@@ -26,7 +26,7 @@ class ThemeGlyph extends StatelessWidget {
     return Transform.scale(
       scale: .92 + .08 * t,
       child: Opacity(
-        opacity: .58 + .28 * t,
+        opacity: .46 + .27 * t,
         child: RepaintBoundary(
           child: CustomPaint(
             size: Size.square(size),
@@ -67,6 +67,15 @@ class _ThemeGlyphPainter extends CustomPainter {
       canvas.restore();
     }
 
+    void spark(double x, double y, double radius) {
+      final star = Path()..moveTo(x, y - radius);
+      star.quadraticBezierTo(x, y, x + radius, y);
+      star.quadraticBezierTo(x, y, x, y + radius);
+      star.quadraticBezierTo(x, y, x - radius, y);
+      star.quadraticBezierTo(x, y, x, y - radius);
+      canvas.drawPath(star, fill);
+    }
+
     switch (key) {
       case 'mutilated':
         // Two halves of a fractured heart.
@@ -90,8 +99,12 @@ class _ThemeGlyphPainter extends CustomPainter {
           pen,
         );
       case 'light':
-        canvas.drawCircle(center, 9.5, pen);
-        rays(8, () => line(0, -15, 0, -19));
+        canvas.drawCircle(center, 10, pen);
+        spark(24, 24, 7);
+        rays(8, () {
+          line(0, -15, 0, -18);
+          canvas.drawCircle(const Offset(0, -21), .9, fill);
+        });
       case 'dark':
         canvas.drawPath(
           Path()
@@ -102,9 +115,14 @@ class _ThemeGlyphPainter extends CustomPainter {
             ..close(),
           pen,
         );
-        line(33, 8, 33, 18);
-        line(28, 13, 38, 13);
+        spark(32, 13, 8);
+        spark(40, 20, 3.5);
+        canvas.drawCircle(const Offset(24, 20), 1.3, fill);
       case 'oled':
+        line(7, 17, 15, 7);
+        line(11, 18, 14, 14);
+        line(32, 40, 41, 28);
+        line(32, 34, 36, 29);
         canvas.drawPath(
           Path()
             ..moveTo(27, 5)
@@ -117,7 +135,9 @@ class _ThemeGlyphPainter extends CustomPainter {
           pen,
         );
       case 'system':
-        canvas.drawCircle(center, 16.5, pen);
+        canvas.drawCircle(center, 15, pen);
+        rays(4, () => canvas.drawCircle(const Offset(0, -20), 1.6, fill));
+        spark(30, 24, 5);
         canvas.drawArc(
           Rect.fromCircle(center: center, radius: 12.5),
           math.pi / 2,
@@ -140,6 +160,10 @@ class _ThemeGlyphPainter extends CustomPainter {
         line(10, 13, 13, 16);
         line(38, 13, 35, 16);
       case 'matrix':
+        line(21, 14, 21, 16);
+        line(27, 14, 27, 21);
+        line(33, 14, 33, 18);
+        canvas.drawCircle(const Offset(33, 23), 1.3, fill);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
             const Rect.fromLTRB(5, 9, 43, 39),
@@ -164,8 +188,11 @@ class _ThemeGlyphPainter extends CustomPainter {
             pen,
           );
         });
-        canvas.drawCircle(center, 4.5, pen);
+        spark(24, 24, 6);
+        rays(6, () => canvas.drawCircle(const Offset(7, -13), 1.5, fill));
       case 'peach':
+        spark(13, 24, 5);
+        canvas.drawCircle(const Offset(16, 29), 1.3, fill);
         canvas.drawPath(
           Path()
             ..moveTo(24, 16)
@@ -183,6 +210,8 @@ class _ThemeGlyphPainter extends CustomPainter {
           fill,
         );
       case 'grok':
+        spark(24, 24, 7);
+        spark(40, 8, 4);
         canvas.drawCircle(center, 12, pen);
         canvas.save();
         canvas.translate(24, 24);
@@ -196,6 +225,7 @@ class _ThemeGlyphPainter extends CustomPainter {
         );
         canvas.restore();
       case 'darkGrok':
+        spark(35, 36, 5);
         canvas.drawPath(
           Path()
             ..moveTo(25, 5)
@@ -210,6 +240,8 @@ class _ThemeGlyphPainter extends CustomPainter {
         canvas.drawCircle(const Offset(10, 37), 1.8, fill);
       case 'metel':
         rays(6, () {
+          canvas.drawCircle(const Offset(0, -21), 1.1, fill);
+          line(0, -8, 5, -8);
           line(0, -5, 0, -19);
           canvas.drawPath(
             Path()

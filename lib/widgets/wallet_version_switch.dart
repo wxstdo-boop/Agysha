@@ -65,9 +65,9 @@ class WalletVersionSwitch extends StatelessWidget {
                             size: const Size.square(40),
                             painter: _YinYangPainter(
                               phase: phase,
-                              light: colors.onSurface,
+                              light: colors.onSurface.withValues(alpha: .82),
                               dark: colors.surface,
-                              outline: colors.outlineVariant,
+                              outline: colors.outlineVariant.withValues(alpha: .76),
                             ),
                           ),
                         ),

@@ -50,8 +50,8 @@ void main() {
     } catch (_) {}
   });
 
-  testWidgets('кружок онлайна в шапке стал крупнее (11 px)', (tester) async {
-    expect(OnlineDot.dotSize, 11);
+  testWidgets('кружок онлайна в шапке стал крупнее (17 px)', (tester) async {
+    expect(OnlineDot.dotSize, 17);
     expect(OnlineDot.tapTarget, greaterThan(OnlineDot.dotSize));
   });
 

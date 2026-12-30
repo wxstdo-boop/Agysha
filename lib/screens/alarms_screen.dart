@@ -5,6 +5,7 @@ import '../services/haptics.dart';
 import 'package:material_ui/material_ui.dart';
 import '../utils/design_tokens.dart' show GlassTextColors, LabelInk;
 
+import '../widgets/card_title_actions.dart';
 import '../widgets/section_pill.dart';
 import '../models/alarm.dart';
 import '../models/app_timer.dart';
@@ -1021,27 +1022,25 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                           ),
                         ],
                       ),
-                      // Метка будильника (если есть)
-                      if (alarm.label.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                          child: TiltLabel(
-                            child: Text(
-                              sanitizeTextForWrap(alarm.label),
-                              // Полный текст без троеточия: метка
-                              // будильника всегда видна целиком.
-                              maxLines: null,
-                              // Метка того же масштаба, что заголовки
-                              // задач и привычек: 20.5 в узкой колонке
-                              // роняло по слову на строку.
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontSize: 19.5,
-                                height: 1.35,
-                                color: theme.colorScheme.glassText,
+                      CardTextChange(
+                        text: alarm.label,
+                        child: alarm.label.isEmpty
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                                child: TiltLabel(
+                                  stable: true,
+                                  child: Text(
+                                    sanitizeTextForWrap(alarm.label),
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      fontSize: 19.5,
+                                      height: 1.35,
+                                      color: theme.colorScheme.glassText,
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        ),
+                      ),
                     ],
                   ),
                 ),

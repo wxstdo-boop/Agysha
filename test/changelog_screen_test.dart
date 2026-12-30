@@ -7,7 +7,6 @@ import 'package:agysha/models/changelog_entry.dart';
 import 'package:agysha/screens/changelog_screen.dart';
 import 'package:agysha/services/prefs.dart';
 import 'package:agysha/services/update_service.dart';
-import 'package:agysha/widgets/press_scale.dart';
 
 void main() {
   setUp(() async {
@@ -50,7 +49,7 @@ void main() {
     await tester.pumpWidget(
       LocaleProvider(
         locale: const Locale('ru'),
-        child: const MaterialApp(home: ChangelogScreen(detailed: true)),
+        child: const MaterialApp(home: ChangelogScreen()),
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));
@@ -77,7 +76,7 @@ void main() {
       const ChangelogEntry(
         version: '1.6.999',
         date: '2026-11-28',
-        changes: ['Живой пункт журнала'],
+        changes: ['Первый пункт', 'Второй пункт', 'Третий пункт', 'Четвёртый пункт'],
       ),
     ]);
     await tester.pumpWidget(
@@ -92,13 +91,11 @@ void main() {
 
     expect(find.byKey(const ValueKey('changelog_list')), findsOneWidget);
     expect(find.text('1.6.999'), findsOneWidget);
-    final header = tester.widget<PressScale>(
-      find.byKey(const ValueKey('changelog_developing_card')),
-    );
-    expect(header.pressedScale, 0.975);
-    expect(header.enableTilt, isTrue);
+    expect(find.byKey(const ValueKey('changelog_developing_card')), findsNothing);
+    expect(find.text('Четвёртый пункт'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView), const Offset(0, 320));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.drag(find.byKey(const ValueKey('changelog_list')), const Offset(0, 320));
     await tester.pump();
     expect(find.byKey(const ValueKey('changelog_loading')), findsNothing);
     expect(find.byKey(const ValueKey('changelog_list')), findsOneWidget);

@@ -58,10 +58,7 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
   late final PageSpring _spring = PageSpring(
     vsync: this,
     controller: _ctrl,
-    // Карусель категорий — собраннее: короткий доворот без «хвоста».
-    // 320 вместо 230: в конце перелёта больше не остаётся медленного
-    // «доползания» последних пикселей — именно оно читалось как тормоз.
-    stiffness: 460,
+    stiffness: 238,
     dampingRatio: 1.0,
   );
   // Палец сейчас ведёт карусель (dragDetails != null): в этом случае
@@ -383,6 +380,7 @@ class _PickerCellState<T> extends State<_PickerCell<T>> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
+      onLongPress: widget.onTap,
       child: AnimatedBuilder(
         animation: widget.controller,
         child: content,

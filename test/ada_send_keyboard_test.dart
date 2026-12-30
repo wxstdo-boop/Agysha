@@ -32,6 +32,8 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextField).last);
+      await tester.pumpAndSettle();
       final shelf = find.byType(InlineKeyboardShelf);
       bool keyboardOpen() => tester.widget<InlineKeyboardShelf>(shelf).open;
       final input = find.byType(TextField).last;

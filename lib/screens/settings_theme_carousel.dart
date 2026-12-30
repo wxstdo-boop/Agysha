@@ -509,9 +509,10 @@ class _ThemeRevolverState extends State<_ThemeRevolver>
                 height: 24,
                 // One label, phase-locked to the wheel even on reversal.
                 child: Opacity(
-                  opacity: .66 + .34 * math.pow(
-                    math.cos((_pos - _pos.round()) * math.pi), 2,
-                  ).toDouble(),
+                  // Fade out at the half-step where the hub changes identity.
+                  opacity: 1 - Curves.easeInOutSine.transform(
+                    ((_pos - _pos.round()).abs() * 2).clamp(0.0, 1.0),
+                  ),
                   child: RepaintBoundary(
                     key: ValueKey('theme_heading_${entry.key}_${entry.label}'),
                     child: Text(

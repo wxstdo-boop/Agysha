@@ -146,6 +146,10 @@ void _widgetBackTests() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    expect(find.byType(InlineKeyboardHandle), findsNothing);
+    expect(find.byType(InlineKeyboard), findsNothing);
+    await tester.tap(find.byType(TextField).last);
+    await tester.pumpAndSettle();
     expect(find.byType(InlineKeyboardShelf), findsOneWidget);
     expect(
       tester.widget<InlineKeyboardShelf>(find.byType(InlineKeyboardShelf)).open,
@@ -286,8 +290,7 @@ void _widgetBackTests() {
     );
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    expect(find.byType(InlineKeyboardHandle), findsNothing);
     final expanded = tester.getRect(window);
     final down = await tester.startGesture(tester.getCenter(handle));
     for (var i = 0; i < 12; i++) {

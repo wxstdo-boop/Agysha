@@ -678,6 +678,10 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
                 _editing
                     ? Translations.editAlarmOf(context)
                     : Translations.newAlarmOf(context),
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: theme.colorScheme.onSurface.withValues(alpha: .74),
+              ),
               ),
             ),
           ),

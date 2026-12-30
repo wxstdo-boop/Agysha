@@ -806,6 +806,7 @@ class _CollapseHandle extends StatelessWidget {
 class InlineKeyboardShelf extends StatefulWidget {
   /// Развёрнута ли панель.
   final bool open;
+  final bool showHandle;
 
   /// Свернуть панель (ручка внутри самой панели).
   final VoidCallback onCollapse;
@@ -826,6 +827,7 @@ class InlineKeyboardShelf extends StatefulWidget {
   const InlineKeyboardShelf({
     super.key,
     required this.open,
+    this.showHandle = true,
     required this.onCollapse,
     required this.onExpand,
     this.sentenceInput,
@@ -921,7 +923,7 @@ class _InlineKeyboardShelfState extends State<InlineKeyboardShelf>
             ),
             // Ручка растёт и проявляется навстречу панели — с той же кривой,
             // поэтому сумма высот меняется плавно, без щелчка в конце.
-            if (t < 0.999)
+            if (widget.showHandle && t < 0.999)
               ClipRect(
                 child: Align(
                   alignment: Alignment.topCenter,
@@ -1190,14 +1192,15 @@ class _KeyState extends State<_Key> {
           ),
         ),
       ),
-      pressedScale: 0.845,
+      pressedScale: 0.935,
+      surfaceStretch: .13,
       softTilt: true,
-      duration: const Duration(milliseconds: 96),
-      releaseDuration: const Duration(milliseconds: 295),
+      duration: const Duration(milliseconds: 210),
+      releaseDuration: const Duration(milliseconds: 360),
       trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
-      minTapProgress: 0.5,
-      maxTiltAngle: 0.20,
+      minTapProgress: 0.34,
+      maxTiltAngle: 0.11,
       smoothPressOverlay: true,
       pressOverlay: _keyClick(
         widget.emphasized || widget.active ? Colors.white : cs.onSurface,
@@ -1335,14 +1338,15 @@ class _CaseGlyph extends StatelessWidget {
           ),
         ),
       ),
-      pressedScale: 0.845,
+      pressedScale: 0.935,
+      surfaceStretch: .13,
       softTilt: true,
-      duration: const Duration(milliseconds: 96),
-      releaseDuration: const Duration(milliseconds: 295),
+      duration: const Duration(milliseconds: 210),
+      releaseDuration: const Duration(milliseconds: 360),
       trackOverlappingPointers: true,
       curve: Curves.easeInOutSine,
-      minTapProgress: 0.5,
-      maxTiltAngle: 0.20,
+      minTapProgress: 0.34,
+      maxTiltAngle: 0.11,
       smoothPressOverlay: true,
       pressOverlay: _keyClick(theme.colorScheme.onSurface),
       // Каждый тап клавиши обязан отозваться: общий «страж повтора»

@@ -82,6 +82,7 @@ CoinGecko без передачи адреса и суммы. Знак «—» �
 
 В дополнение к реестру банков показаны отдельные продукты. Условия выпуска и доступность проверяй у эмитента.
 Кнопка «Оформить» открывает страницу выпуска у эмитента во внешнем браузере. Проверены
+[Ozon Карта](https://bank.ozon.ru/promo/cards/),
 [МТС Деньги](https://mtsdengi.ru/karti/debet-mts-dengi-virtual/),
 [виртуальная «Мир» ЮMoney](https://yoomoney.ru/cards/virtual) и
 [ЮMoney для онлайн-шопинга](https://yoomoney.ru/cards/onlinevirtual).

@@ -411,7 +411,7 @@ class _SmoothTypingState extends State<SmoothTyping>
         _ghosts.add(
           _Ghost(
             old[i].ch,
-            box.topLeft + old[i].displacement(now),
+            box.topLeft + Offset(old[i].displacement(now).dx, 0),
             old[i].alphaAt(now, _dur),
             now + delay,
             drift: Offset(-math.min(rapid ? 1.0 : 3.0, box.width * .22), 0),
@@ -1032,7 +1032,9 @@ class _SmoothTypingPainter extends CustomPainter {
                   previous.topLeft + g.displacement(now) - next.topLeft;
               // A line break can move a word from the far right to the far
               // left. Never sweep it across the intervening, unchanged text.
-              final sameLine = (previous.top - next.top).abs() <= .5;
+              // Font fallback and changing glyph metrics can move a baseline by
+              // a few pixels without the word actually changing lines.
+              final sameLine = (previous.top - next.top).abs() < next.height * .5;
               g.acrossField = !sameLine && delta.dx.abs() > next.height;
               // При вставке нескольких строк предыдущая позиция может
               // оказаться далеко от новой. Не срезаем путь до одной строки.
@@ -1048,7 +1050,7 @@ class _SmoothTypingPainter extends CustomPainter {
                 sameLine
                     ? delta.dx.clamp(-next.height, next.height)
                     : delta.dx.clamp(-8.0, 8.0),
-                delta.dy.clamp(-limit, limit),
+                sameLine ? 0 : delta.dy.clamp(-limit, limit),
               );
               g.movedAt = now;
             }

@@ -303,7 +303,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(roulette, findsOneWidget);
     expect(find.text('В ожидании'), findsOneWidget);
-    expect(find.text('Неизвестная сингулярность против человека'), findsOneWidget);
+    expect(find.text('Сингулярность против 115 и 161'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
     await tester.pumpAndSettle();
     expect(find.text('События'), findsOneWidget);

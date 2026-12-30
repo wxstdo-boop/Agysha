@@ -780,7 +780,7 @@ extension _ProfileCards on _ProfileScreenState {
   }
 
   /// Видимый диаметр кружка онлайна у имени, px.
-  static const double _dotSize = 11;
+  static const double _dotSize = OnlineDot.dotSize;
 
   /// «Свес» зоны тапа кружка влево от глифа: половина разницы между зоной
   /// тапа и самим глифом. На столько сдвигаем пару «кружок + имя», чтобы имя
@@ -1698,7 +1698,7 @@ extension _ProfileCards on _ProfileScreenState {
                         TiltLabel(
                           stable: true,
                           child: Text(
-                            'Неизвестная сингулярность против человека',
+                            'Сингулярность против 115 и 161',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),

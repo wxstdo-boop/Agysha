@@ -9,7 +9,6 @@ import '../widgets/stagger_in.dart';
 import '../l10n/translations.dart';
 import '../models/changelog_entry.dart';
 import '../services/update_service.dart';
-import '../services/changelog_digest.dart';
 import '../utils/design_tokens.dart';
 import '../utils/motion_prefs.dart';
 
@@ -35,14 +34,7 @@ const List<IconData> _changeIcons = [
   Icons.auto_fix_high_rounded,
 ];
 
-/// Экран «Что нового» в двух режимах.
-///
-/// * [detailed] = false — для обычного человека из настроек: только суть
-///   ([digestChangelog] выбрасывает служебные пункты и оставляет по
-///   несколько главных на релиз);
-/// * [detailed] = true — подробный журнал в уголке разработчика: все
-///   релизы и все пункты, без купюр.
-///
+/// В обоих режимах доступны все опубликованные пункты.
 /// Список берётся из живых GitHub-релизов ([UpdateService.fetchChangelog]),
 /// поэтому он не отстаёт от версии приложения. Пока идёт загрузка — тонкая
 /// полоса прогресса, а если сети нет — показывается встроенный список
@@ -92,7 +84,7 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
   /// построенные прокруткой позже, обязаны появляться сразу.
   void _scheduleEntranceDone() {
     _entranceTimer?.cancel();
-    _entranceTimer = Timer(const Duration(milliseconds: 900), () {
+    _entranceTimer = Timer(const Duration(milliseconds: 1350), () {
       if (!mounted) return;
       setState(() => _entranceDone = true);
     });
@@ -142,22 +134,26 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Живой список; если сеть недоступна — встроенный запасной.
-    // Живой список; null — ни один источник не ответил (см. _buildOffline).
-    final raw = _entries ?? const <ChangelogEntry>[];
-    // Обычному человеку — выжимка; в уголке разработчика — полный журнал.
-    final entries = widget.detailed ? raw : digestChangelog(raw);
+    final entries = _entries ?? const <ChangelogEntry>[];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.detailed
+        title: TiltLabel(
+          stable: true,
+          doubleSample: true,
+          child: Text(
+            widget.detailed
               ? Translations.t(
                   'changelogDetailedTitle',
                   context,
                   'Журнал целиком',
                 )
               : Translations.t('patchNotes', context),
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: theme.colorScheme.onSurface.withValues(alpha: .76),
+            ),
+          ),
         ),
         // Задизайненный «Назад» (тултип) — единый стиль со всеми экранами.
         leading: const BackButtonTooltip(),
@@ -168,8 +164,8 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
         // Смена «скелет → список» кросс-фейдом, а не кадром: подмена контента
         // читалась как мигание сразу после открытия экрана.
         child: AnimatedSwitcher(
-          duration: Motion.normal,
-          switchInCurve: Motion.standard,
+          duration: const Duration(milliseconds: 540),
+          switchInCurve: Curves.easeInOutSine,
           switchOutCurve: Curves.easeInCubic,
           child: _loading
               ? const _ChangelogSkeleton(key: ValueKey('changelog_loading'))
@@ -187,19 +183,8 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                   key: const ValueKey('changelog_list'),
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(Spacing.md),
-                  // Индекс 0 — плашка-заголовок, дальше — карточки релизов.
-                  itemCount: entries.length + 1,
-                  itemBuilder: (context, i) {
-                    if (i == 0) {
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildHeader(theme, raw.length, entries.length),
-                          const SizedBox(height: Spacing.md),
-                        ],
-                      );
-                    }
-                    final card = i - 1;
+                  itemCount: entries.length,
+                  itemBuilder: (context, card) {
                     // Карточки входят каскадом: длинный список проявляется
                     // мягко, а не возникает одним кадром.
                     return StaggerIn(
@@ -207,6 +192,7 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                       // карточки монтируются заново и входят каскадом.
                       key: ValueKey('changelog_card_${card}_$_listGen'),
                       index: card,
+                      duration: const Duration(milliseconds: 670),
                       // В ленивом списке анимировать можно только первый
                       // кадр — см. [_entranceDone].
                       animate: !_entranceDone,
@@ -219,88 +205,6 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                     );
                   },
                 ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader(ThemeData theme, int totalReleases, int shownReleases) {
-    return PressScale(
-      key: const ValueKey('changelog_developing_card'),
-      // Плашка «Дорожная карта» живёт в одном языке с
-      // карточками релизов: мягкое уменьшение под пальцем и тот же
-      // тактильный 3D-наклон, а не «мёртвая» цветная плашка.
-      pressedScale: 0.975,
-      duration: const Duration(milliseconds: 480),
-      releaseDuration: const Duration(milliseconds: 560),
-      curve: Curves.easeOutCubic,
-      pressedOpacity: 0.96,
-      maxTiltAngle: 0.12,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(Spacing.lg),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              theme.colorScheme.primaryContainer,
-              theme.colorScheme.primaryContainer.withValues(alpha: 0.6),
-            ],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(Radii.lg),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Заголовок плашки — сразу «Дорожная карта» (без
-            // отдельной строки «Список изменений»), а под ним мелким текстом
-            // план работ. В конце заголовка — красное сердечко: приложение
-            // растёт «с любовью», тем же тёплым акцентом, что и свежий релиз.
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: Translations.t(
-                      'patchRoadmapTitle',
-                      context,
-                      'Roadmap',
-                    ),
-                  ),
-                  const TextSpan(text: '  '),
-                  const TextSpan(
-                    text: '\u2764',
-                    style: TextStyle(color: BrandColors.freshRed),
-                  ),
-                ],
-              ),
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
-                fontWeight: Weights.bold,
-              ),
-            ),
-            const SizedBox(height: Spacing.xxs),
-            TiltLabel(
-              child: Text(
-                widget.detailed
-                    // В подробном режиме плашка — счётчик, а не лирика: сразу
-                    // видно, сколько релизов подтянулось и сколько показано.
-                    ? '${Translations.t('changelogDetailedHint', context, 'Все выпуски и все пункты без купюр')} · '
-                          '$shownReleases/$totalReleases'
-                    : Translations.t(
-                        'patchRoadmap',
-                        context,
-                        'Minor tweaks, PR in 2027',
-                      ),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onPrimaryContainer.withValues(
-                    alpha: 0.86,
-                  ),
-                  fontStyle: FontStyle.italic,
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -356,6 +260,8 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                     _LatestVersion(version: entry.version)
                   else
                     TiltLabel(
+                      stable: true,
+                      doubleSample: true,
                       child: Text(
                         entry.version,
                         style: theme.textTheme.titleMedium?.copyWith(
@@ -367,6 +273,8 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                   const Spacer(),
                   if (stamp.isNotEmpty)
                     TiltLabel(
+                      stable: true,
+                      doubleSample: true,
                       child: Text(
                         stamp,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -400,6 +308,8 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                         // Размер — как у обычного bodyMedium: увеличенный
                         // кегль ломал сетку карточки на узких экранах.
                         child: TiltLabel(
+                      stable: true,
+                      doubleSample: true,
                           child: Text(
                             entry.changes[j],
                             style: theme.textTheme.bodyMedium?.copyWith(
@@ -524,7 +434,11 @@ class _LatestVersionState extends State<_LatestVersion>
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Text(widget.version, style: style),
+        TiltLabel(
+          stable: true,
+          doubleSample: true,
+          child: Text(widget.version, style: style),
+        ),
         Positioned(
           left: 0,
           right: 0,
