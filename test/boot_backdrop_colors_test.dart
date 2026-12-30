@@ -157,8 +157,7 @@ void main() {
     ).readAsStringSync();
     expect(activity, isNot(contains('override fun onFlutterUiDisplayed()')));
     expect(activity, isNot(contains('darkKeyboardUnderlay')));
-    expect(activity, contains('setResizeBackgroundColor(getColor(R.color.launch_splash_surface))'));
-    expect(activity, contains('setResizeBackgroundColor(color)'));
+    expect(activity, contains('SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT'));
     expect(activity, contains('window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))'));
     expect(File('lib/main.dart').readAsStringSync(), contains('_syncWindowSurface(theme.colorScheme.surface)'));
   });

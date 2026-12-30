@@ -519,14 +519,12 @@ class MainActivity : AudioServiceActivity() {
         super.onActivityResult(requestCode, resultCode, data)
     }
 
-    private var appSurface: io.flutter.embedding.android.FlutterSurfaceView? = null
-
     override fun onFlutterSurfaceViewCreated(view: io.flutter.embedding.android.FlutterSurfaceView) {
         super.onFlutterSurfaceViewCreated(view)
-        appSurface = view
-        // Android normally fills the space behind a resizing SurfaceView black.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            view.setResizeBackgroundColor(getColor(R.color.launch_splash_surface))
+        // Keep the existing surface during brief visibility changes. Android
+        // still releases it when the activity's view detaches.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            view.setSurfaceLifecycle(android.view.SurfaceView.SURFACE_LIFECYCLE_FOLLOWS_ATTACHMENT)
         }
     }
 
@@ -539,9 +537,6 @@ class MainActivity : AudioServiceActivity() {
                     result.notImplemented()
                 } else {
                     window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                        appSurface?.setResizeBackgroundColor(color)
-                    }
                     result.success(null)
                 }
             }
