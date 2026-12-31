@@ -1,3 +1,4 @@
+import 'tilt_surface.dart';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -78,23 +79,29 @@ class NutritionTrends extends StatelessWidget {
               children: [
                 Icon(Icons.trending_up_rounded, size: 18, color: cs.primary),
                 const SizedBox(width: 8),
-                Text(
-                  Translations.t('trends', context, 'Тренды'),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: cs.cardAccentInk,
-                    fontWeight: FontWeight.w700,
+                TiltLabel(
+                  stable: true,
+                  child: Text(
+                    Translations.t('trends', context, 'Тренды'),
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: cs.cardAccentInk,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const Spacer(),
-                Text(
-                  // Окно задаёт сам график, поэтому в строках оно плейсхолдером.
-                  Translations.t(
-                    'trendsWindow',
-                    context,
-                    'за {n} дней',
-                  ).replaceAll('{n}', '${days.length}'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: cs.cardDetailInk,
+                TiltLabel(
+                  stable: true,
+                  child: Text(
+                    // Окно задаёт сам график, поэтому в строках оно плейсхолдером.
+                    Translations.t(
+                      'trendsWindow',
+                      context,
+                      'за {n} дней',
+                    ).replaceAll('{n}', '${days.length}'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: cs.cardDetailInk,
+                    ),
                   ),
                 ),
               ],
@@ -107,17 +114,18 @@ class NutritionTrends extends StatelessWidget {
                 duration: const Duration(milliseconds: 380),
                 switchInCurve: Curves.easeInOutCubic,
                 switchOutCurve: Curves.easeInOutCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: child,
-                ),
+                transitionBuilder: (child, animation) =>
+                    FadeTransition(opacity: animation, child: child),
                 child: filled.isEmpty
                     ? Center(
                         key: const ValueKey('no_meals_chart_text'),
-                        child: Text(
-                          Translations.t('noMeals', context),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: cs.cardDetailInk,
+                        child: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t('noMeals', context),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.cardDetailInk,
+                            ),
                           ),
                         ),
                       )
@@ -127,17 +135,19 @@ class NutritionTrends extends StatelessWidget {
                           tween: Tween<double>(begin: 0, end: 1),
                           duration: const Duration(milliseconds: 700),
                           curve: Curves.easeOutCubic,
-                          builder: (context, reveal, _) => CustomPaint(
-                            painter: _TrendsPainter(
-                              days: days,
-                              norm: norm,
-                              todayCalories: todayCalories,
-                              bar: cs.primary,
-                              over: cs.tertiary,
-                              empty: cs.surfaceContainerHighest,
-                              line: cs.outline,
-                              today: today,
-                              reveal: reveal,
+                          builder: (context, reveal, _) => RepaintBoundary(
+                            child: CustomPaint(
+                              painter: _TrendsPainter(
+                                days: days,
+                                norm: norm,
+                                todayCalories: todayCalories,
+                                bar: cs.primary,
+                                over: cs.tertiary,
+                                empty: cs.surfaceContainerHighest,
+                                line: cs.outline,
+                                today: today,
+                                reveal: reveal,
+                              ),
                             ),
                           ),
                         ),
@@ -225,15 +235,20 @@ class _DayLabels extends StatelessWidget {
                 Expanded(
                   child: Center(
                     child: (i == n - 1 || (n - 1 - i) % stride == 0)
-                        ? Text(
-                            '${days[i].date.day}',
-                            style: style?.copyWith(
-                              color: i == n - 1
-                                  ? cs.primary
-                                  : cs.onSurfaceVariant.withValues(alpha: 0.65),
-                              fontWeight: i == n - 1
-                                  ? FontWeight.w700
-                                  : FontWeight.w600,
+                        ? TiltLabel(
+                            stable: true,
+                            child: Text(
+                              '${days[i].date.day}',
+                              style: style?.copyWith(
+                                color: i == n - 1
+                                    ? cs.primary
+                                    : cs.onSurfaceVariant.withValues(
+                                        alpha: 0.65,
+                                      ),
+                                fontWeight: i == n - 1
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
                             ),
                           )
                         : const SizedBox.shrink(),
@@ -287,28 +302,37 @@ class _Summary extends StatelessWidget {
                 // Сводка пересчитывается при каждом новом приёме пищи —
                 // барабан доводит её до нового значения, а не переставляет
                 // цифры одним кадром. При появлении карточки — с нуля.
-                AnimatedCounter(
-                  value: value.toDouble(),
-                  from: 0,
-                  duration: const Duration(milliseconds: 620),
-                  style: valueStyle,
+                TiltLabel(
+                  stable: true,
+                  child: AnimatedCounter(
+                    value: value.toDouble(),
+                    from: 0,
+                    duration: const Duration(milliseconds: 620),
+                    style: valueStyle,
+                  ),
                 ),
                 const SizedBox(width: 3),
-                Text(
-                  unit,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.cardDetailInk,
+                TiltLabel(
+                  stable: true,
+                  child: Text(
+                    unit,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.cardDetailInk,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.cardDetailInk,
+          TiltLabel(
+            stable: true,
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.cardDetailInk,
+              ),
             ),
           ),
         ],

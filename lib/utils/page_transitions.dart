@@ -231,8 +231,10 @@ Route<T> homeEntryRoute<T>(Widget page) {
         key: const ValueKey('home_cover'),
         decoration: bootScreenDecoration(context),
         child: FadeTransition(
-          opacity: animation.drive(CurveTween(curve: Curves.easeInOutSine)),
-          child: child,
+          opacity: animation.drive(CurveTween(
+            curve: const Interval(.035, 1, curve: Curves.easeInOutSine),
+          )),
+          child: RepaintBoundary(child: child),
         ),
       );
     },
@@ -318,6 +320,7 @@ class HomePinRoute extends PageRouteBuilder<void> {
 
   void _onLifecycleChange(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed &&
+        controller?.isAnimating == true &&
         animation?.status == AnimationStatus.forward) {
       controller!.value = 1;
     }

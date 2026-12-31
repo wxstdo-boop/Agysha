@@ -365,6 +365,7 @@ const Map<String, String> _en = {
   'newHabit': 'New habit',
   'editHabit': 'Edit habit',
   'habitName': 'Habit name',
+  'habitRecord': 'Best streak',
   'streak': 'streak',
   'habitType': 'Type',
   'habitTypeGood': 'Useful',

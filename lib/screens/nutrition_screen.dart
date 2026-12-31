@@ -1,3 +1,4 @@
+import '../widgets/editor_field.dart';
 import 'dart:async';
 import 'dart:math';
 import '../services/haptics.dart';
@@ -953,9 +954,12 @@ class _NutritionScreenState extends State<NutritionScreen>
   Widget _nameField(ThemeData theme) {
     return SmoothTyping(
       controller: _mealCtrl,
+      style: editorStyle(context, size: 17),
+      smoothCursor: true,
       builder: (style) => TextField(
         selectionControls: SmoothTyping.balls(context),
         style: style,
+        showCursor: !SmoothTyping.animatedCaret(context),
         cursorOpacityAnimates: true,
         magnifierConfiguration: TextMagnifierConfiguration.disabled,
         controller: _mealCtrl,
@@ -970,21 +974,24 @@ class _NutritionScreenState extends State<NutritionScreen>
         onTap: _hidePad,
         decoration: InputDecoration(
           labelText: Translations.t('addMeal', context),
+          labelStyle: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurface.withValues(alpha: .64),
+          ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(21),
             borderSide: BorderSide(
               width: 1.65,
               color: theme.colorScheme.outline.withValues(alpha: .6),
             ),
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(21),
             borderSide: BorderSide(
               width: 2.15,
               color: theme.colorScheme.primary,
             ),
           ),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(21)),
         ),
       ),
     );
@@ -1011,7 +1018,7 @@ class _NutritionScreenState extends State<NutritionScreen>
         curve: Curves.easeInOutSine,
         builder: (context, t, _) {
           final outline = OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(21),
             borderSide: BorderSide(
               width: 1.65 + .5 * t,
               color: Color.lerp(
@@ -1023,6 +1030,7 @@ class _NutritionScreenState extends State<NutritionScreen>
           );
           return SmoothTyping(
             enabled: true,
+            style: editorStyle(context, size: 17),
             controller: controller,
             builder: (style) => TextField(
               selectionControls: SmoothTyping.balls(context),
@@ -1038,6 +1046,9 @@ class _NutritionScreenState extends State<NutritionScreen>
               onTap: () => _showPad(field),
               decoration: InputDecoration(
                 labelText: label,
+                labelStyle: theme.textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurface.withValues(alpha: .66),
+                ),
                 floatingLabelBehavior: active || controller.text.isNotEmpty
                     ? FloatingLabelBehavior.always
                     : FloatingLabelBehavior.auto,
@@ -1094,7 +1105,7 @@ class _NutritionScreenState extends State<NutritionScreen>
                   maxWidth: 140,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(21),
                 ),
                 enabledBorder: outline,
                 focusedBorder: outline,
@@ -1156,7 +1167,14 @@ class _NutritionScreenState extends State<NutritionScreen>
   /// «докрученным», чтобы не плодить тикеров на каждый день графика.
   Widget _trendsCard(ThemeData theme) {
     return PressScale(
-      pressedScale: 0.96,
+      pressedScale: .983,
+      maxTiltAngle: .045,
+      softTilt: true,
+      curve: Curves.easeInOutSine,
+      releaseCurve: Curves.easeInOutSine,
+      duration: const Duration(milliseconds: 260),
+      releaseDuration: const Duration(milliseconds: 420),
+      scrollAxis: Axis.vertical,
       child: TweenAnimationBuilder<double>(
         key: const ValueKey('trends_today_calories'),
         tween: Tween<double>(
@@ -2392,11 +2410,14 @@ class _DayHeaderState extends State<_DayHeader>
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Text(
-          widget.label,
-          style: widget.theme.textTheme.titleSmall?.copyWith(
-            color: widget.theme.colorScheme.primary,
-            fontWeight: FontWeight.bold,
+        child: TiltLabel(
+          stable: true,
+          child: Text(
+            widget.label,
+            style: widget.theme.textTheme.titleSmall?.copyWith(
+              color: widget.theme.colorScheme.primary.withValues(alpha: .78),
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),

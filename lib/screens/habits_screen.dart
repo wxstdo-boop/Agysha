@@ -301,15 +301,17 @@ class _HabitsScreenState extends State<HabitsScreen>
     // Данные уже загружены в main() до первого кадра — показываем их
     // СРАЗУ, без ожидания повторного load() (иначе после Splash раздел
     // привычек мигает: кадр пустоты → резкое появление списка).
-    // Повторный load() всё равно делаем в фоне: он дешёвый и подхватит
-    // изменения, если кто-то ещё писал в файл.
+
     if (_service.isLoaded) {
       _loaded = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _service.normalizeIfDayChanged();
+      });
+    } else {
+      _service.load().then((_) {
+        if (mounted) setState(() => _loaded = true);
+      });
     }
-    _service.load().then((_) {
-      if (!mounted) return;
-      setState(() => _loaded = true);
-    });
     // Значение уже синхронно загружено в main() до первого кадра — берём
     // его СРАЗУ, а не после асинхронной загрузки. Иначе полоса «борьба с
     // неидеальным» на первом кадре отсутствует и потом резко впрыгивает
@@ -322,27 +324,19 @@ class _HabitsScreenState extends State<HabitsScreen>
     // показывала ВЧЕРАШНЮЮ галочку как сегодняшнюю. Иначе первый тап сегодня
     // «съедается» как отмена вчерашней отметки, и стрик выглядит сбитым
     // (пользователь видит «считает как два»).
+    _watchDay();
+  }
+
+  void _watchDay() {
+    _dayTimer?.cancel();
     _dayStamp = HabitService.mskToday();
-    _dayTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    final now = HabitService.mskNow();
+    final midnight = DateTime.utc(now.year, now.month, now.day + 1);
+    _dayTimer = Timer(midnight.difference(now), () {
       if (!mounted) return;
-      final before = _service.habits
-          .map((h) => '${h.id}:${h.doneToday}:${h.streak}')
-          .join('|');
       _service.normalizeIfDayChanged();
-      final after = _service.habits
-          .map((h) => '${h.id}:${h.doneToday}:${h.streak}')
-          .join('|');
-      // Смена суток сама по себе может не изменить ни doneToday, ни streak
-      // (привычка сегодня ещё не отмечена) — а точки серии всё равно
-      // обязаны погаснуть, если вчерашний день пропущен. Раньше экран в
-      // этом случае не пересобирался, и стрик «не исчезал» после пропуска.
-      final today = HabitService.mskToday();
-      final dayChanged =
-          today.year != _dayStamp.year ||
-          today.month != _dayStamp.month ||
-          today.day != _dayStamp.day;
-      if (dayChanged) _dayStamp = today;
-      if (before != after || dayChanged) setState(() {});
+      if (_dayStamp != HabitService.mskToday()) setState(() {});
+      _watchDay();
     });
   }
 
@@ -570,13 +564,13 @@ class _HabitsScreenState extends State<HabitsScreen>
     // sectionScrollOffset мог остаться stale. Форсируем ресинк с реального
     // контроллера, чтобы таблетка встала по месту сразу, без пролистывания.
     if (state == AppLifecycleState.resumed) {
-      // Телефон мог проспать полночь в фоне: Timer.periodic в фоне не тикает,
+      // Телефон мог проспать полночь в фоне: таймер не всегда срабатывает,
       // и карточка возвращалась с ВЧЕРАШНИМИ точками серии — «скипнул день,
       // а стрик не исчез». Поэтому на возврате сразу нормализуем день и
       // перерисовываем: точки считаются из displayStreak и гаснут тем же
       // кадром, без ожидания таймера.
       _service.normalizeIfDayChanged();
-      _dayStamp = HabitService.mskToday();
+      _watchDay();
       if (mounted) setState(() {});
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncPillOffset();
@@ -1348,6 +1342,7 @@ class _HabitsScreenState extends State<HabitsScreen>
     int index,
   ) {
     final habit = habits[index];
+    final effectiveStreak = _service.displayStreak(habit);
     final dragIndex = index;
     // SwipeToDelete already isolates this card from the rest of the list.
     final inner = SwipeToDelete(
@@ -1702,7 +1697,7 @@ class _HabitsScreenState extends State<HabitsScreen>
                                   ),
                                 ),
                             child: habit.type == 'good'
-                                ? (_service.displayStreak(habit) > 0
+                                ? (effectiveStreak > 0
                                       ? Padding(
                                           key: const ValueKey('streak_dots'),
                                           padding: const EdgeInsets.only(
@@ -1711,28 +1706,6 @@ class _HabitsScreenState extends State<HabitsScreen>
                                           ),
                                           child: Row(
                                             children: List.generate(7, (index) {
-                                              // lastDoneDate == null → история пуста
-                                              // (никогда не отмечалась или был сброс).
-                                              // Осиротевший streak>0 без даты — артефакт
-                                              // старой версии/импорта: точки не должны
-                                              // «нарисоваться» из мёртвого счётчика.
-                                              //
-                                              // ВАЖНО: точки = streak БЕЗ вычитания.
-                                              // Стрик-счётчик уже включает последний
-                                              // завершённый день (он растёт в момент
-                                              // отметки, а не в полночь). Раньше здесь
-                                              // было `doneToday ? streak : streak - 1`,
-                                              // и каждое утро до отметки левый кружок
-                                              // «съедался» — при стрике 7 показывалось
-                                              // 6, при стрике 1 не показывалось ничего,
-                                              // хотя стрик не отменялся. Счётчик и точки
-                                              // теперь всегда совпадают.
-                                              // Серия читается через сервис: если
-                                              // после последней отметки пропущен день,
-                                              // точки гаснут сразу, не дожидаясь
-                                              // таймера смены суток.
-                                              final effectiveStreak = _service
-                                                  .displayStreak(habit);
                                               final isDone =
                                                   effectiveStreak > (6 - index);
                                               return AnimatedContainer(

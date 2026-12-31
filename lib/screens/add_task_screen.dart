@@ -1,3 +1,4 @@
+import '../widgets/editor_field.dart';
 import 'package:material_ui/material_ui.dart';
 import '../widgets/smooth_tooltip.dart';
 import '../widgets/press_scale.dart';
@@ -110,6 +111,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
         actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         title: Text(Translations.t('newCategory', context)),
         content: SmoothTyping(
+          style: editorStyle(context, size: 18),
           controller: ctrl,
           builder: (style) => TextField(
             selectionControls: SmoothTyping.balls(context),
@@ -120,7 +122,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
             contextMenuBuilder: minimalContextMenuBuilder,
             decoration: InputDecoration(
               labelText: Translations.t('categoryName', context),
-              border: const OutlineInputBorder(),
+              border: editorBorder,
             ),
             inputFormatters: [
               LengthLimitingTextInputFormatter(15),
@@ -685,6 +687,7 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: SmoothTyping(
+                    style: editorStyle(context),
                     smoothCursor: true,
                     controller: _titleCtrl,
                     builder: (style) => SmoothCaret(
@@ -714,11 +717,11 @@ class _AddTaskScreenState extends State<AddTaskScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          prefixIcon: const Icon(Icons.edit_outlined),
-                          border: const OutlineInputBorder(),
+                          prefixIcon: const EditorIcon(EditorMark.task),
+                          border: editorBorder,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 16,
+                            vertical: 23,
                           ),
                         ),
                       ),

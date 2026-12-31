@@ -22,6 +22,9 @@ class Habit {
   String status;
   bool doneToday;
   int streak;
+  // Completed days only. A reversible check today is not a permanent record.
+  final int bestStreak;
+  int get record => streak > bestStreak ? streak : bestStreak;
   int iconCodePoint;
   List<int> activeDays;
   DateTime createdAt;
@@ -43,6 +46,7 @@ class Habit {
     this.status = '',
     this.doneToday = false,
     this.streak = 0,
+    this.bestStreak = 0,
     this.iconCodePoint = 57690,
     this.activeDays = const [],
     this.pinned = false,
@@ -78,6 +82,7 @@ class Habit {
     String? status,
     bool? doneToday,
     int? streak,
+    int? bestStreak,
     int? iconCodePoint,
     List<int>? activeDays,
     bool? pinned,
@@ -92,6 +97,7 @@ class Habit {
     status: status ?? this.status,
     doneToday: doneToday ?? this.doneToday,
     streak: streak ?? this.streak,
+    bestStreak: bestStreak ?? this.bestStreak,
     iconCodePoint: iconCodePoint ?? this.iconCodePoint,
     activeDays: activeDays ?? this.activeDays,
     pinned: pinned ?? this.pinned,
@@ -111,6 +117,7 @@ class Habit {
     'status': status,
     'doneToday': doneToday,
     'streak': streak,
+    if (bestStreak > 0) 'bestStreak': bestStreak,
     'iconCodePoint': iconCodePoint,
     'activeDays': activeDays,
     'createdAt': createdAt.toIso8601String(),
@@ -132,6 +139,7 @@ class Habit {
         ? (json['doneToday'] as num) != 0
         : false,
     streak: json['streak'] as int? ?? 0,
+    bestStreak: json['bestStreak'] as int? ?? 0,
     iconCodePoint: json['iconCodePoint'] as int? ?? 57690,
     activeDays: (json['activeDays'] as List?)?.cast<int>() ?? const [],
     createdAt:

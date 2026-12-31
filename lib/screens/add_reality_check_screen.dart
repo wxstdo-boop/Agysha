@@ -1,3 +1,4 @@
+import '../widgets/editor_field.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../widgets/press_scale.dart';
@@ -197,6 +198,7 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(4),
                   child: SmoothTyping(
+                    style: editorStyle(context),
                     smoothCursor: true,
                     controller: _questionCtrl,
                     builder: (style) => SmoothCaret(
@@ -228,11 +230,11 @@ class _AddRealityCheckScreenState extends State<AddRealityCheckScreen> {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                          prefixIcon: const Icon(Icons.help_outline),
-                          border: const OutlineInputBorder(),
+                          prefixIcon: const EditorIcon(EditorMark.check),
+                          border: editorBorder,
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 16,
-                            vertical: 16,
+                            vertical: 23,
                           ),
                         ),
                       ),

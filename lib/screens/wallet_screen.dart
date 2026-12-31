@@ -1765,7 +1765,7 @@ class _WalletScreenState extends State<WalletScreen>
                                       subtitle: TiltLabel(
                                         stable: true,
                                         child: Text(
-                                          transaction['recipient']
+                                          transaction[incoming ? 'sender' : 'recipient']
                                                   ?.toString() ??
                                               transaction['status']
                                                   ?.toString() ??

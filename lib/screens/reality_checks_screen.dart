@@ -72,13 +72,19 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
     _pillCtrl.addListener(_syncPillOffset);
     // Данные уже загружены в main() до первого кадра — показываем их СРАЗУ,
     // без ожидания повторного load() (иначе после сплэша раздел мигает).
-    if (_service.isLoaded) _loaded = true;
-    _service.load().then((_) {
-      _scheduleReminders();
-      if (mounted) setState(() => _loaded = true);
-    });
-    _habitSvc.load();
-    _taskSvc.load();
+    _loaded = _service.isLoaded;
+    if (_loaded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scheduleReminders();
+      });
+    } else {
+      _service.load().then((_) {
+        _scheduleReminders();
+        if (mounted) setState(() => _loaded = true);
+      });
+    }
+    if (!_habitSvc.isLoaded) _habitSvc.load();
+    if (!_taskSvc.isLoaded) _taskSvc.load();
     // При пересоздании вкладки (вкл/выкл в настройках) сброс офсета, иначе
     // map держит старый прокрут и таблетка висит невидимой пока первый скролл
     // не обновит значение.
@@ -814,8 +820,20 @@ class _RealityChecksScreenState extends State<RealityChecksScreen>
             pressTintStrength: 0.08,
             pressTintRadius: BorderRadius.circular(20),
             child: ActionChip(
-              avatar: const Icon(Icons.add, size: 16),
-              label: TiltLabel(child: Text(Translations.t('addTime', context))),
+              backgroundColor: theme.colorScheme.primary.withValues(alpha: .065),
+              avatar: Icon(Icons.more_time_rounded, size: 18,
+                  color: theme.colorScheme.primary.withValues(alpha: .78)),
+              label: TiltLabel(
+                stable: true,
+                doubleSample: true,
+                child: Text(
+                  Translations.t('addTime', context),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: theme.colorScheme.onSurface.withValues(alpha: .76),
+                  ),
+                ),
+              ),
               onPressed: _addExactTime,
             ),
           ),
