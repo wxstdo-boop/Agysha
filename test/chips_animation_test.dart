@@ -97,6 +97,97 @@ Future<void> _expectSmoothTrailing(
 void main() {
   _dashTests();
 
+  testWidgets('пилюля категории: обводка перетекает плавно и не меняет размер', (
+    tester,
+  ) async {
+    Widget host({required bool selected, bool reduceMotion = false}) {
+      return MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduceMotion),
+          child: Scaffold(
+            body: Center(
+              child: CategoryPill(label: 'Работа', selected: selected),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Color borderColor() {
+      final box = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byType(CategoryPill),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      final shape = (box.decoration as ShapeDecoration).shape as StadiumBorder;
+      return shape.side.color;
+    }
+
+    bool between(double v, double a, double b) =>
+        v >= (a < b ? a : b) - 0.002 && v <= (a > b ? a : b) + 0.002;
+
+    await tester.pumpWidget(host(selected: false));
+    await tester.pumpAndSettle();
+    final idle = borderColor();
+    final idleSize = tester.getSize(find.byType(CategoryPill));
+
+    await tester.pumpWidget(host(selected: true));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 215));
+    final mid = borderColor();
+    await tester.pump(const Duration(milliseconds: 215));
+    final settled = borderColor();
+
+    // Габарит не зависит от выбора: толщина обводки постоянна.
+    expect(tester.getSize(find.byType(CategoryPill)), idleSize);
+    // В середине перехода цвет строго между исходным и конечным — без
+    // мгновенной подмены кадром.
+    expect(mid, isNot(idle));
+    expect(mid, isNot(settled));
+    expect(between(mid.r, idle.r, settled.r), isTrue, reason: '$mid');
+    expect(between(mid.g, idle.g, settled.g), isTrue, reason: '$mid');
+    expect(between(mid.b, idle.b, settled.b), isTrue, reason: '$mid');
+    expect(between(mid.a, idle.a, settled.a), isTrue, reason: '$mid');
+  });
+
+  testWidgets('пилюля категории: при «убрать анимации» цвет меняется сразу', (
+    tester,
+  ) async {
+    Widget host({required bool selected}) => MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: Scaffold(
+          body: Center(
+            child: CategoryPill(label: 'Работа', selected: selected),
+          ),
+        ),
+      ),
+    );
+
+    Color borderColor() {
+      final box = tester.widget<DecoratedBox>(
+        find
+            .descendant(
+              of: find.byType(CategoryPill),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      final shape = (box.decoration as ShapeDecoration).shape as StadiumBorder;
+      return shape.side.color;
+    }
+
+    await tester.pumpWidget(host(selected: false));
+    await tester.pump();
+    final idle = borderColor();
+    await tester.pumpWidget(host(selected: true));
+    await tester.pump();
+    expect(borderColor(), isNot(idle));
+  });
+
   testWidgets('переименование: соседи едут кадр в кадр, без прыжка', (
     tester,
   ) async {

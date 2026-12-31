@@ -122,6 +122,17 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
     _applyTimer?.cancel();
     _applyTimer = null;
     if (widget.matchDrag && _ctrl.hasClients) {
+      // Подсветка прилипает к тапнутому пункту, пока пружина везёт к нему
+      // карусель. Без этого выбранным на мгновение становился КАЖДЫЙ
+      // промежуточный пункт, через который проезжал центр, — обводки
+      // категорий мигали одна за другой. Снимает подсветку либо конец
+      // движения ([_maybeClearPending]), либо начало свайпа пальцем
+      // (ScrollStartNotification ниже).
+      final item = widget.items[i];
+      if (item != widget.selected ||
+          (_pendingSelect != null && _pendingSelect != i)) {
+        setState(() => _pendingSelect = i);
+      }
       _animateTo(i);
       return;
     }
@@ -232,7 +243,13 @@ class _SlidingPickerState<T> extends State<SlidingPicker<T>>
             if (_userDragging) _spring.stop();
             // Пользователь сам ведёт карусель — отменяем «намеченную тапом»
             // подсветку, её место занимает живая подсветка под пальцем.
-            if (_pendingSelect != null) setState(() => _pendingSelect = null);
+            // Старт пружины (dragDetails == null) намеченную подсветку НЕ
+            // снимает: иначе она гасла на первом же кадре движения, и, пока
+            // карусель ехала к тапнутому пункту, выбранным на мгновение
+            // становился каждый промежуточный — обводки мигали.
+            if (_userDragging && _pendingSelect != null) {
+              setState(() => _pendingSelect = null);
+            }
           } else if (notification is ScrollUpdateNotification) {
             if (notification.dragDetails != null) {
               // Во время тяги позиция не является конечным выбором.
