@@ -238,9 +238,11 @@ void main() {
     final twoDaysAgo = HabitService.mskToday().subtract(
       const Duration(days: 2),
     );
-    await svc.update(
+    // The expired run now writes a personal record to the real test file.
+    await tester.runAsync(() => svc.update(
       habit.copyWith(streak: 5, lastDoneDate: twoDaysAgo, doneToday: false),
-    );
+    ));
+    expect(svc.habits.first.bestStreak, 5);
 
     tester.view.physicalSize = const Size(411, 891) * 3;
     tester.view.devicePixelRatio = 3.0;
