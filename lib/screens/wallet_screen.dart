@@ -41,7 +41,33 @@ class _WalletScreenState extends State<WalletScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   Timer? _timer;
   Timer? _hintTimer;
-  bool _showHint = true;
+  late final _hintExit = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
+
+  // Both hints share a timeline, including when a lazy list mounts one late.
+  // Fade the text before reclaiming its space so no line is cut in half.
+  Widget _temporaryHint({required Widget child}) => AnimatedBuilder(
+    animation: _hintExit,
+    child: RepaintBoundary(child: child),
+    builder: (_, child) {
+      final t = _hintExit.value;
+      if (t == 1) return const SizedBox.shrink();
+      final opacity = 1 - Curves.easeInOutSine.transform((t / .46).clamp(0, 1));
+      final height = 1 - Curves.easeInOutSine.transform(
+        ((t - .46) / .54).clamp(0, 1),
+      );
+      return Align(
+        alignment: Alignment.topCenter,
+        heightFactor: height,
+        child: ExcludeSemantics(
+          excluding: opacity == 0,
+          child: Opacity(opacity: opacity, child: child),
+        ),
+      );
+    },
+  );
   final _banks = BankDirectoryController();
   final _apiTon = TonCenter();
   final _vaultV4 = WalletVault();
@@ -901,7 +927,12 @@ class _WalletScreenState extends State<WalletScreen>
     }
     _concealed = globalPrefs.getBool(_concealedKey) ?? false;
     _hintTimer = Timer(const Duration(seconds: 10), () {
-      if (mounted) setState(() => _showHint = false);
+      if (!mounted) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _hintExit.value = 1;
+      } else {
+        _hintExit.forward();
+      }
     });
 
     _garlandController = AnimationController(
@@ -952,6 +983,7 @@ class _WalletScreenState extends State<WalletScreen>
     _timer?.cancel();
     _retryBalance?.cancel();
     _hintTimer?.cancel();
+    _hintExit.dispose();
     _entrance?.removeStatusListener(_onEntrance);
     _banks.dispose();
     _apiTon.close();
@@ -1763,22 +1795,7 @@ class _WalletScreenState extends State<WalletScreen>
                           ),
                         ),
                       ),
-                    TweenAnimationBuilder<double>(
-                      duration: Duration(
-                        milliseconds: MediaQuery.disableAnimationsOf(context)
-                            ? 0
-                            : 820,
-                      ),
-                      curve: Curves.easeInOutCubic,
-                      tween: Tween(end: _showHint ? 1 : 0),
-                      builder: (_, value, child) => value == 0
-                          ? const SizedBox.shrink()
-                          : ClipRect(
-                              child: Align(
-                                heightFactor: value,
-                                child: Opacity(opacity: value, child: child),
-                              ),
-                            ),
+                    _temporaryHint(
                       child: Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: TiltLabel(
@@ -1811,22 +1828,11 @@ class _WalletScreenState extends State<WalletScreen>
                 ),
               ],
             ),
-            AnimatedSwitcher(
-              duration: Duration(
-                milliseconds: MediaQuery.disableAnimationsOf(context) ? 0 : 820,
+            _temporaryHint(
+              child: const Padding(
+                padding: EdgeInsets.only(top: Spacing.sm),
+                child: _ServerNotice(),
               ),
-              switchOutCurve: Curves.easeInOutCubic,
-              transitionBuilder: (child, animation) => SizeTransition(
-                sizeFactor: animation,
-                alignment: Alignment.topCenter,
-                child: FadeTransition(opacity: animation, child: child),
-              ),
-              child: _showHint
-                  ? const Padding(
-                      padding: EdgeInsets.only(top: Spacing.sm),
-                      child: _ServerNotice(),
-                    )
-                  : null,
             ),
           ],
         ),

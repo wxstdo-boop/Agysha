@@ -59,6 +59,14 @@ void main() {
     final typing = tester.widget<SmoothTyping>(find.byType(SmoothTyping));
     expect(typing.duration, const Duration(milliseconds: 190));
     expect(typing.ghosts, isTrue);
+    expect(typing.smoothCursor, isTrue);
+    expect(textField.showCursor, isFalse);
+    for (final input in ['5', '52', '528', '52', '5', '']) {
+      await tester.enterText(find.byType(TextField), input);
+      await tester.pump(const Duration(milliseconds: 45));
+      expect(typing.controller.text, '•' * input.length);
+      expect(tester.widget<EditableText>(find.byType(EditableText)).showCursor, isFalse);
+    }
     expect(find.byIcon(Icons.visibility_outlined), findsNothing);
     expect(
       tester.widget<TextField>(find.byType(TextField)).obscureText,

@@ -356,6 +356,7 @@ class _DeveloperModePasswordDialogState
                                 smoothCursor: true,
                                 style: theme.textTheme.bodyLarge,
                                 duration: const Duration(milliseconds: 190),
+                                eraseDuration: const Duration(milliseconds: 240),
                                 ghosts: true,
                                 cursorColor: accent,
                                 builder: (typingStyle) => TextField(
@@ -379,7 +380,9 @@ class _DeveloperModePasswordDialogState
                                   maxLength: 4,
                                   enableSuggestions: false,
                                   autocorrect: false,
-                                  cursorOpacityAnimates: true,
+                                  // The animated overlay owns the only caret.
+                                  showCursor: !SmoothTyping.animatedCaret(context),
+                                  cursorOpacityAnimates: false,
                                   magnifierConfiguration:
                                       TextMagnifierConfiguration.disabled,
                                   contextMenuBuilder: minimalContextMenuBuilder,
