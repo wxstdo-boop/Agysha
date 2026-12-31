@@ -584,7 +584,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Раньше кнопка появлялась только с первым сообщением: шапка прыгала.
-    // Теперь это свой знак-комета, и без истории он на месте, но неактивен.
+    // Теперь это своя метёлка с искрой, и без истории она на месте, но неактивна.
     expect(find.byType(ChatClearButton), findsOneWidget);
     expect(
       tester.widget<ChatClearButton>(find.byType(ChatClearButton)).onPressed,

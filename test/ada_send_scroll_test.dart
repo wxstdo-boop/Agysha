@@ -94,7 +94,7 @@ void main() {
       scroll.jumpTo(860);
       await tester.pump();
       // A fling must finish before the reverse list collapses the last turn.
-      final clear = find.byKey(const ValueKey('ada_clear_chat'));
+      final clear = find.byIcon(Icons.delete_sweep_outlined);
       await tester.tap(clear);
       await tester.pump(const Duration(milliseconds: 85));
       await tester.tap(clear);
