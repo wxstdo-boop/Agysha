@@ -824,7 +824,7 @@ class _CaretMotion {
       final rows = diff.dy.abs() / math.max(1.0, target.height);
       final wrap = rows > .45 && diff.dx.abs() > target.height;
       duration = rows < .45
-          ? (diff.distance < .45 ? 0 : .145)
+          ? (diff.distance < .45 ? 0 : (editable.obscureText ? .19 : .145))
           : wrap
           ? .255
           : .19 + .03 * (rows - 1).clamp(0.0, 4.0);
@@ -924,13 +924,16 @@ class _SmoothTypingPainter extends CustomPainter {
     );
     if (!origin.isFinite) return;
 
-    // Only the caret geometry may be painted over a masked field.
+    // A masked controller can animate bullets, never the underlying input.
     if (editable.obscureText) {
       drawCursor?.call(canvas, editable, origin);
-      return;
+      if (glyphs.any((g) => g.ch != '•') || ghosts.any((g) => g.ch != '•')) {
+        return;
+      }
+    } else {
+      _paintRoundedSelection(canvas, editable, origin);
+      drawCursor?.call(canvas, editable, origin);
     }
-    _paintRoundedSelection(canvas, editable, origin);
-    drawCursor?.call(canvas, editable, origin);
     if (glyphs.isEmpty && ghosts.isEmpty) return;
 
     // Точно те же ограничения, что у поля (см. RenderEditable._adjustConstraints).
