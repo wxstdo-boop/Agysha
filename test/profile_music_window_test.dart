@@ -229,7 +229,7 @@ void main() {
       );
       expect(
         src,
-        contains('_TransportMark(_play,'),
+        matches(RegExp(r'painter:\s*_TransportMark\(\s*_play,')),
         reason: 'значок должен морфиться, а не подменяться',
       );
       expect(
