@@ -679,12 +679,12 @@ class _TasksScreenState extends State<TasksScreen>
   /// Header списка: карусель категорий, а под ней — зазор 12 до первой
   /// карточки. Пустой экран карусель не показывает (выбирать не из чего):
   /// он идёт отдельной веткой в [_buildScrollList].
-  Widget _buildHeader(BuildContext context, ThemeData theme) {
+  Widget _buildHeader(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildCategoryHeader(context, theme),
+        _buildCategoryHeader(context),
         // Тот же зазор до первой карточки списка, что даёт
         // kEmptyStatePadding пустому состоянию — 12.
         const SizedBox(height: 12),
@@ -694,7 +694,7 @@ class _TasksScreenState extends State<TasksScreen>
 
   /// Выбор категорий + кнопка управления (создание, удаление). Живёт в
   /// header скролла задач — листается вместе с ними.
-  Widget _buildCategoryHeader(BuildContext context, ThemeData theme) {
+  Widget _buildCategoryHeader(BuildContext context) {
     final chips = <String>['', ..._service.categories];
     // Центрированная карусель категорий + корзина (удаление выбранной).
     // Без кнопки «управление» — добавление только в форме задачи.
@@ -719,6 +719,11 @@ class _TasksScreenState extends State<TasksScreen>
                           selected: _selectedCategory,
                           height: 50,
                           viewportFraction: 0.82,
+                          // Отдачу на нажатие даёт сама пилюля (см. ниже):
+                          // у неё одна поверхность нажатия, как у чипа
+                          // категории в форме задачи. Масштаб и прозрачность
+                          // соседей по-прежнему ведёт пружина карусели.
+                          pressFeedback: false,
                           onChanged: _setFilter,
                           itemBuilder: (context, c, selected) {
                             final label = c == ''
@@ -729,54 +734,18 @@ class _TasksScreenState extends State<TasksScreen>
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 4,
                                 ),
-                                child: TweenAnimationBuilder<double>(
-                                  tween: Tween(end: selected ? 1 : 0),
-                                  duration: const Duration(milliseconds: 430),
-                                  curve: Curves.easeInOutSine,
-                                  builder: (context, amount, _) {
-                                    final colors = theme.colorScheme;
-                                    final plate = categoryPlate(colors, amount);
-                                    final ink = categoryInk(colors);
-                                    return Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 5,
-                                      ),
-                                      decoration: ShapeDecoration(
-                                        color: plate,
-                                        shape: StadiumBorder(
-                                          side: BorderSide(
-                                            color: Color.lerp(
-                                              ink.withValues(alpha: 0.20),
-                                              colors.primary.withValues(
-                                                alpha: 0.55,
-                                              ),
-                                              amount,
-                                            )!,
-                                            width: CategoryChip.borderWidth,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 4,
-                                        ),
-                                        child: Text(
-                                          label,
-                                          maxLines: 1,
-                                          softWrap: false,
-                                          overflow: TextOverflow.visible,
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: ink.withValues(alpha: .82),
-                                            fontSize: 15,
-                                            height: 1.25,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
+                                // Наклон под палец выключен намеренно:
+                                // тонкая обводка 2 px в 3D-наклоне
+                                // пересэмплируется каждый кадр и читается
+                                // как мерцание. Вдавливание остаётся.
+                                child: PressScale(
+                                  pressedScale: 0.96,
+                                  duration: const Duration(milliseconds: 400),
+                                  enableTilt: false,
+                                  child: CategoryPill(
+                                    label: label,
+                                    selected: selected,
+                                  ),
                                 ),
                               ),
                             );
@@ -924,7 +893,7 @@ class _TasksScreenState extends State<TasksScreen>
         // Карусель категорий — первый (непереставляемый) элемент списка:
         // листается вместе с задачами, как обычный контент.
         // Своего горизонтального отступа у слота нет: карусель держит 16 сама.
-        SliverToBoxAdapter(child: _buildHeader(context, theme)),
+        SliverToBoxAdapter(child: _buildHeader(context)),
         // Активные задачи идут БЕЗ заголовка: они и есть основной список —
         // подписывать их «Активные» значит подписывать очевидное. Заголовок
         // несёт только архивная полка, чтобы отличаться от остального.

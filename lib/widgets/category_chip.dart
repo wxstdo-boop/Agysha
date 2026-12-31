@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../utils/motion_prefs.dart';
 import 'press_scale.dart';
 import 'tilt_surface.dart';
 
@@ -198,6 +199,74 @@ class _CategoryChipState extends State<CategoryChip> {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Пилюля категории в карусели раздела задач.
+///
+/// Заливка и обводка перетекают ОДНОЙ неявной анимацией
+/// ([AnimatedContainer]): подпись не пересобирается кадр в кадр, а тонкая
+/// обводка не перерисовывается заново на каждом тике пружины карусели.
+/// Раньше здесь стоял `TweenAnimationBuilder` с `Container` внутри — он
+/// перестраивал всё поддерево (вместе с текстом) каждый кадр перехода.
+///
+/// Геометрия и толщина обводки постоянны: выбор меняет только цвет заливки
+/// и кромки, поэтому пилюля не меняет ширину и не дёргает соседей.
+class CategoryPill extends StatelessWidget {
+  const CategoryPill({super.key, required this.label, required this.selected});
+
+  final String label;
+  final bool selected;
+
+  /// Длительность перетекания заливки и обводки. Совпадает с ходом пружины
+  /// карусели (около 0,46 с на соседний пункт): подсветка приезжает вместе с
+  /// таблеткой, а не раньше и не позже неё.
+  static const Duration duration = Duration(milliseconds: 430);
+
+  /// Кривая с нулевой скоростью на обоих концах: без рывка на старте и
+  /// «щелчка» на финише.
+  static const Curve curve = Curves.easeInOutSine;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ink = categoryInk(cs);
+    final reduceMotion =
+        MotionPrefs.shouldReduceMotion ||
+        MediaQuery.disableAnimationsOf(context);
+    return AnimatedContainer(
+      duration: reduceMotion ? Duration.zero : duration,
+      curve: curve,
+      // Тот же габарит, что был у прежней связки `Container` + `Padding`:
+      // 14 по горизонтали и 9 по вертикали (5 + 4).
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: ShapeDecoration(
+        color: categoryPlate(cs, selected ? 1 : 0),
+        shape: StadiumBorder(
+          side: BorderSide(
+            width: CategoryChip.borderWidth,
+            color: Color.lerp(
+              ink.withValues(alpha: 0.20),
+              cs.primary.withValues(alpha: 0.55),
+              selected ? 1 : 0,
+            )!,
+          ),
+        ),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.visible,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: ink.withValues(alpha: .82),
+          fontSize: 15,
+          height: 1.25,
+          fontWeight: FontWeight.w600,
         ),
       ),
     );
