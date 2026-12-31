@@ -95,10 +95,16 @@ class _AlarmsScreenState extends State<AlarmsScreen>
     sectionCurrentIndex.addListener(_onCurrentSectionChanged);
     // Данные уже загружены в main() до первого кадра — показываем их СРАЗУ,
     // без ожидания повторного load() (иначе после сплэша раздел мигает).
-    if (_service.isLoaded && _timerSvc.isLoaded) _loaded = true;
-    Future.wait<void>([_service.load(), _timerSvc.load()]).then((_) {
-      if (mounted) setState(() => _loaded = true);
-    });
+    final pending = [
+      if (!_service.isLoaded) _service.load(),
+      if (!_timerSvc.isLoaded) _timerSvc.load(),
+    ];
+    _loaded = pending.isEmpty;
+    if (!_loaded) {
+      Future.wait(pending).then((_) {
+        if (mounted) setState(() => _loaded = true);
+      });
+    }
     SettingsService.loadExperimental();
     _timerSvc.onTimerDone = _onTimerDone;
     _syncMinute();
@@ -603,18 +609,8 @@ class _AlarmsScreenState extends State<AlarmsScreen>
                 fit: OverflowBoxFit.deferToChild,
                 minWidth: 0,
                 maxWidth: (bounds.maxWidth - 34).clamp(24.0, double.infinity),
-                child: AnimatedSwitcher(
+                child: _NextAlarmRoll(
                   duration: timing,
-                  reverseDuration: timing,
-                  switchInCurve: const Interval(.26, 1, curve: Curves.easeInOutSine),
-                  switchOutCurve: const Interval(.44, 1, curve: Curves.easeInOutSine),
-                  layoutBuilder: (current, old) => Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      if (old.isNotEmpty) ExcludeSemantics(child: old.last),
-                      ?current,
-                    ],
-                  ),
                     child: Row(
                       key: ValueKey((hasActive, text)),
                       mainAxisSize: MainAxisSize.min,
@@ -1648,5 +1644,83 @@ class _FadeInText extends StatelessWidget {
       ),
       child: Text(text, style: style),
     );
+  }
+}
+
+
+/// Keep at most two rows and finish the current movement before taking the
+/// latest update. Subsequent toggles cannot create a stack of visible labels.
+class _NextAlarmRoll extends StatefulWidget {
+  const _NextAlarmRoll({required this.child, required this.duration});
+  final Widget child;
+  final Duration duration;
+
+  @override
+  State<_NextAlarmRoll> createState() => _NextAlarmRollState();
+}
+
+class _NextAlarmRollState extends State<_NextAlarmRoll>
+    with SingleTickerProviderStateMixin {
+  late Widget _current = widget.child;
+  Widget? _outgoing;
+  late final _motion = AnimationController(vsync: this, value: 1)
+    ..addStatusListener((status) {
+      if (status != AnimationStatus.completed) return;
+      setState(() {
+        _outgoing = null;
+        _sync();
+      });
+    });
+
+  @override
+  void didUpdateWidget(_NextAlarmRoll oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.duration == Duration.zero) {
+      _motion.stop();
+      _outgoing = null;
+      _current = widget.child;
+    } else if (_current.key == widget.child.key) {
+      _current = widget.child;
+    } else if (_outgoing == null) {
+      _outgoing = _current;
+      _current = widget.child;
+      _motion.duration = widget.duration;
+      _motion.forward(from: 0);
+    }
+  }
+
+  Widget _row(Widget row, bool leaving) => AnimatedBuilder(
+    key: row.key,
+    animation: _motion,
+    child: row,
+    builder: (_, child) {
+      final progress = Curves.easeInOutSine.transform(_motion.value);
+      final distance = _outgoing == null ? 0.0 : (leaving ? -progress : 1 - progress);
+      return FractionalTranslation(
+        translation: Offset(0, distance),
+        child: Opacity(opacity: 1 - distance.abs(), child: child),
+      );
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        if (_outgoing case final old?) ExcludeSemantics(child: _row(old, true)),
+        _row(_current, false),
+      ],
+    ),
+  );
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
   }
 }

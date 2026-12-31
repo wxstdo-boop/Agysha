@@ -1,3 +1,4 @@
+import '../widgets/editor_field.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
@@ -391,6 +392,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
       builder: (ctx) => AlertDialog(
         title: Text(Translations.t('renameSound', context, 'Rename sound')),
         content: SmoothTyping(
+          style: editorStyle(context, size: 18),
           controller: ctrl,
           builder: (style) => TextField(
             selectionControls: SmoothTyping.balls(context),
@@ -406,7 +408,8 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             buildCounter: smoothCharCounterBuilder,
             decoration: InputDecoration(
               labelText: Translations.t('soundName', context),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+              border: editorBorder,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 21),
             ),
           ),
         ),
@@ -611,9 +614,9 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
               keepSize: false,
               child: Text(label, overflow: TextOverflow.ellipsis),
             ),
-            prefixIcon: const Icon(Icons.label_outline),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 19),
+            prefixIcon: const EditorIcon(EditorMark.alarm),
+            border: editorBorder,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 26),
             counter: ValueListenableBuilder<TextEditingValue>(
               valueListenable: _labelCtrl,
               builder: (_, value, _) => SmoothCharCounter(
@@ -633,6 +636,7 @@ class _AddAlarmScreenState extends State<AddAlarmScreen> {
             : Duration.zero,
         curve: Curves.easeInOutSine,
         child: SmoothTyping(
+          style: editorStyle(context, size: 21),
           smoothCursor: true,
           controller: _labelCtrl,
           builder: (style) => SmoothCaret(

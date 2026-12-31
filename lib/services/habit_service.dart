@@ -51,6 +51,7 @@ class HabitService extends ChangeNotifier {
       // записаться на диск.
       if (n.doneToday != h.doneToday ||
           n.streak != h.streak ||
+          n.bestStreak != h.bestStreak ||
           n.lastDoneDate != h.lastDoneDate) {
         changed = true;
       }
@@ -73,12 +74,13 @@ class HabitService extends ChangeNotifier {
     final last = h.lastDoneDate!;
     final todayUtc = DateTime.utc(today.year, today.month, today.day);
     final lastUtc = DateTime.utc(last.year, last.month, last.day);
-    if (!todayUtc.isAfter(lastUtc)) return h.streak;
+    if (lastUtc.isAfter(todayUtc)) return 0;
+    if (lastUtc == todayUtc) return h.streak;
     return _missedDueDays(lastUtc, todayUtc, h.activeDays) > 0 ? 0 : h.streak;
   }
 
   /// Сбрасывает doneToday, если привычка НЕ была отмечена по Москве
-  /// сегодня. Streak НЕ трогает — им управляет toggle().
+  /// сегодня. Пропущенный день завершает серию, сохраняя рекорд.
   Habit _normalizeForToday(Habit h) {
     if (h.lastDoneDate == null) {
       // Никогда не отмечалась (или был сброс стрика). Флага doneToday
@@ -112,25 +114,22 @@ class HabitService extends ChangeNotifier {
       }
       return h;
     }
-    // День сменился. Если между последней отметкой и сегодня пропущено
-    // 2+ дня — цепочка фактически оборвана: честно сбрасываем стрик прямо
-    // здесь, а не только при следующем toggle. Иначе на карточке висит
-    // «мёртвый» завышенный счётчик (например, 6 точек после недельного
-    // перерыва), и следующая отметка выглядит как «стрик 2» вместо нового
-    // начала — именно этот эффект и есть «на второй день считает как два».
-    // Дату тоже очищаем: state (streak=0, lastDone=null) всегда честный,
-    // и следующая отметка идёт по ветке «первая в жизни» (стрик = 1).
     final todayUtc = DateTime.utc(today.year, today.month, today.day);
     final lastDayUtc = DateTime.utc(lastDay.year, lastDay.month, lastDay.day);
     final missedDue = _missedDueDays(lastDayUtc, todayUtc, h.activeDays);
-    if (missedDue > 0) {
-      // Цепочка оборвана 2+ дня назад — «мёртвый» счётчик не должен висеть
-      // как живой. Честно сбрасываем стрик и дату при загрузке/возврате в
-      // приложение; следующая отметка начнёт новую серию с 1 (см. тест
-      // 'пропуск ≥2 дней самовосстанавливается при загрузке').
+    if (lastDayUtc.isAfter(todayUtc)) {
       return h.copyWith(doneToday: false, streak: 0, lastDoneDate: null);
     }
-    return h.copyWith(doneToday: false);
+    final record = h.type == 'good' ? h.record : h.bestStreak;
+    if (missedDue > 0) {
+      return h.copyWith(
+        doneToday: false,
+        bestStreak: record,
+        streak: 0,
+        lastDoneDate: null,
+      );
+    }
+    return h.copyWith(doneToday: false, bestStreak: record);
   }
 
   /// Сброс состояния для тестов: без него синглтон «перетекает»
@@ -197,7 +196,9 @@ class HabitService extends ChangeNotifier {
     if (resolved != value) {
       // Слияние добавило чужие изменения: принимаем их в память, иначе
       // следующая запись снова пошла бы от устаревшего состояния.
-      _habits = habitsFromJson(resolved);
+      _habits = habitsFromJson(resolved).map(_normalizeForToday).toList();
+      _normalizeOrder();
+      notifyListeners();
     }
   }
 
@@ -256,19 +257,24 @@ class HabitService extends ChangeNotifier {
 
     // Отметка уже стоит за сегодня — ниже снимаем её (ветка h.doneToday).
     // Снятие откатывает сегодняшний день: стрик уменьшается на 1
-    // («минус один кружок»), lastDoneDate — на вчера.
+    // («минус один кружок»), дата возвращается к дню по расписанию.
     if (h.doneToday) {
       // Снимаем отметку «сегодня»: галочка прячется, стрик укорачивается
       // на 1 («минус один кружок» в карточке) — сегодняшний день больше не
-      // засчитан. lastDoneDate откатывается на вчера (а если стрик
+      // засчитан. Возвращаем предыдущий плановый день (а если стрик
       // обнулился — на null, точки пропадают).
       if (h.type == 'good' && h.streak > 0) {
         final newStreak = h.streak - 1;
-        final yesterday = mskToday().subtract(const Duration(days: 1));
+        final today = mskToday();
+        var previous = DateTime(today.year, today.month, today.day - 1);
+        for (var back = 2; back <= 7 && h.activeDays.isNotEmpty &&
+            !h.activeDays.contains(previous.weekday); back++) {
+          previous = DateTime(today.year, today.month, today.day - back);
+        }
         _habits[idx] = h.copyWith(
           doneToday: false,
           streak: newStreak,
-          lastDoneDate: newStreak > 0 ? yesterday : null,
+          lastDoneDate: newStreak > 0 ? previous : null,
         );
       } else {
         _habits[idx] = h.copyWith(doneToday: false);
@@ -391,7 +397,15 @@ class HabitService extends ChangeNotifier {
       // привычку с прежними streak/lastDoneDate, и без этого «мёртвая»
       // серия (пропущен положенный день) сохранялась бы на диск и висела
       // до следующей загрузки — рассинхрон сброса между привычками.
-      final normalized = _normalizeForToday(habit);
+      // Resolve missed days under the old schedule before applying edits.
+      final previous = _normalizeForToday(_habits[idx]);
+      final unchangedMark = habit.lastDoneDate == _habits[idx].lastDoneDate &&
+          habit.streak == _habits[idx].streak;
+      final normalized = _normalizeForToday(habit.copyWith(
+        bestStreak: math.max(previous.bestStreak, habit.bestStreak),
+        streak: unchangedMark ? previous.streak : habit.streak,
+        lastDoneDate: unchangedMark ? previous.lastDoneDate : habit.lastDoneDate,
+      ));
       _habits[idx] = normalized;
       _normalizeOrder();
       notifyListeners();

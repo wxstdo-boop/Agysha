@@ -11,6 +11,7 @@ typedef Quote = ({TonOrder order, BigInt fee});
 
 typedef WalletActivity = ({
   String id,
+  // Address shown in history: sender for credits, destination for debits.
   String recipient,
   String asset,
   String amount,
@@ -237,7 +238,7 @@ class TonCenter {
       }
       var recipient = '';
       try {
-        recipient = TonAddress(to).toFriendly(bounceable: false).address;
+        recipient = TonAddress(to == raw ? from : to).toFriendly(bounceable: false).address;
       } catch (_) {
         // Keep the transfer visible even if the indexer omitted its address.
       }

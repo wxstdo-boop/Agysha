@@ -1,3 +1,4 @@
+import '../widgets/editor_field.dart';
 import 'package:material_ui/material_ui.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
@@ -181,6 +182,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
           ],
         ),
         content: SmoothTyping(
+          style: editorStyle(context, size: 18),
           smoothCursor: true,
           animateHeight: true,
           controller: ctrl,
@@ -203,7 +205,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
               buildCounter: smoothCharCounterBuilder,
               decoration: InputDecoration(
                 hintText: Translations.t('habitStatusHint', context),
-                border: const OutlineInputBorder(),
+                border: editorBorder,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 19,
@@ -258,6 +260,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
       notes: _notesCtrl.text.trim(),
       status: _habitType == 'bad' ? '' : _statusCtrl.text.trim(),
       streak: widget.existing?.streak ?? 0,
+      bestStreak: widget.existing?.bestStreak ?? 0,
       doneToday: widget.existing?.doneToday ?? false,
       iconCodePoint: _iconCodePoint,
       activeDays: _activeDays,
@@ -514,6 +517,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(4),
                     child: SmoothTyping(
+                      style: editorStyle(context),
                       smoothCursor: true,
                       animateHeight: true,
                       controller: _nameCtrl,
@@ -546,11 +550,11 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            prefixIcon: const Icon(Icons.edit_outlined),
-                            border: const OutlineInputBorder(),
+                            prefixIcon: const EditorIcon(EditorMark.habit),
+                            border: editorBorder,
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
-                              vertical: 19,
+                              vertical: 23,
                             ),
                           ),
                         ),
@@ -613,6 +617,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(4),
                           child: SmoothTyping(
+                            style: editorStyle(context),
                             smoothCursor: true,
                             animateHeight: true,
                             controller: _notesCtrl,
@@ -648,11 +653,11 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  prefixIcon: const Icon(Icons.notes_outlined),
-                                  border: const OutlineInputBorder(),
+                                  prefixIcon: const EditorIcon(EditorMark.notes),
+                                  border: editorBorder,
                                   contentPadding: const EdgeInsets.symmetric(
                                     horizontal: 16,
-                                    vertical: 19,
+                                    vertical: 23,
                                   ),
                                 ),
                               ),
@@ -673,6 +678,19 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (_habitType == 'good' && (widget.existing?.record ?? 0) > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: TiltLabel(
+                              stable: true,
+                              child: Text(
+                                '${Translations.t('habitRecord', context)} · ${widget.existing!.record}',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: theme.colorScheme.onSurface.withValues(alpha: .74),
+                                ),
+                              ),
+                            ),
+                          ),
                         Text(
                           Translations.t('habitDays', context),
                           style: theme.textTheme.titleSmall?.copyWith(
@@ -994,9 +1012,7 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                   const SizedBox(height: 8),
                                   SmoothTyping(
                                     controller: _reminderTextCtrl,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                    style: editorStyle(context, size: 17),
                                     builder: (style) => TextField(
                                       selectionControls: SmoothTyping.balls(
                                         context,
@@ -1033,9 +1049,10 @@ class _AddHabitScreenState extends State<AddHabitScreen> {
                                                   .onSurfaceVariant
                                                   .withValues(alpha: 0.5),
                                             ),
-                                        border: InputBorder.none,
-                                        isDense: true,
-                                        contentPadding: EdgeInsets.zero,
+                                        border: editorBorder,
+                                        contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 16, vertical: 17,
+                                        ),
                                         counterStyle: theme.textTheme.bodySmall
                                             ?.copyWith(
                                               color: theme

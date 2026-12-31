@@ -163,6 +163,17 @@ void main() {
                   'destination': peer,
                   'value': '100000000',
                 }),
+                row('ton_transfer', 'received', {
+                  'source': master,
+                  'destination': owner,
+                  'value': '20000000',
+                }),
+                row('jetton_transfer', 'sent', {
+                  'sender': owner,
+                  'receiver': peer,
+                  'asset': master,
+                  'amount': '2000000',
+                }),
                 for (var i = 0; i < 5; i++)
                   row('ton_transfer', 'older$i', {
                     'source': owner,
@@ -185,6 +196,8 @@ void main() {
       expect(items.map((e) => e.id), [
         'ok',
         'failed',
+        'received',
+        'sent',
         'older0',
         'older1',
         'older2',
@@ -193,8 +206,10 @@ void main() {
       ]);
       expect(items.first.amount, '1.000001');
       expect(items.first.incoming, isTrue);
-      expect(TonAddress(items.first.recipient).toRawAddress(), owner);
+      expect(TonAddress(items.first.recipient).toRawAddress(), peer);
       expect(TonAddress(items.last.recipient).toRawAddress(), peer);
+      expect(TonAddress(items[2].recipient).toRawAddress(), master);
+      expect(TonAddress(items[3].recipient).toRawAddress(), peer);
       expect(items.last.amount, '0.1');
       expect(items.last.incoming, isFalse);
       expect(items[1].success, isFalse);

@@ -219,7 +219,7 @@ Route<T> refreshSplashRoute<T>(Widget page) {
 Route<T> homeEntryRoute<T>(Widget page) {
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: page.runtimeType.toString()),
-    transitionDuration: _routeDuration(const Duration(milliseconds: 560)),
+    transitionDuration: _routeDuration(const Duration(milliseconds: 760)),
     reverseTransitionDuration: _routeDuration(
       const Duration(milliseconds: 220),
     ),
@@ -231,8 +231,10 @@ Route<T> homeEntryRoute<T>(Widget page) {
         key: const ValueKey('home_cover'),
         decoration: bootScreenDecoration(context),
         child: FadeTransition(
-          opacity: animation.drive(CurveTween(curve: Curves.easeInOutSine)),
-          child: child,
+          opacity: animation.drive(CurveTween(
+            curve: const Interval(.07, 1, curve: Curves.easeInOutSine),
+          )),
+          child: RepaintBoundary(child: child),
         ),
       );
     },

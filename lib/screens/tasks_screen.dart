@@ -265,15 +265,15 @@ class _TasksScreenState extends State<TasksScreen>
     sectionAddActions[widget.pillIndex] = _addTask;
     sectionCurrentIndex.addListener(_onCurrentSectionChanged);
     // Данные уже прочитаны в main() до первого кадра — показываем их сразу,
-    // без кадра пустого состояния. Повторный load() в фоне дешёвый и
-    // подхватит правки, если кто-то писал в файл извне.
-    if (_service.isLoaded) _loaded = true;
+    // Без повторного чтения файла посреди перехода со сплэша.
+    _loaded = _service.isLoaded;
     _hadDone = _service.tasks.any((t) => t.done);
     _archiveVisible = _hadDone;
     // Полка реагирует на ЛЮБОЕ изменение списка (отметка, снятие галки,
     // удаление свайпом), а не только на тап по галке — иначе снятие последней
     // архивной задачи оставляло бы полку висеть.
     _service.addListener(_syncArchive);
+    if (_loaded) return;
     _service.load().then((_) {
       if (!mounted) return;
       setState(() {

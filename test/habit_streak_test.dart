@@ -90,6 +90,20 @@ void main() {
   DateTime day(int back) =>
       HabitService.mskToday().subtract(Duration(days: back));
 
+  test('пропуск обнуляет текущую серию, рекорд переживает перезапуск', () async {
+    final svc = HabitService();
+    await seed(svc, makeHabit(streak: 7, lastDone: day(2)));
+    expect(one(svc).streak, 0);
+    expect(one(svc).record, 7);
+    await svc.toggle(one(svc).id);
+    await svc.load();
+    expect(one(svc).streak, 1);
+    expect(one(svc).record, 7);
+    await svc.update(makeHabit(streak: 9, lastDone: day(3)));
+    expect(one(svc).streak, 0);
+    expect(one(svc).record, 9);
+  });
+
   test(
     'привычка с расписанием: пропуск «не положенного» дня НЕ рвёт стрик',
     () async {

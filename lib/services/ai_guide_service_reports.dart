@@ -124,7 +124,8 @@ Future<String> _morningReportTextImpl(String languageCode) async {
   if (languageCode == 'system') {
     languageCode = await SettingsService.resolveLanguageCode();
   }
-  final cacheKey = 'ada_report_morning_v4_${languageCode}_${localDayKey()}';
+  if (languageCode == 'ru') return _morningReportBody(languageCode);
+  final cacheKey = 'ada_report_morning_v5_${languageCode}_${localDayKey()}';
   final cached = globalPrefs.getString(cacheKey);
   if (cached != null && cached.trim().isNotEmpty) return cached;
   final text = await _morningReportBody(languageCode);
@@ -157,9 +158,6 @@ Future<String> _morningReportBody(String languageCode) async {
       .where((a) => !a.enabled)
       .map((a) => formatHmValues(a.time.hour, a.time.minute))
       .toList();
-  // Список дел подставляем САМИ: модель переписывала названия по-своему
-  // («Уборка И Стрижка», «30 объектов Для Тестов», «Гуляй С BIBINT»), и
-  // человек читал искажённые названия своих же задач и привычек.
   final plan = adaMorningPlan(
     ru: ru,
     tasks: taskNames,
@@ -204,9 +202,9 @@ Future<String> _morningReportBody(String languageCode) async {
                 warm.toLowerCase().contains(n.trim().toLowerCase()),
           )
           .length;
-      // Модель всё-таки перечислила дела — они уже в кавычках, второй
-      // список не нужен.
-      if (mentioned >= 2 || plan.isEmpty) return warm;
+      // Если модель назвала задачу, оставляем только сводку без названий задач.
+      if (mentioned > 0) return plan;
+      if (plan.isEmpty) return warm;
       return '$warm\n\n$plan';
     }
   } catch (_) {
@@ -218,9 +216,7 @@ Future<String> _morningReportBody(String languageCode) async {
   return 'Good morning! ☀️\n\n$plan';
 }
 
-/// План на сегодня для утреннего отчёта. Названия — ДОСЛОВНО и в кавычках,
-/// по три штуки: у человека бывает и тридцать задач, и весь список в
-/// сообщении читать невозможно.
+/// Показываем количество открытых задач без их названий.
 String adaMorningPlan({
   required bool ru,
   required List<String> tasks,
@@ -234,8 +230,8 @@ String adaMorningPlan({
   if (tasks.isNotEmpty) {
     lines.add(
       ru
-          ? 'Из открытых задач: ${quotedList(tasks, limit: limit)}.'
-          : 'Tasks: ${quotedList(tasks, limit: limit, conjunction: and)}.',
+          ? 'В списке ещё ${tasks.length} ${pluralRu(tasks.length, 'задача', 'задачи', 'задач')}.'
+          : 'Open tasks: ${tasks.length}.',
     );
   }
   if (habits.isNotEmpty) {

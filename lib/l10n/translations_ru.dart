@@ -370,6 +370,7 @@ const Map<String, String> _ru = {
   'newHabit': 'Новая привычка',
   'editHabit': 'Редактировать привычку',
   'habitName': 'Название привычки',
+  'habitRecord': 'Лучшая серия',
   'streak': 'дней подряд',
   'habitType': 'Тип',
   'habitTypeGood': 'Полезная',
