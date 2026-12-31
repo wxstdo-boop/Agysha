@@ -1,3 +1,4 @@
+import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -24,12 +25,21 @@ class DebugErrorsScreen extends StatelessWidget {
         final entries = ErrorLog.entries;
         return Scaffold(
           appBar: AppBar(
-            title: Text(Translations.t('debugErrorsTitle', context, 'Ошибки')),
+            title: TiltLabel(
+              stable: true,
+              child: Text(
+                Translations.t('debugErrorsTitle', context, 'Ошибки'),
+              ),
+            ),
             leading: const BackButtonTooltip(),
             centerTitle: true,
             actions: [
               IconButton(
-                tooltip: Translations.t('debugErrorsCopy', context, 'Копировать'),
+                tooltip: Translations.t(
+                  'debugErrorsCopy',
+                  context,
+                  'Копировать',
+                ),
                 onPressed: entries.isEmpty
                     ? null
                     : () async {
@@ -49,7 +59,11 @@ class DebugErrorsScreen extends StatelessWidget {
                 icon: const Icon(Icons.copy_rounded),
               ),
               IconButton(
-                tooltip: Translations.t('debugErrorsClear', context, 'Очистить'),
+                tooltip: Translations.t(
+                  'debugErrorsClear',
+                  context,
+                  'Очистить',
+                ),
                 onPressed: entries.isEmpty
                     ? null
                     : () async {
@@ -72,15 +86,18 @@ class DebugErrorsScreen extends StatelessWidget {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 32),
-                    child: Text(
-                      Translations.t(
-                        'debugErrorsEmpty',
-                        context,
-                        'Ошибок нет — приложение работает чисто',
-                      ),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    child: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        Translations.t(
+                          'debugErrorsEmpty',
+                          context,
+                          'Ошибок нет — приложение работает чисто',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
@@ -122,28 +139,34 @@ class DebugErrorsScreen extends StatelessWidget {
                             size: 20,
                             color: accent,
                           ),
-                          title: Text(
-                            entry.message,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium,
+                          title: TiltLabel(
+                            stable: true,
+                            child: Text(
+                              entry.message,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium,
+                            ),
                           ),
-                          subtitle: Text(
-                            [
-                              entry.dateLabel,
-                              entry.timeLabel,
-                              if (entry.critical)
-                                Translations.t(
-                                  'debugErrorsCritical',
-                                  context,
-                                  'критический',
-                                ),
-                              if (entry.context != null &&
-                                  entry.context!.isNotEmpty)
-                                entry.context!,
-                            ].join(' · '),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: accent,
+                          subtitle: TiltLabel(
+                            stable: true,
+                            child: Text(
+                              [
+                                entry.dateLabel,
+                                entry.timeLabel,
+                                if (entry.critical)
+                                  Translations.t(
+                                    'debugErrorsCritical',
+                                    context,
+                                    'критический',
+                                  ),
+                                if (entry.context != null &&
+                                    entry.context!.isNotEmpty)
+                                  entry.context!,
+                              ].join(' · '),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: accent,
+                              ),
                             ),
                           ),
                           children: [

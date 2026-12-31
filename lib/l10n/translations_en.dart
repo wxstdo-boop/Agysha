@@ -830,7 +830,6 @@ const Map<String, String> _en = {
   'devModeInvalidCode': 'That code did not match. Try again.',
   'devModeUnlock': 'Unlock',
   'devToolsTitle': 'Developer tools',
-  'devToolsSubtitle': 'Hidden settings for fine-polishing the app.',
   'devModeDisable': 'Turn off developer mode',
   'debugModeTitle': 'Debug mode',
   'debugModeSubtitle': 'Service modes for checking the app.',
@@ -870,7 +869,7 @@ const Map<String, String> _en = {
   'devPromptUnsaved': 'Changes not saved yet',
   'devPromptSaveError': 'Could not save. Tap Save to try again.',
   'devPromptSave': 'Save',
-  'forgeTitle': 'Forge',
+  'forgeTitle': 'Ada’s Metaverse',
   'forgeSubtitle':
       'Chat with the agent: ask about the code or ask it to change it.',
   'forgeTokenSection': 'GITHUB ACCESS',
@@ -1127,16 +1126,6 @@ const Map<String, String> _en = {
   'berserkCardTitle': 'MAXIMUM BERSERK LEVEL UPGRADE',
   'berserkCardSubtitle':
       'Hold the “+” on any screen — a mode of personal power and focus opens.',
-  'taskNotesTitle': 'I remembered what I use it for…',
-  'taskNotesSubtitle':
-      'Hold a task for 5 seconds — a quick note up to 150 characters, kept right on the task.',
-  'taskNoteSheetTitle': 'I remembered what I use it for…',
-  'taskNoteSheetSubtitle':
-      'Write a short note up to 150 characters — it stays on the task.',
-  'taskNoteHint': 'Why do I keep this task? What is it for?',
-  'clearNote': 'Clear',
-  'taskNoteCleared': 'Note cleared',
-  'taskNoteSaved': 'Note saved',
   'berserkTitle': 'MAXIMUM BERSERK\nLEVEL UPGRADE',
   'berserkSubtitle':
       'A short power mode: focus, composure, action. Hold the “+” anywhere — and it opens.',

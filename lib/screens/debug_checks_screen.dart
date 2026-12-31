@@ -1,3 +1,4 @@
+import '../widgets/tilt_surface.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -46,7 +47,9 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
       },
     );
     if (!mounted) return;
-    final failed = results.where((r) => r.status == DebugCheckStatus.fail).length;
+    final failed = results
+        .where((r) => r.status == DebugCheckStatus.fail)
+        .length;
     ActionLog.record(
       'отладка',
       'проверки завершены',
@@ -112,8 +115,12 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
   void _showSummary() {
     if (_results.isEmpty) return;
     final ok = _results.where((r) => r.status == DebugCheckStatus.pass).length;
-    final failed = _results.where((r) => r.status == DebugCheckStatus.fail).length;
-    final skipped = _results.where((r) => r.status == DebugCheckStatus.skip).length;
+    final failed = _results
+        .where((r) => r.status == DebugCheckStatus.fail)
+        .length;
+    final skipped = _results
+        .where((r) => r.status == DebugCheckStatus.skip)
+        .length;
     final last = _lastRunAt;
     final lastLabel = last == null
         ? 'ещё не завершён'
@@ -125,34 +132,52 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
       builder: (dialogContext) {
         final theme = Theme.of(dialogContext);
         return AlertDialog(
-          title: Text(
-            Translations.t(
-              'testerSummaryTitle',
-              dialogContext,
-              'Сводка проверок',
+          title: TiltLabel(
+            stable: true,
+            child: Text(
+              Translations.t(
+                'testerSummaryTitle',
+                dialogContext,
+                'Сводка проверок',
+              ),
             ),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('OK: $ok', style: theme.textTheme.bodyMedium),
+              TiltLabel(
+                stable: true,
+                child: Text('OK: $ok', style: theme.textTheme.bodyMedium),
+              ),
               const SizedBox(height: 4),
-              Text(
-                'ОШИБКА: $failed',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: failed == 0
-                      ? theme.colorScheme.onSurface
-                      : theme.colorScheme.error,
+              TiltLabel(
+                stable: true,
+                child: Text(
+                  'ОШИБКА: $failed',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: failed == 0
+                        ? theme.colorScheme.onSurface
+                        : theme.colorScheme.error,
+                  ),
                 ),
               ),
               const SizedBox(height: 4),
-              Text('ПРОПУСК: $skipped', style: theme.textTheme.bodyMedium),
+              TiltLabel(
+                stable: true,
+                child: Text(
+                  'ПРОПУСК: $skipped',
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ),
               const SizedBox(height: 12),
-              Text(
-                'Последний прогон: $lastLabel',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              TiltLabel(
+                stable: true,
+                child: Text(
+                  'Последний прогон: $lastLabel',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
@@ -160,7 +185,10 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(Translations.t('close', dialogContext, 'Закрыть')),
+              child: TiltLabel(
+                stable: true,
+                child: Text(Translations.t('close', dialogContext, 'Закрыть')),
+              ),
             ),
           ],
         );
@@ -215,13 +243,18 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final failed = _results.where((r) => r.status == DebugCheckStatus.fail).length;
+    final failed = _results
+        .where((r) => r.status == DebugCheckStatus.fail)
+        .length;
     final done = !_running && _results.isNotEmpty;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          Translations.t('debugChecksTitle', context, 'Проверка функционала'),
+        title: TiltLabel(
+          stable: true,
+          child: Text(
+            Translations.t('debugChecksTitle', context, 'Проверка функционала'),
+          ),
         ),
         leading: const BackButtonTooltip(),
         centerTitle: true,
@@ -263,35 +296,49 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
                       size: 28,
                     ),
                   const SizedBox(height: 10),
-                  Text(
-                    _running
-                        ? Translations.t('testerRunning', context, 'Проверяю…')
-                        : done
-                        ? (failed == 0
-                              ? Translations.t(
-                                  'testerAllPassed',
-                                  context,
-                                  'Все проверки пройдены',
-                                )
-                              : Translations.t(
-                                  'testerSomeFailed',
-                                  context,
-                                  'Есть ошибки: {n}',
-                                ).replaceAll('{n}', '$failed'))
-                        : Translations.t(
-                            'testerNotRun',
-                            context,
-                            'Проверки ещё не запускались',
-                          ),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall,
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      _running
+                          ? Translations.t(
+                              'testerRunning',
+                              context,
+                              'Проверяю…',
+                            )
+                          : done
+                          ? (failed == 0
+                                ? Translations.t(
+                                    'testerAllPassed',
+                                    context,
+                                    'Все проверки пройдены',
+                                  )
+                                : Translations.t(
+                                    'testerSomeFailed',
+                                    context,
+                                    'Есть ошибки: {n}',
+                                  ).replaceAll('{n}', '$failed'))
+                          : Translations.t(
+                              'testerNotRun',
+                              context,
+                              'Проверки ещё не запускались',
+                            ),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall,
+                    ),
                   ),
                   const SizedBox(height: 14),
                   FilledButton.tonalIcon(
                     onPressed: _running ? null : _run,
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                    label: Text(
-                      Translations.t('testerRunAll', context, 'Проверить всё'),
+                    label: TiltLabel(
+                      stable: true,
+                      child: Text(
+                        Translations.t(
+                          'testerRunAll',
+                          context,
+                          'Проверить всё',
+                        ),
+                      ),
                     ),
                   ),
                 ],
@@ -310,11 +357,14 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(
-                    Translations.t('testerTools', context, 'Ещё функции'),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colors.onSurfaceVariant,
+                  TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t('testerTools', context, 'Ещё функции'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -326,11 +376,14 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
                       OutlinedButton.icon(
                         onPressed: _results.isEmpty ? null : _copyReport,
                         icon: const Icon(Icons.copy_all_rounded, size: 18),
-                        label: Text(
-                          Translations.t(
-                            'testerCopyReport',
-                            context,
-                            'Отчёт в буфер',
+                        label: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t(
+                              'testerCopyReport',
+                              context,
+                              'Отчёт в буфер',
+                            ),
                           ),
                         ),
                       ),
@@ -340,11 +393,14 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
                           Icons.notifications_active_outlined,
                           size: 18,
                         ),
-                        label: Text(
-                          Translations.t(
-                            'testerTestNotification',
-                            context,
-                            'Тестовое уведомление',
+                        label: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t(
+                              'testerTestNotification',
+                              context,
+                              'Тестовое уведомление',
+                            ),
                           ),
                         ),
                       ),
@@ -355,55 +411,70 @@ class _DebugChecksScreenState extends State<DebugChecksScreen> {
                           ),
                         ),
                         icon: const Icon(Icons.article_outlined, size: 18),
-                        label: Text(
-                          Translations.t(
-                            'actionLogOpen',
-                            context,
-                            'Журнал действий',
+                        label: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t(
+                              'actionLogOpen',
+                              context,
+                              'Журнал действий',
+                            ),
                           ),
                         ),
                       ),
                       OutlinedButton.icon(
                         onPressed: _running ? null : _run,
                         icon: const Icon(Icons.replay_rounded, size: 18),
-                        label: Text(
-                          Translations.t(
-                            'testerRerun',
-                            context,
-                            'Повторить проверки',
+                        label: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t(
+                              'testerRerun',
+                              context,
+                              'Повторить проверки',
+                            ),
                           ),
                         ),
                       ),
                       OutlinedButton.icon(
                         onPressed: _results.isEmpty ? null : _showSummary,
                         icon: const Icon(Icons.summarize_outlined, size: 18),
-                        label: Text(
-                          Translations.t(
-                            'testerSummary',
-                            context,
-                            'Показать сводку',
+                        label: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t(
+                              'testerSummary',
+                              context,
+                              'Показать сводку',
+                            ),
                           ),
                         ),
                       ),
                       OutlinedButton.icon(
                         onPressed: failed == 0 ? null : _copyErrors,
                         icon: const Icon(Icons.bug_report_outlined, size: 18),
-                        label: Text(
-                          Translations.t(
-                            'testerCopyErrors',
-                            context,
-                            'Только ошибки в буфер',
+                        label: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t(
+                              'testerCopyErrors',
+                              context,
+                              'Только ошибки в буфер',
+                            ),
                           ),
                         ),
                       ),
                       OutlinedButton.icon(
                         onPressed: ActionLog.entries.isEmpty ? null : _clearLog,
                         icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-                        label: Text(
-                          Translations.t(
-                            'testerClearLog',
-                            context,
-                            'Очистить журнал',
+                        label: TiltLabel(
+                          stable: true,
+                          child: Text(
+                            Translations.t(
+                              'testerClearLog',
+                              context,
+                              'Очистить журнал',
+                            ),
                           ),
                         ),
                       ),
@@ -442,13 +513,19 @@ class _DebugCheckRow extends StatelessWidget {
         child: ListTile(
           dense: true,
           leading: Icon(icon, color: color, size: 20),
-          title: Text(result.title, style: theme.textTheme.bodyMedium),
+          title: TiltLabel(
+            stable: true,
+            child: Text(result.title, style: theme.textTheme.bodyMedium),
+          ),
           subtitle: result.detail.isEmpty
               ? null
-              : Text(
-                  result.detail,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+              : TiltLabel(
+                  stable: true,
+                  child: Text(
+                    result.detail,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
         ),

@@ -849,7 +849,6 @@ const Map<String, String> _fr = {
   'devModeInvalidCode': 'Code incorrect. Veuillez réessayer.',
   'devModeUnlock': 'Déverrouiller',
   'devToolsTitle': 'Outils développeur',
-  'devToolsSubtitle': 'Options cachées pour polir finement l’application.',
   'devModeDisable': 'Désactiver le mode développeur',
   'debugModeTitle': 'Mode débogage',
   'debugModeSubtitle': 'Modes internes pour vérifier l’application.',
@@ -892,7 +891,7 @@ const Map<String, String> _fr = {
   'devPromptUnsaved': 'Modifications non enregistrées',
   'devPromptSaveError': 'Échec de l’enregistrement. Appuyez sur Enregistrer.',
   'devPromptSave': 'Enregistrer',
-  'forgeTitle': 'Forge',
+  'forgeTitle': 'Métavers d’Ada',
   'forgeSubtitle':
       'Discussion avec l’agent : pose une question ou demande une modification.',
   'forgeTokenSection': 'ACCÈS GITHUB',
@@ -1180,16 +1179,6 @@ const Map<String, String> _fr = {
   'berserkCardTitle': 'MISE À NIVEAU MAXIMALE DU NIVEAU BERSERK',
   'berserkCardSubtitle':
       'Maintenez le « + » sur n’importe quel écran — un mode de force personnelle et de concentration s’ouvre.',
-  'taskNotesTitle': 'Je me suis souvenu pourquoi je l’utilise…',
-  'taskNotesSubtitle':
-      'Maintenez une tâche pendant 5 secondes — une note rapide de 150 caractères max, conservée directement sur la tâche.',
-  'taskNoteSheetTitle': 'Je me suis souvenu pourquoi je l’utilise…',
-  'taskNoteSheetSubtitle':
-      'Écrivez une courte note de 150 caractères max — elle restera sur la tâche.',
-  'taskNoteHint': 'Pourquoi je garde cette tâche ? À quoi sert-elle ?',
-  'clearNote': 'Effacer',
-  'taskNoteCleared': 'Note effacée',
-  'taskNoteSaved': 'Note enregistrée',
   'berserkTitle': 'MISE À NIVEAU MAXIMALE\nDU NIVEAU BERSERK',
   'berserkSubtitle':
       'Un mode de force court : attention, sang-froid, action. Maintenez le « + » n’importe où — et il s’ouvre.',

@@ -292,12 +292,12 @@ class _ForgeScreenState extends State<ForgeScreen> {
                       Icon(Icons.memory_rounded, size: 18, color: accent),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
+                        child: TiltLabel(stable: true, child: Text(
                           'Модели для кодинга',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
-                        ),
+                        )),
                       ),
                     ],
                   ),
@@ -306,12 +306,12 @@ class _ForgeScreenState extends State<ForgeScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text(
+                    child: TiltLabel(stable: true, child: Text(
                       'Доступны с текущим ключом · сильнейшие сверху',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: cs.onSurfaceVariant.withValues(alpha: 0.75),
                       ),
-                    ),
+                    )),
                   ),
                 ),
                 Expanded(
@@ -389,8 +389,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      TiltLabel(
-                                        child: Text(
+                                      TiltLabel(stable: true, child: Text(
                                           option.id.isEmpty
                                               ? option.name
                                               : option.label,
@@ -405,8 +404,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                                         ),
                                       ),
                                       const SizedBox(height: 1),
-                                      TiltLabel(
-                                        child: Text(
+                                      TiltLabel(stable: true, child: Text(
                                           option.id.isEmpty
                                               ? 'Перебор всего пула'
                                               : '${option.vendor} · сила ${option.power}',
@@ -837,9 +835,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
       child: Scaffold(
         appBar: AppBar(
           leading: const BackButtonTooltip(),
-          // В шапке — только «/ MiDe–cli»: имя экрана «Кузница» дублировало
-          // пункт меню, из которого сюда пришли, и съедало ширину заголовка.
-          title: const Text('/ MiDe–cli'),
+          title: TiltLabel(stable: true, child: Text(Translations.t('forgeTitle', context))),
           centerTitle: true,
           backgroundColor: Colors.transparent,
           actions: [
@@ -1394,14 +1390,14 @@ class _ForgeScreenState extends State<ForgeScreen> {
       children: [
         Icon(icon, size: 18, color: accent),
         const SizedBox(width: 9),
-        Text(
+        TiltLabel(stable: true, child: Text(
           label,
           style: theme.textTheme.labelLarge?.copyWith(
             color: accent,
             fontWeight: FontWeight.w800,
             letterSpacing: 1.1,
           ),
-        ),
+        )),
       ],
     );
   }
@@ -1421,8 +1417,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TiltLabel(
-                child: Text(
+              TiltLabel(stable: true, child: Text(
                   Translations.t('forgeTokenHint', context),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: cs.onSurfaceVariant,
@@ -1547,7 +1542,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                                 Icons.verified_user_outlined,
                                 size: 18,
                               ),
-                        label: TiltLabel(child: Text(Translations.t('forgeTokenCheck', context))),
+                        label: TiltLabel(stable: true, child: Text(Translations.t('forgeTokenCheck', context))),
                       ),
                     ),
                   ),
@@ -1602,8 +1597,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: TiltLabel(
-                                  child: Text(
+                                child: TiltLabel(stable: true, child: Text(
                                     _tokenError!,
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: cs.error,
@@ -1627,8 +1621,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                               ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: TiltLabel(
-                                  child: Text(
+                                child: TiltLabel(stable: true, child: Text(
                                     '${Translations.t('forgeTokenOk', context)}: $_login · '
                                     '${widget.owner}/${widget.repo} ($_baseBranch)',
                                     style: theme.textTheme.bodySmall?.copyWith(
@@ -1706,13 +1699,13 @@ class _ForgeScreenState extends State<ForgeScreen> {
           Icon(Icons.tips_and_updates_outlined, size: 18, color: cs.primary),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
+            child: TiltLabel(stable: true, child: Text(
               Translations.t('forgeChatEmpty', context),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: cs.onSurfaceVariant,
                 height: 1.35,
               ),
-            ),
+            )),
           ),
         ],
       ),
@@ -1774,8 +1767,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                     children: [
                       RobotGlyph(size: 15, color: accent),
                       const SizedBox(width: 7),
-                      TiltLabel(
-                        child: Text(
+                      TiltLabel(stable: true, child: Text(
                           '/ MiDe–cli',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: accent,
@@ -1828,8 +1820,7 @@ class _ForgeScreenState extends State<ForgeScreen> {
                 ],
                 if (message.branch != null && message.steps.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  TiltLabel(
-                    child: Text(
+                  TiltLabel(stable: true, child: Text(
                       '${Translations.t('forgeBranch', context)}: ${message.branch}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: cs.onSurfaceVariant,
@@ -2073,12 +2064,12 @@ class _ForgeScreenState extends State<ForgeScreen> {
           Icon(Icons.error_outline, size: 18, color: cs.error),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
+            child: TiltLabel(stable: true, child: Text(
               _runError!,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: cs.onErrorContainer,
               ),
-            ),
+            )),
           ),
         ],
       ),
@@ -2141,7 +2132,7 @@ class _ModelCaptionState extends State<_ModelCaption>
             ),
             const SizedBox(width: 5),
             Flexible(
-              child: Text(
+              child: TiltLabel(stable: true, child: Text(
                 widget.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -2151,7 +2142,7 @@ class _ModelCaptionState extends State<_ModelCaption>
                   letterSpacing: 0.2,
                   color: cs.onSurfaceVariant.withValues(alpha: 0.45),
                 ),
-              ),
+              )),
             ),
           ],
         ),
@@ -2312,12 +2303,12 @@ class _ThinkingLabelState extends State<_ThinkingLabel>
   Widget build(BuildContext context) {
     final still = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     if (still) {
-      return Text(
+      return TiltLabel(stable: true, child: Text(
         widget.text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: widget.style.copyWith(color: widget.baseColor),
-      );
+      ));
     }
     return AnimatedBuilder(
       animation: _shine,
@@ -2336,12 +2327,12 @@ class _ThinkingLabelState extends State<_ThinkingLabel>
             ],
             stops: const <double>[0.0, 0.5, 1.0],
           ).createShader(rect),
-          child: Text(
+          child: TiltLabel(stable: true, child: Text(
             widget.text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: widget.style.copyWith(color: Colors.white),
-          ),
+          )),
         );
       },
     );
@@ -2453,12 +2444,12 @@ class _PillLabelState extends State<_PillLabel>
     return height;
   }
 
-  Widget _text(String text, TextStyle style) => Text(
+  Widget _text(String text, TextStyle style) => TiltLabel(stable: true, child: Text(
     text,
     maxLines: 1,
     softWrap: false,
     overflow: TextOverflow.visible,
     textAlign: TextAlign.center,
     style: style,
-  );
+  ));
 }

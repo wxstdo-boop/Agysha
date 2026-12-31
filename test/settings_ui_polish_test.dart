@@ -625,9 +625,10 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 550));
     final seen = <String>{hubLabel(tester, drum)};
-    for (var i = 0; i < 54; i++) {
+    for (var i = 0; i < 99; i++) {
       await tester.pump(const Duration(milliseconds: 32));
       seen.add(hubLabel(tester, drum));
+      if (i == 42) expect(seen.length, 2);
     }
     expect(seen.length, greaterThanOrEqualTo(3));
     expect(state.themeKey, before);

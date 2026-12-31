@@ -135,12 +135,6 @@ class Translations {
   static String repeatOf(BuildContext context) => _lookup('repeat', context);
   static String russianOf(BuildContext context) => _lookup('russian', context);
   static String saveOf(BuildContext context) => _lookup('save', context);
-  static String clearNoteOf(BuildContext context) =>
-      _lookup('clearNote', context);
-  static String taskNoteClearedOf(BuildContext context) =>
-      _lookup('taskNoteCleared', context);
-  static String taskNoteSavedOf(BuildContext context) =>
-      _lookup('taskNoteSaved', context);
   static String setPinOf(BuildContext context) => _lookup('setPin', context);
   static String settingsOf(BuildContext context) =>
       _lookup('settings', context);

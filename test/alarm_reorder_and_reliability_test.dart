@@ -42,6 +42,13 @@ class _MemoryAlarmService extends ChangeNotifier implements AlarmService {
   }
 
   @override
+  Future<void> toggle(String id) async {
+    final alarm = _alarms.singleWhere((a) => a.id == id);
+    alarm.enabled = !alarm.enabled;
+    notifyListeners();
+  }
+
+  @override
   Future<void> remove(String id) async {
     _alarms.removeWhere((alarm) => alarm.id == id);
     notifyListeners();
@@ -97,6 +104,32 @@ void main() {
     try {
       await tmpDir.delete(recursive: true);
     } catch (_) {}
+  });
+
+  testWidgets('Плашка не обрезает старое время при отключении', (tester) async {
+    final service = _MemoryAlarmService([
+      Alarm(id: 'switch', time: const TimeOfDay(hour: 23, minute: 54)),
+    ]);
+    await tester.pumpWidget(LocaleProvider(
+      locale: const Locale('ru'),
+      child: MaterialApp(home: AlarmsScreen(alarmService: service)),
+    ));
+    await tester.pumpAndSettle();
+    final hero = find.byKey(const ValueKey('next_alarm_hero_pill'));
+    final labels = find.descendant(of: hero, matching: find.byType(Text));
+    final initial = tester.getRect(labels);
+    final old = find.text(tester.widget<Text>(labels).data!);
+    await service.toggle('switch');
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(tester.getRect(old).width, closeTo(initial.width, .01));
+      expect(tester.getRect(old).center.dx, closeTo(initial.center.dx, .1));
+    }
+    await tester.pumpAndSettle();
+    expect(old, findsNothing);
+    expect(labels, findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test(

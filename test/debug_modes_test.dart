@@ -38,7 +38,7 @@ void main() {
         isTrue,
         reason: 'пробелы не мешают',
       );
-      expect(DebugService.checkCode('7720'), isFalse);
+      expect(DebugService.checkCode('5283'), isFalse);
       expect(DebugService.checkCode(''), isFalse);
       expect(DebugService.checkCode('06250'), isFalse);
     },
@@ -299,7 +299,7 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField), '7720');
+    await tester.enterText(find.byType(TextField), '5283');
     await tester.tap(find.text('Открыть'));
     await tester.pump(const Duration(milliseconds: 60));
     expect(unlocked, isFalse, reason: 'код уголка разработчика не подходит');

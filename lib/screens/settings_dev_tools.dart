@@ -174,10 +174,10 @@ extension _SettingsDevTools on _SettingsScreenState {
 
   Future<void> _openDevToolsScreen() async {
     if (!mounted) return;
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 320),
-        reverseTransitionDuration: const Duration(milliseconds: 260),
+        transitionDuration: const Duration(milliseconds: 580),
+        reverseTransitionDuration: const Duration(milliseconds: 390),
         pageBuilder: (routeContext, animation, secondaryAnimation) {
           // ЛОКАЛЬНОЕ состояние переключателей уголка: ValueNotifier'ы
           // живут внутри роута, и стрелка рисует значение мгновенно.
@@ -187,7 +187,6 @@ extension _SettingsDevTools on _SettingsScreenState {
           // настройка переставала работать. Теперь UI-источник один —
           // локальный, а наружное состояние и сервис обновляются следом.
           final perfectionismFlag = ValueNotifier<bool>(_perfectionism);
-          final taskNotesFlag = ValueNotifier<bool>(_taskNotes);
           final berserkFlag = ValueNotifier<bool>(_berserk);
           // Частота экрана: по умолчанию 60 Гц (см. DisplayMode), тумблер
           // отдаёт её системе. Читаем синхронно — prefs к этому моменту уже
@@ -205,7 +204,6 @@ extension _SettingsDevTools on _SettingsScreenState {
             // подтормаживания» уголка. Поля просто запоминаем — они
             // прочитаются при следующем открытии уголка.
             _perfectionism = perfectionismFlag.value;
-            _taskNotes = taskNotesFlag.value;
             _berserk = berserkFlag.value;
           }
 
@@ -216,20 +214,6 @@ extension _SettingsDevTools on _SettingsScreenState {
               await SettingsService.savePerfectionism(value);
             } catch (e) {
               perfectionismFlag.value = !value; // откат при отказе сервиса
-              syncOuterScreen();
-              if (routeContext.mounted) {
-                showBeautifulSnackBar(routeContext, message: e.toString());
-              }
-            }
-          }
-
-          Future<void> saveTaskNotes(bool value) async {
-            taskNotesFlag.value = value;
-            syncOuterScreen();
-            try {
-              await SettingsService.saveTaskNotes(value);
-            } catch (e) {
-              taskNotesFlag.value = !value;
               syncOuterScreen();
               if (routeContext.mounted) {
                 showBeautifulSnackBar(routeContext, message: e.toString());
@@ -268,11 +252,6 @@ extension _SettingsDevTools on _SettingsScreenState {
           return DeveloperCornerScreen(
             title: _developerCornerTitle(routeContext),
             controlsLabel: _developerControlsLabel(routeContext),
-            subtitle: Translations.t(
-              'devToolsSubtitle',
-              routeContext,
-              'Hidden controls for tuning the Agysha experience.',
-            ),
             disableLabel: Translations.t(
               'devModeDisable',
               routeContext,
@@ -286,6 +265,64 @@ extension _SettingsDevTools on _SettingsScreenState {
               _perfController.reverse();
               Navigator.of(routeContext).pop();
             },
+            featured: ListTile(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 12,
+              ),
+              leading: const _ThemedSettingIcon(Icons.public_rounded),
+              title: _SettingsTiltText(
+                Translations.t('forgeTitle', routeContext, 'Метавселенная Ады'),
+              ),
+              subtitle: _SettingsTiltText(
+                Translations.t('forgeSubtitle', routeContext),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
+              onTap: () {
+                // Снимаем фокус с полей ввода перед переходом в Кузницу и при возврате
+                FocusManager.instance.primaryFocus?.unfocus();
+                unawaited(
+                  Navigator.of(routeContext)
+                      .push(
+                        PageRouteBuilder<void>(
+                          transitionDuration: const Duration(milliseconds: 320),
+                          reverseTransitionDuration: const Duration(
+                            milliseconds: 260,
+                          ),
+                          pageBuilder: (_, _, _) => const ForgeScreen(
+                            owner: kUpdateRepoOwner,
+                            repo: kUpdateRepoName,
+                          ),
+                          transitionsBuilder: (context, animation, _, child) {
+                            final curved = CurvedAnimation(
+                              parent: animation,
+                              curve: Curves.easeOutCubic,
+                              reverseCurve: Curves.easeInCubic,
+                            );
+                            return SlideTransition(
+                              position: Tween<Offset>(
+                                begin: const Offset(0.08, 0),
+                                end: Offset.zero,
+                              ).animate(curved),
+                              child: FadeTransition(
+                                opacity: curved,
+                                child: RepaintBoundary(child: child),
+                              ),
+                            );
+                          },
+                        ),
+                      )
+                      .then((_) {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                      }),
+                );
+              },
+            ),
             children: [
               // Шумоподавление — первой плиткой: это единственный пункт
               // уголка, которым пользуются вне отладки (дождь в наушниках,
@@ -297,67 +334,10 @@ extension _SettingsDevTools on _SettingsScreenState {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const _ThemedSettingIcon(Icons.hardware_outlined),
+                leading: const _ThemedSettingIcon(Icons.gesture_rounded),
                 title: _SettingsTiltText(
-                  Translations.t('forgeTitle', routeContext, 'Кузница'),
+                  Translations.t('perfectionism', routeContext),
                 ),
-                subtitle: _SettingsTiltText(
-                  Translations.t('forgeSubtitle', routeContext),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                onTap: () {
-                  // Снимаем фокус с полей ввода перед переходом в Кузницу и при возврате
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  unawaited(
-                    Navigator.of(routeContext)
-                        .push(
-                          PageRouteBuilder<void>(
-                            transitionDuration: const Duration(
-                              milliseconds: 320,
-                            ),
-                            reverseTransitionDuration: const Duration(
-                              milliseconds: 260,
-                            ),
-                            pageBuilder: (_, _, _) => const ForgeScreen(
-                              owner: kUpdateRepoOwner,
-                              repo: kUpdateRepoName,
-                            ),
-                            transitionsBuilder: (context, animation, _, child) {
-                              final curved = CurvedAnimation(
-                                parent: animation,
-                                curve: Curves.easeOutCubic,
-                                reverseCurve: Curves.easeInCubic,
-                              );
-                              return SlideTransition(
-                                position: Tween<Offset>(
-                                  begin: const Offset(0.08, 0),
-                                  end: Offset.zero,
-                                ).animate(curved),
-                                child: FadeTransition(
-                                  opacity: curved,
-                                  child: RepaintBoundary(child: child),
-                                ),
-                              );
-                            },
-                          ),
-                        )
-                        .then((_) {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                        }),
-                  );
-                },
-              ),
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const _ThemedSettingIcon(
-                  Icons.auto_awesome_rounded,
-                ),
-                title: _SettingsTiltText(Translations.t('perfectionism', routeContext)),
                 subtitle: _SettingsTiltText(
                   Translations.t('perfectionismHint', routeContext),
                 ),
@@ -390,38 +370,11 @@ extension _SettingsDevTools on _SettingsScreenState {
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
                 leading: const _ThemedSettingIcon(
-                  Icons.lightbulb_outline_rounded,
-                ),
-                title: _SettingsTiltText(Translations.t('taskNotesTitle', routeContext)),
-                subtitle: _SettingsTiltText(
-                  Translations.t('taskNotesSubtitle', routeContext),
-                ),
-                trailing: ValueListenableBuilder<bool>(
-                  valueListenable: taskNotesFlag,
-                  builder: (context, value, _) => RepaintBoundary(
-                    child: VolumetricSwitch(
-                      value: value,
-                      onChanged: saveTaskNotes,
-                      activeColor: const Color(0xFFD3A7FF),
-                      semanticLabel: Translations.t(
-                        'taskNotesTitle',
-                        routeContext,
-                      ),
-                      scale: 1.28,
-                    ),
-                  ),
-                ),
-                onTap: () => saveTaskNotes(!taskNotesFlag.value),
-              ),
-              ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 14),
-                leading: const _ThemedSettingIcon(
                   Icons.local_fire_department_rounded,
                 ),
-                title: _SettingsTiltText(Translations.t('berserkCardTitle', routeContext)),
+                title: _SettingsTiltText(
+                  Translations.t('berserkCardTitle', routeContext),
+                ),
                 subtitle: _SettingsTiltText(
                   Translations.t('berserkCardSubtitle', routeContext),
                 ),
@@ -448,7 +401,9 @@ extension _SettingsDevTools on _SettingsScreenState {
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 14),
                 leading: const _ThemedSettingIcon(Icons.speed_rounded),
-                title: _SettingsTiltText(Translations.t('highRefreshTitle', routeContext)),
+                title: _SettingsTiltText(
+                  Translations.t('highRefreshTitle', routeContext),
+                ),
                 subtitle: _SettingsTiltText(
                   Translations.t('highRefreshSubtitle', routeContext),
                 ),
@@ -517,24 +472,9 @@ extension _SettingsDevTools on _SettingsScreenState {
           );
         },
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final entrance = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
           return FadeTransition(
-            opacity: CurvedAnimation(
-              parent: animation,
-              curve: const Interval(0.0, 0.65, curve: Curves.easeOut),
-              reverseCurve: const Interval(0.35, 1.0, curve: Curves.easeIn),
-            ),
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0.08, 0),
-                end: Offset.zero,
-              ).animate(entrance),
-              child: RepaintBoundary(child: child),
-            ),
+            opacity: animation.drive(CurveTween(curve: Curves.easeInOutSine)),
+            child: RepaintBoundary(child: child),
           );
         },
       ),

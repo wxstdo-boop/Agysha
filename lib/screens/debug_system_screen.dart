@@ -1,3 +1,4 @@
+import '../widgets/tilt_surface.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -65,11 +66,7 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
     if (!mounted) return;
     showBeautifulSnackBar(
       context,
-      message: Translations.t(
-        'debugSystemCopied',
-        context,
-        'Отчёт скопирован',
-      ),
+      message: Translations.t('debugSystemCopied', context, 'Отчёт скопирован'),
     );
   }
 
@@ -79,14 +76,8 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
       Translations.t('debugSystemEngine', context, 'Flutter / Dart'),
       _engineLine(),
     ),
-    (
-      Translations.t('debugSystemAndroid', context, 'Система'),
-      _osLine(),
-    ),
-    (
-      Translations.t('debugSystemDevice', context, 'Устройство'),
-      _deviceLine(),
-    ),
+    (Translations.t('debugSystemAndroid', context, 'Система'), _osLine()),
+    (Translations.t('debugSystemDevice', context, 'Устройство'), _deviceLine()),
     (
       Translations.t('debugSystemCores', context, 'Ядра CPU'),
       kIsWeb ? '—' : '${Platform.numberOfProcessors}',
@@ -126,8 +117,11 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          Translations.t('debugSystemTitle', context, 'Системная информация'),
+        title: TiltLabel(
+          stable: true,
+          child: Text(
+            Translations.t('debugSystemTitle', context, 'Системная информация'),
+          ),
         ),
         leading: const BackButtonTooltip(),
         centerTitle: true,
@@ -197,7 +191,11 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
                 mem == null ? '—' : '${mem.processMb} МБ',
               ),
               (
-                Translations.t('debugSystemMemoryFree', context, 'Свободно RAM'),
+                Translations.t(
+                  'debugSystemMemoryFree',
+                  context,
+                  'Свободно RAM',
+                ),
                 mem == null ? '—' : '${mem.availableMb} из ${mem.totalMb} МБ',
               ),
             ],
@@ -212,7 +210,11 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
             ),
             rows: [
               (
-                Translations.t('debugSystemJankProbe', context, 'Датчик кадров'),
+                Translations.t(
+                  'debugSystemJankProbe',
+                  context,
+                  'Датчик кадров',
+                ),
                 s.isEmpty
                     ? Translations.t('debugSystemCold', context, 'ещё не снят')
                     : Translations.t('debugSystemActive', context, 'активен'),
@@ -243,27 +245,33 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
                 final allowed = snapshot.data;
                 return ListTile(
                   leading: const Icon(Icons.notifications_active_outlined),
-                  title: Text(
-                    Translations.t(
-                      'debugSystemNotifications',
-                      context,
-                      'Уведомления',
+                  title: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      Translations.t(
+                        'debugSystemNotifications',
+                        context,
+                        'Уведомления',
+                      ),
                     ),
                   ),
-                  subtitle: Text(
-                    allowed == null
-                        ? Translations.t('debugSystemChecking', context, '…')
-                        : allowed
-                        ? Translations.t(
-                            'debugSystemNotificationsOk',
-                            context,
-                            'разрешены в системе',
-                          )
-                        : Translations.t(
-                            'debugSystemNotificationsOff',
-                            context,
-                            'запрещены в системе',
-                          ),
+                  subtitle: TiltLabel(
+                    stable: true,
+                    child: Text(
+                      allowed == null
+                          ? Translations.t('debugSystemChecking', context, '…')
+                          : allowed
+                          ? Translations.t(
+                              'debugSystemNotificationsOk',
+                              context,
+                              'разрешены в системе',
+                            )
+                          : Translations.t(
+                              'debugSystemNotificationsOff',
+                              context,
+                              'запрещены в системе',
+                            ),
+                    ),
                   ),
                   trailing: allowed == null
                       ? null
@@ -279,14 +287,17 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
           ),
           const SizedBox(height: 16),
           Center(
-            child: Text(
-              Translations.t(
-                'debugSystemLive',
-                context,
-                'Обновляется раз в секунду, пока экран открыт',
-              ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
+            child: TiltLabel(
+              stable: true,
+              child: Text(
+                Translations.t(
+                  'debugSystemLive',
+                  context,
+                  'Обновляется раз в секунду, пока экран открыт',
+                ),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
               ),
             ),
           ),
@@ -307,10 +318,13 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              title,
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.primary,
+            TiltLabel(
+              stable: true,
+              child: Text(
+                title,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
               ),
             ),
             const SizedBox(height: 10),
@@ -322,19 +336,25 @@ class _DebugSystemScreenState extends State<DebugSystemScreen> {
                   children: [
                     Expanded(
                       flex: 4,
-                      child: Text(
-                        row.$1,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      child: TiltLabel(
+                        stable: true,
+                        child: Text(
+                          row.$1,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ),
                     Expanded(
                       flex: 5,
-                      child: Text(
-                        row.$2,
-                        textAlign: TextAlign.right,
-                        style: theme.textTheme.bodySmall,
+                      child: TiltLabel(
+                        stable: true,
+                        child: Text(
+                          row.$2,
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
                     ),
                   ],

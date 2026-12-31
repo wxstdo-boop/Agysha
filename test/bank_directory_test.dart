@@ -44,7 +44,7 @@ void main() {
     expect(virtualCardApplications['ПАО "МТС-Банк"'],
         'https://mtsdengi.ru/karti/debet-mts-dengi-virtual/');
     expect(virtualCardApplications['Цифровая карта Райффайзенбанка'], isNull);
-    expect(virtualCardApplications['Скидка везде Mir Digital'], isNull);
+    expect(virtualCards.containsKey('Скидка везде Mir Digital'), isFalse);
     expect(virtualCardApplications['Карта ЮMoney для онлайн-шопинга'],
         'https://yoomoney.ru/cards/onlinevirtual');
   });

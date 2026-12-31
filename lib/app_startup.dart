@@ -430,7 +430,6 @@ Future<void> _restoreStartupBackup(Map<String, dynamic> backup) async {
     'setting_modal_key',
     'perfectionism_mode',
     'berserk_mode',
-    'task_quick_notes_mode',
   };
   final settings = backup['app_settings'] is Map
       ? Map<String, dynamic>.from(backup['app_settings'] as Map)

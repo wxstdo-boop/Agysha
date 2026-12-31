@@ -13,14 +13,10 @@ import '../services/ai_guide_service.dart';
 import '../services/settings_service.dart';
 import '../l10n/translations.dart';
 import '../l10n/locale_provider.dart';
-import '../utils/context_menu.dart';
-import '../utils/markdown_text.dart' show sanitizeTextForWrap;
 import '../widgets/card_title_actions.dart';
 import '../widgets/swipe_to_delete.dart';
 import '../utils/page_transitions.dart';
 import '../utils/snackbar.dart';
-import '../utils/wide_dash_formatter.dart';
-import '../utils/wide_dash_controller.dart';
 import '../widgets/press_scale.dart';
 import '../widgets/tilt_surface.dart';
 import '../widgets/drag_proxy.dart'
@@ -36,8 +32,6 @@ import '../widgets/strike_style.dart';
 import '../widgets/animated_fab_row.dart';
 import '../widgets/category_chip.dart';
 import '../widgets/sliding_picker.dart';
-import '../widgets/smooth_char_counter.dart';
-import '../widgets/smooth_typing.dart';
 import '../widgets/premium_empty_state.dart';
 import '../utils/section_tints.dart';
 import '../widgets/section_pill.dart'
@@ -49,7 +43,6 @@ import '../widgets/section_pill.dart'
         sectionDragPage;
 import 'add_task_screen.dart';
 import '../widgets/agysha_confirm_dialog.dart';
-import '../widgets/smooth_caret.dart';
 
 class TasksScreen extends StatefulWidget {
   /// Персональный notifier скролла раздела (см. AlarmsScreen).
@@ -1202,7 +1195,6 @@ class _TasksScreenState extends State<TasksScreen>
             task.iconCodePoint,
             task.category,
             task.priority,
-            task.note,
             task.dueAt,
             task.estimateMinutes,
             task.createdAt,
@@ -1511,27 +1503,22 @@ class _TasksScreenState extends State<TasksScreen>
                               releaseDuration: const Duration(
                                 milliseconds: 240,
                               ),
-                              // Short tap edits the task. Long hold on the
-                              // pencil keeps the separate quick-note action.
-                              child: _TaskHoldNote(
-                                onHold: () => _showTaskNote(task),
-                                child: IconButton(
-                                  onPressed: () => _editTask(task),
-                                  icon: Icon(
-                                    Icons.edit_outlined,
-                                    size: 17,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                  visualDensity: VisualDensity.compact,
-                                  padding: EdgeInsets.zero,
-                                  constraints: const BoxConstraints(
-                                    minWidth: 28,
-                                    minHeight: 28,
-                                  ),
-                                  style: IconButton.styleFrom(
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
+                              child: IconButton(
+                                onPressed: () => _editTask(task),
+                                icon: Icon(
+                                  Icons.edit_outlined,
+                                  size: 17,
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(
+                                  minWidth: 28,
+                                  minHeight: 28,
+                                ),
+                                style: IconButton.styleFrom(
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                 ),
                               ),
                             ),
@@ -1576,17 +1563,6 @@ class _TasksScreenState extends State<TasksScreen>
                               ],
                             ),
                           ],
-                          // Заметка «Вспомнил, что использую…» — красивая
-                          // плашка внизу карточки.
-                          CardTextChange(
-                            text: task.note,
-                            child: task.note.isEmpty
-                                ? const SizedBox.shrink()
-                                : Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: _noteChip(task.note, theme, context),
-                                  ),
-                          ),
                         ],
                       ),
                     ),
@@ -1744,109 +1720,6 @@ class _TasksScreenState extends State<TasksScreen>
     );
   }
 
-  /// Плашка заметки «Вспомнил, что использую…»: лавандовый градиент под
-  /// тему, иконка-лампочка и ВЕСЬ текст заметки (до 1000 символов) —
-  /// без обрезки: длинная заметка просто растягивает карточку.
-  Widget _noteChip(String note, ThemeData theme, BuildContext context) {
-    final lavender = Color.lerp(
-      theme.colorScheme.primary,
-      const Color(0xFF9C6ADE),
-      0.45,
-    )!;
-    final peach = Color.lerp(
-      theme.colorScheme.primary,
-      const Color(0xFFFFB08A),
-      0.4,
-    )!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            lavender.withValues(alpha: 0.22),
-            peach.withValues(alpha: 0.14),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: lavender.withValues(alpha: 0.35), width: 1),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
-              Icons.lightbulb_outline_rounded,
-              size: 14,
-              color: lavender,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: TiltLabel(stable: true, child: Text(
-              sanitizeTextForWrap(note),
-              // ВЕСЬ текст заметки всегда виден: без maxLines длинная
-              // заметка (до 1000 символов) переносится целиком, а карточка
-              // плавно растёт под неё.
-              // NBSP/невидимые символы из копипасты вычищаем, иначе
-              // слова «слипаются» и длинное слово сползает на новую
-              // строку, хотя на текущей полно места.
-              maxLines: null,
-              softWrap: true,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w600,
-                height: 1.35,
-              ),
-            )),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// Меню быстрого списка «Вспомнил, что использую…»: красивое статичное
-  /// окно по центру с полем заметки до 1000 символов (весь текст виден).
-  /// Открывается долгим зажатием задачи (3 секунды), когда режим включён.
-  void _showTaskNote(Task task) {
-    Haptics.medium();
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      barrierColor: Colors.black54,
-      transitionDuration: const Duration(milliseconds: 340),
-      pageBuilder: (ctx, _, _) => Center(
-        // Окно плавно поднимается ВМЕСТЕ с клавиатурой: нижние кнопки
-        // («Сохранить», «Очистить») никогда не оказываются под ней и не
-        // дёргаются скачком.
-        child: AnimatedPadding(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOutCubic,
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(ctx).viewInsets.bottom,
-          ),
-          child: _TaskNoteSheet(task: task, service: _service),
-        ),
-      ),
-      transitionBuilder: (ctx, animation, _, child) {
-        final curved = CurvedAnimation(
-          parent: animation,
-          curve: Curves.easeOutCubic,
-          reverseCurve: Curves.easeInCubic,
-        );
-        return FadeTransition(
-          opacity: curved,
-          child: ScaleTransition(
-            scale: Tween<double>(begin: 0.92, end: 1.0).animate(curved),
-            child: child,
-          ),
-        );
-      },
-    );
-  }
 }
 
 /// Retain the exact live card size and paint an opaque face only in the
@@ -1945,323 +1818,6 @@ class _RenderTaskDragViewport extends RenderProxyBox {
       visible,
       super.paint,
       clipBehavior: Clip.hardEdge,
-    );
-  }
-}
-
-/// Долгое зажатие карандаша открывает быструю заметку.
-class _TaskHoldNote extends StatefulWidget {
-  final Widget child;
-  final VoidCallback onHold;
-  const _TaskHoldNote({required this.child, required this.onHold});
-
-  @override
-  State<_TaskHoldNote> createState() => _TaskHoldNoteState();
-}
-
-class _TaskHoldNoteState extends State<_TaskHoldNote> {
-  Timer? _timer;
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _start() {
-    if (_timer != null) return;
-    _timer = Timer(const Duration(seconds: 3), () {
-      _timer = null;
-      if (mounted) {
-        Haptics.medium();
-        widget.onHold();
-      }
-    });
-  }
-
-  void _cancel() {
-    _timer?.cancel();
-    _timer = null;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      onLongPress: widget.onHold,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onLongPressStart: (_) => _start(),
-        onLongPressEnd: (_) => _cancel(),
-        onLongPressCancel: _cancel,
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-/// Красивое окно заметки «Вспомнил, что использую…» (до 1000 символов).
-class _TaskNoteSheet extends StatefulWidget {
-  final Task task;
-  final TaskService service;
-  const _TaskNoteSheet({required this.task, required this.service});
-
-  @override
-  State<_TaskNoteSheet> createState() => _TaskNoteSheetState();
-}
-
-class _TaskNoteSheetState extends State<_TaskNoteSheet> {
-  late final TextEditingController _ctrl = WideDashController(
-    text: widget.task.note,
-  );
-  late final FocusNode _focus = FocusNode();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    final note = _ctrl.text.trim();
-    if (note == widget.task.note) {
-      Navigator.pop(context);
-      return;
-    }
-    widget.task.note = note;
-    await widget.service.update(widget.task);
-    if (mounted) {
-      Navigator.pop(context);
-      showBeautifulSnackBar(
-        context,
-        message: note.isEmpty
-            ? Translations.taskNoteClearedOf(context)
-            : Translations.taskNoteSavedOf(context),
-        icon: note.isEmpty
-            ? Icons.delete_outline
-            : Icons.lightbulb_outline_rounded,
-        iconColor: const Color(0xFF9C6ADE),
-      );
-    }
-  }
-
-  void _clear() {
-    _ctrl.clear();
-    _save();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    // Лаванда и персик из темы — плавно «перетекают» в фирменные тона.
-    final lavender = Color.lerp(cs.primary, const Color(0xFF9C6ADE), 0.45)!;
-    final peach = Color.lerp(cs.primary, const Color(0xFFFFB08A), 0.4)!;
-    final base = Color.lerp(
-      cs.surfaceContainerLow,
-      const Color(0xFF2A2140),
-      0.4,
-    )!;
-    return Container(
-      width: MediaQuery.sizeOf(context).width * 0.9,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.8,
-      ),
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            base,
-            Color.lerp(base, lavender, 0.22)!,
-            Color.lerp(base, peach, 0.12)!,
-          ],
-        ),
-        border: Border.all(
-          color: Color.lerp(
-            lavender,
-            Colors.white,
-            0.35,
-          )!.withValues(alpha: 0.5),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
-            blurRadius: 40,
-            offset: const Offset(0, 16),
-          ),
-          BoxShadow(
-            color: lavender.withValues(alpha: 0.3),
-            blurRadius: 30,
-            offset: const Offset(0, 0),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Верхняя шапка: градиент + лампочка.
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.lerp(lavender, const Color(0xFF4A3A7A), 0.35)!,
-                  Color.lerp(peach, lavender, 0.6)!,
-                ],
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withValues(alpha: 0.18),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.5),
-                      width: 1.4,
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.lightbulb_outline_rounded,
-                    color: Colors.white,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  Translations.t('taskNoteSheetTitle', context),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    height: 1.25,
-                    shadows: [
-                      Shadow(
-                        color: Colors.black38,
-                        blurRadius: 8,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  Translations.t('taskNoteSheetSubtitle', context),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: SmoothTyping(
-                controller: _ctrl,
-                builder: (style) => SmoothCaret(
-                  builder: (context, caret) => TextField(
-                    selectionControls: SmoothTyping.balls(context),
-                    scrollController: caret,
-                    style: style,
-                    cursorOpacityAnimates: true,
-                    controller: _ctrl,
-                    focusNode: _focus,
-                    // Заметка «вспомнил, что использую»: лимит поднят со 150
-                    // до 1000 — в 150 символов не влезала настоящая мысль.
-                    maxLength: 1000,
-                    inputFormatters: [WideDashFormatter()],
-                    enableSuggestions: false,
-                    autocorrect: false,
-                    // ВСЕ строки заметки всегда видны: поле растёт под весь
-                    // текст без ограничения строк, а общее окно скроллится при
-                    // нехватке места на экране.
-                    maxLines: null,
-                    minLines: 3,
-                    textCapitalization: TextCapitalization.sentences,
-                    magnifierConfiguration: TextMagnifierConfiguration.disabled,
-                    contextMenuBuilder: minimalContextMenuBuilder,
-                    buildCounter: smoothCharCounterBuilder,
-                    decoration: InputDecoration(
-                      hint: TiltLabel(stable: true, doubleSample: true, child: Text(Translations.t('taskNoteHint', context), overflow: TextOverflow.clip)),
-                      filled: true,
-                      fillColor: cs.surfaceContainerLowest.withValues(
-                        alpha: 0.7,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none,
-                      ),
-                      counterStyle: TextStyle(
-                        color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Row(
-              children: [
-                if (widget.task.note.isNotEmpty)
-                  TextButton.icon(
-                    onPressed: _clear,
-                    icon: const Icon(Icons.delete_outline, size: 18),
-                    label: Text(Translations.clearNoteOf(context)),
-                    style: TextButton.styleFrom(foregroundColor: cs.error),
-                  ),
-                const Spacer(),
-                PressScale(
-                  pressedScale: 0.95,
-                  maxTiltAngle: 0.22,
-                  pressOverlay: pressGloss(
-                    BorderRadius.circular(14),
-                    strength: 0.22,
-                  ),
-                  child: FilledButton(
-                    onPressed: _save,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: lavender,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    child: TiltLabel(
-                      child: Text(
-                        Translations.saveOf(context),
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
